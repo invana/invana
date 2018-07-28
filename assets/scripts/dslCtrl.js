@@ -12,7 +12,7 @@ app.controller('dslCtrl', function ($scope, $rootScope) {
     }
 
     function run_websocket_request(gremlin_query, server_url) {
-        $('#messageArea').html('<h3>(loading)</h3>');
+        $('#messageArea').html('<p class="text-muted">(loading)</p>');
 
         var msg = {
             "requestId": uuidv4(),
@@ -61,9 +61,11 @@ app.controller('dslCtrl', function ($scope, $rootScope) {
                 console.log("$scope.query_result", $scope.query_result);
 
             }
-
+                        $scope.$apply()
 
         };
+
+
     }
 
 
