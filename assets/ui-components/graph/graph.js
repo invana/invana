@@ -4,7 +4,6 @@ class VertexUtils {
         this.color_schema = color_schema;
     }
 
-
     add(vertices, gremlin_canvas) {
         let _this = this;
         let node = this.canvas.selectAll(".node")
