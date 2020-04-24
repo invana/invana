@@ -1,9 +1,9 @@
 class VertexUtils {
+
     constructor(canvas, color_schema) {
         this.canvas = canvas;
         this.color_schema = color_schema;
     }
-
 
     add(vertices, gremlin_canvas) {
         let _this = this;
@@ -604,7 +604,6 @@ class DataGraphCanvas {
                 }
             });
         }
-
 
 
         this.NODE_ID_TO_LINK_IDS = this.get_NODE_ID_TO_LINK_IDS(edges);
