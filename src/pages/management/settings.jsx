@@ -7,6 +7,7 @@ import GremlinConnectorViewBase from "../../components/core/gremlin-connector";
 import {ConnectionStatus, CopyRightInfo} from "../../components/visualizer/util-components";
 import GremlinResponseSerializers from "../../components/visualizer/gremlin-serializer";
 import LoadingDiv from "../../components/core/loading";
+import ManagementNav from "./nav";
 
 export default class ManagementSettingsView extends GremlinConnectorViewBase {
     gremlin_serializer = new GremlinResponseSerializers();
@@ -34,11 +35,7 @@ export default class ManagementSettingsView extends GremlinConnectorViewBase {
                 <MainContent>
                     <HeaderNav title={this.state.title}/>
                     <div className="" style={{"padding": "15px"}}>
-                        <ul className={"nav"}>
-                            <li><a href="/management/nodes">Nodes</a></li>
-                            <li><a href="/management/links">Links</a></li>
-                            <li><a href="/management/settings">Settings</a></li>
-                        </ul>
+                        <ManagementNav/>
                         <hr/>
                         <p>This view will be updated soon.</p>
 
@@ -52,7 +49,7 @@ export default class ManagementSettingsView extends GremlinConnectorViewBase {
 
                     />
                     <CopyRightInfo/>
-                    <LoadingDiv loadingMessage={"Loading"}  showLoading={this.state.showLoading}/>
+                    <LoadingDiv loadingMessage={"Loading"} showLoading={this.state.showLoading}/>
 
                 </MainContent>
 
