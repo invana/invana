@@ -1,74 +1,70 @@
-import { HelpCircle, Table, Search, GitMerge } from 'lucide-react'
-import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Link } from 'react-router-dom';
+"use client"
 
-
-// interface LeftNavProps {
-//   activeWorkspace: string;
-//   setActiveWorkspace: (workspace: string) => void;
-// }
+import { User, Compass, Network, Activity } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { Link } from 'react-router-dom'
 
 export function LeftNav() {
   return (
     <aside className="w-16 flex-shrink-0 border-r flex flex-col justify-between">
-      <nav className="flex flex-col items-center ">
-        <TooltipProvider>
+      <TooltipProvider>
+        <nav className="flex flex-col items-center">
+          {/* <Tooltip>
+            <TooltipTrigger asChild>
+              <Link to="/" className="p-3 bg-emerald-600 dark:bg-emerald-700 text-white flex flex-col items-center justify-center">
+                <User className="w-6 h-6 mb-1" />
+                <span className="text-xs">Invana</span>
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <p>Home</p>
+            </TooltipContent>
+          </Tooltip> */}
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Link to="/modeller"  className="text-gray-400 hover:text-gray-100 relative transition 
-                   duration-300 ease-in-out hover:bg-accent p-5 border-b" >
-                <GitMerge className="h-5 w-5" />
-                <span className="sr-only">Modeller</span>
+              <Link to="/explorer" className="p-3 hover:bg-gray-200 dark:hover:bg-gray-800 flex flex-col items-center justify-center border-b">
+                <Compass className="w-6 h-6 mb-1" />
+                <span className="text-xs">Explorer</span>
               </Link>
             </TooltipTrigger>
             <TooltipContent side="right">
-              <p>Modeller</p>
+              <p>Explore data</p>
             </TooltipContent>
           </Tooltip>
+
           <Tooltip>
             <TooltipTrigger asChild>
-              <Link to="/explorer" className="text-gray-400 hover:text-gray-100 relative transition 
-                   duration-300 ease-in-out hover:bg-accent p-5 border-b" >
-                <Search className="h-5 w-5" />
-                <span className="sr-only">Explorer</span>
+              <Link to="/modeller" className="p-3 hover:bg-gray-200 dark:hover:bg-gray-800 flex flex-col items-center justify-center border-b">
+                <Network className="w-6 h-6 mb-1" />
+                <span className="text-xs">Modeller</span>
               </Link>
             </TooltipTrigger>
             <TooltipContent side="right">
-              <p>Explorer</p>
+              <p>Model data</p>
             </TooltipContent>
           </Tooltip>
+        </nav>
+
+        <div className="flex flex-col items-center space-y-4">
           <Tooltip>
             <TooltipTrigger asChild>
-            <Link to="/data"   className="text-gray-400 hover:text-gray-100 relative transition 
-                   duration-300 ease-in-out hover:bg-accent p-5 border-b" >
-            <Table className="h-5 w-5" />
-                <span className="sr-only">Data Management</span>
+              <Link to="/activity" className="p-3 hover:bg-gray-200 dark:hover:bg-gray-800 flex flex-col items-center justify-center ">
+                <Activity className="w-6 h-6 mb-1" />
+                <span className="text-xs">Activity</span>
               </Link>
             </TooltipTrigger>
             <TooltipContent side="right">
-              <p>Data Management</p>
+              <p>View activity</p>
             </TooltipContent>
           </Tooltip>
- 
-        </TooltipProvider>
-      </nav>
-      <div className="flex flex-col items-center space-y-4">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="text-gray-400 hover:text-gray-100">
-                <HelpCircle className="h-5 w-5" />
-                <span className="sr-only">Help</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              <p>Help</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
+        </div>
+      </TooltipProvider>
     </aside>
   )
 }
