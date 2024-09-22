@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Header } from '@/components/structure/header'
-import { LeftNav } from '@/components/structure/left-nav'
-import { MainContent } from '@/components/structure/main'
+import { Header } from '@/components/structures/header'
+import { LeftNav } from '@/components/structures/left-nav'
+import { MainContent } from '@/components/structures/main'
 
 
 export default function ExplorerPage() {
   const [workspaces, setWorkspaces] = useState([])
-  const [currentWorkspace, setCurrentWorkspace] = useState('Personal')
+  const [activeWorkspace, setActiveWorkspace] = useState('Personal')
   const [currentPageIndex, setCurrentPageIndex] = useState(0)
   const [pages, setPages] = useState(['Page 1', 'Page 2', 'Page 3'])
   const [theme, setTheme] = useState('dark')
@@ -32,10 +32,10 @@ export default function ExplorerPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen ">
+    <div className="flex flex-col min-h-screen bg-background">
       <Header theme={theme} toggleTheme={toggleTheme} initialWorkspaces={initialWorkspaces} />
       <div className="flex flex-1 overflow-hidden">
-        <LeftNav currentWorkspace={currentWorkspace} setCurrentWorkspace={setCurrentWorkspace} />
+        <LeftNav activeWorkspace={activeWorkspace} setActiveWorkspace={setActiveWorkspace} />
         <MainContent
           pages={pages}
           currentPageIndex={currentPageIndex}
