@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { ChevronDown, ExpandIcon, Notebook, Moon, Plus, Search, Sun, } from "lucide-react"
+import { ChevronDown, Notebook, ExpandIcon, Database, Moon, Plus, Search, Sun, } from "lucide-react"
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { Link } from "react-router-dom"
 import { Workspace } from "@/models/workspace"
@@ -59,9 +59,10 @@ export function Header() {
   return (
     <header className=" ">
       <div className="container-fluid mx-auto border-b h-[50px] px-3 py-1 flex items-center justify-between">
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center space-x-1">
           {/* <img src={logoIcon} className="w-5 h-5" alt="Invana Studio"/> */}
-          <span className="text-xl font-bold">Invana Studio</span>
+          <span ><Notebook className="text-xxs" /></span>
+          <span className="font-bold">hello-world</span>
         </div>
  
         <div className="flex items-center space-x-2 h-full">
@@ -70,8 +71,8 @@ export function Header() {
           {workspaces.length > 0 ?
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="flex items-center space-x-2 ">
-                  <Notebook className=" h-4 " />
+                <Button variant="ghost" className="flex items-center space-x-2 ">
+                  <Database className=" h-4 " />
                   <span >{activeWorkspace?.name || "select workspace"}</span>
                   <ChevronDown className="h-4 w-4" />
                 </Button>
@@ -96,7 +97,7 @@ export function Header() {
                     key={workspace.id}
                     onClick={() => navigateToWorkspace(workspace)}
                     className="cursor-pointer"
-                  ><Notebook className=" h-4 " />
+                  ><Database className=" h-4 " />
                     {workspace.name}
                   </DropdownMenuItem>
                 ))}
