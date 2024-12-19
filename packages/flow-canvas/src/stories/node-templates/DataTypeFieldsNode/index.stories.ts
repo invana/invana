@@ -25,5 +25,6 @@ export const DataTypeFieldsNode: Story = {
   args: {
     nodes: data.nodes,
     edges: data.edges,
+    layoutDirection: "LR"
   },
 };
