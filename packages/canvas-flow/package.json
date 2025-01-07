@@ -1,5 +1,5 @@
 {
-  "name": "@invana/flow-canvas",
+  "name": "@invana/canvas-flow",
   "version": "0.0.0",
   "type": "module",
   "main": "dist/index.umd.js",
@@ -12,7 +12,7 @@
   "scripts": {
     "build": "tsc -b && vite build",
     "build-storybook": "storybook build",
-    "build:styles": "postcss ./src/index.css -o ./dist/flow-canvas.css --env production",
+    "build:styles": "postcss ./src/index.css -o ./dist/canvas-flow.css --env production",
     "lint": "eslint .",
     "storybook": "storybook dev -p 6011",
     "storybook-build": "storybook build"
