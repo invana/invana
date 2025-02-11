@@ -1,6 +1,6 @@
 import { LeftNavItem, useThemeStore } from '@invana/ui';
-import { LeftNavAppLayout } from '@invana/ui/themes/left-nav-app/layout';
-import { useLeftNavAppLayoutStore } from '@invana/ui/themes/left-nav-app/store';
+import { DefaultV1Layout } from '@invana/ui/themes/layout-v1/layout';
+import { useDefaultV1LayoutStore } from '@invana/ui/themes/layout-v1/store';
 import { Activity, Info, MonitorCog, Network, Terminal } from 'lucide-react';
 import { Button } from '@invana/ui';
 import React, { useState, useRef, useEffect } from 'react';
@@ -116,7 +116,7 @@ const ExplorerPage: React.FC = () => {
     bottomContentName,
     toggleLeftContent,
     toggleBottomContent
-  } = useLeftNavAppLayoutStore()
+  } = useDefaultV1LayoutStore()
 
   const topNavItems: LeftNavItem[] = [
     {
@@ -191,7 +191,7 @@ const ExplorerPage: React.FC = () => {
   //   // alert("Right-click is disabled on this element!");
   // });
 
-  return <LeftNavAppLayout
+  return <DefaultV1Layout
     headerProps={{
       left: (
         <>
