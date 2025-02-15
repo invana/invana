@@ -1,110 +1,185 @@
-import { GraphStore, ICanvasData, ICanvasEdge, ICanvasNode } from "@invana/data-store";
-import { IGraphSchema } from "@invana/data-store/types/schema";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
+// GraphStore.ts
 
+import { create } from 'zustand';
+import Graph from "graphology";
+import { APIService } from "../connector/apiService";
+import { ICanvasEdge, ICanvasItemID, ICanvasNode } from "@invana/data-store";
 
-export interface CanvasGraphDataState {
+interface GraphStore {
+  graph: Graph;
 
-  graphStore: GraphStore
+  // Node CRUD operations
+  addNode: (node: ICanvasNode) => Promise<void>;
+  updateNode: (nodeId: ICanvasItemID, updatedNode: Partial<ICanvasNode>) => Promise<void>;
+  deleteNode: (nodeId: ICanvasItemID) => Promise<void>;
 
-  // for data 
-  // nodes: ICanvasNode[];
-  // edges: ICanvasEdge[];
+  // Edge CRUD operations
+  addEdge: (edge: ICanvasEdge) => Promise<void>;
+  updateEdge: (edgeId: ICanvasItemID, updatedEdge: Partial<ICanvasEdge>) => Promise<void>;
+  deleteEdge: (edgeId: ICanvasItemID) => Promise<void>;
 
-  // addNodes: (nodes: ICanvasNode[]) => void;
-  // addEdges: (edges: ICanvasEdge[]) => void;
+  // // Combo CRUD operations
+  // addCombo: (combo: ICanvasNode) => Promise<void>;
+  // updateCombo: (comboId: ICanvasItemID, updatedCombo: Partial<ICanvasNode>) => Promise<void>;
+  // deleteCombo: (comboId: ICanvasItemID) => Promise<void>;
 
-  addData: (data: ICanvasData, callback: () => void) => void;
-
-  // removeNodesByIds: (nodeIds: string[]) => void;
-  // removeEdgesByIds: (edgeIds: string[]) => void;
-
-  updateNode: (nodeId: string, node: Omit<ICanvasNode, 'id'>) => void
-  updateEdge: (edgeId: string, edge: Omit<ICanvasEdge, 'id'>) => void
-
-  clear: () => void;
-
-  getGraphSchema: () => IGraphSchema;
-
-  // updateNodeSchema: (nodeType: string, nodeSchema: INodeSchema) => void;
-  // updateEdgeSchema: (edgeType: string, edgeSchema: IEdgeSchema) => void;
-
-  // deleteNodeSchema: (nodeType: string) => void;
-  // deleteEdgeSchema: (edgeType: string) => void;
-
-  // getNodeSchema: (nodeType: string) => INodeSchema | null;
-  // getEdgeSchema: (edgeType: string) => IEdgeSchema | null;
-
+  // Local operations
+  clearGraph: () => void;
 }
 
 
-export const useCanvasGraphDataStore = create(
-  persist<CanvasGraphDataState>(
-    (set, get) => ({
-      graphStore: new GraphStore(),
+const apiService = new APIService("http://localhost:8200");
 
-      // nodes: [],
-      // edges: [],
-      // nodeSchema: {},
-      // edgeSchema: {},
-      getGraphSchema: () => {
-        return get().graphStore.generateSchema();
-      },
+export const useGraphStore = create<GraphStore>((set, get) => ({
+  graph: new Graph({ multi: true, type: "mixed" }),
 
-      addData: (data, callback) => {
-        set((state) => {
-          state.graphStore.addData(data, callback);
-          return { graphStore: state.graphStore };
-        })
-      },
-      // addNodes: (nodes: ICanvasNode[]) => set((state) => ({ nodes: [...state.nodes, ...nodes] })),
-      // addEdges: (edges: ICanvasEdge[]) => set((state) => ({ edges: [...state.edges, ...edges] })),
+  // ---------------------------
+  // Node operations
+  // ---------------------------
+  addNode: async (node: ICanvasNode) => {
+    try {
+      // First, persist via API
+      await apiService.createNode(node);
+      const graph = get().graph;
+      if (!graph.hasNode(node.id)) {
+        // Merge API-provided data if needed; here we simply add the node locally.
+        graph.addNode(node.id, { ...node, isCombo: false });
+        console.log("======", node)
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to add node:", error);
+    }
+  },
 
-      // removeNodesByIds: (nodeIds: string[]) => set((state) => ({ nodes: state.nodes.filter(node => !nodeIds.includes(node.id)) })),
-      // removeEdgesByIds: (edgeIds: string[]) => set((state) => ({ edges: state.edges.filter(edge => !edgeIds.includes(edge.id)) })),
+  updateNode: async (nodeId: ICanvasItemID, updatedNode: Partial<ICanvasNode>) => {
+    try {
+      await apiService.updateNode(nodeId, updatedNode);
+      const graph = get().graph;
+      if (graph.hasNode(nodeId)) {
+        graph.mergeNodeAttributes(nodeId, updatedNode);
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to update node:", error);
+    }
+  },
 
-      updateNode: (nodeId: string, node: Omit<ICanvasNode, 'id'>) => {
-        set((state) => {
-          state.graphStore.updateNodeProperties(nodeId, node);
-          return { graphStore: state.graphStore };
-        });
-      },
+  deleteNode: async (nodeId: ICanvasItemID) => {
+    try {
+      await apiService.deleteNode(nodeId);
+      const graph = get().graph;
+      if (graph.hasNode(nodeId)) {
+        // Dropping a node removes its connected edges automatically.
+        graph.dropNode(nodeId);
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to delete node:", error);
+    }
+  },
 
-      updateEdge: (edgeId: string, edge: Omit<ICanvasEdge, 'id'>) => {
-        set((state) => {
-          state.graphStore.updateEdgeProperties(edgeId, edge);
-          return { graphStore: state.graphStore };
-        });
-      },
+  // ---------------------------
+  // Edge operations
+  // ---------------------------
+  addEdge: async (edge: ICanvasEdge) => {
+    try {
+      await apiService.createEdge(edge);
+      const graph = get().graph;
+      if (!graph.hasEdge(edge.id)) {
+        graph.addEdgeWithKey(edge.id, edge.source, edge.target, { ...edge });
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to add edge:", error);
+    }
+  },
 
-      clear: () => set((state) => {
-        state.graphStore.clear();
-        return { graphStore: state.graphStore };
-      }),
+  updateEdge: async (edgeId: ICanvasItemID, updatedEdge: Partial<ICanvasEdge>) => {
+    try {
+      await apiService.updateEdge(edgeId, updatedEdge);
+      const graph = get().graph;
+      if (graph.hasEdge(edgeId)) {
+        graph.mergeEdgeAttributes(edgeId, updatedEdge);
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to update edge:", error);
+    }
+  },
 
-      //
-      // updateNodeSchema: (nodeType: string, nodeSchema: INodeSchema) => set((state) => ({
-      //   nodeSchema: { ...state.nodeSchema, [nodeType]: nodeSchema }
-      // })),
-      // updateEdgeSchema: (edgeType: string, edgeSchema: IEdgeSchema) => set((state) => ({
-      //   edgeSchema: { ...state.edgeSchema, [edgeType]: edgeSchema }
-      // })),
-      // deleteNodeSchema: (nodeType: string) => set((state) => {
-      //   const { [nodeType]: _, ...nodeSchema } = state.nodeSchema;
-      //   return { nodeSchema };
-      // }),
-      // deleteEdgeSchema: (edgeType: string) => set((state) => {
-      //   const { [edgeType]: deleted, ...edgeSchema } = state.edgeSchema;
-      //   return { edgeSchema };
-      // }),
-      // getNodeSchema: (nodeType: string) => get().nodeSchema[nodeType] || null,
-      // getEdgeSchema: (edgeType: string) => get().edgeSchema[edgeType] || null,
+  deleteEdge: async (edgeId: ICanvasItemID) => {
+    try {
+      await apiService.deleteEdge(edgeId);
+      const graph = get().graph;
+      if (graph.hasEdge(edgeId)) {
+        graph.dropEdge(edgeId);
+        set({ graph });
+      }
+    } catch (error) {
+      console.error("Failed to delete edge:", error);
+    }
+  },
 
+  // // ---------------------------
+  // // Combo operations
+  // // ---------------------------
+  // addCombo: async (combo: ICanvasNode) => {
+  //   try {
+  //     await apiService.createCombo(combo);
+  //     const graph = get().graph;
+  //     if (!graph.hasNode(combo.id)) {
+  //       // Mark as a combo by setting an extra flag
+  //       graph.addNode(combo.id, { ...combo, isCombo: true });
+  //       set({ graph });
+  //     }
+  //   } catch (error) {
+  //     console.error("Failed to add combo:", error);
+  //   }
+  // },
 
-    }),
-    {
-      name: 'canvas-graph-data-storage',
-    },
-  ),
-)
+  // updateCombo: async (comboId: ICanvasItemID, updatedCombo: Partial<ICanvasNode>) => {
+  //   try {
+  //     await apiService.updateCombo(comboId, updatedCombo);
+  //     const graph = get().graph;
+  //     if (graph.hasNode(comboId)) {
+  //       const attributes = graph.getNodeAttributes(comboId);
+  //       if (attributes.isCombo) {
+  //         graph.mergeNodeAttributes(comboId, updatedCombo);
+  //         set({ graph });
+  //       } else {
+  //         console.warn(`Node with id "${comboId}" is not marked as a combo.`);
+  //       }
+  //     }
+  //   } catch (error) {
+  //     console.error("Failed to update combo:", error);
+  //   }
+  // },
+
+  // deleteCombo: async (comboId: ICanvasItemID) => {
+  //   try {
+  //     await apiService.deleteCombo(comboId);
+  //     const graph = get().graph;
+  //     if (graph.hasNode(comboId)) {
+  //       const attributes = graph.getNodeAttributes(comboId);
+  //       if (attributes.isCombo) {
+  //         graph.dropNode(comboId);
+  //         set({ graph });
+  //       } else {
+  //         console.warn(`Node with id "${comboId}" is not marked as a combo.`);
+  //       }
+  //     }
+  //   } catch (error) {
+  //     console.error("Failed to delete combo:", error);
+  //   }
+  // },
+
+  // ---------------------------
+  // Clear the entire graph
+  // ---------------------------
+  clearGraph: () => {
+    const graph = get().graph;
+    graph.clear();
+    set({ graph });
+  },
+}));

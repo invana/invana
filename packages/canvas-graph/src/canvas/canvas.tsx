@@ -1,92 +1,67 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { Graph } from '@antv/g6';
-import { CanvasGraphProps } from './types';
-import { CanvasManager } from '../manager';
-import { mergeDeep } from '@invana/data-store';
-import { DEFAULT_CANVAS_GRAPH_OPTIONS } from '../manager/defaults';
-import { GraphRenderer } from '../renderer';
+// CanvasGraph.tsx
+import React, { useMemo } from "react";
+import { useGraphStore } from "../store/data";
+import { ICanvasEdge, ICanvasNode } from "@invana/data-store";
 
 
+export const CanvasGraph = () => {
+  // Subscribe to store actions and a derived state for re-rendering.
+  const addNode = useGraphStore((state) => state.addNode);
+  const addEdge = useGraphStore((state) => state.addEdge);
+  const graph = useGraphStore((state) => state.graph);
 
-// export interface GraphinRef extends Graph {
-//   graph: Graph;
-// }
-// const MemoizedGraphin = React.memo(Graphin, () => true);
+  // Derive computed values to trigger re-renders when graph changes.
+  // Here we use useMemo to compute nodes and edges arrays.
+  const nodes = useMemo(() => graph.nodes(), [graph, graph.order]);
+  const edges = useMemo(() => graph.edges(), [graph, graph.size]);
 
-export const CanvasGraph: React.FC<CanvasGraphProps> = React.memo(forwardRef((props, ref) => {
-
-  // useEffect(() => {
-  //   const handleContextMenu = (event: MouseEvent) => event.preventDefault();
-  //   document.addEventListener("contextmenu", handleContextMenu);
-
-  //   return () => {
-  //     document.removeEventListener("contextmenu", handleContextMenu);
-  //   };
-  // }, []);
-
-
-  const localRef = useRef<Graph | null>(null);
-  // const canvasManagerRef = useRef<CanvasManager | null>(null);
-
-  useImperativeHandle(ref, () => ({
-    // Expose methods or properties to the parent component
-    // get: () => {
-    //   console.log('someMethod called');
-    // },
-    getGraph: () => {
-      console.log("getGraph called", localRef.current);
-      return localRef.current;
-    },
-    getGraphManager: () => {
-      // console.log("getGraphManager called", canvasManagerRef.current);
-      // return canvasManagerRef.current;
-    }
-    // getGraphManager: () => {
-    //   console.log("getGraphManager")
-    //   return canvasManager
-    // }
-
-  }));
-
-  const canvasManager = useRef<CanvasManager | null>(null);
-
-  useEffect(() => {
-    return () => {
-      canvasManager.current?.destroy();
+  const handleAddNode = () => {
+    // Create a new node object.
+    console.log("===CanvasGraph.handleAddNode")
+    const newNode: ICanvasNode = {
+      id: `node-${Date.now()}`,
+      type: "Person",
+      label: "New Node",
+      properties: {},
     };
-  }, []);
+    addNode(newNode);
+  };
 
-  // const optionsRef = useRef<CanvasManagerOptions>(mergeDeep(DEFAULT_CANVAS_GRAPH_OPTIONS, props.options ?? {}));
-  console.log("=======CanvasGraph.loaded options CanvasManagerOptions", props.graphName, props.options,)
+  const handleAddEdge = () => {
+    if (nodes.length < 2) return;
+    // For example, add an edge between the first two nodes.
+    const newEdge: ICanvasEdge = {
+      id: `edge-${Date.now()}`,
+      source: nodes[0],
+      target: nodes[1],
+      type: "connection",
+      properties: {},
+    };
+    addEdge(newEdge);
+  };
 
-  console.log("Graphin options======", props.graphName)
+  console.log("===CanvasGraph.nodes", nodes, edges)
   return (
-    <GraphRenderer
-      ref={localRef}
-      id={props.graphName}
-      style={props.containerStyle ?? {}}
-      options={{}}
-      onReady={(graph) => {
-        const options = mergeDeep(DEFAULT_CANVAS_GRAPH_OPTIONS, props.options || {})
-        const initData = props.initData ?? { 'nodes': [], 'edges': [] }
-        console.log("Graphin onReady", props.graphName, graph, options);
-        canvasManager.current = new CanvasManager(graph, options);
-        if (canvasManager.current) {
-          canvasManager.current.store.addData(initData, () => canvasManager.current?.render());
-        }
-        if (props.onReady) {
-          props?.onReady?.(canvasManager.current);
-        }
-        // canvasManagerRef.current = canvasManager;
-      }}
-      // onDestroy={() => {
-      onDestroy={() => {
-        console.log("Graphin onDestroy");
-        // localRef.current?.destroy();
-        canvasManager.current?.destroy();
-        props?.onDestroy?.();
-      }}
-    // ref={graphinRef}
-    />
+    <div>
+      <h1>Graph Data</h1>
+      <button onClick={handleAddNode}>Add Node</button>
+      <button onClick={handleAddEdge}>Add Edge</button>
+
+      <p>Total Nodes: {nodes.length}</p>
+      <p>Total Edges: {edges.length}</p>
+
+      <h2>Nodes</h2>
+      <ul>
+        {nodes.map((nodeId) => {
+          const attributes = graph.getNodeAttributes(nodeId);
+          return (
+            <li key={nodeId}>
+              <strong>{nodeId}</strong>: {JSON.stringify(attributes)}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
-}));
+};
+
