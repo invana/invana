@@ -196,12 +196,20 @@ export const data: { nodes: DataTreeNodeProps[], edges: Edge[] } = {
       source: "1",
       sourceHandle: "table-1",
       target: "3",
+      targetHandle: 'index-1-1',
+      style: {
+        'zIndex': 1000
+      }
     },
     {
       id: "table-2-4",
       source: "1",
       sourceHandle: "table-2",
       target: "4",
+      targetHandle: 'columns-2',
+      style: {
+        'zIndex': 10
+      }
     },
 
     {
