@@ -33,7 +33,7 @@ jobs:
         run: cd docs && mkdocs build --site-dir ../site
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: site/
 
