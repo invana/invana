@@ -70,6 +70,57 @@ export function isLiveStep(s: ThinkingStep): boolean {
 
 // ── Step list ─────────────────────────────────────────────────────────────────
 
+/** A clarifying question a step paused on, nested under that step's row
+ *  instead of floating above the timeline — the question and (once resolved)
+ *  the answer read as part of that step's own record. A step that asked
+ *  several rounds keeps them all, in the order they were asked. */
+export interface StepClarification {
+	question: string;
+	options: string[];
+	/** Set once the run has resumed — what the user picked or typed. */
+	answer?: string;
+}
+
+/**
+ * One offered answer, as a console line rather than a button — the options
+ * belong to the step that asked, so they read as part of the timeline
+ * (`○ Show routes between airports`) instead of a widget floating over it.
+ * They exist only while the question is open; once answered the step keeps the
+ * question and the answer, and the full option set lives in its trace.
+ */
+function OptionRow({
+	glyph,
+	label,
+	onSelect,
+}: {
+	glyph?: string;
+	label: string;
+	onSelect?: () => void;
+}) {
+	const body = (
+		<>
+			<span className="shrink-0 select-none text-border" aria-hidden>
+				{glyph ?? "○"}
+			</span>
+			<span className="min-w-0 break-words text-left">{label}</span>
+		</>
+	);
+	const className =
+		"flex max-w-full gap-2 rounded-control px-1 py-0.5 text-muted-foreground";
+	if (!onSelect) {
+		return <span className={className}>{body}</span>;
+	}
+	return (
+		<button
+			type="button"
+			onClick={onSelect}
+			className={`${className} hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
+		>
+			{body}
+		</button>
+	);
+}
+
 export interface StepListProps {
 	steps: ThinkingStep[];
 	/** The model's rationale streamed under the running Understand step (UC2). */
@@ -79,6 +130,11 @@ export interface StepListProps {
 	openTraceId?: string | null;
 	/** Wrap rows with the trace disclosure of the open step. */
 	renderTrace?: (step: ThinkingStep) => React.ReactNode;
+	/** Clarifying rounds to nest under their step, keyed by step id — one entry
+	 *  per question the step asked, in the order it asked them. */
+	clarifications?: Map<string, StepClarification[]>;
+	onSelectOption?: (text: string) => void;
+	onTypeInstead?: () => void;
 	className?: string;
 }
 
@@ -86,7 +142,9 @@ export interface StepListProps {
  * The tasks behind a reply as `ChatSessionTaskRow`s (RFC-055 § 4): status dot,
  * label, one-liner, duration (ticking while running). A retried step shows one
  * row per attempt (RFC-052 § 3.2); the reasoning line hangs under a running
- * Understand; the open step's trace disclosure renders beneath its row.
+ * Understand; the open step's trace disclosure renders beneath its row; a
+ * step that paused for input carries its question (and once answered, the
+ * answer) nested under it, in place instead of above the whole timeline.
  */
 export function StepList({
 	steps,
@@ -94,6 +152,9 @@ export function StepList({
 	onOpenTrace,
 	openTraceId,
 	renderTrace,
+	clarifications,
+	onSelectOption,
+	onTypeInstead,
 	className,
 }: StepListProps) {
 	const now = useTicker(steps.some(isLiveStep));
@@ -104,12 +165,20 @@ export function StepList({
 				const isRetryOf = next && next.seq === step.seq ? next : undefined;
 				const showReasoning =
 					reasoning && step.status === "running" && step.seq === 0;
+				const rounds = clarifications?.get(step.id);
+				const waiting = rounds?.some((c) => !c.answer) ?? false;
 				return (
 					<div key={step.id} className="flex flex-col gap-px">
 						<ChatSessionTaskRow
 							status={TASK_STATUS[step.status]}
 							name={step.label}
-							description={stepDescription(step, isRetryOf)}
+							// A step showing the question it is waiting on spells that out
+							// right underneath — its own "needs input · N options offered"
+							// would say it a second time, on the same screen. Once
+							// answered the description is the step's real one again.
+							description={
+								waiting ? undefined : stepDescription(step, isRetryOf)
+							}
 							meta={stepDuration(step, now)}
 							onClick={onOpenTrace ? () => onOpenTrace(step) : undefined}
 							className={
@@ -120,6 +189,55 @@ export function StepList({
 							<ChatSessionActivitySubLine className="pl-5 italic">
 								{reasoning}
 							</ChatSessionActivitySubLine>
+						)}
+						{rounds && rounds.length > 0 && (
+							<div className="flex flex-col gap-px pb-1 pl-5">
+								{/* Every round the step asked, in order — what was asked
+								    and what was answered. The options are the live way to
+								    answer, so they exist only while a round is open; the
+								    full set stays in the step's trace. */}
+								{rounds.map((round, ri) => (
+									<div
+										key={`${step.id}-ask-${ri}`}
+										className="flex flex-col gap-px"
+									>
+										<ChatSessionActivitySubLine>
+											asked: “{round.question}”
+										</ChatSessionActivitySubLine>
+										{round.answer ? (
+											<ChatSessionActivitySubLine>
+												you answered: “{round.answer}”
+											</ChatSessionActivitySubLine>
+										) : (
+											round.options.length > 0 && (
+												<div className="flex flex-col items-start gap-px pl-4">
+													{round.options.map((option, oi) => (
+														<OptionRow
+															key={`${step.id}-opt-${ri}-${oi}`}
+															label={option}
+															// Static on a read-only surface like the
+															// Tasks view, which has no composer to
+															// resume into.
+															onSelect={
+																onSelectOption
+																	? () => onSelectOption(option)
+																	: undefined
+															}
+														/>
+													))}
+													{onTypeInstead && (
+														<OptionRow
+															glyph="✎"
+															label="Something else — let me type"
+															onSelect={onTypeInstead}
+														/>
+													)}
+												</div>
+											)
+										)}
+									</div>
+								))}
+							</div>
 						)}
 						{openTraceId === step.id && renderTrace && (
 							<div className="pb-1 pl-5">{renderTrace(step)}</div>

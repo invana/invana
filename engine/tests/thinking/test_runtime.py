@@ -52,9 +52,18 @@ def stub_tasks(monkeypatch):
     async def ask(ctx, v):
         calls["ask"] = calls.get("ask", 0) + 1
         if calls["ask"] == 1:
-            raise NeedsInput(question="Which one?", options=["A", "B"], detail="which one?")
+            raise NeedsInput(question="Which one?", options=["A", "B"])
         v.result = _tabular()
         return Out(detail=f"answered with {v.prompt}")
+
+    async def ask_twice(ctx, v):
+        """Two rounds of clarification on one run (RFC-055 UC7), and it reports
+        back what it was answering so the runtime's `answering` is under test."""
+        n = calls["ask2"] = calls.get("ask2", 0) + 1
+        if n <= 2:
+            raise NeedsInput(question=f"Question {n}?", options=["A", "B"])
+        v.result = _tabular()
+        return Out(detail=f"answered with {v.prompt}", input={"answering": v.answering})
 
     async def slow(ctx, v):
         await asyncio.sleep(30)
@@ -63,6 +72,7 @@ def stub_tasks(monkeypatch):
     monkeypatch.setitem(task_registry.TASKS, "stub_ok", ok)
     monkeypatch.setitem(task_registry.TASKS, "stub_flaky", flaky)
     monkeypatch.setitem(task_registry.TASKS, "stub_ask", ask)
+    monkeypatch.setitem(task_registry.TASKS, "stub_ask_twice", ask_twice)
     monkeypatch.setitem(task_registry.TASKS, "stub_slow", slow)
     project = Step("shape_for_canvas", "Project")
     for wf in (
@@ -79,6 +89,7 @@ def stub_tasks(monkeypatch):
             ),
         ),
         Workflow("stub-ask", (Step("stub_ask", "Understand"), project)),
+        Workflow("stub-ask-twice", (Step("stub_ask_twice", "Understand"), project)),
         Workflow("stub-slow", (Step("stub_slow", "Execute"), project)),
     ):
         monkeypatch.setitem(workflows.WORKFLOWS, wf.key, wf)
@@ -163,7 +174,10 @@ class TestRuntime:
         await _run(runtime, th.id)
 
         th = await _fresh(session, Thinking, th.id)
-        assert th.status == "awaiting_input" and th.cursor == {"step": 0}
+        # The cursor carries the question too, so the resumed attempt can record
+        # what it answered.
+        assert th.status == "awaiting_input"
+        assert th.cursor == {"step": 0, "question": "Which one?"}
         question = await _fresh(session, SessionMessage, assistant.id)
         assert question.content == "Which one?" and question.clarification_options == ["A", "B"]
         assert (await _steps(session, th.id))[0].status == "needs_input"
@@ -183,6 +197,58 @@ class TestRuntime:
             (2, "succeeded", True),
         ]
         assert understand[1].detail == "answered with A"
+
+    async def test_several_clarifying_rounds_stay_on_the_record(
+        self, session, session_factory, graph, user, stub_tasks
+    ):
+        """A run may ask more than once. Each round is its own ask reply + answer
+        on the same thinking, and its own Understand attempt — which is what the
+        thread's timeline reads back to show every question and answer."""
+        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        sess, assistant, th = await _open(session, graph, user, "stub-ask-twice")
+        await _run(runtime, th.id)
+
+        th = await _fresh(session, Thinking, th.id)
+        assert th.cursor == {"step": 0, "question": "Question 1?"}
+        sess = await _fresh(session, type(sess), sess.id)
+        _, second_ask = await thinking_services.resume_turn(session, sess=sess, thinking=th, answer="A")
+        await session.commit()
+        await _run(runtime, th.id)
+
+        th = await _fresh(session, Thinking, th.id)
+        assert th.status == "awaiting_input"
+        assert th.cursor == {"step": 0, "question": "Question 2?"}
+        sess = await _fresh(session, type(sess), sess.id)
+        _, final = await thinking_services.resume_turn(session, sess=sess, thinking=th, answer="B")
+        await session.commit()
+        await _run(runtime, th.id)
+
+        assert (await _fresh(session, Thinking, th.id)).status == "succeeded"
+        # One Understand attempt per round, the last one carrying what it answered.
+        understand = [s for s in await _steps(session, th.id) if s.label == "Understand"]
+        assert [(s.attempt, s.status) for s in understand] == [
+            (1, "needs_input"),
+            (2, "needs_input"),
+            (3, "succeeded"),
+        ]
+        assert understand[2].input == {"answering": "Question 2?"}
+        # The thread the timeline is rebuilt from: ask · answer · ask · answer · reply.
+        first_ask = await _fresh(session, SessionMessage, assistant.id)
+        second = await _fresh(session, SessionMessage, second_ask.id)
+        assert (first_ask.content, first_ask.clarification_options) == ("Question 1?", ["A", "B"])
+        assert (second.content, second.clarification_options) == ("Question 2?", ["A", "B"])
+        answers = [
+            m.content
+            for m in (
+                await session.execute(
+                    select(SessionMessage)
+                    .where(SessionMessage.session_id == sess.id, SessionMessage.role == "user")
+                    .order_by(SessionMessage.seq)
+                )
+            ).scalars()
+        ]
+        assert answers == ["hello", "A", "B"]
+        assert (await _fresh(session, SessionMessage, final.id)).status.value == "ok"
 
     async def test_cancel_stops_the_running_step_and_leaves_the_rest_queued(
         self, session, session_factory, graph, user, stub_tasks

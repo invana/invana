@@ -1,5 +1,4 @@
 import {
-	Button,
 	ChatSessionActivityRow,
 	type ChatSessionActivityStatus,
 	ChatSessionActivitySubLine,
@@ -14,7 +13,6 @@ import {
 	Info,
 	ListTree,
 	Network,
-	Pencil,
 	RotateCw,
 	ThumbsDown,
 	ThumbsUp,
@@ -33,10 +31,11 @@ import {
 	LIVE_THINKING_STATUSES,
 	type ThinkingStep,
 } from "../../../../types/thinking";
-import { ResultBlock } from "./ResultBlock";
+import { LoadToCanvasAction, ResultBlock, loadableGraph } from "./ResultBlock";
 import { SessionContextDisclosure } from "./SessionContextDisclosure";
 import {
 	DiagnosisBlock,
+	type StepClarification,
 	StepList,
 	StepTrace,
 	StepsSummary,
@@ -81,6 +80,18 @@ export interface AssistantTurnProps {
 	prompt?: string;
 	/** A run is in flight somewhere in the session — disables re-run. */
 	isRunning: boolean;
+	/** The full step list for this reply's run, merged across a clarification
+	 *  pause/resume (RFC-055 UC7) so a paused-then-continued run reads as one
+	 *  seamless list — same as the reference mock's `resume()`, which mutates
+	 *  a single turn in place rather than starting a second one. Falls back to
+	 *  this reply's own steps when omitted. */
+	steps?: ThinkingStep[];
+	/** Clarifying rounds to nest under their step (RFC-055 UC7) — see
+	 *  `StepList`'s `clarifications` prop. */
+	clarifications?: Map<string, StepClarification[]>;
+	/** This reply's graph result is already on the canvas — the thread saw a
+	 *  `load` operation turn for it (RFC-046), so the offer is spent. */
+	loadedToCanvas?: boolean;
 	onRerun: (messageId: string) => void;
 	onFetchContext: (messageId: string) => Promise<SessionContextTurn[]>;
 	onSelectOption: (text: string) => void;
@@ -120,14 +131,19 @@ function Spinner() {
 	);
 }
 
-function RunningTurn({ message }: AssistantTurnProps) {
+function RunningTurn({
+	message,
+	steps: stepsProp,
+	clarifications,
+	onSelectOption,
+	onTypeInstead,
+}: AssistantTurnProps) {
 	const view = useThinkingStore((s) =>
 		message.thinkingId ? s.views[message.thinkingId] : undefined,
 	);
-	const steps = stepsFor(message, view);
+	const steps = stepsProp ?? stepsFor(message, view);
 	const [openTraceId, setOpenTraceId] = useState<string | null>(null);
 	const now = useTicker(true);
-	const current = steps.find((s) => s.status === "running");
 	const startedAt =
 		steps[0]?.startedAt?.getTime() ?? message.createdAt.getTime();
 	const elapsed = formatDuration(Math.max(0, now - startedAt));
@@ -135,11 +151,18 @@ function RunningTurn({ message }: AssistantTurnProps) {
 	return (
 		<ChatSessionActivityRow
 			status="pending"
+			// The spinner is the row's gutter marker, not a line of its own: the
+			// step list below already names the running step and ticks its
+			// elapsed, so a headline here would just say "Understand…" twice.
+			marker={<Spinner />}
 			footer={
 				<>
 					<StepList
 						steps={steps}
 						reasoning={view?.reasoning}
+						clarifications={clarifications}
+						onSelectOption={onSelectOption}
+						onTypeInstead={onTypeInstead}
 						onOpenTrace={(s) =>
 							setOpenTraceId((id) => (id === s.id ? null : s.id))
 						}
@@ -162,17 +185,14 @@ function RunningTurn({ message }: AssistantTurnProps) {
 				</>
 			}
 		>
-			<span className="flex items-center gap-2 text-muted-foreground">
-				<Spinner />
-				<span className="min-w-0 flex-1">
-					{current
-						? `${current.label}…`
-						: steps.length
-							? "Starting…"
-							: message.content}
+			{/* Only before the first step frame lands — from then on the list
+			    carries the labels and the times. */}
+			{steps.length === 0 && (
+				<span className="flex items-center gap-2 text-muted-foreground">
+					<span className="min-w-0 flex-1">Starting…</span>
+					<span className="shrink-0 font-mono tabular-nums">{elapsed}</span>
 				</span>
-				<span className="shrink-0 font-mono tabular-nums">{elapsed}</span>
-			</span>
+			)}
 		</ChatSessionActivityRow>
 	);
 }
@@ -181,6 +201,8 @@ function SettledTurn({
 	message,
 	prompt,
 	isRunning,
+	steps: stepsProp,
+	clarifications,
 	onRerun,
 	onFetchContext,
 	onSelectOption,
@@ -188,21 +210,55 @@ function SettledTurn({
 	onVote,
 	result,
 	onLoadToCanvas,
+	loadedToCanvas,
 }: AssistantTurnProps) {
 	const view = useThinkingStore((s) =>
 		message.thinkingId ? s.views[message.thinkingId] : undefined,
 	);
-	const steps = stepsFor(message, view);
+	const steps = stepsProp ?? stepsFor(message, view);
 	const isClarification =
 		(message.clarificationOptions?.length ?? 0) > 0 ||
 		view?.status === "awaiting_input";
 	const isStopped = message.status === "stopped";
-	// Steps stay open on a question back (the run is paused, not over) and
-	// collapse to the summary line once a reply is settled (UC6).
-	const [stepsOpen, setStepsOpen] = useState(isClarification);
+	// The step timeline is the auditable record of what ran — open by default
+	// so it never needs a click to see; "Steps" in the toolbar still folds it
+	// away for anyone who wants the short version.
+	const [stepsOpen, setStepsOpen] = useState(true);
 	const [openTraceId, setOpenTraceId] = useState<string | null>(null);
 	const [showQuery, setShowQuery] = useState(false);
 	const [showContext, setShowContext] = useState(false);
+
+	// A clarifying reply's text *is* the question, and the step it paused on
+	// already carries it ("asked: …") — printing it here too put the same
+	// sentence on screen twice.
+	// (Only while the timeline is open — folding the steps away must not take
+	// the question, and its options, with it.)
+	const echoedByStep =
+		stepsOpen &&
+		!!clarifications &&
+		[...clarifications.values()]
+			.flat()
+			.some((c) => c.question === message.content);
+	// The reply's text is the outcome the steps produced, so it hangs off the
+	// end of the timeline like every other detail line. With no timeline to
+	// hang from (a bare QL turn, a canvas operation log) an elbow-prefixed line
+	// would dangle from nothing — then it is the row's own body instead.
+	const hasSteps = steps.length > 0;
+	// A graph result is an offer the reply makes on its own line — "Returned 10
+	// nodes and 0 relationships. [Load to canvas]" — answered by clicking, and
+	// the answer is recorded underneath. The click state is page-local (like the
+	// result it acts on, RFC-024); `loadedToCanvas` is the same fact read back
+	// from the thread's own `load` operation turn (RFC-046), so a reload still
+	// shows it as answered.
+	const graph = loadableGraph(result);
+	const [clicked, setClicked] = useState(false);
+	const loaded = clicked || !!loadedToCanvas;
+	const textClass =
+		message.status === "error"
+			? "text-destructive"
+			: isStopped
+				? "text-warning"
+				: "text-foreground";
 
 	const status: ChatSessionActivityStatus =
 		message.status === "error"
@@ -308,63 +364,52 @@ function SettledTurn({
 		<StepTrace step={s} onClose={() => setOpenTraceId(null)} />
 	);
 
+	const replyBody =
+		graph && !loaded ? (
+			<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<span className="min-w-0">{message.content}</span>
+				<LoadToCanvasAction
+					onLoad={() => {
+						onLoadToCanvas(graph, message);
+						setClicked(true);
+					}}
+				/>
+			</span>
+		) : (
+			message.content
+		);
+
+	const toolbar = isStopped ? undefined : (
+		<ChatSessionMessageOptions actions={actions} />
+	);
+
+	// TEMP — the reply's header (the icon toolbar and the
+	// `claude_agent_sdk · claude-opus-5 · LLM 7.0s` meta line) is hidden while
+	// the timeline layout settles. Nothing is deleted: `toolbar` and `meta` are
+	// still built above, and putting the header back is uncommenting the two
+	// props on the row below. The two `void`s only keep them "used".
+	void toolbar;
+	void meta;
+
 	return (
 		<ChatSessionActivityRow
 			status={status}
-			actions={
-				isStopped ? undefined : <ChatSessionMessageOptions actions={actions} />
-			}
-			meta={meta || undefined}
+			// With a timeline, the steps carry the state — their own dots say
+			// which one is amber (waiting) or red (failed), so a second,
+			// turn-level dot beside them just reads as two statuses for one row.
+			// The gutter column stays (alignment) but empty.
+			marker={hasSteps ? <span className="h-1.5 w-1.5" /> : undefined}
+			// actions={toolbar}
+			// meta={meta || undefined}
 			footer={
 				<>
-					{isStopped && (
-						<ChatSessionActivitySubLine>
-							Interrupted · ask again, or narrow the question
-						</ChatSessionActivitySubLine>
-					)}
-					{/* Clarification options (RFC-038): pick one instead of retyping —
-					    it's sent as the answer, and the same thinking resumes (UC7). */}
-					{isClarification && (
-						<div className="flex flex-col items-start gap-1.5 py-1">
-							{(
-								message.clarificationOptions ??
-								view?.clarification?.options ??
-								[]
-							).map((option, i) => (
-								<Button
-									key={`${message.id}-opt-${i}`}
-									variant="outline"
-									size="sm"
-									className="h-auto max-w-full whitespace-normal break-words px-3 py-1.5 text-left font-normal"
-									onClick={() => onSelectOption(option)}
-								>
-									{option}
-								</Button>
-							))}
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-auto max-w-full gap-1.5 border-dashed px-3 py-1.5 text-left font-normal text-muted-foreground"
-								onClick={onTypeInstead}
-							>
-								<Pencil className="h-3 w-3 shrink-0" />
-								Something else — let me type
-							</Button>
-						</div>
-					)}
-					{message.status === "error" && view?.diagnosis && (
-						<DiagnosisBlock
-							diagnosis={view.diagnosis}
-							onRetry={
-								message.sourceQuery ? () => onRerun(message.id) : onTypeInstead
-							}
-							onFocusComposer={onTypeInstead}
-						/>
-					)}
-					{steps.length > 0 &&
+					{hasSteps &&
 						(stepsOpen ? (
 							<StepList
 								steps={steps}
+								clarifications={clarifications}
+								onSelectOption={onSelectOption}
+								onTypeInstead={onTypeInstead}
 								onOpenTrace={(s) =>
 									setOpenTraceId((id) => (id === s.id ? null : s.id))
 								}
@@ -384,6 +429,33 @@ function SettledTurn({
 								onClick={() => setStepsOpen(true)}
 							/>
 						))}
+					{/* The reply's own text — the outcome the timeline above produced,
+					    or an operation log's own summary ("Loaded … to canvas") —
+					    carrying the load offer when there's a graph to paint. */}
+					{hasSteps && !echoedByStep && (
+						<ChatSessionActivitySubLine className={`pl-5 ${textClass}`}>
+							{replyBody}
+						</ChatSessionActivitySubLine>
+					)}
+					{graph && loaded && (
+						<ChatSessionActivitySubLine className="pl-5">
+							you loaded this to canvas
+						</ChatSessionActivitySubLine>
+					)}
+					{isStopped && (
+						<ChatSessionActivitySubLine className="pl-5">
+							Interrupted · ask again, or narrow the question
+						</ChatSessionActivitySubLine>
+					)}
+					{message.status === "error" && view?.diagnosis && (
+						<DiagnosisBlock
+							diagnosis={view.diagnosis}
+							onRetry={
+								message.sourceQuery ? () => onRerun(message.id) : onTypeInstead
+							}
+							onFocusComposer={onTypeInstead}
+						/>
+					)}
 					{showQuery && sourceQuery && (
 						<ChatSessionDisclosure
 							label={message.language ?? view?.query?.language ?? "query"}
@@ -402,14 +474,11 @@ function SettledTurn({
 							onClose={() => setShowContext(false)}
 						/>
 					)}
-					<ResultBlock
-						result={result}
-						onLoadToCanvas={(r) => onLoadToCanvas(r, message)}
-					/>
+					<ResultBlock result={result} />
 				</>
 			}
 		>
-			{message.content}
+			{!hasSteps && !echoedByStep ? replyBody : undefined}
 		</ChatSessionActivityRow>
 	);
 }

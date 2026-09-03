@@ -1,10 +1,13 @@
 import { ChatSession } from "@invana/ui";
+import { useMemo } from "react";
+import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { QueryResponse } from "../../../../types/query";
 import type {
 	Session,
 	SessionContextTurn,
 	SessionMessage,
 } from "../../../../types/session";
+import { timelineFor } from "./SessionTasksView";
 import { SessionThreadWelcome } from "./SessionThreadWelcome";
 import { AssistantTurn, PromptTurn } from "./SessionTurn";
 
@@ -44,6 +47,66 @@ export function SessionThread({
 	onVote,
 	onLoadToCanvas,
 }: SessionThreadProps) {
+	const thinkingViews = useThinkingStore((s) => s.views);
+
+	// A clarifying question, once answered, is done being a chat turn — it was
+	// a step inside the run, not a separate exchange (RFC-055 UC7, reference
+	// mock's `resume()`: one turn mutates in place, never a second one). Once
+	// a later reply resumes the same thinking, fold the question (and the
+	// user's answer right after it) out of the transcript; the full
+	// back-and-forth still lives in the Tasks timeline, grouped under the
+	// original question. Still shown live, while the run is genuinely waiting.
+	const resolvedClarificationIds = useMemo(() => {
+		const hidden = new Set<string>();
+		session.messages.forEach((m, i) => {
+			if (m.role !== "assistant" || !(m.clarificationOptions?.length ?? 0))
+				return;
+			const resolved = session.messages.some(
+				(later, j) =>
+					j > i &&
+					later.role === "assistant" &&
+					later.thinkingId === m.thinkingId,
+			);
+			if (!resolved) return;
+			hidden.add(m.id);
+			const answer = session.messages[i + 1];
+			if (answer?.role === "user") hidden.add(answer.id);
+		});
+		return hidden;
+	}, [session.messages]);
+
+	// "Load to canvas" is answered *inside* the reply that offered it, so its
+	// operation turn (RFC-046) doesn't also start a turn of its own: the
+	// `❯ Load to canvas` prompt and its "Loaded N nodes … onto the canvas."
+	// reply fold away, and the reply whose result was painted records it as
+	// `└ you loaded this to canvas` under its Project step. The turn is still
+	// in the session's operation log — this is only how the thread reads.
+	const { hiddenLoadIds, loadedReplyIds } = useMemo(() => {
+		const hidden = new Set<string>();
+		const loaded = new Set<string>();
+		session.messages.forEach((m, i) => {
+			if (m.role !== "assistant" || m.operation !== "load") return;
+			// The reply that produced what was loaded: the most recent ordinary
+			// reply before it, preferring one that ran the very same query.
+			const before = session.messages.slice(0, i).reverse();
+			const source =
+				before.find(
+					(x) =>
+						x.role === "assistant" &&
+						!x.operation &&
+						!!m.sourceQuery &&
+						x.sourceQuery === m.sourceQuery,
+				) ?? before.find((x) => x.role === "assistant" && !x.operation);
+			if (!source) return; // nothing to fold into — leave the turn visible
+			loaded.add(source.id);
+			hidden.add(m.id);
+			const prompt = session.messages[i - 1];
+			if (prompt?.role === "user" && prompt.operation === "load")
+				hidden.add(prompt.id);
+		});
+		return { hiddenLoadIds: hidden, loadedReplyIds: loaded };
+	}, [session.messages]);
+
 	if (session.messages.length === 0) {
 		// The welcome block owns its own scroll container (it centres when it
 		// fits), so it sits outside ChatSession's viewport.
@@ -57,12 +120,21 @@ export function SessionThread({
 	return (
 		<ChatSession autoScrollKey={`${session.id}:${session.messages.length}`}>
 			{session.messages.map((message, idx) => {
+				if (resolvedClarificationIds.has(message.id)) return null;
+				if (hiddenLoadIds.has(message.id)) return null;
+				const prev = idx > 0 ? session.messages[idx - 1] : undefined;
 				if (message.role === "user") {
 					return <PromptTurn key={message.id} message={message} />;
 				}
-				// The assistant reply's own question is the preceding user message —
-				// shown in the context disclosure as "this question".
-				const prev = idx > 0 ? session.messages[idx - 1] : undefined;
+				// The full auditable timeline for this run (RFC-055 UC7): steps
+				// merged across a clarification pause/resume, with the question
+				// (and, once resolved, the answer) nested under the step it
+				// paused on instead of floating above the list.
+				const { steps, clarifications } = timelineFor(
+					session.messages,
+					message,
+					message.thinkingId ? thinkingViews[message.thinkingId] : undefined,
+				);
 				return (
 					<div
 						key={message.id}
@@ -71,7 +143,12 @@ export function SessionThread({
 					>
 						<AssistantTurn
 							message={message}
+							// This reply's own question is the preceding user message —
+							// shown in the context disclosure as "this question".
 							prompt={prev?.role === "user" ? prev.content : undefined}
+							steps={steps}
+							clarifications={clarifications}
+							loadedToCanvas={loadedReplyIds.has(message.id)}
 							isRunning={isRunning}
 							onRerun={onRerun}
 							onFetchContext={onFetchContext}

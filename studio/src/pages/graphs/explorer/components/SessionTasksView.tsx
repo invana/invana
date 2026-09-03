@@ -3,7 +3,11 @@ import { useMemo } from "react";
 import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { Session, SessionMessage } from "../../../../types/session";
 import type { ThinkingStep, ThinkingView } from "../../../../types/thinking";
-import { StepList, totalDuration } from "./SessionSteps";
+import {
+	type StepClarification,
+	StepList,
+	totalDuration,
+} from "./SessionSteps";
 
 export interface SessionTasksViewProps {
 	session: Session;
@@ -15,16 +19,102 @@ interface Turn {
 	message: SessionMessage;
 	prompt: string;
 	steps: ThinkingStep[];
+	clarifications: Map<string, StepClarification>;
 	view?: ThinkingView;
 }
 
-/** Steps for a reply: the live view while it runs, the record afterwards. */
+/**
+ * Steps for a reply: the live view while it runs, the record afterwards.
+ *
+ * A thinking that pauses for a clarification resumes under a **new** reply
+ * (RFC-055 UC7), so one live view spans two replies — the question and the
+ * answered run. A reply shows only the attempts that ran under it (the record
+ * is already scoped that way by `ThinkingStep.message_id`); without the filter
+ * both replies would list the whole run and one turn would read as two.
+ */
 export function stepsFor(
 	message: SessionMessage,
 	view: ThinkingView | undefined,
 ): ThinkingStep[] {
-	if (view && view.steps.length > 0) return view.steps;
+	if (view && view.steps.length > 0) {
+		const mine = view.steps.filter((s) => s.messageId === message.id);
+		if (mine.length > 0) return mine;
+		// Frames that carry no reply id belong to the run's current reply.
+		const unowned = view.steps.filter((s) => !s.messageId);
+		if (unowned.length > 0 && view.messageId === message.id) return unowned;
+	}
 	return message.steps ?? [];
+}
+
+export interface Timeline {
+	steps: ThinkingStep[];
+	/** Clarifying rounds to nest under their step, keyed by step id — see
+	 *  `StepList`'s `clarifications` prop. */
+	clarifications: Map<string, StepClarification[]>;
+}
+
+/**
+ * The full, auditable timeline for the run `message` belongs to: every step
+ * across a paused-then-resumed ask (RFC-055 UC7) as one continuous list, with
+ * the step that paused carrying its question — and, once answered, the answer
+ * — instead of the pause and its resume showing up as two "Understand" rows.
+ * Mirrors the reference mock's `resume()`, which mutates a single turn in
+ * place rather than starting a second one.
+ *
+ * A run may pause **several times** (the model asking one thing after another
+ * to pin the question down). Each round is one ask-reply + the user message
+ * that answered it, all on the same thinking, so they read as one step that
+ * asked repeatedly: every round hangs under the surviving attempt of the step
+ * that asked, in the order asked, rather than stacking up a fresh step row per
+ * round.
+ */
+export function timelineFor(
+	messages: SessionMessage[],
+	message: SessionMessage,
+	view: ThinkingView | undefined,
+): Timeline {
+	const chain = message.thinkingId
+		? messages.filter(
+				(m) => m.role === "assistant" && m.thinkingId === message.thinkingId,
+			)
+		: [message];
+
+	const steps: ThinkingStep[] = [];
+	const asked: StepClarification[] = [];
+	const last = chain[chain.length - 1];
+	const awaiting = (last?.clarificationOptions?.length ?? 0) > 0;
+
+	chain.forEach((m, ci) => {
+		const mySteps = stepsFor(m, view);
+		if ((m.clarificationOptions?.length ?? 0) === 0) {
+			steps.push(...mySteps);
+			return;
+		}
+		// This message's run paused here; the answer (once resumed) is the
+		// very next message in the session — the option clicked, or what the
+		// user typed instead.
+		const askIdx = messages.indexOf(m);
+		const answerMsg = messages[askIdx + 1];
+		asked.push({
+			question: m.content,
+			options: m.clarificationOptions ?? [],
+			answer: answerMsg?.role === "user" ? answerMsg.content : undefined,
+		});
+		// Still awaiting: keep the paused step, live. Resolved: only that last
+		// step is superseded by the re-attempt at the top of the next reply —
+		// anything that had already run under this reply stays on the record.
+		steps.push(...(ci === chain.length - 1 ? mySteps : mySteps.slice(0, -1)));
+	});
+
+	const clarifications = new Map<string, StepClarification[]>();
+	// Every round hangs under one row: the step still waiting, or — once
+	// resolved — the attempt that finally got through.
+	const anchor = awaiting
+		? steps[steps.length - 1]
+		: (stepsFor(last ?? message, view)[0] ?? steps[0]);
+	if (anchor && asked.length > 0) clarifications.set(anchor.id, asked);
+
+	return { steps, clarifications };
 }
 
 function turnState(turn: Turn): string {
@@ -48,16 +138,34 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 
 	const turns = useMemo<Turn[]>(() => {
 		const out: Turn[] = [];
+		// A reply that resumes an earlier clarified ask (RFC-055 UC7) folds into
+		// that ask's group instead of starting a second one headed by the
+		// mid-run answer — one run is one row, its steps one continuous
+		// timeline, no matter how many times it paused for input.
+		const seenThinking = new Set<string>();
 		session.messages.forEach((m, i) => {
 			if (m.role !== "assistant") return;
+			if (m.thinkingId) {
+				if (seenThinking.has(m.thinkingId)) return;
+				seenThinking.add(m.thinkingId);
+			}
 			const view = m.thinkingId ? views[m.thinkingId] : undefined;
-			const steps = stepsFor(m, view);
+			const { steps, clarifications } = timelineFor(session.messages, m, view);
 			if (steps.length === 0) return;
+			// The run's latest reply drives status and the jump target.
+			const latest = m.thinkingId
+				? [...session.messages]
+						.reverse()
+						.find(
+							(x) => x.role === "assistant" && x.thinkingId === m.thinkingId,
+						)
+				: m;
 			const prev = session.messages[i - 1];
 			out.push({
-				message: m,
+				message: latest ?? m,
 				prompt: prev?.role === "user" ? prev.content : m.content,
 				steps,
+				clarifications,
 				view,
 			});
 		});
@@ -103,6 +211,7 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 					>
 						<StepList
 							steps={t.steps}
+							clarifications={t.clarifications}
 							onOpenTrace={() => onJump(t.message.id)}
 						/>
 					</ChatSessionTaskGroup>

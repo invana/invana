@@ -78,11 +78,10 @@ class TaskFailure(Exception):
 class NeedsInput(Exception):
     """The model asked a question instead of answering (RFC-038)."""
 
-    def __init__(self, *, question: str, options: list[str], detail: str) -> None:
+    def __init__(self, *, question: str, options: list[str]) -> None:
         super().__init__(question)
         self.question = question
         self.options = options
-        self.detail = detail
 
 
 @dataclass(slots=True)
@@ -107,6 +106,10 @@ class RunVars:
     assistant_message_id: str
     mode: str  # "nl" | "ql"
     prompt: str
+    #: On a resumed run (RFC-055 UC7) the question this pass answers — ``prompt``
+    #: is then the user's answer to it. Recorded in the step's input digest so
+    #: every round of a multi-question clarification is auditable on its own.
+    answering: str | None = None
     language: str | None = None
     timeout_s: float | None = None
     parameters: dict | None = None
@@ -284,9 +287,14 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
             trace_id=current_trace_id(),
         )
         ctx.step.tokens_in, ctx.step.tokens_out = usage.input_tokens, usage.output_tokens
-        ctx.step.input = {"prompt": v.prompt, "context_turns": turns, "model": v.via}
+        ctx.step.input = {
+            "prompt": v.prompt,
+            "answering": v.answering,
+            "context_turns": turns,
+            "model": v.via,
+        }
         ctx.step.output = {"question": generated.question, "options": options}
-        raise NeedsInput(question=generated.question, options=options, detail=generated.question[:120])
+        raise NeedsInput(question=generated.question, options=options)
 
     v.query = generated.query
     v.query_language = generated.language
@@ -320,6 +328,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
         f"{'' if _line_count(generated.query) == 1 else 's'}",
         input={
             "prompt": v.prompt,
+            "answering": v.answering,
             "schema": getattr(v.grounding, "id", None),
             "context_turns": turns,
             "model": v.via,
@@ -460,7 +469,7 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
             trace_id=current_trace_id(),
         )
         ctx.step.tokens_in, ctx.step.tokens_out = usage.input_tokens, usage.output_tokens
-        raise NeedsInput(question=proposal.question, options=list(proposal.options), detail=proposal.question[:120])
+        raise NeedsInput(question=proposal.question, options=list(proposal.options))
     v.proposal = proposal
     if proposal.summary:
         await ctx.emit("reasoning", {"text": proposal.summary})

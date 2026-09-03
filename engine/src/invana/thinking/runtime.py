@@ -63,6 +63,13 @@ def _ms(start: datetime | None, end: datetime | None) -> int | None:
     return round((end - start).total_seconds() * 1000)
 
 
+def _awaiting_detail(options: list[str]) -> str:
+    """What a paused step says. Not the question — the reply bubble right above
+    the step row already carries it verbatim, options and all (RFC-055 UC7)."""
+    n = len(options)
+    return f"{n} option{'' if n == 1 else 's'} offered" if n else "waiting on your answer"
+
+
 def _step_payload(row: ThinkingStep) -> dict:
     return {
         "step_id": row.id,
@@ -220,7 +227,12 @@ class ThinkingRuntime:
                 )
             ).scalar_one()
             wf = WORKFLOWS[th.workflow_key]
-            start_index = int((th.cursor or {}).get("step", 0))
+            # A cursor exists only after a pause for input, so it is also how a
+            # run knows it is *resuming*: this pass answers `question`, and
+            # `prompt` below is the answer the user gave.
+            cursor = th.cursor or {}
+            start_index = int(cursor.get("step", 0))
+            answering = cursor.get("question")
             params = thought.params or {}
             mode = thought.kind
             surface = sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface)
@@ -243,6 +255,7 @@ class ThinkingRuntime:
                 assistant_message_id=assistant.id,
                 mode=mode,
                 prompt=user_msg.content,
+                answering=answering,
                 language=params.get("language"),
                 timeout_s=params.get("timeout_s"),
                 parameters=params.get("parameters"),
@@ -300,9 +313,13 @@ class ThinkingRuntime:
                 except NeedsInput as ni:
                     row.status = StepStatus.needs_input.value
                     row.finished_at = _now()
-                    row.detail = f"needs input · {ni.detail}"[:255]
+                    row.detail = f"needs input · {_awaiting_detail(ni.options)}"
                     th.status = ThinkingStatus.awaiting_input.value
-                    th.cursor = {"step": i}
+                    # The cursor carries the question, not just where to resume:
+                    # the attempt that continues the run records what it was
+                    # answering, so each round of a multi-question clarification
+                    # is auditable from its own step (RFC-055 UC7).
+                    th.cursor = {"step": i, "question": ni.question}
                     await self._finish_needs_input(db, v, assistant, ni)
                     await db.commit()
                     await emitter.emit("step.needs_input", _step_payload(row))

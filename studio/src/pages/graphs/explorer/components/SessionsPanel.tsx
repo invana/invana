@@ -286,19 +286,26 @@ export function SessionsPanel({
 	const liveTurns = useMemo(() => {
 		if (!activeSession)
 			return [] as { message: SessionMessage; view: ThinkingView }[];
-		const out: { message: SessionMessage; view: ThinkingView }[] = [];
+		// One row per *run*, not per reply: a thinking resumed after a
+		// clarification spans two replies (RFC-055 UC7), and messages are in
+		// order, so the last one wins — the reply the run is writing now.
+		const byThinking = new Map<
+			string,
+			{ message: SessionMessage; view: ThinkingView }
+		>();
 		for (const m of activeSession.messages) {
 			const v = m.thinkingId ? thinkingViews[m.thinkingId] : undefined;
 			if (
 				v &&
+				m.thinkingId &&
 				(v.status === "queued" ||
 					v.status === "thinking" ||
 					v.status === "awaiting_input")
 			) {
-				out.push({ message: m, view: v });
+				byThinking.set(m.thinkingId, { message: m, view: v });
 			}
 		}
-		return out;
+		return [...byThinking.values()];
 	}, [activeSession, thinkingViews]);
 
 	const strip =
@@ -325,11 +332,9 @@ export function SessionsPanel({
 										: "queued"
 							}
 							name={current?.label ?? "Planning"}
-							description={
-								v.status === "awaiting_input"
-									? `needs input · ${v.clarification?.question ?? ""}`
-									: current?.detail
-							}
+							// The step's own detail — the strip doesn't restate the
+							// question, the reply in the chat already carries it.
+							description={current?.detail}
 							meta={
 								tokens > 0
 									? `↑ ${formatCompactCount(tokens)} tokens`
