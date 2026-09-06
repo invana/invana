@@ -1,4 +1,4 @@
-import { ChatSessionTaskGroup, ScrollArea } from "@invana/ui";
+import { ChatSession, ChatSessionTaskGroup } from "@invana/ui";
 import { useMemo } from "react";
 import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { Session, SessionMessage } from "../../../../types/session";
@@ -129,9 +129,11 @@ function turnState(turn: Turn): string {
 }
 
 /**
- * Every step of every reply in the session, grouped by turn, newest first
- * (RFC-055 UC11). Turns still running or waiting float to the top; a row click
- * jumps to the reply in the chat.
+ * Every step of every reply in the session, grouped by turn, in the order they
+ * happened (RFC-055 UC11): oldest at the top, the latest turn at the bottom —
+ * the same reading direction as the chat thread, so switching tabs doesn't flip
+ * the timeline. Turns still running or waiting sink to the bottom, where the
+ * view is parked; a row click jumps to the reply in the chat.
  */
 export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 	const views = useThinkingStore((s) => s.views);
@@ -169,13 +171,15 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 				view,
 			});
 		});
+		// Settled turns first, then the ones still needing you, then the ones
+		// still running — so live work sits at the bottom edge the view follows.
 		const weight = (t: Turn) =>
 			t.view?.status === "queued" || t.view?.status === "thinking"
-				? 0
+				? 2
 				: t.view?.status === "awaiting_input"
 					? 1
-					: 2;
-		return out.reverse().sort((a, b) => weight(a) - weight(b));
+					: 0;
+		return out.sort((a, b) => weight(a) - weight(b));
 	}, [session.messages, views]);
 
 	if (turns.length === 0) {
@@ -189,34 +193,39 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 	}
 
 	return (
-		<ScrollArea className="h-full min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block">
-			<div className="flex flex-col gap-4 p-3">
-				{turns.map((t) => (
-					<ChatSessionTaskGroup
-						key={t.message.id}
-						heading={
-							<div className="flex items-baseline justify-between gap-2">
-								<span className="min-w-0 truncate font-medium" title={t.prompt}>
-									{t.prompt}
-								</span>
-								<span className="shrink-0 font-mono text-[12px] font-normal text-muted-foreground">
-									{t.message.createdAt.toLocaleTimeString([], {
-										hour: "2-digit",
-										minute: "2-digit",
-									})}
-									{turnState(t) ? ` · ${turnState(t)}` : ""}
-								</span>
-							</div>
-						}
-					>
-						<StepList
-							steps={t.steps}
-							clarifications={t.clarifications}
-							onOpenTrace={() => onJump(t.message.id)}
-						/>
-					</ChatSessionTaskGroup>
-				))}
-			</div>
-		</ScrollArea>
+		// Same scroll surface as the thread: parked at the bottom on the latest
+		// turn, following live growth only while the user is already down there.
+		// Radix's viewport wraps children in a `display:table` div that defeats
+		// `truncate` in the headings, so force it back to `block`.
+		<ChatSession
+			className="[&_[data-radix-scroll-area-viewport]>div]:!block"
+			autoScrollKey={`${session.id}:${turns.length}`}
+		>
+			{turns.map((t) => (
+				<ChatSessionTaskGroup
+					key={t.message.id}
+					heading={
+						<div className="flex items-baseline justify-between gap-2">
+							<span className="min-w-0 truncate font-medium" title={t.prompt}>
+								{t.prompt}
+							</span>
+							<span className="shrink-0 font-mono text-[12px] font-normal text-muted-foreground">
+								{t.message.createdAt.toLocaleTimeString([], {
+									hour: "2-digit",
+									minute: "2-digit",
+								})}
+								{turnState(t) ? ` · ${turnState(t)}` : ""}
+							</span>
+						</div>
+					}
+				>
+					<StepList
+						steps={t.steps}
+						clarifications={t.clarifications}
+						onOpenTrace={() => onJump(t.message.id)}
+					/>
+				</ChatSessionTaskGroup>
+			))}
+		</ChatSession>
 	);
 }

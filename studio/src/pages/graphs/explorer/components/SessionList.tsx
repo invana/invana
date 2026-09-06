@@ -1,6 +1,6 @@
 import { Button, ScrollArea } from "@invana/ui";
 import { Archive, ArchiveRestore, MessageSquare, Pin } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCanvasBannerQuery } from "../../../../hooks/queries/useCanvases";
 import { formatRelativeTime } from "../../../../lib/time";
 import type { SessionSort } from "../../../../services/api/sessions";
@@ -30,6 +30,11 @@ export interface SessionListProps {
  * The Sessions panel's list view: past sessions as rail rows (RFC-043's
  * `ListRow`), filtered by the header search, with the two most recent showing
  * their canvas banner (RFC-045) and pin/archive revealing on hover.
+ *
+ * Reads bottom-up, like the thread it sits above: the newest session is the row
+ * nearest the composer and history runs upwards, so the `MORE` expander — which
+ * reveals *older* sessions — sits at the top of the list. The view parks at the
+ * bottom, on the newest row.
  */
 export function SessionList({
 	sessions,
@@ -55,19 +60,78 @@ export function SessionList({
 		});
 	}, [sessions, search, excludedLLMs]);
 
+	// `filtered` is newest-first (the API's sort), so the visible window is its
+	// head and a row's index in it is its recency rank. Rendering reverses that
+	// window without disturbing the rank, so "the two most recent" stays the two
+	// most recent — now the bottom two rows rather than the top two.
 	const shown = expanded ? filtered : filtered.slice(0, VISIBLE_LIMIT);
 	const hasMore = filtered.length > VISIBLE_LIMIT;
+	const rows = useMemo(
+		() => shown.map((session, rank) => ({ session, rank })).reverse(),
+		[shown],
+	);
+
+	// Park on the newest row: on open, and whenever the window changes (a new
+	// session arrives, or MORE unfolds older ones above). Older rows grow upward
+	// from a fixed bottom edge, so the newest never moves under the eye.
+	const scrollRef = useRef<HTMLDivElement>(null);
+	const pinnedRef = useRef(true);
+	const newestId = filtered[0]?.id;
+	const viewportOf = useCallback(
+		() =>
+			scrollRef.current?.querySelector<HTMLElement>(
+				"[data-radix-scroll-area-viewport]",
+			) ?? null,
+		[],
+	);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: rows.length/newestId are trigger-only — the effect reads the live viewport, not either value
+	useEffect(() => {
+		pinnedRef.current = true;
+		const viewport = viewportOf();
+		if (viewport) viewport.scrollTop = viewport.scrollHeight;
+	}, [rows.length, newestId, viewportOf]);
+
+	// Banners (RFC-045) resolve after the rows first lay out and grow the bottom
+	// of the list by a whole thumbnail, which would shove the newest row out of
+	// view. Follow that growth — but only while the user is still at the bottom;
+	// scrolled up reading history, they stay where they are.
+	useEffect(() => {
+		const viewport = viewportOf();
+		const content = viewport?.firstElementChild;
+		if (!viewport || !content || typeof ResizeObserver === "undefined") return;
+		const onScroll = () => {
+			pinnedRef.current =
+				viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <=
+				80;
+		};
+		viewport.addEventListener("scroll", onScroll, { passive: true });
+		const observer = new ResizeObserver(() => {
+			if (pinnedRef.current) viewport.scrollTop = viewport.scrollHeight;
+		});
+		observer.observe(content);
+		return () => {
+			viewport.removeEventListener("scroll", onScroll);
+			observer.disconnect();
+		};
+	}, [viewportOf]);
 
 	return (
 		<div className="flex flex-col h-full min-h-0">
 			{/* Radix's viewport wraps children in a `display:table; min-width:100%`
 			    div, which sizes to the widest row and defeats `truncate` (titles
-			    spill past the panel edge instead of clipping). Forcing the wrapper
-			    back to `block` gives the rows a real width to truncate against, so
-			    they reflow as the panel is resized. */}
-			<ScrollArea className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block">
+			    spill past the panel edge instead of clipping). Overriding that
+			    display gives the rows a real width to truncate against, so they
+			    reflow as the panel is resized — and as a full-height flex column it
+			    also lets a short list sit on the bottom edge (`mt-auto` below)
+			    instead of stranding the newest session mid-panel with dead space
+			    under it. */}
+			<ScrollArea
+				ref={scrollRef}
+				className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!flex [&_[data-radix-scroll-area-viewport]>div]:!min-h-full [&_[data-radix-scroll-area-viewport]>div]:flex-col"
+			>
 				{filtered.length === 0 ? (
-					<div className="flex flex-col items-center justify-center gap-2 text-muted-foreground px-6 py-16">
+					<div className="m-auto flex flex-col items-center justify-center gap-2 text-muted-foreground px-6 py-16">
 						<MessageSquare className="w-8 h-8 opacity-20" />
 						<p className="text-center">
 							{sessions.length === 0
@@ -76,24 +140,11 @@ export function SessionList({
 						</p>
 					</div>
 				) : (
-					<div className="flex flex-col py-1">
-						{shown.map((session, i) => (
-							<SessionRow
-								key={session.id}
-								session={session}
-								sort={sort}
-								username={username}
-								graphSlug={graphSlug}
-								// Preview only the two most-recent rows — enough to orient the
-								// eye without turning the whole list into a wall of images.
-								bannerCanvasId={
-									i < 2 ? bannerCanvasIdBySession?.get(session.id) : undefined
-								}
-								onClick={() => onOpen(session.id)}
-								onPin={onPin}
-								onArchive={onArchive}
-							/>
-						))}
+					// Grows upward off the bottom edge: short lists hug the composer,
+					// long ones scroll with the newest still last.
+					<div className="mt-auto flex w-full min-w-0 flex-col py-1">
+						{/* Older sessions live above, so the expander that reveals them
+						    heads the list rather than tailing it. */}
 						{hasMore && (
 							<button
 								type="button"
@@ -104,6 +155,25 @@ export function SessionList({
 								<span>{filtered.length}</span>
 							</button>
 						)}
+						{rows.map(({ session, rank }) => (
+							<SessionRow
+								key={session.id}
+								session={session}
+								sort={sort}
+								username={username}
+								graphSlug={graphSlug}
+								// Preview only the two most-recent rows — enough to orient the
+								// eye without turning the whole list into a wall of images.
+								bannerCanvasId={
+									rank < 2
+										? bannerCanvasIdBySession?.get(session.id)
+										: undefined
+								}
+								onClick={() => onOpen(session.id)}
+								onPin={onPin}
+								onArchive={onArchive}
+							/>
+						))}
 					</div>
 				)}
 			</ScrollArea>
