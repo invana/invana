@@ -239,6 +239,30 @@ function SettledTurn({
 		[...clarifications.values()]
 			.flat()
 			.some((c) => c.question === message.content);
+	// Same story on the failure path: the engine builds the diagnosis summary
+	// from the very `failure.message` it wrote into the reply (`_finish_failed`),
+	// so both lines print one identical sentence under the other. The diagnosis
+	// is the richer of the two — it carries the actions the failure allows — so
+	// it keeps the sentence. Nothing is lost when it's absent: the diagnosis
+	// arrives on the live view only, so after a reload the reply's own text is
+	// the record and prints as usual.
+	const echoedByDiagnosis =
+		message.status === "error" &&
+		view?.diagnosis?.summary.trim() === message.content.trim();
+	const echoed = echoedByStep || echoedByDiagnosis;
+	// And on the happy path: the reply's sentence ("Returned 10839 nodes and
+	// 5419 relationships.") is minted by the Project step out of the very counts
+	// that step's own row prints — `shape_for_canvas` returns the summary and
+	// the detail from one `v.nodes`/`v.edges` (RFC-033). So while the timeline is
+	// open the step has already said it, and the body keeps only what a step row
+	// can't carry: the load offer. Fold the steps away and the sentence is the
+	// turn's one line again. Only query turns project this way; a modeller
+	// reply's summary is the model's own prose and always stands.
+	const sentenceEchoed =
+		stepsOpen &&
+		steps.some(
+			(s) => s.taskKey === "shape_for_canvas" && s.status === "succeeded",
+		);
 	// The reply's text is the outcome the steps produced, so it hangs off the
 	// end of the timeline like every other detail line. With no timeline to
 	// hang from (a bare QL turn, a canvas operation log) an elbow-prefixed line
@@ -367,7 +391,7 @@ function SettledTurn({
 	const replyBody =
 		graph && !loaded ? (
 			<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<span className="min-w-0">{message.content}</span>
+				{!sentenceEchoed && <span className="min-w-0">{message.content}</span>}
 				<LoadToCanvasAction
 					onLoad={() => {
 						onLoadToCanvas(graph, message);
@@ -375,7 +399,7 @@ function SettledTurn({
 					}}
 				/>
 			</span>
-		) : (
+		) : sentenceEchoed ? null : (
 			message.content
 		);
 
@@ -432,7 +456,7 @@ function SettledTurn({
 					{/* The reply's own text — the outcome the timeline above produced,
 					    or an operation log's own summary ("Loaded … to canvas") —
 					    carrying the load offer when there's a graph to paint. */}
-					{hasSteps && !echoedByStep && (
+					{hasSteps && !echoed && replyBody !== null && (
 						<ChatSessionActivitySubLine className={`pl-5 ${textClass}`}>
 							{replyBody}
 						</ChatSessionActivitySubLine>
@@ -478,7 +502,7 @@ function SettledTurn({
 				</>
 			}
 		>
-			{!hasSteps && !echoedByStep ? replyBody : undefined}
+			{!hasSteps && !echoed ? replyBody : undefined}
 		</ChatSessionActivityRow>
 	);
 }
