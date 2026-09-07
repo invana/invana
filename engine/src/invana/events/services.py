@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.events.models import ActorType, Event
+from invana.events.models import ActorKind, Event
 from invana.events.store import EventStore
 
 # ── Sensitive-field redaction ────────────────────────────────────────────────
@@ -51,6 +51,10 @@ def _redact(value: Any) -> Any:
 # ── emit_event ───────────────────────────────────────────────────────────────
 
 
+class AttributionError(ValueError):
+    """An agent event was emitted without the human at the root of the chain."""
+
+
 async def emit_event(
     session: AsyncSession,
     *,
@@ -59,7 +63,15 @@ async def emit_event(
     target_id: str | None = None,
     graph_id: str | None = None,
     actor_id: str | None = None,
-    actor_type: ActorType = ActorType.user,
+    actor_kind: ActorKind = ActorKind.user,
+    actor_type: ActorKind | None = None,
+    on_behalf_of_user_id: str | None = None,
+    parent_event_id: str | None = None,
+    project_id: str | None = None,
+    task_id: str | None = None,
+    thinking_id: str | None = None,
+    thinking_step_id: str | None = None,
+    skill_ids: list[str] | None = None,
     details: dict | None = None,
     trace_id: str | None = None,
 ) -> Event:
@@ -69,8 +81,15 @@ async def emit_event(
     responsible for ``session.commit()`` after the rest of its work). On
     rollback the event row goes with it — no orphans either way.
 
-    ``actor_type`` defaults to ``user``; callers running background work
-    should pass ``ActorType.system`` and leave ``actor_id=None``.
+    ``actor_kind`` defaults to ``user``; callers running background work should
+    pass ``ActorKind.system`` and leave ``actor_id=None``. ``actor_type`` is the
+    pre-RFC-057 spelling, accepted so call sites migrate without a flag day.
+
+    **An ``agent`` row must name the human it acted for.** ``on_behalf_of_user_id``
+    is set by the engine from the root thinking, never from anything an agent
+    can influence, and this helper refuses the row when it is missing — the
+    attribution chain is only worth reading if it cannot be skipped
+    (RFC-057 § 13, *attribution laundering*).
 
     Sensitive fields in ``details`` (keys matching ``*_hash``, ``*_encrypted``,
     ``password``, ``api_key``, ``secret``, ``token``) are stripped before
@@ -78,12 +97,25 @@ async def emit_event(
     constructing those values in the first place where possible.
     """
 
+    kind = actor_type if actor_type is not None else actor_kind
+    if kind == ActorKind.agent and not on_behalf_of_user_id:
+        raise AttributionError(
+            f"'{action}' was emitted by an agent with no on_behalf_of_user_id. Pass the human at the root of the chain."
+        )
+
     safe_details = _redact(details or {})
 
     event = Event(
         graph_id=graph_id,
         actor_id=actor_id,
-        actor_type=actor_type,
+        actor_kind=kind,
+        on_behalf_of_user_id=on_behalf_of_user_id,
+        parent_event_id=parent_event_id,
+        project_id=project_id,
+        task_id=task_id,
+        thinking_id=thinking_id,
+        thinking_step_id=thinking_step_id,
+        skill_ids=list(skill_ids or []),
         action=action,
         target_kind=target_kind,
         target_id=target_id,

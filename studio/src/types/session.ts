@@ -88,8 +88,15 @@ export interface Session {
 	 *  author a model draft; Explorer (default) query the graph. */
 	surface?: "explorer" | "modeller";
 	/** RFC-031 — the model a modeller session authors (bound on first generation
-	 *  when absent). Lets the Modeller page sync its canvas to the bound draft. */
+	 *  when absent). Lets the Model panel sync its canvas to the bound draft. */
 	modelId?: string;
+	/** RFC-051 D-A — the agent this thread thinks through. The composer names it
+	 *  where the LLM picker used to be; the agent carries provider *and* model. */
+	agentId?: string;
+	agentName?: string;
+	/** `paused` / `retired` blocks the composer and offers the picker instead of
+	 *  answering with a different mind. */
+	agentStatus?: string;
 	/** Running totals across the session, for the list meta line. */
 	nodeCount: number;
 	edgeCount: number;

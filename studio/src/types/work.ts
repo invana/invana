@@ -1,0 +1,341 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Agents · Projects · Tasks · Workflows — mirrors the engine's S12 schemas
+// (RFC-057). Four nouns, one shape: each opens in the left panel and paints
+// something on the canvas.
+//
+// The vocabulary is load-bearing (RFC-057 § 2):
+//   Task  — a unit of assignable work. The user-facing word.
+//   Step  — one attempt of one runtime callable inside a thinking. `task_key`
+//           in code; the word *task* never means this in the UI.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Agents ───────────────────────────────────────────────────────────────────
+
+export type AgentKind = "seeded" | "authored" | "spawned";
+export type AgentStatus = "active" | "paused" | "retired";
+export type AgentLifetime = "persistent" | "ephemeral";
+
+export interface Agent {
+	id: string;
+	graph_id: string;
+	key: string | null;
+	name: string;
+	description: string;
+	kind: AgentKind;
+	status: AgentStatus;
+	lifetime: AgentLifetime;
+	instructions: string;
+	/** The envelope: allow-list · pinned args · require · templates · budgets. */
+	workflow_spec: Record<string, unknown>;
+	llm_config_id: string | null;
+	skill_ids: string[];
+	budget: Record<string, number>;
+	policy: Record<string, boolean>;
+	parent_agent_id: string | null;
+	spawned_in_thinking_id: string | null;
+	version: number;
+	created_by_kind: string;
+	created_by_id: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface AgentListResponse {
+	items: Agent[];
+	total: number;
+	default_agent_id: string | null;
+}
+
+export interface AgentCreate {
+	name: string;
+	description?: string;
+	instructions?: string;
+	/** Start from a seeded agent's envelope — an empty allow-list can do nothing. */
+	envelope_from?: string;
+	workflow_spec?: Record<string, unknown>;
+	llm_config_id?: string | null;
+	skill_ids?: string[];
+	budget?: Record<string, number>;
+	policy?: Record<string, boolean>;
+}
+
+export type AgentUpdate = Partial<Omit<AgentCreate, "envelope_from">>;
+
+/** A lineage node. Heterogeneous by design — RFC-059 § 6.3. */
+export interface AgentNode {
+	id: string;
+	kind: "agent" | "user" | "task";
+	label: string;
+	agent_kind?: AgentKind | null;
+	status?: string | null;
+	lifetime?: AgentLifetime | null;
+}
+
+/** A causal hop. Selecting one is the point of the trace (RFC-059 D7). */
+export interface AgentEdge {
+	id: string;
+	source: string;
+	target: string;
+	kind: "authored" | "spawned" | "delegated_for" | "assigned";
+	label: string;
+	event_id?: string | null;
+}
+
+export interface AgentLineage {
+	agent_id: string;
+	nodes: AgentNode[];
+	edges: AgentEdge[];
+}
+
+export interface RetirePreview {
+	agent_id: string;
+	open_task_ids: string[];
+	/** Named, not counted: a count is not enough to decide with. */
+	open_task_titles: string[];
+	session_count: number;
+}
+
+// ── Projects ─────────────────────────────────────────────────────────────────
+
+export interface Project {
+	id: string;
+	graph_id: string;
+	key: string;
+	name: string;
+	description: string;
+	status: "active" | "archived";
+	created_by_kind: string;
+	created_by_id: string | null;
+	created_at: string;
+	updated_at: string;
+	task_count: number;
+	open_task_count: number;
+}
+
+export interface ProjectListResponse {
+	items: Project[];
+	total: number;
+}
+
+export interface ProjectCreate {
+	name: string;
+	key?: string;
+	description?: string;
+}
+
+export interface ProjectUpdate {
+	name?: string;
+	description?: string;
+	status?: "active" | "archived";
+}
+
+export interface ProjectAssignment {
+	id: string;
+	project_id: string;
+	principal_kind: "user" | "agent";
+	principal_id: string;
+	principal_name: string | null;
+	assigned_at: string;
+}
+
+// ── Tasks ────────────────────────────────────────────────────────────────────
+
+export type TaskStatus =
+	| "open"
+	| "assigned"
+	| "in_progress"
+	| "needs_input"
+	| "blocked"
+	| "review"
+	| "done"
+	| "failed"
+	| "cancelled";
+
+export interface Task {
+	id: string;
+	graph_id: string;
+	project_id: string | null;
+	parent_id: string | null;
+	title: string;
+	/** The goal as prose — the intent an agent plans from. */
+	body: string;
+	acceptance: string;
+	status: TaskStatus;
+	assignee_kind: "user" | "agent" | null;
+	assignee_id: string | null;
+	created_by_kind: string;
+	created_by_id: string | null;
+	result: {
+		summary?: string;
+		thinking_ids?: string[];
+		emitted?: { thinking_id: string; kind: string }[];
+	} | null;
+	blocked_reason: string | null;
+	due_at: string | null;
+	closed_at: string | null;
+	created_at: string;
+	updated_at: string;
+	project_key: string | null;
+	assignee_name: string | null;
+	depends_on: string[];
+	blocks: string[];
+	sub_task_ids: string[];
+	thinking_ids: string[];
+}
+
+export interface TaskListResponse {
+	items: Task[];
+	total: number;
+}
+
+export interface TaskCreate {
+	title: string;
+	body?: string;
+	acceptance?: string;
+	project_key?: string | null;
+	parent_id?: string | null;
+	assignee_kind?: "user" | "agent" | null;
+	assignee_id?: string | null;
+	due_at?: string | null;
+}
+
+export interface TaskUpdate {
+	title?: string;
+	body?: string;
+	acceptance?: string;
+	project_key?: string | null;
+	/** `"none"` unassigns — distinct from omitting the field. */
+	assignee_kind?: "user" | "agent" | "none" | null;
+	assignee_id?: string | null;
+	due_at?: string | null;
+}
+
+/** One task's derived position — the Plan tab's row and the Plan canvas's card. */
+export interface PlanTask {
+	id: string;
+	title: string;
+	status: TaskStatus;
+	assignee_kind: "user" | "agent" | null;
+	assignee_id: string | null;
+	assignee_name: string | null;
+	due_at: string | null;
+	/** 1 + max(wave of dependencies). Tasks in one wave can run in parallel. */
+	wave: number;
+	order: number;
+	blocked_by: string[];
+	critical: boolean;
+	project_key: string | null;
+}
+
+export interface ProjectPlan {
+	project_key: string | null;
+	tasks: PlanTask[];
+	edges: { source: string; target: string }[];
+	critical_path: string[];
+}
+
+/** One row of the activity tree (RFC-057 § 9.3). */
+export interface ActivityNode {
+	id: string;
+	kind: "event" | "step";
+	action: string;
+	label: string;
+	detail: string;
+	actor_kind: string | null;
+	actor_id: string | null;
+	actor_name: string | null;
+	/** The human an agent acted for. Set by the engine, never by task input. */
+	on_behalf_of_name: string | null;
+	thinking_id: string | null;
+	status: string | null;
+	/** A fact: this prose was in the prompt. */
+	skills_offered: string[];
+	/** A self-report: the model says it followed these. The badge says *reported*. */
+	skills_applied: string[];
+	tokens_in: number | null;
+	tokens_out: number | null;
+	at: string | null;
+	children: ActivityNode[];
+}
+
+export interface TaskActivity {
+	task_id: string;
+	nodes: ActivityNode[];
+}
+
+// ── Workflows ────────────────────────────────────────────────────────────────
+
+export interface AgentChip {
+	id: string;
+	name: string;
+	status: AgentStatus;
+}
+
+export interface WorkflowSummary {
+	id: string;
+	key: string;
+	version: number;
+	description: string;
+	intents: string[];
+	source: "seeded" | "promoted" | "candidate";
+	promoted_from_thinking_id: string | null;
+	spec: { steps?: WorkflowStepSpec[] };
+	used_by: AgentChip[];
+	step_count: number;
+	served_rate: number | null;
+}
+
+export interface WorkflowStepSpec {
+	id: string;
+	task: string;
+	label: string;
+	args: Record<string, unknown>;
+}
+
+export interface WorkflowDagNode extends WorkflowStepSpec {
+	pinned: string[];
+	/**
+	 * A **count**, never a claim: a pin lives on one agent's envelope and a
+	 * library entry is used by N, so `pinned` alone would be false as soon as
+	 * N > 1 (RFC-059 D2).
+	 */
+	pinned_by_count: number;
+	pinned_by: AgentChip[];
+}
+
+export interface WorkflowDagEdge {
+	source: string;
+	target: string;
+	/** `order` = required sequence; `binding` = this step consumes that output. */
+	kind: "order" | "binding";
+	label: string;
+}
+
+export interface WorkflowDetail extends WorkflowSummary {
+	nodes: WorkflowDagNode[];
+	edges: WorkflowDagEdge[];
+}
+
+export interface WorkflowListResponse {
+	items: WorkflowSummary[];
+	total: number;
+	/** Rendered verbatim in the panel's status bar. Stating the deferral is the design. */
+	authoring: string;
+}
+
+// ── Skill usage ──────────────────────────────────────────────────────────────
+
+export interface SkillUsageStep {
+	thinking_id: string;
+	step_id: string;
+	label: string;
+	task_key: string;
+	reported: boolean;
+	finished_at: string | null;
+}
+
+export interface SkillUsage {
+	skill_id: string;
+	used_by: Agent[];
+	recent_steps: SkillUsageStep[];
+}

@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette_admin import DropDown, StringField
 from starlette_admin.contrib.sqla import Admin, ModelView
 
+from invana.agents.models import Agent
 from invana.auth.models import RefreshToken, User
 from invana.canvases.models import Canvas, CanvasState
 from invana.datasets.models import Dataset, ImportJob
@@ -27,10 +28,13 @@ from invana.modeller.models import (
     TypePropertyMapping,
     ValidationRule,
 )
+from invana.projects.models import Project, ProjectAssignment
 from invana.server.admin.auth import SuperuserAuthProvider
 from invana.sessions.models import Session, SessionMessage
 from invana.skills.models import Skill
 from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream
+from invana.work.models import Task, TaskDependency
+from invana.workflows.models import Workflow
 
 # Custom templates (currently: base.html with theme switcher) live alongside
 # this module. starlette-admin's Jinja loader checks templates_dir first and
@@ -298,6 +302,109 @@ class SkillView(ModelView):
     search_fields = ["name", "description"]
 
 
+class AgentView(ModelView):
+    label = "Agents"
+    icon = "fa fa-robot"
+    fields = [
+        "id",
+        "graph_id",
+        "key",
+        "name",
+        "description",
+        "kind",
+        "status",
+        "lifetime",
+        "instructions",
+        "workflow_spec",
+        "llm_config_id",
+        "skill_ids",
+        "budget",
+        "policy",
+        "parent_agent_id",
+        "spawned_in_thinking_id",
+        "version",
+        "created_by_kind",
+        "created_by_id",
+        "created_at",
+        "updated_at",
+    ]
+    search_fields = ["name", "key", "description"]
+
+
+class WorkflowView(ModelView):
+    label = "Workflows"
+    icon = "fa fa-diagram-next"
+    fields = [
+        "id",
+        "graph_id",
+        "key",
+        "version",
+        "description",
+        "spec",
+        "intents",
+        "source",
+        "promoted_from_thinking_id",
+        "created_at",
+    ]
+    search_fields = ["key", "description"]
+
+
+class ProjectView(ModelView):
+    label = "Projects"
+    icon = "fa fa-folder-open"
+    fields = [
+        "id",
+        "graph_id",
+        "key",
+        "name",
+        "description",
+        "status",
+        "created_by_kind",
+        "created_by_id",
+        "created_at",
+        "updated_at",
+    ]
+    search_fields = ["key", "name"]
+
+
+class ProjectAssignmentView(ModelView):
+    label = "Project staffing"
+    icon = "fa fa-user-plus"
+    fields = ["id", "project_id", "principal_kind", "principal_id", "assigned_by_id", "assigned_at"]
+
+
+class TaskView(ModelView):
+    label = "Tasks"
+    icon = "fa fa-list-check"
+    fields = [
+        "id",
+        "graph_id",
+        "project_id",
+        "parent_id",
+        "title",
+        "body",
+        "acceptance",
+        "status",
+        "assignee_kind",
+        "assignee_id",
+        "created_by_kind",
+        "created_by_id",
+        "result",
+        "blocked_reason",
+        "due_at",
+        "closed_at",
+        "created_at",
+        "updated_at",
+    ]
+    search_fields = ["title", "body"]
+
+
+class TaskDependencyView(ModelView):
+    label = "Task dependencies"
+    icon = "fa fa-arrow-right-long"
+    fields = ["id", "task_id", "depends_on_id", "kind", "binds", "created_at"]
+
+
 class EventView(ModelView):
     """Audit events (RFC-018). Read + delete only — admin shouldn't be able
     to author new events or rewrite the audit trail in-place."""
@@ -309,10 +416,17 @@ class EventView(ModelView):
         "created_at",
         "graph_id",
         "actor_id",
-        StringField("actor_type", label="Actor"),
+        StringField("actor_kind", label="Actor kind"),
+        "on_behalf_of_user_id",
+        "parent_event_id",
         "action",
         "target_kind",
         "target_id",
+        "project_id",
+        "task_id",
+        "thinking_id",
+        "thinking_step_id",
+        "skill_ids",
         "details",
         "trace_id",
     ]
@@ -620,6 +734,22 @@ def mount_admin(app: FastAPI) -> None:
                 ThinkingView(Thinking, label="Thinkings", icon="fa fa-brain"),
                 ThinkingStepView(ThinkingStep, label="Thinking steps", icon="fa fa-list-check"),
                 ThoughtStreamView(ThoughtStream, label="Thought stream", icon="fa fa-stream"),
+            ],
+        ),
+    )
+
+    # ── Agents at work (RFC-057) ─────────────────────────────────────────────
+    admin.add_view(
+        DropDown(
+            label="Agents at work",
+            icon="fa fa-robot",
+            views=[
+                AgentView(Agent, label="Agents", icon="fa fa-robot"),
+                WorkflowView(Workflow, label="Workflow library", icon="fa fa-diagram-next"),
+                ProjectView(Project, label="Projects", icon="fa fa-folder-open"),
+                ProjectAssignmentView(ProjectAssignment, label="Project staffing", icon="fa fa-user-plus"),
+                TaskView(Task, label="Tasks", icon="fa fa-list-check"),
+                TaskDependencyView(TaskDependency, label="Task dependencies", icon="fa fa-arrow-right-long"),
             ],
         ),
     )

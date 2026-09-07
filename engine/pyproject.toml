@@ -137,6 +137,22 @@ ignore = [
 "src/invana/events/services.py" = ["PLC0415"]
 "src/invana/llm_providers/services.py" = ["PLC0415"]
 "src/invana/llm/providers/*" = ["PLC0415"]
+# The S12 nouns are mutually recursive by design (RFC-057 § 3): a Task is worked
+# through a Thinking, a Thinking settles a Task, and an agent's lifecycle reads
+# both. The cycle is the domain's, not an accident of layering, so the imports
+# that close it are deferred to the call site — where the dependency is obvious
+# — rather than papered over with a fifth module that exists only to be imported.
+"src/invana/agents/services.py" = ["PLC0415"]
+"src/invana/projects/services.py" = ["PLC0415"]
+"src/invana/work/services.py" = ["PLC0415"]
+"src/invana/work/routes.py" = ["PLC0415"]
+"src/invana/sessions/services.py" = ["PLC0415"]
+"src/invana/skills/routes.py" = ["PLC0415"]
+"src/invana/thinking/runtime.py" = ["PLC0415"]
+"src/invana/thinking/tasks.py" = ["PLC0415"]
+# Alembic revisions import the registry lazily so the seed and the runtime
+# cannot drift; a top-level import would run at Alembic discovery time.
+"src/invana/modeller/migrations/versions/*" = ["PLC0415"]
 # starlette-admin ModelViews declare `fields`/`exclude_*` as plain class lists —
 # the framework's documented API. RUF012 (ClassVar) doesn't apply.
 "src/invana/server/admin/views.py" = ["RUF012"]

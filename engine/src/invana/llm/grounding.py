@@ -10,6 +10,7 @@ the ontology. The version is loaded with its type tree eager-loaded
 from __future__ import annotations
 
 from invana.modeller.models import GraphVersion, TypePropertyMapping
+from invana.skills.models import Skill
 
 _NO_MODEL = "No graph model is available — infer labels conservatively from the question and prefer a simple query."
 
@@ -52,3 +53,26 @@ def _props(mappings: list[TypePropertyMapping]) -> str:
         if m.property_key is not None
     ]
     return " {" + ", ".join(names) + "}" if names else ""
+
+
+def render_skills(skills: list[Skill]) -> str:
+    """The Atlas's prose, as the model sees it (RFC-040).
+
+    Each skill contributes *when to use it* and *how* — the two halves it was
+    authored as. The names are what ``thinking_steps.skills_offered`` records:
+    "this prose was in the prompt" is a fact, and it is the only level of skill
+    attribution that is one (RFC-057 § 8.3).
+    """
+    if not skills:
+        return ""
+    blocks = []
+    for skill in skills:
+        parts = [f"### {skill.name}"]
+        if skill.description:
+            parts.append(skill.description)
+        if skill.when_to_use:
+            parts.append(f"When to use: {skill.when_to_use}")
+        if skill.content:
+            parts.append(skill.content)
+        blocks.append("\n".join(parts))
+    return "\n\n".join(blocks)

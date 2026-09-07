@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from invana.events.models import ActorType
+from invana.events.models import ActorKind
 
 
 class ActorRef(BaseModel):
@@ -25,6 +25,16 @@ class ActorRef(BaseModel):
     display_name: str
 
 
+class OnBehalfOfRef(BaseModel):
+    """The human an agent acted for — the *on behalf of* line under an agent row."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    username: str
+    display_name: str
+
+
 class EventRead(BaseModel):
     """Wire shape returned by the read APIs."""
 
@@ -33,7 +43,18 @@ class EventRead(BaseModel):
     id: str
     graph_id: str | None
     actor: ActorRef | None
-    actor_type: ActorType
+    actor_kind: ActorKind
+    # Filled for ``actor_kind='agent'`` rows, where ``actor`` is null because
+    # the actor is not a user. The name comes from the agents table, or from
+    # ``details.actor_name`` when the agent row is gone (RFC-018 convention).
+    actor_name: str | None = None
+    on_behalf_of: OnBehalfOfRef | None = None
+    parent_event_id: str | None = None
+    project_id: str | None = None
+    task_id: str | None = None
+    thinking_id: str | None = None
+    thinking_step_id: str | None = None
+    skill_ids: list[str] = []
     action: str
     target_kind: str | None
     target_id: str | None

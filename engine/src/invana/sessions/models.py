@@ -121,6 +121,13 @@ class Session(Base):
         index=True,
     )
 
+    # The agent this thread thinks through (RFC-051 D-A). One agent per
+    # session; the per-ask override lives on rethink, not in the composer, so
+    # "which agent answered" stays a single lookup on the thinking row.
+    # Nullable only for rows written before agents existed — the create path
+    # always sets it, defaulting by surface.
+    agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+
     title: Mapped[str] = mapped_column(String(255), default="", nullable=False)
 
     # Per-user organization flags. Pinned sessions sort to the top of the list;

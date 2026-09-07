@@ -239,28 +239,43 @@ async def get_message_context(session: AsyncSession, *, message: SessionMessage)
 async def create_session(
     session: AsyncSession,
     *,
-    graph_id: str,
+    graph: Graph,
     user_id: str,
     title: str | None,
     surface: str = "explorer",
     model_id: str | None = None,
+    agent_id: str | None = None,
 ) -> Session:
     # A modeller session may bind to a model up front (RFC-031 Decision 2). Re-scope
     # to the route's graph so a cross-graph model id 404s rather than leaks. An
     # introspected ("global") model is read-only — never an authoring target; drop
     # the binding and let the first generation create a fresh studio model.
+    graph_id = graph.id
     if model_id is not None:
         model = await ModelStore().get_graph_model(session, model_id)
         if model is None or model.graph_id != graph_id:
             raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Model not found for this graph.")
         if model.origin == "introspected":
             model_id = None
+
+    # Every session names an agent (RFC-051 D-A). The picker's default comes
+    # from the surface, so a user who picks nothing still gets one — and the
+    # header can always say which mind is answering.
+    from invana.agents import services as agent_services
+
+    if agent_id:
+        agent = await agent_services.require_available(session, agent_id=agent_id, graph_id=graph_id)
+    else:
+        await agent_services.seed_agents(session, graph=graph)
+        agent = await agent_services.default_agent_for_surface(session, graph=graph, surface=surface)
+
     sess = Session(
         graph_id=graph_id,
         created_by_id=user_id,
         title=title or "",
         surface=SessionSurface(surface),
         model_id=model_id,
+        agent_id=agent.id if agent else None,
     )
     await SessionStore().add(session, sess)
     await emit_event(
@@ -289,14 +304,36 @@ async def update_session(
     title: str | None = None,
     pinned: bool | None = None,
     archived: bool | None = None,
+    agent_id: str | None = None,
+    actor_id: str | None = None,
 ) -> Session:
-    """Apply a partial update (only the provided fields) to a session."""
+    """Apply a partial update (only the provided fields) to a session.
+
+    Changing the agent takes effect on the **next** thought — earlier thinkings
+    keep the agent they ran under, because ``thinkings.agent_id`` is the record
+    and the session is only configuration (RFC-051 § 11.2).
+    """
     if title is not None:
         sess.title = title
     if pinned is not None:
         sess.pinned = pinned
     if archived is not None:
         sess.archived = archived
+    if agent_id is not None and agent_id != sess.agent_id:
+        from invana.agents import services as agent_services
+
+        agent = await agent_services.require_available(session, agent_id=agent_id, graph_id=sess.graph_id)
+        before = sess.agent_id
+        sess.agent_id = agent.id
+        await emit_event(
+            session,
+            action=actions.SESSION_UPDATE,
+            target_kind=actions.TARGET_SESSION,
+            target_id=sess.id,
+            graph_id=sess.graph_id,
+            actor_id=actor_id,
+            details={"changed": {"agent_id": {"before": before, "after": agent.id}}, "agent_name": agent.name},
+        )
     await session.flush()
     return sess
 

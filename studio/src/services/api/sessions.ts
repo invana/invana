@@ -50,6 +50,11 @@ interface ApiSummary {
 	// the model it authors.
 	surface?: "explorer" | "modeller" | null;
 	model_id?: string | null;
+	// RFC-051 D-A — the agent this session thinks through, resolved by the
+	// engine so the header names it without a second call.
+	agent_id?: string | null;
+	agent_name?: string | null;
+	agent_status?: string | null;
 	title: string;
 	pinned: boolean;
 	archived: boolean;
@@ -187,6 +192,9 @@ function toSession(s: ApiSummary, messages: SessionMessage[] = []): Session {
 		archived: s.archived,
 		surface: s.surface ?? undefined,
 		modelId: s.model_id ?? undefined,
+		agentId: s.agent_id ?? undefined,
+		agentName: s.agent_name ?? undefined,
+		agentStatus: s.agent_status ?? undefined,
 		nodeCount: s.node_count,
 		edgeCount: s.edge_count,
 		lastStatus: s.last_status ?? undefined,

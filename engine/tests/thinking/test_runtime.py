@@ -97,7 +97,7 @@ def stub_tasks(monkeypatch):
 
 
 async def _open(session, graph, user, workflow_key: str):
-    sess = await session_services.create_session(session, graph_id=graph.id, user_id=user.id, title="t")
+    sess = await session_services.create_session(session, graph=graph, user_id=user.id, title="t")
     _, assistant, th = await thinking_services.open_turn(
         session, sess=sess, graph=graph, payload=SendMessage(content="hello", mode="ql"), actor_id=user.id
     )

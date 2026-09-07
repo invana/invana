@@ -12,7 +12,7 @@ import {
 	SelectValue,
 } from "@invana/forms";
 import { Button, ChatSessionComposer } from "@invana/ui";
-import { ArrowUp, Paperclip, Square, Timer, X } from "lucide-react";
+import { ArrowUp, Bot, Paperclip, Square, Timer, X } from "lucide-react";
 import type { ChangeEvent, KeyboardEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { QueryLanguage } from "../../../../types/graphs";
@@ -164,6 +164,11 @@ export interface SessionComposerProps {
 	 *  NL-only (it authors a model): the mode switch is hidden and QL is
 	 *  unreachable. Defaults to "explorer" (the full NL/QL composer). */
 	surface?: "explorer" | "modeller";
+	/** The agent this session thinks through (RFC-051 D-A) — the composer names
+	 *  it where the LLM picker used to be. */
+	agentName?: string | null;
+	/** `paused` / `retired` blocks the ask and points at the Agents panel. */
+	agentStatus?: string | null;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -186,6 +191,8 @@ export function SessionComposer({
 	promptHistory,
 	focusSignal,
 	surface = "explorer",
+	agentName,
+	agentStatus,
 }: SessionComposerProps) {
 	const isModeller = surface === "modeller";
 	const [mode, setMode] = useState<QueryMode>("nl");
@@ -460,9 +467,16 @@ export function SessionComposer({
 	const noLlmProviders = llmProviders.length === 0;
 
 	// ── Toolbar (shared by both input surfaces) ──────────────────────────────
-	// Mode + language/LLM on the left, timeout + attach on the right. The mode
+	// Mode + language on the left, timeout + attach on the right. The mode
 	// select and buttons stay fixed; the second control absorbs the leftover
-	// width and truncates so a long provider name never shoves send off-panel.
+	// width.
+	//
+	// **There is no LLM picker here** (RFC-051 D-A). The session names an
+	// *agent*, and the agent carries the provider and the model — so the one
+	// question the composer asks is what *kind* of ask this is (NL or QL), which
+	// is a fact about what the user typed rather than a choice of machinery. The
+	// header names the agent; a paused or retired one blocks the composer and
+	// offers the picker instead of quietly answering with a different mind.
 
 	const toolbarStart = (
 		<>
@@ -484,20 +498,27 @@ export function SessionComposer({
 					<span className="text-muted-foreground px-1 truncate">
 						No LLM — add one in Settings → LLMs.
 					</span>
+				) : agentName ? (
+					<span
+						className="inline-flex h-7 min-w-0 items-center gap-1 truncate px-1 text-muted-foreground"
+						title={
+							agentStatus && agentStatus !== "active"
+								? `${agentName} is ${agentStatus} — pick another agent in the Agents panel.`
+								: `Asking ${agentName}`
+						}
+					>
+						<Bot className="h-3.5 w-3.5 shrink-0" />
+						<span className="truncate text-foreground">{agentName}</span>
+						{agentStatus && agentStatus !== "active" ? (
+							<span className="shrink-0 text-amber-600 dark:text-amber-400">
+								· {agentStatus}
+							</span>
+						) : null}
+					</span>
 				) : (
-					<Select value={llmProviderId} onValueChange={setLlmProviderId}>
-						<SelectTrigger className={FILL_TRIGGER}>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{llmProviders.map((p) => (
-								<SelectItem key={p.id} value={p.id}>
-									{p.provider} · {p.model_id}
-									{p.is_default ? " (default)" : ""}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+					<span className="truncate px-1 text-muted-foreground">
+						No agent bound to this session.
+					</span>
 				)
 			) : languageOptions.length <= 1 ? (
 				<span className="inline-flex items-center h-7 px-2 text-muted-foreground truncate">

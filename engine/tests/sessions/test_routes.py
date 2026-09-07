@@ -169,7 +169,9 @@ class TestThinkingRoutes:
         reply = detail["messages"][1]
         assert reply["status"] == "error"
         assert reply["thinking_id"] == thinking_id
-        assert [s["label"] for s in reply["steps"]] == ["Validate", "Execute", "Project"]
+        # A QL ask through a planning agent is Plan (a template match, no LLM)
+        # then the seeded tail — RFC-051 § 11.10's table for `kind = ql`.
+        assert [s["label"] for s in reply["steps"]] == ["Plan", "Validate", "Execute", "Project", "Verify"]
 
         kinds: list[str] = []
         async with client.stream("GET", body["stream_url"]) as stream:

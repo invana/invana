@@ -6,7 +6,6 @@ import {
 } from "@invana/ui";
 import type { ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import { GraphSectionSwitcher } from "../../../components/header/GraphSectionSwitcher";
 import { useAppHeader } from "../../../components/header/useAppHeader";
 import { SettingsPanel } from "../../../components/settings/SettingsPanel";
 import { useGraphLeftNav } from "../../../components/settings/useGraphLeftNav";
@@ -72,14 +71,23 @@ interface GraphDetailProps {
 
 // The page-owned panels keyed into the shared `?settings` param. These open via
 // the page's own `leftSection` instead of rendering a SettingsPanel tab — so the
-// whole rail stays one single-open accordion. A view may own more than one:
-// Explorer has both the SessionsPanel (`sessions`) and the read-only model
-// browser (`model`); the Modeller has its SchemaNav (`schema`) and its
-// generative SessionsPanel (`messages`, RFC-031).
+// whole rail stays one single-open accordion.
+//
+// After RFC-058 O2 there is one page, so there is one list: Sessions · Model ·
+// Layers plus the four RFC-057 work surfaces. The Modeller's `schema` and
+// `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
+// and never reach here.
 const NATIVE_SECTIONS: Partial<Record<GraphDetailSection, SettingsSection[]>> =
 	{
-		explorer: ["sessions", "model", "layers"],
-		modeller: ["schema", "messages"],
+		explorer: [
+			"sessions",
+			"model",
+			"layers",
+			"projects",
+			"tasks",
+			"agents",
+			"workflows",
+		],
 	};
 const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 	"sessions",
@@ -88,6 +96,10 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 	"layers",
 	"canvases",
 	"messages",
+	"projects",
+	"tasks",
+	"agents",
+	"workflows",
 ];
 
 /**
@@ -122,29 +134,13 @@ export function GraphDetail({
 
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const settingsPanel = useSettingsPanel();
-	const leftNav = useGraphLeftNav(
-		username ?? "",
-		graphSlug ?? "",
-		sectionId,
-		showLayersNav,
-	);
+	const leftNav = useGraphLeftNav(showLayersNav);
 
-	// Explorer/Modeller get a header switcher between the two views; it names the
-	// current view, so the breadcrumb label is dropped to avoid duplication.
-	const isSwitchable =
-		(sectionId === "explorer" || sectionId === "modeller") &&
-		!!username &&
-		!!graphSlug;
+	// **No mode switch** (RFC-058 O2). The header is a breadcrumb naming the
+	// Atlas and the open panel; the view crumb follows the rail, so it answers
+	// "where am I?" without being a second way to navigate.
 	const header = useAppHeader({
 		pageLabel,
-		hideBreadcrumb: isSwitchable,
-		leftExtras: isSwitchable ? (
-			<GraphSectionSwitcher
-				username={username as string}
-				graphSlug={graphSlug as string}
-				active={sectionId as "explorer" | "modeller"}
-			/>
-		) : undefined,
 		rightExtras: headerRightExtras,
 		panelControls: headerPanelControls,
 		center: headerCenter,

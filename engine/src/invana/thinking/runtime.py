@@ -23,8 +23,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from invana.agents.envelope import Envelope
+from invana.agents.models import Agent
 from invana.events import actions
-from invana.events.models import ActorType
+from invana.events.models import ActorKind, ActorType
 from invana.events.services import emit_event
 from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph
@@ -32,12 +34,16 @@ from invana.llm_providers.store import LLMProviderStore
 from invana.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
 from invana.sessions.services import _friendly_query_error, _model_summary, _title_from_text
 from invana.sessions.store import SessionStore
+from invana.skills.models import Skill
 from invana.telemetry.recorders import add_message_in_flight, record_session_message
+from invana.thinking.delegation import cost_rollup, descendants
 from invana.thinking.diagnosis import diagnose, internal_failure
 from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
+from invana.thinking.planning import plan_payload, queue_plan_steps
 from invana.thinking.stream import Emitter, broadcaster
 from invana.thinking.tasks import (
     TASKS,
+    CannotAnswer,
     NeedsInput,
     RunVars,
     TaskContext,
@@ -45,9 +51,10 @@ from invana.thinking.tasks import (
     assemble_history,
     load_grounding,
 )
-from invana.thinking.workflows import WORKFLOWS, Step
+from invana.thinking.workflows import WORKFLOWS, Retry, Step
 
 log = logging.getLogger(__name__)
+
 
 # Prior turns replayed as NL context (RFC-036) — same window as the old path.
 _HISTORY_TURNS = 6
@@ -63,6 +70,21 @@ def _ms(start: datetime | None, end: datetime | None) -> int | None:
     return round((end - start).total_seconds() * 1000)
 
 
+# **The spec declares, the runtime executes** (RFC-052 § 3.1). A static
+# workflow declares retry on its own step, and that still wins. A *planned*
+# step has no static definition, so the fallback is keyed by what the task is —
+# which is the same policy expressed one level up.
+_TRANSIENT_RETRY = Retry(max_attempts=3, on=frozenset({"transient"}))
+_RETRY_BY_TASK: dict[str, Retry] = {"execute_graph_query": _TRANSIENT_RETRY}
+
+
+def _retry_for(wf, row: ThinkingStep) -> Retry:
+    declared = next((s for s in getattr(wf, "steps", ()) if s.task_key == row.task_key), None)
+    if declared is not None:
+        return declared.retry
+    return _RETRY_BY_TASK.get(row.task_key, Retry())
+
+
 def _awaiting_detail(options: list[str]) -> str:
     """What a paused step says. Not the question — the reply bubble right above
     the step row already carries it verbatim, options and all (RFC-055 UC7)."""
@@ -75,7 +97,11 @@ def _step_payload(row: ThinkingStep) -> dict:
         "step_id": row.id,
         "message_id": row.message_id,
         "seq": row.seq,
+        "plan_step_id": row.step_id,
         "task_key": row.task_key,
+        "skills_offered": list(row.skills_offered or []),
+        "skills_applied": list(row.skills_applied or []),
+        "child_thinking_id": row.child_thinking_id,
         "label": row.label,
         "attempt": row.attempt,
         "status": row.status,
@@ -182,14 +208,26 @@ class ThinkingRuntime:
         task.add_done_callback(lambda t: self._tasks.pop(thinking_id, None))
 
     async def cancel(self, thinking_id: str) -> bool:
-        """Stop a running thinking. Returns False when nothing is running under that id."""
-        task = self._tasks.get(thinking_id)
-        if task is None or task.done():
-            return False
-        task.cancel()
-        with contextlib.suppress(BaseException):
-            await task
-        return True
+        """Stop a running thinking, and everything it delegated to.
+
+        The cascade walks ``parent_thinking_id`` **down** (RFC-057 § 7.3):
+        cancelling a parent while its children keep spending budget would make
+        the stop button a lie.
+        """
+        children: list[str] = []
+        async with self._factory() as db:
+            with contextlib.suppress(Exception):
+                children = await descendants(db, thinking_id)
+        stopped = False
+        for target in [*children, thinking_id]:
+            task = self._tasks.get(target)
+            if task is None or task.done():
+                continue
+            task.cancel()
+            with contextlib.suppress(BaseException):
+                await task
+            stopped = True
+        return stopped
 
     # ── the loop ──────────────────────────────────────────────────────────────
 
@@ -215,17 +253,24 @@ class ThinkingRuntime:
             if th is None or th.status not in {ThinkingStatus.queued.value, ThinkingStatus.thinking.value}:
                 return
             thought = await db.get(Thought, th.thought_id)
-            sess = await db.get(Session, thought.session_id)
             graph = await db.get(Graph, th.graph_id)
-            assistant = await db.get(SessionMessage, th.assistant_message_id)
-            assert thought and sess and graph and assistant
-            user_msg = (
-                await db.execute(
-                    select(SessionMessage).where(
-                        SessionMessage.session_id == sess.id, SessionMessage.seq == assistant.seq - 1
+            assert thought and graph
+            # A task-triggered or delegated thinking has no session and no
+            # reply row. Everything below tolerates both being None, which is
+            # what makes "a task is worked through as thoughts" true rather
+            # than aspirational.
+            sess = await db.get(Session, thought.session_id) if thought.session_id else None
+            assistant = await db.get(SessionMessage, th.assistant_message_id) if th.assistant_message_id else None
+            user_msg = None
+            if sess is not None and assistant is not None:
+                user_msg = (
+                    await db.execute(
+                        select(SessionMessage).where(
+                            SessionMessage.session_id == sess.id, SessionMessage.seq == assistant.seq - 1
+                        )
                     )
-                )
-            ).scalar_one()
+                ).scalar_one_or_none()
+
             wf = WORKFLOWS[th.workflow_key]
             # A cursor exists only after a pause for input, so it is also how a
             # run knows it is *resuming*: this pass answers `question`, and
@@ -235,33 +280,46 @@ class ThinkingRuntime:
             answering = cursor.get("question")
             params = thought.params or {}
             mode = thought.kind
-            surface = sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface)
+            surface = (
+                (sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface))
+                if sess is not None
+                else "task"
+            )
 
-            provider = None
-            if params.get("llm_provider_id"):
-                provider = await LLMProviderStore().get(db, params["llm_provider_id"])
-            history = assemble_history(
-                await SessionStore().list_recent_messages(
-                    db, session_id=sess.id, before_seq=user_msg.seq, limit=_HISTORY_TURNS * 2
+            agent = await db.get(Agent, th.agent_id) if th.agent_id else None
+            provider = await self._provider_for(db, agent=agent, params=params)
+            skills = await self._skills_for(db, agent=agent, graph_id=graph.id)
+            history = (
+                assemble_history(
+                    await SessionStore().list_recent_messages(
+                        db, session_id=sess.id, before_seq=user_msg.seq, limit=_HISTORY_TURNS * 2
+                    )
                 )
+                if sess is not None and user_msg is not None
+                else []
             )
             v = RunVars(
                 graph=graph,
                 sess=sess,
                 actor_id=thought.author_id or "",
                 encryption_key=self._key,
-                user_message_id=user_msg.id,
-                user_seq=user_msg.seq,
-                assistant_message_id=assistant.id,
+                user_message_id=user_msg.id if user_msg else "",
+                user_seq=user_msg.seq if user_msg else 0,
+                assistant_message_id=assistant.id if assistant else "",
                 mode=mode,
-                prompt=user_msg.content,
+                prompt=(user_msg.content if user_msg else thought.body),
                 answering=answering,
                 language=params.get("language"),
                 timeout_s=params.get("timeout_s"),
                 parameters=params.get("parameters"),
                 provider=provider,
                 history=history,
-                grounding=await load_grounding(db, graph.id) if wf.key == "nl-query" else None,
+                grounding=await load_grounding(db, graph.id) if wf.key != "modeller-generate" else None,
+                skills=skills,
+                instructions=graph.instructions or "",
+                agent=agent,
+                envelope=Envelope.from_spec(agent.workflow_spec, budget=agent.effective_budget) if agent else None,
+                thinking=th,
             )
 
             th.status = ThinkingStatus.thinking.value
@@ -271,7 +329,15 @@ class ThinkingRuntime:
             add_message_in_flight(1, mode=mode, surface=surface)
             await emitter.emit(
                 "thinking.started",
-                {"thinking_id": th.id, "message_id": assistant.id, "workflow": wf.key, "started_at": th.started_at},
+                {
+                    "thinking_id": th.id,
+                    "message_id": assistant.id if assistant else None,
+                    "workflow": wf.key,
+                    "agent_id": th.agent_id,
+                    "agent": agent.name if agent else None,
+                    "task_id": th.task_id,
+                    "started_at": th.started_at,
+                },
             )
 
             status_label = "error"
@@ -287,6 +353,29 @@ class ThinkingRuntime:
                 )
                 add_message_in_flight(-1, mode=mode, surface=surface)
 
+    async def _provider_for(self, db: AsyncSession, *, agent: Agent | None, params: dict):
+        """The agent's provider, with the thought's own as the pre-agent fallback."""
+        if agent is not None and agent.llm_config_id:
+            provider = await LLMProviderStore().get(db, agent.llm_config_id)
+            if provider is not None:
+                return provider
+        if params.get("llm_provider_id"):
+            return await LLMProviderStore().get(db, params["llm_provider_id"])
+        return None
+
+    async def _skills_for(self, db: AsyncSession, *, agent: Agent | None, graph_id: str) -> list[Skill]:
+        """The prose this run's prompts carry.
+
+        An agent with no explicit binding gets every skill in the Atlas — the
+        behaviour before agents existed, and what the seeded Explorer wants
+        (RFC-057 § 8.2). An authored agent's empty list means *no skills*, and
+        is distinguishable because seeded agents ship with none set.
+        """
+        stmt = select(Skill).where(Skill.graph_id == graph_id)
+        if agent is not None and agent.skill_ids:
+            stmt = stmt.where(Skill.id.in_(list(agent.skill_ids)))
+        return list((await db.execute(stmt.order_by(Skill.name))).scalars().all())
+
     async def _loop(
         self,
         db: AsyncSession,
@@ -294,23 +383,73 @@ class ThinkingRuntime:
         th: Thinking,
         wf,
         v: RunVars,
-        assistant: SessionMessage,
+        assistant: SessionMessage | None,
         start_index: int,
     ) -> str:
-        """Returns the metric status label: ok · clarify · error."""
-        for i in range(start_index, len(wf.steps)):
-            step = wf.steps[i]
-            row = await self._row_for(db, th, assistant, i, step)
+        """Returns the metric status label: ok · clarify · cannot_answer · error.
+
+        The list of steps is read from ``thinking_steps`` each pass rather than
+        from a static workflow, because a *Plan* step appends to it mid-run.
+        That is the whole difference between a planned workflow and a fixed
+        one — the loop cannot know its own length when it starts.
+        """
+        message_id = assistant.id if assistant else None
+        i = start_index
+        while True:
+            queued = await self._pending_rows(db, th, message_id)
+            if i >= len(queued):
+                break
+            row = queued[i]
+            step = Step(task_key=row.task_key, label=row.label, retry=_retry_for(wf, row))
             attempt = row.attempt
             while True:
                 row.status = StepStatus.running.value
                 row.started_at = _now()
                 await db.commit()
                 await emitter.emit("step.started", _step_payload(row))
-                ctx = TaskContext(db=db, manager=self._manager, emitter=emitter, step=row)
+                ctx = TaskContext(db=db, manager=self._manager, emitter=emitter, step=row, runtime=self)
                 try:
                     out = await TASKS[step.task_key](ctx, v)
+                except CannotAnswer as cannot:
+                    # A legitimate outcome: the thinking **succeeds**, and the
+                    # remaining planned rows are dropped rather than left
+                    # queued forever (promise #4).
+                    row.status = StepStatus.succeeded.value
+                    row.finished_at = _now()
+                    row.detail = "cannot answer · outside this Atlas"
+                    row.output = {"cannot_answer": cannot.reason}
+                    await self._drop_pending(db, th, message_id)
+                    await db.commit()
+                    await emitter.emit("step.finished", _step_payload(row))
+                    await self._finish_cannot_answer(db, emitter, th, v, assistant, cannot.reason)
+                    return "cannot_answer"
                 except NeedsInput as ni:
+                    # Rounds are bounded (RFC-051 D-B): past `max_clarifications`
+                    # the step must decide rather than ask again. Never a
+                    # silent loop, and never an unattended thinking asking a
+                    # question nobody is there to answer.
+                    limit = v.envelope.max_clarifications if v.envelope else 3
+                    unattended = assistant is None or (
+                        v.agent is not None and v.agent.effective_policy.get("unattended", False)
+                    )
+                    if unattended or th.clarifications >= limit:
+                        reason = (
+                            f"I still need to know: {ni.question}"
+                            if unattended
+                            else f"I asked {th.clarifications} time(s) and still cannot settle: {ni.question}"
+                        )
+                        row.status = StepStatus.succeeded.value
+                        row.finished_at = _now()
+                        row.detail = "cannot answer · unanswered question"
+                        row.output = {"cannot_answer": reason, "question": ni.question}
+                        await self._drop_pending(db, th, message_id)
+                        await db.commit()
+                        await emitter.emit("step.finished", _step_payload(row))
+                        await emitter.emit("cannot_answer", {"reason": reason, "stage": step.task_key})
+                        await self._finish_cannot_answer(db, emitter, th, v, assistant, reason)
+                        await self._mark_task_needs_input(db, th, ni.question)
+                        return "cannot_answer"
+                    th.clarifications += 1
                     row.status = StepStatus.needs_input.value
                     row.finished_at = _now()
                     row.detail = f"needs input · {_awaiting_detail(ni.options)}"
@@ -325,7 +464,12 @@ class ThinkingRuntime:
                     await emitter.emit("step.needs_input", _step_payload(row))
                     await emitter.emit(
                         "clarification.requested",
-                        {"question": ni.question, "options": ni.options, "message": message_payload(assistant)},
+                        {
+                            "question": ni.question,
+                            "options": ni.options,
+                            "round": th.clarifications,
+                            "message": message_payload(assistant) if assistant else None,
+                        },
                     )
                     return "clarify"
                 except TaskFailure as failure:
@@ -343,10 +487,12 @@ class ThinkingRuntime:
                         delay_ms = step.retry.delay_ms(attempt - 1, random.random())
                         row = ThinkingStep(
                             thinking_id=th.id,
-                            message_id=assistant.id,
-                            seq=i,
+                            message_id=message_id,
+                            seq=row.seq,
+                            step_id=row.step_id,
                             task_key=step.task_key,
                             label=step.label,
+                            args=row.args,
                             attempt=attempt,
                             status=StepStatus.queued.value,
                             detail=f"retrying {attempt}/{step.retry.max_attempts} · {failure.short}"[:255],
@@ -371,58 +517,71 @@ class ThinkingRuntime:
                 row.tokens_out = out.tokens_out if out.tokens_out is not None else row.tokens_out
                 await db.commit()
                 await emitter.emit("step.finished", _step_payload(row))
+                # A Plan step appends the rest of the run. The rows are written
+                # and emitted **before** any of them starts, which is the
+                # "this is what I'm about to do" moment plan-first buys.
+                if ctx.planned:
+                    await self._land_plan(db, emitter, th, v, message_id, ctx.planned, after=row.seq)
+                    v.plan_steps = list(ctx.planned)
                 break
+            i += 1
         await self._finish_ok(db, emitter, th, v, assistant)
         return "ok"
 
-    async def _row_for(
-        self, db: AsyncSession, th: Thinking, assistant: SessionMessage, seq: int, step: Step
-    ) -> ThinkingStep:
-        """The queued row pre-created for this step under this reply, or a fresh one."""
-        row = (
-            (
-                await db.execute(
-                    select(ThinkingStep)
-                    .where(
-                        ThinkingStep.thinking_id == th.id,
-                        ThinkingStep.message_id == assistant.id,
-                        ThinkingStep.seq == seq,
-                        ThinkingStep.status == StepStatus.queued.value,
-                    )
-                    .order_by(ThinkingStep.attempt.desc())
-                )
-            )
-            .scalars()
-            .first()
-        )
-        if row is not None:
-            return row
-        prior = (
-            (
-                await db.execute(
-                    select(ThinkingStep.attempt)
-                    .where(ThinkingStep.thinking_id == th.id, ThinkingStep.seq == seq)
-                    .order_by(ThinkingStep.attempt.desc())
-                )
-            )
-            .scalars()
-            .first()
-        )
-        row = ThinkingStep(
-            thinking_id=th.id,
-            message_id=assistant.id,
-            seq=seq,
-            task_key=step.task_key,
-            label=step.label,
-            attempt=(prior or 0) + 1,
-        )
-        db.add(row)
-        await db.flush()
-        return row
+    # ── the plan ──────────────────────────────────────────────────────────────
+
+    async def _land_plan(
+        self,
+        db: AsyncSession,
+        emitter: Emitter,
+        th: Thinking,
+        v: RunVars,
+        message_id: str | None,
+        steps: list,
+        *,
+        after: int,
+    ) -> None:
+        th.plan_version += 1
+        payload = plan_payload(steps, source=v.plan_source or "generated", version=th.plan_version)
+        th.plan = payload
+        th.plan_source = v.plan_source
+        await queue_plan_steps(db, thinking=th, message_id=message_id, steps=steps, start_seq=after + 1)
+        await db.commit()
+        await emitter.emit("plan.proposed" if th.plan_version == 1 else "plan.revised", payload)
+
+    async def _pending_rows(self, db: AsyncSession, th: Thinking, message_id: str | None) -> list[ThinkingStep]:
+        """The run's steps in order, newest attempt per position.
+
+        Re-read each pass because *Plan* appends to this list mid-run.
+        """
+        stmt = select(ThinkingStep).where(ThinkingStep.thinking_id == th.id)
+        if message_id is not None:
+            stmt = stmt.where(ThinkingStep.message_id == message_id)
+        rows = list((await db.execute(stmt.order_by(ThinkingStep.seq, ThinkingStep.attempt))).scalars().all())
+        latest: dict[int, ThinkingStep] = {}
+        for row in rows:
+            latest[row.seq] = row
+        return [latest[seq] for seq in sorted(latest)]
+
+    async def _drop_pending(self, db: AsyncSession, th: Thinking, message_id: str | None) -> None:
+        """Remove the rows a run will never reach.
+
+        Used when *Understand* says the ask is outside the Atlas: leaving
+        Translate · Validate · Execute queued forever would read as a run that
+        stalled, when in fact it finished with an answer.
+        """
+        for row in await self._pending_rows(db, th, message_id):
+            if row.status == StepStatus.queued.value:
+                await db.delete(row)
 
     # ── settling the reply ────────────────────────────────────────────────────
 
-    async def _finish_ok(self, db: AsyncSession, emitter: Emitter, th: Thinking, v: RunVars, m: SessionMessage) -> None:
+    async def _finish_ok(
+        self, db: AsyncSession, emitter: Emitter, th: Thinking, v: RunVars, m: SessionMessage | None
+    ) -> None:
+        if m is None:
+            await self._settle(db, emitter, th, v, None, ThinkingStatus.succeeded)
+            return
         sess = v.sess
         m.status = SessionMessageStatus.ok
         m.timeout_s = v.timeout_s
@@ -444,11 +603,38 @@ class ThinkingRuntime:
             m.node_count = v.nodes
             m.edge_count = v.edges
             m.content = v.summary or ""
-            sess.node_count += v.nodes
-            sess.edge_count += v.edges
+            if sess is not None:
+                sess.node_count += v.nodes
+                sess.edge_count += v.edges
         await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded)
 
-    async def _finish_needs_input(self, db: AsyncSession, v: RunVars, m: SessionMessage, ni: NeedsInput) -> None:
+    async def _finish_cannot_answer(
+        self,
+        db: AsyncSession,
+        emitter: Emitter,
+        th: Thinking,
+        v: RunVars,
+        m: SessionMessage | None,
+        reason: str,
+    ) -> None:
+        """*Cannot answer* is an outcome, not a failure — the thinking succeeds.
+
+        Studio styles it as deliberately not-an-answer (promise #4); making it
+        a failure here would put it next to "the graph timed out", which is a
+        different thing entirely.
+        """
+        if m is not None:
+            m.status = SessionMessageStatus.ok
+            m.content = reason
+            m.via = v.via
+            m.llm_time_ms = round(v.llm_ms) if v.llm_ms is not None else None
+            m.timeout_s = v.timeout_s
+        v.summary = reason
+        await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded)
+
+    async def _finish_needs_input(self, db: AsyncSession, v: RunVars, m: SessionMessage | None, ni: NeedsInput) -> None:
+        if m is None or v.sess is None:
+            return
         m.status = SessionMessageStatus.ok
         m.content = ni.question
         m.clarification_options = ni.options or None
@@ -465,11 +651,16 @@ class ThinkingRuntime:
         emitter: Emitter,
         th: Thinking,
         v: RunVars,
-        m: SessionMessage,
+        m: SessionMessage | None,
         failure: TaskFailure,
         *,
         attempts: int,
     ) -> None:
+        th.error = {"cls": failure.cls, "cause": failure.cause, "message": failure.message}
+        if m is None:
+            await emitter.emit("diagnosis", diagnose(failure, mode=v.mode, attempts=attempts))
+            await self._settle(db, emitter, th, v, None, ThinkingStatus.failed)
+            return
         m.status = SessionMessageStatus.error
         m.source_query = v.query if v.query and th.workflow_key != "modeller-generate" else m.source_query
         m.via = v.via or m.via
@@ -491,35 +682,124 @@ class ThinkingRuntime:
         emitter: Emitter,
         th: Thinking,
         v: RunVars,
-        m: SessionMessage,
+        m: SessionMessage | None,
         status: ThinkingStatus,
     ) -> None:
         sess = v.sess
-        sess.last_status = m.status
-        if not sess.title:
-            sess.title = _title_from_text(v.prompt)
+        if sess is not None and m is not None:
+            sess.last_status = m.status
+            if not sess.title:
+                sess.title = _title_from_text(v.prompt)
         th.status = status.value
         th.finished_at = _now()
+        rollup = await cost_rollup(db, thinking_id=th.id)
+        agent_kwargs: dict = {"actor_type": ActorType.system, "actor_id": None}
+        if th.agent_id and th.on_behalf_of_user_id:
+            # An agent's own row names the human it acted for; a session reply
+            # settled by the engine stays `system`, as it was.
+            agent_kwargs = {
+                "actor_kind": ActorKind.agent,
+                "actor_id": th.agent_id,
+                "on_behalf_of_user_id": th.on_behalf_of_user_id,
+            }
         await emit_event(
             db,
             action=actions.THINKING_FINISH,
-            target_kind=actions.TARGET_SESSION,
-            target_id=sess.id,
+            target_kind=actions.TARGET_SESSION if sess is not None else actions.TARGET_THINKING,
+            target_id=sess.id if sess is not None else th.id,
             graph_id=v.graph.id,
-            actor_id=None,
-            actor_type=ActorType.system,
+            task_id=th.task_id,
+            thinking_id=th.id,
             details={
                 "thinking_id": th.id,
                 "workflow": th.workflow_key,
                 "status": status.value,
                 "duration_ms": _ms(th.started_at, th.finished_at),
+                "verdict": v.verdict,
+                **rollup,
             },
+            **agent_kwargs,
         )
         await db.commit()
+        if th.task_id and status is ThinkingStatus.succeeded and th.parent_thinking_id is None:
+            await self._settle_task(db, th, v)
         await emitter.emit(
             "thinking.done",
-            {"thinking_id": th.id, "status": status.value, "message": message_payload(m)},
+            {
+                "thinking_id": th.id,
+                "status": status.value,
+                "verdict": v.verdict,
+                "cost": rollup,
+                "message": message_payload(m) if m else None,
+            },
         )
+
+    async def _mark_task_needs_input(self, db: AsyncSession, th: Thinking, question: str) -> None:
+        """An unattended agent's unanswered question moves the task, not the run.
+
+        The thinking is finished — it said what it could not settle. The task
+        goes ``needs_input`` so *the assignee's human* sees the question and
+        can answer it, which is the only place an answer can come from
+        (RFC-057 § 6.4, unattended).
+        """
+        if not th.task_id:
+            return
+        from invana.work.models import Task, TaskStatus
+
+        task = await db.get(Task, th.task_id)
+        if task is None or not task.is_open:
+            return
+        task.status = TaskStatus.needs_input.value
+        task.blocked_reason = question[:255]
+        await emit_event(
+            db,
+            action=actions.TASK_NEEDS_INPUT,
+            target_kind=actions.TARGET_TASK,
+            target_id=task.id,
+            graph_id=th.graph_id,
+            project_id=task.project_id,
+            task_id=task.id,
+            thinking_id=th.id,
+            actor_kind=ActorKind.agent if th.agent_id else ActorKind.system,
+            actor_id=th.agent_id,
+            on_behalf_of_user_id=th.on_behalf_of_user_id,
+            details={"question": question[:500]},
+        )
+        await db.commit()
+
+    async def _settle_task(self, db: AsyncSession, th: Thinking, v: RunVars) -> None:
+        """A finished task thinking posts a **result**, never `done`.
+
+        This is the governance seam: the agent states what it found, a human
+        accepts. Nothing here can move the task past ``review``.
+        """
+        from invana.work.models import Task
+        from invana.work.schemas import TaskResultRequest
+        from invana.work.services import post_result
+
+        task = await db.get(Task, th.task_id)
+        if task is None or not task.is_open:
+            return
+        emitted = [
+            {"thinking_id": th.id, "kind": kind}
+            for kind in (["graph"] if v.nodes or v.edges else ["table"] if v.result else [])
+        ]
+        await post_result(
+            db,
+            graph=v.graph,
+            task=task,
+            payload=TaskResultRequest(
+                summary=v.summary or "",
+                thinking_ids=[th.id],
+                emitted=emitted,
+            ),
+            actor_kind=ActorKind.agent,
+            actor_id=th.agent_id,
+            actor_name=v.agent.name if v.agent else None,
+            on_behalf_of_user_id=th.on_behalf_of_user_id,
+            thinking_id=th.id,
+        )
+        await db.commit()
 
     # ── abnormal endings ──────────────────────────────────────────────────────
 

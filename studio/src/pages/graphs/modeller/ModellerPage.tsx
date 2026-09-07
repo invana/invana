@@ -1,3 +1,16 @@
+/**
+ * **Unrouted.** RFC-058 O2 retired the separate Modeller page: there is one
+ * route now, the Explorer / Modeller toggle is gone, and the schema opens from
+ * the Model rail icon on the same page. `/modeller` redirects to
+ * `?settings=model` (see `router.tsx`).
+ *
+ * This file is still here for one reason: the Model panel currently renders the
+ * **read-only** `SchemaBrowser`, so deleting this page would delete model
+ * *authoring* with it. It goes the moment `SchemaCanvas` + the staged-commit
+ * bar move onto a `kind = model` canvas tab — `studio.md` § 4.10.
+ *
+ * Do not add to it. Anything new belongs on the one page.
+ */
 import {
 	CanvasContext,
 	CanvasMessageBar,

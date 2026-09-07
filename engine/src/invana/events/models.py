@@ -32,23 +32,38 @@ def _new_id() -> str:
     return str(uuid.uuid4())
 
 
-class ActorType(enum.StrEnum):
-    """Who emitted the event.
+class ActorKind(enum.StrEnum):
+    """Which kind of principal emitted the event (RFC-057 § 9.1).
 
-    - ``user``: a human user, identified by ``actor_id`` (FK to users.id).
+    A polymorphic pair — ``(actor_kind, actor_id)`` — rather than a
+    ``principals`` table (D5). ``actor_id`` therefore has **no FK**: it points
+    at ``users.id`` or ``agents.id`` depending on the kind, and ``details``
+    snapshots the display name so a retired agent or a deleted user still reads
+    by name.
+
+    - ``user``: a human, identified by ``actor_id``.
+    - ``agent``: an agent acting in the Atlas. ``on_behalf_of_user_id`` is
+      **NOT NULL** for these rows — the human at the root of the chain.
     - ``system``: background work the engine did on its own — auto-reconnect,
-      schema introspection completion, future agent runs. ``actor_id`` is null.
-    - ``anonymous``: pre-auth events such as ``auth.login_failed`` where we
-      have no identified user. ``actor_id`` is null.
+      introspection completion, a dependency unblocking a task.
+    - ``external``: a scoped token (S10). ``actor_id`` is the token id.
+    - ``anonymous``: pre-auth events such as ``auth.login_failed``.
     """
 
     user = "user"
+    agent = "agent"
     system = "system"
+    external = "external"
     anonymous = "anonymous"
 
 
-_actor_type_enum = Enum(
-    ActorType,
+# The old name, kept as an alias so call sites migrate without a flag day. The
+# column and the wire field are both ``actor_kind``.
+ActorType = ActorKind
+
+
+_actor_kind_enum = Enum(
+    ActorKind,
     name="event_actor_type",
     values_callable=lambda x: [m.value for m in x],
     create_type=False,
@@ -68,6 +83,9 @@ class Event(Base):
         # composite — Postgres can range-scan on the action prefix and order
         # by created_at within.
         Index("ix_events_action_created_at", "action", "created_at"),
+        # The activity tree for one task, and one thinking's rows (RFC-057 § 9.2).
+        Index("ix_events_task_id_created_at", "task_id", "created_at"),
+        Index("ix_events_thinking_id_created_at", "thinking_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
@@ -76,12 +94,27 @@ class Event(Base):
         ForeignKey("graphs.id", ondelete="SET NULL"),
         nullable=True,
     )
-    actor_id: Mapped[str | None] = mapped_column(
-        String(36),
-        ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-    actor_type: Mapped[ActorType] = mapped_column(_actor_type_enum, nullable=False)
+    # No FK: ``actor_id`` is polymorphic over ``actor_kind`` (RFC-057 D5). The
+    # FK to ``users`` was dropped in migration 2c; the read path still LEFT
+    # JOINs users, which resolves for ``actor_kind='user'`` and yields NULL for
+    # the rest — exactly what the snapshot name in ``details`` is there for.
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    actor_kind: Mapped[ActorKind] = mapped_column(_actor_kind_enum, nullable=False)
+    # The human at the root of the chain. Set by the engine from the root
+    # thinking's actor, **never** from task input — that is what makes
+    # attribution laundering impossible (RFC-057 § 13).
+    on_behalf_of_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # The causal parent: the assignment that opened the thinking, the step that
+    # spawned the child. This column is what makes the activity view a *tree*
+    # rather than a sorted list.
+    parent_event_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Nullable scoping, so one filter reads one dimension of the trace.
+    project_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    thinking_step_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # For ``skill.*`` rows and step-derived ones.
+    skill_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     target_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     target_id: Mapped[str | None] = mapped_column(String(36), nullable=True)

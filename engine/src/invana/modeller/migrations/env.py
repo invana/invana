@@ -10,15 +10,27 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from invana.agents.models import Agent  # noqa: F401
+
 # Import all models so metadata is fully populated for autogenerate.
 from invana.auth.models import RefreshToken, User  # noqa: F401
+from invana.canvases.models import Canvas, CanvasState  # noqa: F401
+from invana.datasets.models import Dataset, ImportJob  # noqa: F401
+from invana.events.models import Event  # noqa: F401
 from invana.graphs.models import (  # noqa: F401
     Graph,
     GraphConnection,
     GraphMember,
 )
+from invana.llm_providers.models import LLMProvider  # noqa: F401
 from invana.modeller.models import Base
+from invana.projects.models import Project, ProjectAssignment  # noqa: F401
+from invana.sessions.models import Session, SessionMessage  # noqa: F401
 from invana.settings import settings
+from invana.skills.models import Skill  # noqa: F401
+from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
+from invana.work.models import Task, TaskDependency  # noqa: F401
+from invana.workflows.models import Workflow  # noqa: F401
 
 config = context.config
 

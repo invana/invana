@@ -13,13 +13,20 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.agents import services as agent_services
+from invana.agents.models import Agent
+from invana.events import actions
+from invana.events.models import ActorKind
+from invana.events.services import current_trace_id, emit_event
 from invana.graphs.models import Graph
+from invana.llm_providers.store import LLMProviderStore
 from invana.sessions.models import Session, SessionMessage, SessionMessageRole, SessionMessageStatus, SessionSurface
 from invana.sessions.schemas import SendMessage
 from invana.sessions.services import _resolve_provider, _title_from_text
 from invana.sessions.store import SessionStore
 from invana.settings import settings
-from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
+from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
+from invana.thinking.planning import opening_for
 from invana.thinking.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
 
 
@@ -35,8 +42,32 @@ def _queue_steps(db: AsyncSession, th: Thinking, message_id: str, wf: Workflow, 
                 thinking_id=th.id,
                 message_id=message_id,
                 seq=i,
+                step_id=step.task_key,
                 task_key=step.task_key,
                 label=step.label,
+                attempt=1,
+                status=StepStatus.queued.value,
+            )
+        )
+
+
+def _queue_opening(db: AsyncSession, th: Thinking, message_id: str | None, opening) -> None:
+    """The rows a thinking opens with.
+
+    For a static agent that is the whole workflow, before any LLM call. For a
+    planning one it is *Understand* and *Plan* alone — the rest appear when the
+    plan lands, which is the difference the user actually sees (RFC-051 § 11.1).
+    """
+    for i, step in enumerate(opening.steps):
+        db.add(
+            ThinkingStep(
+                thinking_id=th.id,
+                message_id=message_id,
+                seq=i,
+                step_id=step.id,
+                task_key=step.task,
+                label=step.label,
+                args=step.args or None,
                 attempt=1,
                 status=StepStatus.queued.value,
             )
@@ -86,12 +117,18 @@ async def open_turn(
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail="Modeller sessions author a model — query mode isn't available here.",
         )
+
+    # **The agent decides the provider** (RFC-051 D-A). The composer no longer
+    # sends one; a session bound before agents existed falls back to its
+    # surface's seeded agent rather than failing.
+    agent = await _session_agent(db, sess=sess, graph=graph)
     needs_provider = is_modeller or payload.mode == "nl"
     provider = (
-        await _resolve_provider(db, graph_id=graph.id, llm_provider_id=payload.llm_provider_id)
+        await _agent_provider(db, agent=agent, graph_id=graph.id, fallback_id=payload.llm_provider_id)
         if needs_provider
         else None
     )
+    opening = opening_for(agent, ask_kind=payload.mode) if agent is not None else None
     wf = MODELLER_GENERATE if is_modeller else (NL_QUERY if payload.mode == "nl" else QL_QUERY)
 
     store = SessionStore()
@@ -125,11 +162,23 @@ async def open_turn(
     )
     db.add(thought)
     await db.flush()
-    th = Thinking(thought_id=thought.id, graph_id=graph.id, workflow_key=wf.key, assistant_message_id=assistant_msg.id)
+    th = Thinking(
+        thought_id=thought.id,
+        graph_id=graph.id,
+        workflow_key=wf.key,
+        assistant_message_id=assistant_msg.id,
+        agent_id=agent.id if agent else None,
+        agent_version=agent.version if agent else None,
+        triggered_by=TriggeredBy.user.value,
+        on_behalf_of_user_id=actor_id,
+    )
     db.add(th)
     await db.flush()
     assistant_msg.thinking_id = th.id
-    _queue_steps(db, th, assistant_msg.id, wf)
+    if opening is not None:
+        _queue_opening(db, th, assistant_msg.id, opening)
+    else:
+        _queue_steps(db, th, assistant_msg.id, wf)
 
     sess.message_count += 2
     sess.last_status = assistant_msg.status
@@ -138,6 +187,107 @@ async def open_turn(
     await _prune(db, graph.id)
     await db.flush()
     return user_msg, assistant_msg, th
+
+
+async def _session_agent(db: AsyncSession, *, sess: Session, graph: Graph) -> Agent | None:
+    """The agent this thread thinks through, and the guard that goes with it.
+
+    A paused or retired agent is a 409, not a silent fallback: running the ask
+    through a different mind than the header names would be the worst possible
+    resolution of the conflict (RFC-051 D-A).
+    """
+    surface = sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface)
+    if sess.agent_id:
+        return await agent_services.require_available(db, agent_id=sess.agent_id, graph_id=graph.id)
+    agent = await agent_services.default_agent_for_surface(db, graph=graph, surface=surface)
+    if agent is not None:
+        # Bind it now, so the header and the next ask agree.
+        sess.agent_id = agent.id
+    return agent
+
+
+async def _agent_provider(db: AsyncSession, *, agent: Agent | None, graph_id: str, fallback_id: str | None):
+    """The LLM the agent carries — provider *and* model, in one row.
+
+    ``fallback_id`` covers the pre-agent request shape and an agent that has no
+    provider bound yet; the 422 it raises is the one that routes the user to
+    Settings → LLMs.
+    """
+    if agent is not None and agent.llm_config_id:
+        provider = await LLMProviderStore().get(db, agent.llm_config_id)
+        if provider is not None and provider.graph_id == graph_id:
+            return provider
+    return await _resolve_provider(db, graph_id=graph_id, llm_provider_id=fallback_id)
+
+
+async def open_task_thinking(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    task,
+    agent: Agent,
+    on_behalf_of_user_id: str,
+    body: str | None = None,
+    parent_thinking_id: str | None = None,
+    delegated_by_step_id: str | None = None,
+) -> Thinking:
+    """Open the one thinking an assignment (or a delegation) opens.
+
+    There is no session and no assistant message here — a Task is not a
+    conversation. Everything else is identical to a session ask, which is the
+    point: the trace of a task and the trace of a question are the same shape
+    (R1, R3).
+
+    A task-triggered thinking starts at **Plan**: the task body already *is* an
+    intent, so there is nothing for *Understand* to settle (RFC-051 D-B).
+    """
+    thought = Thought(
+        graph_id=graph.id,
+        session_id=None,
+        message_id=None,
+        author_id=on_behalf_of_user_id,
+        author_kind="user",
+        work_item_id=task.id,
+        kind="nl",
+        body=body if body is not None else task.body or task.title,
+        params={"acceptance": task.acceptance or None},
+    )
+    db.add(thought)
+    await db.flush()
+
+    triggered = TriggeredBy.delegation.value if parent_thinking_id else TriggeredBy.task.value
+    th = Thinking(
+        thought_id=thought.id,
+        graph_id=graph.id,
+        workflow_key=NL_QUERY.key,
+        agent_id=agent.id,
+        agent_version=agent.version,
+        triggered_by=triggered,
+        task_id=task.id,
+        parent_thinking_id=parent_thinking_id,
+        delegated_by_step_id=delegated_by_step_id,
+        on_behalf_of_user_id=on_behalf_of_user_id,
+    )
+    db.add(th)
+    await db.flush()
+    _queue_opening(db, th, None, opening_for(agent, ask_kind="nl"))
+    await emit_event(
+        db,
+        action=actions.THINKING_OPEN,
+        target_kind=actions.TARGET_THINKING,
+        target_id=th.id,
+        graph_id=graph.id,
+        project_id=task.project_id,
+        task_id=task.id,
+        thinking_id=th.id,
+        actor_kind=ActorKind.agent,
+        actor_id=agent.id,
+        on_behalf_of_user_id=on_behalf_of_user_id,
+        details={"actor_name": agent.name, "parent_thinking_id": parent_thinking_id},
+        trace_id=current_trace_id(),
+    )
+    await db.flush()
+    return th
 
 
 async def resume_turn(

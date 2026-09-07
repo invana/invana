@@ -450,6 +450,8 @@ export function SessionsPanel({
 				promptHistory={promptHistory}
 				focusSignal={composerFocus}
 				surface={surface}
+				agentName={activeSession?.agentName ?? null}
+				agentStatus={activeSession?.agentStatus ?? null}
 			/>
 			<ChatSessionStatusBar
 				className="pt-0"

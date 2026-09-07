@@ -27,10 +27,12 @@ import {
 } from "../../../hooks/queries/useGraphs";
 import { useLLMProvidersQuery } from "../../../hooks/queries/useLLMProviders";
 import { useActiveVersionQuery } from "../../../hooks/queries/useSchema";
+import { useTaskMutations } from "../../../hooks/queries/useWork";
 import { canvasStatesApi } from "../../../services/api/canvasStates";
 import { canvasesApi } from "../../../services/api/canvases";
 import { ApiError } from "../../../services/api/client";
 import { sessionsApi } from "../../../services/api/sessions";
+import { workflowsApi } from "../../../services/api/work";
 import {
 	type Interaction,
 	type SpanAttributes,
@@ -55,8 +57,20 @@ import type {
 	ExpandRequest,
 	NeighborExpandResponse,
 } from "../../../types/traversal";
+import type { AgentEdge } from "../../../types/work";
+import type { CanvasKind } from "../canvasKinds";
 import { GraphDetail } from "../components/GraphDetail";
 import { RendererCapabilityBanner } from "../components/RendererCapabilityBanner";
+import { AgentsPanel } from "../work/AgentsPanel";
+import { ProjectsPanel } from "../work/ProjectsPanel";
+import { TasksPanel } from "../work/TasksPanel";
+import {
+	EnvelopeCanvas,
+	LineageCanvas,
+	PlanCanvas,
+	WorkflowCanvas,
+} from "../work/WorkCanvas";
+import { WorkflowsPanel } from "../work/WorkflowsPanel";
 import { CanvasFormDialog } from "./components/CanvasFormDialog";
 import { CanvasHistoryPanel } from "./components/CanvasHistoryPanel";
 import { CanvasTabsBar } from "./components/CanvasTabsBar";
@@ -208,6 +222,38 @@ export function ExplorerPage() {
 		[searchParams, setSearchParams],
 	);
 	const closeSessions = settingsPanel.close;
+
+	// ── S12 surfaces (RFC-057) ────────────────────────────────────────────────
+	//
+	// One piece of state per noun, held here rather than in each panel, because
+	// the panel and the canvas are two views of the same selection: clicking a
+	// task on the Plan canvas has to light the Plan tab's row, and clicking an
+	// agent node on a lineage has to light the roster.
+	const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
+		null,
+	);
+	const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+	const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+	const [selectedWorkflowKey, setSelectedWorkflowKey] = useState<string | null>(
+		null,
+	);
+	const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+	const [selectedLineageEdge, setSelectedLineageEdge] =
+		useState<AgentEdge | null>(null);
+	// Which of the six kinds the main area is drawing. `data` is the canvas the
+	// Explorer has always shown; the rest are opened from their panel.
+	const [workKind, setWorkKind] = useState<CanvasKind | null>(null);
+	// A dependency that would close a loop comes back as a 422 naming it; the
+	// canvas shows that rather than drawing anything (RFC-057 § 6.2a).
+	const [planError, setPlanError] = useState<string | null>(null);
+	const taskMutations = useTaskMutations(username ?? "", graphSlug ?? "");
+
+	const openWorkPanel = useCallback(
+		(section: "projects" | "tasks" | "agents" | "workflows") => {
+			settingsPanel.setSection(section);
+		},
+		[settingsPanel],
+	);
 
 	// Layers is a canvas-only panel: if the session (its canvas) closes while
 	// Layers is the open rail section, fall back to Sessions so we don't leave a
@@ -1553,8 +1599,9 @@ export function ExplorerPage() {
 		/>
 	);
 
-	// RFC-045: Sessions is the single primary sidebar list; a session's canvas is
-	// its 1:1 visual layer (painted on open), so there's no separate Canvases panel.
+	// One rail, one page (RFC-058 O2). Every panel below is a `?settings` key,
+	// and each one owns the canvas kind it opens — which is why the selection
+	// state lives on this page rather than inside them.
 	const leftContent =
 		settingsPanel.section === "model" ? (
 			<SchemaBrowser
@@ -1564,12 +1611,147 @@ export function ExplorerPage() {
 				onClose={closeSessions}
 			/>
 		) : settingsPanel.section === "layers" && activeSessionId ? (
-			// Layers is only offered while a session's canvas is open; without one
-			// the rail icon is hidden and this falls back to the Sessions list.
+			// Layers is a `data`-only affordance (RFC-059 § 11): the icon is only
+			// offered while a session's canvas is open.
 			<LayersPanel canvas={canvas} onClose={closeSessions} />
+		) : settingsPanel.section === "projects" ? (
+			<ProjectsPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedProjectKey={selectedProjectKey}
+				onSelectProject={(key) => {
+					setSelectedProjectKey(key);
+					setSelectedTaskId(null);
+					if (!key) setWorkKind(null);
+				}}
+				selectedTaskId={selectedTaskId}
+				onSelectTask={setSelectedTaskId}
+				onOpenPlanCanvas={(key) => {
+					setSelectedProjectKey(key);
+					setWorkKind("plan");
+				}}
+				onOpenTask={(id) => {
+					setSelectedTaskId(id);
+					openWorkPanel("tasks");
+				}}
+				onNewTask={(key) => {
+					setSelectedProjectKey(key);
+					openWorkPanel("tasks");
+				}}
+			/>
+		) : settingsPanel.section === "tasks" ? (
+			<TasksPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedTaskId={selectedTaskId}
+				onSelectTask={setSelectedTaskId}
+				projectKey={selectedProjectKey}
+			/>
+		) : settingsPanel.section === "agents" ? (
+			<AgentsPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedAgentId={selectedAgentId}
+				onSelectAgent={(id) => {
+					setSelectedAgentId(id);
+					setSelectedLineageEdge(null);
+				}}
+				selectedEdge={selectedLineageEdge}
+				onOpenLineage={(id) => {
+					setSelectedAgentId(id);
+					setWorkKind("lineage");
+				}}
+			/>
+		) : settingsPanel.section === "workflows" ? (
+			<WorkflowsPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedKey={selectedWorkflowKey}
+				onSelectKey={(key) => {
+					setSelectedWorkflowKey(key);
+					setSelectedStepId(null);
+					if (key) setWorkKind("workflow");
+				}}
+				selectedStepId={selectedStepId}
+				onOpenCanvas={(key) => {
+					setSelectedWorkflowKey(key);
+					setWorkKind("workflow");
+				}}
+				onOpenAgent={(id) => {
+					setSelectedAgentId(id);
+					setWorkKind("envelope");
+					openWorkPanel("agents");
+				}}
+				exportUrl={(key) =>
+					workflowsApi.exportUrl(username as string, graphSlug as string, key)
+				}
+			/>
 		) : (
 			sessionsContent
 		);
+
+	// The main area, when a work canvas is open. The Explorer's data canvas is
+	// still the default — these replace it only while their panel drove them
+	// there, and switching back to Sessions leaves them behind.
+	const workCanvas =
+		workKind === "plan" && selectedProjectKey ? (
+			<PlanCanvas
+				username={username as string}
+				graphSlug={graphSlug as string}
+				projectKey={selectedProjectKey}
+				selectedTaskId={selectedTaskId}
+				onSelectTask={setSelectedTaskId}
+				onAddDependency={(taskId, dependsOnId) => {
+					setPlanError(null);
+					taskMutations.addDependency.mutate(
+						{ id: taskId, dependsOnId },
+						{
+							onError: (err) =>
+								setPlanError(
+									err instanceof ApiError
+										? err.message
+										: "That dependency could not be added.",
+								),
+						},
+					);
+				}}
+				error={planError}
+			/>
+		) : workKind === "workflow" && selectedWorkflowKey ? (
+			<WorkflowCanvas
+				username={username as string}
+				graphSlug={graphSlug as string}
+				workflowKey={selectedWorkflowKey}
+				selectedStepId={selectedStepId}
+				onSelectStep={setSelectedStepId}
+			/>
+		) : workKind === "envelope" && selectedAgentId ? (
+			<EnvelopeCanvas
+				username={username as string}
+				graphSlug={graphSlug as string}
+				agentId={selectedAgentId}
+				selectedStepId={selectedStepId}
+				onSelectStep={setSelectedStepId}
+			/>
+		) : workKind === "lineage" && selectedAgentId ? (
+			<LineageCanvas
+				username={username as string}
+				graphSlug={graphSlug as string}
+				agentId={selectedAgentId}
+				selectedNodeId={selectedAgentId}
+				selectedEdgeId={selectedLineageEdge?.id ?? null}
+				onSelectAgent={setSelectedAgentId}
+				onSelectEdge={setSelectedLineageEdge}
+				onOpenTask={(id) => {
+					setSelectedTaskId(id);
+					openWorkPanel("tasks");
+				}}
+			/>
+		) : null;
 
 	return (
 		// Lifted context: the live engine reaches the header toolbar, which lives
@@ -1614,8 +1796,11 @@ export function ExplorerPage() {
 					minSize: "300px",
 					// A canvas belongs to a session — on the list view (no session open)
 					// show a placeholder instead of a stray graph. Opening a session
-					// mounts its canvas fresh.
-					content: activeSessionId ? (
+					// mounts its canvas fresh. A work canvas takes the same slot: the
+					// main area is always a canvas, only ever of a different kind.
+					content: workCanvas ? (
+						workCanvas
+					) : activeSessionId ? (
 						canvasContent
 					) : (
 						<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">

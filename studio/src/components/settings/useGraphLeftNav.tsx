@@ -1,17 +1,18 @@
 import {
 	Activity,
-	Boxes,
-	Compass,
+	Bot,
 	Database,
+	FolderOpen,
 	Info,
 	Layers,
+	ListChecks,
 	ListTree,
 	MessagesSquare,
 	Settings,
 	Sparkles,
 	Wand2,
+	Workflow,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { UserMenu } from "../header/UserMenu";
 import { type SettingsSection, useSettingsPanel } from "./useSettingsPanel";
 
@@ -20,13 +21,6 @@ interface SectionMeta {
 	label: string;
 	icon: typeof Database;
 }
-
-// Each view's own left panel keyed into the shared `?settings` param, so the top
-// icons toggle through the exact same single-open mechanism as the bottom ones.
-const NATIVE_SECTION: Record<"explorer" | "modeller", SettingsSection> = {
-	explorer: "sessions",
-	modeller: "schema",
-};
 
 // Membership is binary (RFC-023) — every member sees every section; there is
 // no admin-only gating and no Members/Invitations management section.
@@ -44,37 +38,42 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 	{ key: "settings", label: "Settings", icon: Settings },
 ];
 
-type ActiveTab = "overview" | "explorer" | "modeller" | null;
+// The panels the page itself owns — the top group of the rail. After RFC-058
+// O2 there is no Explorer / Modeller mode switch: the Model panel is one of
+// these, beside Sessions, and a model draft opens as a canvas tab rather than
+// as a different page. RFC-057 adds the four work surfaces.
+const VIEW_SECTIONS: SectionMeta[] = [
+	{ key: "sessions", label: "Sessions", icon: MessagesSquare },
+	{ key: "model", label: "Model", icon: ListTree },
+	{ key: "projects", label: "Projects", icon: FolderOpen },
+	{ key: "tasks", label: "Tasks", icon: ListChecks },
+	{ key: "agents", label: "Agents", icon: Bot },
+	{ key: "workflows", label: "Workflows", icon: Workflow },
+];
 
 /**
- * Shared left-rail (icon column) config used by every graph-scoped page —
- * Overview, Explorer, Modeller. Surfaces:
+ * The one left rail (icon column). Surfaces:
  *
- * - Top: the graph views (Explorer / Modeller). On the view you're already on,
- *   the icon toggles that view's own panel (SessionsPanel / SchemaNav) through
- *   the SAME `?settings` param + toggle as the bottom icons — its key is just
- *   `sessions` / `schema`. Clicking the *other* view navigates to it.
+ * - Top: the page's own panels — Sessions · Model · Layers · Projects · Tasks ·
+ *   Agents · Workflows. Every one is a `?settings` key, so the whole rail is a
+ *   single-open accordion with one mechanism.
  * - Bottom: one icon per settings section (Info / Connection / LLMs / Skills /
- *   Datasets / Events / Settings). Clicking a settings icon
- *   sets `?settings=<section>` on the current page so the leftSection swaps
- *   to that section's content.
+ *   Datasets / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
  *
- * The whole rail is ONE single-open accordion: a single `?settings` value backs
- * every icon (top and bottom), so exactly one is ever open/active — clicking any
- * icon switches the one open panel, and clicking the open one closes it.
+ * **There is no mode switch** (RFC-058 O2). The Explorer / Modeller toggle was
+ * the last top-level one in Studio, and it switched *pages* when everything
+ * else switches *content* — so it is gone, and the header breadcrumb answers
+ * "where am I?" without being a control.
  */
 export function useGraphLeftNav(
-	username: string,
-	graphSlug: string,
-	activeTab: ActiveTab,
-	// The Layers panel only makes sense with a live canvas, so Explorer only
-	// surfaces its rail icon while a session (its 1:1 canvas) is open.
+	// The Layers panel is a `data`-only affordance (RFC-059 § 11) and needs a
+	// live canvas, so it appears only while one is open. The rail took a
+	// username, slug and active tab before RFC-058 O2 — all three existed only
+	// to navigate between the two pages there used to be.
 	showLayers = false,
 ) {
-	const navigate = useNavigate();
 	const settingsPanel = useSettingsPanel();
-	const root = `/u/${username}/${graphSlug}`;
 
 	// `my-1.5` adds breathing room between rail items — the theme's own
 	// section wrapper only gives them `gap-1`, which reads as crowded.
@@ -98,96 +97,28 @@ export function useGraphLeftNav(
 			? settingsPanel.close()
 			: settingsPanel.setSection(key);
 
-	// A view icon: on the view you're already on it toggles that view's own
-	// panel (same param/toggle as the bottom icons); on the other view it just
-	// navigates there.
-	const viewItem = (
-		tab: "explorer" | "modeller",
-		name: string,
-		icon: typeof Compass,
-	) => {
-		const key = NATIVE_SECTION[tab];
-		const active =
-			activeTab === tab &&
-			settingsPanel.isOpen &&
-			settingsPanel.section === key;
+	const railItem = (meta: SectionMeta) => {
+		const active = settingsPanel.isOpen && settingsPanel.section === meta.key;
 		return {
-			name,
-			icon,
+			name: meta.label,
+			icon: meta.icon,
 			iconClassName: "w-5 h-5",
 			tooltipSide: "right" as const,
 			className: activeClass(active),
-			onClick: () =>
-				activeTab === tab ? toggleSection(key) : navigate(`${root}/${tab}`),
+			onClick: () => toggleSection(meta.key),
 		};
 	};
 
-	// Explorer's second native panel: a read-only model browser (SchemaBrowser).
-	// It toggles the shared `?settings=model` key just like the view icons, so the
-	// rail stays single-open. Shown only on Explorer — the Modeller already owns
-	// the schema as its own native panel, so it doesn't need a duplicate here.
-	const modelItem = () => {
-		const active = settingsPanel.isOpen && settingsPanel.section === "model";
-		return {
-			name: "Model",
-			icon: ListTree,
-			iconClassName: "w-5 h-5",
-			tooltipSide: "right" as const,
-			className: activeClass(active),
-			onClick: () => toggleSection("model"),
-		};
-	};
-
-	// Explorer's third native panel: the canvas Layers browser (a file-tree of
-	// the live canvas layers). Toggles the shared `?settings=layers` key like the
-	// other Explorer icons so the rail stays single-open. Explorer-only.
-	const layersItem = () => {
-		const active = settingsPanel.isOpen && settingsPanel.section === "layers";
-		return {
-			name: "Layers",
-			icon: Layers,
-			iconClassName: "w-5 h-5",
-			tooltipSide: "right" as const,
-			className: activeClass(active),
-			onClick: () => toggleSection("layers"),
-		};
-	};
-
-	// The Modeller's second native panel: a generative Sessions chat (RFC-031).
-	// Toggles the shared `?settings=messages` key just like the schema view icon,
-	// so the rail stays single-open. Shown only on the Modeller.
-	const messagesItem = () => {
-		const active = settingsPanel.isOpen && settingsPanel.section === "messages";
-		return {
-			name: "Messages",
-			icon: MessagesSquare,
-			iconClassName: "w-5 h-5",
-			tooltipSide: "right" as const,
-			className: activeClass(active),
-			onClick: () => toggleSection("messages"),
-		};
-	};
-
-	// On Explorer the rail shows the view's own panels — the Sessions chat
-	// ("Messages") and the read-only Model browser — and omits the Modeller icon;
-	// switching views is handled by the header GraphSectionSwitcher. On the
-	// Modeller it likewise shows the view's own panels — the schema nav
-	// ("Modeller") and the generative Sessions chat ("Messages"). Other pages keep
-	// the two view icons for navigation. (RFC-045: the separate Canvases panel is
-	// gone — a session's canvas is its 1:1 visual layer, painted on open.)
-	const topNavItems =
-		activeTab === "explorer"
-			? [
-					viewItem("explorer", "Messages", MessagesSquare),
-					modelItem(),
-					...(showLayers ? [layersItem()] : []),
-				]
-			: activeTab === "modeller"
-				? [viewItem("modeller", "Modeller", Boxes), messagesItem()]
-				: [
-						viewItem("explorer", "Explorer", Compass),
-						viewItem("modeller", "Modeller", Boxes),
-					];
+	// One rail, one page. Layers slots in after Model because it belongs to the
+	// canvas rather than to a noun, and it only shows with a live one.
+	const topNavItems = [
+		railItem(VIEW_SECTIONS[0]),
+		railItem(VIEW_SECTIONS[1]),
+		...(showLayers
+			? [railItem({ key: "layers", label: "Layers", icon: Layers })]
+			: []),
+		...VIEW_SECTIONS.slice(2).map(railItem),
+	];
 
 	// Each section icon is a toggle: clicking the open section closes the panel,
 	// clicking any other opens/switches to it — the same single `?settings` param

@@ -65,11 +65,6 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 		),
 	};
 
-	// "sessions"/"schema" are the top-rail view panels — rendered by the page
-	// (GraphDetail), never as a SettingsPanel tab. Guard defensively so the
-	// exhaustive section lookup below stays sound.
-	if (section === "sessions" || section === "schema") return null;
-
 	// Connection hosts its own two-tab TabbedPanel (Connection + Capabilities).
 	if (section === "connection") {
 		return (
@@ -81,6 +76,11 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 			/>
 		);
 	}
+
+	// The top-rail view panels are rendered by the page (GraphDetail), never as
+	// a SettingsPanel tab. Guard defensively so the exhaustive section lookup
+	// below stays sound even if the rail hands us one.
+	if (!isSingleTabSection(section)) return null;
 
 	// All other sections render as a single-tab TabbedPanel so the chrome
 	// (tab strip + close + maximize) matches Members visually.
@@ -121,11 +121,27 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 // ── Section metadata ─────────────────────────────────────────────────────────
 
 // Sections whose panel is a single-tab TabbedPanel. Connection is handled
-// separately (above) because it renders a two-tab TabbedPanel.
+// separately (above) because it renders a two-tab TabbedPanel; everything
+// else excluded here is a **page-owned** panel (the rail's top group), which
+// GraphDetail renders as its own `leftSection` rather than as a tab.
 type SingleTabSection = Exclude<
 	SettingsSection,
-	"connection" | "sessions" | "schema"
+	| "connection"
+	| "sessions"
+	| "schema"
+	| "model"
+	| "layers"
+	| "canvases"
+	| "messages"
+	| "projects"
+	| "tasks"
+	| "agents"
+	| "workflows"
 >;
+function isSingleTabSection(s: SettingsSection): s is SingleTabSection {
+	return s in SINGLE_TAB_SECTIONS;
+}
+
 const SINGLE_TAB_SECTIONS: Record<
 	SingleTabSection,
 	{ label: string; icon: typeof Database }

@@ -9,8 +9,10 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.agents.models import Agent
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
 from invana.db import get_session
@@ -53,13 +55,46 @@ def _get_manager(request: Request) -> GraphConnectionManager:
     return request.app.state.graph_connection_manager
 
 
+async def _summary(session: AsyncSession, sess: Session) -> SessionSummary:
+    """The list/header row, with the agent resolved.
+
+    ``agent_status`` is what lets the composer block on a paused or retired
+    agent and offer the picker, rather than answering with a different mind.
+    """
+    summary = SessionSummary.model_validate(sess)
+    if sess.agent_id:
+        agent = await session.get(Agent, sess.agent_id)
+        if agent is not None:
+            summary.agent_name = agent.name
+            summary.agent_status = agent.status
+    return summary
+
+
+async def _summaries(session: AsyncSession, items: list[Session]) -> list[SessionSummary]:
+    ids = {s.agent_id for s in items if s.agent_id}
+    agents = (
+        {a.id: a for a in (await session.execute(select(Agent).where(Agent.id.in_(list(ids))))).scalars().all()}
+        if ids
+        else {}
+    )
+    out: list[SessionSummary] = []
+    for sess in items:
+        summary = SessionSummary.model_validate(sess)
+        agent = agents.get(sess.agent_id or "")
+        if agent is not None:
+            summary.agent_name = agent.name
+            summary.agent_status = agent.status
+        out.append(summary)
+    return out
+
+
 async def _to_detail(session: AsyncSession, sess: Session) -> SessionDetail:
     messages = await services.list_messages(session, sess=sess)
     # Each reply carries its task trace (RFC-055) — the steps of its current
     # thinking, so a settled thread renders without a stream.
     steps = await thinking_services.steps_for_messages(session, messages)
     return SessionDetail(
-        **SessionSummary.model_validate(sess).model_dump(),
+        **(await _summary(session, sess)).model_dump(),
         messages=[
             SessionMessageRead.model_validate(m).model_copy(
                 update={"steps": [ThinkingStepRead.model_validate(r) for r in steps.get(m.id, [])]}
@@ -91,7 +126,7 @@ async def list_sessions(
         include_archived=include_archived,
         surface=surface,
     )
-    return SessionListResponse(items=[SessionSummary.model_validate(s) for s in items], total=total)
+    return SessionListResponse(items=await _summaries(session, items), total=total)
 
 
 @sessions_router.post("", response_model=SessionDetail, status_code=status.HTTP_201_CREATED)
@@ -105,11 +140,12 @@ async def create_session(
 ) -> SessionDetail:
     sess = await services.create_session(
         session,
-        graph_id=graph.id,
+        graph=graph,
         user_id=user.id,
         title=payload.title,
         surface=payload.surface,
         model_id=payload.model_id,
+        agent_id=payload.agent_id,
     )
     thinking_id: str | None = None
     if payload.message is not None:
@@ -152,10 +188,12 @@ async def update_session(
         title=payload.title,
         pinned=payload.pinned,
         archived=payload.archived,
+        agent_id=payload.agent_id,
+        actor_id=user.id,
     )
     await session.commit()
     await session.refresh(sess)
-    return SessionSummary.model_validate(sess)
+    return await _summary(session, sess)
 
 
 @sessions_router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

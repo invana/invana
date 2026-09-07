@@ -2,12 +2,17 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 
 // The left panel is a single-open accordion driven by one `?settings` param.
-// Most values are the bottom-rail settings sections; "sessions", "schema",
-// "model" and "messages" are page-owned view panels (Explorer's SessionsPanel +
-// read-only SchemaBrowser / Modeller's SchemaNav + Modeller's generative
-// SessionsPanel). They share the same param so the whole rail is mutually
+// Most values are the bottom-rail settings sections; the rest are page-owned
+// view panels. They share the same param so the whole rail is mutually
 // exclusive with the exact same toggle as the bottom items — the page (via
 // GraphDetail) renders its own panel for these instead of the SettingsPanel.
+//
+// After RFC-057 the page-owned set is the whole S12 vocabulary — sessions ·
+// model · layers · projects · tasks · agents · workflows — because every new
+// noun opens in the left panel and paints on the canvas rather than getting a
+// page of its own. `schema` and `messages` are RFC-058 O2 leftovers: the
+// separate Modeller page is retired, so `schema` redirects onto `model` and
+// `messages` onto `sessions`.
 export type SettingsSection =
 	| "info"
 	| "connection"
@@ -21,7 +26,11 @@ export type SettingsSection =
 	| "model"
 	| "layers"
 	| "canvases"
-	| "messages";
+	| "messages"
+	| "projects"
+	| "tasks"
+	| "agents"
+	| "workflows";
 
 const DEFAULT_SECTION: SettingsSection = "info";
 
@@ -45,7 +54,18 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"layers",
 	"canvases",
 	"messages",
+	"projects",
+	"tasks",
+	"agents",
+	"workflows",
 ];
+
+// RFC-058 O2 retired the Modeller page, so its two panel keys now name panels
+// that live on the one page. A bookmark keeps working instead of 404ing.
+const ALIASES: Partial<Record<string, SettingsSection>> = {
+	schema: "model",
+	messages: "sessions",
+};
 
 // Expanded (full-width) state is non-URL local store — shared across the
 // hook's consumers via a tiny subscribable. Survives section changes but
@@ -73,9 +93,10 @@ export function useSettingsPanel() {
 	const [params, setParams] = useSearchParams();
 	const raw = params.get(SETTINGS_PARAM);
 	const isOpen = raw !== null;
+	const resolved = raw ? (ALIASES[raw] ?? raw) : raw;
 	const section =
-		raw && KNOWN_SECTIONS.includes(raw as SettingsSection)
-			? (raw as SettingsSection)
+		resolved && KNOWN_SECTIONS.includes(resolved as SettingsSection)
+			? (resolved as SettingsSection)
 			: DEFAULT_SECTION;
 
 	const expanded = useSyncExternalStore(

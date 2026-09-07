@@ -14,6 +14,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Path, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.agents.schemas import AgentRead, SkillUsageResponse, SkillUsageStep
+from invana.agents.store import AgentStore
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
 from invana.db import get_session
@@ -100,3 +102,57 @@ async def delete_skill(
     await services.delete_skill(session, skill=skill, actor_id=user.id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@skills_router.get("/{skill_id}/usage", response_model=SkillUsageResponse)
+async def skill_usage(
+    skill_id: str = Path(...),
+    limit: int = 25,
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillUsageResponse:
+    """Where this skill is carried, and where it was offered or reported.
+
+    Two levels, labelled honestly (RFC-057 § 8.3): *offered* is a fact written
+    by prompt assembly; *reported* is the model saying it followed the prose.
+    ``reported`` on a row is the difference, and the badge says so.
+    """
+    from sqlalchemy import select
+
+    from invana.thinking.models import Thinking, ThinkingStep
+
+    skill = await services.get_or_404(session, skill_id=skill_id, graph_id=graph.id)
+    agents = await AgentStore().bound_to_skill(session, graph_id=graph.id, skill_id=skill.id)
+
+    rows = list(
+        (
+            await session.execute(
+                select(ThinkingStep)
+                .join(Thinking, Thinking.id == ThinkingStep.thinking_id)
+                .where(Thinking.graph_id == graph.id)
+                .order_by(ThinkingStep.finished_at.desc().nullslast())
+                .limit(400)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    steps = [
+        SkillUsageStep(
+            thinking_id=row.thinking_id,
+            step_id=row.id,
+            label=row.label,
+            task_key=row.task_key,
+            reported=skill.id in (row.skills_applied or []),
+            finished_at=row.finished_at,
+        )
+        for row in rows
+        if skill.id in (row.skills_offered or [])
+    ][:limit]
+
+    return SkillUsageResponse(
+        skill_id=skill.id,
+        used_by=[AgentRead.model_validate(a) for a in agents],
+        recent_steps=steps,
+    )

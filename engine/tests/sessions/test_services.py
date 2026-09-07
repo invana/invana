@@ -57,10 +57,10 @@ async def _append_turn(session, sess, content: str, *, mode: str | None = None) 
 
 class TestSessionPersistence:
     async def test_list_is_private_to_creator_and_ordered(self, session, graph, user, other_user):
-        await services.create_session(session, graph_id=graph.id, user_id=user.id, title="A")
-        await services.create_session(session, graph_id=graph.id, user_id=user.id, title="B")
+        await services.create_session(session, graph=graph, user_id=user.id, title="A")
+        await services.create_session(session, graph=graph, user_id=user.id, title="B")
         # A session owned by someone else must not leak into the user's list.
-        await services.create_session(session, graph_id=graph.id, user_id=other_user.id, title="theirs")
+        await services.create_session(session, graph=graph, user_id=other_user.id, title="theirs")
         await session.commit()
 
         items, total = await services.list_sessions(session, graph_id=graph.id, user_id=user.id, limit=30, offset=0)
@@ -69,7 +69,7 @@ class TestSessionPersistence:
         assert titles == {"A", "B"}
 
     async def test_get_or_404_enforces_owner_and_graph(self, session, graph, user, other_user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="mine")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="mine")
         await session.commit()
 
         # Wrong user → 404 (private to creator).
@@ -82,13 +82,13 @@ class TestSessionPersistence:
             await services.get_or_404(session, session_id="missing", graph_id=graph.id, user_id=user.id)
 
     async def test_rename(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="old")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="old")
         await services.rename_session(session, sess=sess, title="renamed")
         await session.commit()
         assert sess.title == "renamed"
 
     async def test_update_toggles_pin_and_archive(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="t")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="t")
         assert sess.pinned is False and sess.archived is False
 
         await services.update_session(session, sess=sess, pinned=True, archived=True)
@@ -101,9 +101,9 @@ class TestSessionPersistence:
         assert sess.pinned is True and sess.archived is False
 
     async def test_list_pins_first_and_hides_archived_by_default(self, session, graph, user):
-        plain = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="plain")
-        pinned = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="pinned")
-        gone = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="archived")
+        plain = await services.create_session(session, graph=graph, user_id=user.id, title="plain")
+        pinned = await services.create_session(session, graph=graph, user_id=user.id, title="pinned")
+        gone = await services.create_session(session, graph=graph, user_id=user.id, title="archived")
         await services.update_session(session, sess=pinned, pinned=True)
         await services.update_session(session, sess=gone, archived=True)
         await session.commit()
@@ -124,7 +124,7 @@ class TestSessionPersistence:
     async def test_mode_persists_and_round_trips_to_read_dto(self, session, graph, user):
         """The originating mode ("nl"/"ql") is stored on the assistant message and
         surfaces in the read DTO, so the composer restores it on reopen."""
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title=None)
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title=None)
         await _append_turn(session, sess, "show me people", mode="nl")
         await session.commit()
 
@@ -134,7 +134,7 @@ class TestSessionPersistence:
         assert assistant.mode == "nl"
 
     async def test_delete_cascades_messages(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title=None)
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title=None)
         await _append_turn(session, sess, "hello")
         await session.commit()
         assert await _message_count(session, sess.id) == 2
@@ -146,7 +146,7 @@ class TestSessionPersistence:
     async def test_nl_without_provider_is_rejected(self, session, graph, user):
         """An nl send with no LLM provider configured fails fast (RFC-030) — the
         422 raises before any message is written, so nothing persists."""
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title=None)
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title=None)
         with pytest.raises(HTTPException) as exc:
             await thinking_services.open_turn(
                 session,
@@ -160,7 +160,7 @@ class TestSessionPersistence:
         assert await _message_count(session, sess.id) == 0
 
     async def test_seq_is_monotonic_across_appends(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="t")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="t")
         await _append_turn(session, sess, "one")
         await _append_turn(session, sess, "two")
         await session.commit()
@@ -192,7 +192,7 @@ class TestOperationLogging:
     these exercise persistence + the context-replay exclusion directly."""
 
     async def test_record_expand_appends_pair_and_grows_totals(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="s")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="s")
         user_msg, assistant_msg = await services.record_operation(
             session,
             sess=sess,
@@ -221,7 +221,7 @@ class TestOperationLogging:
         assert await _message_count(session, sess.id) == 2
 
     async def test_record_load_does_not_double_count_totals(self, session, graph, user):
-        sess = await services.create_session(session, graph_id=graph.id, user_id=user.id, title="s")
+        sess = await services.create_session(session, graph=graph, user_id=user.id, title="s")
         _, assistant_msg = await services.record_load(
             session,
             sess=sess,

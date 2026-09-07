@@ -44,10 +44,28 @@ SUBMIT_QUERY_TOOL = {
                 'backend runs it and turns the first column into options. Else "".'
             ),
         },
+        # A **self-report**, and rendered as one: the step row badges it
+        # *reported*, never *used* (RFC-057 § 8.3). Nothing downstream trusts
+        # it — it is a signal for the person reading the trace.
+        "skills_applied": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Names of the skills above you actually followed for this answer. [] if none.",
+        },
     },
     # All required: a relaxed required-set makes some models omit `query`
     # entirely. Branch on `action` in code; unused fields are sent as ""/[].
-    "required": ["action", "query", "language", "read_only", "rationale", "question", "options", "options_query"],
+    "required": [
+        "action",
+        "query",
+        "language",
+        "read_only",
+        "rationale",
+        "question",
+        "options",
+        "options_query",
+        "skills_applied",
+    ],
 }
 
 # Lower-cased write markers per language — a cheap guard so a hallucinated write
@@ -62,6 +80,8 @@ class GeneratedQuery:
     language: str
     read_only: bool
     rationale: str
+    # What the model says it followed. A self-report, labelled as one.
+    skills_applied: list[str]
     usage: TokenUsage
     # Wall-clock of the LLM translation step, surfaced so the sessions endpoint
     # can report LLM time next to query time (RFC-025/030).
@@ -87,7 +107,7 @@ class Clarification:
     duration_ms: float = 0.0
 
 
-def _system_prompt(language: str, model_context: str) -> str:
+def _system_prompt(language: str, model_context: str, skills: str = "", instructions: str = "") -> str:
     return (
         f"You translate a natural-language question into a single READ-ONLY {language} query "
         "against the graph described below. Use ONLY the node and edge types listed — never invent "
@@ -128,7 +148,9 @@ def _system_prompt(language: str, model_context: str) -> str:
         'in "options" and set "options_query"="".'
         "\n\n"
         f"Target query language: {language}\n\n"
-        f"Graph model:\n{model_context}"
+        + (f"Standing instructions for this Atlas:\n{instructions}\n\n" if instructions else "")
+        + (f"Skills you may apply (name each one you follow in skills_applied):\n{skills}\n\n" if skills else "")
+        + f"Graph model:\n{model_context}"
     )
 
 
@@ -145,10 +167,12 @@ async def nl_to_query(
     language: str,
     version: GraphVersion | None,
     encryption_key: str,
+    skills: str = "",
+    instructions: str = "",
     history: list[dict] | None = None,
     timeout_s: float = 120.0,
 ) -> GeneratedQuery | Clarification:
-    system = _system_prompt(language, render_model_context(version))
+    system = _system_prompt(language, render_model_context(version), skills, instructions)
     messages = [*(history or []), {"role": "user", "content": prompt}]
     result = await complete_tool(
         provider=provider,
@@ -189,6 +213,7 @@ async def nl_to_query(
         language=out_language,
         read_only=True,
         rationale=str(data.get("rationale") or ""),
+        skills_applied=[str(s).strip() for s in (data.get("skills_applied") or []) if str(s).strip()],
         usage=result.usage,
         duration_ms=result.duration_ms,
     )

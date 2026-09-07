@@ -64,6 +64,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """Build and return the Invana FastAPI application."""
+    from invana.agents.routes import agents_router, atlas_agent_router
     from invana.auth.routes import auth_router
     from invana.canvases.routes import canvases_router
     from invana.datasets.routes import datasets_router
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     from invana.explorer.routes import explorer_router
     from invana.graphs.routes import graph_router, graphs_collection_router
     from invana.llm_providers.routes import llm_providers_router
+    from invana.projects.routes import projects_router
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
     from invana.server.routes.models import models_router
@@ -78,6 +80,8 @@ def create_app() -> FastAPI:
     from invana.sessions.routes import sessions_router
     from invana.skills.routes import skills_router
     from invana.thinking.routes import thinkings_router
+    from invana.work.routes import tasks_router
+    from invana.workflows.routes import workflows_router
 
     app = FastAPI(
         title=settings.app_name,
@@ -123,6 +127,11 @@ def create_app() -> FastAPI:
     app.include_router(graph_router)
     app.include_router(llm_providers_router)
     app.include_router(skills_router)
+    app.include_router(agents_router)
+    app.include_router(atlas_agent_router)
+    app.include_router(projects_router)
+    app.include_router(tasks_router)
+    app.include_router(workflows_router)
     app.include_router(datasets_router)
     app.include_router(models_router)
     app.include_router(schemas_router)

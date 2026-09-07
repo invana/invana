@@ -22,8 +22,9 @@ class SendMessage(BaseModel):
     mode: Literal["ql", "nl"] = "ql"
     language: QueryLanguage | None = None
     parameters: dict | None = None
-    # nl only — which LLM provider to translate with; defaults to the graph's
-    # is_default provider when omitted (RFC-030).
+    # **Deprecated** (RFC-051 D-A): the composer no longer picks a provider —
+    # the session's agent carries provider *and* model. Kept so an older client
+    # keeps working; when the session has an agent, the agent's binding wins.
     llm_provider_id: str | None = None
     # How long (seconds) to budget this ask: the LLM translation (nl) and the
     # query execution (nl + ql). Lets slow models/queries be granted more time.
@@ -36,6 +37,10 @@ class SessionCreate(BaseModel):
     # Which Studio surface this session lives on (RFC-031). ``modeller`` sessions
     # author a model draft; ``explorer`` (default) query the graph.
     surface: Literal["explorer", "modeller"] = "explorer"
+    # The agent this thread thinks through (RFC-051 D-A). Omitted means the
+    # surface's default: Explorer → the Atlas's default agent, Modeller → the
+    # seeded modeller.
+    agent_id: str | None = None
     # Optional model binding for a modeller session — the draft to author. When
     # absent, the first generation creates + binds a model (RFC-031 Decision 2).
     model_id: str | None = None
@@ -78,6 +83,9 @@ class SessionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     pinned: bool | None = None
     archived: bool | None = None
+    # Takes effect on the **next** thought; earlier thinkings keep the agent
+    # they ran under, because the thinking row is the record (RFC-051 § 11.2).
+    agent_id: str | None = None
 
 
 # ── Reads ─────────────────────────────────────────────────────────────────────
@@ -141,6 +149,13 @@ class SessionSummary(BaseModel):
     # RFC-031: which surface + (modeller-only) the model this session authors, so
     # the FE can filter Explorer/Modeller lists and sync the canvas to the draft.
     surface: Literal["explorer", "modeller"] = "explorer"
+    # The agent this thread thinks through. The header shows the name; the
+    # card names it on every reply (RFC-051 D-A).
+    agent_id: str | None = None
+    agent_name: str | None = None
+    # Set when the bound agent is paused or retired: the composer blocks and
+    # offers the picker rather than silently answering with another mind.
+    agent_status: str | None = None
     model_id: str | None = None
     title: str
     pinned: bool

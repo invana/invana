@@ -7,12 +7,14 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Text, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
+from invana.agents.models import Agent
 from invana.auth.models import User
 from invana.events.models import Event
-from invana.events.schemas import ActorRef, EventListResponse, EventRead
+from invana.events.schemas import ActorRef, EventListResponse, EventRead, OnBehalfOfRef
 
 # Hard ceiling on page size to keep the read endpoint cheap and predictable.
 _MAX_PAGE_SIZE = 200
@@ -21,10 +23,20 @@ _DEFAULT_PAGE_SIZE = 50
 
 @dataclass
 class EventFilter:
-    """Filters accepted by the read API. All optional, all combinable."""
+    """Filters accepted by the read API. All optional, all combinable.
+
+    The five added by RFC-057 § 9.5 each read one dimension of the trace:
+    *who kind of thing acted*, *for whom*, and the three scopes.
+    """
 
     graph_id: str | None = None
     actor_id: str | None = None
+    actor_kind: str | None = None
+    on_behalf_of: str | None = None
+    project_id: str | None = None
+    task_id: str | None = None
+    thinking_id: str | None = None
+    skill_id: str | None = None
     action_prefix: str | None = None
     actions: list[str] | None = None
     since: datetime | None = None
@@ -62,12 +74,37 @@ class EventStore:
         # (created_at = c.created_at AND id < c.id) — keeps ties stable.
         keyset = _decode_cursor(cursor)
 
-        stmt = select(Event, User).outerjoin(User, User.id == Event.actor_id)
+        # Three LEFT JOINs, none of them required to resolve: the actor is a
+        # user OR an agent (never both — ``actor_kind`` decides which side is
+        # non-null), and ``on_behalf_of`` is a user on agent rows only.
+        behalf = aliased(User)
+        stmt = (
+            select(Event, User, Agent, behalf)
+            .outerjoin(User, User.id == Event.actor_id)
+            .outerjoin(Agent, Agent.id == Event.actor_id)
+            .outerjoin(behalf, behalf.id == Event.on_behalf_of_user_id)
+        )
 
         if filters.graph_id is not None:
             stmt = stmt.where(Event.graph_id == filters.graph_id)
         if filters.actor_id is not None:
             stmt = stmt.where(Event.actor_id == filters.actor_id)
+        if filters.actor_kind is not None:
+            stmt = stmt.where(Event.actor_kind == filters.actor_kind)
+        if filters.on_behalf_of is not None:
+            stmt = stmt.where(Event.on_behalf_of_user_id == filters.on_behalf_of)
+        if filters.project_id is not None:
+            stmt = stmt.where(Event.project_id == filters.project_id)
+        if filters.task_id is not None:
+            stmt = stmt.where(Event.task_id == filters.task_id)
+        if filters.thinking_id is not None:
+            stmt = stmt.where(Event.thinking_id == filters.thinking_id)
+        if filters.skill_id is not None:
+            # ``skill_ids`` is a JSON array, and JSON containment differs between
+            # SQLite and Postgres. A LIKE over the serialised text is the one
+            # form both accept; ids are UUIDs, so a false positive is not a
+            # practical concern.
+            stmt = stmt.where(Event.skill_ids.cast(Text).like(f'%"{filters.skill_id}"%'))
         if filters.action_prefix is not None:
             # Strict prefix match; trailing dot already in caller's input or
             # we treat any non-empty prefix as a startswith. Use LIKE so the
@@ -100,21 +137,23 @@ class EventStore:
         rows = rows[:page_size]
 
         items: list[EventRead] = []
-        for event, user in rows:
-            actor_ref: ActorRef | None = None
-            if user is not None:
-                display = f"{user.first_name} {user.last_name}".strip() if user.last_name else user.first_name
-                actor_ref = ActorRef(
-                    id=user.id,
-                    username=user.username,
-                    display_name=display,
-                )
+        for event, user, agent, behalf_user in rows:
             items.append(
                 EventRead(
                     id=event.id,
                     graph_id=event.graph_id,
-                    actor=actor_ref,
-                    actor_type=event.actor_type,
+                    actor=_user_ref(user),
+                    actor_kind=event.actor_kind,
+                    # A retired agent still reads by name because the row stays;
+                    # a *deleted* one falls back to the snapshot in ``details``.
+                    actor_name=(agent.name if agent is not None else event.details.get("actor_name")),
+                    on_behalf_of=_behalf_ref(behalf_user),
+                    parent_event_id=event.parent_event_id,
+                    project_id=event.project_id,
+                    task_id=event.task_id,
+                    thinking_id=event.thinking_id,
+                    thinking_step_id=event.thinking_step_id,
+                    skill_ids=list(event.skill_ids or []),
                     action=event.action,
                     target_kind=event.target_kind,
                     target_id=event.target_id,
@@ -130,6 +169,22 @@ class EventStore:
             next_cursor = _encode_cursor(_Keyset(created_at=tail.created_at, id=tail.id))
 
         return EventListResponse(items=items, next_cursor=next_cursor)
+
+
+def _display_name(user: User) -> str:
+    return f"{user.first_name} {user.last_name}".strip() if user.last_name else user.first_name
+
+
+def _user_ref(user: User | None) -> ActorRef | None:
+    if user is None:
+        return None
+    return ActorRef(id=user.id, username=user.username, display_name=_display_name(user))
+
+
+def _behalf_ref(user: User | None) -> OnBehalfOfRef | None:
+    if user is None:
+        return None
+    return OnBehalfOfRef(id=user.id, username=user.username, display_name=_display_name(user))
 
 
 # ── Keyset helpers ───────────────────────────────────────────────────────────

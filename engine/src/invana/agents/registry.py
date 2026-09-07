@@ -1,0 +1,256 @@
+"""Seeded agents, the workflow template library, and the intent → template map.
+
+Three kinds of data live here, and all three are **data** rather than code —
+RFC-051 § 11.9 D-D **V6**: an INSERT changes which template an intent picks, the
+same posture RFC-048 D2 takes for "adding an agent is an INSERT".
+
+``TEMPLATES``
+    The library. Each entry is `key@version` with an ordered step list in the
+    envelope grammar (:mod:`invana.agents.envelope`). These are what a *Plan*
+    step selects when a template fits, which is the common case and costs no
+    LLM call.
+
+``INTENT_TEMPLATES``
+    The map *Plan* reads: `(ask kind, intent kind) → template key`. Tuning this
+    is the cheapest half of RFC-039's learning loop.
+
+``SEEDED_AGENTS``
+    The agents every Atlas gets: *Explorer* (plans), *Query* (static QL tail),
+    *Modeller* (plans a model proposal). A session that names no agent behaves
+    exactly as it does today, because these carry the workflows S9b shipped.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+# ── Step labels ──────────────────────────────────────────────────────────────
+#
+# The words on the card. `translate_thought` was labelled *Understand* before
+# RFC-051 D-B; calling translation "Understand" is what made "understand then
+# plan" sound like a duplicate. It is *Translate* now, and *Understand* is its
+# own step (RFC-051 § 11.9 D-B "the current label lies").
+
+LABELS: dict[str, str] = {
+    "understand_intent": "Understand",
+    "plan_workflow": "Plan",
+    "translate_thought": "Translate",
+    "validate_query": "Validate",
+    "execute_graph_query": "Execute",
+    "shape_for_canvas": "Project",
+    "verify_result": "Verify",
+    "understand_ask": "Understand",
+    "propose_model": "Propose",
+    "validate_proposal": "Validate",
+    "spawn_agent": "Spawn",
+    "delegate": "Delegate",
+    "await_delegations": "Await",
+    "create_task": "Sub-task",
+}
+
+
+def step(task: str, *, id: str | None = None, label: str | None = None, **args: Any) -> dict:
+    """One plan step, in the shape :mod:`invana.agents.envelope` parses."""
+    return {"id": id or task, "task": task, "label": label or LABELS.get(task, task), "args": args}
+
+
+@dataclass(frozen=True, slots=True)
+class Template:
+    """A reusable plan tail — the library entry a Plan step selects."""
+
+    key: str
+    version: int
+    description: str
+    # Which `intent.kind` values this template serves. Read by the Plan step
+    # through INTENT_TEMPLATES; kept here too so the library detail can show it.
+    intents: tuple[str, ...]
+    steps: tuple[dict, ...]
+    source: str = "seeded"
+    tags: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def ref(self) -> str:
+        return f"{self.key}@{self.version}"
+
+
+# ── The library ──────────────────────────────────────────────────────────────
+
+_QUERY_TAIL = (
+    step("translate_thought"),
+    step("validate_query"),
+    step("execute_graph_query", read_only=True),
+    step("shape_for_canvas"),
+    step("verify_result"),
+)
+
+NL_SINGLE = Template(
+    key="nl-single",
+    version=1,
+    description="One question, one query: translate it, check it is read-only, run it, paint it, verify it served.",
+    intents=("single_query", "exploration"),
+    steps=_QUERY_TAIL,
+)
+
+QL_DIRECT = Template(
+    key="ql-direct",
+    version=1,
+    description="A typed query, and every re-run: no translation.",
+    intents=("typed_query",),
+    steps=(
+        step("validate_query"),
+        step("execute_graph_query", read_only=True),
+        step("shape_for_canvas"),
+        step("verify_result"),
+    ),
+)
+
+NL_COMPARE = Template(
+    key="nl-compare",
+    version=1,
+    description="Two readings of the graph, compared, with the difference charted.",
+    intents=("compound", "aggregate_and_chart"),
+    steps=(
+        step("translate_thought", id="translate_a", label="Translate A"),
+        step("validate_query", id="validate_a", label="Validate A", query="${steps.translate_a.query}"),
+        step(
+            "execute_graph_query",
+            id="execute_a",
+            label="Execute A",
+            query="${steps.translate_a.query}",
+            read_only=True,
+        ),
+        step("translate_thought", id="translate_b", label="Translate B"),
+        step("validate_query", id="validate_b", label="Validate B", query="${steps.translate_b.query}"),
+        step(
+            "execute_graph_query",
+            id="execute_b",
+            label="Execute B",
+            query="${steps.translate_b.query}",
+            read_only=True,
+        ),
+        step("shape_for_canvas"),
+        step("verify_result"),
+    ),
+)
+
+MODELLER_PROPOSE = Template(
+    key="modeller-propose",
+    version=1,
+    description="Read a described change and stage it on the model draft.",
+    intents=("model_change",),
+    steps=(
+        step("understand_ask"),
+        step("propose_model"),
+        step("validate_proposal"),
+    ),
+)
+
+TEMPLATES: dict[str, Template] = {t.key: t for t in (NL_SINGLE, QL_DIRECT, NL_COMPARE, MODELLER_PROPOSE)}
+
+
+# ── The intent → template map (V6: data, tunable by INSERT) ──────────────────
+#
+# Keyed by (ask kind, intent kind). A QL ask never reaches the NL templates
+# because its kind decides first — that is why a typed query skips Understand
+# and Translate without the planner having to know anything about it.
+
+INTENT_TEMPLATES: dict[tuple[str, str], str] = {
+    ("ql", "typed_query"): "ql-direct",
+    ("nl", "single_query"): "nl-single",
+    ("nl", "exploration"): "nl-single",
+    ("nl", "compound"): "nl-compare",
+    ("nl", "aggregate_and_chart"): "nl-compare",
+    ("nl", "model_change"): "modeller-propose",
+}
+
+
+def template_for(*, ask_kind: str, intent_kind: str) -> Template | None:
+    """The template that serves this intent, or None when the model must plan."""
+    key = INTENT_TEMPLATES.get((ask_kind, intent_kind))
+    return TEMPLATES.get(key) if key else None
+
+
+# ── Seeded agents ────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class SeededAgent:
+    key: str
+    name: str
+    description: str
+    workflow_spec: dict
+    instructions: str = ""
+    # Explorer is the Atlas default: a session that names no agent gets it.
+    default: bool = False
+    surface: str = "explorer"
+
+
+_PLANNING_ALLOW = [
+    "understand_intent",
+    "plan_workflow",
+    "translate_thought",
+    "validate_query",
+    "execute_graph_query",
+    "shape_for_canvas",
+    "verify_result",
+]
+
+EXPLORER = SeededAgent(
+    key="explorer",
+    name="Explorer",
+    description="Answers questions about this Atlas's graph in plain language, and shows its work.",
+    instructions=(
+        "Answer only from this Atlas's graph. If the graph cannot answer the question, say so "
+        "instead of guessing. Prefer the smallest query that answers the ask."
+    ),
+    default=True,
+    workflow_spec={
+        "entry": "understand",
+        "allow": _PLANNING_ALLOW,
+        # The pin that makes every data canvas read-only from Studio. A plan
+        # cannot unset it; the validator rejects a plan that tries.
+        "pins": {"execute_graph_query": {"read_only": True}},
+        "templates": ["nl-single", "nl-compare", "ql-direct"],
+        "max_steps": 16,
+        "max_replans": 1,
+        "max_clarifications": 3,
+    },
+)
+
+QL_AGENT = SeededAgent(
+    key="ql-query",
+    name="Query",
+    description="Runs the query you typed. No translation, no interpretation.",
+    workflow_spec={
+        # No planning entry: the envelope's own steps are the plan (M1).
+        "entry": "validate_query",
+        "allow": ["validate_query", "execute_graph_query", "shape_for_canvas", "verify_result"],
+        "pins": {"execute_graph_query": {"read_only": True}},
+        "steps": list(QL_DIRECT.steps),
+        "max_steps": 8,
+    },
+)
+
+MODELLER = SeededAgent(
+    key="modeller",
+    name="Modeller",
+    description="Turns a described change into staged edits on the model draft.",
+    surface="modeller",
+    instructions=(
+        "Propose changes to the model draft only. Never write to the bound graph database. "
+        "Explain each change in one line."
+    ),
+    workflow_spec={
+        "entry": "understand_ask",
+        "allow": ["understand_ask", "propose_model", "validate_proposal"],
+        "steps": list(MODELLER_PROPOSE.steps),
+        "max_steps": 6,
+    },
+)
+
+SEEDED_AGENTS: tuple[SeededAgent, ...] = (EXPLORER, QL_AGENT, MODELLER)
+
+# Which seeded agent a surface starts a session with, when the Atlas has no
+# default of its own (RFC-051 D-A: "defaulted at session creation by surface").
+SURFACE_DEFAULT_AGENT: dict[str, str] = {"explorer": "explorer", "modeller": "modeller"}
