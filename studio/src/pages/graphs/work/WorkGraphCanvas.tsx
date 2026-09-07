@@ -60,7 +60,7 @@ import { cn } from "@invana/ui";
 // the layout package's own default factory cannot be used.
 import ElkWorker from "elkjs/lib/elk-worker.min.js?worker";
 import { MousePointer2, Spline } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_KINDS, type CanvasKind } from "../canvasKinds";
 import { readCanvasThemeConfig } from "../canvasTheme";
 
@@ -133,6 +133,9 @@ const TONE_FILL: Record<WorkTone, number> = {
 	warning: 0xf59e0b,
 	danger: 0xef4444,
 };
+const NODE_RADIUS = 13;
+const LABEL_LINE_HEIGHT = 14;
+const LABEL_OFFSET_Y = 5;
 const LABEL_COLOUR = 0x9199a1;
 const EDGE_COLOUR = 0x646b73;
 
@@ -147,8 +150,35 @@ interface EdgeDatum {
 	highlight: boolean;
 }
 
+/**
+ * Fit a node's label to the space a column actually has.
+ *
+ * Task titles are sentences ("List single-sourced parts and their suppliers"),
+ * and the renderer draws a label as one unbroken line under the node — so on a
+ * plan with six real tasks the labels ran straight through their neighbours and
+ * the graph became unreadable.
+ *
+ * **Every label is exactly one line, plus the sub-line when there is one.** The
+ * tempting fix — wrap the title to two or three lines — makes a node's height
+ * depend on its text, and the layout then has to be spaced for the worst case,
+ * which leaves a graph of short labels sparse and a graph of long ones still
+ * colliding. A fixed two-line box is the one shape the layout can reserve room
+ * for exactly.
+ *
+ * Truncation is safe here in a way it would not be elsewhere: the panel beside
+ * the canvas carries every title in full, so nothing is only ever visible in a
+ * clipped form.
+ */
+const LABEL_CHARS = 24;
+
+function clampLine(line: string): string {
+	return line.length > LABEL_CHARS
+		? `${line.slice(0, LABEL_CHARS - 1)}…`
+		: line;
+}
+
 const NODE_STYLE: NodeStyle = {
-	shape: { kind: "circle", radius: 13 },
+	shape: { kind: "circle", radius: NODE_RADIUS },
 	// Every field resolves from the node's own datum at the *template* level.
 	// A per-instance `style` would REPLACE this template — the node would keep
 	// its label and lose its shape, which is the trap `SchemaCanvas` documents.
@@ -167,8 +197,8 @@ const NODE_STYLE: NodeStyle = {
 	// Below the circle: the only placement that survives a label as long as
 	// "Execute A · execute_graph_query".
 	labelPlacement: "bottom",
-	labelOffsetY: 5,
-	labelLineHeight: 14,
+	labelOffsetY: LABEL_OFFSET_Y,
+	labelLineHeight: LABEL_LINE_HEIGHT,
 };
 
 const EDGE_STYLE: EdgeStyle = {
@@ -211,8 +241,23 @@ const newElkLayout = () =>
 		targetLayerId: LAYER_ID,
 		algorithm: "layered",
 		direction: "RIGHT",
-		nodeSpacing: 44,
-		layerSpacing: 120,
+		/**
+		 * Room for the two-line label that hangs under every node.
+		 *
+		 * ELK sizes a node from its shape — a 26px circle — and knows nothing
+		 * about the label below it, so the gap has to cover 26px of node plus a
+		 * 5px offset plus two 14px lines. That is why the label is clamped to a
+		 * fixed two lines above: a height that varies with the text cannot be
+		 * spaced for without either crowding or wasting the whole canvas.
+		 *
+		 * These two typed fields are the whole configuration. An earlier version
+		 * also passed them again through `layoutOptions` as raw ELK keys, on the
+		 * theory that the typed ones were being ignored — they are not, and the
+		 * duplicate root-level properties made the solver return nothing at all,
+		 * which rendered every workflow DAG as an empty canvas.
+		 */
+		nodeSpacing: 76,
+		layerSpacing: 150,
 		// **The worker has to be ours.** `ElkLayout`'s default factory resolves
 		// `elkjs/lib/elk-worker.min.js` relative to the *package*, which Vite
 		// does not turn into a worker asset — the Worker is constructed, never
@@ -256,7 +301,9 @@ export function WorkGraphCanvas({
 					type: node.nodeKind ?? kind,
 					position: { x: node.column * 190, y: at * 90 },
 					data: {
-						text: node.sub ? `${node.label}\n${node.sub}` : node.label,
+						text: node.sub
+							? `${clampLine(node.label)}\n${clampLine(node.sub)}`
+							: clampLine(node.label),
 						tone: node.tone ?? "muted",
 						disabled: !!node.disabled,
 					} satisfies NodeDatum,
@@ -429,6 +476,16 @@ function ThemeBridge() {
  * Nodes and edges are both selectable because on a `lineage` the **edge** is
  * the interesting thing — it stands for an event, with an actor and a cause
  * (RFC-059 D7).
+ *
+ * **Each direction has to know which one it is.** The two effects run in the
+ * same commit, canvas→panel first, so "the canvas disagrees with the prop" is
+ * *not* evidence that the canvas moved: right after a panel row is picked the
+ * canvas has not been told yet. Reading it as a canvas gesture made the two
+ * directions fight — the echo cleared the row, the next commit re-selected it
+ * from the canvas, and React stopped the page with "Maximum update depth
+ * exceeded". So the canvas→panel direction fires only when the canvas's own
+ * selection *changed*, tracked in {@link applied}, which both directions write
+ * whenever they are the one that moved it.
  */
 function SelectionBridge({
 	nodes,
@@ -446,27 +503,52 @@ function SelectionBridge({
 	const canvas = useGraphCanvas();
 	const { selectedNodeIds, selectedEdgeIds } = useSelection();
 
-	useEffect(() => {
-		const nodeId = selectedNodeIds[0] ?? null;
-		if (nodeId !== selectedNodeId) {
-			onSelectNode?.(nodeId, nodes.find((n) => n.id === nodeId) ?? null);
-		}
-		const edgeId = selectedEdgeIds[0] ?? null;
-		if (edgeId !== selectedEdgeId) onSelectEdge?.(edgeId);
-	}, [
-		selectedNodeIds,
-		selectedEdgeIds,
+	/** The canvas selection as both directions last left it. */
+	const applied = useRef<{ node: string | null; edge: string | null }>({
+		node: selectedNodeId,
+		edge: selectedEdgeId,
+	});
+	// The panel's side of the bridge, read at fire time rather than depended on:
+	// `nodes` and the two handlers are rebuilt by every parent render, and this
+	// effect must answer to the canvas alone.
+	const panel = useRef({
 		selectedNodeId,
 		selectedEdgeId,
 		onSelectNode,
 		onSelectEdge,
 		nodes,
-	]);
+	});
+	panel.current = {
+		selectedNodeId,
+		selectedEdgeId,
+		onSelectNode,
+		onSelectEdge,
+		nodes,
+	};
 
+	// Canvas → panel.
+	useEffect(() => {
+		const nodeId = selectedNodeIds[0] ?? null;
+		const edgeId = selectedEdgeIds[0] ?? null;
+		if (nodeId === applied.current.node && edgeId === applied.current.edge)
+			return;
+		applied.current = { node: nodeId, edge: edgeId };
+		const current = panel.current;
+		if (nodeId !== current.selectedNodeId) {
+			current.onSelectNode?.(
+				nodeId,
+				current.nodes.find((n) => n.id === nodeId) ?? null,
+			);
+		}
+		if (edgeId !== current.selectedEdgeId) current.onSelectEdge?.(edgeId);
+	}, [selectedNodeIds, selectedEdgeIds]);
+
+	// Panel → canvas.
 	useEffect(() => {
 		const select =
 			canvas.behaviours.get<graph.ClickSelectBehaviour>("click-select");
 		if (!select) return;
+		applied.current = { node: selectedNodeId, edge: selectedEdgeId };
 		if (selectedNodeId) select.select(selectedNodeId, "shape");
 		else if (selectedEdgeId) select.select(selectedEdgeId, "connector");
 		else select.clearSelection();
@@ -544,11 +626,16 @@ const LEGENDS: Record<CanvasKind, { keys: LegendKey[]; note: string }> = {
 	plan: {
 		keys: [
 			{ swatch: "node", tone: "success", label: "done" },
-			{ swatch: "node", tone: "primary", label: "in progress" },
-			{ swatch: "node", tone: "muted", label: "todo" },
+			{ swatch: "node", tone: "primary", label: "in progress · critical path" },
+			{ swatch: "node", tone: "warning", label: "review · needs input" },
+			{
+				swatch: "node",
+				tone: "muted",
+				label: "blocked · waiting on dependencies",
+			},
 			{ swatch: "edge", label: "finish → start" },
 		],
-		note: "Columns are waves — tasks in one can run in parallel, and the critical path is drawn in the accent colour.",
+		note: "Order is derived: dependencies first, then due date · columns are waves — what can run in parallel.",
 	},
 	workflow: {
 		keys: [
@@ -561,7 +648,7 @@ const LEGENDS: Record<CanvasKind, { keys: LegendKey[]; note: string }> = {
 			{ swatch: "edge", label: "required order" },
 			{ swatch: "edge", dashed: true, label: "${steps.X.y} binding" },
 		],
-		note: "Left to right is required order — two steps in one column wait on the same thing, not on each other. Clicking a step selects it; nothing here is editable.",
+		note: "A workflow is the reusable plan. Each agent's envelope decides which workflows it may select and pins what a plan cannot change. Clicking a step selects it; nothing here is editable.",
 	},
 	envelope: {
 		keys: [
@@ -573,11 +660,16 @@ const LEGENDS: Record<CanvasKind, { keys: LegendKey[]; note: string }> = {
 	},
 	lineage: {
 		keys: [
-			{ swatch: "node", tone: "success", label: "agent" },
-			{ swatch: "node", tone: "muted", label: "person · task" },
+			{ swatch: "node", tone: "success", label: "agent · active" },
+			{ swatch: "node", tone: "warning", label: "agent · ephemeral / paused" },
+			{ swatch: "node", tone: "muted", label: "person" },
+			{ swatch: "node", tone: "primary", label: "task" },
 			{ swatch: "edge", dashed: true, label: "assigned" },
 		],
-		note: "Click an edge to see the event it stands for: actor, on behalf of whom, caused by what.",
+		// Three kinds of node live here, and a click means something different on
+		// each — so the legend says which, rather than leaving a user to find out
+		// by being navigated somewhere they did not expect.
+		note: "An agent selects into the roster. A task opens in Tasks — this panel has no row for it. A person has no surface in MVP. An edge is an event: selecting one says what happened, for whom, and why.",
 	},
 	data: { keys: [], note: "" },
 	model: { keys: [], note: "" },
