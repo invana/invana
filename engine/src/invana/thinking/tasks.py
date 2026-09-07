@@ -227,10 +227,25 @@ def labels_in(query: str, language: str | None) -> list[str]:
     return seen
 
 
-def _http_failure(exc: HTTPException) -> TaskFailure:
+# The connection/config codes ``query_service`` raises carry a machine code and
+# no prose, so each needs a sentence of its own here.
+_HTTP_MESSAGES = {
+    "no_connection": "This Atlas has no graph connection yet.",
+    "graph_not_active": "The graph connection is not active right now.",
+    "unsupported_query_language": "The connection speaks neither Cypher nor Gremlin.",
+}
+
+
+def http_failure(exc: HTTPException) -> TaskFailure:
+    """A config/availability answer about the Atlas — never an engine defect.
+
+    The detail is a machine code, so a missing ``message`` must not fall
+    through to ``str(detail)``: the reader would get a Python dict where a
+    sentence belongs.
+    """
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
     code = str(detail.get("error") or "")
-    message = str(detail.get("message") or exc.detail)
+    message = str(detail.get("message") or _HTTP_MESSAGES.get(code) or "The graph connection is not available.")
     if code == "read_only_graph":
         return TaskFailure(cls="blocked", cause="query_not_read_only", message=message, short="not read-only")
     return TaskFailure(
@@ -289,7 +304,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
     try:
         language = v.language or (await resolve_query_language(ctx.db, graph=v.graph, manager=ctx.manager)).value
     except HTTPException as exc:
-        raise _http_failure(exc) from exc
+        raise http_failure(exc) from exc
     try:
         generated = await nl_to_query(
             provider=v.provider,
@@ -466,7 +481,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
             timeout_s=v.timeout_s,
         )
     except HTTPException as exc:
-        raise _http_failure(exc) from exc
+        raise http_failure(exc) from exc
     except QueryExecutionError as exc:
         raise _query_failure(exc, query=v.query, mode=v.mode) from exc
     v.result = result

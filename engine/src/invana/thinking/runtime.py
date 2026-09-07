@@ -19,6 +19,7 @@ import random
 import time
 from datetime import UTC, datetime
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -49,11 +50,27 @@ from invana.thinking.tasks import (
     TaskContext,
     TaskFailure,
     assemble_history,
+    http_failure,
     load_grounding,
 )
 from invana.thinking.workflows import WORKFLOWS, Retry, Step
 
 log = logging.getLogger(__name__)
+
+
+async def _dispatch(task_key: str, ctx: TaskContext, v: RunVars):
+    """Run one task, with connection/config errors landing as failures, not defects.
+
+    Any task that reaches for the graph can raise ``HTTPException`` — an Atlas
+    with no connection, or one that isn't active. Those are facts about the
+    Atlas the reader can act on, so they must arrive as a diagnosis with a
+    "Check the connection" route rather than as a crashed run reading
+    "something went wrong inside the engine".
+    """
+    try:
+        return await TASKS[task_key](ctx, v)
+    except HTTPException as exc:
+        raise http_failure(exc) from exc
 
 
 # Prior turns replayed as NL context (RFC-036) — same window as the old path.
@@ -409,7 +426,7 @@ class ThinkingRuntime:
                 await emitter.emit("step.started", _step_payload(row))
                 ctx = TaskContext(db=db, manager=self._manager, emitter=emitter, step=row, runtime=self)
                 try:
-                    out = await TASKS[step.task_key](ctx, v)
+                    out = await _dispatch(step.task_key, ctx, v)
                 except CannotAnswer as cannot:
                     # A legitimate outcome: the thinking **succeeds**, and the
                     # remaining planned rows are dropped rather than left

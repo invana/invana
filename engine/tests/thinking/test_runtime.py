@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from invana.graphs.schemas import QueryResponse
@@ -69,11 +70,16 @@ def stub_tasks(monkeypatch):
         await asyncio.sleep(30)
         return Out(detail="never")
 
+    async def offline(ctx, v):
+        """Exactly what ``query_service`` raises when the connection isn't live."""
+        raise HTTPException(status_code=503, detail={"error": "graph_not_active", "connection_id": "c1"})
+
     monkeypatch.setitem(task_registry.TASKS, "stub_ok", ok)
     monkeypatch.setitem(task_registry.TASKS, "stub_flaky", flaky)
     monkeypatch.setitem(task_registry.TASKS, "stub_ask", ask)
     monkeypatch.setitem(task_registry.TASKS, "stub_ask_twice", ask_twice)
     monkeypatch.setitem(task_registry.TASKS, "stub_slow", slow)
+    monkeypatch.setitem(task_registry.TASKS, "stub_offline", offline)
     project = Step("shape_for_canvas", "Project")
     for wf in (
         Workflow("stub-ok", (Step("stub_ok", "Understand"), project)),
@@ -91,6 +97,7 @@ def stub_tasks(monkeypatch):
         Workflow("stub-ask", (Step("stub_ask", "Understand"), project)),
         Workflow("stub-ask-twice", (Step("stub_ask_twice", "Understand"), project)),
         Workflow("stub-slow", (Step("stub_slow", "Execute"), project)),
+        Workflow("stub-offline", (Step("stub_offline", "Understand"), project)),
     ):
         monkeypatch.setitem(workflows.WORKFLOWS, wf.key, wf)
     return calls
@@ -266,3 +273,20 @@ class TestRuntime:
         assert reply.status.value == "stopped" and reply.content == "Stopped by you."
         kinds = [e.kind for e in await replay(session, thinking_id=th.id, after=0)]
         assert kinds[-1] == "thinking.cancelled"
+
+    async def test_inactive_connection_reads_as_a_diagnosis_not_an_engine_crash(
+        self, session, session_factory, graph, user, stub_tasks
+    ):
+        """An HTTPException from any task is a fact about the Atlas, not a defect."""
+        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        _, assistant, th = await _open(session, graph, user, "stub-offline")
+        await _run(runtime, th.id)
+
+        th = await _fresh(session, Thinking, th.id)
+        assert th.status == "failed"
+        assert th.error["cls"] == "blocked" and th.error["cause"] == "db_unreachable"
+        reply = await _fresh(session, SessionMessage, assistant.id)
+        assert reply.content == "The graph connection is not active right now."
+        [diagnosis] = [e for e in await replay(session, thinking_id=th.id, after=0) if e.kind == "diagnosis"]
+        assert diagnosis.payload["cause"] == "db_unreachable"
+        assert {s["route"] for s in diagnosis.payload["suggestions"] if "route" in s} == {"settings/connection"}
