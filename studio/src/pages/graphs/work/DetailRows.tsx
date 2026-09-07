@@ -36,9 +36,9 @@ export function DetailBlock({
 		// which is what lets one inspector render N shapes (RFC-059 § 11).
 		<div className={cn("mt-auto border-t px-3 py-2.5", className)}>
 			<div className="mb-2">
-				<div className="text-[13px] font-medium text-foreground">{title}</div>
+				<div className="text-base font-medium text-foreground">{title}</div>
 				{subtitle ? (
-					<div className="text-xs text-muted-foreground">{subtitle}</div>
+					<div className="text-sm text-muted-foreground">{subtitle}</div>
 				) : null}
 			</div>
 			<dl className="space-y-1.5">{children}</dl>
@@ -59,12 +59,12 @@ export function DetailRow({
 	if (children === null || children === undefined || children === "")
 		return null;
 	return (
-		<div className="grid grid-cols-[92px_1fr] gap-2 text-xs">
+		<div className="grid grid-cols-[110px_1fr] gap-2 text-sm">
 			<dt className="text-muted-foreground">{label}</dt>
 			<dd
 				className={cn(
 					"min-w-0 break-words text-foreground",
-					mono && "font-mono text-[11.5px]",
+					mono && "font-mono text-sm",
 				)}
 			>
 				{children}
@@ -102,10 +102,7 @@ export function DetailStatus({
 	return (
 		<Badge
 			variant="outline"
-			className={cn(
-				"h-4 rounded-sm px-1.5 text-[10px] font-normal",
-				tones[tone],
-			)}
+			className={cn("h-5 rounded-sm px-1.5 text-sm font-normal", tones[tone])}
 		>
 			{children}
 		</Badge>
@@ -133,7 +130,7 @@ export function AgentChipRow({
 					type="button"
 					onClick={() => onOpen?.(a.id)}
 					className={cn(
-						"rounded-sm border border-border px-1.5 py-px text-[10.5px] text-foreground",
+						"rounded-sm border border-border px-1.5 py-0.5 text-sm text-foreground",
 						onOpen && "hover:border-primary/50 hover:text-primary",
 						a.status === "retired" && "text-muted-foreground line-through",
 					)}
@@ -152,7 +149,7 @@ export function AgentChipRow({
  */
 export function DetailPlaceholder({ hint }: { hint: string }) {
 	return (
-		<div className="mt-auto border-t px-3 py-3 text-xs text-muted-foreground">
+		<div className="mt-auto border-t px-3 py-3 text-sm text-muted-foreground">
 			{hint}
 		</div>
 	);

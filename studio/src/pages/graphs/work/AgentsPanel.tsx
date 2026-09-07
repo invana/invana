@@ -130,7 +130,7 @@ export function AgentsPanel({
 										<Spinner />
 									</div>
 								) : rows.length === 0 ? (
-									<p className="p-4 text-xs text-muted-foreground">
+									<p className="p-4 text-sm text-muted-foreground">
 										No agents yet. Every Atlas is seeded with Explorer, Query
 										and Modeller — try refreshing.
 									</p>
@@ -213,7 +213,7 @@ export function AgentsPanel({
 								)}
 							</div>
 
-							<label className="flex items-center gap-2 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+							<label className="flex items-center gap-2 border-t px-3 py-1.5 text-sm text-muted-foreground">
 								<input
 									type="checkbox"
 									checked={showEphemeral}
@@ -405,7 +405,7 @@ function AgentDetail({
 					<Button
 						size="sm"
 						variant="outline"
-						className="h-6 text-[11px]"
+						className="h-7 text-sm"
 						onClick={onSetDefault}
 					>
 						Set as default
@@ -415,7 +415,7 @@ function AgentDetail({
 					<Button
 						size="sm"
 						variant="outline"
-						className="h-6 text-[11px]"
+						className="h-7 text-sm"
 						onClick={onRetire}
 					>
 						Retire…

@@ -128,20 +128,16 @@ export function TasksPanel({
 								value={title}
 								onChange={(e) => setTitle(e.target.value)}
 								placeholder="What needs doing?"
-								className="w-full rounded-sm border bg-background px-2 py-1 text-xs"
+								className="w-full rounded-sm border bg-background px-2 py-1.5 text-sm"
 							/>
 							<textarea
 								value={body}
 								onChange={(e) => setBody(e.target.value)}
 								placeholder="The goal, in prose — this is what an agent plans from."
 								rows={3}
-								className="w-full resize-none rounded-sm border bg-background px-2 py-1 text-xs"
+								className="w-full resize-none rounded-sm border bg-background px-2 py-1.5 text-sm"
 							/>
-							<Button
-								type="submit"
-								size="sm"
-								className="h-6 w-full text-[11px]"
-							>
+							<Button type="submit" size="sm" className="h-7 w-full text-sm">
 								Create
 							</Button>
 						</form>
@@ -162,7 +158,7 @@ export function TasksPanel({
 									<Spinner />
 								</div>
 							) : tasks.length === 0 ? (
-								<p className="p-4 text-xs text-muted-foreground">
+								<p className="p-4 text-sm text-muted-foreground">
 									No tasks yet. Write one down and hand it to an agent.
 								</p>
 							) : (
@@ -240,19 +236,19 @@ function TaskDetail({
 				<button
 					type="button"
 					onClick={onBack}
-					className="text-xs text-muted-foreground hover:text-foreground"
+					className="text-sm text-muted-foreground hover:text-foreground"
 				>
 					← Tasks
 				</button>
-				<span className="truncate text-xs font-medium">{task.title}</span>
+				<span className="truncate text-sm font-medium">{task.title}</span>
 			</div>
 
 			<Tabs defaultValue="task" className="flex min-h-0 flex-1 flex-col">
-				<TabsList className="mx-2 mt-2 h-7 shrink-0">
-					<TabsTrigger value="task" className="h-6 text-[11px]">
+				<TabsList className="mx-2 mt-2 h-8 shrink-0">
+					<TabsTrigger value="task" className="h-7 text-sm">
 						Task
 					</TabsTrigger>
-					<TabsTrigger value="activity" className="h-6 text-[11px]">
+					<TabsTrigger value="activity" className="h-7 text-sm">
 						Activity
 					</TabsTrigger>
 				</TabsList>
@@ -261,17 +257,17 @@ function TaskDetail({
 					value="task"
 					className="min-h-0 flex-1 overflow-y-auto px-3 py-2"
 				>
-					<p className="whitespace-pre-wrap text-xs text-foreground">
+					<p className="whitespace-pre-wrap text-sm text-foreground">
 						{task.body}
 					</p>
 					{task.acceptance ? (
-						<p className="mt-2 text-[11px] text-muted-foreground">
+						<p className="mt-2 text-sm text-muted-foreground">
 							<span className="font-medium">Done means:</span> {task.acceptance}
 						</p>
 					) : null}
 
 					{task.status === "needs_input" && task.blocked_reason ? (
-						<div className="mt-3 rounded-sm border border-amber-500/40 p-2 text-xs">
+						<div className="mt-3 rounded-sm border border-amber-500/40 p-2 text-sm">
 							<div className="font-medium text-amber-600 dark:text-amber-400">
 								Waiting on you
 							</div>
@@ -282,7 +278,7 @@ function TaskDetail({
 					) : null}
 
 					{task.result?.summary ? (
-						<div className="mt-3 rounded-sm border p-2 text-xs">
+						<div className="mt-3 rounded-sm border p-2 text-sm">
 							<div className="font-medium">Result</div>
 							<p className="mt-0.5 text-muted-foreground">
 								{task.result.summary}
@@ -292,7 +288,7 @@ function TaskDetail({
 
 					{/* The assignee picker. An agent assignment *is* the trigger — it
 					    opens exactly one thinking, and the task starts itself. */}
-					<label className="mt-3 block text-[11px] text-muted-foreground">
+					<label className="mt-3 block text-sm text-muted-foreground">
 						Assignee
 						<select
 							value={task.assignee_id ?? ""}
@@ -304,7 +300,7 @@ function TaskDetail({
 										: { assignee_kind: "none" },
 								})
 							}
-							className="mt-1 w-full rounded-sm border bg-background px-2 py-1 text-xs text-foreground"
+							className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
 						>
 							<option value="">Unassigned</option>
 							{(agents.data?.items ?? []).map((a) => (
@@ -385,17 +381,17 @@ function TaskDetail({
 								onChange={(e) => setNote(e.target.value)}
 								rows={2}
 								placeholder="What needs to change? This becomes a new round on the same task."
-								className="w-full resize-none rounded-sm border bg-background px-2 py-1 text-xs"
+								className="w-full resize-none rounded-sm border bg-background px-2 py-1.5 text-sm"
 							/>
 							<div className="flex gap-1.5">
-								<Button type="submit" size="sm" className="h-6 text-[11px]">
+								<Button type="submit" size="sm" className="h-7 text-sm">
 									Send back
 								</Button>
 								<Button
 									type="button"
 									size="sm"
 									variant="ghost"
-									className="h-6 text-[11px]"
+									className="h-7 text-sm"
 									onClick={() => setRejecting(false)}
 								>
 									Cancel
@@ -406,7 +402,7 @@ function TaskDetail({
 						<div className="mt-2.5 flex gap-1.5">
 							<Button
 								size="sm"
-								className="h-6 text-[11px]"
+								className="h-7 text-sm"
 								onClick={() => mutations.accept.mutate(task.id)}
 							>
 								Accept
@@ -414,7 +410,7 @@ function TaskDetail({
 							<Button
 								size="sm"
 								variant="outline"
-								className="h-6 text-[11px]"
+								className="h-7 text-sm"
 								onClick={() => setRejecting(true)}
 							>
 								Reject…

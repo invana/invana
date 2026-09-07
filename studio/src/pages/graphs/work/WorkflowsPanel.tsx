@@ -99,7 +99,7 @@ export function WorkflowsPanel({
 											)
 										}
 										title={
-											<span className="font-mono text-[12px]">
+											<span className="font-mono text-sm">
 												{workflow.key}@{workflow.version}
 											</span>
 										}
@@ -117,7 +117,7 @@ export function WorkflowsPanel({
 					</div>
 
 					{/* Stating the deferral is the design, not an apology for it. */}
-					<div className="border-t px-3 py-1 text-[10.5px] text-muted-foreground">
+					<div className="border-t px-3 py-1.5 text-sm text-muted-foreground">
 						authoring: {list.data?.authoring ?? "post-MVP"}
 					</div>
 
@@ -183,7 +183,7 @@ function WorkflowDetailBlock({
 					<Button
 						size="sm"
 						variant="outline"
-						className="h-6 text-[11px]"
+						className="h-7 text-sm"
 						onClick={() => onOpenCanvas(workflow.key)}
 					>
 						Draw the DAG
@@ -192,7 +192,7 @@ function WorkflowDetailBlock({
 				{exportUrl ? (
 					<a
 						href={exportUrl(workflow.key)}
-						className="inline-flex h-6 items-center rounded-md border px-2 text-[11px] hover:bg-accent"
+						className="inline-flex h-7 items-center rounded-md border px-2 text-sm hover:bg-accent"
 					>
 						Export YAML
 					</a>

@@ -21,13 +21,13 @@ import { stepTone } from "./statusTone";
 export function TaskActivityTree({ nodes }: { nodes: ActivityNode[] }) {
 	if (!nodes.length) {
 		return (
-			<p className="p-4 text-xs text-muted-foreground">
+			<p className="p-4 text-sm text-muted-foreground">
 				Nothing has happened on this task yet.
 			</p>
 		);
 	}
 	return (
-		<div className="py-1 font-mono text-[11.5px] leading-relaxed">
+		<div className="py-1 font-mono text-sm leading-relaxed">
 			{nodes.map((node) => (
 				<Row key={node.id} node={node} depth={0} />
 			))}
@@ -91,13 +91,13 @@ function Row({ node, depth }: { node: ActivityNode; depth: number }) {
 
 					{/* The line that makes the trace worth reading. */}
 					{node.on_behalf_of_name ? (
-						<div className="text-[11px] text-muted-foreground">
+						<div className="text-sm text-muted-foreground">
 							on behalf of {node.on_behalf_of_name}
 						</div>
 					) : null}
 
 					{node.skills_offered.length ? (
-						<div className="flex flex-wrap gap-1 text-[11px]">
+						<div className="flex flex-wrap gap-1 text-sm">
 							{node.skills_offered.map((skill) => {
 								const reported = node.skills_applied.includes(skill);
 								return (
@@ -115,7 +115,7 @@ function Row({ node, depth }: { node: ActivityNode; depth: number }) {
 									>
 										{skill}
 										{reported ? (
-											<span className="ml-0.5 text-[10px] text-emerald-600 dark:text-emerald-400">
+											<span className="ml-0.5 text-sm text-emerald-600 dark:text-emerald-400">
 												✓reported
 											</span>
 										) : null}

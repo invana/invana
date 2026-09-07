@@ -136,9 +136,9 @@ export function ProjectsPanel({
 								value={name}
 								onChange={(e) => setName(e.target.value)}
 								placeholder="Project name"
-								className="min-w-0 flex-1 rounded-sm border bg-background px-2 py-1 text-xs"
+								className="min-w-0 flex-1 rounded-sm border bg-background px-2 py-1.5 text-sm"
 							/>
-							<Button type="submit" size="sm" className="h-7 text-[11px]">
+							<Button type="submit" size="sm" className="h-7 text-sm">
 								Create
 							</Button>
 						</form>
@@ -168,7 +168,7 @@ export function ProjectsPanel({
 									<Spinner />
 								</div>
 							) : items.length === 0 ? (
-								<p className="p-4 text-xs text-muted-foreground">
+								<p className="p-4 text-sm text-muted-foreground">
 									No projects yet. A task can live without one — a project is
 									how related work is organised, not a requirement.
 								</p>
@@ -242,22 +242,22 @@ function ProjectDetailTabs({
 				<button
 					type="button"
 					onClick={onBack}
-					className="text-xs text-muted-foreground hover:text-foreground"
+					className="text-sm text-muted-foreground hover:text-foreground"
 				>
 					← Projects
 				</button>
-				<span className="truncate text-xs font-medium">{project.name}</span>
+				<span className="truncate text-sm font-medium">{project.name}</span>
 				{project.status === "archived" ? (
 					<DetailStatus>archived</DetailStatus>
 				) : null}
 			</div>
 
 			<Tabs defaultValue="plan" className="flex min-h-0 flex-1 flex-col">
-				<TabsList className="mx-2 mt-2 h-7 shrink-0">
-					<TabsTrigger value="tasks" className="h-6 text-[11px]">
+				<TabsList className="mx-2 mt-2 h-8 shrink-0">
+					<TabsTrigger value="tasks" className="h-7 text-sm">
 						Tasks
 					</TabsTrigger>
-					<TabsTrigger value="plan" className="h-6 text-[11px]">
+					<TabsTrigger value="plan" className="h-7 text-sm">
 						Plan
 					</TabsTrigger>
 				</TabsList>
@@ -287,7 +287,7 @@ function ProjectDetailTabs({
 							<Spinner />
 						</div>
 					) : tasks.length === 0 ? (
-						<p className="p-4 text-xs text-muted-foreground">
+						<p className="p-4 text-sm text-muted-foreground">
 							No tasks in this project yet.
 						</p>
 					) : (
@@ -307,14 +307,14 @@ function ProjectDetailTabs({
 										{/* The wave number in the gutter: tasks sharing one can
 										    run in parallel, and waves run left to right. */}
 										<span
-											className="mt-px w-5 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground"
+											className="mt-px w-5 shrink-0 text-right text-sm tabular-nums text-muted-foreground"
 											title={`Wave ${task.wave}`}
 										>
 											{task.wave}
 										</span>
 										<span className="min-w-0 flex-1">
 											<span className="flex items-center gap-1.5">
-												<span className="truncate text-xs">{task.title}</span>
+												<span className="truncate text-sm">{task.title}</span>
 												{task.critical ? (
 													<span
 														className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
@@ -322,7 +322,7 @@ function ProjectDetailTabs({
 													/>
 												) : null}
 											</span>
-											<span className="block truncate text-[11px] text-muted-foreground">
+											<span className="block truncate text-sm text-muted-foreground">
 												{subline(task, byId)}
 											</span>
 										</span>
@@ -341,7 +341,7 @@ function ProjectDetailTabs({
 				<Button
 					size="sm"
 					variant="outline"
-					className="h-6 text-[11px]"
+					className="h-7 text-sm"
 					onClick={onNewTask}
 				>
 					New task
@@ -350,7 +350,7 @@ function ProjectDetailTabs({
 					<Button
 						size="sm"
 						variant="outline"
-						className="h-6 text-[11px]"
+						className="h-7 text-sm"
 						onClick={() => onOpenPlanCanvas(project.key)}
 					>
 						Draw the plan
@@ -360,7 +360,7 @@ function ProjectDetailTabs({
 					<Button
 						size="sm"
 						variant="ghost"
-						className="ml-auto h-6 text-[11px]"
+						className="ml-auto h-7 text-sm"
 						onClick={onArchive}
 					>
 						Archive
@@ -445,7 +445,7 @@ function PlanTaskDetail({
 				<Button
 					size="sm"
 					variant="outline"
-					className="mt-2.5 h-6 text-[11px]"
+					className="mt-2.5 h-7 text-sm"
 					onClick={() => onOpenTask(task.id)}
 				>
 					Open the task

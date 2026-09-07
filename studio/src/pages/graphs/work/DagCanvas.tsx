@@ -333,7 +333,7 @@ function Legend({ kind, error }: { kind: CanvasKind; error?: string | null }) {
 	return (
 		<div
 			className={cn(
-				"pointer-events-none absolute bottom-2 left-2 right-2 max-w-2xl rounded-sm border bg-card/90 px-2 py-1 text-[10.5px] backdrop-blur",
+				"pointer-events-none absolute bottom-2 left-2 right-2 max-w-2xl rounded-sm border bg-card/90 px-2 py-1.5 text-sm backdrop-blur",
 				error ? "border-destructive/50" : "border-border",
 			)}
 		>
