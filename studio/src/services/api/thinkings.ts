@@ -16,6 +16,7 @@ import type {
 	ThinkingStep,
 	ThinkingStepStatus,
 } from "../../types/thinking";
+import type { ThinkingListResponse } from "../../types/work";
 import { API_BASE_URL, request } from "./client";
 
 // ── Wire DTOs ────────────────────────────────────────────────────────────────
@@ -139,6 +140,32 @@ export interface ThinkingStreamHandle {
 }
 
 export const thinkingsApi = {
+	/**
+	 * Runs as list rows — an agent's recent plans, or the library's candidates.
+	 * One endpoint with filters, because both questions are "which runs match
+	 * this?" and two endpoints would give *served* two definitions.
+	 */
+	list: (
+		username: string,
+		graphSlug: string,
+		filters: {
+			agentId?: string;
+			taskId?: string;
+			candidates?: boolean;
+			limit?: number;
+		} = {},
+	) => {
+		const params = new URLSearchParams();
+		if (filters.agentId) params.set("agent_id", filters.agentId);
+		if (filters.taskId) params.set("task_id", filters.taskId);
+		if (filters.candidates) params.set("candidates", "true");
+		if (filters.limit) params.set("limit", String(filters.limit));
+		const q = params.toString();
+		return request<ThinkingListResponse>(
+			`${base(username, graphSlug)}${q ? `?${q}` : ""}`,
+		);
+	},
+
 	get: async (
 		username: string,
 		graphSlug: string,

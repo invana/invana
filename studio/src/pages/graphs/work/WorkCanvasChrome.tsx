@@ -15,6 +15,7 @@
 import { cn } from "@invana/ui";
 import { X } from "lucide-react";
 import {
+	useAgentLineageQuery,
 	useAgentsQuery,
 	useProjectPlanQuery,
 	useWorkflowQuery,
@@ -57,14 +58,25 @@ function useSubject({ username, graphSlug, target }: Scope): {
 		includeRetired: true,
 		enabled: target.kind === "envelope" || target.kind === "lineage",
 	});
+	// Served from the same cache entry the LineageCanvas populates — the footer
+	// counts what is drawn rather than guessing at it.
+	const lineage = useAgentLineageQuery(
+		username,
+		graphSlug,
+		target.kind === "lineage" ? target.agentId : undefined,
+	);
 
 	if (target.kind === "workflow") {
 		const detail = workflow.data;
+		const params = Object.keys(
+			(detail?.spec as { params?: Record<string, unknown> })?.params ?? {},
+		);
 		return {
 			title: detail ? `${detail.key}@${detail.version}` : target.workflowKey,
 			metrics: detail
 				? [
 						plural(detail.nodes.length, "step"),
+						...(params.length ? [plural(params.length, "param")] : []),
 						plural(detail.used_by.length, "agent"),
 						// A rate with no verified run behind it is not 0% — it is
 						// "not asked yet", and the footer says which.
@@ -84,15 +96,38 @@ function useSubject({ username, graphSlug, target }: Scope): {
 			metrics: tasks.length
 				? [
 						plural(tasks.length, "task"),
+						plural(plan.data?.edges.length ?? 0, "dependency", "dependencies"),
 						plural(new Set(tasks.map((t) => t.wave)).size, "wave"),
 					]
 				: [],
 		};
 	}
+
 	const agent = agents.data?.items.find((a) => a.id === target.agentId);
+	if (target.kind === "envelope") {
+		// The envelope's own shape, not the agent's row: how much this agent is
+		// allowed to do, and which shared plans it may reach for.
+		const spec = (agent?.workflow_spec ?? {}) as {
+			allow?: string[];
+			templates?: string[];
+		};
+		return {
+			title: agent?.name ?? "Agent",
+			metrics: agent
+				? [
+						plural(spec.allow?.length ?? 0, "step"),
+						plural(spec.templates?.length ?? 0, "template"),
+					]
+				: [],
+		};
+	}
+	// lineage — what is drawn, counted the way the canvas counts it.
+	const graph = lineage.data;
 	return {
 		title: agent?.name ?? "Agent",
-		metrics: agent ? [agent.kind, agent.status] : [],
+		metrics: graph
+			? [plural(graph.nodes.length, "node"), plural(graph.edges.length, "edge")]
+			: [],
 	};
 }
 
@@ -153,6 +188,6 @@ export function WorkCanvasStatus({ username, graphSlug, target }: Scope) {
 	);
 }
 
-function plural(count: number, noun: string): string {
-	return `${count} ${noun}${count === 1 ? "" : "s"}`;
+function plural(count: number, noun: string, plural?: string): string {
+	return `${count} ${count === 1 ? noun : (plural ?? `${noun}s`)}`;
 }

@@ -19,7 +19,13 @@ from invana.sessions.schemas import SendMessageResponse, SessionMessageRead
 from invana.thinking import services
 from invana.thinking.models import ThinkingStatus, Thought
 from invana.thinking.runtime import ThinkingRuntime
-from invana.thinking.schemas import CancelResponse, ResumeThinking, ThinkingRead, ThinkingStepRead
+from invana.thinking.schemas import (
+    CancelResponse,
+    ResumeThinking,
+    ThinkingListResponse,
+    ThinkingRead,
+    ThinkingStepRead,
+)
 from invana.thinking.stream import subscribe
 
 thinkings_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/thinkings", tags=["thinkings"])
@@ -35,6 +41,37 @@ def _sse(generator) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
     )
+
+
+@thinkings_router.get("", response_model=ThinkingListResponse)
+async def list_thinkings(
+    agent_id: str | None = Query(default=None, description="Runs this agent actually performed."),
+    task_id: str | None = Query(default=None, description="Runs opened for this task."),
+    candidates: bool = Query(
+        default=False,
+        description="Generated plans that served and were never promoted — the Promote picker's list.",
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> ThinkingListResponse:
+    """List runs as rows — the plan and its verdict, without the steps.
+
+    The route is deliberately one endpoint with filters rather than
+    ``/agents/{id}/plans`` and ``/workflows/candidates``: both questions are
+    "which runs match this?", and splitting them would have given *served* two
+    definitions to drift apart.
+    """
+    items, total = await services.list_thinkings(
+        session,
+        graph_id=graph.id,
+        agent_id=agent_id,
+        task_id=task_id,
+        candidates=candidates,
+        limit=limit,
+    )
+    return ThinkingListResponse(items=items, total=total)
 
 
 @thinkings_router.get("/{thinking_id}", response_model=ThinkingRead)

@@ -350,3 +350,39 @@ export interface SkillUsage {
 	used_by: Agent[];
 	recent_steps: SkillUsageStep[];
 }
+
+// ── Thinkings as list rows ───────────────────────────────────────────────────
+
+/**
+ * One run, as a list row — the plan and its verdict, without the steps.
+ *
+ * Two surfaces read this: an agent's **Recent plans** and the Workflows
+ * library's **candidates**. `served` is `null` when the run never reached
+ * Verify, which is *not* the same fact as "did not serve".
+ */
+export interface ThinkingSummary {
+	id: string;
+	workflow_key: string;
+	status: string;
+	/** `template:<key>@<v>` · `generated` · `envelope` · `promoted:<key>`. */
+	plan_source: string | null;
+	plan_version: number;
+	replans: number;
+	agent_id: string | null;
+	task_id: string | null;
+	task_title: string | null;
+	queued_at: string | null;
+	finished_at: string | null;
+	step_count: number;
+	/** The furthest step that is not merely queued — the `Execute` in `Execute 5/7`. */
+	step_label: string | null;
+	steps_done: number;
+	steps_total: number;
+	served: "yes" | "partial" | "no" | null;
+	promoted: boolean;
+}
+
+export interface ThinkingListResponse {
+	items: ThinkingSummary[];
+	total: number;
+}

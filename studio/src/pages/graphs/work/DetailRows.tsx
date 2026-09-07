@@ -17,7 +17,7 @@
  * is what stops a read-only detail from reading as broken (RFC-059 D10).
  */
 
-import { Badge, cn } from "@invana/ui";
+import { cn } from "@invana/ui";
 import type { ReactNode } from "react";
 
 export function DetailBlock({
@@ -88,24 +88,35 @@ export function DetailProse({ children }: { children: ReactNode }) {
 export function DetailStatus({
 	children,
 	tone = "muted",
+	className,
 }: {
 	children: ReactNode;
-	tone?: "muted" | "primary" | "warning" | "danger" | "success";
+	tone?: "muted" | "neutral" | "primary" | "warning" | "danger" | "success";
+	className?: string;
 }) {
+	// The hi-fi's badge, to the pixel: square (no radius — the one un-rounded
+	// element in the app, which is exactly what makes it unmistakably *not* a
+	// control), 11px/600, and a 15%-tint fill behind a 30%-alpha border. A tone
+	// that carries no state — `assigned`, `seeded` — gets the outline only, so
+	// tint always means "this status is doing something".
 	const tones: Record<string, string> = {
 		muted: "border-border text-muted-foreground",
-		primary: "border-primary/40 text-primary",
-		warning: "border-amber-500/40 text-amber-600 dark:text-amber-400",
-		danger: "border-destructive/40 text-destructive",
-		success: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
+		neutral: "border-border text-foreground",
+		primary: "border-primary/25 bg-primary/15 text-primary",
+		warning: "border-warning/30 bg-warning/15 text-warning",
+		danger: "border-destructive/30 bg-destructive/15 text-destructive",
+		success: "border-success/30 bg-success/15 text-success",
 	};
 	return (
-		<Badge
-			variant="outline"
-			className={cn("h-5 rounded-sm px-1.5 text-sm font-normal", tones[tone])}
+		<span
+			className={cn(
+				"inline-flex items-center whitespace-nowrap border px-2.5 py-0.5 text-[11px] font-semibold leading-none",
+				tones[tone],
+				className,
+			)}
 		>
 			{children}
-		</Badge>
+		</span>
 	);
 }
 

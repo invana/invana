@@ -58,11 +58,12 @@ import type {
 	NeighborExpandResponse,
 } from "../../../types/traversal";
 import type { AgentEdge } from "../../../types/work";
-import type { CanvasKind } from "../canvasKinds";
+import { CANVAS_KINDS, type CanvasKind } from "../canvasKinds";
 import { GraphDetail } from "../components/GraphDetail";
 import { RendererCapabilityBanner } from "../components/RendererCapabilityBanner";
 import { AgentsPanel } from "../work/AgentsPanel";
 import { ProjectsPanel } from "../work/ProjectsPanel";
+import { SkillsPanel } from "../work/SkillsPanel";
 import { TasksPanel } from "../work/TasksPanel";
 import {
 	EnvelopeCanvas,
@@ -243,6 +244,7 @@ export function ExplorerPage() {
 		null,
 	);
 	const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+	const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
 	const [selectedLineageEdge, setSelectedLineageEdge] =
 		useState<AgentEdge | null>(null);
 	// Which of the six kinds the main area is drawing. `data` is the canvas the
@@ -254,7 +256,7 @@ export function ExplorerPage() {
 	const taskMutations = useTaskMutations(username ?? "", graphSlug ?? "");
 
 	const openWorkPanel = useCallback(
-		(section: "projects" | "tasks" | "agents" | "workflows") => {
+		(section: "projects" | "tasks" | "agents" | "workflows" | "skills") => {
 			settingsPanel.setSection(section);
 		},
 		[settingsPanel],
@@ -270,6 +272,65 @@ export function ExplorerPage() {
 			setPanelSection("sessions");
 		}
 	}, [activeSessionId, settingsIsOpen, settingsSection, setPanelSection]);
+
+	/**
+	 * **The main area is always a canvas, and it belongs to the open panel.**
+	 *
+	 * Every work panel owns a kind, and selecting a row is the gesture that opens
+	 * it — there is no separate "draw it" step to discover. Before this, picking a
+	 * project left the main area on the Explorer's placeholder, so four of the six
+	 * kinds were reachable only through a button most people never pressed.
+	 *
+	 * Two rules keep it predictable:
+	 *
+	 * - **A canvas is replaced only by its own panel's kind.** Switching from
+	 *   Projects to Agents swaps the plan for the lineage, because a plan drawn
+	 *   under the agent roster answers a question nobody asked. But switching
+	 *   between an agent's *envelope* and its *lineage* — both `agents` — is the
+	 *   panel's own choice and is left alone, which is what lets the Agent
+	 *   surface's tabs drive the canvas.
+	 * - **It never closes one.** Closing is the tab's X; a click that silently
+	 *   threw away what you were looking at would make the canvas feel unstable.
+	 *
+	 * `skills` is deliberately absent: a skill hangs over the work rather than
+	 * having a shape, so its panel opens beside whatever canvas is already there.
+	 */
+	useEffect(() => {
+		// The kind this panel would draw, given what is selected in it.
+		const own: CanvasKind | null =
+			settingsSection === "projects" && selectedProjectKey
+				? "plan"
+				: settingsSection === "workflows" && selectedWorkflowKey
+					? "workflow"
+					: settingsSection === "agents" && selectedAgentId
+						? "lineage"
+						: settingsSection === "tasks" &&
+								selectedTaskId &&
+								selectedProjectKey
+							? // A task has no graph of its own until its run emits one, so
+								// its project's plan is the honest picture of where it sits.
+								"plan"
+							: null;
+		if (!own) return;
+		setWorkKind((current) => {
+			if (!current) return own;
+			// Already showing something this panel owns — leave the panel's own
+			// choice (envelope vs lineage) alone.
+			const owner = CANVAS_KINDS[current].panel;
+			// Tasks borrows the Projects panel's `plan` kind, so treat the two as
+			// one owner rather than swapping the canvas out from under a task.
+			const shared =
+				owner === settingsSection ||
+				(owner === "projects" && settingsSection === "tasks");
+			return shared ? current : own;
+		});
+	}, [
+		settingsSection,
+		selectedProjectKey,
+		selectedWorkflowKey,
+		selectedAgentId,
+		selectedTaskId,
+	]);
 	const closeInspector = useCallback(
 		() => setPanelParam("inspector", null),
 		[setPanelParam],
@@ -1644,6 +1705,16 @@ export function ExplorerPage() {
 					setSelectedProjectKey(key);
 					openWorkPanel("tasks");
 				}}
+				onOpenAgent={(id) => {
+					setSelectedAgentId(id);
+					setWorkKind("lineage");
+					openWorkPanel("agents");
+				}}
+				// The Plan tab and the `plan` canvas are one view; the other three
+				// tabs read the project, so they leave whatever is drawn alone.
+				onTabChange={(tab) => {
+					if (tab === "plan" && selectedProjectKey) setWorkKind("plan");
+				}}
 			/>
 		) : settingsPanel.section === "tasks" ? (
 			<TasksPanel
@@ -1653,6 +1724,29 @@ export function ExplorerPage() {
 				selectedTaskId={selectedTaskId}
 				onSelectTask={setSelectedTaskId}
 				projectKey={selectedProjectKey}
+				// A task's canvas is the plan it sits inside, until its own run emits
+				// a graph — so the page learns the project from the open task.
+				onProjectContext={setSelectedProjectKey}
+				onOpenAgent={(id) => {
+					setSelectedAgentId(id);
+					setWorkKind("envelope");
+					openWorkPanel("agents");
+				}}
+			/>
+		) : settingsPanel.section === "skills" ? (
+			// A skill is a setting that hangs over the work, so its panel opens
+			// beside whatever canvas is already there — it takes no kind of its own.
+			<SkillsPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedSkillId={selectedSkillId}
+				onSelectSkill={setSelectedSkillId}
+				onOpenAgent={(id) => {
+					setSelectedAgentId(id);
+					setWorkKind("envelope");
+					openWorkPanel("agents");
+				}}
 			/>
 		) : settingsPanel.section === "agents" ? (
 			<AgentsPanel
@@ -1668,6 +1762,15 @@ export function ExplorerPage() {
 				onOpenLineage={(id) => {
 					setSelectedAgentId(id);
 					setWorkKind("lineage");
+				}}
+				onOpenEnvelope={(id) => {
+					setSelectedAgentId(id);
+					setSelectedStepId(null);
+					setWorkKind("envelope");
+				}}
+				onOpenTask={(id) => {
+					setSelectedTaskId(id);
+					openWorkPanel("tasks");
 				}}
 			/>
 		) : settingsPanel.section === "workflows" ? (
@@ -1712,6 +1815,26 @@ export function ExplorerPage() {
 				: (workKind === "envelope" || workKind === "lineage") && selectedAgentId
 					? { kind: workKind, agentId: selectedAgentId }
 					: null;
+
+	/**
+	 * What the main area says when it has nothing to draw.
+	 *
+	 * Every work panel owns a canvas kind, and selecting a row opens it — so the
+	 * only honest empty state is *which row to pick*, phrased in the vocabulary
+	 * of the panel you are actually looking at.
+	 */
+	const canvasEmptyHint =
+		settingsSection === "projects"
+			? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
+			: settingsSection === "tasks"
+				? "Pick a task to see the graph behind its result."
+				: settingsSection === "agents"
+					? "Pick an agent to draw who created it and what it has worked on."
+					: settingsSection === "workflows"
+						? "Pick a workflow to draw its steps and the bindings between them."
+						: settingsSection === "skills"
+							? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
+							: "Open a session or start a new one to see its canvas.";
 
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (
@@ -1828,11 +1951,13 @@ export function ExplorerPage() {
 						) : activeSessionId ? (
 							canvasContent
 						) : (
+							// The main area is a canvas or the reason there isn't one yet —
+							// never a generic blank. Which reason depends on the open panel:
+							// "open a session" is the wrong sentence to read while you are
+							// looking at a list of projects.
 							<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
 								<Network className="h-10 w-10 opacity-20" />
-								<p className="max-w-xs text-sm">
-									Open a session or start a new one to see its canvas.
-								</p>
+								<p className="max-w-xs text-sm">{canvasEmptyHint}</p>
 							</div>
 						),
 				}}

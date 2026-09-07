@@ -271,7 +271,12 @@ export const workflowsApi = {
 	promote: (
 		username: string,
 		graphSlug: string,
-		data: { thinking_id: string; key: string; description?: string },
+		data: {
+			thinking_id: string;
+			key: string;
+			description?: string;
+			intents?: string[];
+		},
 	) =>
 		request<WorkflowDetail>(`${base(username, graphSlug)}/workflows/promote`, {
 			method: "POST",

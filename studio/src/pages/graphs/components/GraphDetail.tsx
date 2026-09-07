@@ -74,9 +74,14 @@ interface GraphDetailProps {
 // whole rail stays one single-open accordion.
 //
 // After RFC-058 O2 there is one page, so there is one list: Sessions · Model ·
-// Layers plus the four RFC-057 work surfaces. The Modeller's `schema` and
+// Layers plus the five RFC-057 work surfaces. The Modeller's `schema` and
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
+//
+// `skills` is native to the Explorer and a settings section everywhere else.
+// That is deliberate: a skill is *configured* like a connection but *read* like
+// work — "is this prose doing anything?" is answered by the usage list, which
+// only exists beside the agents and steps it is talking about.
 const NATIVE_SECTIONS: Partial<Record<GraphDetailSection, SettingsSection[]>> =
 	{
 		explorer: [
@@ -87,6 +92,7 @@ const NATIVE_SECTIONS: Partial<Record<GraphDetailSection, SettingsSection[]>> =
 			"tasks",
 			"agents",
 			"workflows",
+			"skills",
 		],
 	};
 const ALL_NATIVE_SECTIONS: SettingsSection[] = [

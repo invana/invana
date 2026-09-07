@@ -1,18 +1,24 @@
 /**
- * The agent roster (RFC-057 J3).
+ * The agent roster (RFC-057 J3), and the way into one agent's own surface.
  *
  * *As an Atlas owner, I want to see every agent in this Atlas, who or what
  * created it, and what it has done, so that spawned agents are never
  * invisible.*
  *
- * Two things this panel is careful about:
+ * Three things this panel is careful about:
  *
  * - **Ephemeral agents are hidden, not absent.** A spawned helper exists for
  *   one task and would otherwise grow the roster without bound — but it is
  *   fully present in lineage and in the trace, so the toggle reveals rather
- *   than resurrects.
+ *   than resurrects. Hidden ones are *counted* in the status bar, because a
+ *   roster that silently omits rows is one nobody can trust.
+ * - **A spawned agent nests under its parent.** The `└` gutter is the whole
+ *   answer to "where did this come from?" without opening the lineage.
  * - **Retire names the open tasks before it happens.** A count is not enough
- *   to decide with, so the confirm lists them and offers reassign-or-block.
+ *   to decide with, so the confirm lists them.
+ *
+ * Selecting a row states the agent in the detail block; **Open** takes you into
+ * {@link AgentDetail}, the one work surface that edits.
  */
 
 import {
@@ -26,18 +32,28 @@ import {
 	AlertDialogTitle,
 	Button,
 	Spinner,
-	cn,
 } from "@invana/ui";
-import { Bot, GitBranch, Pause, Play, Plus, Star } from "lucide-react";
-import { useState } from "react";
+import {
+	Bot,
+	GitBranch,
+	Pause,
+	Play,
+	Plus,
+	SquareArrowOutUpRight,
+	Star,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLLMProvidersQuery } from "../../../hooks/queries/useLLMProviders";
 import {
 	useAgentLineageQuery,
 	useAgentMutations,
 	useAgentsQuery,
 	useRetirePreviewQuery,
+	useTasksQuery,
 } from "../../../hooks/queries/useWork";
-import type { Agent, AgentEdge } from "../../../types/work";
-import { ListPanelChrome, ListRow } from "../explorer/components/ListPanel";
+import type { Agent, AgentEdge, AgentUpdate } from "../../../types/work";
+import { ListPanelChrome } from "../explorer/components/ListPanel";
+import { AgentDetail } from "./AgentDetail";
 import {
 	AgentChipRow,
 	DetailBlock,
@@ -46,7 +62,27 @@ import {
 	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
+import {
+	FilterChip,
+	FilterChipRow,
+	PanelActionBar,
+	PanelCrumbs,
+	PanelStatusBar,
+	StatusCount,
+	StatusCrumb,
+	ToggleChip,
+} from "./PanelChrome";
+import { WorkRow } from "./WorkRow";
 import { agentTone, humanStatus } from "./statusTone";
+
+const KIND_OPTIONS = ["seeded", "authored", "spawned"].map((value) => ({
+	value,
+	label: value,
+}));
+const STATUS_OPTIONS = ["active", "paused", "retired"].map((value) => ({
+	value,
+	label: value,
+}));
 
 interface Props {
 	username: string;
@@ -60,6 +96,9 @@ interface Props {
 
 	/** Open the lineage as a canvas tab. */
 	onOpenLineage?: (agentId: string) => void;
+	/** Open the envelope as a canvas tab. */
+	onOpenEnvelope?: (agentId: string) => void;
+	onOpenTask?: (taskId: string) => void;
 	onNewAgent?: () => void;
 }
 
@@ -71,13 +110,23 @@ export function AgentsPanel({
 	onSelectAgent,
 	selectedEdge,
 	onOpenLineage,
+	onOpenEnvelope,
+	onOpenTask,
 	onNewAgent,
 }: Props) {
 	const [showEphemeral, setShowEphemeral] = useState(false);
+	const [kindFilter, setKindFilter] = useState("");
+	const [statusFilter, setStatusFilter] = useState("");
 	const [retiring, setRetiring] = useState<Agent | null>(null);
+	/** Selecting a row states it; opening one edits it. Two different gestures. */
+	const [opened, setOpened] = useState<string | null>(null);
 
+	// Always fetch the full roster (ephemeral included): the *count* of what is
+	// hidden belongs in the status bar, so the filter has to happen here rather
+	// than at the endpoint.
 	const query = useAgentsQuery(username, graphSlug, {
-		includeEphemeral: showEphemeral,
+		includeEphemeral: true,
+		includeRetired: true,
 	});
 	const mutations = useAgentMutations(username, graphSlug);
 	const preview = useRetirePreviewQuery(
@@ -91,10 +140,110 @@ export function AgentsPanel({
 		graphSlug,
 		selectedAgentId ?? undefined,
 	);
+	const tasks = useTasksQuery(username, graphSlug, {
+		assignee: selectedAgentId ?? undefined,
+		enabled: selectedAgentId !== null,
+	});
+	// The roster's subline names the model and the live work, which is what the
+	// hi-fi puts there — and both are the questions you open the roster to ask
+	// ("which mind is this?", "is anything waiting on me?"). One unfiltered task
+	// list answers the counts for every row; one provider list answers the model.
+	const llms = useLLMProvidersQuery(username, graphSlug);
+	const allTasks = useTasksQuery(username, graphSlug);
+	const modelOf = useMemo(() => {
+		const byId = new Map(
+			(llms.data?.items ?? []).map((l) => [l.id, l.model_id]),
+		);
+		return (agent: Agent) =>
+			agent.llm_config_id ? (byId.get(agent.llm_config_id) ?? null) : null;
+	}, [llms.data]);
+	const liveOf = useMemo(() => {
+		const counts = new Map<string, { running: number; waiting: number }>();
+		for (const task of allTasks.data?.items ?? []) {
+			if (task.assignee_kind !== "agent" || !task.assignee_id) continue;
+			const c = counts.get(task.assignee_id) ?? { running: 0, waiting: 0 };
+			if (task.status === "in_progress") c.running += 1;
+			else if (task.status === "needs_input" || task.status === "blocked")
+				c.waiting += 1;
+			counts.set(task.assignee_id, c);
+		}
+		return counts;
+	}, [allTasks.data]);
 
-	const agents = query.data?.items ?? [];
+	const all = query.data?.items ?? [];
 	const defaultId = query.data?.default_agent_id ?? null;
-	const selected = agents.find((a) => a.id === selectedAgentId) ?? null;
+	const selected = all.find((a) => a.id === selectedAgentId) ?? null;
+	const openAgent = opened ? (all.find((a) => a.id === opened) ?? null) : null;
+
+	const byId = useMemo(() => new Map(all.map((a) => [a.id, a])), [all]);
+	const ephemeralHidden = showEphemeral
+		? 0
+		: all.filter((a) => a.lifetime === "ephemeral").length;
+
+	/**
+	 * Parents first, each followed by the helpers it spawned. Sorting the flat
+	 * list would scatter a family across the roster, which is exactly the thing
+	 * the `└` gutter exists to prevent.
+	 */
+	const ordered = useMemo(() => {
+		const visible = all.filter(
+			(a) =>
+				(showEphemeral || a.lifetime !== "ephemeral") &&
+				(!kindFilter || a.kind === kindFilter) &&
+				(!statusFilter || a.status === statusFilter),
+		);
+		const ids = new Set(visible.map((a) => a.id));
+		const roots = visible.filter(
+			(a) => !a.parent_agent_id || !ids.has(a.parent_agent_id),
+		);
+		const out: { agent: Agent; depth: number }[] = [];
+		const walk = (agent: Agent, depth: number) => {
+			out.push({ agent, depth });
+			for (const child of visible.filter((c) => c.parent_agent_id === agent.id))
+				walk(child, depth + 1);
+		};
+		for (const root of roots) walk(root, 0);
+		return out;
+	}, [all, showEphemeral, kindFilter, statusFilter]);
+
+	// One agent's surface replaces the roster entirely — it is a page, not a
+	// drawer, because the envelope needs the room.
+	if (openAgent) {
+		return (
+			<ListPanelChrome
+				tab={{
+					value: "agents",
+					label: <PanelCrumbs trail={["Agents", openAgent.name]} />,
+					icon: Bot,
+				}}
+				onRefresh={() => query.refetch()}
+				isRefreshing={query.isFetching}
+				listControls={false}
+				onClose={onClose}
+			>
+				{() => (
+					<AgentDetail
+						username={username}
+						graphSlug={graphSlug}
+						agent={openAgent}
+						isDefault={openAgent.id === defaultId}
+						isSaving={mutations.update.isPending}
+						onBack={() => setOpened(null)}
+						onSave={(data: AgentUpdate) =>
+							mutations.update.mutate({ id: openAgent.id, data })
+						}
+						onPause={() => mutations.pause.mutate(openAgent.id)}
+						onResume={() => mutations.resume.mutate(openAgent.id)}
+						onRetire={() => setRetiring(openAgent)}
+						onSetDefault={() => mutations.setDefault.mutate(openAgent.id)}
+						onOpenTask={onOpenTask}
+						onOpenLineage={() => onOpenLineage?.(openAgent.id)}
+						onOpenEnvelope={() => onOpenEnvelope?.(openAgent.id)}
+					/>
+				)}
+			</ListPanelChrome>
+		);
+	}
 
 	return (
 		<>
@@ -119,11 +268,31 @@ export function AgentsPanel({
 				}
 			>
 				{({ search }) => {
-					const rows = agents.filter((a) =>
-						a.name.toLowerCase().includes(search.toLowerCase()),
+					const rows = ordered.filter(({ agent }) =>
+						agent.name.toLowerCase().includes(search.toLowerCase()),
 					);
 					return (
 						<div className="flex h-full min-h-0 flex-col">
+							<FilterChipRow>
+								<FilterChip
+									label="kind"
+									value={kindFilter}
+									options={KIND_OPTIONS}
+									onChange={setKindFilter}
+								/>
+								<FilterChip
+									label="status"
+									value={statusFilter}
+									options={STATUS_OPTIONS}
+									onChange={setStatusFilter}
+								/>
+								<ToggleChip
+									label="show ephemeral"
+									checked={showEphemeral}
+									onChange={setShowEphemeral}
+								/>
+							</FilterChipRow>
+
 							<div className="flex-1 overflow-y-auto">
 								{query.isLoading ? (
 									<div className="p-4">
@@ -131,12 +300,13 @@ export function AgentsPanel({
 									</div>
 								) : rows.length === 0 ? (
 									<p className="p-4 text-sm text-muted-foreground">
-										No agents yet. Every Atlas is seeded with Explorer, Query
-										and Modeller — try refreshing.
+										{all.length
+											? "No agent matches those filters."
+											: "No agents yet. Every Atlas is seeded with Explorer, Query and Modeller — try refreshing."}
 									</p>
 								) : (
-									rows.map((agent) => (
-										<ListRow
+									rows.map(({ agent, depth }) => (
+										<WorkRow
 											key={agent.id}
 											active={agent.id === selectedAgentId}
 											onClick={() =>
@@ -144,33 +314,35 @@ export function AgentsPanel({
 													agent.id === selectedAgentId ? null : agent.id,
 												)
 											}
+											tone={agentTone(agent.status)}
+											indent={depth}
 											title={
-												<span className="flex items-center gap-1.5">
+												<>
 													{agent.name}
 													{agent.id === defaultId ? (
-														<Star
-															className="h-3 w-3 fill-primary text-primary"
-															aria-label="Atlas default agent"
-														/>
-													) : null}
-												</span>
-											}
-											subtitle={
-												<span className="flex items-center gap-1.5">
-													<span>{agent.kind}</span>
-													{agent.parent_agent_id ? (
-														<span>
-															· spawned by{" "}
-															{agents.find(
-																(p) => p.id === agent.parent_agent_id,
-															)?.name ?? "an agent"}
+														<span
+															className="ml-1.5 text-primary"
+															title="Atlas default agent"
+														>
+															default
 														</span>
 													) : null}
+												</>
+											}
+											status={humanStatus(agent.status)}
+											statusTone={agentTone(agent.status)}
+											subtitle={
+												<span className="truncate">
+													{agentSubline(
+														agent,
+														byId,
+														modelOf(agent),
+														liveOf.get(agent.id),
+													)}
 												</span>
 											}
-											leading={<StatusDot status={agent.status} />}
 											actions={
-												<div className="flex items-center gap-0.5">
+												<>
 													{onOpenLineage ? (
 														<Button
 															variant="ghost"
@@ -179,6 +351,7 @@ export function AgentsPanel({
 															title="Draw the lineage"
 															onClick={(e) => {
 																e.stopPropagation();
+																onSelectAgent(agent.id);
 																onOpenLineage(agent.id);
 															}}
 														>
@@ -206,38 +379,107 @@ export function AgentsPanel({
 															<Pause className="h-3.5 w-3.5" />
 														)}
 													</Button>
-												</div>
+												</>
 											}
 										/>
 									))
 								)}
 							</div>
 
-							<label className="flex items-center gap-2 border-t px-3 py-1.5 text-sm text-muted-foreground">
-								<input
-									type="checkbox"
-									checked={showEphemeral}
-									onChange={(e) => setShowEphemeral(e.target.checked)}
-								/>
-								Show spawned helpers
-								<span className="ml-auto">
-									{agents.length} agent{agents.length === 1 ? "" : "s"}
-								</span>
-							</label>
-
 							{selectedEdge ? (
-								<EdgeDetail edge={selectedEdge} />
+								<EdgeDetail edge={selectedEdge} byId={byId} />
 							) : selected ? (
-								<AgentDetail
+								<AgentSummary
 									agent={selected}
 									isDefault={selected.id === defaultId}
 									lineageCount={lineage.data?.nodes.length ?? 0}
-									onSetDefault={() => mutations.setDefault.mutate(selected.id)}
-									onRetire={() => setRetiring(selected)}
+									childCount={
+										all.filter((a) => a.parent_agent_id === selected.id).length
+									}
+									tasks={tasks.data?.items ?? []}
+									onOpenTask={onOpenTask}
 								/>
 							) : (
 								<DetailPlaceholder hint="Pick an agent to see its brief, envelope and bounds — or open its lineage on the canvas." />
 							)}
+
+							<PanelActionBar
+								actions={[
+									...(onNewAgent
+										? [
+												{
+													key: "new",
+													label: "New agent",
+													icon: Plus,
+													primary: true,
+													onClick: onNewAgent,
+												},
+											]
+										: []),
+									...(selected
+										? [
+												{
+													key: "open",
+													label: "Open",
+													icon: SquareArrowOutUpRight,
+													onClick: () => setOpened(selected.id),
+												},
+												{
+													key: "pause",
+													icon: selected.status === "paused" ? Play : Pause,
+													label:
+														selected.status === "paused" ? "Resume" : "Pause",
+													disabled: selected.status === "retired",
+													onClick: () =>
+														(selected.status === "paused"
+															? mutations.resume
+															: mutations.pause
+														).mutate(selected.id),
+												},
+												...(selected.id !== defaultId &&
+												selected.status === "active"
+													? [
+															{
+																key: "default",
+																label: "Set as default",
+																icon: Star,
+																trailing: true,
+																onClick: () =>
+																	mutations.setDefault.mutate(selected.id),
+															},
+														]
+													: []),
+											]
+										: []),
+								]}
+							/>
+
+							<PanelStatusBar
+								left={
+									<>
+										<StatusCrumb active>Roster</StatusCrumb>
+										<StatusCrumb
+											onClick={
+												selected && onOpenLineage
+													? () => onOpenLineage(selected.id)
+													: undefined
+											}
+										>
+											Lineage
+										</StatusCrumb>
+									</>
+								}
+								middle={[
+									`${rows.length} agent${rows.length === 1 ? "" : "s"}`,
+									...(ephemeralHidden
+										? [
+												<StatusCount key="eph" tone="warning">
+													{ephemeralHidden} ephemeral hidden
+												</StatusCount>,
+											]
+										: []),
+								]}
+							/>
 						</div>
 					);
 				}}
@@ -292,47 +534,69 @@ export function AgentsPanel({
 	);
 }
 
-function StatusDot({ status }: { status: string }) {
-	const tone = agentTone(status);
-	const fill: Record<string, string> = {
-		success: "bg-emerald-500",
-		warning: "bg-amber-500",
-		muted: "bg-muted-foreground/40",
-		primary: "bg-primary",
-		danger: "bg-destructive",
-	};
-	return (
-		<span
-			className={cn("h-2 w-2 shrink-0 rounded-full", fill[tone])}
-			title={humanStatus(status)}
-		/>
-	);
+/**
+ * `authored by ravi · claude-opus-5 · 2 skills` — provenance first, because the
+ * question a roster is scanned for is *where did this come from*.
+ */
+function agentSubline(
+	agent: Agent,
+	byId: Map<string, Agent>,
+	model: string | null,
+	live: { running: number; waiting: number } | undefined,
+): string {
+	const bits: string[] = [];
+	if (agent.kind === "spawned") {
+		const parent = agent.parent_agent_id
+			? byId.get(agent.parent_agent_id)
+			: null;
+		bits.push(parent ? `spawned by ${parent.name}` : "spawned");
+	} else if (agent.kind === "seeded") bits.push("seeded");
+	else bits.push("authored");
+	if (agent.lifetime === "ephemeral") bits.push("ephemeral");
+	if (model) bits.push(model);
+	if (agent.skill_ids?.length)
+		bits.push(
+			`${agent.skill_ids.length} skill${agent.skill_ids.length === 1 ? "" : "s"}`,
+		);
+	// Live work last, because it is the bit that changes while you look at it.
+	if (live?.running) bits.push(`${live.running} running`);
+	if (live?.waiting) bits.push(`${live.waiting} needs input`);
+	return bits.join(" · ");
 }
 
-function AgentDetail({
+/**
+ * The selected row, stated. This is the read-only grammar; the *editable* one
+ * lives in {@link AgentDetail} behind **Open**, and keeping them visibly
+ * different is what stops this block from reading as a broken form.
+ */
+function AgentSummary({
 	agent,
 	isDefault,
 	lineageCount,
-	onSetDefault,
-	onRetire,
+	childCount,
+	tasks,
+	onOpenTask,
 }: {
 	agent: Agent;
 	isDefault: boolean;
 	lineageCount: number;
-	onSetDefault: () => void;
-	onRetire: () => void;
+	childCount: number;
+	tasks: { id: string; title: string; status: string }[];
+	onOpenTask?: (id: string) => void;
 }) {
 	const spec = agent.workflow_spec as {
 		allow?: string[];
-		pins?: Record<string, Record<string, unknown>>;
 		templates?: string[];
-		entry?: string;
 	};
-	const budget = agent.budget ?? {};
-	const policy = agent.policy ?? {};
-
 	return (
-		<DetailBlock title={agent.name} subtitle={agent.description || undefined}>
+		<DetailBlock
+			title={`${agent.name} · work`}
+			subtitle={
+				lineageCount > 1
+					? `lineage: ${childCount} child${childCount === 1 ? "" : "ren"} · ${lineageCount} nodes`
+					: agent.description || undefined
+			}
+		>
 			<DetailRow label="status">
 				<DetailStatus tone={agentTone(agent.status)}>
 					{humanStatus(agent.status)}
@@ -347,81 +611,39 @@ function AgentDetail({
 					<DetailProse>the Atlas default for new sessions</DetailProse>
 				) : null}
 			</DetailRow>
-			<DetailRow label="kind">
-				<DetailStatus>{agent.kind}</DetailStatus>
-				<DetailProse>
-					{agent.kind === "seeded"
-						? "shipped with Invana"
-						: agent.kind === "spawned"
-							? "created by another agent"
-							: "authored here"}
-				</DetailProse>
-			</DetailRow>
-			{agent.instructions ? (
-				<DetailRow label="brief">{agent.instructions}</DetailRow>
-			) : null}
-			<DetailRow label="plans" mono>
-				{spec.entry === "understand" || spec.entry === "plan"
-					? "yes — composes a plan per ask"
-					: "no — runs a fixed workflow"}
-			</DetailRow>
 			<DetailRow label="allows" mono>
-				{(spec.allow ?? []).join(" · ") || "—"}
+				{(spec.allow ?? []).length
+					? `${spec.allow?.length} steps`
+					: "nothing yet"}
 			</DetailRow>
-			{spec.pins && Object.keys(spec.pins).length ? (
-				<DetailRow label="pins" mono>
-					{Object.entries(spec.pins).map(([task, args]) => (
-						<div key={task}>
-							{task}: {Object.keys(args).join(", ")}{" "}
-							<DetailStatus>pinned</DetailStatus>
-						</div>
-					))}
-				</DetailRow>
-			) : null}
 			{spec.templates?.length ? (
 				<DetailRow label="workflows" mono>
 					{spec.templates.join(" · ")}
 				</DetailRow>
 			) : null}
-			<DetailRow label="budget" mono>
-				{Object.entries(budget).length
-					? Object.entries(budget)
-							.map(([k, v]) => `${k.replace("max_", "")} ${v}`)
-							.join(" · ")
-					: "defaults"}
+			<DetailRow label={`work (${tasks.length})`}>
+				{tasks.length ? (
+					<ul className="space-y-0.5">
+						{tasks.slice(0, 5).map((task) => (
+							<li key={task.id}>
+								<button
+									type="button"
+									onClick={() => onOpenTask?.(task.id)}
+									className="truncate text-left hover:text-primary"
+								>
+									{task.title}
+								</button>
+								<span className="text-muted-foreground">
+									{" "}
+									· {humanStatus(task.status)}
+								</span>
+							</li>
+						))}
+					</ul>
+				) : (
+					<span className="text-muted-foreground">no tasks</span>
+				)}
 			</DetailRow>
-			<DetailRow label="policy" mono>
-				{policy.can_spawn ? "may spawn agents" : "may not spawn agents"}
-				{policy.unattended ? " · runs unattended" : ""}
-			</DetailRow>
-			{lineageCount > 1 ? (
-				<DetailRow label="lineage">
-					{lineageCount} node{lineageCount === 1 ? "" : "s"} on the canvas
-				</DetailRow>
-			) : null}
-
-			<div className="mt-2.5 flex gap-1.5">
-				{!isDefault && agent.status === "active" ? (
-					<Button
-						size="sm"
-						variant="outline"
-						className="h-7 text-sm"
-						onClick={onSetDefault}
-					>
-						Set as default
-					</Button>
-				) : null}
-				{agent.status !== "retired" ? (
-					<Button
-						size="sm"
-						variant="outline"
-						className="h-7 text-sm"
-						onClick={onRetire}
-					>
-						Retire…
-					</Button>
-				) : null}
-			</div>
 		</DetailBlock>
 	);
 }
@@ -432,24 +654,30 @@ function AgentDetail({
  * else in Studio shows a single causal hop this directly — the Activity tree
  * shows the shape, this shows the one link.
  */
-function EdgeDetail({ edge }: { edge: AgentEdge }) {
+function EdgeDetail({
+	edge,
+	byId,
+}: {
+	edge: AgentEdge;
+	byId: Map<string, Agent>;
+}) {
 	const verbs: Record<string, string> = {
 		spawned: "agent.spawn",
 		authored: "agent.create",
 		assigned: "task.assign",
 		delegated_for: "thinking.delegate",
 	};
+	const name = (id: string) => byId.get(id)?.name ?? id;
 	return (
 		<DetailBlock title={verbs[edge.kind] ?? edge.kind} subtitle="one event">
-			<DetailRow label="action" mono>
+			<DetailRow label="event" mono>
 				{verbs[edge.kind] ?? edge.kind}
+				{edge.event_id ? (
+					<span className="text-muted-foreground"> · {edge.event_id}</span>
+				) : null}
 			</DetailRow>
-			<DetailRow label="actor" mono>
-				{edge.source}
-			</DetailRow>
-			<DetailRow label="target" mono>
-				{edge.target}
-			</DetailRow>
+			<DetailRow label="actor">{name(edge.source)}</DetailRow>
+			<DetailRow label="target">{name(edge.target)}</DetailRow>
 			<DetailRow label="reads as">
 				{edge.label}
 				<DetailProse>the causal hop, not the whole chain</DetailProse>

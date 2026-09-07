@@ -16,13 +16,18 @@
  */
 
 import { Button, Spinner } from "@invana/ui";
-import { Workflow as WorkflowIcon } from "lucide-react";
+import {
+	ArrowUpFromLine,
+	Download,
+	Workflow as WorkflowIcon,
+} from "lucide-react";
+import { useState } from "react";
 import {
 	useWorkflowQuery,
 	useWorkflowsQuery,
 } from "../../../hooks/queries/useWork";
 import type { WorkflowDagNode, WorkflowDetail } from "../../../types/work";
-import { ListPanelChrome, ListRow } from "../explorer/components/ListPanel";
+import { ListPanelChrome } from "../explorer/components/ListPanel";
 import {
 	AgentChipRow,
 	DetailBlock,
@@ -31,6 +36,23 @@ import {
 	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
+import {
+	FilterChip,
+	FilterChipRow,
+	PanelActionBar,
+	PanelCrumbs,
+	PanelStatusBar,
+	StatusCrumb,
+} from "./PanelChrome";
+import { PromoteDialog } from "./PromoteDialog";
+import { WorkRow } from "./WorkRow";
+
+const SOURCE_OPTIONS = ["seeded", "promoted", "candidate"].map((value) => ({
+	value,
+	label: value,
+}));
+
+const KIND_OPTIONS = ["nl", "ql"].map((value) => ({ value, label: value }));
 
 interface Props {
 	username: string;
@@ -58,6 +80,9 @@ export function WorkflowsPanel({
 	onOpenAgent,
 	exportUrl,
 }: Props) {
+	const [promoting, setPromoting] = useState(false);
+	const [sourceFilter, setSourceFilter] = useState("");
+	const [kindFilter, setKindFilter] = useState("");
 	const list = useWorkflowsQuery(username, graphSlug);
 	const detail = useWorkflowQuery(
 		username,
@@ -69,86 +94,200 @@ export function WorkflowsPanel({
 	const step = detail.data?.nodes.find((n) => n.id === selectedStepId) ?? null;
 
 	return (
-		<ListPanelChrome
-			tab={{ value: "workflows", label: "Workflows", icon: WorkflowIcon }}
-			onRefresh={() => list.refetch()}
-			isRefreshing={list.isFetching}
-			searchable
-			searchLabel="Search workflows"
-			onClose={onClose}
-		>
-			{({ search }) => (
-				<div className="flex h-full min-h-0 flex-col">
-					<div className="flex-1 overflow-y-auto">
-						{list.isLoading ? (
-							<div className="p-4">
-								<Spinner />
-							</div>
-						) : (
-							items
-								.filter((w) =>
-									w.key.toLowerCase().includes(search.toLowerCase()),
-								)
-								.map((workflow) => (
-									<ListRow
-										key={workflow.id}
-										active={workflow.key === selectedKey}
-										onClick={() =>
-											onSelectKey(
-												workflow.key === selectedKey ? null : workflow.key,
-											)
-										}
-										title={
-											<span className="font-mono text-sm">
-												{workflow.key}@{workflow.version}
-											</span>
-										}
-										subtitle={
-											<span>
-												{workflow.source} · {workflow.step_count} step
-												{workflow.step_count === 1 ? "" : "s"} · used by{" "}
-												{workflow.used_by.length} agent
-												{workflow.used_by.length === 1 ? "" : "s"}
-												{/* Served is the reason to prefer one entry over
-												    another, so it belongs on the row — but only once
-												    something has been verified. */}
-												{workflow.served_rate !== null
-													? ` · served ${Math.round(workflow.served_rate * 100)}%`
-													: null}
-											</span>
-										}
-									/>
-								))
-						)}
-					</div>
-
-					{/* Stating the deferral is the design, not an apology for it. */}
-					<div className="flex items-center justify-between border-t px-3 py-1.5 text-sm text-muted-foreground">
-						<span>
-							{items.length} workflow{items.length === 1 ? "" : "s"}
-						</span>
-						<span>authoring: {list.data?.authoring ?? "post-MVP"}</span>
-					</div>
-
-					{step && detail.data ? (
-						<StepDetail
-							step={step}
-							workflow={detail.data}
-							onOpenAgent={onOpenAgent}
-						/>
-					) : detail.data ? (
-						<WorkflowDetailBlock
-							workflow={detail.data}
-							onOpenCanvas={onOpenCanvas}
-							onOpenAgent={onOpenAgent}
-							exportUrl={exportUrl}
+		<>
+			<ListPanelChrome
+				tab={{
+					value: "workflows",
+					label: detail.data ? (
+						<PanelCrumbs
+							trail={["Workflows", `${detail.data.key}@${detail.data.version}`]}
 						/>
 					) : (
-						<DetailPlaceholder hint="Pick a workflow to see what it does, which agents use it, and how its steps feed each other." />
-					)}
-				</div>
-			)}
-		</ListPanelChrome>
+						"Workflows"
+					),
+					icon: WorkflowIcon,
+				}}
+				onRefresh={() => list.refetch()}
+				isRefreshing={list.isFetching}
+				searchable
+				searchLabel="Search workflows"
+				onClose={onClose}
+			>
+				{({ search }) => {
+					const rows = items.filter(
+						(w) =>
+							w.key.toLowerCase().includes(search.toLowerCase()) &&
+							(!sourceFilter || w.source === sourceFilter) &&
+							// A workflow's kind is the intent family it matches — `nl-compare`
+							// is an NL entry, `ql` a query-language one. It is derived from
+							// the key rather than stored, because the key is the contract.
+							(!kindFilter || w.key.split("-")[0] === kindFilter),
+					);
+					const candidates = items.filter(
+						(w) => w.source === "candidate",
+					).length;
+					return (
+						<div className="flex h-full min-h-0 flex-col">
+							<FilterChipRow
+								count={`${rows.length} workflow${rows.length === 1 ? "" : "s"}`}
+							>
+								<FilterChip
+									label="kind"
+									value={kindFilter}
+									options={KIND_OPTIONS}
+									onChange={setKindFilter}
+								/>
+								<FilterChip
+									label="status"
+									value={sourceFilter}
+									options={SOURCE_OPTIONS}
+									onChange={setSourceFilter}
+								/>
+							</FilterChipRow>
+
+							<div className="flex-1 overflow-y-auto">
+								{list.isLoading ? (
+									<div className="p-4">
+										<Spinner />
+									</div>
+								) : rows.length === 0 ? (
+									<p className="p-4 text-sm text-muted-foreground">
+										{items.length
+											? "No workflow matches those filters."
+											: "No workflows in this Atlas yet."}
+									</p>
+								) : (
+									rows.map((workflow) => (
+										<WorkRow
+											key={workflow.id}
+											active={workflow.key === selectedKey}
+											onClick={() =>
+												onSelectKey(
+													workflow.key === selectedKey ? null : workflow.key,
+												)
+											}
+											// A candidate is a plan that served but nobody has
+											// promoted; drawing it quiet keeps the library's own
+											// entries the ones a reader reaches for first.
+											tone={workflow.source === "seeded" ? "primary" : "muted"}
+											title={
+												<span className="font-mono">
+													{workflow.key}@{workflow.version}
+												</span>
+											}
+											// Only a non-seeded entry earns a badge: labelling every
+											// row `seeded` would make the column noise.
+											status={
+												workflow.source === "seeded"
+													? undefined
+													: workflow.source
+											}
+											statusTone={
+												workflow.source === "promoted" ? "success" : "warning"
+											}
+											subtitle={
+												<span className="truncate">
+													{workflow.source} · {workflow.step_count} step
+													{workflow.step_count === 1 ? "" : "s"} · used by{" "}
+													{workflow.used_by.length} agent
+													{workflow.used_by.length === 1 ? "" : "s"}
+													{/* Served is the reason to prefer one entry over
+												    another, so it belongs on the row — but only once
+												    something has been verified. */}
+													{workflow.served_rate !== null
+														? ` · served ${Math.round(workflow.served_rate * 100)}%`
+														: ""}
+												</span>
+											}
+										/>
+									))
+								)}
+							</div>
+
+							{step && detail.data ? (
+								<StepDetail
+									step={step}
+									workflow={detail.data}
+									onOpenAgent={onOpenAgent}
+								/>
+							) : detail.data ? (
+								<WorkflowDetailBlock
+									workflow={detail.data}
+									onOpenCanvas={onOpenCanvas}
+									onOpenAgent={onOpenAgent}
+								/>
+							) : (
+								<DetailPlaceholder hint="Pick a workflow to see what it does, which agents use it, and how its steps feed each other." />
+							)}
+
+							<PanelActionBar
+								actions={[
+									{
+										key: "promote",
+										label: "Promote a plan…",
+										icon: ArrowUpFromLine,
+										primary: true,
+										title:
+											"Turn a plan that served into a reusable entry — the only write this library takes",
+										onClick: () => setPromoting(true),
+									},
+									...(exportUrl && detail.data
+										? [
+												{
+													key: "export",
+													label: "Export YAML",
+													icon: Download,
+													onClick: () => {
+														window.open(
+															exportUrl(detail.data.key),
+															"_blank",
+															"noopener",
+														);
+													},
+												},
+											]
+										: []),
+								]}
+							/>
+
+							{/* Stating the deferral is the design, not an apology for it. */}
+							<PanelStatusBar
+								left={
+									<>
+										<StatusCrumb active>Library</StatusCrumb>
+										<StatusCrumb
+											onClick={
+												candidates
+													? () => setSourceFilter("candidate")
+													: undefined
+											}
+										>
+											Candidates ({candidates})
+										</StatusCrumb>
+									</>
+								}
+								middle={[
+									`${items.length} workflow${items.length === 1 ? "" : "s"}`,
+								]}
+								right={`authoring: ${list.data?.authoring ?? "post-MVP"}`}
+							/>
+						</div>
+					);
+				}}
+			</ListPanelChrome>
+			<PromoteDialog
+				username={username}
+				graphSlug={graphSlug}
+				open={promoting}
+				onOpenChange={setPromoting}
+				// Land on what you just made: the new entry is selected, and its DAG
+				// opens, so a promotion ends by showing the thing it created.
+				onPromoted={(key) => {
+					onSelectKey(key);
+					onOpenCanvas?.(key);
+				}}
+			/>
+		</>
 	);
 }
 
@@ -156,16 +295,18 @@ function WorkflowDetailBlock({
 	workflow,
 	onOpenCanvas,
 	onOpenAgent,
-	exportUrl,
 }: {
 	workflow: WorkflowDetail;
 	onOpenCanvas?: (key: string) => void;
 	onOpenAgent?: (id: string) => void;
-	exportUrl?: (key: string) => string;
 }) {
 	const params = Object.keys(
 		(workflow.spec as { params?: Record<string, unknown> }).params ?? {},
 	);
+	// The key's prefix is the family (`nl-compare` → `nl`); the intents are what
+	// the planner matches on. Two different facts, so two rows rather than one
+	// comma-joined line that hides which is which.
+	const kind = workflow.key.split("-")[0];
 	return (
 		<DetailBlock
 			title={
@@ -180,10 +321,20 @@ function WorkflowDetailBlock({
 					</DetailStatus>
 				</span>
 			}
-			subtitle={workflow.description}
+			subtitle={
+				<>
+					v{workflow.version}
+					{workflow.last_run_at
+						? ` · ${new Date(workflow.last_run_at).toLocaleDateString()}`
+						: ""}
+					{workflow.description ? ` — ${workflow.description}` : ""}
+				</>
+			}
 		>
 			<DetailRow label="matches" mono>
-				{workflow.intents.join(" · ") || "any intent"}
+				intent: {workflow.intents.join(" · ") || "any"}
+				<br />
+				kind: {kind}
 			</DetailRow>
 			{params.length ? (
 				<DetailRow label="params" mono>
@@ -248,26 +399,16 @@ function WorkflowDetailBlock({
 					<DetailProse>promoted from a plan that served</DetailProse>
 				</DetailRow>
 			) : null}
-			<div className="mt-2.5 flex gap-1.5">
-				{onOpenCanvas ? (
-					<Button
-						size="sm"
-						variant="outline"
-						className="h-7 text-sm"
-						onClick={() => onOpenCanvas(workflow.key)}
-					>
-						Draw the DAG
-					</Button>
-				) : null}
-				{exportUrl ? (
-					<a
-						href={exportUrl(workflow.key)}
-						className="inline-flex h-7 items-center rounded-md border px-2 text-sm hover:bg-accent"
-					>
-						Export YAML
-					</a>
-				) : null}
-			</div>
+			{onOpenCanvas ? (
+				<Button
+					size="sm"
+					variant="outline"
+					className="mt-2.5 h-7 text-sm"
+					onClick={() => onOpenCanvas(workflow.key)}
+				>
+					Draw the DAG
+				</Button>
+			) : null}
 		</DetailBlock>
 	);
 }

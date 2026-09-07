@@ -28,6 +28,8 @@ from invana.settings import settings
 from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
 from invana.thinking.planning import opening_for
 from invana.thinking.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
+from invana.work.models import Task
+from invana.workflows.models import Workflow as LibraryWorkflow
 
 
 def stream_url(username: str, graph_slug: str, thinking_id: str) -> str:
@@ -466,3 +468,128 @@ async def cancel_waiting(db: AsyncSession, *, thinking: Thinking) -> None:
         if row.status in {StepStatus.queued.value, StepStatus.needs_input.value}:
             row.status = StepStatus.stopped.value
     await db.flush()
+
+
+async def list_thinkings(
+    db: AsyncSession,
+    *,
+    graph_id: str,
+    agent_id: str | None = None,
+    task_id: str | None = None,
+    candidates: bool = False,
+    limit: int = 50,
+) -> tuple[list[dict], int]:
+    """Thinkings as list rows, newest first (RFC-051 § 11.9 D-D, RFC-057 J3/J6).
+
+    Two callers, one query. The Agent surface asks *what has this agent run?*;
+    the Workflows library asks *which generated plans served and were never
+    promoted?* — its **candidates**. Both want the plan and its verdict and
+    neither wants the steps, so the steps are not loaded.
+
+    ``candidates=True`` is the narrower of the two and is defined negatively on
+    purpose: a candidate is a plan the engine *generated* (never one a template
+    produced — that shape is already in the library), that Verify said **served**,
+    and that no library entry claims as its origin. Anything looser would offer
+    a person a list of plans to promote that are already promoted, or that
+    nobody verified.
+    """
+    stmt = select(Thinking).where(Thinking.graph_id == graph_id)
+    if agent_id:
+        stmt = stmt.where(Thinking.agent_id == agent_id)
+    if task_id:
+        stmt = stmt.where(Thinking.task_id == task_id)
+    if candidates:
+        # `generated` only: a run off a template is the library entry already.
+        # And it must *have* a plan — promotion copies that document into the
+        # entry, so a run whose plan was never recorded is not promotable, and
+        # offering it would hand a person a button that always fails.
+        stmt = stmt.where(Thinking.plan_source == "generated", Thinking.plan.isnot(None))
+    rows = list((await db.execute(stmt.order_by(Thinking.queued_at.desc()).limit(limit))).scalars())
+    if not rows:
+        return [], 0
+
+    ids = [r.id for r in rows]
+
+    # Verify's verdict lives on the step, not the thinking — the same single
+    # definition of *served* the library's rate is computed from.
+    verdicts: dict[str, str] = {}
+    steps = list(
+        (
+            await db.execute(
+                select(ThinkingStep.thinking_id, ThinkingStep.task_key, ThinkingStep.output).where(
+                    ThinkingStep.thinking_id.in_(ids)
+                )
+            )
+        ).all()
+    )
+    counts: dict[str, int] = {}
+    for thinking_id, task_key, output in steps:
+        counts[thinking_id] = counts.get(thinking_id, 0) + 1
+        if task_key == "verify_result":
+            served = (output or {}).get("served")
+            if isinstance(served, str):
+                verdicts[thinking_id] = served
+
+    # Where each run has got to: the furthest step by seq, and how many have
+    # finished. A board row says "Execute 5/7", which is a *position*, not a
+    # percentage — a plan can replan, and a bar that goes backwards is worse
+    # than no bar.
+    progress: dict[str, dict] = {}
+    for thinking_id, seq, label, step_status in (
+        await db.execute(
+            select(ThinkingStep.thinking_id, ThinkingStep.seq, ThinkingStep.label, ThinkingStep.status).where(
+                ThinkingStep.thinking_id.in_(ids)
+            )
+        )
+    ).all():
+        entry = progress.setdefault(thinking_id, {"seq": -1, "label": None, "done": 0, "total": 0})
+        entry["total"] = max(entry["total"], seq + 1)
+        if step_status == StepStatus.succeeded.value:
+            entry["done"] += 1
+        # The furthest step that is not merely queued is the one to name.
+        if step_status != StepStatus.queued.value and seq > entry["seq"]:
+            entry["seq"] = seq
+            entry["label"] = label
+
+    promoted = {
+        row
+        for (row,) in (
+            await db.execute(
+                select(LibraryWorkflow.promoted_from_thinking_id).where(
+                    LibraryWorkflow.promoted_from_thinking_id.in_(ids)
+                )
+            )
+        ).all()
+        if row
+    }
+
+    titles: dict[str, str] = {}
+    task_ids = [r.task_id for r in rows if r.task_id]
+    if task_ids:
+        titles = dict((await db.execute(select(Task.id, Task.title).where(Task.id.in_(task_ids)))).all())
+
+    items = [
+        {
+            "id": r.id,
+            "workflow_key": r.workflow_key,
+            "status": r.status,
+            "plan_source": r.plan_source,
+            "plan_version": r.plan_version,
+            "replans": r.replans,
+            "agent_id": r.agent_id,
+            "task_id": r.task_id,
+            "task_title": titles.get(r.task_id or ""),
+            "queued_at": r.queued_at,
+            "finished_at": r.finished_at,
+            "step_count": counts.get(r.id, 0),
+            "step_label": (progress.get(r.id) or {}).get("label"),
+            "steps_done": (progress.get(r.id) or {}).get("done", 0),
+            "steps_total": (progress.get(r.id) or {}).get("total", 0),
+            "served": verdicts.get(r.id),
+            "promoted": r.id in promoted,
+        }
+        for r in rows
+    ]
+    if candidates:
+        items = [i for i in items if i["served"] == "yes" and not i["promoted"]]
+    return items, len(items)
