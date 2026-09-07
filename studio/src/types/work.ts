@@ -282,7 +282,12 @@ export interface WorkflowSummary {
 	spec: { steps?: WorkflowStepSpec[] };
 	used_by: AgentChip[];
 	step_count: number;
+	/** Runs of this entry, and of the verified ones the share that served. */
+	runs: number;
+	/** `null` when nothing has been verified yet — never 0%: "never asked" and
+	 * "asked and failed" are different facts. */
 	served_rate: number | null;
+	last_run_at: string | null;
 }
 
 export interface WorkflowStepSpec {
@@ -293,6 +298,12 @@ export interface WorkflowStepSpec {
 }
 
 export interface WorkflowDagNode extends WorkflowStepSpec {
+	/**
+	 * Longest path from a root — the canvas column. Two steps at the same
+	 * depth wait on the same thing, not on each other; the stored list order
+	 * is not a dependency and is not drawn as one.
+	 */
+	depth: number;
 	pinned: string[];
 	/**
 	 * A **count**, never a claim: a pin lives on one agent's envelope and a

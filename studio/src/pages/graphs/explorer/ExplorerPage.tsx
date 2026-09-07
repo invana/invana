@@ -70,6 +70,11 @@ import {
 	PlanCanvas,
 	WorkflowCanvas,
 } from "../work/WorkCanvas";
+import {
+	WorkCanvasHeader,
+	WorkCanvasStatus,
+	type WorkCanvasTarget,
+} from "../work/WorkCanvasChrome";
 import { WorkflowsPanel } from "../work/WorkflowsPanel";
 import { CanvasFormDialog } from "./components/CanvasFormDialog";
 import { CanvasHistoryPanel } from "./components/CanvasHistoryPanel";
@@ -1697,6 +1702,17 @@ export function ExplorerPage() {
 	// The main area, when a work canvas is open. The Explorer's data canvas is
 	// still the default — these replace it only while their panel drove them
 	// there, and switching back to Sessions leaves them behind.
+	// What the open work canvas is drawing — the one value the tab strip and the
+	// status line both need (`studio.md` § 6.26).
+	const workTarget: WorkCanvasTarget | null =
+		workKind === "plan" && selectedProjectKey
+			? { kind: "plan", projectKey: selectedProjectKey }
+			: workKind === "workflow" && selectedWorkflowKey
+				? { kind: "workflow", workflowKey: selectedWorkflowKey }
+				: (workKind === "envelope" || workKind === "lineage") && selectedAgentId
+					? { kind: workKind, agentId: selectedAgentId }
+					: null;
+
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (
 			<PlanCanvas
@@ -1798,18 +1814,27 @@ export function ExplorerPage() {
 					// show a placeholder instead of a stray graph. Opening a session
 					// mounts its canvas fresh. A work canvas takes the same slot: the
 					// main area is always a canvas, only ever of a different kind.
-					content: workCanvas ? (
-						workCanvas
-					) : activeSessionId ? (
-						canvasContent
-					) : (
-						<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
-							<Network className="h-10 w-10 opacity-20" />
-							<p className="max-w-xs text-sm">
-								Open a session or start a new one to see its canvas.
-							</p>
-						</div>
-					),
+					content:
+						workCanvas && workTarget ? (
+							<div className="flex h-full w-full flex-col overflow-hidden">
+								<WorkCanvasHeader
+									username={username as string}
+									graphSlug={graphSlug as string}
+									target={workTarget}
+									onClose={() => setWorkKind(null)}
+								/>
+								<div className="min-h-0 flex-1">{workCanvas}</div>
+							</div>
+						) : activeSessionId ? (
+							canvasContent
+						) : (
+							<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
+								<Network className="h-10 w-10 opacity-20" />
+								<p className="max-w-xs text-sm">
+									Open a session or start a new one to see its canvas.
+								</p>
+							</div>
+						),
 				}}
 				rightSection={
 					inspectorClosed
@@ -1832,7 +1857,17 @@ export function ExplorerPage() {
 					// Live engine telemetry — node/edge totals, zoom, pan, pointer world
 					// position, hovered node/edge, selection counts — self-wired off the
 					// lifted CanvasContext (same status bar as the canvas-react story).
-					canvas && activeSessionId ? <CanvasStatusBar /> : null
+					// A work canvas has no engine, so it states what it *is* instead:
+					// `LIBRARY · 8 steps · 3 agents`.
+					workCanvas && workTarget ? (
+						<WorkCanvasStatus
+							username={username as string}
+							graphSlug={graphSlug as string}
+							target={workTarget}
+						/>
+					) : canvas && activeSessionId ? (
+						<CanvasStatusBar />
+					) : null
 				}
 				// The shared message bar — shows whatever was last pushed via
 				// Canvas.showMessage (e.g. a layout's "Running… / ready"); empty when idle.

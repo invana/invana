@@ -1,11 +1,14 @@
 /**
- * The four RFC-057 canvas kinds, each adapted onto one {@link DagCanvas}.
+ * The four RFC-057 work canvases, each adapted onto one {@link WorkGraphCanvas}.
  *
  * Every adapter answers the same two questions — what are the columns, and
  * what does an edge mean — and nothing else. Keeping them in one file makes
  * the differences visible: a `plan`'s column is a **wave**, a `workflow`'s is
- * **order**, a `lineage`'s is **causal depth**, and an `envelope` has only two
- * (allowed and disallowed).
+ * **required order**, a `lineage`'s is **causal depth**, and an `envelope` has
+ * only two (allowed and disallowed).
+ *
+ * The renderer underneath is the Explorer's and Modeller's canvas (RFC-060).
+ * There is no second one any more.
  */
 
 import { useMemo } from "react";
@@ -16,7 +19,11 @@ import {
 	useWorkflowQuery,
 } from "../../../hooks/queries/useWork";
 import type { AgentEdge } from "../../../types/work";
-import { DagCanvas, type DagEdge, type DagNode } from "./DagCanvas";
+import {
+	type WorkEdge,
+	WorkGraphCanvas,
+	type WorkNode,
+} from "./WorkGraphCanvas";
 import { taskTone } from "./statusTone";
 
 interface Scope {
@@ -38,27 +45,31 @@ export function PlanCanvas({
 	projectKey: string;
 	selectedTaskId: string | null;
 	onSelectTask: (id: string | null) => void;
-	/** Drag card → card. The **only** canvas write on this kind. */
+	/** Connect card → card. The **only** write any of these four canvases makes. */
 	onAddDependency: (taskId: string, dependsOnId: string) => void;
 	error?: string | null;
 }) {
 	const plan = useProjectPlanQuery(username, graphSlug, projectKey);
-	const critical = new Set(plan.data?.critical_path ?? []);
+	const critical = useMemo(
+		() => new Set(plan.data?.critical_path ?? []),
+		[plan.data],
+	);
 
-	const nodes: DagNode[] = (plan.data?.tasks ?? []).map((task) => ({
+	const nodes: WorkNode[] = (plan.data?.tasks ?? []).map((task) => ({
 		id: task.id,
 		label: task.title,
-		sub: [
-			task.assignee_name ?? "unassigned",
-			task.due_at ? new Date(task.due_at).toLocaleDateString() : null,
-		]
-			.filter(Boolean)
-			.join(" · "),
+		sub:
+			[
+				task.assignee_name ?? "unassigned",
+				task.due_at ? new Date(task.due_at).toLocaleDateString() : null,
+			]
+				.filter(Boolean)
+				.join(" · ") || undefined,
 		column: task.wave,
 		tone: taskTone(task.status),
 	}));
 
-	const edges: DagEdge[] = (plan.data?.edges ?? []).map((edge) => ({
+	const edges: WorkEdge[] = (plan.data?.edges ?? []).map((edge) => ({
 		id: `${edge.source}->${edge.target}`,
 		source: edge.source,
 		target: edge.target,
@@ -66,7 +77,7 @@ export function PlanCanvas({
 	}));
 
 	return (
-		<DagCanvas
+		<WorkGraphCanvas
 			kind="plan"
 			nodes={nodes}
 			edges={edges}
@@ -76,12 +87,24 @@ export function PlanCanvas({
 			// dependency — the direction the endpoint expects.
 			onConnect={(source, target) => onAddDependency(target, source)}
 			error={error}
-			emptyHint="No tasks in this project yet. Add one, then drag between cards to say what waits on what."
+			emptyHint="No tasks in this project yet. Add one, then use Connect to say what waits on what."
 		/>
 	);
 }
 
 // ── workflow ─────────────────────────────────────────────────────────────────
+
+/**
+ * The steps every plan carries whatever the ask was. They are the **frame**,
+ * not the workflow — drawn quiet, so the template's own steps carry the accent
+ * (RFC-051 § 11.10).
+ */
+const ALWAYS_PRESENT = new Set([
+	"understand_intent",
+	"understand_ask",
+	"plan_workflow",
+	"verify_result",
+]);
 
 export function WorkflowCanvas({
 	username,
@@ -96,45 +119,63 @@ export function WorkflowCanvas({
 }) {
 	const workflow = useWorkflowQuery(username, graphSlug, workflowKey);
 
-	const order = useMemo(() => {
-		const index = new Map<string, number>();
-		(workflow.data?.nodes ?? []).forEach((n, i) => index.set(n.id, i));
-		return index;
-	}, [workflow.data]);
-
-	const nodes: DagNode[] = (workflow.data?.nodes ?? []).map((step) => ({
+	const nodes: WorkNode[] = (workflow.data?.nodes ?? []).map((step) => ({
 		id: step.id,
 		label: step.label,
-		sub:
-			step.pinned.length > 0
-				? // A **count**, never a claim: the pin lives on an agent's envelope,
-					// and a library entry is used by N of them (RFC-059 D2).
-					`${step.task} · ${step.pinned_by_count > 1 ? `pinned by ${step.pinned_by_count}` : "pinned"}`
-				: step.task,
-		column: order.get(step.id) ?? 0,
+		sub: step.pinned.length
+			? // A **count**, never a claim: a pin lives on one agent's envelope and
+				// a library entry is used by N of them (RFC-059 D2).
+				`${step.task} · ${step.pinned_by_count > 1 ? `pinned by ${step.pinned_by_count}` : "pinned"}`
+			: step.task,
+		// The engine's `depth` — the longest path from a root, not the index in
+		// the stored list. Two steps share a column exactly when neither waits on
+		// the other, which is how `nl-compare`'s two readings come out as two
+		// branches instead of one false chain.
+		column: step.depth,
+		tone: ALWAYS_PRESENT.has(step.task) ? "muted" : "primary",
 	}));
 
-	const edges: DagEdge[] = (workflow.data?.edges ?? []).map((edge) => ({
+	const edges: WorkEdge[] = (workflow.data?.edges ?? []).map((edge) => ({
 		id: `${edge.kind}:${edge.source}->${edge.target}`,
 		source: edge.source,
 		target: edge.target,
-		label: edge.kind === "binding" ? edge.label : undefined,
+		label: edge.label || undefined,
 		dashed: edge.kind === "binding",
 	}));
 
 	return (
-		<DagCanvas
+		<WorkGraphCanvas
 			kind="workflow"
 			nodes={nodes}
 			edges={edges}
 			selectedNodeId={selectedStepId}
 			onSelectNode={(id) => onSelectStep(id === selectedStepId ? null : id)}
-			emptyHint="Pick a workflow from the panel to draw it."
+			emptyHint={
+				workflow.isLoading
+					? "Drawing the workflow…"
+					: "Pick a workflow from the panel to draw it."
+			}
 		/>
 	);
 }
 
 // ── envelope ─────────────────────────────────────────────────────────────────
+
+// Every task the interpreter knows, split by whether this envelope permits it —
+// "what this agent may not do" is as much of the answer as what it may.
+const ALL_TASKS = [
+	"understand_intent",
+	"plan_workflow",
+	"translate_thought",
+	"validate_query",
+	"execute_graph_query",
+	"shape_for_canvas",
+	"verify_result",
+	"spawn_agent",
+	"delegate",
+	"await_delegations",
+	"create_task",
+];
 
 export function EnvelopeCanvas({
 	username,
@@ -153,22 +194,6 @@ export function EnvelopeCanvas({
 	});
 	const agent = agents.data?.items.find((a) => a.id === agentId);
 
-	// Every task the interpreter knows, split by whether this envelope permits
-	// it — "what this agent may not do" is as much of the answer as what it may.
-	const ALL_TASKS = [
-		"understand_intent",
-		"plan_workflow",
-		"translate_thought",
-		"validate_query",
-		"execute_graph_query",
-		"shape_for_canvas",
-		"verify_result",
-		"spawn_agent",
-		"delegate",
-		"await_delegations",
-		"create_task",
-	];
-
 	const spec = (agent?.workflow_spec ?? {}) as {
 		allow?: string[];
 		require?: { task: string; after: string }[];
@@ -176,7 +201,7 @@ export function EnvelopeCanvas({
 	};
 	const allow = new Set(spec.allow ?? []);
 
-	const nodes: DagNode[] = ALL_TASKS.map((task) => ({
+	const nodes: WorkNode[] = ALL_TASKS.map((task) => ({
 		id: task,
 		label: task,
 		sub: spec.pins?.[task]
@@ -187,7 +212,7 @@ export function EnvelopeCanvas({
 		disabled: !allow.has(task),
 	}));
 
-	const edges: DagEdge[] = (
+	const edges: WorkEdge[] = (
 		spec.require ?? [{ task: "execute_graph_query", after: "validate_query" }]
 	)
 		.filter((rule) => allow.has(rule.task) && allow.has(rule.after))
@@ -195,16 +220,19 @@ export function EnvelopeCanvas({
 			id: `require:${rule.after}->${rule.task}`,
 			source: rule.after,
 			target: rule.task,
-			label: "requires",
+			label: "require",
 		}));
 
 	return (
-		<DagCanvas
+		<WorkGraphCanvas
 			kind="envelope"
 			nodes={nodes}
 			edges={edges}
 			selectedNodeId={selectedStepId}
 			onSelectNode={(id) => onSelectStep(id === selectedStepId ? null : id)}
+			// Two piles, not a flow: layering them would shuffle the allow-list
+			// around for no reason a reader could follow.
+			layout="fixed"
 			emptyHint="Pick an agent to draw what it is allowed to do."
 		/>
 	);
@@ -233,7 +261,7 @@ export function LineageCanvas({
 
 	const { nodes, edges } = useMemo(() => {
 		const raw = lineage.data;
-		if (!raw) return { nodes: [] as DagNode[], edges: [] as DagEdge[] };
+		if (!raw) return { nodes: [] as WorkNode[], edges: [] as WorkEdge[] };
 
 		// Causal depth: people authored, agents were authored or spawned, tasks
 		// were assigned. Three columns is the whole story.
@@ -241,43 +269,47 @@ export function LineageCanvas({
 			kind === "user" ? 0 : kind === "agent" ? 1 : 2;
 
 		return {
-			nodes: raw.nodes.map((node) => ({
-				id: node.id,
-				label: node.label,
-				sub:
-					node.kind === "agent"
-						? [
-								node.agent_kind,
-								node.lifetime === "ephemeral" ? "ephemeral" : null,
-							]
-								.filter(Boolean)
-								.join(" · ")
-						: node.kind === "task"
-							? (node.status ?? "task")
-							: "person",
-				column: column(node.kind),
-				tone:
-					node.kind === "agent"
-						? node.status === "retired"
-							? "muted"
-							: node.status === "paused"
-								? "warning"
-								: "success"
-						: "muted",
-				nodeKind: node.kind,
-			})) as DagNode[],
-			edges: raw.edges.map((edge) => ({
-				id: edge.id,
-				source: edge.source,
-				target: edge.target,
-				label: edge.label,
-				dashed: edge.kind === "assigned",
-			})) as DagEdge[],
+			nodes: raw.nodes.map(
+				(node): WorkNode => ({
+					id: node.id,
+					label: node.label,
+					sub:
+						node.kind === "agent"
+							? [
+									node.agent_kind,
+									node.lifetime === "ephemeral" ? "ephemeral" : null,
+								]
+									.filter(Boolean)
+									.join(" · ")
+							: node.kind === "task"
+								? (node.status ?? "task")
+								: "person",
+					column: column(node.kind),
+					tone:
+						node.kind === "agent"
+							? node.status === "retired"
+								? "muted"
+								: node.status === "paused"
+									? "warning"
+									: "success"
+							: "muted",
+					nodeKind: node.kind,
+				}),
+			),
+			edges: raw.edges.map(
+				(edge): WorkEdge => ({
+					id: edge.id,
+					source: edge.source,
+					target: edge.target,
+					label: edge.label,
+					dashed: edge.kind === "assigned",
+				}),
+			),
 		};
 	}, [lineage.data]);
 
 	return (
-		<DagCanvas
+		<WorkGraphCanvas
 			kind="lineage"
 			nodes={nodes}
 			edges={edges}
@@ -288,10 +320,10 @@ export function LineageCanvas({
 				// the roster; a task navigates, because the Agents panel has no row
 				// for one; a person is inert — MVP has no person surface, so there
 				// is nowhere to go and nothing to state.
-				if (node.nodeKind === "agent") {
+				if (node?.nodeKind === "agent") {
 					onSelectAgent(id === selectedNodeId ? null : id);
 					onSelectEdge(null);
-				} else if (node.nodeKind === "task" && id) {
+				} else if (node?.nodeKind === "task" && id) {
 					onOpenTask(id);
 				}
 			}}
@@ -300,7 +332,7 @@ export function LineageCanvas({
 				// Selecting an edge clears the roster's selected row: an edge is
 				// selected, not an agent.
 				onSelectEdge(id === selectedEdgeId ? null : edge);
-				if (id !== selectedEdgeId) onSelectAgent(null);
+				if (id && id !== selectedEdgeId) onSelectAgent(null);
 			}}
 			emptyHint="Pick an agent to draw who created it and what it has worked on."
 		/>

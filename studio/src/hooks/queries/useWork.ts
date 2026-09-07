@@ -41,13 +41,19 @@ const workflowsKey = (s: Scope, extra: unknown[] = []) =>
 export function useAgentsQuery(
 	username: string | undefined,
 	graphSlug: string | undefined,
-	opts: { includeEphemeral?: boolean; includeRetired?: boolean } = {},
+	opts: {
+		includeEphemeral?: boolean;
+		includeRetired?: boolean;
+		/** Off for a caller that only wants the roster on some kinds. */
+		enabled?: boolean;
+	} = {},
 ) {
+	const { enabled = true, ...list } = opts;
 	const scope = { username: username ?? "", graphSlug: graphSlug ?? "" };
 	return useQuery({
-		queryKey: agentsKey(scope, [opts.includeEphemeral, opts.includeRetired]),
-		queryFn: () => agentsApi.list(scope.username, scope.graphSlug, opts),
-		enabled: !!username && !!graphSlug,
+		queryKey: agentsKey(scope, [list.includeEphemeral, list.includeRetired]),
+		queryFn: () => agentsApi.list(scope.username, scope.graphSlug, list),
+		enabled: !!username && !!graphSlug && enabled,
 	});
 }
 

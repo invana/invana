@@ -75,6 +75,8 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
+// Vite's worker idiom — see LAYOUTS below.
+import ElkWorker from "elkjs/lib/elk-worker.min.js?worker";
 import {
 	Cable,
 	CornerDownRight,
@@ -303,9 +305,24 @@ const LAYOUTS: Record<string, LayoutFactory> = {
 			collide: { radius: 14 },
 			animate: false,
 		}),
+	// **The ELK worker has to be ours** (RFC-060 § 5). `ElkLayout`'s default
+	// factory resolves `elkjs/lib/elk-worker.min.js` relative to the *layout
+	// package*, which Vite does not turn into a worker asset: the Worker is
+	// constructed, never answers, and picking either ELK layout hangs silently
+	// with the graph left where it was. The synchronous fallback is broken too
+	// (`BundledELK is not a constructor`), so the `?worker` import above is the
+	// only working path.
 	"elk-layered": () =>
-		new ElkLayout({ algorithm: "layered", direction: "RIGHT" }),
-	"elk-stress": () => new ElkLayout({ algorithm: "stress" }),
+		new ElkLayout({
+			algorithm: "layered",
+			direction: "RIGHT",
+			workerFactory: () => new ElkWorker(),
+		}),
+	"elk-stress": () =>
+		new ElkLayout({
+			algorithm: "stress",
+			workerFactory: () => new ElkWorker(),
+		}),
 };
 const LAYOUT_LABEL: Record<string, string> = {
 	"d3-force": "Force (d3)",

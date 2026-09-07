@@ -35,6 +35,7 @@ from invana.workflows.services import (
     ensure_seeded,
     pinned_by,
     promote_plan,
+    run_stats,
     to_yaml,
     used_by,
 )
@@ -61,7 +62,12 @@ class WorkflowRead(BaseModel):
     spec: dict
     used_by: list[AgentChip] = []
     step_count: int = 0
+    # Runs, and of those the ones a *Verify* step called served. A rate with no
+    # verified run behind it is `null`, never 0% — "never asked" and "asked and
+    # failed" are different facts (RFC-051 § 11.9 D-E).
+    runs: int = 0
     served_rate: float | None = None
+    last_run_at: str | None = None
 
 
 class WorkflowListResponse(BaseModel):
@@ -77,6 +83,10 @@ class DagNode(BaseModel):
     task: str
     label: str
     args: dict
+    # Longest path from a root — the column the canvas draws this step in.
+    # Two steps at the same depth are independent, which is the whole point of
+    # drawing a partial order instead of the stored list.
+    depth: int = 0
     # Which of this step's args the envelope fixed — as a **count**, never as a
     # claim: a pin lives on one agent's envelope, and a library entry is used
     # by N (RFC-059 D2).
@@ -129,11 +139,13 @@ async def list_workflows(
         .scalars()
         .all()
     )
+    stats = await run_stats(session, graph_id=graph.id, refs=[row.ref for row in rows])
     items: list[WorkflowRead] = []
     for row in rows:
         read = WorkflowRead.model_validate(row)
         read.step_count = len((row.spec or {}).get("steps") or [])
         read.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in await used_by(session, row)]
+        _apply_stats(read, stats.get(row.ref))
         items.append(read)
     return WorkflowListResponse(items=items, total=len(items))
 
@@ -151,6 +163,7 @@ async def get_workflow(
     detail = WorkflowDetail.model_validate(workflow)
     detail.step_count = len((workflow.spec or {}).get("steps") or [])
     detail.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in agents]
+    _apply_stats(detail, (await run_stats(session, graph_id=graph.id, refs=[workflow.ref])).get(workflow.ref))
 
     nodes, edges = dag_for(workflow)
     pins = pinned_by(workflow, agents)
@@ -160,6 +173,7 @@ async def get_workflow(
             task=n["task"],
             label=n["label"],
             args=n["args"],
+            depth=n["depth"],
             pinned=sorted(pins.get(n["task"], {}).get("args", [])),
             pinned_by_count=len(pins.get(n["task"], {}).get("agents", [])),
             pinned_by=[
@@ -263,6 +277,14 @@ async def promote(
     read = WorkflowRead.model_validate(workflow)
     read.step_count = len((workflow.spec or {}).get("steps") or [])
     return read
+
+
+def _apply_stats(read: WorkflowRead, stats: dict | None) -> None:
+    if not stats:
+        return
+    read.runs = int(stats["runs"])
+    read.served_rate = stats["served_rate"]
+    read.last_run_at = stats["last_run_at"]
 
 
 async def _get_or_404(session: AsyncSession, *, graph_id: str, key: str, version: int | None) -> Workflow:

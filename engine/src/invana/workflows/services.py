@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import re
 from http import HTTPStatus
-from itertools import pairwise
 from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.agents.envelope import DEFAULT_REQUIRE
 from invana.agents.models import Agent, AgentStatus
 from invana.agents.registry import TEMPLATES
 from invana.auth.models import User
 from invana.graphs.models import Graph
-from invana.thinking.models import Thinking
+from invana.thinking.models import Thinking, ThinkingStep
 from invana.workflows.models import Workflow, WorkflowSource
 
 _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")
@@ -81,10 +81,36 @@ async def used_by(session: AsyncSession, workflow: Workflow) -> list[Agent]:
 def dag_for(workflow: Workflow) -> tuple[list[dict], list[dict]]:
     """Nodes and edges for the ``workflow`` canvas kind.
 
-    Two kinds of edge, because they mean different things: **order** is "this
-    must run first", **binding** is "this step consumes that step's output".
-    Drawing them the same way would hide the second, which is the one a reader
-    is usually trying to find.
+    **The picture is the partial order, not the list.** A spec is stored as an
+    ordered list because the interpreter walks it in order — but "runs at index
+    4" is not the same claim as "must run after index 3", and drawing the list
+    as a chain asserts the second. On ``nl-compare`` that chain would say
+    *Translate B requires Execute A*, which is false: the two readings of the
+    graph are independent, and the list order between them is an artefact of
+    having to write them down in some order.
+
+    So a step's predecessors are derived from what actually constrains it:
+
+    ``${steps.X.y}`` bindings
+        X's output feeds this step — the strongest possible dependency, and the
+        one a reader is usually looking for. Drawn dashed, labelled with the
+        field it carries.
+    ``require`` rules
+        `execute_graph_query` after `validate_query` (:data:`DEFAULT_REQUIRE`),
+        resolved to the **nearest preceding** step of that task so branch A's
+        execute requires branch A's validate. Drawn solid.
+    the sequence, as a fallback
+        A step that binds nothing and requires nothing still has to come after
+        the work it summarises — *Project* and *Verify* are the cases. It is
+        joined to every current **sink**, which is what makes two branches
+        converge rather than dangle.
+
+    The one exception to the fallback: a dependency-free step whose task has
+    already appeared is a **new branch**, not a continuation (Translate B). It
+    is a root, and the DAG forks the way the workflow actually does.
+
+    Returns ``(nodes, edges)``; each node carries the ``depth`` (longest path
+    from a root) the canvas lays out as its column.
     """
     steps = (workflow.spec or {}).get("steps") or []
     nodes = [
@@ -93,28 +119,131 @@ def dag_for(workflow: Workflow) -> tuple[list[dict], list[dict]]:
             "task": str(s.get("task") or ""),
             "label": str(s.get("label") or s.get("task") or ""),
             "args": dict(s.get("args") or {}),
+            "depth": 0,
         }
         for s in steps
     ]
     edges: list[dict] = []
-    for previous, current in pairwise(nodes):
-        edges.append({"source": previous["id"], "target": current["id"], "kind": "order", "label": ""})
-    known = {n["id"] for n in nodes}
-    for node in nodes:
+    seen_tasks: set[str] = set()
+    # Ids already drawn, and the ones that something else already runs after —
+    # their difference is the frontier a fallback step joins to.
+    placed: list[str] = []
+    has_successor: set[str] = set()
+
+    for index, node in enumerate(nodes):
+        deps: dict[str, dict] = {}
+
         for arg, value in node["args"].items():
             if not isinstance(value, str):
                 continue
             match = _BINDING.match(value)
-            if match and match.group(1) in known:
-                edges.append(
-                    {
-                        "source": match.group(1),
-                        "target": node["id"],
-                        "kind": "binding",
-                        "label": f"{match.group(2)} → {arg}",
-                    }
-                )
+            if match and match.group(1) in placed:
+                field = match.group(2)
+                deps[match.group(1)] = {
+                    "source": match.group(1),
+                    "target": node["id"],
+                    "kind": "binding",
+                    # `query → query` says nothing twice; when the field keeps
+                    # its name across the binding, the name is the whole label.
+                    "label": field if field == arg else f"{field} → {arg}",
+                }
+
+        for rule in DEFAULT_REQUIRE:
+            if rule.get("task") != node["task"]:
+                continue
+            prior = _nearest_before(nodes, index, task=str(rule.get("after")))
+            if prior and prior not in deps:
+                deps[prior] = {"source": prior, "target": node["id"], "kind": "order", "label": "require"}
+
+        if not deps and index and node["task"] not in seen_tasks:
+            for sink in [p for p in placed if p not in has_successor]:
+                deps[sink] = {"source": sink, "target": node["id"], "kind": "order", "label": ""}
+
+        for source, edge in deps.items():
+            edges.append(edge)
+            has_successor.add(source)
+            node["depth"] = max(node["depth"], _depth_of(nodes, source) + 1)
+
+        seen_tasks.add(node["task"])
+        placed.append(node["id"])
+
     return nodes, edges
+
+
+def _nearest_before(nodes: list[dict], index: int, *, task: str) -> str | None:
+    """The closest earlier step running ``task`` — branch A's, not branch B's."""
+    for node in reversed(nodes[:index]):
+        if node["task"] == task:
+            return str(node["id"])
+    return None
+
+
+def _depth_of(nodes: list[dict], node_id: str) -> int:
+    for node in nodes:
+        if node["id"] == node_id:
+            return int(node["depth"])
+    return 0
+
+
+async def run_stats(session: AsyncSession, *, graph_id: str, refs: list[str]) -> dict[str, dict]:
+    """How often each library entry ran, and how often it **served**.
+
+    The verdict is not on the thinking — it is the *Verify* step's output
+    (``{"served": "yes" | "partial" | "no"}``, RFC-051 § 11.10), which is the
+    only place a deterministic check wrote it. Reading it from there keeps one
+    definition of *served*: the same one the card's badge shows.
+    """
+    if not refs:
+        return {}
+    plan_refs = [f"template:{ref}" for ref in refs]
+    thinkings = list(
+        (
+            await session.execute(
+                select(Thinking.id, Thinking.plan_source, Thinking.queued_at).where(
+                    Thinking.graph_id == graph_id, Thinking.plan_source.in_(plan_refs)
+                )
+            )
+        ).all()
+    )
+    verdicts: dict[str, str] = {}
+    if thinkings:
+        rows = list(
+            (
+                await session.execute(
+                    select(ThinkingStep.thinking_id, ThinkingStep.output).where(
+                        ThinkingStep.thinking_id.in_([t.id for t in thinkings]),
+                        ThinkingStep.task_key == "verify_result",
+                    )
+                )
+            ).all()
+        )
+        for thinking_id, output in rows:
+            served = (output or {}).get("served")
+            if isinstance(served, str):
+                verdicts[thinking_id] = served
+
+    stats: dict[str, dict] = {ref: {"runs": 0, "served": 0, "verified": 0, "last_run_at": None} for ref in refs}
+    for thinking in thinkings:
+        ref = str(thinking.plan_source).removeprefix("template:")
+        entry = stats.get(ref)
+        if entry is None:
+            continue
+        entry["runs"] += 1
+        verdict = verdicts.get(thinking.id)
+        if verdict is not None:
+            entry["verified"] += 1
+            if verdict == "yes":
+                entry["served"] += 1
+        at = thinking.queued_at
+        if at is not None and (entry["last_run_at"] is None or at > entry["last_run_at"]):
+            entry["last_run_at"] = at
+    for entry in stats.values():
+        # A rate over *verified* runs, not over every run: a thinking that
+        # failed before Verify has no verdict, and counting it as "not served"
+        # would report a translation error as a bad workflow.
+        entry["served_rate"] = (entry["served"] / entry["verified"]) if entry["verified"] else None
+        entry["last_run_at"] = entry["last_run_at"].isoformat() if entry["last_run_at"] else None
+    return stats
 
 
 def pinned_by(workflow: Workflow, agents: list[Agent]) -> dict[str, dict[str, Any]]:

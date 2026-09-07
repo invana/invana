@@ -109,6 +109,12 @@ export function WorkflowsPanel({
 												{workflow.step_count === 1 ? "" : "s"} · used by{" "}
 												{workflow.used_by.length} agent
 												{workflow.used_by.length === 1 ? "" : "s"}
+												{/* Served is the reason to prefer one entry over
+												    another, so it belongs on the row — but only once
+												    something has been verified. */}
+												{workflow.served_rate !== null
+													? ` · served ${Math.round(workflow.served_rate * 100)}%`
+													: null}
 											</span>
 										}
 									/>
@@ -117,8 +123,11 @@ export function WorkflowsPanel({
 					</div>
 
 					{/* Stating the deferral is the design, not an apology for it. */}
-					<div className="border-t px-3 py-1.5 text-sm text-muted-foreground">
-						authoring: {list.data?.authoring ?? "post-MVP"}
+					<div className="flex items-center justify-between border-t px-3 py-1.5 text-sm text-muted-foreground">
+						<span>
+							{items.length} workflow{items.length === 1 ? "" : "s"}
+						</span>
+						<span>authoring: {list.data?.authoring ?? "post-MVP"}</span>
 					</div>
 
 					{step && detail.data ? (
@@ -154,30 +163,91 @@ function WorkflowDetailBlock({
 	onOpenAgent?: (id: string) => void;
 	exportUrl?: (key: string) => string;
 }) {
+	const params = Object.keys(
+		(workflow.spec as { params?: Record<string, unknown> }).params ?? {},
+	);
 	return (
 		<DetailBlock
 			title={
-				<span className="font-mono">
-					{workflow.key}@{workflow.version}
+				<span className="flex items-center gap-2">
+					<span className="font-mono">
+						{workflow.key}@{workflow.version}
+					</span>
+					<DetailStatus
+						tone={workflow.source === "seeded" ? "muted" : "success"}
+					>
+						{workflow.source}
+					</DetailStatus>
 				</span>
 			}
 			subtitle={workflow.description}
 		>
-			<DetailRow label="source">
-				<DetailStatus>{workflow.source}</DetailStatus>
-				{workflow.promoted_from_thinking_id ? (
-					<DetailProse>promoted from a plan that served</DetailProse>
-				) : null}
+			<DetailRow label="matches" mono>
+				{workflow.intents.join(" · ") || "any intent"}
 			</DetailRow>
-			<DetailRow label="serves" mono>
-				{workflow.intents.join(" · ") || "—"}
-			</DetailRow>
-			<DetailRow label="steps" mono>
-				{workflow.nodes.map((n) => n.id).join(" → ")}
-			</DetailRow>
+			{params.length ? (
+				<DetailRow label="params" mono>
+					{params.join(" · ")}
+				</DetailRow>
+			) : null}
 			<DetailRow label="used by">
 				<AgentChipRow agents={workflow.used_by} onOpen={onOpenAgent} />
 			</DetailRow>
+			{/* The steps in the order the interpreter walks them. The canvas draws
+			    the *partial* order — what waits on what — and these two answer
+			    different questions, so the panel keeps the list. */}
+			<DetailRow label={`steps (${workflow.nodes.length})`}>
+				<ol className="space-y-0.5">
+					{workflow.nodes.map((node, index) => (
+						<li key={node.id} className="flex gap-2">
+							<span className="w-4 shrink-0 text-right text-muted-foreground">
+								{index + 1}
+							</span>
+							<span className="min-w-0">
+								{node.label}{" "}
+								<span className="font-mono text-muted-foreground">
+									{node.task}
+								</span>
+								{node.pinned.length ? (
+									<span className="text-muted-foreground">
+										{" · "}
+										{node.pinned_by_count > 1
+											? `pinned by ${node.pinned_by_count}`
+											: "pinned"}
+									</span>
+								) : null}
+							</span>
+						</li>
+					))}
+				</ol>
+			</DetailRow>
+			<DetailRow label="runs">
+				{workflow.runs ? (
+					<>
+						{workflow.runs}
+						{workflow.served_rate === null ? (
+							<DetailProse>none verified yet</DetailProse>
+						) : (
+							<>
+								{" · "}
+								served {Math.round(workflow.served_rate * 100)}%
+							</>
+						)}
+						{workflow.last_run_at ? (
+							<DetailProse>
+								last {new Date(workflow.last_run_at).toLocaleDateString()}
+							</DetailProse>
+						) : null}
+					</>
+				) : (
+					<span className="text-muted-foreground">never run</span>
+				)}
+			</DetailRow>
+			{workflow.promoted_from_thinking_id ? (
+				<DetailRow label="source">
+					<DetailProse>promoted from a plan that served</DetailProse>
+				</DetailRow>
+			) : null}
 			<div className="mt-2.5 flex gap-1.5">
 				{onOpenCanvas ? (
 					<Button
