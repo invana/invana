@@ -1,7 +1,11 @@
 import { ChatSession, ChatSessionTaskGroup } from "@invana/ui";
 import { useMemo } from "react";
 import { useThinkingStore } from "../../../../stores/thinking.store";
-import type { Session, SessionMessage } from "../../../../types/session";
+import {
+	type Session,
+	type SessionMessage,
+	isClarification,
+} from "../../../../types/session";
 import type { ThinkingStep, ThinkingView } from "../../../../types/thinking";
 import {
 	type StepClarification,
@@ -82,11 +86,11 @@ export function timelineFor(
 	const steps: ThinkingStep[] = [];
 	const asked: StepClarification[] = [];
 	const last = chain[chain.length - 1];
-	const awaiting = (last?.clarificationOptions?.length ?? 0) > 0;
+	const awaiting = !!last && isClarification(last);
 
 	chain.forEach((m, ci) => {
 		const mySteps = stepsFor(m, view);
-		if ((m.clarificationOptions?.length ?? 0) === 0) {
+		if (!isClarification(m)) {
 			steps.push(...mySteps);
 			return;
 		}
@@ -120,7 +124,7 @@ export function timelineFor(
 function turnState(turn: Turn): string {
 	const s = turn.view?.status;
 	if (s === "queued" || s === "thinking") return "running";
-	if (s === "awaiting_input" || turn.message.clarificationOptions)
+	if (s === "awaiting_input" || isClarification(turn.message))
 		return "waiting on you";
 	if (turn.message.status === "error") return "failed";
 	if (turn.message.status === "stopped") return "stopped";

@@ -51,7 +51,10 @@ export interface SessionMessage {
 	/** The query that produced this reply, so it can be re-run. */
 	sourceQuery?: string;
 	/** NL clarification only — answer options the user can pick instead of
-	 *  retyping (RFC-038). Present when the reply is a clarifying question. */
+	 *  retyping (RFC-038). Present — possibly **empty** — when the reply is a
+	 *  clarifying question. Use `isClarification` rather than testing the
+	 *  length: a question with nothing to pick from ("which country?") is
+	 *  still a question, answered by typing. */
 	clarificationOptions?: string[];
 	/** 👍/👎 on this reply — a capture signal for refining understanding
 	 *  (RFC-038/039). Undefined = no vote. */
@@ -62,6 +65,18 @@ export interface SessionMessage {
 	thinkingId?: string;
 	/** The reply's task trace — one row per attempt, from its current thinking. */
 	steps?: ThinkingStep[];
+}
+
+/**
+ * Is this reply the model asking back (RFC-038)?
+ *
+ * The presence of the options array is the signal, not its length — the model
+ * may ask something no list can answer ("which country?", "how many hops?"),
+ * and that is still a paused run waiting on the composer rather than an
+ * ordinary answer.
+ */
+export function isClarification(message: SessionMessage): boolean {
+	return Array.isArray(message.clarificationOptions);
 }
 
 /** One prior turn in the conversation context sent to the model (RFC-036/040) —

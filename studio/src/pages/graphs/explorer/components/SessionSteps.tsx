@@ -209,7 +209,7 @@ export function StepList({
 												you answered: “{round.answer}”
 											</ChatSessionActivitySubLine>
 										) : (
-											round.options.length > 0 && (
+											(round.options.length > 0 || !!onTypeInstead) && (
 												<div className="flex flex-col items-start gap-px pl-4">
 													{round.options.map((option, oi) => (
 														<OptionRow
@@ -225,10 +225,18 @@ export function StepList({
 															}
 														/>
 													))}
+													{/* A question with nothing to pick from ("which
+													    country?") is still answerable — typing is the
+													    only way, so say so rather than leaving the run
+													    waiting with no visible way to reply. */}
 													{onTypeInstead && (
 														<OptionRow
 															glyph="✎"
-															label="Something else — let me type"
+															label={
+																round.options.length > 0
+																	? "Something else — let me type"
+																	: "Type your answer below"
+															}
 															onSelect={onTypeInstead}
 														/>
 													)}

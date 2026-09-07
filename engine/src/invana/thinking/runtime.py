@@ -654,7 +654,13 @@ class ThinkingRuntime:
             return
         m.status = SessionMessageStatus.ok
         m.content = ni.question
-        m.clarification_options = ni.options or None
+        # An empty list is not "no clarification" — it is a question the model
+        # asked with nothing to pick from (a country, a name, a number), which
+        # the user answers by typing. Collapsing it to NULL, as this once did,
+        # left the reply indistinguishable from an ordinary answer on the
+        # record: Studio then printed the question as a plain sentence with no
+        # way to respond, under a run still saying "waiting on your answer".
+        m.clarification_options = list(ni.options)
         m.via = v.via
         m.llm_time_ms = round(v.llm_ms) if v.llm_ms is not None else None
         m.timeout_s = v.timeout_s

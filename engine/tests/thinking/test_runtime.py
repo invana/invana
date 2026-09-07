@@ -66,6 +66,14 @@ def stub_tasks(monkeypatch):
         v.result = _tabular()
         return Out(detail=f"answered with {v.prompt}", input={"answering": v.answering})
 
+    async def ask_open(ctx, v):
+        """A question with nothing to pick from — answered by typing, not clicking."""
+        n = calls["ask_open"] = calls.get("ask_open", 0) + 1
+        if n == 1:
+            raise NeedsInput(question="Which country?", options=[])
+        v.result = _tabular()
+        return Out(detail=f"answered with {v.prompt}")
+
     async def slow(ctx, v):
         await asyncio.sleep(30)
         return Out(detail="never")
@@ -78,6 +86,7 @@ def stub_tasks(monkeypatch):
     monkeypatch.setitem(task_registry.TASKS, "stub_flaky", flaky)
     monkeypatch.setitem(task_registry.TASKS, "stub_ask", ask)
     monkeypatch.setitem(task_registry.TASKS, "stub_ask_twice", ask_twice)
+    monkeypatch.setitem(task_registry.TASKS, "stub_ask_open", ask_open)
     monkeypatch.setitem(task_registry.TASKS, "stub_slow", slow)
     monkeypatch.setitem(task_registry.TASKS, "stub_offline", offline)
     project = Step("shape_for_canvas", "Project")
@@ -96,6 +105,7 @@ def stub_tasks(monkeypatch):
         ),
         Workflow("stub-ask", (Step("stub_ask", "Understand"), project)),
         Workflow("stub-ask-twice", (Step("stub_ask_twice", "Understand"), project)),
+        Workflow("stub-ask-open", (Step("stub_ask_open", "Understand"), project)),
         Workflow("stub-slow", (Step("stub_slow", "Execute"), project)),
         Workflow("stub-offline", (Step("stub_offline", "Understand"), project)),
     ):
@@ -204,6 +214,23 @@ class TestRuntime:
             (2, "succeeded", True),
         ]
         assert understand[1].detail == "answered with A"
+
+    async def test_question_without_options_is_still_recorded_as_a_question(
+        self, session, session_factory, graph, user, stub_tasks
+    ):
+        """Not every ask has a list behind it ("which country?"). The reply must
+        still read as a *question* on the record — an empty option list, never
+        NULL, which is what tells Studio the run is waiting on the composer
+        rather than printing a plain sentence with no way to answer."""
+        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        _, assistant, th = await _open(session, graph, user, "stub-ask-open")
+        await _run(runtime, th.id)
+
+        assert (await _fresh(session, Thinking, th.id)).status == "awaiting_input"
+        question = await _fresh(session, SessionMessage, assistant.id)
+        assert question.content == "Which country?"
+        assert question.clarification_options == []
+        assert (await _steps(session, th.id))[0].detail == "needs input · waiting on your answer"
 
     async def test_several_clarifying_rounds_stay_on_the_record(
         self, session, session_factory, graph, user, stub_tasks

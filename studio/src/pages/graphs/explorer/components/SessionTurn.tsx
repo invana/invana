@@ -23,9 +23,10 @@ import { toast } from "sonner";
 import { formatDuration } from "../../../../lib/time";
 import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { QueryResponse } from "../../../../types/query";
-import type {
-	SessionContextTurn,
-	SessionMessage,
+import {
+	type SessionContextTurn,
+	type SessionMessage,
+	isClarification,
 } from "../../../../types/session";
 import {
 	LIVE_THINKING_STATUSES,
@@ -216,9 +217,8 @@ function SettledTurn({
 		message.thinkingId ? s.views[message.thinkingId] : undefined,
 	);
 	const steps = stepsProp ?? stepsFor(message, view);
-	const isClarification =
-		(message.clarificationOptions?.length ?? 0) > 0 ||
-		view?.status === "awaiting_input";
+	const isAsking =
+		isClarification(message) || view?.status === "awaiting_input";
 	const isStopped = message.status === "stopped";
 	// The step timeline is the auditable record of what ran — open by default
 	// so it never needs a click to see; "Steps" in the toolbar still folds it
@@ -289,7 +289,7 @@ function SettledTurn({
 			? "error"
 			: isStopped
 				? "warning"
-				: isClarification
+				: isAsking
 					? "info"
 					: "success";
 	// Context applies only to NL replies (ql turns send none). The icon is shown

@@ -2,10 +2,11 @@ import { ChatSession } from "@invana/ui";
 import { useMemo } from "react";
 import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { QueryResponse } from "../../../../types/query";
-import type {
-	Session,
-	SessionContextTurn,
-	SessionMessage,
+import {
+	type Session,
+	type SessionContextTurn,
+	type SessionMessage,
+	isClarification,
 } from "../../../../types/session";
 import { timelineFor } from "./SessionTasksView";
 import { SessionThreadWelcome } from "./SessionThreadWelcome";
@@ -59,8 +60,7 @@ export function SessionThread({
 	const resolvedClarificationIds = useMemo(() => {
 		const hidden = new Set<string>();
 		session.messages.forEach((m, i) => {
-			if (m.role !== "assistant" || !(m.clarificationOptions?.length ?? 0))
-				return;
+			if (m.role !== "assistant" || !isClarification(m)) return;
 			const resolved = session.messages.some(
 				(later, j) =>
 					j > i &&
