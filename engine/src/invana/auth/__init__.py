@@ -1,6 +1,6 @@
 """Authentication & authorisation — Layer 1 (RFC-017).
 
-See docs/internal/mvp-09-2026/modules/identity-and-access/spec.md for the design.
+See docs/for-developers/modules/identity-and-access/spec.md for the design.
 
 User-level deps live here; graph-scoped deps live in
 :mod:`invana.graphs.deps`.

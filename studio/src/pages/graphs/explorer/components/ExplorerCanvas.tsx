@@ -148,7 +148,7 @@ const BACKEND_LABEL: Record<CanvasBackend, string> = {
 const FOCUS_ZOOM = 2;
 
 // TODO(canvas-visibility): remove this whole block once `@invana/canvas` ships a
-// first-class per-element hide API — see docs/internal/mvp-09-2026/modules/explore/spec.md.
+// first-class per-element hide API — see docs/for-developers/modules/explore/spec.md.
 // Then revert the <GraphLayer> props to `node={{ style: nodeStyle }}` /
 // `edge={{ style: edgeStyle }}`.
 //

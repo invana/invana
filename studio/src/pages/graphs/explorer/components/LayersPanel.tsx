@@ -397,7 +397,7 @@ function focusElement(
 // TODO(canvas-visibility): delete this once `@invana/canvas` owns the cascade —
 // replace callers with `layer.hideNode(id)` / `showNode(id)`, and swap the
 // `hasNodeState(id, HIDDEN_STATE_NAME)` indicator for `isNodeHidden` / `isEdgeHidden`.
-// See docs/internal/mvp-09-2026/modules/explore/spec.md § What this module owns.
+// See docs/for-developers/modules/explore/spec.md § What this module owns.
 //
 // Hide/show a single node by toggling the sticky `hidden` overlay (registered on
 // the layer in ExplorerCanvas). Incident edges follow so nothing dangles to an

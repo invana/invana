@@ -5,8 +5,8 @@ Python service powering Invana. FastAPI + SQLAlchemy async + Alembic + uv + Ruff
 ## Read first
 
 - [`docs/system-design.md`](../docs/system-design.md) — platform-wide system design (vocabulary, missions, agents, knowledge graph flow). Applies to engine + studio + integrations.
-- [`docs/internal/mvp-09-2026/mvp.md`](../docs/internal/mvp-09-2026/mvp.md) — the feature index and the authoritative scope. Read the feature's own file before editing what it covers.
-- [`docs/internal/mvp-09-2026/terminology.md`](../docs/internal/mvp-09-2026/terminology.md) — the product's words. Code, routes and copy follow it.
+- [`docs/for-developers/README.md`](../docs/for-developers/README.md) — the feature index and the authoritative scope. Read the feature's own file before editing what it covers.
+- [`docs/for-developers/terminology.md`](../docs/for-developers/terminology.md) — the product's words. Code, routes and copy follow it.
 - The container model: `User → Graph (1:1 connection)`. Graph-scoped URLs live under `/api/v1/u/{username}/{graphSlug}/...`; users carry a globally unique username.
 
 ## Stack
@@ -41,7 +41,7 @@ src/invana/
 
 Graph-scoped modules already shipped beyond `graphs/` itself: `llm_providers/` (S4), `skills/` (S5).
 
-Future modules (per `docs/internal/mvp-09-2026/mvp.md`): `datasets/`, `stitcher/`, `agents/` — all graph-scoped.
+Future modules (per `docs/for-developers/README.md`): `datasets/`, `stitcher/`, `agents/` — all graph-scoped.
 
 ## Rules that apply here
 

@@ -19,7 +19,7 @@
 # over them and run in reload mode. Rebuild after changing dependencies
 # (`docker compose build engine studio`) — the image won't pick up a new
 # pyproject.toml/package.json entry on its own. Not used for production builds
-# (see docs/internal/mvp-09-2026/modules/platform/features/command-line.md — that's a separate,
+# (see docs/for-developers/modules/platform/features/command-line.md — that's a separate,
 # not-yet-built image).
 
 services:
