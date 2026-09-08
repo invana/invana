@@ -1,11 +1,11 @@
-"""Understand — what the ask *means* inside this Atlas (RFC-051 § 11.9 D-B).
+"""Understand — what the ask *means* inside this graph (RFC-051 § 11.9 D-B).
 
 This is the cheap classifier that runs before anything writes a query. It
 answers three questions and nothing else:
 
 * **what kind of ask is this** — one query, several, an aggregate to chart;
 * **which types does it name** — so *Verify* has something to check against;
-* **can this Atlas answer it at all** — and if not, say so *before* a query is
+* **can this graph answer it at all** — and if not, say so *before* a query is
   written, which is what turns promise #4 from a post-hoc apology into a
   judgement about the boundary.
 
@@ -44,7 +44,7 @@ UNDERSTAND_TOOL = {
             "type": "string",
             "enum": ["understood", "clarify", "cannot_answer"],
             "description": "understood = the intent is settled; clarify = ask one question; "
-            "cannot_answer = this Atlas's graph cannot answer it at all.",
+            "cannot_answer = this graph cannot answer it at all.",
         },
         "kind": {
             "type": "string",
@@ -166,7 +166,7 @@ async def understand(
 ) -> Intent | Clarification | OutOfScope:
     system = _system_prompt(
         render_model_context(version),
-        f"Standing instructions for this Atlas:\n{instructions}\n\n" if instructions else "",
+        f"Standing instructions for this graph:\n{instructions}\n\n" if instructions else "",
         f"Skills you may apply:\n{skills}\n\n" if skills else "",
     )
     result = await complete_tool(

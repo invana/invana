@@ -73,7 +73,7 @@ class Task(Base):
     graph_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("graphs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # Nullable: a task may live in its Atlas's "No project" bucket.
+    # Nullable: a task may live in its graph's "No project" bucket.
     project_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )

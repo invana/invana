@@ -454,7 +454,7 @@ function SkillForm({
 					<input
 						value={description}
 						onChange={(e) => setDescription(e.target.value)}
-						placeholder="How suppliers, parts and regions relate in this Atlas."
+						placeholder="How suppliers, parts and regions relate in this graph."
 						className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
 					/>
 				</label>

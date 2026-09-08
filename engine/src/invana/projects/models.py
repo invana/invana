@@ -34,7 +34,7 @@ class Project(Base):
     graph_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("graphs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # URL-safe handle, unique per Atlas — projects are addressed by key, not id,
+    # URL-safe handle, unique per graph — projects are addressed by key, not id,
     # because a person types them.
     key: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -54,7 +54,7 @@ class ProjectAssignment(Base):
 
     A principal staffed on a project appears in its assignee picker. An agent
     that is *not* staffed may still be assigned explicitly; nothing here grants
-    or withholds access, which stays Atlas membership's job.
+    or withholds access, which stays Graph membership's job.
     """
 
     __tablename__ = "project_assignments"

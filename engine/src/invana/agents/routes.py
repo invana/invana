@@ -1,9 +1,9 @@
 """HTTP routes for the agent roster (RFC-057 § 11).
 
-All under ``/api/v1/u/{username}/{graphSlug}/agents`` except the Atlas default,
-which is a property of the Atlas and lives on its own path.
+All under ``/api/v1/u/{username}/{graphSlug}/agents`` except the graph default,
+which is a property of the graph and lives on its own path.
 
-    GET    /                  roster (+ the Atlas's default_agent_id)
+    GET    /                  roster (+ the graph's default_agent_id)
     POST   /                  author one
     GET    /{id}              detail
     PATCH  /{id}              update — bumps ``version``
@@ -14,7 +14,7 @@ which is a property of the Atlas and lives on its own path.
     POST   /{id}/retire       retire; reassign or block the open tasks
     GET    /{id}/lineage      the lineage canvas: nodes + edges
     GET    /{id}/activity     everything this agent did, newest first
-    POST   /default-agent     set the Atlas default
+    POST   /default-agent     set the graph default
 """
 
 from __future__ import annotations

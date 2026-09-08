@@ -9,7 +9,7 @@ import { GraphsListPage } from "./pages/graphs/GraphsListPage";
 import { PlatformEventsPage } from "./pages/platform/PlatformEventsPage";
 import { ProfileSettingsPage } from "./pages/settings/ProfileSettingsPage";
 
-// Lazy-loaded — the Atlas page carries the heaviest UI (graph rendering). Lazy
+// Lazy-loaded — the graph page carries the heaviest UI (graph rendering). Lazy
 // keeps the auth + settings flows snappy and isolates any canvas-side
 // regressions to their own chunk.
 const ExplorerPage = lazy(() =>

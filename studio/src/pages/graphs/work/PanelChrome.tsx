@@ -475,7 +475,7 @@ export function FieldPill({
  * `spawn ✓` / `unattended ✗` / `assignable —` — a policy read at a glance.
  *
  * **Three states, not two.** An agent's `policy` is a sparse dict: a key that
- * is absent means *the Atlas default applies*, which is a different fact from
+ * is absent means *the graph default applies*, which is a different fact from
  * *explicitly denied*. Rendering an unset key as `✗` would tell a reader this
  * agent has been forbidden something nobody ever decided about — and then a
  * Save would write that invention back as a real denial. The dash says
@@ -487,7 +487,7 @@ export function PolicyFlag({
 	onToggle,
 }: {
 	label: string;
-	/** `undefined` = not set on this agent; the Atlas default applies. */
+	/** `undefined` = not set on this agent; the graph default applies. */
 	on: boolean | undefined;
 	onToggle?: (next: boolean | undefined) => void;
 }) {
@@ -495,7 +495,7 @@ export function PolicyFlag({
 		<>
 			<span className="text-muted-foreground">{label}</span>
 			{on === undefined ? (
-				<span className="text-muted-foreground" title="not set — Atlas default">
+				<span className="text-muted-foreground" title="not set — graph default">
 					—
 				</span>
 			) : on ? (
@@ -513,7 +513,7 @@ export function PolicyFlag({
 			type="button"
 			// Cycles rather than toggles, because the third state has to be
 			// reachable: a person who set a flag by accident needs a way back to
-			// "let the Atlas decide", and clearing it is not the same as denying it.
+			// "let the graph decide", and clearing it is not the same as denying it.
 			onClick={() => onToggle(on === undefined ? true : on ? false : undefined)}
 			title={
 				on === undefined

@@ -143,7 +143,7 @@ export function GraphDetail({
 	const leftNav = useGraphLeftNav(showLayersNav);
 
 	// **No mode switch** (RFC-058 O2). The header is a breadcrumb naming the
-	// Atlas and the open panel; the view crumb follows the rail, so it answers
+	// graph and the open panel; the view crumb follows the rail, so it answers
 	// "where am I?" without being a second way to navigate.
 	const header = useAppHeader({
 		pageLabel,

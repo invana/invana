@@ -57,7 +57,7 @@ async def create_graph(session: AsyncSession, *, owner: User, payload: GraphCrea
     session.add(GraphMember(graph_id=graph.id, user_id=owner.id))
     await session.flush()
 
-    # Every Atlas is born with its agents — Explorer (the default), Query and
+    # Every graph is born with its agents — Explorer (the default), Query and
     # Modeller (RFC-051 D-A). A session that names none still has one, so the
     # header can always say which mind is answering.
     from invana.agents.services import seed_agents  # noqa: PLC0415

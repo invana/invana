@@ -29,10 +29,10 @@ _UPDATABLE = ["name", "description", "instructions", "workflow_spec", "llm_confi
 
 
 async def seed_agents(session: AsyncSession, *, graph: Graph) -> list[Agent]:
-    """Give an Atlas the agents it is born with, idempotently.
+    """Give a graph the agents it is born with, idempotently.
 
-    Called at Atlas creation and again on the first read of the roster, so an
-    Atlas created before agents existed grows them the moment it is looked at
+    Called at graph creation and again on the first read of the roster, so an
+    graph created before agents existed grows them the moment it is looked at
     rather than needing a data migration to be re-run.
     """
     store = AgentStore()
@@ -46,7 +46,7 @@ async def seed_agents(session: AsyncSession, *, graph: Graph) -> list[Agent]:
     for seeded in SEEDED_AGENTS:
         existing = await store.get_by_key(session, graph_id=graph.id, key=seeded.key)
         if existing is not None:
-            # Keep a seeded agent's binding fresh when the Atlas's default
+            # Keep a seeded agent's binding fresh when the graph's default
             # provider changes; an authored agent keeps whatever it was given.
             if existing.llm_config_id is None and default_llm is not None:
                 existing.llm_config_id = default_llm.id
@@ -76,7 +76,7 @@ async def seed_agents(session: AsyncSession, *, graph: Graph) -> list[Agent]:
 async def default_agent_for_surface(session: AsyncSession, *, graph: Graph, surface: str) -> Agent | None:
     """Which agent a new session on this surface binds (RFC-051 D-A).
 
-    Explorer takes the Atlas's default so an owner can re-point it; Modeller
+    Explorer takes the graph's default so an owner can re-point it; Modeller
     always takes the seeded modeller, because a modeller session that plans
     graph queries is not a modeller session.
     """
@@ -161,7 +161,7 @@ async def create_agent(session: AsyncSession, *, graph: Graph, payload: AgentCre
     except IntegrityError as exc:
         raise HTTPException(
             status_code=HTTPStatus.CONFLICT,
-            detail=f"An agent named '{payload.name}' already exists in this Atlas.",
+            detail=f"An agent named '{payload.name}' already exists in this graph.",
         ) from exc
     await emit_event(
         session,
@@ -180,7 +180,7 @@ async def update_agent(session: AsyncSession, *, agent: Agent, payload: AgentUpd
     if agent.kind == AgentKind.seeded.value and payload.name is not None and payload.name != agent.name:
         # Seeded agents are addressed by key elsewhere; renaming one silently
         # breaks nothing, but it does make the trace harder to read across
-        # Atlases. Everything else about a seeded agent is editable.
+        # graphes. Everything else about a seeded agent is editable.
         raise HTTPException(status_code=HTTPStatus.CONFLICT, detail="A seeded agent cannot be renamed.")
 
     before = {f: getattr(agent, f) for f in _UPDATABLE}
@@ -199,7 +199,7 @@ async def update_agent(session: AsyncSession, *, agent: Agent, payload: AgentUpd
         except IntegrityError as exc:
             raise HTTPException(
                 status_code=HTTPStatus.CONFLICT,
-                detail=f"An agent named '{agent.name}' already exists in this Atlas.",
+                detail=f"An agent named '{agent.name}' already exists in this graph.",
             ) from exc
         await emit_event(
             session,

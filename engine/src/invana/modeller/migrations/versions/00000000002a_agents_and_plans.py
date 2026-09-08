@@ -4,16 +4,16 @@ Three things land together because they are one idea: the workflow moves from
 the *session surface* to the **agent**, and the plan moves from a static list in
 code to ``thinkings.plan`` (RFC-051 § 11).
 
-- ``agents`` — the Atlas's named actors, with an envelope, lineage and bounds.
+- ``agents`` — the graph's named actors, with an envelope, lineage and bounds.
 - ``graphs.default_agent_id`` · ``sessions.agent_id`` — the bindings.
 - ``thinkings.agent_id`` · ``agent_version`` · ``plan`` · ``triggered_by`` ·
   ``parent_thinking_id`` · ``delegated_by_step_id`` · ``task_id``.
 - ``thinking_steps.skills_offered`` · ``skills_applied`` — offered is a fact,
   applied is a self-report (RFC-057 § 8.3).
 
-Seeded agent rows are inserted per existing Atlas so a session that names no
+Seeded agent rows are inserted per existing graph so a session that names no
 agent behaves exactly as it did before; ``sessions.agent_id`` is backfilled from
-the surface and left nullable, because an Atlas created before this migration
+the surface and left nullable, because a graph created before this migration
 may have no rows to point at until the app seeds them.
 
 Revision ID: 00000000002a
@@ -135,7 +135,7 @@ def upgrade() -> None:
 
 
 def _seed_agents() -> None:
-    """One row per seeded agent, per existing Atlas.
+    """One row per seeded agent, per existing graph.
 
     Imported lazily from the registry so the seed and the runtime can never
     drift: adding a seeded agent is one entry there, not an entry plus a
@@ -158,7 +158,7 @@ def _seed_agents() -> None:
         "'system', NULL, :now, :now)"
     )
     for (graph_id,) in graphs:
-        # The Atlas's default LLM provider, if it has one. An Atlas with no
+        # The graph's default LLM provider, if it has one. A graph with no
         # provider gets unbound agents that say so rather than failing to exist.
         row = bind.execute(
             sa.text("SELECT id FROM llm_providers WHERE graph_id = :g AND is_default = TRUE LIMIT 1"),

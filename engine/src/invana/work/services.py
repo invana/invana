@@ -222,7 +222,7 @@ async def assign(
             )
         ).scalar_one_or_none()
         if member is None:
-            raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="That person is not a member of this Atlas.")
+            raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="That person is not a member of this graph.")
 
     task.assignee_kind = assignee_kind
     task.assignee_id = assignee_id
@@ -666,7 +666,7 @@ def _blocked_by_text(blockers: list[Task]) -> str:
 
 
 async def _all_edges(session: AsyncSession, *, graph_id: str) -> list[tuple[str, str]]:
-    """Every dependency edge in the Atlas, not just the project's — a
+    """Every dependency edge in the graph, not just the project's — a
     cross-project dependency is allowed, so a cycle can cross one too."""
     stmt = (
         select(TaskDependency.depends_on_id, TaskDependency.task_id)

@@ -42,7 +42,7 @@ class ActorKind(enum.StrEnum):
     by name.
 
     - ``user``: a human, identified by ``actor_id``.
-    - ``agent``: an agent acting in the Atlas. ``on_behalf_of_user_id`` is
+    - ``agent``: an agent acting in the graph. ``on_behalf_of_user_id`` is
       **NOT NULL** for these rows — the human at the root of the chain.
     - ``system``: background work the engine did on its own — auto-reconnect,
       introspection completion, a dependency unblocking a task.

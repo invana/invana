@@ -128,7 +128,7 @@ export function ProjectsPanel({
 		enabled: selectedProjectKey !== null,
 	});
 	// Where each task's run has got to — `Execute 5/7`. One list for the whole
-	// Atlas, indexed by task, rather than a request per row.
+	// graph, indexed by task, rather than a request per row.
 	const runs = useThinkingsQuery(
 		username,
 		graphSlug,

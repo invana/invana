@@ -1,7 +1,7 @@
 /**
  * The agent roster (RFC-057 J3), and the way into one agent's own surface.
  *
- * *As an Atlas owner, I want to see every agent in this Atlas, who or what
+ * *As a graph owner, I want to see every agent in this graph, who or what
  * created it, and what it has done, so that spawned agents are never
  * invisible.*
  *
@@ -302,7 +302,7 @@ export function AgentsPanel({
 									<p className="p-4 text-sm text-muted-foreground">
 										{all.length
 											? "No agent matches those filters."
-											: "No agents yet. Every Atlas is seeded with Explorer, Query and Modeller — try refreshing."}
+											: "No agents yet. Every graph is seeded with Explorer, Query and Modeller — try refreshing."}
 									</p>
 								) : (
 									rows.map(({ agent, depth }) => (
@@ -322,7 +322,7 @@ export function AgentsPanel({
 													{agent.id === defaultId ? (
 														<span
 															className="ml-1.5 text-primary"
-															title="Atlas default agent"
+															title="graph default agent"
 														>
 															default
 														</span>
@@ -608,7 +608,7 @@ function AgentSummary({
 					</>
 				) : null}
 				{isDefault ? (
-					<DetailProse>the Atlas default for new sessions</DetailProse>
+					<DetailProse>the graph default for new sessions</DetailProse>
 				) : null}
 			</DetailRow>
 			<DetailRow label="allows" mono>

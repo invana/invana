@@ -80,7 +80,7 @@ class PlanTaskRead(BaseModel):
     order: int
     blocked_by: list[str]
     critical: bool
-    # A cross-project dependency is allowed within an Atlas and drawn greyed
+    # A cross-project dependency is allowed within a graph and drawn greyed
     # with the other project's key (RFC-057 § 6.2a).
     project_key: str | None = None
 

@@ -22,7 +22,7 @@ _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")
 
 
 async def ensure_seeded(session: AsyncSession, *, graph_id: str) -> None:
-    """Load the registry's templates into this Atlas's library, idempotently.
+    """Load the registry's templates into this graph's library, idempotently.
 
     Seeded YAML still lives in the repo; the table exists so a **promoted**
     plan has somewhere to go and *used by* is a query rather than a scan of

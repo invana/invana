@@ -175,7 +175,7 @@ async def spawn(
 
 
 def _unique_name(name: str, parent: Agent) -> str:
-    """Names are unique per Atlas, and a spawned agent's name is model-chosen.
+    """Names are unique per graph, and a spawned agent's name is model-chosen.
 
     Suffixing with the parent keeps the constraint satisfiable without failing
     the step over a collision the user did not cause.

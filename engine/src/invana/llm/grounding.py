@@ -56,7 +56,7 @@ def _props(mappings: list[TypePropertyMapping]) -> str:
 
 
 def render_skills(skills: list[Skill]) -> str:
-    """The Atlas's prose, as the model sees it (RFC-040).
+    """The graph's prose, as the model sees it (RFC-040).
 
     Each skill contributes *when to use it* and *how* — the two halves it was
     authored as. The names are what ``thinking_steps.skills_offered`` records:

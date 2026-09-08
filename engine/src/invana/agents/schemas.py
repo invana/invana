@@ -62,7 +62,7 @@ class AgentRead(BaseModel):
 class AgentListResponse(BaseModel):
     items: list[AgentRead]
     total: int
-    # The Atlas's default agent — what a new session binds when nothing is picked.
+    # The graph's default agent — what a new session binds when nothing is picked.
     default_agent_id: str | None = None
 
 

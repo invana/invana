@@ -95,7 +95,7 @@ class Graph(Base):
     setup_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     status: Mapped[GraphStatus] = mapped_column(_graph_status_enum, nullable=False, default=GraphStatus.active)
     # The agent a new session starts with (RFC-051 D-A). No FK: agents cascade
-    # from the Atlas, so a real FK here would be a cycle at delete time.
+    # from the graph, so a real FK here would be a cycle at delete time.
     default_agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # RESTRICT — owner cannot be deleted while they still own a Graph.
     # Account deletion checks for this and 409s on guard B.

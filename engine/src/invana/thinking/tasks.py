@@ -94,7 +94,7 @@ class NeedsInput(Exception):
 
 
 class CannotAnswer(Exception):
-    """The ask is outside this Atlas — a legitimate outcome, not a failure.
+    """The ask is outside this graph — a legitimate outcome, not a failure.
 
     The thinking **succeeds**: promise #4 is that Invana says so, visibly
     styled as *not* an answer, rather than inventing one or erroring. Raised by
@@ -230,14 +230,14 @@ def labels_in(query: str, language: str | None) -> list[str]:
 # The connection/config codes ``query_service`` raises carry a machine code and
 # no prose, so each needs a sentence of its own here.
 _HTTP_MESSAGES = {
-    "no_connection": "This Atlas has no graph connection yet.",
+    "no_connection": "This graph has no graph connection yet.",
     "graph_not_active": "The graph connection is not active right now.",
     "unsupported_query_language": "The connection speaks neither Cypher nor Gremlin.",
 }
 
 
 def http_failure(exc: HTTPException) -> TaskFailure:
-    """A config/availability answer about the Atlas — never an engine defect.
+    """A config/availability answer about the graph — never an engine defect.
 
     The detail is a machine code, so a missing ``message`` must not fall
     through to ``str(detail)``: the reader would get a Python dict where a
@@ -640,7 +640,7 @@ def offered_skill_ids(v: RunVars) -> list[str]:
 def _report_ids(v: RunVars, names: list[str]) -> list[str]:
     """Map the model's self-reported skill names back to ids.
 
-    A name the Atlas does not have is dropped rather than stored: a report
+    A name the graph does not have is dropped rather than stored: a report
     about a skill that was never offered is noise, not evidence.
     """
     by_name = {s.name.lower(): s.id for s in v.skills}
@@ -652,7 +652,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
 
     Three outcomes, and the two that are not "understood" are the point of the
     step existing: a clarification settles *before* a plan is made, and
-    *cannot answer* becomes a judgement about the Atlas's boundary rather than
+    *cannot answer* becomes a judgement about the graph's boundary rather than
     something discovered after an empty result.
     """
     assert v.provider is not None
@@ -930,7 +930,7 @@ async def delegate(ctx: TaskContext, v: RunVars) -> Out:
         )
     child_agent = await ctx.db.get(Agent, agent_id)
     if child_agent is None or child_agent.graph_id != v.graph.id:
-        raise TaskFailure(cls="blocked", cause="no_child", message="That agent is not in this Atlas.", short="no child")
+        raise TaskFailure(cls="blocked", cause="no_child", message="That agent is not in this graph.", short="no child")
 
     body = str(args.get("body") or v.prompt)
     task = await ctx.db.get(WorkTask, v.thinking.task_id) if v.thinking.task_id else None

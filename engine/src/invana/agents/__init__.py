@@ -1,4 +1,4 @@
-"""Agents — the Atlas's named actors (RFC-057 § 4).
+"""Agents — the graph's named actors (RFC-057 § 4).
 
 An agent is not only a configuration you pick: it is a **principal**. It can be
 bound to a session, assigned a task, spawn other agents, and it appears by name

@@ -38,7 +38,7 @@ class SessionCreate(BaseModel):
     # author a model draft; ``explorer`` (default) query the graph.
     surface: Literal["explorer", "modeller"] = "explorer"
     # The agent this thread thinks through (RFC-051 D-A). Omitted means the
-    # surface's default: Explorer → the Atlas's default agent, Modeller → the
+    # surface's default: Explorer → the graph's default agent, Modeller → the
     # seeded modeller.
     agent_id: str | None = None
     # Optional model binding for a modeller session — the draft to author. When

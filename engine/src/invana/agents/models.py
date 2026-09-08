@@ -1,6 +1,6 @@
 """SQLAlchemy model for ``agents`` (RFC-048 data model, extended by RFC-057 § 4).
 
-One row = one named actor in an Atlas. The columns split into four groups:
+One row = one named actor in a graph. The columns split into four groups:
 
 *identity* (``name`` · ``description`` · ``kind`` · ``status``) — what the trace
 prints; *bindings* (``llm_config_id`` · ``skill_ids`` · ``workflow_spec``) — how
@@ -37,7 +37,7 @@ def _new_id() -> str:
 class AgentKind(enum.StrEnum):
     """Where the agent came from — the first thing the roster shows."""
 
-    # Shipped with Invana and seeded per Atlas; not deletable.
+    # Shipped with Invana and seeded per graph; not deletable.
     seeded = "seeded"
     # A user made it.
     authored = "authored"
@@ -82,7 +82,7 @@ DEFAULT_POLICY: dict[str, bool] = {
 
 
 class Agent(Base):
-    """A named actor in an Atlas."""
+    """A named actor in a graph."""
 
     __tablename__ = "agents"
     __table_args__ = (UniqueConstraint("graph_id", "name", name="uq_agent_graph_name"),)
@@ -115,7 +115,7 @@ class Agent(Base):
     # whole on every prompt assembly, and never queried from the skill side
     # except by ``GET …/skills/{id}/usage``, which scans the roster.
     skill_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    # The agent's brief, layered on top of ``Atlas.instructions``. For a spawned
+    # The agent's brief, layered on top of ``graph.instructions``. For a spawned
     # agent this is what its parent told it (RFC-057 § 7.4 — the brief is all a
     # child receives; never the parent's step history).
     instructions: Mapped[str] = mapped_column(Text, default="", nullable=False)

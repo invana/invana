@@ -15,7 +15,7 @@ same posture RFC-048 D2 takes for "adding an agent is an INSERT".
     is the cheapest half of RFC-039's learning loop.
 
 ``SEEDED_AGENTS``
-    The agents every Atlas gets: *Explorer* (plans), *Query* (static QL tail),
+    The agents every graph gets: *Explorer* (plans), *Query* (static QL tail),
     *Modeller* (plans a model proposal). A session that names no agent behaves
     exactly as it does today, because these carry the workflows S9b shipped.
 """
@@ -181,7 +181,7 @@ class SeededAgent:
     description: str
     workflow_spec: dict
     instructions: str = ""
-    # Explorer is the Atlas default: a session that names no agent gets it.
+    # Explorer is the graph default: a session that names no agent gets it.
     default: bool = False
     surface: str = "explorer"
 
@@ -199,9 +199,9 @@ _PLANNING_ALLOW = [
 EXPLORER = SeededAgent(
     key="explorer",
     name="Explorer",
-    description="Answers questions about this Atlas's graph in plain language, and shows its work.",
+    description="Answers questions about this graph in plain language, and shows its work.",
     instructions=(
-        "Answer only from this Atlas's graph. If the graph cannot answer the question, say so "
+        "Answer only from this graph. If the graph cannot answer the question, say so "
         "instead of guessing. Prefer the smallest query that answers the ask."
     ),
     default=True,
@@ -251,6 +251,6 @@ MODELLER = SeededAgent(
 
 SEEDED_AGENTS: tuple[SeededAgent, ...] = (EXPLORER, QL_AGENT, MODELLER)
 
-# Which seeded agent a surface starts a session with, when the Atlas has no
+# Which seeded agent a surface starts a session with, when the graph has no
 # default of its own (RFC-051 D-A: "defaulted at session creation by surface").
 SURFACE_DEFAULT_AGENT: dict[str, str] = {"explorer": "explorer", "modeller": "modeller"}

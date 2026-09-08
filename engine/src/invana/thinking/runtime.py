@@ -61,9 +61,9 @@ log = logging.getLogger(__name__)
 async def _dispatch(task_key: str, ctx: TaskContext, v: RunVars):
     """Run one task, with connection/config errors landing as failures, not defects.
 
-    Any task that reaches for the graph can raise ``HTTPException`` — an Atlas
+    Any task that reaches for the graph can raise ``HTTPException`` — a graph
     with no connection, or one that isn't active. Those are facts about the
-    Atlas the reader can act on, so they must arrive as a diagnosis with a
+    graph the reader can act on, so they must arrive as a diagnosis with a
     "Check the connection" route rather than as a crashed run reading
     "something went wrong inside the engine".
     """
@@ -383,7 +383,7 @@ class ThinkingRuntime:
     async def _skills_for(self, db: AsyncSession, *, agent: Agent | None, graph_id: str) -> list[Skill]:
         """The prose this run's prompts carry.
 
-        An agent with no explicit binding gets every skill in the Atlas — the
+        An agent with no explicit binding gets every skill in the graph — the
         behaviour before agents existed, and what the seeded Explorer wants
         (RFC-057 § 8.2). An authored agent's empty list means *no skills*, and
         is distinguishable because seeded agents ship with none set.
@@ -433,7 +433,7 @@ class ThinkingRuntime:
                     # queued forever (promise #4).
                     row.status = StepStatus.succeeded.value
                     row.finished_at = _now()
-                    row.detail = "cannot answer · outside this Atlas"
+                    row.detail = "cannot answer · outside this graph"
                     row.output = {"cannot_answer": cannot.reason}
                     await self._drop_pending(db, th, message_id)
                     await db.commit()
@@ -583,7 +583,7 @@ class ThinkingRuntime:
     async def _drop_pending(self, db: AsyncSession, th: Thinking, message_id: str | None) -> None:
         """Remove the rows a run will never reach.
 
-        Used when *Understand* says the ask is outside the Atlas: leaving
+        Used when *Understand* says the ask is outside the graph: leaving
         Translate · Validate · Execute queued forever would read as a run that
         stalled, when in fact it finished with an answer.
         """

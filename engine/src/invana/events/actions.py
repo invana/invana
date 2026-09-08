@@ -98,7 +98,7 @@ AGENT_RESUME = "agent.resume"
 AGENT_RETIRE = "agent.retire"
 AGENT_DELETE = "agent.delete"
 AGENT_SPAWN = "agent.spawn"  # an agent created an agent; actor_kind = agent
-AGENT_SET_DEFAULT = "agent.set_default"  # the Atlas's default agent
+AGENT_SET_DEFAULT = "agent.set_default"  # the graph's default agent
 
 # ── Workflows library (RFC-051 § 11.9 D-E) ────────────────────────────────────
 WORKFLOW_PROMOTE = "workflow.promote"  # a served plan became a library entry

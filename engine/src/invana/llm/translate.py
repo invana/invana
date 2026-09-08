@@ -148,7 +148,7 @@ def _system_prompt(language: str, model_context: str, skills: str = "", instruct
         'in "options" and set "options_query"="".'
         "\n\n"
         f"Target query language: {language}\n\n"
-        + (f"Standing instructions for this Atlas:\n{instructions}\n\n" if instructions else "")
+        + (f"Standing instructions for this graph:\n{instructions}\n\n" if instructions else "")
         + (f"Skills you may apply (name each one you follow in skills_applied):\n{skills}\n\n" if skills else "")
         + f"Graph model:\n{model_context}"
     )

@@ -13,7 +13,7 @@
  *
  * | Block | Editable | Why |
  * |---|---|---|
- * | Brief | yes | it is this agent's own prose, on top of the Atlas instructions |
+ * | Brief | yes | it is this agent's own prose, on top of the graph instructions |
  * | Bindings — LLM, skills | yes | which model and which prose it is offered |
  * | Budget · Policy | yes | the bounds a person sets on an agent |
  * | Workflow envelope — allow · pins · require | yes | the envelope *is* the agent |
@@ -267,7 +267,7 @@ export function AgentDetail({
 				<span className="truncate text-muted-foreground">
 					v{agent.version}
 					{agent.lifetime === "ephemeral" ? " · ephemeral" : ""}
-					{isDefault ? " · Atlas default" : ""}
+					{isDefault ? " · graph default" : ""}
 				</span>
 			</div>
 
@@ -291,7 +291,7 @@ export function AgentDetail({
 
 				{/* ── Agent ─────────────────────────────────────────────────────── */}
 				<TabsContent value="agent" className="min-h-0 flex-1 overflow-y-auto">
-					<PanelSection title="Brief" hint="on top of Atlas instructions">
+					<PanelSection title="Brief" hint="on top of graph instructions">
 						<textarea
 							value={draft.instructions}
 							onChange={(e) => patch({ instructions: e.target.value })}
@@ -312,7 +312,7 @@ export function AgentDetail({
 									}
 									className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
 								>
-									<option value="">Atlas default</option>
+									<option value="">graph default</option>
 									{(llms.data?.items ?? []).map((llm) => (
 										<option key={llm.id} value={llm.id}>
 											{llm.provider} · {llm.model_id}
@@ -351,7 +351,7 @@ export function AgentDetail({
 									})}
 									{skills.data?.items.length ? null : (
 										<span className="text-sm text-muted-foreground">
-											No skills in this Atlas yet.
+											No skills in this graph yet.
 										</span>
 									)}
 								</div>
@@ -361,7 +361,7 @@ export function AgentDetail({
 
 					<PanelSection
 						title="Budget"
-						hint="empty means the Atlas default applies"
+						hint="empty means the graph default applies"
 					>
 						<div className="flex flex-wrap gap-1.5">
 							{BUDGET_FIELDS.map((field) => (
@@ -390,7 +390,7 @@ export function AgentDetail({
 
 					<PanelSection
 						title="Policy"
-						hint="a dash means the Atlas default applies"
+						hint="a dash means the graph default applies"
 					>
 						<div className="flex flex-wrap gap-1.5">
 							{POLICY_FIELDS.map((field) => (
@@ -401,7 +401,7 @@ export function AgentDetail({
 									onToggle={(next) => {
 										const policy = { ...draft.policy };
 										// Clearing *removes* the key — writing `false` would
-										// turn "the Atlas decides" into a denial nobody chose.
+										// turn "the graph decides" into a denial nobody chose.
 										if (next === undefined) delete policy[field.key];
 										else policy[field.key] = next;
 										patch({ policy });

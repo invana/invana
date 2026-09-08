@@ -154,7 +154,7 @@ export function WorkflowsPanel({
 									<p className="p-4 text-sm text-muted-foreground">
 										{items.length
 											? "No workflow matches those filters."
-											: "No workflows in this Atlas yet."}
+											: "No workflows in this graph yet."}
 									</p>
 								) : (
 									rows.map((workflow) => (

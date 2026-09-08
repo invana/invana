@@ -98,7 +98,7 @@ async def create_project(session: AsyncSession, *, graph_id: str, payload: Proje
     except IntegrityError as exc:
         raise HTTPException(
             status_code=HTTPStatus.CONFLICT,
-            detail=f"A project keyed '{project.key}' already exists in this Atlas.",
+            detail=f"A project keyed '{project.key}' already exists in this graph.",
         ) from exc
     await emit_event(
         session,
@@ -141,7 +141,7 @@ async def update_project(session: AsyncSession, *, project: Project, payload: Pr
 
 async def delete_project(session: AsyncSession, *, project: Project, actor: User) -> None:
     """Hard delete. Its tasks survive with ``project_id`` NULL — they move to
-    the Atlas's "No project" bucket rather than disappearing with the folder
+    the graph's "No project" bucket rather than disappearing with the folder
     someone filed them in."""
     key, graph_id, project_id = project.key, project.graph_id, project.id
     await session.delete(project)
@@ -252,7 +252,7 @@ async def _require_principal_in_atlas(session: AsyncSession, *, graph_id: str, k
     if kind == "agent":
         agent = await session.get(Agent, principal_id)
         if agent is None or agent.graph_id != graph_id:
-            raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Agent not found in this Atlas.")
+            raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Agent not found in this graph.")
         return
     member = (
         await session.execute(
@@ -260,4 +260,4 @@ async def _require_principal_in_atlas(session: AsyncSession, *, graph_id: str, k
         )
     ).scalar_one_or_none()
     if member is None:
-        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="That person is not a member of this Atlas.")
+        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="That person is not a member of this graph.")

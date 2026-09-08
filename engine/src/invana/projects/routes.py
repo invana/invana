@@ -193,7 +193,7 @@ async def build_plan(session: AsyncSession, *, graph: Graph, project: Project | 
             if depends_on_id not in ids:
                 external_ids.add(depends_on_id)
 
-    # A cross-project dependency is allowed within an Atlas, so the plan has to
+    # A cross-project dependency is allowed within a graph, so the plan has to
     # draw the other project's task too — greyed, with its project's key.
     external: list[Task] = []
     if external_ids:
