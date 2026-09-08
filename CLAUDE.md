@@ -88,7 +88,7 @@ each module folder holds `spec.md` and one file per feature. When choosing what 
 | Length | Concise. No preamble, no recap of what was asked, no restating what a table already shows. |
 | Explanations | Only when asked. Don't explain reasoning, trade-offs, or background unless the request calls for it ("why", "explain", "learn more"). |
 | Prose | Use it only where a table genuinely can't carry the meaning — a real trade-off, a risk, a decision that needs a caveat. Then keep it to a line or two. |
-| Design content | Belongs in the document, not the reply. Write it to the RFC / doc and point at it; don't paste it back in chat. |
+| Design content | Belongs in the document, not the reply. Write it to the feature file or module spec and point at it; don't paste it back in chat. |
 | Data shapes | Whenever describing entities, columns, endpoints, enums, or config — table it, so the structure is visible at a glance. |
 | Diagrams | User flows and journeys get **mermaid** diagrams in the doc, not prose walkthroughs. |
 
@@ -109,13 +109,14 @@ by layer. What several features share lives in that module's `spec.md`.
 
 ## Rules
 
-0. **Every design decision lands in a document.** RFCs and detail docs in `docs/` are the record — chat is not. If a decision was made in conversation, write it into the relevant doc in the same turn.
+0. **Every design decision lands in a document.** `docs/internal/mvp-09-2026/` is the record — chat is not. If a decision was made in conversation, write it into the relevant feature file or module spec in the same turn.
 1. Don't write code without complete implementation design decisions. Write them down first:
    - **A decision about an existing feature** goes in that feature's file, in its Decisions table —
      stated in present tense, with no history of what it replaced.
    - **A decision spanning a module** goes in that module's `spec.md`, under Cross-feature decisions.
    - **A new feature** gets a row in `mvp-09-2026/mvp.md` and its own file, before any code.
-   - `docs/rfcs/` is the legacy / pre-MVP / platform-architecture home. Don't add new RFCs there.
+   - There is no RFC tree. A decision belongs to the feature or module it governs, stated in present
+     tense; the argument that produced it is not kept.
 2. Always ask when in doubt.
 3. make the development setup work across operating systems for seamless community developer contributions. 
 4. Engine and Studio are built together, distributed flexibly (one image or separate).
