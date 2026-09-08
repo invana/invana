@@ -1,7 +1,7 @@
 /**
  * **One canvas, four kinds** — `plan` · `workflow` · `envelope` · `lineage`
  * drawn through `@invana/canvas-react`, the same stack the Explorer and the
- * Modeller use ([RFC-060](../../../../docs/internal/mvp/rfc-060-work-canvases-on-the-shared-canvas.md)).
+ * Modeller use ([canvas kinds](../../../../docs/internal/mvp-09-2026/modules/explore/spec.md)).
  *
  * These four used to render as bespoke inline SVG. The argument for that — a
  * few dozen labelled boxes is a different job from 100K records at 60fps — was

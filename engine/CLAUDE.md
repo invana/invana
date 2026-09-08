@@ -40,7 +40,7 @@ src/invana/
 
 Graph-scoped modules already shipped beyond `graphs/` itself: `llm_providers/` (S4 — RFC-017/§2.6), `skills/` + `instructions/` (S5 — §2.4/§2.5).
 
-Future modules (per `docs/internal/mvp.md`): `datasets/`, `stitcher/`, `agents/` — all graph-scoped.
+Future modules (per `docs/internal/mvp-09-2026/mvp.md`): `datasets/`, `stitcher/`, `agents/` — all graph-scoped.
 
 ## Rules that apply here
 
