@@ -117,7 +117,7 @@ The command is **idempotent** — if any user with `is_superuser=true` already e
 
 > **Email is optional.** The `users.email` column is nullable, so accounts can be provisioned without one (`invana users create` and the API likewise). Login accepts **username _or_ email** (RFC-034), so an email-less account signs in by username; an account with an email can use either.
 
-From there: log into Studio (`http://localhost:8300/login`), open the user menu → **Invitations**, and issue invite URLs for additional users. Per `docs/system-design.md §4.1`, the CLI does **not** register additional users; everyone after the root is invite-gated.
+From there, additional accounts come from an operator with shell access (`invana users`) or from Studio: log into `http://localhost:8300/login`, open the user menu → **Invitations**, and issue invite URLs. See `docs/system-design.md §4.1` for the bootstrap flow.
 
 ### Required environment variables
 

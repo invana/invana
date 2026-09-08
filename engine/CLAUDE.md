@@ -4,7 +4,7 @@ Python service powering Invana. FastAPI + SQLAlchemy async + Alembic + uv + Ruff
 
 ## Read first
 
-- [`docs/system-design.md`](../docs/system-design.md) — platform-wide system design (vocabulary, missions, agents, knowledge graph flow). Applies to engine + studio + integrations.
+- [`docs/system-design.md`](../docs/system-design.md) — platform-wide system design (vocabulary, Graphs, agents, knowledge graph flow) — orientation only; `for-developers/` is authoritative for scope. Applies to engine + studio + integrations.
 - [`docs/for-developers/README.md`](../docs/for-developers/README.md) — the feature index and the authoritative scope. Read the feature's own file before editing what it covers.
 - [`docs/for-developers/terminology.md`](../docs/for-developers/terminology.md) — the product's words. Code, routes and copy follow it.
 - The container model: `User → Graph (1:1 connection)`. Graph-scoped URLs live under `/api/v1/u/{username}/{graphSlug}/...`; users carry a globally unique username.
@@ -14,7 +14,7 @@ Python service powering Invana. FastAPI + SQLAlchemy async + Alembic + uv + Ruff
 - **Python**: 3.14
 - **Web**: FastAPI + uvicorn (async)
 - **DB**: SQLAlchemy 2 async (asyncpg in prod, aiosqlite in dev); Alembic migrations.
-- **Auth**: JWT (HS256) + bcrypt via `passlib`. `get_current_user` dependency on every mission-scoped route.
+- **Auth**: JWT (HS256) + bcrypt via `passlib`. `get_current_user` dependency on every Graph-scoped route.
 - **Encryption at rest**: Fernet for `graphs.auth_encrypted` and `llm_providers.api_key_encrypted`. Single shared key in `INVANA_ENCRYPTION_KEY`.
 - **Package manager**: `uv`. Don't use pip directly.
 - **Lint/format**: Ruff. Run `uv run ruff check .` and `uv run ruff format .`.
