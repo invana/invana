@@ -131,7 +131,7 @@ python -c 'import secrets; print(secrets.token_urlsafe(48))'
 python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-`.env.example` (repo root) is the single template for every optional env var in the project, engine and studio included — copy it to `.env` and docker-compose.yml picks these two up automatically for the `engine` container. Running the engine directly on your host instead (`make dev`)? Put them in `engine/.env` instead — pydantic-settings loads that file relative to the engine process's own working directory, not the repo root. All other auth knobs (TTLs, bcrypt rounds, min password length, JWT algorithm) live under `INVANA_AUTH_*` and have sensible defaults — see `engine/src/invana/settings.py`. The full design is in [`docs/internal/mvp/layer-1-identity-access.md`](docs/internal/mvp/layer-1-identity-access.md).
+`.env.example` (repo root) is the single template for every optional env var in the project, engine and studio included — copy it to `.env` and docker-compose.yml picks these two up automatically for the `engine` container. Running the engine directly on your host instead (`make dev`)? Put them in `engine/.env` instead — pydantic-settings loads that file relative to the engine process's own working directory, not the repo root. All other auth knobs (TTLs, bcrypt rounds, min password length, JWT algorithm) live under `INVANA_AUTH_*` and have sensible defaults — see `engine/src/invana/settings.py`. The full design is in [`docs/internal/mvp-09-2026/modules/identity-and-access/spec.md`](docs/internal/mvp-09-2026/modules/identity-and-access/spec.md).
 
 ### Default ports (local dev)
 

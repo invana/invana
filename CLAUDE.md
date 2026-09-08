@@ -4,14 +4,24 @@ Structured knowledge graphs into interactive decision simulation environments.
 
 ## Current scope: MVP
 
-**The active scope is `docs/internal/mvp.md`.** Treat it as the authoritative work list. When choosing what to build:
+**The active scope is `docs/internal/mvp-09-2026/`.** Its `mvp.md` is the authoritative feature index;
+each module folder holds `spec.md` and one file per feature. When choosing what to build:
 
-1. **Build only what `docs/internal/mvp.md` lists.** Anything not in MVP is out of scope, even if `docs/system-design.md` or an RFC describes it.
-2. **Respect deferred items.** Lines marked `[-]` in `mvp.md` are explicit non-goals — do not implement them, do not scaffold for them, do not "while I'm here" them.
-3. **Per-feature triplets.** Each feature lists Backend / Frontend / Integrations. Build all three together — do not let one side ship ahead and constrain the other.
-4. **Follow the slice order.** The "Delivery Plan — Vertical Slices" section (S0 → S12) is the sequencing. Don't start a slice until the prior slice's "Done when" is reproducible from a clean checkout.
-5. **Don't re-scope silently.** If MVP looks wrong or incomplete for the task at hand, surface it and update `mvp.md` first — then implement.
-6. **System-design + RFCs are reference, not scope.** `docs/system-design.md` defines the long-term shape; RFCs define design decisions. Neither expands MVP scope.
+1. **Build only what the index lists.** Anything not in `mvp-09-2026/mvp.md` is out of scope, even if
+   `docs/system-design.md` describes it.
+2. **Respect what is deliberately absent.** Every module spec and feature file ends with a
+   "Not building" table. Those are explicit non-goals — do not implement them, do not scaffold for
+   them, do not "while I'm here" them.
+3. **Read the feature file before writing code.** It carries the user story, capabilities, journeys,
+   seams, surfaces and engine shapes. If it is missing something you need, add it there first.
+4. **Build the columns a feature needs.** `API`, `CLI` and `Studio` are tracked separately in the
+   index; a feature ships when every column it needs is ✅.
+5. **Follow the slice order.** The `Slice` column ties each feature to the Delivery plan. Don't start a
+   slice until the prior one's "Done when" is reproducible from a clean checkout.
+6. **Don't re-scope silently.** If the scope looks wrong for the task at hand, update the feature file
+   and the index first — then implement.
+7. **Use the product's words.** `docs/internal/mvp-09-2026/terminology.md` pins them, and names the
+   ones we do not use. Code, UI copy and docs follow it.
 
 ## Architecture
 
@@ -93,16 +103,19 @@ screen, or a flow gets reasoned about as a journey — never as a component list
 | 4. Then name the surfaces | Only now: routes, pages, components, hooks, and which API each step consumes. |
 | 5. Check the seams | What does the user see *while waiting*? What survives reload? What does a member without access see? |
 
-Journeys live in `docs/internal/mvp/studio.md`, organised by user goal rather than by engine layer.
-Backend shapes (entities, endpoints) live in `docs/internal/mvp/engine.md`.
+Journeys, surfaces and engine shapes all live in the feature's own file under
+`docs/internal/mvp-09-2026/modules/<module>/features/<feature>.md` — one place per feature, not split
+by layer. What several features share lives in that module's `spec.md`.
 
 ## Rules
 
 0. **Every design decision lands in a document.** RFCs and detail docs in `docs/` are the record — chat is not. If a decision was made in conversation, write it into the relevant doc in the same turn.
-1. Don't write code without complete implementation design decisions. Write an RFC first:
-   - **MVP-scope RFCs go in `docs/internal/mvp/rfc-NNN-<topic>.md`** — alongside the per-layer detail docs. This is where everything new lives while the MVP is being built.
-   - `docs/rfcs/` is the legacy / pre-MVP / platform-architecture home (RFC-001 … RFC-017). Don't add new MVP RFCs there.
-   - Numbering continues across both directories (next RFC = the next integer after the highest existing number in either dir).
+1. Don't write code without complete implementation design decisions. Write them down first:
+   - **A decision about an existing feature** goes in that feature's file, in its Decisions table —
+     stated in present tense, with no history of what it replaced.
+   - **A decision spanning a module** goes in that module's `spec.md`, under Cross-feature decisions.
+   - **A new feature** gets a row in `mvp-09-2026/mvp.md` and its own file, before any code.
+   - `docs/rfcs/` is the legacy / pre-MVP / platform-architecture home. Don't add new RFCs there.
 2. Always ask when in doubt.
 3. make the development setup work across operating systems for seamless community developer contributions. 
 4. Engine and Studio are built together, distributed flexibly (one image or separate).
