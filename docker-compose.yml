@@ -197,6 +197,10 @@ services:
       # & logs from the host without the image's bundled `default` password.
       # ClickHouse hot-reloads users.d, so it applies a few seconds after mount.
       - ./docker/clickhouse/users.d/invana-readonly.xml:/etc/clickhouse-server/users.d/invana-readonly.xml:ro
+      # ClickHouse storage — keeps traces/logs across restarts and recreates.
+      # (Dashboards still live in browser localStorage; reseed with
+      #  docker/hyperdx/seed-*.py — see docker/hyperdx/README.md)
+      - hyperdx-ch-data:/var/lib/clickhouse
     restart: unless-stopped
 
 volumes:

@@ -1,9 +1,16 @@
 # HyperDX dashboards
 
-Local HyperDX (the `telemetry` compose profile) stores dashboards in **ephemeral
-container state** — `docker-compose.yml` mounts no data volume for the
-`hyperdx` service — so anything built in the UI is lost on `down`/recreate. The
+Local HyperDX (the `telemetry` compose profile) keeps its **ClickHouse data** —
+traces, logs, metrics — in the named volume `hyperdx-ch-data`, so ingested
+telemetry survives `restart`, `down` and container recreates.
+
+**Dashboards are a different story.** HyperDX Local runs with no backend API
+server: dashboards and sources live in the *browser's* localStorage, so they are
+lost on a new browser/profile, cleared site data, or a different host. The
 dashboards we care about are therefore rebuilt from code here.
+
+> Note: the service is behind the `telemetry` profile, so a plain
+> `docker compose up -d` does **not** start it — pass `--profile telemetry`.
 
 ## API Performance
 
