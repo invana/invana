@@ -1,4 +1,4 @@
-"""Add events table for domain audit log (RFC-018).
+"""Add events table for domain audit log (docs/for-developers/modules/operate/features/audit-and-activity.md).
 
 Append-only, FKs ON DELETE SET NULL so the audit trail outlives the entities
 it describes. Indexes per RFC § Schema. Postgres-only trigger emits

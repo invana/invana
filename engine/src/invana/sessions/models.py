@@ -1,10 +1,10 @@
-"""SQLAlchemy async models for Query Sessions (RFC-024).
+"""SQLAlchemy async models for Query Sessions (docs/for-developers/modules/ask/spec.md).
 
 A ``Session`` is a threaded conversation against a graph: the user asks (a
 query, or natural language), the assistant answers. Each ask/answer is a pair of
 ``SessionMessage`` rows. Sessions are **graph-scoped and private to their
 creator**; both FKs hard-CASCADE (graph delete or user delete removes the
-sessions — see RFC-024 Decision 11).
+sessions — see docs/for-developers/modules/ask/spec.md).
 
 Only message *metadata* is stored — never the result payload (nodes/edges/rows).
 The canvas is repainted by re-running ``source_query`` (Decision 3).
@@ -42,7 +42,7 @@ def _new_id() -> str:
 
 
 class SessionSurface(enum.StrEnum):
-    """Which Studio surface a session lives on (RFC-031).
+    """Which Studio surface a session lives on (docs/for-developers/modules/ask/spec.md).
 
     ``explorer`` sessions query the graph (NL → query); ``modeller`` sessions
     author a model's draft (NL → ``propose_model``). Existing rows and the create
@@ -64,7 +64,8 @@ class SessionMessageStatus(enum.StrEnum):
     running = "running"
     ok = "ok"
     error = "error"
-    # The user stopped the thinking behind this reply (RFC-055 UC9).
+    # The user stopped the thinking behind this reply
+    # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
     stopped = "stopped"
 
 
@@ -98,7 +99,7 @@ class Session(Base):
         nullable=False,
         index=True,
     )
-    # Private to the creator (RFC-024 Decision 6); CASCADE on user delete
+    # Private to the creator (docs/for-developers/modules/ask/spec.md); CASCADE on user delete
     # (Decision 11) — sessions are private workspace, not an audit trail.
     created_by_id: Mapped[str] = mapped_column(
         String(36),
@@ -107,11 +108,11 @@ class Session(Base):
         index=True,
     )
 
-    # Which Studio surface this session lives on (RFC-031). ``explorer`` queries
+    # Which Studio surface this session lives on (docs/for-developers/modules/ask/spec.md). ``explorer`` queries
     # the graph; ``modeller`` authors a model draft. Defaults to ``explorer`` so
     # existing rows + the create path keep working.
     surface: Mapped[SessionSurface] = mapped_column(_surface_enum, default=SessionSurface.explorer, nullable=False)
-    # The model a ``modeller`` session authors (RFC-031 Decision 2). Bound on the
+    # The model a ``modeller`` session authors (docs/for-developers/modules/ask/spec.md). Bound on the
     # first generation when absent; ON DELETE SET NULL so deleting the model
     # un-binds the session rather than removing it. Always null for ``explorer``.
     model_id: Mapped[str | None] = mapped_column(
@@ -121,7 +122,7 @@ class Session(Base):
         index=True,
     )
 
-    # The agent this thread thinks through (RFC-051 D-A). One agent per
+    # The agent this thread thinks through (docs/for-developers/modules/agents/spec.md). One agent per
     # session; the per-ask override lives on rethink, not in the composer, so
     # "which agent answered" stays a single lookup on the thinking row.
     # Nullable only for rows written before agents existed — the create path
@@ -168,7 +169,8 @@ class SessionMessage(Base):
 
     # Assistant-only metadata (null on user rows).
     status: Mapped[SessionMessageStatus | None] = mapped_column(_status_enum, nullable=True)
-    # A canvas operation this turn records, when it isn't a composer query (RFC-046):
+    # A canvas operation this turn records, when it isn't a composer query
+    # (docs/for-developers/modules/explore/features/canvases.md):
     # "expand" (node-expand / traversal) or "load" ("Load to canvas"). Set on BOTH
     # rows of the pair so the UI can style the user row as an operation header and
     # exclude these turns from NL context / restore / composer history. Null on a
@@ -183,34 +185,39 @@ class SessionMessage(Base):
     query_language: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # The query that produced this reply, so it can be re-run (Decision 10).
     source_query: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # NL only — the model's one-line rationale for ``source_query`` (RFC-036).
+    # NL only — the model's one-line rationale for ``source_query`` (docs/for-developers/modules/ask/spec.md).
     # Replayed (with the query) as conversation context so a follow-up like
     # "only show 5" can refine the prior turn. Null on QL, on rerun, and on
     # existing rows.
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
     # NL clarification only — short answer options the user can pick instead of
-    # retyping (RFC-038). Set when this reply is a clarifying question (the reply
+    # retyping (docs/for-developers/modules/ask/features/clarifying-questions.md). Set when this reply is a clarifying
+    # question (the reply
     # has no ``source_query``); null otherwise.
     clarification_options: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # 👍/👎 on an assistant reply — a capture signal for the learning loop
-    # (RFC-038/039). "up" | "down"; null = no vote / cleared.
+    # (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+    # docs/for-developers/modules/workflows/features/promote-a-plan.md). "up" | "down"; null = no vote / cleared.
     feedback: Mapped[str | None] = mapped_column(String(4), nullable=True)
     row_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     execution_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # NL only — wall-clock of the LLM translation step that produced
-    # ``source_query`` (RFC-030). Null on QL and on rerun (no translation), so
+    # ``source_query`` (docs/for-developers/modules/ask/features/ask-in-natural-language.md). Null on QL and on rerun
+    # (no translation), so
     # the UI can show LLM time next to query time and see which dominated.
     llm_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The per-ask timeout (seconds) this message was sent with — budgets the LLM
     # translation (nl) and the query execution (nl + ql), so the composer can
-    # restore the user's choice on reopen and re-run honours it (RFC-030). Null
+    # restore the user's choice on reopen and re-run honours it
+    # (docs/for-developers/modules/ask/features/ask-in-natural-language.md). Null
     # when the ask carried no timeout, and on existing rows.
     timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     node_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     edge_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # The thinking that produced (or is producing) this reply (RFC-055) — its
+    # The thinking that produced (or is producing) this reply
+    # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — its
     # step rows are the reply's task trace. No FK: the thinking may be pruned
-    # (RFC-048 D11) while the reply stays. Null on user rows and old replies.
+    # (docs/for-developers/modules/ask/spec.md) while the reply stays. Null on user rows and old replies.
     thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

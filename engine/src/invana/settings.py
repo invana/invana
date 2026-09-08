@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     auth_token_bytes: int = 32  # bytes of entropy for opaque refresh tokens
     auth_access_token_ttl_minutes: int = 15
     auth_refresh_token_ttl_days: int = 7
-    # Username change cooldown — RFC-017. PATCH /auth/me with a new username inside the
+    # Username change cooldown — docs/for-developers/modules/identity-and-access/spec.md. PATCH /auth/me with a new
+    # username inside the
     # window returns 409. Set to 0 to disable the cooldown (useful in tests).
     auth_username_change_cooldown_days: int = 30
     # IP-based rate limit on GET /auth/username-available — the endpoint reveals
@@ -69,7 +70,8 @@ class Settings(BaseSettings):
     telemetry_enabled: bool = True
     telemetry_otlp_endpoint: str = "http://localhost:4317"
     # OTLP/HTTP collector endpoint the studio's browser spans are proxied to
-    # (RFC-025). Browsers can't speak OTLP gRPC, so /api/v1/telemetry/traces
+    # (docs/for-developers/modules/platform/features/telemetry.md). Browsers can't speak OTLP gRPC, so
+    # /api/v1/telemetry/traces
     # forwards their export here verbatim, keeping the collector off the network.
     telemetry_otlp_http_endpoint: str = "http://localhost:4318/v1/traces"
     telemetry_service_name: str = "invana-engine"
@@ -80,13 +82,14 @@ class Settings(BaseSettings):
     graph_health_interval_s: int = 30  # INVANA_GRAPH_HEALTH_INTERVAL_S
     graph_retry_max_interval_s: int = 60  # INVANA_GRAPH_RETRY_MAX_INTERVAL_S
 
-    # Explorer canvases — version history retention (RFC-047). Each canvas keeps
+    # Explorer canvases — version history retention (docs/for-developers/modules/explore/features/canvases.md). Each
+    # canvas keeps
     # at most this many saved states (newest wins); older ones are pruned when a
     # new state is captured. 0 disables pruning (keep all).
     canvas_history_limit: int = 30  # INVANA_CANVAS_HISTORY_LIMIT
 
     # Thinkings — each graph keeps its newest N thinkings (steps + stream), pruned
-    # when a new one opens (RFC-048 D11). 0 keeps all.
+    # when a new one opens (docs/for-developers/modules/ask/spec.md). 0 keeps all.
     thinking_history_limit: int = 500  # INVANA_THINKING_HISTORY_LIMIT
 
     # CORS — comma-separated allowed origins; use * for development only

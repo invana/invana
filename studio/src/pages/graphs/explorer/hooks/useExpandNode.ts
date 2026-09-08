@@ -6,7 +6,7 @@ import type {
 } from "../../../../types/traversal";
 
 /**
- * Imperative node-expand mutation (RFC-035). Each right-click "expand" is a POST
+ * Imperative node-expand mutation (docs/for-developers/modules/explore/features/graph-canvas.md). Each right-click "expand" is a POST
  * to the matching focused endpoint; the result is merged into the canvas by the
  * caller. Not a query — there's no cache key, it's fired on demand.
  */

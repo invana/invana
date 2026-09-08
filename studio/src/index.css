@@ -49,7 +49,7 @@
 	--color-card-foreground: var(--color-card-foreground);
 	/* Status tokens — the same vocabulary the design-kit ChatSession rows use
 	   (success / warning / info dots), so Studio markup can colour with them
-	   too (e.g. the active 👍 vote, the list row's status dot). RFC-054. */
+	   too (e.g. the active 👍 vote, the list row's status dot). docs/for-developers/modules/platform/features/design-system.md. */
 	--color-success: var(--color-success);
 	--color-success-foreground: var(--color-success-foreground);
 	--color-warning: var(--color-warning);
@@ -93,7 +93,7 @@
    tell which mode is active. Give the active mode a solid primary fill instead.
    Scoped under `.theme-picker` (passed to our ThemeSelector) + the fixed mode
    aria-labels, so the theme cards and the canvas-toolbar toggle groups are
-   untouched. (RFC-044) */
+   untouched. (docs/for-developers/modules/platform/features/theming.md) */
 .theme-picker [data-state="on"][aria-label="Light"],
 .theme-picker [data-state="on"][aria-label="Dark"],
 .theme-picker [data-state="on"][aria-label="System"] {

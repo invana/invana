@@ -1,4 +1,4 @@
-// Explorer canvases — saved, session-backed graph views (RFC-043).
+// Explorer canvases — saved, session-backed graph views (docs/for-developers/modules/explore/features/canvases.md).
 //
 // A canvas persists a painted view of the graph: the snapshot (the canvas
 // items), node positions, viewport, filters and settings, plus a title and a
@@ -15,7 +15,7 @@ export interface CanvasSnapshot {
 /** Node id → world position, captured from the live canvas store on save. */
 export type CanvasPositions = Record<string, { x: number; y: number }>;
 
-/** Visual rules for one node type (RFC-045). All optional — unset uses defaults. */
+/** Visual rules for one node type (docs/for-developers/modules/explore/features/graph-canvas.md). All optional — unset uses defaults. */
 export interface NodeTypeStyle {
 	/** Hex color, e.g. "#7c3aed". */
 	color?: string;
@@ -25,14 +25,14 @@ export interface NodeTypeStyle {
 	size?: number;
 }
 
-/** Visual rules for one edge type (RFC-045). */
+/** Visual rules for one edge type (docs/for-developers/modules/explore/features/graph-canvas.md). */
 export interface EdgeTypeStyle {
 	color?: string;
 	labelProperty?: string;
 	width?: number;
 }
 
-/** A canvas's per node/edge-TYPE-NAME visual rules (RFC-045). */
+/** A canvas's per node/edge-TYPE-NAME visual rules (docs/for-developers/modules/explore/features/graph-canvas.md). */
 export interface CanvasStyling {
 	nodeTypes?: Record<string, NodeTypeStyle>;
 	edgeTypes?: Record<string, EdgeTypeStyle>;
@@ -66,7 +66,7 @@ export interface Canvas extends CanvasSummary {
 	banner?: string;
 }
 
-// ── Canvas states — version history (RFC-047) ─────────────────────────────────
+// ── Canvas states — version history (docs/for-developers/modules/explore/features/canvases.md) ─────────────────────────────────
 
 /**
  * What produced a saved state: a composer query, a node expand, a load, or a
@@ -90,7 +90,7 @@ export interface CanvasStateSummary {
 }
 
 /**
- * A frozen, immutable point-in-time canvas state (RFC-047). `snapshot` is the
+ * A frozen, immutable point-in-time canvas state (docs/for-developers/modules/explore/features/canvases.md). `snapshot` is the
  * engine-native `canvas.exportState()` envelope (opaque here) — restored by
  * handing it back to `canvas.importState()`.
  */

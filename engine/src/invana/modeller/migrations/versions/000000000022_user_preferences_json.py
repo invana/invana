@@ -1,4 +1,4 @@
-"""Add ``users.preferences`` JSON bag (RFC-044).
+"""Add ``users.preferences`` JSON bag (docs/for-developers/modules/platform/features/theming.md).
 
 Backs per-user UI preferences — currently the studio theme selection under
 ``preferences.theme`` ({"theme", "mode", "accent"}), read/written via

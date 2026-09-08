@@ -1,4 +1,4 @@
-"""HTTP route tests for the Sessions API (RFC-024) against a real Postgres.
+"""HTTP route tests for the Sessions API (docs/for-developers/modules/ask/spec.md) against a real Postgres.
 
 These exercise routing, dependency wiring, serialization, and status codes for
 the non-execution behaviors (CRUD + the natural-language path, which doesn't
@@ -90,7 +90,8 @@ class TestSessionsRoutes:
         assert resp.json()["messages"] == []
 
         # A natural-language send with no LLM provider configured → 422 with an
-        # actionable, backend-owned message (provider resolution; RFC-030). The
+        # actionable, backend-owned message (provider resolution;
+        # docs/for-developers/modules/ask/features/ask-in-natural-language.md). The
         # failure rolls back before any message is written.
         resp = await client.post(f"{BASE}/{sid}/messages", json={"content": "hi", "mode": "nl"})
         assert resp.status_code == 422
@@ -140,7 +141,7 @@ class TestThinkingRoutes:
         """A ql send returns 202 with a thinking; the run settles in the background
         (the execute step fails here — no graph connection in this harness) and
         the steps are readable on the thinking, on the session detail, and as a
-        replayed stream (RFC-055 UC1 · UC4 · UC6 · UC12)."""
+        replayed stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md · UC4 · UC6 · UC12)."""
         sid = (await client.post(BASE, json={})).json()["id"]
         resp = await client.post(f"{BASE}/{sid}/messages", json={"content": "MATCH (n) RETURN n LIMIT 1", "mode": "ql"})
         assert resp.status_code == 202
@@ -170,7 +171,7 @@ class TestThinkingRoutes:
         assert reply["status"] == "error"
         assert reply["thinking_id"] == thinking_id
         # A QL ask through a planning agent is Plan (a template match, no LLM)
-        # then the seeded tail — RFC-051 § 11.10's table for `kind = ql`.
+        # then the seeded tail — docs/for-developers/modules/agents/spec.md's table for `kind = ql`.
         assert [s["label"] for s in reply["steps"]] == ["Plan", "Validate", "Execute", "Project", "Verify"]
 
         kinds: list[str] = []

@@ -65,7 +65,7 @@ export function LoginPage() {
 	const navigate = useNavigate();
 	const [params] = useSearchParams();
 	const { setSession } = useAuth();
-	// Username or email (RFC-034) — login accepts either.
+	// Username or email (docs/for-developers/modules/identity-and-access/features/accounts.md) — login accepts either.
 	const [identifier, setIdentifier] = useState("");
 	const [password, setPassword] = useState("");
 	// NOTE: cosmetic until the engine supports it. authApi.login / POST

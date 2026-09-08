@@ -1,4 +1,4 @@
-"""Pydantic request/response models for the Tasks API (RFC-057 § 11)."""
+"""Pydantic request/response models for the Tasks API (docs/for-developers/modules/work/spec.md)."""
 
 from __future__ import annotations
 

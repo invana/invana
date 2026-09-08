@@ -4,7 +4,7 @@
 always wins; these are the fallback used only if a row's ``model_id`` is blank,
 and the values the dev/test setup recommends. ``qwen3-coder:30b`` is the pinned
 keyless dev model (local Ollama); ``claude-opus-4-8`` is the production default;
-``claude-opus-5`` is the Claude Agent SDK default (RFC-053).
+``claude-opus-5`` is the Claude Agent SDK default (docs/for-developers/modules/agents/features/providers-and-models.md).
 """
 
 from __future__ import annotations

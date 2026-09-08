@@ -1,4 +1,4 @@
-"""Add clarification_options to session messages (RFC-038).
+"""Add clarification_options to session messages (docs/for-developers/modules/ask/features/clarifying-questions.md).
 
 When an NL reply is a clarifying question, the model can offer short answer
 options the user picks instead of retyping. Stored as JSON; null on every other

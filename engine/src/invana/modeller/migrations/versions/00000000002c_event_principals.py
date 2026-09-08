@@ -1,4 +1,4 @@
-"""Principals and the causal trace on ``events`` (S12a, RFC-057 § 9).
+"""Principals and the causal trace on ``events`` (S12a, docs/for-developers/modules/work/spec.md).
 
 ``actor_type`` becomes ``actor_kind`` and grows two values (``agent``,
 ``external``); ``actor_id`` **loses its FK to users**, because a principal is a
@@ -52,7 +52,8 @@ def upgrade() -> None:
         batch.add_column(sa.Column("skill_ids", sa.JSON(), nullable=False, server_default="[]"))
 
     if bind.dialect.name == "postgresql":
-        # Named by the RFC-018 migration; dropped here because ``actor_id`` is
+        # Named by the audit-event migration (docs/for-developers/modules/operate/features/audit-and-activity.md);
+        # dropped here because ``actor_id`` is
         # no longer always a user.
         bind.exec_driver_sql("ALTER TABLE events DROP CONSTRAINT IF EXISTS events_actor_id_fkey")
 

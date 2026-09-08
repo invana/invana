@@ -11,7 +11,7 @@ export interface ModelEditCtx {
 // Fallback property types — used ONLY when the bound backend reports no
 // supported types (no connection attached yet, or an unknown connector). Normally
 // the modeller renders the connection's backend+version-resolved
-// `supported_property_types` (RFC-022). This is the always-safe universal +
+// `supported_property_types` (docs/for-developers/modules/graph-connectors/features/capabilities.md). This is the always-safe universal +
 // semantic-overlay subset that every backend can store.
 export const FALLBACK_PROPERTY_TYPE_OPTIONS = [
 	"string",
@@ -26,7 +26,7 @@ export const FALLBACK_PROPERTY_TYPE_OPTIONS = [
 
 /**
  * Resolve the property-type options for a dropdown: the bound backend's
- * supported set when known, else the safe fallback (RFC-022).
+ * supported set when known, else the safe fallback (docs/for-developers/modules/graph-connectors/features/capabilities.md).
  */
 export function propertyTypeOptions(
 	supported: string[] | undefined,

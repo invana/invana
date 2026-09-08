@@ -47,8 +47,8 @@ import { stepsFor } from "./SessionTasksView";
 // ── User turn ─────────────────────────────────────────────────────────────────
 
 /**
- * The user's turn as a console prompt row (RFC-054): a full-bleed band with the
- * "❯" caret in the gutter. A canvas operation (expand / load, RFC-046) is still
+ * The user's turn as a console prompt row (docs/for-developers/modules/platform/features/design-system.md): a full-bleed band with the
+ * "❯" caret in the gutter. A canvas operation (expand / load, docs/for-developers/modules/explore/features/canvases.md) is still
  * a user action, so it keeps the same row — the operation's glyph replaces the
  * caret as the only cue that it came from the canvas rather than being typed.
  */
@@ -82,16 +82,16 @@ export interface AssistantTurnProps {
 	/** A run is in flight somewhere in the session — disables re-run. */
 	isRunning: boolean;
 	/** The full step list for this reply's run, merged across a clarification
-	 *  pause/resume (RFC-055 UC7) so a paused-then-continued run reads as one
+	 *  pause/resume (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) so a paused-then-continued run reads as one
 	 *  seamless list — same as the reference mock's `resume()`, which mutates
 	 *  a single turn in place rather than starting a second one. Falls back to
 	 *  this reply's own steps when omitted. */
 	steps?: ThinkingStep[];
-	/** Clarifying rounds to nest under their step (RFC-055 UC7) — see
+	/** Clarifying rounds to nest under their step (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — see
 	 *  `StepList`'s `clarifications` prop. */
 	clarifications?: Map<string, StepClarification[]>;
 	/** This reply's graph result is already on the canvas — the thread saw a
-	 *  `load` operation turn for it (RFC-046), so the offer is spent. */
+	 *  `load` operation turn for it (docs/for-developers/modules/explore/features/canvases.md), so the offer is spent. */
 	loadedToCanvas?: boolean;
 	onRerun: (messageId: string) => void;
 	onFetchContext: (messageId: string) => Promise<SessionContextTurn[]>;
@@ -103,7 +103,7 @@ export interface AssistantTurnProps {
 }
 
 /**
- * The assistant's turn (RFC-055). While its thinking runs the row is a live
+ * The assistant's turn (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). While its thinking runs the row is a live
  * plan: the current step with a spinner and elapsed, the step rows beneath it
  * moving as the stream arrives, the model's reasoning under Understand. Once
  * settled it is an activity row whose gutter dot carries the outcome —
@@ -253,7 +253,7 @@ function SettledTurn({
 	// And on the happy path: the reply's sentence ("Returned 10839 nodes and
 	// 5419 relationships.") is minted by the Project step out of the very counts
 	// that step's own row prints — `shape_for_canvas` returns the summary and
-	// the detail from one `v.nodes`/`v.edges` (RFC-033). So while the timeline is
+	// the detail from one `v.nodes`/`v.edges` (docs/for-developers/modules/ask/features/the-answer-surface.md). So while the timeline is
 	// open the step has already said it, and the body keeps only what a step row
 	// can't carry: the load offer. Fold the steps away and the sentence is the
 	// turn's one line again. Only query turns project this way; a modeller
@@ -271,8 +271,8 @@ function SettledTurn({
 	// A graph result is an offer the reply makes on its own line — "Returned 10
 	// nodes and 0 relationships. [Load to canvas]" — answered by clicking, and
 	// the answer is recorded underneath. The click state is page-local (like the
-	// result it acts on, RFC-024); `loadedToCanvas` is the same fact read back
-	// from the thread's own `load` operation turn (RFC-046), so a reload still
+	// result it acts on, docs/for-developers/modules/ask/spec.md); `loadedToCanvas` is the same fact read back
+	// from the thread's own `load` operation turn (docs/for-developers/modules/explore/features/canvases.md), so a reload still
 	// shows it as answered.
 	const graph = loadableGraph(result);
 	const [clicked, setClicked] = useState(false);
@@ -296,7 +296,7 @@ function SettledTurn({
 	// for every nl reply; the disclosure resolves to "this question only" when empty.
 	const hasContext = message.mode === "nl";
 	// 👍/👎 rate a real answer — not canvas operations, which aren't the model's
-	// answer to a question (RFC-046).
+	// answer to a question (docs/for-developers/modules/explore/features/canvases.md).
 	const canVote = !!message.sourceQuery && !message.operation;
 	const sourceQuery = message.sourceQuery ?? view?.query?.query;
 

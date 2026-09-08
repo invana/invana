@@ -1,5 +1,5 @@
 /**
- * The four RFC-057 work canvases, each adapted onto one {@link WorkGraphCanvas}.
+ * The four work canvases (docs/for-developers/modules/work/spec.md), each adapted onto one {@link WorkGraphCanvas}.
  *
  * Every adapter answers the same two questions — what are the columns, and
  * what does an edge mean — and nothing else. Keeping them in one file makes
@@ -7,7 +7,7 @@
  * **required order**, a `lineage`'s is **causal depth**, and an `envelope` has
  * only two (allowed and disallowed).
  *
- * The renderer underneath is the Explorer's and Modeller's canvas (RFC-060).
+ * The renderer underneath is the Explorer's and Modeller's canvas (docs/for-developers/modules/explore/features/graph-canvas.md).
  * There is no second one any more.
  */
 
@@ -97,7 +97,7 @@ export function PlanCanvas({
 /**
  * The steps every plan carries whatever the ask was. They are the **frame**,
  * not the workflow — drawn quiet, so the template's own steps carry the accent
- * (RFC-051 § 11.10).
+ * (docs/for-developers/modules/agents/spec.md).
  */
 const ALWAYS_PRESENT = new Set([
 	"understand_intent",
@@ -124,7 +124,7 @@ export function WorkflowCanvas({
 		label: step.label,
 		sub: step.pinned.length
 			? // A **count**, never a claim: a pin lives on one agent's envelope and
-				// a library entry is used by N of them (RFC-059 D2).
+				// a library entry is used by N of them (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 				`${step.task} · ${step.pinned_by_count > 1 ? `pinned by ${step.pinned_by_count}` : "pinned"}`
 			: step.task,
 		// The engine's `depth` — the longest path from a root, not the index in
@@ -316,7 +316,7 @@ export function LineageCanvas({
 			selectedNodeId={selectedNodeId}
 			selectedEdgeId={selectedEdgeId}
 			onSelectNode={(id, node) => {
-				// **The per-node-kind branch** (RFC-059 D6). An agent selects into
+				// **The per-node-kind branch** (docs/for-developers/modules/explore/features/selection-and-the-panel.md). An agent selects into
 				// the roster; a task navigates, because the Agents panel has no row
 				// for one; a person is inert — MVP has no person surface, so there
 				// is nowhere to go and nothing to state.

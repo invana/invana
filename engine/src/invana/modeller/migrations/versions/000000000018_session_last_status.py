@@ -1,4 +1,4 @@
-"""Add denormalized last_status to query sessions (RFC-024).
+"""Add denormalized last_status to query sessions (docs/for-developers/modules/ask/spec.md).
 
 Tracks the status of a session's latest assistant reply on the ``sessions`` row
 so the list can mark a session failed/running without loading its messages.

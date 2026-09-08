@@ -1,4 +1,4 @@
-"""HTTP routes for Projects, staffing, and the derived plan (RFC-057 § 11).
+"""HTTP routes for Projects, staffing, and the derived plan (docs/for-developers/modules/work/spec.md).
 
 GET/POST   /projects
 GET/PATCH  /projects/{key}

@@ -21,7 +21,7 @@
  * | `envelope` | allowed vs not | a `require` precondition | no |
  * | `lineage` | causal depth | authored · spawned · delegated-for | no |
  *
- * **The canvas law still holds** (RFC-059 § 2): it selects and draws. Exactly
+ * **The canvas law still holds** (docs/for-developers/modules/agents/features/lineage.md): it selects and draws. Exactly
  * one kind writes, `plan`, and only where the geometry *is* the datum —
  * drawing the edge is creating the dependency — and it hands off to the same
  * endpoint the panel uses.
@@ -392,7 +392,7 @@ export function WorkGraphCanvas({
  * Runs the layout and frames it — on mount, and again whenever the drawing
  * changes.
  *
- * Three ordering facts shape this, all of them learned the hard way (RFC-060
+ * Three ordering facts shape this, all of them learned the hard way (docs/for-developers/modules/explore/features/graph-canvas.md
  * § 5):
  *
  * 1. **The renderer initialises asynchronously.** A layout run before
@@ -475,7 +475,7 @@ function ThemeBridge() {
  *
  * Nodes and edges are both selectable because on a `lineage` the **edge** is
  * the interesting thing — it stands for an event, with an actor and a cause
- * (RFC-059 D7).
+ * (docs/for-developers/modules/agents/features/lineage.md).
  *
  * **Each direction has to know which one it is.** The two effects run in the
  * same commit, canvas→panel first, so "the canvas disagrees with the prop" is

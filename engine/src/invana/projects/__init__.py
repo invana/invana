@@ -1,4 +1,4 @@
-"""Projects — how work inside a graph is organised (RFC-057 § 5).
+"""Projects — how work inside a graph is organised (docs/for-developers/modules/work/spec.md).
 
 A Project is a container for related tasks, staffed by users and agents. The
 **graph** stays the reasoning boundary (agents never cross it); the Project is

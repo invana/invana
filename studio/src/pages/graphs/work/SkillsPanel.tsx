@@ -10,7 +10,7 @@
  * ## `offered` and `reported` are not the same claim
  *
  * This distinction is the whole design of the usage list, and it is a promise
- * about honesty rather than a UI nicety (RFC-057 § 8.3):
+ * about honesty rather than a UI nicety (docs/for-developers/modules/work/spec.md):
  *
  * | Badge | What it means | How we know |
  * |---|---|---|

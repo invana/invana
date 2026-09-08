@@ -1,4 +1,4 @@
-"""Understand — what the ask *means* inside this graph (RFC-051 § 11.9 D-B).
+"""Understand — what the ask *means* inside this graph (docs/for-developers/modules/agents/spec.md).
 
 This is the cheap classifier that runs before anything writes a query. It
 answers three questions and nothing else:

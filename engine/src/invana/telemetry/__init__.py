@@ -12,7 +12,8 @@ Decorators (import from invana.telemetry.decorators):
 
 Everything here is resolved lazily via ``__getattr__`` so that importing the
 package (e.g. ``invana.telemetry.recorders`` from the connector / LLM client) does
-not pull in OpenTelemetry — the optional ``telemetry`` extra (RFC-041).
+not pull in OpenTelemetry — the optional ``telemetry`` extra
+(docs/for-developers/modules/operate/features/observability.md).
 """
 
 __all__ = ["TelemetryMiddleware", "instrument_app", "setup_telemetry"]

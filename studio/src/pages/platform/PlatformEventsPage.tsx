@@ -14,7 +14,7 @@ import { useEventStream } from "../../hooks/useEventStream";
 import type { AuditEvent } from "../../types/events";
 
 /**
- * Platform-wide events view (RFC-018) — superuser-only. Mirrors the per-graph
+ * Platform-wide events view (docs/for-developers/modules/operate/features/audit-and-activity.md) — superuser-only. Mirrors the per-graph
  * EventsSection layout but operates over the global `/api/v1/events`
  * endpoint and adds a graph filter dropdown.
  */

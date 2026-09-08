@@ -1,8 +1,9 @@
-"""Add ``credential_kind`` to ``llm_providers`` (RFC-056).
+"""Add ``credential_kind`` to ``llm_providers`` (docs/for-developers/modules/agents/features/providers-and-models.md).
 
 Disambiguates ``api_key_encrypted`` for ``claude_agent_sdk`` rows: a Claude API
 key vs. a ``claude setup-token`` subscription token. Nullable, no backfill —
-NULL means "api_key" semantics for every existing row (the only shape RFC-053
+NULL means "api_key" semantics for every existing row (the only shape
+docs/for-developers/modules/agents/features/providers-and-models.md describes
 originally had) and is simply unused for every non-``claude_agent_sdk`` kind.
 
 Revision ID: 000000000029

@@ -71,7 +71,7 @@ class SessionStore:
         """The most recent messages with ``seq < before_seq``, oldest-first.
 
         Used to assemble the conversation-context window for NL translation
-        (RFC-036). ``before_seq`` is the current ask's user ``seq`` so the two
+        (docs/for-developers/modules/ask/spec.md). ``before_seq`` is the current ask's user ``seq`` so the two
         just-inserted rows (the user message and the running placeholder) are
         excluded. Bounded by ``limit`` so long threads don't bloat the prompt.
         """

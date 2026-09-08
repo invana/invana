@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Canvases API client (RFC-043).
+// Canvases API client (docs/for-developers/modules/explore/features/canvases.md).
 //
 // The engine speaks snake_case DTOs; the Studio UI consumes the camelCase
 // `Canvas` / `CanvasSummary` shapes (with `Date`s). Mapping happens here so the

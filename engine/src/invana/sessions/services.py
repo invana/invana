@@ -1,8 +1,9 @@
-"""Service layer for Query Sessions (RFC-024).
+"""Service layer for Query Sessions (docs/for-developers/modules/ask/spec.md).
 
 Owns session/message persistence. Sessions are private to their creator and
 graph-scoped; ``get_or_404`` enforces both. Answering an ask — translate,
-validate, execute, project — is the thinking runtime's job (RFC-055,
+validate, execute, project — is the thinking runtime's job
+(docs/for-developers/modules/ask/features/streaming-and-the-workflow.md,
 ``invana.thinking``); this module keeps the helpers those tasks share
 (provider resolution, grounding, history assembly, modeller draft binding).
 """
@@ -35,12 +36,12 @@ from invana.sessions.store import SessionStore
 
 _LANGUAGE_LABEL = {"cypher": "Cypher", "gremlin": "Gremlin"}
 
-# How many prior turns to replay as conversation context for an NL ask (RFC-036),
+# How many prior turns to replay as conversation context for an NL ask (docs/for-developers/modules/ask/spec.md),
 # so a follow-up like "only show 5" can refine the previous query. Bounded to keep
 # the prompt small; this is read-only translation, so the risk is low.
 _HISTORY_TURNS = 6
 
-# Backend-owned copy for NL-mode failures (RFC-028). The user typed a question,
+# Backend-owned copy for NL-mode failures. The user typed a question,
 # not a query, so the raw driver error (a Cypher/Gremlin parser message) is
 # meaningless to them — show guidance keyed off the failure category instead.
 # The real error is still captured in the audit event + OTel span for review.
@@ -87,7 +88,7 @@ def _values_from_result(result: QueryResponse, limit: int = 10) -> list[str]:
 
 
 def _context_turns(rows: list[SessionMessage]) -> list[dict]:
-    """Prior successful turns as structured ``{prompt, query, rationale}`` (RFC-036).
+    """Prior successful turns as structured ``{prompt, query, rationale}`` (docs/for-developers/modules/ask/spec.md).
 
     Pairs each user prompt with the assistant's generated query (and rationale,
     when present). Only ``ok`` turns that carry a ``source_query`` contribute —
@@ -95,12 +96,13 @@ def _context_turns(rows: list[SessionMessage]) -> list[dict]:
     Orphaned user turns (whose assistant reply failed or is still running) are
     dropped, keeping the sequence a clean alternation. This is the single source
     of truth for both the replayed history (``_assemble_history``) and the UI
-    disclosure (RFC-040).
+    disclosure (docs/for-developers/modules/ask/features/reasoning-trace.md).
     """
     turns: list[dict] = []
     pending_user: str | None = None
     for m in rows:  # ascending seq
-        # Canvas operations (expand/load) are not conversational turns (RFC-046) —
+        # Canvas operations (expand/load) are not conversational turns
+        # (docs/for-developers/modules/explore/features/canvases.md) —
         # their generated traversal must never leak into NL translation context.
         # Skipping both rows of the pair also clears any pending user prompt, but
         # a real query's prompt is always immediately followed by its own reply,
@@ -118,7 +120,8 @@ def _context_turns(rows: list[SessionMessage]) -> list[dict]:
                     {"kind": "query", "prompt": pending_user, "query": m.source_query, "rationale": m.rationale or ""}
                 )
             else:
-                # A clarification reply (RFC-038): no query ran; its content is the
+                # A clarification reply (docs/for-developers/modules/ask/features/clarifying-questions.md): no query
+                # ran; its content is the
                 # question. Replayed so the model remembers what it asked.
                 turns.append({"kind": "clarify", "prompt": pending_user, "question": m.content})
             pending_user = None
@@ -128,7 +131,7 @@ def _context_turns(rows: list[SessionMessage]) -> list[dict]:
 
 
 def _assemble_history(rows: list[SessionMessage]) -> list[dict]:
-    """Structured prior turns → provider-agnostic chat messages (RFC-036).
+    """Structured prior turns → provider-agnostic chat messages (docs/for-developers/modules/ask/spec.md).
 
     Plain text, not tool_use/tool_result blocks: those are provider-specific,
     whereas user/assistant text serializes identically across every provider
@@ -209,7 +212,8 @@ async def get_message_or_404(
 
 
 async def set_feedback(session: AsyncSession, *, message: SessionMessage, value: str | None) -> SessionMessage:
-    """Record a 👍/👎 vote on an assistant reply (RFC-038/039) — the capture
+    """Record a 👍/👎 vote on an assistant reply (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+    docs/for-developers/modules/workflows/features/promote-a-plan.md) — the capture
     signal the learning loop will later distil. ``None`` clears the vote."""
     message.feedback = value
     await session.flush()
@@ -217,10 +221,11 @@ async def set_feedback(session: AsyncSession, *, message: SessionMessage, value:
 
 
 async def get_message_context(session: AsyncSession, *, message: SessionMessage) -> list[dict]:
-    """Recompute the conversation context (RFC-036) sent for an assistant turn.
+    """Recompute the conversation context (docs/for-developers/modules/ask/spec.md) sent for an assistant turn.
 
     Reuses the exact functions ``send_message`` uses, so the result is identical
-    to what was replayed to the model — see RFC-040. Empty for a user message, a
+    to what was replayed to the model — see docs/for-developers/modules/ask/features/reasoning-trace.md. Empty for a
+    user message, a
     non-``nl`` reply (ql turns send no context), or a first turn. ``before_seq``
     is ``message.seq - 1`` (the triggering user turn's seq), matching the window
     ``send_message`` built.
@@ -246,7 +251,7 @@ async def create_session(
     model_id: str | None = None,
     agent_id: str | None = None,
 ) -> Session:
-    # A modeller session may bind to a model up front (RFC-031 Decision 2). Re-scope
+    # A modeller session may bind to a model up front (docs/for-developers/modules/ask/spec.md). Re-scope
     # to the route's graph so a cross-graph model id 404s rather than leaks. An
     # introspected ("global") model is read-only — never an authoring target; drop
     # the binding and let the first generation create a fresh studio model.
@@ -258,7 +263,7 @@ async def create_session(
         if model.origin == "introspected":
             model_id = None
 
-    # Every session names an agent (RFC-051 D-A). The picker's default comes
+    # Every session names an agent (docs/for-developers/modules/agents/spec.md). The picker's default comes
     # from the surface, so a user who picks nothing still gets one — and the
     # header can always say which mind is answering.
     from invana.agents import services as agent_services
@@ -311,7 +316,7 @@ async def update_session(
 
     Changing the agent takes effect on the **next** thought — earlier thinkings
     keep the agent they ran under, because ``thinkings.agent_id`` is the record
-    and the session is only configuration (RFC-051 § 11.2).
+    and the session is only configuration (docs/for-developers/modules/agents/spec.md).
     """
     if title is not None:
         sess.title = title
@@ -406,7 +411,8 @@ async def record_operation(
     edge_count: int = 0,
     add_to_totals: bool = False,
 ) -> tuple[SessionMessage, SessionMessage]:
-    """Append a canvas-operation turn (RFC-046) — a user/assistant pair whose
+    """Append a canvas-operation turn (docs/for-developers/modules/explore/features/canvases.md) — a user/assistant pair
+    whose
     ``operation`` marks it as an expand/load rather than a composer query.
 
     Reuses the assistant reply's existing result fields so the thread renders it
@@ -454,7 +460,7 @@ async def record_operation(
 async def record_load(
     session: AsyncSession, *, sess: Session, payload: RecordOperation
 ) -> tuple[SessionMessage, SessionMessage]:
-    """Log a "Load to canvas" click as a session turn (RFC-046).
+    """Log a "Load to canvas" click as a session turn (docs/for-developers/modules/explore/features/canvases.md).
 
     ``add_to_totals`` is false: the loaded query's rows were already counted when
     it first ran, so re-projecting them must not double the session's totals.
@@ -479,13 +485,13 @@ async def record_load(
     )
 
 
-# ── Modeller generation (RFC-031) ──────────────────────────────────────────────
+# ── Modeller generation (docs/for-developers/modules/ask/spec.md) ──────────────────────────────────────────────
 
 
 def _model_summary(summary: str, counts: dict[str, int]) -> str:
     """Assistant reply for a generation turn: the model's summary + what was added.
 
-    Backend-owned message (RFC-028) so the FE needs no extra fields — the counts
+    Backend-owned message so the FE needs no extra fields — the counts
     ride the existing ``content``. The "Added …" line is appended only when
     something new was created (a pure refinement of existing types shows just the
     summary)."""
@@ -504,7 +510,7 @@ def _model_summary(summary: str, counts: dict[str, int]) -> str:
 async def _ensure_model_and_draft(
     session: AsyncSession, *, sess: Session, graph: Graph, prompt: str
 ) -> tuple[GraphModel, GraphVersion]:
-    """Resolve the model + editable draft a modeller session authors (RFC-031 D2).
+    """Resolve the model + editable draft a modeller session authors (docs/for-developers/modules/ask/spec.md).
 
     Bound session → load its model + draft (creating a draft if it has none).
     Unbound (or bound to a deleted/read-only model) → create a fresh studio model

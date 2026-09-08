@@ -1,4 +1,4 @@
-// Reusable left-rail list panel chrome (RFC-043).
+// Reusable left-rail list panel chrome (docs/for-developers/modules/explore/features/canvases.md).
 //
 // The Sessions panel established the shape of every Explorer left rail: a
 // `TabbedPanel` with a persistent tab, an icon-only header (refresh · search ·

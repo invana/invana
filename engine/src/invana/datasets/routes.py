@@ -1,6 +1,7 @@
 """Dataset read endpoints — graph-scoped under /u/{username}/{graphSlug}/datasets.
 
-View-only (RFC-020): list datasets, their import jobs, and each job's status,
+View-only (docs/for-developers/modules/bring-data-in/features/load-data.md): list datasets, their import jobs, and each
+job's status,
 counts, validation report, and logs. Imports are triggered by the CLI
 (`invana datasets import`); upload-from-UI is deferred.
 """

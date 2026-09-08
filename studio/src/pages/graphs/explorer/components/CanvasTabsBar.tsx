@@ -36,7 +36,7 @@ interface Props {
 	onHelp: () => void;
 	/** Toggle the per-type styling panel. */
 	onStyle: () => void;
-	/** Toggle the version-history timeline panel (RFC-047). */
+	/** Toggle the version-history timeline panel (docs/for-developers/modules/explore/features/canvases.md). */
 	onHistory: () => void;
 	/** Inspector panel currently collapsed? Drives the show/hide toggle. */
 	inspectorClosed: boolean;
@@ -95,7 +95,7 @@ function TabLabel({
 	onEdit: () => void;
 	onClose: () => void;
 }) {
-	// A tab shows its session's title (RFC-045). Match the breadcrumb's empty-name
+	// A tab shows its session's title (docs/for-developers/modules/explore/features/graph-canvas.md). Match the breadcrumb's empty-name
 	// fallback so an unnamed session reads the same in both places.
 	const label = title || "New session";
 	return (
@@ -152,7 +152,7 @@ function comingSoon(
 }
 
 /**
- * The Explorer main-section header (RFC-043): open-canvas tabs on the left with
+ * The Explorer main-section header (docs/for-developers/modules/explore/features/canvases.md): open-canvas tabs on the left with
  * a "+" to start a blank canvas, and right-side canvas actions (display
  * settings, find-in-canvas, inspector toggle). Built on @invana/ui TabbedPanel
  * as a header-only strip — the canvas itself stays mounted as a sibling below,

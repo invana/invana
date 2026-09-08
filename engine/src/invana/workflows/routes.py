@@ -1,4 +1,4 @@
-"""HTTP routes for the workflow library (RFC-051 § 11.9 D-E).
+"""HTTP routes for the workflow library (docs/for-developers/modules/agents/spec.md).
 
     GET  /workflows                 the library
     GET  /workflows/{key}           detail + used-by + the DAG the canvas draws
@@ -8,7 +8,7 @@
 
 **Promote is the only write.** Authoring a workflow from scratch stays
 post-1.0 — a spec drives dispatch, so authoring is an execution surface and
-needs its own threat model (`mvp.md` § *Not in MVP*, RFC-051 § 6). The panel
+needs its own threat model (`mvp.md` § *Not in MVP*, docs/for-developers/modules/agents/spec.md). The panel
 says so out loud rather than hiding the absence.
 """
 
@@ -64,7 +64,7 @@ class WorkflowRead(BaseModel):
     step_count: int = 0
     # Runs, and of those the ones a *Verify* step called served. A rate with no
     # verified run behind it is `null`, never 0% — "never asked" and "asked and
-    # failed" are different facts (RFC-051 § 11.9 D-E).
+    # failed" are different facts (docs/for-developers/modules/agents/spec.md).
     runs: int = 0
     served_rate: float | None = None
     last_run_at: str | None = None
@@ -74,7 +74,7 @@ class WorkflowListResponse(BaseModel):
     items: list[WorkflowRead]
     total: int
     # Studio renders this verbatim in the panel's status bar. Stating the
-    # deferral is the design (RFC-059 § 5, *not a gap*).
+    # deferral is the design (docs/for-developers/modules/explore/features/selection-and-the-panel.md, *not a gap*).
     authoring: str = "post-MVP"
 
 
@@ -89,7 +89,7 @@ class DagNode(BaseModel):
     depth: int = 0
     # Which of this step's args the envelope fixed — as a **count**, never as a
     # claim: a pin lives on one agent's envelope, and a library entry is used
-    # by N (RFC-059 D2).
+    # by N (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
     pinned: list[str] = []
     pinned_by_count: int = 0
     pinned_by: list[AgentChip] = []
@@ -228,7 +228,7 @@ async def export_workflow(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """The surface form (RFC-051 § 3.1, *one schema, two encodings*)."""
+    """The surface form (docs/for-developers/modules/agents/spec.md, *one schema, two encodings*)."""
     workflow = await _get_or_404(session, graph_id=graph.id, key=key, version=version)
     body = to_yaml(workflow)
     return Response(
@@ -248,7 +248,8 @@ async def promote(
 ) -> WorkflowRead:
     """Turn a plan that served into a library entry — the one write in MVP.
 
-    This is RFC-039's *review* stage, applied to plans: a human decides that a
+    This is the *review* stage of docs/for-developers/modules/workflows/features/promote-a-plan.md, applied to plans: a
+    human decides that a
     generated shape is worth keeping, and it gets a key and a version so the
     next promotion is diffable against it.
     """

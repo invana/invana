@@ -1,4 +1,4 @@
-"""Drop graph_models.persona + is_default (RFC-021).
+"""Drop graph_models.persona + is_default (docs/for-developers/modules/connect-and-model/features/domain-models.md).
 
 Both are removed from `GraphModel`: models are distinguished by name + origin
 (studio/yaml/introspected), not a persona role, and there is no "default" model

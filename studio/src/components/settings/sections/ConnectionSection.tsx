@@ -33,7 +33,7 @@ interface Props {
 /**
  * Connection settings rendered as a two-tab `TabbedPanel`: **Connection**
  * (read-only details + edit form) and **Capabilities** (the backend's
- * version-resolved property types + features, RFC-022). Rendered directly inside
+ * version-resolved property types + features, docs/for-developers/modules/graph-connectors/features/capabilities.md). Rendered directly inside
  * the docked `SettingsPanel` — chrome (expand / close) comes from `headerActions`.
  */
 export function ConnectionSection({

@@ -1,8 +1,9 @@
 """Plan — the workflow one thinking runs, when no template fits.
 
 The common case never reaches this module: *Plan* matches a template by intent
-and costs no LLM call (RFC-051 § 11.9 D-B). This is the other case — a
-`compound` ask whose shape no library entry has — and it stays inside RFC-048
+and costs no LLM call (docs/for-developers/modules/agents/spec.md). This is the other case — a
+`compound` ask whose shape no library entry has — and it stays inside the envelope
+(docs/for-developers/modules/ask/spec.md)
 **D2** for the same reason the ``plan`` task does: the model proposes a
 **document**, and the interpreter validates it against the envelope before
 anything is dispatched.
@@ -92,7 +93,8 @@ async def generate_plan(
 
     ``repair_errors`` is the whole rejection list rather than the first
     problem — the one repair is worth more when the model can see everything
-    that was wrong with the last attempt (RFC-052's posture, one level up).
+    that was wrong with the last attempt (docs/for-developers/modules/ask/features/when-it-cannot-answer.md's posture,
+    one level up).
     """
     messages: list[dict] = [
         {

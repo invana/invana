@@ -10,15 +10,15 @@ export interface SessionContextDisclosureProps {
 	/** This reply's own question (the preceding user prompt) — shown last so the
 	 *  full exchange the model saw is self-contained. */
 	prompt?: string;
-	/** Fetch the prior turns the model was given (RFC-036/040). */
+	/** Fetch the prior turns the model was given (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/reasoning-trace.md). */
 	onFetch: (messageId: string) => Promise<SessionContextTurn[]>;
 	/** Collapse — the parent unmounts this block. */
 	onClose: () => void;
 }
 
 /**
- * "What the model saw" for an NL reply (RFC-040), as a console disclosure under
- * the activity row (RFC-054). Mounted when the user opens context, so the
+ * "What the model saw" for an NL reply (docs/for-developers/modules/ask/features/reasoning-trace.md), as a console disclosure under
+ * the activity row (docs/for-developers/modules/platform/features/design-system.md). Mounted when the user opens context, so the
  * fetch happens once per open; the header meta reads "loading…" until the
  * turns land, then counts them.
  */

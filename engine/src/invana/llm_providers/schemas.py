@@ -13,7 +13,8 @@ class LLMProviderCreate(BaseModel):
     provider: LLMProviderKind
     model_id: str = Field(..., min_length=1, max_length=255)
     api_key: str | None = Field(default=None, min_length=1)
-    # claude_agent_sdk only (RFC-056) — disambiguates what `api_key` holds.
+    # claude_agent_sdk only (docs/for-developers/modules/agents/features/providers-and-models.md) — disambiguates what
+    # `api_key` holds.
     # Rejected on every other provider kind.
     credential_kind: LLMCredentialKind | None = None
     base_url: str | None = Field(default=None, max_length=2048)
@@ -25,7 +26,8 @@ class LLMProviderUpdate(BaseModel):
     model_id: str | None = Field(default=None, min_length=1, max_length=255)
     # If provided, re-encrypts; if omitted, leaves stored key untouched.
     api_key: str | None = Field(default=None, min_length=1)
-    # claude_agent_sdk only (RFC-056); see LLMProviderCreate.
+    # claude_agent_sdk only (docs/for-developers/modules/agents/features/providers-and-models.md); see
+    # LLMProviderCreate.
     credential_kind: LLMCredentialKind | None = None
     base_url: str | None = Field(default=None, max_length=2048)
     guardrails: dict | None = None

@@ -48,7 +48,8 @@ def _classify_neo4j_error(code: str | None) -> str:
     return QueryErrorCategory.UNKNOWN
 
 
-# openCypher baseline capability profile (RFC-022). Covers Neo4j + Memgraph, which
+# openCypher baseline capability profile (docs/for-developers/modules/graph-connectors/features/capabilities.md). Covers
+# Neo4j + Memgraph, which
 # both speak Bolt/openCypher. Vendor connectors (e.g. invana-neo4j) narrow the
 # version window and add vendor features via ``CYPHER_PROFILE.merge(...)``.
 CYPHER_PROFILE = CapabilityProfile(

@@ -1,5 +1,5 @@
 // Capture a downscaled PNG screenshot of the live Explorer canvas for a session's
-// banner (RFC-045) / a canvas-state thumbnail (RFC-047). Uses the canvas engine's
+// banner (docs/for-developers/modules/explore/features/graph-canvas.md) / a canvas-state thumbnail (docs/for-developers/modules/explore/features/canvases.md). Uses the canvas engine's
 // own image export (`GraphCanvas.exportDataURL`, @invana/canvas ≥ 0.0.11) — the
 // blessed GPU export path, sized via `maxSize` — instead of a hand-rolled PixiJS
 // extract + offscreen downscale.
@@ -12,7 +12,7 @@ const MAX_EDGE = 600;
 /**
  * Longest-edge size (px) of a canvas *state* (version-history) thumbnail — much
  * smaller than the sessions-list banner, since timeline rows are tiny. Keeping
- * these small is the main lever on version-history storage (RFC-047).
+ * these small is the main lever on version-history storage (docs/for-developers/modules/explore/features/canvases.md).
  */
 export const STATE_THUMB_MAX_EDGE = 288;
 

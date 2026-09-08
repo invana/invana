@@ -1,4 +1,5 @@
-"""Service-layer tests for Explorer Canvases (RFC-043) — real Postgres, no mocks.
+"""Service-layer tests for Explorer Canvases (docs/for-developers/modules/explore/features/canvases.md) — real Postgres,
+no mocks.
 
 Canvas persistence is app-DB only, so these never touch a graph database. They
 exercise the shared-visibility, 1:1-backing, archive and cascade behaviours that

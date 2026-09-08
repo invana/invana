@@ -17,7 +17,7 @@ class AgentStore:
         include_ephemeral: bool = False,
         include_retired: bool = False,
     ) -> list[Agent]:
-        """The roster. Ephemeral children are hidden by default (RFC-057 § 7.1)
+        """The roster. Ephemeral children are hidden by default (docs/for-developers/modules/work/spec.md)
         — they are still fully present in lineage and the trace."""
         stmt = select(Agent).where(Agent.graph_id == graph_id)
         if not include_ephemeral:

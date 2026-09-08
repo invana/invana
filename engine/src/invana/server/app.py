@@ -35,7 +35,8 @@ async def lifespan(app: FastAPI):
     app.state.graph_connection_manager = manager
     await manager.startup()
 
-    # RFC-018 — per-worker LISTEN events daemon for SSE live tail. Started
+    # docs/for-developers/modules/operate/features/audit-and-activity.md — per-worker LISTEN events daemon for SSE live
+    # tail. Started
     # here so its lifecycle tracks the app's; subscribers (SSE handlers) hold
     # references into this broadcaster's queues.
     from invana.events.notify import broadcaster as event_broadcaster
@@ -43,7 +44,8 @@ async def lifespan(app: FastAPI):
     app.state.event_broadcaster = event_broadcaster
     await event_broadcaster.start()
 
-    # RFC-055 — the inline thinking runtime: one asyncio task per session ask.
+    # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline thinking runtime: one asyncio
+    # task per session ask.
     # Startup fails whatever a previous process left mid-flight.
     from invana.thinking.runtime import ThinkingRuntime
 
@@ -142,7 +144,8 @@ def create_app() -> FastAPI:
     app.include_router(events_router)
     app.include_router(graph_events_router)
 
-    # RFC-025 — proxy the studio's browser OTLP/HTTP span export to the collector.
+    # docs/for-developers/modules/platform/features/telemetry.md — proxy the studio's browser OTLP/HTTP span export to
+    # the collector.
     # Only mounted when telemetry is on; excluded from auto-instrumentation in
     # telemetry/setup.py so the proxy never traces itself.
     if settings.telemetry_enabled:

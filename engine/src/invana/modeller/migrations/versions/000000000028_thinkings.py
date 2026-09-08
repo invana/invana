@@ -1,4 +1,5 @@
-"""Thoughts · thinkings · thinking_steps · thought_stream (RFC-048 / RFC-055, S9b).
+"""Thoughts · thinkings · thinking_steps · thought_stream (docs/for-developers/modules/ask/spec.md ·
+docs/for-developers/modules/ask/features/streaming-and-the-workflow.md, S9b).
 
 The record behind the sessions task trace: the ask (``thoughts``), each run
 over it (``thinkings``), one row per task attempt (``thinking_steps``) and the

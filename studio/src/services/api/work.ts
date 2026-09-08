@@ -36,7 +36,7 @@ export const agentsApi = {
 	) => {
 		const params = new URLSearchParams();
 		// Spawned helpers are hidden by default — they are still fully present
-		// in lineage and the trace (RFC-057 § 7.1).
+		// in lineage and the trace (docs/for-developers/modules/work/spec.md).
 		if (opts.includeEphemeral) params.set("include_ephemeral", "true");
 		if (opts.includeRetired) params.set("include_retired", "true");
 		const q = params.toString();

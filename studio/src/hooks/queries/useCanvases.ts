@@ -1,4 +1,4 @@
-// TanStack Query hooks for Explorer canvases (RFC-043). Mirrors useGraphs /
+// TanStack Query hooks for Explorer canvases (docs/for-developers/modules/explore/features/canvases.md). Mirrors useGraphs /
 // sessions: a list query plus create / update / delete mutations that invalidate
 // the graph's canvas list on success.
 
@@ -28,7 +28,7 @@ export function useCanvasesQuery(
 }
 
 /**
- * Lazily fetch a single canvas's `banner` screenshot (RFC-045). The list
+ * Lazily fetch a single canvas's `banner` screenshot (docs/for-developers/modules/explore/features/graph-canvas.md). The list
  * summary omits the banner (heavy), so a row that advertised `hasBanner` pulls
  * it on demand through here. Cached by canvas id — opening the canvas later
  * reuses it. Disabled until a `canvasId` is given (rows with no banner never

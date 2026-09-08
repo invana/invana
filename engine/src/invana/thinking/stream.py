@@ -1,4 +1,4 @@
-"""The thought stream: persist-then-broadcast emissions, and SSE framing (RFC-048).
+"""The thought stream: persist-then-broadcast emissions, and SSE framing (docs/for-developers/modules/ask/spec.md).
 
 ``Broadcaster`` is the in-process fan-out — one ``asyncio.Queue`` per
 subscriber, keyed by thinking id. Producer and consumers share the API process

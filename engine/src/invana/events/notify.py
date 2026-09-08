@@ -1,4 +1,5 @@
-"""LISTEN/NOTIFY daemon + in-process broadcaster for live event tail (RFC-018).
+"""LISTEN/NOTIFY daemon + in-process broadcaster for live event tail
+(docs/for-developers/modules/operate/features/audit-and-activity.md).
 
 One daemon connection per worker process LISTENs on the Postgres ``events``
 channel. The `events_notify_insert` trigger fires ``pg_notify`` after every

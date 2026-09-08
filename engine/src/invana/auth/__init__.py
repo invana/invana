@@ -1,4 +1,4 @@
-"""Authentication & authorisation — Layer 1 (RFC-017).
+"""Authentication & authorisation — Layer 1 (docs/for-developers/modules/identity-and-access/spec.md).
 
 See docs/for-developers/modules/identity-and-access/spec.md for the design.
 

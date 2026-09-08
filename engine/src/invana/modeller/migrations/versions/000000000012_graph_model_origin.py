@@ -1,4 +1,5 @@
-"""Add graph_models.origin (RFC-021 — system vs authored provenance).
+"""Add graph_models.origin (docs/for-developers/modules/connect-and-model/features/domain-models.md — system vs authored
+provenance).
 
 ``origin`` distinguishes the read-only, system-managed **global** model
 (``introspected`` — regenerated from the physical DB) from hand-authored

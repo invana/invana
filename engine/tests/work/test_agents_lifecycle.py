@@ -1,4 +1,4 @@
-"""Agent lifecycle and lineage (RFC-057 § 4, § 7) — the parts that protect the trace.
+"""Agent lifecycle and lineage (docs/for-developers/modules/work/spec.md, § 7) — the parts that protect the trace.
 
 Retire is not delete, a seeded agent is not deletable, and a spawned child's
 reach is its parent's reach or narrower. Those three are what keep the roster
@@ -201,7 +201,7 @@ class TestLineage:
 
         lineage = await agent_services.lineage(session, agent=agent)
         kinds = {n.kind for n in lineage.nodes}
-        # The first canvas kind whose nodes are heterogeneous (RFC-059 § 6.3).
+        # The first canvas kind whose nodes are heterogeneous (docs/for-developers/modules/agents/features/lineage.md).
         assert kinds >= {"agent", "task"}
         assert any(e.kind == "spawned" for e in lineage.edges)
         assert any(e.kind == "assigned" for e in lineage.edges)

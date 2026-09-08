@@ -1,8 +1,8 @@
-"""Add query sessions tables (RFC-024).
+"""Add query sessions tables (docs/for-developers/modules/ask/spec.md).
 
 A ``Session`` is a threaded conversation against a graph; ``session_messages``
 are its ordered user/assistant turns. Both graph-scoped and private to the
-creator — graph delete and user delete hard-CASCADE (RFC-024 Decision 11).
+creator — graph delete and user delete hard-CASCADE (docs/for-developers/modules/ask/spec.md).
 Only message metadata is stored, never result payloads.
 
 Revision ID: 000000000016

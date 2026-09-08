@@ -114,7 +114,7 @@ async def skill_usage(
 ) -> SkillUsageResponse:
     """Where this skill is carried, and where it was offered or reported.
 
-    Two levels, labelled honestly (RFC-057 § 8.3): *offered* is a fact written
+    Two levels, labelled honestly (docs/for-developers/modules/work/spec.md): *offered* is a fact written
     by prompt assembly; *reported* is the model saying it followed the prose.
     ``reported`` on a row is the difference, and the badge says so.
     """

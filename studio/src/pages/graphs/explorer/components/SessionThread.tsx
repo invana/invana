@@ -16,7 +16,7 @@ export interface SessionThreadProps {
 	session: Session;
 	/** A run is in flight — threads through to the turns (disables re-run). */
 	isRunning: boolean;
-	/** Transient per-message query results, keyed by assistant message id (RFC-033). */
+	/** Transient per-message query results, keyed by assistant message id (docs/for-developers/modules/ask/features/the-answer-surface.md). */
 	results: Record<string, QueryResponse | null>;
 	onRerun: (messageId: string) => void;
 	onFetchContext: (messageId: string) => Promise<SessionContextTurn[]>;
@@ -27,7 +27,7 @@ export interface SessionThreadProps {
 }
 
 /**
- * The open session's transcript (RFC-054): the design-kit `ChatSession` scroll
+ * The open session's transcript (docs/for-developers/modules/platform/features/design-system.md): the design-kit `ChatSession` scroll
  * surface with one console row per message. The session title lives in the
  * panel's tab header (a breadcrumb back to the list) and the composer is the
  * panel footer, so this is the scrolling body only.
@@ -51,7 +51,7 @@ export function SessionThread({
 	const thinkingViews = useThinkingStore((s) => s.views);
 
 	// A clarifying question, once answered, is done being a chat turn — it was
-	// a step inside the run, not a separate exchange (RFC-055 UC7, reference
+	// a step inside the run, not a separate exchange (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md, reference
 	// mock's `resume()`: one turn mutates in place, never a second one). Once
 	// a later reply resumes the same thinking, fold the question (and the
 	// user's answer right after it) out of the transcript; the full
@@ -76,7 +76,7 @@ export function SessionThread({
 	}, [session.messages]);
 
 	// "Load to canvas" is answered *inside* the reply that offered it, so its
-	// operation turn (RFC-046) doesn't also start a turn of its own: the
+	// operation turn (docs/for-developers/modules/explore/features/canvases.md) doesn't also start a turn of its own: the
 	// `❯ Load to canvas` prompt and its "Loaded N nodes … onto the canvas."
 	// reply fold away, and the reply whose result was painted records it as
 	// `└ you loaded this to canvas` under its Project step. The turn is still
@@ -126,7 +126,7 @@ export function SessionThread({
 				if (message.role === "user") {
 					return <PromptTurn key={message.id} message={message} />;
 				}
-				// The full auditable timeline for this run (RFC-055 UC7): steps
+				// The full auditable timeline for this run (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): steps
 				// merged across a clarification pause/resume, with the question
 				// (and, once resolved, the answer) nested under the step it
 				// paused on instead of floating above the list.

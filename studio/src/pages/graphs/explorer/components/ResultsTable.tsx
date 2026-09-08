@@ -9,7 +9,7 @@ import {
 } from "@invana/ui";
 import { useState } from "react";
 
-// Inline, windowed preview of tabular query results (RFC-033). Renders only the
+// Inline, windowed preview of tabular query results (docs/for-developers/modules/ask/features/the-answer-surface.md). Renders only the
 // first `visible` rows so a large result never bloats the thread DOM; "Load
 // more" reveals the next page from the already-fetched rows (no extra fetch).
 //

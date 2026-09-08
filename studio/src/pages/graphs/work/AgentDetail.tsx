@@ -5,7 +5,7 @@
  * Every other work detail states facts: bare values on labelled rows, no
  * containers, nothing greyed out (see {@link DetailRows}). This one is the
  * deliberate exception, and the design keeps the two visibly distinct so a
- * read-only detail never reads as broken (RFC-059 D10): here a value that can
+ * read-only detail never reads as broken (docs/for-developers/modules/explore/features/selection-and-the-panel.md): here a value that can
  * change sits in a bordered field, and a value that cannot — a pin's owner, a
  * template's key — keeps the statement grammar.
  *

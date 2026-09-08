@@ -1,4 +1,4 @@
-"""Explorer node-expand service (RFC-035).
+"""Explorer node-expand service (docs/for-developers/modules/explore/features/graph-canvas.md).
 
 Resolves the graph's live connector and calls the focused ``data_reader``
 traversal methods (read + count), then emits a ``graph.expand`` audit event.
@@ -138,7 +138,7 @@ def _expand_summary(nodes: int, edges: int) -> str:
 
 
 def _expand_prompt(req: Any, by: dict[str, str]) -> str:
-    """Human-readable user-turn text for an expand (RFC-046)."""
+    """Human-readable user-turn text for an expand (docs/for-developers/modules/explore/features/canvases.md)."""
     qualifier = ""
     if "edge_label" in by:
         qualifier = f'"{by["edge_label"]}" '
@@ -158,7 +158,8 @@ async def _record_expand(
     by: dict[str, str],
     language: str,
 ) -> None:
-    """Log the expand as a session turn (RFC-046), when it targets a session.
+    """Log the expand as a session turn (docs/for-developers/modules/explore/features/canvases.md), when it targets a
+    session.
 
     Best-effort: an unknown/foreign ``session_id`` is skipped rather than fatal,
     so a bad id never breaks the expand itself. Runs in the route's transaction,

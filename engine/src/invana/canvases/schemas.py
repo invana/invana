@@ -1,4 +1,5 @@
-"""Pydantic request/response models for the Canvases API (RFC-043, RFC-047)."""
+"""Pydantic request/response models for the Canvases API (docs/for-developers/modules/explore/features/canvases.md,
+docs/for-developers/modules/explore/features/canvases.md)."""
 
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ class CanvasUpdate(BaseModel):
     positions: dict | None = None
     settings: dict | None = None
     styling: dict | None = None
-    # Base64 PNG data URL of the canvas screenshot (RFC-045).
+    # Base64 PNG data URL of the canvas screenshot (docs/for-developers/modules/explore/features/graph-canvas.md).
     banner: str | None = None
     pinned: bool | None = None
     archived: bool | None = None
@@ -87,7 +88,8 @@ class CanvasListResponse(BaseModel):
     total: int
 
 
-# ── Canvas versions (RFC-047) ───────────────────────────────────────────────────
+# ── Canvas versions (docs/for-developers/modules/explore/features/canvases.md)
+# ───────────────────────────────────────────────────
 
 
 class CanvasStateCreate(BaseModel):

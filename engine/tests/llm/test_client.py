@@ -1,4 +1,4 @@
-"""LLM runtime tests (RFC-032).
+"""LLM runtime tests (docs/for-developers/modules/agents/features/providers-and-models.md).
 
 Per repo rule 7 (real services, no mocks) and to keep CI keyless, the positive
 path runs against a **real local Ollama** and skips cleanly when it is not
@@ -78,7 +78,7 @@ async def test_complete_tool_unwired_provider_raises() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Claude Agent SDK provider (RFC-053)
+# Claude Agent SDK provider (docs/for-developers/modules/agents/features/providers-and-models.md)
 # ---------------------------------------------------------------------------
 
 

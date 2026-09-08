@@ -264,7 +264,7 @@ class VersionSummary(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Graph Model (RFC-019)
+# Graph Model (docs/for-developers/modules/connect-and-model/features/domain-models.md)
 # ---------------------------------------------------------------------------
 
 

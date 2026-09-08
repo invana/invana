@@ -1,4 +1,5 @@
-"""Render a graph model version into compact schema grounding (RFC-030).
+"""Render a graph model version into compact schema grounding
+(docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 The active ``GraphVersion`` (node types, edge types, property keys) becomes a
 short text block the translator puts in the system prompt — this is what keeps
@@ -35,7 +36,8 @@ def render_model_context(version: GraphVersion | None) -> str:
 
 
 def _desc(text: str | None) -> str:
-    """A trailing ``— description`` only when one is authored (RFC-038).
+    """A trailing ``— description`` only when one is authored
+    (docs/for-developers/modules/ask/features/clarifying-questions.md).
 
     Descriptions teach the model what a label/property *means* so it can map the
     user's words to the schema (e.g. "length" → ``longest``) without hand-written
@@ -56,12 +58,12 @@ def _props(mappings: list[TypePropertyMapping]) -> str:
 
 
 def render_skills(skills: list[Skill]) -> str:
-    """The graph's prose, as the model sees it (RFC-040).
+    """The graph's prose, as the model sees it (docs/for-developers/modules/ask/features/reasoning-trace.md).
 
     Each skill contributes *when to use it* and *how* — the two halves it was
     authored as. The names are what ``thinking_steps.skills_offered`` records:
     "this prose was in the prompt" is a fact, and it is the only level of skill
-    attribution that is one (RFC-057 § 8.3).
+    attribution that is one (docs/for-developers/modules/work/spec.md).
     """
     if not skills:
         return ""

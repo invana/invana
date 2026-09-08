@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Thinking types (RFC-048 / RFC-055).
+// Thinking types (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
 //
 // A session ask opens a *thinking*: a run of a workflow (understand → validate
 // → execute → project) whose steps are recorded one row per attempt and whose
@@ -73,7 +73,7 @@ export interface Diagnosis {
 	retryable: boolean;
 }
 
-/** Live state of one thinking, folded from its stream (RFC-055 § 9.4). */
+/** Live state of one thinking, folded from its stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). */
 export interface ThinkingView {
 	id: string;
 	sessionId: string;

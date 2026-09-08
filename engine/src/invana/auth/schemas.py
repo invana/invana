@@ -36,7 +36,8 @@ class UsernameAvailabilityResponse(BaseModel):
 class GraphMembershipOut(BaseModel):
     """A user's membership in a Graph — what /auth/me returns.
 
-    Membership is binary (RFC-023); there is no role field.
+    Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md); there is no role
+    field.
     """
 
     graph_id: str
@@ -67,7 +68,8 @@ class UserOut(BaseModel):
     is_superuser: bool
     username_last_changed_at: datetime | None
     graphs: list[GraphMembershipOut]
-    # Free-form per-user UI preferences bag (RFC-044). Holds the theme selection
+    # Free-form per-user UI preferences bag (docs/for-developers/modules/platform/features/theming.md). Holds the theme
+    # selection
     # under `theme`; studio reads `preferences.theme` to hydrate the picker.
     preferences: dict = Field(default_factory=dict)
 
@@ -85,7 +87,8 @@ class AuthResponse(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    # Superuser-provisioned (RFC-023): the platform admin supplies the new
+    # Superuser-provisioned (docs/for-developers/modules/identity-and-access/features/membership.md): the platform admin
+    # supplies the new
     # account's email directly (no invitation carries it anymore).
     email: EmailStr
     first_name: str = Field(min_length=1, max_length=120)
@@ -96,7 +99,7 @@ class RegisterRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     # Username or email. `email` is accepted as a back-compat alias for clients
-    # that still post {"email": ...} (RFC-034).
+    # that still post {"email": ...} (docs/for-developers/modules/identity-and-access/features/accounts.md).
     identifier: str = Field(
         min_length=1,
         max_length=320,
@@ -119,7 +122,8 @@ class LogoutRequest(BaseModel):
 
 
 class ThemePreference(BaseModel):
-    """The studio theme selection stored under `preferences.theme` (RFC-044)."""
+    """The studio theme selection stored under `preferences.theme`
+    (docs/for-developers/modules/platform/features/theming.md)."""
 
     theme: str = Field(max_length=64)
     mode: Literal["light", "dark", "system"]

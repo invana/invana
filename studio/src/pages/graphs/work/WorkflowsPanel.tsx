@@ -1,16 +1,16 @@
 /**
- * The workflow library (RFC-051 § 11.9 D-E, journey J6).
+ * The workflow library (docs/for-developers/modules/agents/spec.md, journey J6).
  *
  * **Read-only, and it says so.** Authoring a workflow is out of MVP — a spec
  * drives dispatch, so authoring is an execution surface and needs its own
  * threat model. The status bar states that rather than leaving a user to
  * discover it by clicking; a canvas is not a loophole in a threat model
- * (RFC-059 § 5).
+ * (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
  *
  * The step detail is where the design earns itself. Every value is a statement,
  * not a disabled input — and a pin is drawn as a **count**, never as a claim,
  * because a pin lives on one agent's envelope while a library entry is used by
- * N (RFC-059 D2). The `pinned by` row of agent chips is the precise answer, and
+ * N (docs/for-developers/modules/explore/features/selection-and-the-panel.md). The `pinned by` row of agent chips is the precise answer, and
  * it is plural by construction (D3); there is no `Open envelope ›` link,
  * because "which of the N?" has no honest default (D4).
  */
@@ -416,7 +416,7 @@ function WorkflowDetailBlock({
 /**
  * The selected step. Nothing here is editable, and the affordance for that
  * lives in the *container* — bare mono values on labelled rows — rather than in
- * a greyed-out state (RFC-059 § 6.1).
+ * a greyed-out state (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
  */
 function StepDetail({
 	step,

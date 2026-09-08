@@ -1,4 +1,5 @@
-"""DB access layer for ``canvases`` rows (RFC-043, RFC-047)."""
+"""DB access layer for ``canvases`` rows (docs/for-developers/modules/explore/features/canvases.md,
+docs/for-developers/modules/explore/features/canvases.md)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ class CanvasStore:
         sort: str = "updated",
         include_archived: bool = False,
     ) -> list[Canvas]:
-        # Shared graph-wide (RFC-043 Decision 3): scoped by graph only, NOT by
+        # Shared graph-wide (docs/for-developers/modules/explore/features/canvases.md): scoped by graph only, NOT by
         # creator. Pinned float to the top; within each group, newest by the
         # chosen field.
         sort_col = Canvas.created_at if sort == "created" else Canvas.updated_at
@@ -61,7 +62,8 @@ class CanvasStore:
 
 
 class CanvasStateStore:
-    """DB access for the append-only ``canvas_states`` history (RFC-047)."""
+    """DB access for the append-only ``canvas_states`` history
+    (docs/for-developers/modules/explore/features/canvases.md)."""
 
     async def list_for_canvas(
         self,
@@ -93,7 +95,8 @@ class CanvasStateStore:
         await session.flush()
 
     async def prune_for_canvas(self, session: AsyncSession, *, canvas_id: str, keep: int) -> int:
-        """Delete all but the newest ``keep`` states of a canvas (RFC-047 retention).
+        """Delete all but the newest ``keep`` states of a canvas
+        (docs/for-developers/modules/explore/features/canvases.md retention).
 
         A no-op when ``keep`` <= 0 (keep-all). Returns the number deleted.
         """

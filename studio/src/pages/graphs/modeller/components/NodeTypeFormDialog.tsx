@@ -84,7 +84,7 @@ export function NodeTypeFormDialog({
 					: (validationMode as "strict" | "permissive"),
 		};
 		try {
-			// Draft edits stage silently (RFC-029) — suppress the per-request toast;
+			// Draft edits stage silently (docs/for-developers/modules/connect-and-model/features/model-editor.md) — suppress the per-request toast;
 			// Publish is the single commit.
 			await suppressActionToast(async () => {
 				if (isEdit && nodeType) {

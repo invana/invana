@@ -1,4 +1,4 @@
-"""Add timeout_s to session messages (RFC-030).
+"""Add timeout_s to session messages (docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 Records the LLM translation timeout (seconds) an NL ask was sent with, on the
 assistant message, so the composer can restore the user's choice when a session

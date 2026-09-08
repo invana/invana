@@ -1,5 +1,5 @@
 """Metric recorders for hot paths whose emit-point can't use ``@capture_metrics``
-(RFC-041).
+(docs/for-developers/modules/operate/features/observability.md).
 
 The decorator assumes a bound ``self`` and a fixed 4-instrument shape
 (duration/count/errors/in_flight). Three domains don't fit that:

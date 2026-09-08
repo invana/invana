@@ -1,4 +1,4 @@
-"""NL → grounded query translation tests (RFC-030).
+"""NL → grounded query translation tests (docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 ``render_model_context`` is a pure function (no external deps). ``nl_to_query``
 runs against a real local Ollama and skips when it is not reachable.

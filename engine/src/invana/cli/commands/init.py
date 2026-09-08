@@ -1,6 +1,7 @@
 """invana init — bootstrap the root superuser.
 
-Per RFC-017, no personal Graph is auto-created. The root user lands on an
+Per docs/for-developers/modules/identity-and-access/spec.md, no personal Graph is auto-created. The root user lands on
+an
 empty ``/graphs`` list in Studio and creates their first Graph manually.
 
 Idempotent: refuses to recreate if any superuser already exists. The new

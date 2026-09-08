@@ -55,7 +55,7 @@ export function PropertyKeyFormDialog({
 		ctx.username,
 		ctx.graphSlug,
 	);
-	// Only the property types the bound backend supports for its version (RFC-022).
+	// Only the property types the bound backend supports for its version (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 	const typeOptions = propertyTypeOptions(connection?.supported_property_types);
 
 	const [name, setName] = useState("");

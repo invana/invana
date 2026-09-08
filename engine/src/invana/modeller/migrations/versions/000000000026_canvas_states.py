@@ -1,4 +1,4 @@
-"""Canvas version history (RFC-047).
+"""Canvas version history (docs/for-developers/modules/explore/features/canvases.md).
 
 Adds the append-only ``canvas_states`` table: one immutable snapshot per
 canvas-mutating turn (query / expand / load), each carrying its own banner
@@ -56,7 +56,8 @@ def upgrade() -> None:
         ),
         sa.Column("kind", sa.String(length=16), nullable=False),
         sa.Column("label", sa.String(length=255), nullable=False, server_default=""),
-        # gzipped canvas.exportState() envelope (RFC-047 storage optimisation) -
+        # gzipped canvas.exportState() envelope (docs/for-developers/modules/explore/features/canvases.md storage
+        # optimisation) -
         # compresses ~5-10x and accrues one row per turn.
         sa.Column("snapshot_gz", sa.LargeBinary(), nullable=False),
         sa.Column("source_query", sa.Text(), nullable=True),

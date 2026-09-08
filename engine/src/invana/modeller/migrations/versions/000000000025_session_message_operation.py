@@ -1,4 +1,4 @@
-"""Record canvas operations as session turns (RFC-046).
+"""Record canvas operations as session turns (docs/for-developers/modules/explore/features/canvases.md).
 
 Adds ``session_messages.operation`` (nullable ``"expand"`` | ``"load"``) so a
 node-expand or a "Load to canvas" click can be logged as a message pair

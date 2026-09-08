@@ -1,5 +1,5 @@
 /**
- * The agent roster (RFC-057 J3), and the way into one agent's own surface.
+ * The agent roster (docs/for-developers/modules/work/spec.md J3), and the way into one agent's own surface.
  *
  * *As a graph owner, I want to see every agent in this graph, who or what
  * created it, and what it has done, so that spawned agents are never
@@ -650,7 +650,7 @@ function AgentSummary({
 
 /**
  * An edge on a lineage canvas **is an event**, and selecting it is the point of
- * the trace (RFC-059 D7): actor, on behalf of whom, caused by what. Nothing
+ * the trace (docs/for-developers/modules/agents/features/lineage.md): actor, on behalf of whom, caused by what. Nothing
  * else in Studio shows a single causal hop this directly — the Activity tree
  * shows the shape, this shows the one link.
  */

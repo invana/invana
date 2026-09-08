@@ -37,7 +37,7 @@ export function SettingsSection({ username, graphSlug }: Props) {
 	const mutation = useUpdateGraphMutation();
 	const archived = graph?.status === "archived";
 
-	// Success toasts are owned by the backend (RFC-028): the API returns a
+	// Success toasts are owned by the backend: the API returns a
 	// `{ message, data }` envelope and the axios layer toasts `message` centrally,
 	// so we only handle the error here.
 	const save = (data: GraphUpdate) => {

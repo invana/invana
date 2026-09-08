@@ -115,7 +115,7 @@ uv run --directory engine invana init --non-interactive \
 
 The command is **idempotent** — if any user with `is_superuser=true` already exists, it exits without making changes. To re-bootstrap, wipe the `users` table (or the whole DB) first.
 
-> **Email is optional.** The `users.email` column is nullable, so accounts can be provisioned without one (`invana users create` and the API likewise). Login accepts **username _or_ email** (RFC-034), so an email-less account signs in by username; an account with an email can use either.
+> **Email is optional.** The `users.email` column is nullable, so accounts can be provisioned without one (`invana users create` and the API likewise). Login accepts **username _or_ email** (docs/for-developers/modules/identity-and-access/features/accounts.md), so an email-less account signs in by username; an account with an email can use either.
 
 From there, additional accounts come from an operator with shell access (`invana users`) or from Studio: log into `http://localhost:8300/login`, open the user menu → **Invitations**, and issue invite URLs. See `docs/system-design.md §4.1` for the bootstrap flow.
 

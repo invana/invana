@@ -49,7 +49,8 @@ async def register(
     actor: User = Depends(require_superuser),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
-    """Provision a new account. Superuser-only (RFC-023) — self-service signup removed."""
+    """Provision a new account. Superuser-only (docs/for-developers/modules/identity-and-access/features/membership.md)
+    — self-service signup removed."""
     out = await services.register(session, payload=payload, actor_id=actor.id)
     await session.commit()
     return out

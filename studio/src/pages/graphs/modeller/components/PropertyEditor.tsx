@@ -94,7 +94,7 @@ export function PropertyEditor({
 		ctx.username,
 		ctx.graphSlug,
 	);
-	// Only the property types the bound backend supports for its version (RFC-022).
+	// Only the property types the bound backend supports for its version (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 	const typeOptions = propertyTypeOptions(connection?.supported_property_types);
 
 	// Which existing row is in edit mode (by mapping id), the in-flight draft, and
@@ -146,7 +146,7 @@ export function PropertyEditor({
 		const name = draft.name.trim();
 		if (!name) return;
 		try {
-			// Draft edits stage silently (RFC-029): suppress the per-request toast and
+			// Draft edits stage silently (docs/for-developers/modules/connect-and-model/features/model-editor.md): suppress the per-request toast and
 			// emit no summary — the table updates off the refetched draft, and Publish
 			// is the single commit.
 			await suppressActionToast(() =>
@@ -178,7 +178,7 @@ export function PropertyEditor({
 		}
 		try {
 			// Adding a property fans out to two requests (create key + patch the
-			// type's mappings); both stage silently (RFC-029).
+			// type's mappings); both stage silently (docs/for-developers/modules/connect-and-model/features/model-editor.md).
 			await suppressActionToast(async () => {
 				// Reuse an existing key of the same name (keys are shared across types);
 				// otherwise create a new one with the chosen type + cardinality.

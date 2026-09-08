@@ -1,4 +1,4 @@
-"""The activity tree for one task (RFC-057 § 9.3).
+"""The activity tree for one task (docs/for-developers/modules/work/spec.md).
 
 *Who did what, for whom, caused by what* — assembled from two sources and one
 shape. ``events`` supplies the domain writes and the causal edges
@@ -23,7 +23,7 @@ from invana.thinking.models import Thinking, ThinkingStep
 from invana.work.schemas import ActivityNode, TaskActivityResponse
 
 # What a step's payload can no longer show once the stream has aged out
-# (RFC-048 D11). The step row itself survives — only the emission detail goes.
+# (docs/for-developers/modules/ask/spec.md). The step row itself survives — only the emission detail goes.
 _EXPIRED = "expired after 30 d"
 
 

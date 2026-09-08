@@ -1,4 +1,4 @@
-"""Add rationale to session messages (RFC-036).
+"""Add rationale to session messages (docs/for-developers/modules/ask/spec.md).
 
 Persists the model's one-line rationale for a generated ``source_query`` on the
 assistant message, so it can be replayed (with the query) as conversation

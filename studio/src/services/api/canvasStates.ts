@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Canvas states API client — version history (RFC-047).
+// Canvas states API client — version history (docs/for-developers/modules/explore/features/canvases.md).
 //
 // A `CanvasState` is a frozen, immutable snapshot of a canvas captured at each
 // canvas-mutating turn (query / expand / load). The engine speaks snake_case

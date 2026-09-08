@@ -3,11 +3,11 @@ import { Network } from "lucide-react";
 import type { QueryResponse } from "../../../../types/query";
 import { ResultsTable } from "./ResultsTable";
 
-// Renders an assistant reply's result inline in the thread (RFC-033): a windowed
+// Renders an assistant reply's result inline in the thread (docs/for-developers/modules/ask/features/the-answer-surface.md): a windowed
 // table for tabular results; a graph result is an offer on the reply's own line
 // instead (see `LoadToCanvasAction`) — the counts it used to box up are already
 // in the reply text and the Project step above it.
-// Results are transient (held in the page, re-fetched by re-run) — RFC-024.
+// Results are transient (held in the page, re-fetched by re-run) — docs/for-developers/modules/ask/spec.md.
 
 export interface ResultBlockProps {
 	result: QueryResponse | null | undefined;
@@ -38,7 +38,7 @@ export function loadableGraph(
  * the reply's own line ("Returned 10 nodes and 0 relationships. [Load to
  * canvas]") rather than in a bordered panel underneath, and once answered the
  * line below records what happened — the same asked / you-answered grammar the
- * clarifying steps use (RFC-055 UC7).
+ * clarifying steps use (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
  */
 export function LoadToCanvasAction({ onLoad }: { onLoad: () => void }) {
 	return (

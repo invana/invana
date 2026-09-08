@@ -1,5 +1,5 @@
 /**
- * TanStack Query hooks for paginated audit-event reads (RFC-018).
+ * TanStack Query hooks for paginated audit-event reads (docs/for-developers/modules/operate/features/audit-and-activity.md).
  *
  * Keyset pagination — the `next_cursor` from the response is fed back into
  * the next query as `cursor`. We use `useInfiniteQuery` so the Studio

@@ -50,7 +50,7 @@ interface Props {
 }
 
 /**
- * The Explorer's saved-canvases panel (RFC-043) — a native left-rail section
+ * The Explorer's saved-canvases panel (docs/for-developers/modules/explore/features/canvases.md) — a native left-rail section
  * beside Sessions and Model. Shares the Sessions panel chrome ({@link
  * ListPanelChrome}): a paginated list of the graph's shared canvases, with
  * search, sort/archive filters, and per-row hover actions (edit · pin · archive

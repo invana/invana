@@ -1,6 +1,6 @@
-"""Turning an agent's envelope into the rows a thinking runs (RFC-051 § 11.4).
+"""Turning an agent's envelope into the rows a thinking runs (docs/for-developers/modules/agents/spec.md).
 
-Two modes, one function. RFC-051 D-C ships both and makes the mode **the
+Two modes, one function. docs/for-developers/modules/agents/spec.md ships both and makes the mode **the
 agent's**, not the ask's — the envelope's ``entry`` says whether this agent
 plans, which is what keeps "two agents thinking the same thought differently"
 meaningful.
@@ -8,12 +8,12 @@ meaningful.
 | Mode | Envelope | What is queued at open |
 |---|---|---|
 | **M1 static** | ``entry`` is a task, ``steps`` are given | every step, before the
-  first LLM call — RFC-055 UC1 unchanged |
+  first LLM call — docs/for-developers/modules/ask/features/streaming-and-the-workflow.md unchanged |
 | **M3 plan-first** | ``entry`` is ``understand`` / ``plan`` | *Understand* and
   *Plan* only; the rest appear when ``plan.proposed`` lands |
 
 A static agent is the degenerate case of a planning one, which is the sign the
-abstraction is right (RFC-048's phrasing, one level up).
+abstraction is right (docs/for-developers/modules/ask/spec.md's phrasing, one level up).
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def select_template(*, envelope: Envelope, ask_kind: str, intent_kind: str) -> T
 
     A template the envelope does not list is not selected even if the intent map
     points at it: the envelope permits, the map suggests, the Plan step selects
-    (RFC-051 D-E).
+    (docs/for-developers/modules/agents/spec.md).
     """
     template = template_for(ask_kind=ask_kind, intent_kind=intent_kind)
     if template is None:

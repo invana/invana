@@ -1,4 +1,5 @@
-"""Add ``claude_agent_sdk`` to the ``llm_provider_kind`` enum (RFC-053).
+"""Add ``claude_agent_sdk`` to the ``llm_provider_kind`` enum
+(docs/for-developers/modules/agents/features/providers-and-models.md).
 
 Postgres: ``ALTER TYPE … ADD VALUE`` cannot run inside a transaction block, so
 it goes through Alembic's autocommit block. SQLite: the column is a plain

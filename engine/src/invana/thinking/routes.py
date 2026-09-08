@@ -1,4 +1,5 @@
-"""HTTP routes for thinkings (RFC-055 § 9.3): read, tail, resume, cancel.
+"""HTTP routes for thinkings (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): read, tail,
+resume, cancel.
 
 Opening a thinking happens through the sessions routes (a message *is* the ask);
 these address the run in its own right.

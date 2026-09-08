@@ -73,8 +73,8 @@ interface GraphDetailProps {
 // the page's own `leftSection` instead of rendering a SettingsPanel tab — so the
 // whole rail stays one single-open accordion.
 //
-// After RFC-058 O2 there is one page, so there is one list: Sessions · Model ·
-// Layers plus the five RFC-057 work surfaces. The Modeller's `schema` and
+// There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Sessions · Model ·
+// Layers plus the five work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
 //
@@ -142,7 +142,7 @@ export function GraphDetail({
 	const settingsPanel = useSettingsPanel();
 	const leftNav = useGraphLeftNav(showLayersNav);
 
-	// **No mode switch** (RFC-058 O2). The header is a breadcrumb naming the
+	// **No mode switch** (docs/for-developers/modules/explore/spec.md). The header is a breadcrumb naming the
 	// graph and the open panel; the view crumb follows the rail, so it answers
 	// "where am I?" without being a second way to navigate.
 	const header = useAppHeader({

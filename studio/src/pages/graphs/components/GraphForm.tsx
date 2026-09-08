@@ -20,7 +20,7 @@ export interface GraphFormValues {
 	username: string;
 	password: string;
 	read_only: boolean;
-	/** Optional manually-declared DB version (RFC-022) — fallback when undetected. */
+	/** Optional manually-declared DB version (docs/for-developers/modules/graph-connectors/features/capabilities.md) — fallback when undetected. */
 	server_version: string;
 }
 
@@ -45,7 +45,7 @@ interface GraphFormProps {
 	onSubmit: (values: GraphConnectionCreate) => void;
 	onCancel: () => void;
 	/** Returns {ok, latency_ms?, error?, server_version?, compatibility_status?}.
-	 *  Required to enable Save. The version is detected from the DB (RFC-022). */
+	 *  Required to enable Save. The version is detected from the DB (docs/for-developers/modules/graph-connectors/features/capabilities.md). */
 	onTest: (values: GraphConnectionCreate) => Promise<{
 		ok: boolean;
 		latency_ms?: number;
@@ -204,7 +204,7 @@ export function GraphForm({
 			const result = await onTest(buildCreatePayload());
 			if (result.ok) {
 				// Prefill the version field with what the DB reported, so the user can
-				// see/keep it; if detection failed they type it in themselves (RFC-022).
+				// see/keep it; if detection failed they type it in themselves (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 				if (
 					result.server_version &&
 					!form.getValues().connection.server_version.trim()

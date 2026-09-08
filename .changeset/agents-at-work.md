@@ -3,7 +3,7 @@
 "studio": minor
 ---
 
-Agents at work — Projects · Tasks · Agents · Skills · the activity trace (RFC-057), planned workflows (RFC-051 § 11), and one page (RFC-058 O2).
+Agents at work — Projects · Tasks · Agents · Skills · the activity trace (docs/for-developers/modules/work/spec.md), planned workflows (docs/for-developers/modules/agents/spec.md), and one page (docs/for-developers/modules/explore/spec.md).
 
 **A session now names an agent, and the agent carries the LLM.** The composer's provider picker is gone — a session binds one agent (defaulted by surface: Explorer → the Atlas's default, Modeller → the seeded Modeller), and the agent carries the provider *and* the model. The NL / QL toggle stays, as the *kind* of the ask rather than a choice of workflow. A paused or retired agent blocks the composer and offers the picker instead of quietly answering with a different mind. Every Atlas is seeded with three agents (Explorer · Query · Modeller); `thinkings.agent_id` records what actually ran, so "which agent answered" is a single lookup.
 

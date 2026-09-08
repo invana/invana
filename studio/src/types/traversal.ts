@@ -1,4 +1,4 @@
-// Node-expand / graph-traversal types (RFC-035) — mirrors the engine's
+// Node-expand / graph-traversal types (docs/for-developers/modules/explore/features/graph-canvas.md) — mirrors the engine's
 // FilterGroup / SortSpec DSL and the explorer expand request/response schemas.
 
 import type { GraphData } from "./query";
@@ -46,7 +46,7 @@ export interface ExpandBase {
 	sort?: SortSpec[];
 	limit?: number;
 	offset?: number;
-	/** The session this expand belongs to (RFC-046) — when set, the engine logs
+	/** The session this expand belongs to (docs/for-developers/modules/explore/features/canvases.md) — when set, the engine logs
 	 *  the expand as a turn in that session's thread. */
 	session_id?: string;
 }

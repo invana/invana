@@ -20,7 +20,7 @@ dependencies = [
     # passlib's library init. Upstream fix is awaited in passlib 1.8.
     "bcrypt<5",
     "PyJWT>=2.8",
-    # The LLM runtime (RFC-032) calls Ollama + OpenAI-compatible servers over
+    # The LLM runtime (docs/for-developers/modules/agents/features/providers-and-models.md) calls Ollama + OpenAI-compatible servers over
     # plain HTTP — the providers import httpx at module load, and the LLM client
     # (and the sessions router) import them eagerly, so httpx is required for the
     # engine to import at all. The optional `anthropic`/`openai`/`claude-agent-sdk`
@@ -43,7 +43,7 @@ telemetry = [
     "opentelemetry-instrumentation-fastapi>=0.46b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.46b0",
     "opentelemetry-instrumentation-logging>=0.46b0",
-    # Note: the browser-span proxy route (RFC-025) forwards OTLP/HTTP via httpx,
+    # Note: the browser-span proxy route (docs/for-developers/modules/platform/features/telemetry.md) forwards OTLP/HTTP via httpx,
     # which is a core dependency (see [project].dependencies) — not repeated here.
 ]
 all = [
@@ -133,11 +133,11 @@ ignore = [
 # Optional/heavy SDKs imported lazily so they're only required when actually used:
 #   events/services.py     — opentelemetry (telemetry extra)
 #   llm_providers/services — anthropic / openai SDKs + urllib, per-provider
-#   llm/providers/*        — anthropic / claude-agent-sdk lazy-imported per provider (RFC-032/053)
+#   llm/providers/*        — anthropic / claude-agent-sdk lazy-imported per provider (docs/for-developers/modules/agents/features/providers-and-models.md · docs/for-developers/modules/agents/features/providers-and-models.md)
 "src/invana/events/services.py" = ["PLC0415"]
 "src/invana/llm_providers/services.py" = ["PLC0415"]
 "src/invana/llm/providers/*" = ["PLC0415"]
-# The S12 nouns are mutually recursive by design (RFC-057 § 3): a Task is worked
+# The S12 nouns are mutually recursive by design (docs/for-developers/modules/work/spec.md): a Task is worked
 # through a Thinking, a Thinking settles a Task, and an agent's lifecycle reads
 # both. The cycle is the domain's, not an accident of layering, so the imports
 # that close it are deferred to the call site — where the dependency is obvious

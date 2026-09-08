@@ -1,4 +1,5 @@
-"""Add mode to session messages (RFC-024 / RFC-030).
+"""Add mode to session messages (docs/for-developers/modules/ask/spec.md ·
+docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 Persists how an ask was started — "nl" (translated from natural language) or
 "ql" (run as a raw query) — on the assistant message, so the composer restores

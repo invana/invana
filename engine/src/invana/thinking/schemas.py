@@ -1,4 +1,5 @@
-"""Pydantic read/request models for thinkings (RFC-055)."""
+"""Pydantic read/request models for thinkings
+(docs/for-developers/modules/ask/features/streaming-and-the-workflow.md)."""
 
 from __future__ import annotations
 
@@ -89,7 +90,7 @@ class ThinkingListResponse(BaseModel):
 
 
 class ResumeThinking(BaseModel):
-    """The user's answer to a clarification (RFC-048 pause / resume)."""
+    """The user's answer to a clarification (docs/for-developers/modules/ask/spec.md pause / resume)."""
 
     answer: str = Field(..., min_length=1)
 

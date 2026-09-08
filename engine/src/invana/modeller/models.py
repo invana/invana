@@ -51,7 +51,8 @@ class Base(DeclarativeBase):
 
 
 # ---------------------------------------------------------------------------
-# Graph Model — a model of the data over the bound DB (RFC-019)
+# Graph Model — a model of the data over the bound DB
+# (docs/for-developers/modules/connect-and-model/features/domain-models.md)
 #
 # A Graph owns many GraphModels. Each is a logical schema/subgraph over the one
 # bound physical DB, with its own versioned type tree. ``graph_id`` is nullable

@@ -17,7 +17,7 @@ interface Capability {
 }
 
 /**
- * What you can do in an Explorer session (RFC-045). Shared by the one-time
+ * What you can do in an Explorer session (docs/for-developers/modules/explore/features/graph-canvas.md). Shared by the one-time
  * welcome modal ({@link SessionTutorialModal}), which uses the full `body`, and
  * the inline empty-thread helper ({@link SessionThreadWelcome}), which uses the
  * terse `short`, so both stay in sync.

@@ -1,4 +1,4 @@
-"""SQLAlchemy async models for dataset ingestion (RFC-020).
+"""SQLAlchemy async models for dataset ingestion (docs/for-developers/modules/bring-data-in/features/load-data.md).
 
 - ``datasets``     — a registered dataset (model.json + records) for a Graph.
                      One dataset → one GraphModel (re-import = a new version).

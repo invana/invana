@@ -8,10 +8,13 @@ UpDownCounters  → live gauges (concurrency, connections)
 Domains
 -------
   api        invana.api.*                  HTTP requests via TelemetryMiddleware
-  llm        invana.llm.*                  LLM provider calls (RFC-041)
-  graph      invana.query.graph.*          Graph query execution, both languages (RFC-041)
-  message    invana.session.message.*      Session message round-trips (RFC-041)
-  gremlin    invana.query.gremlin.*        LEGACY — superseded by invana.query.graph.* (RFC-041)
+  llm invana.llm.* LLM provider calls (docs/for-developers/modules/operate/features/observability.md)
+  graph invana.query.graph.* Graph query execution, both languages
+  (docs/for-developers/modules/operate/features/observability.md)
+  message invana.session.message.* Session message round-trips
+  (docs/for-developers/modules/operate/features/observability.md)
+  gremlin invana.query.gremlin.* LEGACY — superseded by invana.query.graph.*
+  (docs/for-developers/modules/operate/features/observability.md)
   postgres   invana.query.postgres.*       App-state DB queries
   ontology   invana.ontology.operation.*   Modeller / schema operations
   method     invana.method.*               Generic method-level instrumentation
@@ -87,7 +90,8 @@ api_status_5xx = meter.create_counter(
     description="Total 5xx responses",
 )
 
-# ── LLM (RFC-041) — provider-call latency & token throughput ──────────────────
+# ── LLM (docs/for-developers/modules/operate/features/observability.md) — provider-call latency & token throughput
+# ──────────────────
 # Labels: provider, model_id, operation (translate/propose), status, error_type.
 # Emitted inline from invana.llm.client (module-level functions can't take the
 # @capture_metrics decorator, which assumes a bound ``self``).
@@ -125,7 +129,8 @@ llm_tokens_output = meter.create_counter(
     unit="tokens",
 )
 
-# ── Graph query (RFC-041) — unified across Cypher + Gremlin ────────────────────
+# ── Graph query (docs/for-developers/modules/operate/features/observability.md) — unified across Cypher + Gremlin
+# ────────────────────
 # Labels: language (cypher/gremlin), backend (connector class), status, error_type,
 # error_category. Emitted inline from the connector round-trip points.
 
@@ -156,7 +161,8 @@ graph_queries_in_flight = meter.create_up_down_counter(
     description="Graph queries currently executing",
 )
 
-# ── Session message (RFC-041) — end-to-end message round-trips ────────────────
+# ── Session message (docs/for-developers/modules/operate/features/observability.md) — end-to-end message round-trips
+# ────────────────
 # Labels: mode (nl/ql), surface (explorer/modeller), status (ok/error/clarify).
 
 session_message_duration = meter.create_histogram(
@@ -180,7 +186,8 @@ session_messages_in_flight = meter.create_up_down_counter(
     description="Session messages currently being processed",
 )
 
-# ── Gremlin — LEGACY (RFC-041) ────────────────────────────────────────────────
+# ── Gremlin — LEGACY (docs/for-developers/modules/operate/features/observability.md)
+# ────────────────────────────────────────────────
 # Superseded by the unified invana.query.graph.* family above for the connector
 # path. Kept defined so the @capture_metrics(domain="gremlin") contract still
 # resolves; currently emitted by nothing.

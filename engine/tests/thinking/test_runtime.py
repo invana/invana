@@ -1,4 +1,5 @@
-"""The interpreter loop (RFC-055 § 9.2) against a real Postgres, with stub tasks
+"""The interpreter loop (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) against a real
+Postgres, with stub tasks
 standing in for the LLM and the graph so the transitions — retry, needs-input +
 resume, cancel — are what's under test, not the connectors."""
 
@@ -58,7 +59,8 @@ def stub_tasks(monkeypatch):
         return Out(detail=f"answered with {v.prompt}")
 
     async def ask_twice(ctx, v):
-        """Two rounds of clarification on one run (RFC-055 UC7), and it reports
+        """Two rounds of clarification on one run
+        (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md), and it reports
         back what it was answering so the runtime's `answering` is under test."""
         n = calls["ask2"] = calls.get("ask2", 0) + 1
         if n <= 2:

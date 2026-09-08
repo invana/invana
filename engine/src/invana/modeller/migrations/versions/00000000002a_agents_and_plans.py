@@ -2,14 +2,14 @@
 
 Three things land together because they are one idea: the workflow moves from
 the *session surface* to the **agent**, and the plan moves from a static list in
-code to ``thinkings.plan`` (RFC-051 § 11).
+code to ``thinkings.plan`` (docs/for-developers/modules/agents/spec.md).
 
 - ``agents`` — the graph's named actors, with an envelope, lineage and bounds.
 - ``graphs.default_agent_id`` · ``sessions.agent_id`` — the bindings.
 - ``thinkings.agent_id`` · ``agent_version`` · ``plan`` · ``triggered_by`` ·
   ``parent_thinking_id`` · ``delegated_by_step_id`` · ``task_id``.
 - ``thinking_steps.skills_offered`` · ``skills_applied`` — offered is a fact,
-  applied is a self-report (RFC-057 § 8.3).
+  applied is a self-report (docs/for-developers/modules/work/spec.md).
 
 Seeded agent rows are inserted per existing graph so a session that names no
 agent behaves exactly as it did before; ``sessions.agent_id`` is backfilled from
@@ -81,7 +81,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("graph_id", "name", name="uq_agent_graph_name"),
     )
 
-    # The reusable plan library (RFC-051 § 11.9 D-E). Seeded templates load into
+    # The reusable plan library (docs/for-developers/modules/agents/spec.md). Seeded templates load into
     # it at startup; a *promoted* plan is what makes the table necessary — it
     # needs somewhere to go that is not the repo.
     op.create_table(

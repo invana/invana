@@ -1,4 +1,5 @@
-"""Add persona + Graph-ownership fields to graph_models (RFC-019).
+"""Add persona + Graph-ownership fields to graph_models
+(docs/for-developers/modules/connect-and-model/features/domain-models.md).
 
 Multi-model groundwork: a Graph owns many GraphModels (persona-scoped). Adds
 ``graph_id`` (owner FK), ``persona``, ``status`` (model lifecycle), ``is_default``,

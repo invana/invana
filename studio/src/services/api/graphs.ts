@@ -10,7 +10,7 @@ import type {
 import { request } from "./client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Graph container API (RFC-017)
+// Graph container API (docs/for-developers/modules/identity-and-access/spec.md)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const graphsApi = {
@@ -88,14 +88,14 @@ export const graphsApi = {
 			},
 		),
 
-	// RFC-022 — accept the risk of an UNTESTED backend version (lifts read-only).
+	// docs/for-developers/modules/graph-connectors/features/capabilities.md — accept the risk of an UNTESTED backend version (lifts read-only).
 	acknowledgeConnectionVersion: (username: string, graphSlug: string) =>
 		request<GraphConnectionRead>(
 			`/api/v1/u/${username}/${graphSlug}/connection/acknowledge-version`,
 			{ method: "POST" },
 		),
 
-	// RFC-022 — declare a server version when auto-detection is unavailable.
+	// docs/for-developers/modules/graph-connectors/features/capabilities.md — declare a server version when auto-detection is unavailable.
 	declareConnectionVersion: (
 		username: string,
 		graphSlug: string,
@@ -118,7 +118,7 @@ export const graphsApi = {
 			ok: boolean;
 			latency_ms?: number;
 			error?: string;
-			// Auto-detected from the database at test time (RFC-022).
+			// Auto-detected from the database at test time (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 			server_version?: string | null;
 			compatibility_status?: string;
 		}>(`/api/v1/u/${username}/${graphSlug}/connection/test`, {

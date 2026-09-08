@@ -1,4 +1,4 @@
-"""SQLAlchemy models for ``projects`` and ``project_assignments`` (RFC-057 § 5)."""
+"""SQLAlchemy models for ``projects`` and ``project_assignments`` (docs/for-developers/modules/work/spec.md)."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class Project(Base):
 
 
 class ProjectAssignment(Base):
-    """Staffing — *a default, not a permission* (RFC-057 D9).
+    """Staffing — *a default, not a permission* (docs/for-developers/modules/work/spec.md).
 
     A principal staffed on a project appears in its assignee picker. An agent
     that is *not* staffed may still be assigned explicitly; nothing here grants

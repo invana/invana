@@ -1,5 +1,5 @@
-/** Shared auth + graph membership types. Must mirror engine schemas (RFC-017).
- *  Membership is binary (RFC-023) — there is no per-graph role. */
+/** Shared auth + graph membership types. Must mirror engine schemas (docs/for-developers/modules/identity-and-access/spec.md).
+ *  Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md) — there is no per-graph role. */
 
 export interface GraphMembership {
 	graph_id: string;
@@ -8,7 +8,7 @@ export interface GraphMembership {
 	owner_username: string;
 }
 
-/** The studio theme selection persisted under `preferences.theme` (RFC-044).
+/** The studio theme selection persisted under `preferences.theme` (docs/for-developers/modules/platform/features/theming.md).
  *  Mirrors `@invana/themes` ThemeSelection; `accent === null` → the theme's own
  *  signature accent. */
 export interface ThemeSelection {

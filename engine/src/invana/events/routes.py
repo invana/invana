@@ -1,4 +1,4 @@
-"""HTTP routes for the domain audit event log (RFC-018).
+"""HTTP routes for the domain audit event log (docs/for-developers/modules/operate/features/audit-and-activity.md).
 
 Two routers:
 

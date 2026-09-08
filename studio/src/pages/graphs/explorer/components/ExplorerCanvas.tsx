@@ -112,7 +112,7 @@ import type { CanvasStyling } from "../../../../types/canvas";
 import type { ExpandRequest } from "../../../../types/traversal";
 import { readCanvasThemeConfig } from "../../canvasTheme";
 
-/** Schema slice that drives the node-expand submenus (RFC-035). */
+/** Schema slice that drives the node-expand submenus (docs/for-developers/modules/explore/features/graph-canvas.md). */
 export interface ExpandMenuSchema {
 	nodeTypes: string[];
 	edgeTypes: {
@@ -202,7 +202,7 @@ function hexToNum(hex?: string): number | undefined {
 }
 
 // Stable palette colour per type name — the default when no explicit styling
-// colour is set (replaces ColorByLabelBehaviour, RFC-045).
+// colour is set (replaces ColorByLabelBehaviour, docs/for-developers/modules/explore/features/graph-canvas.md).
 function stableColorForType(type: string | undefined): number {
 	if (!type) return PALETTE[0];
 	let h = 0;
@@ -305,7 +305,7 @@ const LAYOUTS: Record<string, LayoutFactory> = {
 			collide: { radius: 14 },
 			animate: false,
 		}),
-	// **The ELK worker has to be ours** (RFC-060 § 5). `ElkLayout`'s default
+	// **The ELK worker has to be ours** (docs/for-developers/modules/explore/features/graph-canvas.md). `ElkLayout`'s default
 	// factory resolves `elkjs/lib/elk-worker.min.js` relative to the *layout
 	// package*, which Vite does not turn into a worker asset: the Worker is
 	// constructed, never answers, and picking either ELK layout hangs silently
@@ -792,7 +792,7 @@ function AutoLayoutBridge({
 			return;
 		}
 
-		// `explorer.layout` span (RFC-025) — d3-force settle. runLayout resolves
+		// `explorer.layout` span (docs/for-developers/modules/platform/features/telemetry.md) — d3-force settle. runLayout resolves
 		// when the layout settles; on settle we open a one-frame `explorer.render`
 		// span (first painted frame) and then close the run's root span.
 		const layoutSpan = startChild(interaction, "explorer.layout", {
@@ -887,18 +887,18 @@ interface ExplorerCanvasProps {
 	onViewTargetChange: (id: string | null) => void;
 	/** On → hover lights up the node's 1st-degree neighbours; off → node only. */
 	magnet: boolean;
-	/** Telemetry root for the in-flight query run (RFC-025); layout/render spans
+	/** Telemetry root for the in-flight query run (docs/for-developers/modules/platform/features/telemetry.md); layout/render spans
 	 *  attach here, and the run's root span closes after the first painted frame. */
 	interactionRef?: InteractionRef;
 	/** PixiJS render backend. Switching it remounts the canvas (see `key` below),
 	 *  since the renderer is chosen once at `Application.init`. */
 	backend: CanvasBackend;
-	/** Node-expand handlers + schema for the right-click "Load neighbors" menu (RFC-035). */
+	/** Node-expand handlers + schema for the right-click "Load neighbors" menu (docs/for-developers/modules/explore/features/graph-canvas.md). */
 	expand?: ExpandMenuHandlers;
 	/** Open the right-side detail (Inspector) for a node/edge id — wired to the
 	 *  "Node details" / "Edge details" context-menu items. */
 	onShowDetail?: (id: string) => void;
-	/** Per node/edge-type visual rules (RFC-045). Colour is always driven from
+	/** Per node/edge-type visual rules (docs/for-developers/modules/explore/features/graph-canvas.md). Colour is always driven from
 	 *  here (with a palette fallback); size/label/edge rules apply once set. */
 	styling?: CanvasStyling;
 }
@@ -972,7 +972,7 @@ export function ExplorerCanvas({
 			className="w-full h-full"
 		>
 			<BackgroundLayer id="background" />
-			{/* Colour/label/size resolve from the canvas's per-type styling (RFC-045);
+			{/* Colour/label/size resolve from the canvas's per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md);
 			    colour has a stable palette fallback, replacing ColorByLabelBehaviour. */}
 			<GraphLayer
 				id="graph"

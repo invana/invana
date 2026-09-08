@@ -1,4 +1,4 @@
-"""HTTP routes for graph-scoped Query Sessions (RFC-024).
+"""HTTP routes for graph-scoped Query Sessions (docs/for-developers/modules/ask/spec.md).
 
 Sessions are the only execution entry point (the standalone `/query` route is
 removed). All routes are private to the creator and graph-scoped.
@@ -90,7 +90,8 @@ async def _summaries(session: AsyncSession, items: list[Session]) -> list[Sessio
 
 async def _to_detail(session: AsyncSession, sess: Session) -> SessionDetail:
     messages = await services.list_messages(session, sess=sess)
-    # Each reply carries its task trace (RFC-055) — the steps of its current
+    # Each reply carries its task trace (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the
+    # steps of its current
     # thinking, so a settled thread renders without a stream.
     steps = await thinking_services.steps_for_messages(session, messages)
     return SessionDetail(
@@ -224,7 +225,8 @@ async def send_message(
     session: AsyncSession = Depends(get_session),
     runtime: ThinkingRuntime = Depends(get_runtime),
 ) -> SendMessageResponse:
-    """Record the ask and start thinking (RFC-055). Returns as soon as the rows
+    """Record the ask and start thinking (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
+    Returns as soon as the rows
     are committed; the reply settles over ``stream_url``. When the session's
     newest reply is a clarifying question, the text **answers it** — the same
     thinking resumes instead of a new one opening (UC7 "let me type")."""
@@ -262,7 +264,8 @@ async def record_operation(
     session: AsyncSession = Depends(get_session),
 ) -> OperationResponse:
     """Log a client-driven canvas operation (currently "Load to canvas") as a
-    session turn (RFC-046). No query runs — the client supplies the referenced
+    session turn (docs/for-developers/modules/explore/features/canvases.md). No query runs — the client supplies the
+    referenced
     query + counts. Read-only w.r.t. the graph, so no connection is needed."""
     sess = await services.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
     user_msg, assistant_msg = await services.record_load(session, sess=sess, payload=payload)
@@ -287,9 +290,10 @@ async def message_context(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[SessionContextTurn]:
-    """The conversation context (RFC-036) that was sent for this assistant reply.
+    """The conversation context (docs/for-developers/modules/ask/spec.md) that was sent for this assistant reply.
 
-    Recomputed from the prior turns (RFC-040) — empty for a first turn or a
+    Recomputed from the prior turns (docs/for-developers/modules/ask/features/reasoning-trace.md) — empty for a first
+    turn or a
     non-nl reply. Read-only; no graph connection needed.
     """
     sess = await services.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
@@ -311,7 +315,9 @@ async def set_message_feedback(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> SessionMessageRead:
-    """Record (or clear) a 👍/👎 vote on an assistant reply (RFC-038/039)."""
+    """Record (or clear) a 👍/👎 vote on an assistant reply
+    (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+    docs/for-developers/modules/workflows/features/promote-a-plan.md)."""
     sess = await services.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
     message = await services.get_message_or_404(session, message_id=message_id, sess=sess)
     message = await services.set_feedback(session, message=message, value=payload.value)
@@ -334,7 +340,8 @@ async def rerun_message(
     session: AsyncSession = Depends(get_session),
     runtime: ThinkingRuntime = Depends(get_runtime),
 ) -> RerunResponse:
-    """Re-run a reply's query in place: a new thinking on the same thought (RFC-048 rethink).
+    """Re-run a reply's query in place: a new thinking on the same thought (docs/for-developers/modules/ask/spec.md
+    rethink).
     The reply's step list is replaced by the new run's; the result rides its stream."""
     sess = await services.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
     message = await services.get_message_or_404(session, message_id=message_id, sess=sess)

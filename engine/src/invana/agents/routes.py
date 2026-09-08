@@ -1,4 +1,4 @@
-"""HTTP routes for the agent roster (RFC-057 § 11).
+"""HTTP routes for the agent roster (docs/for-developers/modules/work/spec.md).
 
 All under ``/api/v1/u/{username}/{graphSlug}/agents`` except the graph default,
 which is a property of the graph and lives on its own path.

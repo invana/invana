@@ -1,4 +1,4 @@
-"""Add llm_time_ms to session messages (RFC-030).
+"""Add llm_time_ms to session messages (docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 Records the wall-clock of the NL→query translation step on the assistant
 message, so the studio can show LLM time next to query time and see which one

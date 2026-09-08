@@ -26,7 +26,7 @@ const BASE_URL = API_BASE_URL;
 type TracedConfig = InternalAxiosRequestConfig & { _otelSpan?: Span };
 
 /**
- * Standard mutation envelope (RFC-028): `{ message, data }`. The backend owns the
+ * Standard mutation envelope: `{ message, data }`. The backend owns the
  * toast copy; this client toasts `message` centrally and unwraps `data` for the
  * caller. Detected by a string `message` alongside a `data` key — bare resources
  * (GET responses) and other `message`-bearing bodies (e.g. session rerun, schema
@@ -47,7 +47,7 @@ function isActionEnvelope(body: unknown): body is ActionEnvelope {
 }
 
 // `suppressActionToast` raises this depth for the duration of a client-orchestrated
-// gesture (RFC-028 Decision #6) so its sub-requests' envelopes don't each fire a
+// gesture (docs/for-developers/modules/platform/spec.md PL8) so its sub-requests' envelopes don't each fire a
 // toast — the gesture shows its own single summary instead.
 let toastSuppressDepth = 0;
 
@@ -106,15 +106,15 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 	return config;
 });
 
-// Telemetry (RFC-025 / RFC-026): trace the outgoing request and inject W3C
+// Telemetry (docs/for-developers/modules/platform/features/telemetry.md · docs/for-developers/modules/platform/features/telemetry.md): trace the outgoing request and inject W3C
 // trace-context so the engine's request span nests under it. We propagate
 // explicitly here rather than rely on auto-XHR instrumentation, whose ambient
 // context is lost crossing TanStack Query's async hops under Vite's native
-// async/await (RFC-025 D3).
+// async/await (docs/for-developers/modules/platform/features/telemetry.md).
 //
 // Two cases produce a span: (a) an Explorer run is in flight → nests under
 // `explorer.query.run`; (b) the request targets a session/message endpoint →
-// its own one-span distributed trace, even outside a run (RFC-026 D3). All
+// its own one-span distributed trace, even outside a run (docs/for-developers/modules/platform/features/telemetry.md). All
 // other API calls stay untraced.
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 	const method = (config.method ?? "get").toUpperCase();
@@ -211,7 +211,7 @@ function formatErrorDetail(error: AxiosError): string {
 apiClient.interceptors.response.use(
 	(res) => {
 		endRequestSpan(res.config as TracedConfig, res.status);
-		// RFC-028: the backend owns the toast copy. Any mutation (non-GET) that
+		// docs/for-developers/modules/platform/spec.md § 5: the backend owns the toast copy. Any mutation (non-GET) that
 		// returns an `ActionResponse` envelope is toasted here, centrally, so call
 		// sites never hardcode a success string. Suppressed inside a multi-request
 		// gesture (see `suppressActionToast`).
@@ -270,7 +270,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	};
 	const res = await apiClient.request(config);
 	if (res.status === 204) return undefined as T;
-	// RFC-028: unwrap the `{ message, data }` mutation envelope so callers receive
+	// Unwrap the `{ message, data }` mutation envelope so callers receive
 	// the resource (or `undefined` for a delete) exactly as before; the message was
 	// already toasted by the response interceptor.
 	if (isActionEnvelope(res.data)) return res.data.data as T;

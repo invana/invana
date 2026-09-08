@@ -1,4 +1,4 @@
-"""SQLAlchemy model for ``workflows`` — the library entries (RFC-051 § 11.9 D-E)."""
+"""SQLAlchemy model for ``workflows`` — the library entries (docs/for-developers/modules/agents/spec.md)."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class Workflow(Base):
     key: Mapped[str] = mapped_column(String(64), nullable=False)
     # Versions are immutable: promoting a changed shape mints `key@n+1` rather
     # than editing `key@n`, so a promoted plan is diffable against the one it
-    # came from (RFC-051 V3).
+    # came from (docs/for-developers/modules/agents/spec.md V3).
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # {"steps": [...]} in the envelope grammar.

@@ -1,5 +1,5 @@
 /**
- * The graph-wide task list and the task detail (RFC-057 J1, J2).
+ * The graph-wide task list and the task detail (docs/for-developers/modules/work/spec.md J1, J2).
  *
  * The detail is where the governance seam is visible: an agent posts a result
  * and the task sits in **review** until a person accepts it. Accept is offered

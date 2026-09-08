@@ -115,13 +115,13 @@ const BACKEND_STORAGE_KEY = "explorer.canvas.backend";
 
 // Banner capture (a GPU image export) isn't free, so it's throttled: at most one
 // fresh capture per this window. Also the cadence of the periodic autosave that
-// keeps the sessions-list preview current (RFC-047 Part A).
+// keeps the sessions-list preview current (docs/for-developers/modules/explore/features/canvases.md Part A).
 const BANNER_MIN_INTERVAL_MS = 10_000;
 
 // Map query-result items (vertices / edges) to the canvas engine's GraphData
 // shape: the label rides as `type` (colour-by-label + the Inspector's Type row)
 // and the properties as `data`. Shared by the full-paint seed and the
-// incremental node-expand append (RFC-035).
+// incremental node-expand append (docs/for-developers/modules/explore/features/graph-canvas.md).
 function adaptItems(items: QueryResultItem[]): EngineGraphData {
 	const nodes: EngineGraphData["nodes"] = [];
 	const edges: EngineGraphData["edges"] = [];
@@ -229,7 +229,7 @@ export function ExplorerPage() {
 	);
 	const closeSessions = settingsPanel.close;
 
-	// ── S12 surfaces (RFC-057) ────────────────────────────────────────────────
+	// ── S12 surfaces (docs/for-developers/modules/work/spec.md) ────────────────────────────────────────────────
 	//
 	// One piece of state per noun, held here rather than in each panel, because
 	// the panel and the canvas are two views of the same selection: clicking a
@@ -251,7 +251,7 @@ export function ExplorerPage() {
 	// Explorer has always shown; the rest are opened from their panel.
 	const [workKind, setWorkKind] = useState<CanvasKind | null>(null);
 	// A dependency that would close a loop comes back as a 422 naming it; the
-	// canvas shows that rather than drawing anything (RFC-057 § 6.2a).
+	// canvas shows that rather than drawing anything (docs/for-developers/modules/work/spec.mda).
 	const [planError, setPlanError] = useState<string | null>(null);
 	const taskMutations = useTaskMutations(username ?? "", graphSlug ?? "");
 
@@ -347,7 +347,7 @@ export function ExplorerPage() {
 
 	// Full current canvas contents — drives the Inspector (`allItems` / `selected`)
 	// and the seed re-fed to a freshly-mounted canvas (e.g. on a backend remount).
-	// A fresh query *replaces* it; a node-expand *appends* to it (RFC-035).
+	// A fresh query *replaces* it; a node-expand *appends* to it (docs/for-developers/modules/explore/features/graph-canvas.md).
 	const [canvasData, setCanvasData] = useState<QueryResultItem[]>([]);
 	// Mirror in a ref so the imperative expand path and the backend-remount reseed
 	// can read the latest contents without re-deriving the GraphLayer seed.
@@ -367,7 +367,7 @@ export function ExplorerPage() {
 		edges: [],
 	});
 
-	// Per-message query results (RFC-033): transient, keyed by assistant message
+	// Per-message query results (docs/for-developers/modules/ask/features/the-answer-surface.md): transient, keyed by assistant message
 	// id, populated on send/rerun and rendered inline in the thread.
 	const [resultsByMessageId, setResultsByMessageId] = useState<
 		Record<string, QueryResponse | null>
@@ -392,7 +392,7 @@ export function ExplorerPage() {
 		[],
 	);
 
-	// Root span for the in-flight query run (RFC-025). Held in a ref so the
+	// Root span for the in-flight query run (docs/for-developers/modules/platform/features/telemetry.md). Held in a ref so the
 	// transform / adapt / layout / render stages — which span several async
 	// renders — all attach to the same trace. Set in `handleRun`, closed by the
 	// canvas's layout bridge after the first painted frame.
@@ -438,19 +438,19 @@ export function ExplorerPage() {
 	// which is exactly the jump this avoids). Only genuine remounts — the
 	// backend switch above, which keys `ExplorerCanvas` on `backend` — reseed.
 
-	// Open canvas tabs (RFC-043) — the main-section tab strip. Each tab is a
+	// Open canvas tabs (docs/for-developers/modules/explore/features/canvases.md) — the main-section tab strip. Each tab is a
 	// canvas backed 1:1 by a session; a tab is "active" when its backing session
 	// is the active query session, so switching tabs switches the session too and
 	// new queries belong to that canvas. `activeCanvasId` is therefore derived.
 	// A tab is a canvas bound 1:1 to a session; its label is the session's title
-	// (RFC-045), read live from `sessionTitleById` — so the tab holds no title of
+	// (docs/for-developers/modules/explore/features/graph-canvas.md), read live from `sessionTitleById` — so the tab holds no title of
 	// its own.
 	const [openTabs, setOpenTabs] = useState<{ id: string; sessionId: string }[]>(
 		[],
 	);
 	const [editingCanvasId, setEditingCanvasId] = useState<string | null>(null);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
-	// Version history (RFC-047): capture a state after each canvas-mutating turn,
+	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
 	const createCanvasState = useCreateCanvasStateMutation(
 		username ?? "",
@@ -458,11 +458,11 @@ export function ExplorerPage() {
 	);
 	// Used to refresh a canvas' sessions-list banner (and invalidate its cached
 	// preview) whenever we capture a new history state — so the banner always
-	// shows the latest image (RFC-047).
+	// shows the latest image (docs/for-developers/modules/explore/features/canvases.md).
 	const updateCanvas = useUpdateCanvasMutation(username ?? "", graphSlug ?? "");
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const [isRestoring, setIsRestoring] = useState(false);
-	// Session tutorial (RFC-045) — auto-open once on a user's first session,
+	// Session tutorial (docs/for-developers/modules/explore/features/graph-canvas.md) — auto-open once on a user's first session,
 	// reopenable from the "?" in the canvas header.
 	const [tutorialOpen, setTutorialOpen] = useState(
 		() => !hasSeenSessionTutorial(),
@@ -471,7 +471,7 @@ export function ExplorerPage() {
 		markSessionTutorialSeen();
 		setTutorialOpen(false);
 	}, []);
-	// Per-type styling (RFC-045) for the active canvas — hydrated from it on open,
+	// Per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md) for the active canvas — hydrated from it on open,
 	// edited in the StylingPanel, applied live by the renderer + persisted.
 	const [styling, setStyling] = useState<CanvasStyling>({});
 	const [stylingOpen, setStylingOpen] = useState(false);
@@ -491,12 +491,12 @@ export function ExplorerPage() {
 	useEffect(() => {
 		activeCanvasIdRef.current = activeCanvasId;
 	}, [activeCanvasId]);
-	// Throttle banner capture (RFC-047 Part A): the last capture's timestamp + URL,
+	// Throttle banner capture (docs/for-developers/modules/explore/features/canvases.md Part A): the last capture's timestamp + URL,
 	// so the periodic autosave and per-turn state-capture can reuse a fresh shot
 	// instead of re-extracting from PixiJS on every save.
 	const lastBannerAtRef = useRef(0);
 	const lastBannerUrlRef = useRef<string | null>(null);
-	// sessionId → canvasId for canvases that have a banner screenshot (RFC-045),
+	// sessionId → canvasId for canvases that have a banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md),
 	// so the Sessions list can show each session's canvas preview above its title.
 	// Only bannered canvases are mapped; their rows lazy-fetch the (heavy) image.
 	const bannerCanvasIdBySession = useMemo(() => {
@@ -506,7 +506,7 @@ export function ExplorerPage() {
 		}
 		return m;
 	}, [canvasList]);
-	// A session's title is the single name for it and its 1:1 canvas (RFC-045):
+	// A session's title is the single name for it and its 1:1 canvas (docs/for-developers/modules/explore/features/graph-canvas.md):
 	// the breadcrumb and the canvas tab show the same session title, so there's no
 	// separate canvas name to keep in sync. `activeSession` is the freshest source
 	// for the open thread (e.g. right after a rename); the list covers the rest.
@@ -532,7 +532,7 @@ export function ExplorerPage() {
 		? (openTabs.find((t) => t.id === editingCanvasId)?.sessionId ?? null)
 		: null;
 
-	// Persist a styling edit onto the active canvas (RFC-045); applied live via
+	// Persist a styling edit onto the active canvas (docs/for-developers/modules/explore/features/graph-canvas.md); applied live via
 	// the `styling` state passed to <ExplorerCanvas>.
 	const handleStylingChange = useCallback(
 		(next: CanvasStyling) => {
@@ -547,7 +547,7 @@ export function ExplorerPage() {
 	);
 
 	// Node/edge types currently on the canvas (+ their property keys) — the rows
-	// the StylingPanel offers. Derived from the painted data (RFC-045).
+	// the StylingPanel offers. Derived from the painted data (docs/for-developers/modules/explore/features/graph-canvas.md).
 	const styleTypes = useMemo(() => {
 		const nodes = new Map<string, Set<string>>();
 		const edges = new Map<string, Set<string>>();
@@ -597,7 +597,7 @@ export function ExplorerPage() {
 	const paintCanvas = useCallback((result: QueryResponse | null) => {
 		if (result?.result_type !== "graph" || !result.data) return;
 		const data = result.data;
-		// `explorer.transform` span (RFC-025) — time the dedupe of query results
+		// `explorer.transform` span (docs/for-developers/modules/platform/features/telemetry.md) — time the dedupe of query results
 		// before they're handed to the canvas. No-ops when there's no active run.
 		measureSync(runRef.current, "explorer.transform", (span) => {
 			// Path queries (e.g. `MATCH path = (n)-[r]->() RETURN path`) repeat shared
@@ -620,7 +620,7 @@ export function ExplorerPage() {
 			setCanvasData(items);
 			setSelectedId(null);
 			// Replace the canvas seed (full repaint → destructive setData + relayout).
-			// `explorer.adapt` span (RFC-025) — time mapping results to GraphData.
+			// `explorer.adapt` span (docs/for-developers/modules/platform/features/telemetry.md) — time mapping results to GraphData.
 			setSeedData(
 				measureSync(runRef.current, "explorer.adapt", (adaptSpan) => {
 					const seed = adaptItems(items);
@@ -636,7 +636,7 @@ export function ExplorerPage() {
 		});
 	}, []);
 
-	// ── Saved canvases + tabs (RFC-043) ─────────────────────────────────────────
+	// ── Saved canvases + tabs (docs/for-developers/modules/explore/features/canvases.md) ─────────────────────────────────────────
 	// Node positions from the live canvas store, keyed by id — captured on save so
 	// a canvas reopens to the exact layout it was left in.
 	const capturePositions = useCallback(() => {
@@ -699,8 +699,8 @@ export function ExplorerPage() {
 		setStyling(c.styling ?? {});
 	}, []);
 
-	// Capture a downscaled banner screenshot (RFC-045), honouring the throttle
-	// (RFC-047 Part A): "force" always captures; "throttle" reuses a shot younger
+	// Capture a downscaled banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md), honouring the throttle
+	// (docs/for-developers/modules/explore/features/canvases.md Part A): "force" always captures; "throttle" reuses a shot younger
 	// than BANNER_MIN_INTERVAL_MS (else captures a fresh one); "off" never does.
 	// Successful captures update the shared last-banner refs so the per-turn state
 	// capture can reuse them instead of re-extracting from PixiJS.
@@ -728,7 +728,7 @@ export function ExplorerPage() {
 	// Persist the current view (snapshot + positions + latest query) into the
 	// active canvas. Called on blur (tab switch/close — `banner:"force"`), on the
 	// frequent change autosave (`banner:"off"`, cheap), and on the periodic
-	// autosave (`banner:"throttle"`, RFC-047). Non-fatal on failure so tab
+	// autosave (`banner:"throttle"`, docs/for-developers/modules/explore/features/canvases.md). Non-fatal on failure so tab
 	// switching never blocks.
 	const persistActiveCanvas = useCallback(
 		async (opts?: { banner?: "force" | "throttle" | "off" }) => {
@@ -776,7 +776,7 @@ export function ExplorerPage() {
 		],
 	);
 
-	// Capture a version of the canvas after a canvas-mutating turn (RFC-047). Runs
+	// Capture a version of the canvas after a canvas-mutating turn (docs/for-developers/modules/explore/features/canvases.md). Runs
 	// on a short delay so the force layout / render settles before we snapshot the
 	// positions + banner. Best-effort: a failure never disturbs the turn. Reads
 	// the *ref* for the active canvas so a delayed capture targets the right one.
@@ -847,7 +847,7 @@ export function ExplorerPage() {
 						.find(
 							(m) => m.role === "assistant" && m.sourceQuery && !m.operation,
 						)?.sourceQuery;
-					// A small, self-contained thumbnail for the history timeline (RFC-047
+					// A small, self-contained thumbnail for the history timeline (docs/for-developers/modules/explore/features/canvases.md
 					// storage optimisation) — the engine's export sizes it directly via
 					// maxSize, so no separate downscale step.
 					const banner = captureBanner(canvas, STATE_THUMB_MAX_EDGE);
@@ -900,7 +900,7 @@ export function ExplorerPage() {
 		],
 	);
 
-	// Explicit "Save current state" (RFC-047): capture the live canvas now as a
+	// Explicit "Save current state" (docs/for-developers/modules/explore/features/canvases.md): capture the live canvas now as a
 	// `manual` state, toasting the outcome. Lets the user snapshot a good layout
 	// on demand, independent of the per-turn auto-captures.
 	const handleSaveState = useCallback(async () => {
@@ -1047,7 +1047,7 @@ export function ExplorerPage() {
 		[openTabs, activeSessionId, persistActiveCanvas, openCanvasTab, backToList],
 	);
 
-	// ── Node expand / graph traversal (RFC-035) ────────────────────────────────
+	// ── Node expand / graph traversal (docs/for-developers/modules/explore/features/graph-canvas.md) ────────────────────────────────
 	// Append expanded neighbours straight to the live store (the non-destructive
 	// path) rather than re-feeding the whole dataset through `<GraphLayer data>`,
 	// which calls the destructive `setData` — wiping every node's position and
@@ -1161,7 +1161,7 @@ export function ExplorerPage() {
 	const runExpand = useCallback(
 		async (req: ExpandRequest): Promise<NeighborExpandResponse | null> => {
 			// Tag the expand with the active session so the engine logs it as a turn
-			// in that session's thread (RFC-046). No session → just paints, no log.
+			// in that session's thread (docs/for-developers/modules/explore/features/canvases.md). No session → just paints, no log.
 			const tagged = activeSessionId
 				? ({
 						...req,
@@ -1174,7 +1174,7 @@ export function ExplorerPage() {
 				if (res.returned === 0) {
 					toast.info("No more neighbours to load.");
 				} else {
-					// The canvas grew — capture a version (RFC-047).
+					// The canvas grew — capture a version (docs/for-developers/modules/explore/features/canvases.md).
 					void captureCanvasState("expand");
 					if (activeSessionId) {
 						// The engine recorded an expand turn — refetch the thread so it shows.
@@ -1229,7 +1229,7 @@ export function ExplorerPage() {
 	// layout+render, where the canvas bridge closes the root after the first
 	// painted frame; everything else (errors / NL / tabular) has nothing more to
 	// paint, so we close here in `finally`. `explorer.trigger` distinguishes the
-	// three entry points in HyperDX (RFC-026 D2). Running `work` inside the
+	// three entry points in HyperDX (docs/for-developers/modules/platform/features/telemetry.md). Running `work` inside the
 	// interaction's context makes its API call — and, via traceparent, the whole
 	// engine subtree — children of this span.
 	const runTraced = useCallback(
@@ -1245,7 +1245,7 @@ export function ExplorerPage() {
 			runRef.current = interaction;
 			try {
 				// A query run no longer paints — its result renders inline in the
-				// thread (RFC-033). The canvas pipeline is traced separately, on Load
+				// thread (docs/for-developers/modules/ask/features/the-answer-surface.md). The canvas pipeline is traced separately, on Load
 				// to canvas, so the run span just covers translate + execute.
 				return await withInteraction(interaction, work);
 			} catch (err) {
@@ -1258,7 +1258,7 @@ export function ExplorerPage() {
 		[],
 	);
 
-	// Explicit projection of a graph result onto the canvas (RFC-033). Opens its
+	// Explicit projection of a graph result onto the canvas (docs/for-developers/modules/ask/features/the-answer-surface.md). Opens its
 	// own canvas-render trace; the canvas bridge closes it after the painted frame
 	// (the same mechanism the old auto-paint used).
 	const handleLoadToCanvas = useCallback(
@@ -1272,7 +1272,7 @@ export function ExplorerPage() {
 		[paintCanvas],
 	);
 
-	// Explicit "Load to canvas" click (RFC-046): paint, then log a `load` turn in
+	// Explicit "Load to canvas" click (docs/for-developers/modules/explore/features/canvases.md): paint, then log a `load` turn in
 	// the thread referencing the query that produced the result. Only the click
 	// logs — the automatic paints (session create / restore) call
 	// `handleLoadToCanvas` directly and stay silent.
@@ -1289,7 +1289,7 @@ export function ExplorerPage() {
 				edge_count: result.data?.edges.length ?? 0,
 				execution_time_ms: result.execution_time_ms,
 			});
-			// Capture the loaded canvas as a version (RFC-047).
+			// Capture the loaded canvas as a version (docs/for-developers/modules/explore/features/canvases.md).
 			void captureCanvasState("load", { messageId: message.id });
 		},
 		[handleLoadToCanvas, recordLoad, captureCanvasState],
@@ -1300,7 +1300,7 @@ export function ExplorerPage() {
 	// so the guard is synchronous across a single run's two calls.
 	const canvasedSessionsRef = useRef<Set<string>>(new Set());
 
-	// A newly-started session gets its own canvas (RFC-043): create a canvas backed
+	// A newly-started session gets its own canvas (docs/for-developers/modules/explore/features/canvases.md): create a canvas backed
 	// by that session (the engine copies its title + latest query) and open it as
 	// the active tab, then paint the result once it lands. Called first the moment
 	// the session is created — so the canvas shows up named after the session right
@@ -1313,7 +1313,7 @@ export function ExplorerPage() {
 			if (result) {
 				handleLoadToCanvas(result);
 				// First paint of the new session's canvas — capture it as the opening
-				// version (RFC-047). The canvas tab registers below; the delayed
+				// version (docs/for-developers/modules/explore/features/canvases.md). The canvas tab registers below; the delayed
 				// capture reads the (by-then active) canvas from the ref.
 				void captureCanvasState("query");
 			}
@@ -1367,7 +1367,7 @@ export function ExplorerPage() {
 				"explorer.language": payload.mode === "ql" ? payload.language : "",
 			},
 			// `send` records the ask into a session (creating + opening one when
-			// none is active) and opens a thinking (RFC-055). It returns as soon as
+			// none is active) and opens a thinking (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). It returns as soon as
 			// the engine has accepted the ask; the result arrives on the thinking's
 			// stream and is handled by `handleStreamResult`.
 			async () => {
@@ -1385,7 +1385,7 @@ export function ExplorerPage() {
 		);
 	};
 
-	// A query result landed on a thinking's stream (RFC-055): render it inline
+	// A query result landed on a thinking's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): render it inline
 	// against its reply, and paint it when the run asked for that — the first
 	// result of a new session (onto the canvas created above) or a restore.
 	streamResultRef.current = (sessionId, messageId, result) => {
@@ -1417,7 +1417,7 @@ export function ExplorerPage() {
 	);
 
 	// Re-run the latest query-bearing message when a session is opened, to
-	// restore its canvas (RFC-024 Decision 10 — metadata-only, re-run to view).
+	// restore its canvas (docs/for-developers/modules/ask/spec.md — metadata-only, re-run to view).
 	useEffect(() => {
 		if (!activeSession) {
 			restoredRef.current = null;
@@ -1426,7 +1426,7 @@ export function ExplorerPage() {
 		if (restoredRef.current === activeSession.id) return;
 		// Restore from the latest real query, skipping expand/load operation turns
 		// (they don't repaint the whole canvas — re-running one would drop the base
-		// graph, RFC-046).
+		// graph, docs/for-developers/modules/explore/features/canvases.md).
 		const latest = [...activeSession.messages]
 			.reverse()
 			.find((m) => m.role === "assistant" && m.sourceQuery && !m.operation);
@@ -1449,7 +1449,7 @@ export function ExplorerPage() {
 		return () => clearTimeout(t);
 	}, [canvasData, activeCanvasId, persistActiveCanvas]);
 
-	// Periodic autosave (RFC-047 Part A): every ~10s while a canvas is open, save
+	// Periodic autosave (docs/for-developers/modules/explore/features/canvases.md Part A): every ~10s while a canvas is open, save
 	// with a throttled banner so the sessions-list preview stays current — not
 	// only on blur. Also catches layout-only changes (node drags) the change
 	// effect above misses (it keys on `canvasData`, not live positions).
@@ -1482,7 +1482,7 @@ export function ExplorerPage() {
 		backToList();
 	}, [persistActiveCanvas, backToList]);
 
-	// "Go back in time" (RFC-047): fork the chosen state into a fresh session +
+	// "Go back in time" (docs/for-developers/modules/explore/features/canvases.md): fork the chosen state into a fresh session +
 	// canvas (the current one is untouched). We hydrate the *live* canvas from the
 	// saved engine snapshot via `canvas.importState` (faithful — camera / styling /
 	// positions), then let the normal autosave persist it onto the new canvas row
@@ -1550,7 +1550,7 @@ export function ExplorerPage() {
 
 	// Clicking a node/edge feeds `selectedId` via <InspectorSelectionBridge>; the
 	// derived `selected` (above) drives the right-side InspectorPanel. The
-	// main-section header carries the canvas tabs (RFC-043) + the canvas toolbar;
+	// main-section header carries the canvas tabs (docs/for-developers/modules/explore/features/canvases.md) + the canvas toolbar;
 	// the canvas fills the area below.
 	const canvasContent = (
 		<div className="flex h-full w-full flex-col overflow-hidden">
@@ -1665,7 +1665,7 @@ export function ExplorerPage() {
 		/>
 	);
 
-	// One rail, one page (RFC-058 O2). Every panel below is a `?settings` key,
+	// One rail, one page (docs/for-developers/modules/explore/spec.md). Every panel below is a `?settings` key,
 	// and each one owns the canvas kind it opens — which is why the selection
 	// state lives on this page rather than inside them.
 	const leftContent =
@@ -1677,7 +1677,7 @@ export function ExplorerPage() {
 				onClose={closeSessions}
 			/>
 		) : settingsPanel.section === "layers" && activeSessionId ? (
-			// Layers is a `data`-only affordance (RFC-059 § 11): the icon is only
+			// Layers is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md): the icon is only
 			// offered while a session's canvas is open.
 			<LayersPanel canvas={canvas} onClose={closeSessions} />
 		) : settingsPanel.section === "projects" ? (

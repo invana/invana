@@ -1,4 +1,4 @@
-"""Make sessions surface-aware + bind to a model (RFC-031).
+"""Make sessions surface-aware + bind to a model (docs/for-developers/modules/ask/spec.md).
 
 Adds ``sessions.surface`` (``explorer`` | ``modeller``, default ``explorer`` so
 existing rows + the create path keep working) and ``sessions.model_id`` (nullable

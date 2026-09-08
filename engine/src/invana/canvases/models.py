@@ -1,4 +1,4 @@
-"""SQLAlchemy async model for Explorer Canvases (RFC-043).
+"""SQLAlchemy async model for Explorer Canvases (docs/for-developers/modules/explore/features/canvases.md).
 
 A ``Canvas`` is a *saved view* over a graph: the painted snapshot (nodes/edges),
 the viewport, filters, node positions and visualization settings, plus a title
@@ -7,7 +7,7 @@ conversation), a canvas is **shared across every graph member**.
 
 Each canvas is backed **1:1 by a Session** (``session_id`` unique + NOT NULL,
 CASCADE): a new session yields at most one canvas, and deleting the session
-deletes the canvas (RFC-043 Decision 2/3). The canvas is otherwise
+deletes the canvas (docs/for-developers/modules/explore/features/canvases.md). The canvas is otherwise
 **self-contained** — it carries its own ``snapshot`` + copied ``source_query``
 so any member renders it without reading the private backing thread.
 """
@@ -44,7 +44,8 @@ def _new_id() -> str:
 
 
 def pack_json(obj: dict | None) -> bytes:
-    """gzip a JSON object for compact at-rest storage (RFC-047 states)."""
+    """gzip a JSON object for compact at-rest storage (docs/for-developers/modules/explore/features/canvases.md
+    states)."""
     return gzip.compress(json.dumps(obj or {}, separators=(",", ":")).encode())
 
 
@@ -62,7 +63,7 @@ class Canvas(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
 
-    # Hard 1:1 backing session (RFC-043 Decision 2). Unique + NOT NULL; CASCADE so
+    # Hard 1:1 backing session (docs/for-developers/modules/explore/features/canvases.md). Unique + NOT NULL; CASCADE so
     # deleting the (private) session removes this (shared) canvas — the accepted
     # open risk in Decision 3.
     session_id: Mapped[str] = mapped_column(
@@ -98,10 +99,13 @@ class Canvas(Base):
     filters: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     positions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)  # {nodeId: {x, y}}
     settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)  # {backend, magnet, ...}
-    # Per node/edge-TYPE-NAME visual rules (RFC-045): {nodeTypes: {...}, edgeTypes: {...}}.
-    # Name-keyed (not a type FK) so styling survives schema state bumps (RFC-019).
+    # Per node/edge-TYPE-NAME visual rules (docs/for-developers/modules/explore/features/graph-canvas.md): {nodeTypes:
+    # {...}, edgeTypes: {...}}.
+    # Name-keyed (not a type FK) so styling survives schema state bumps
+    # (docs/for-developers/modules/connect-and-model/features/domain-models.md).
     styling: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # Base64 PNG data URL of the downscaled canvas screenshot (RFC-045). Null
+    # Base64 PNG data URL of the downscaled canvas screenshot
+    # (docs/for-developers/modules/explore/features/graph-canvas.md). Null
     # until first captured; excluded from the list summary (heavy).
     banner: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -121,10 +125,11 @@ class Canvas(Base):
 
 
 class CanvasState(Base):
-    """An immutable, point-in-time snapshot of a canvas (RFC-047).
+    """An immutable, point-in-time snapshot of a canvas (docs/for-developers/modules/explore/features/canvases.md).
 
     A state is captured **client-side** at each canvas-mutating turn — a query,
-    a node expand (RFC-035), a load-to-canvas (RFC-033), or a manual "Save current
+    a node expand (docs/for-developers/modules/explore/features/graph-canvas.md), a load-to-canvas
+    (docs/for-developers/modules/ask/features/the-answer-surface.md), or a manual "Save current
     state" — because the ``canvas.exportState()`` snapshot and ``banner`` image
     only exist in the browser's canvas engine. Rows are immutable (never edited);
     each canvas retains its newest ``INVANA_CANVAS_HISTORY_LIMIT`` states
@@ -175,7 +180,8 @@ class CanvasState(Base):
     label: Mapped[str] = mapped_column(String(255), default="", nullable=False)
 
     # The engine-native ``canvas.exportState()`` envelope (view + layer data with
-    # positions), stored as gzipped JSON (RFC-047 storage optimisation) — it
+    # positions), stored as gzipped JSON (docs/for-developers/modules/explore/features/canvases.md storage optimisation)
+    # — it
     # compresses ~5-10x and these accumulate one row per turn. Read/written through
     # the `snapshot` property below, which (de)compresses transparently.
     snapshot_gz: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # gzip(exportState())

@@ -1,4 +1,4 @@
-"""Add datasets + import_jobs tables (RFC-020).
+"""Add datasets + import_jobs tables (docs/for-developers/modules/bring-data-in/features/load-data.md).
 
 A dataset (model.json + records) for a Graph, and the import-job runs that
 derive/version a GraphModel, validate, ingest, and stitch. Cascade from Graph.

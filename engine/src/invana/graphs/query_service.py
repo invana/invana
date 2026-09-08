@@ -1,8 +1,8 @@
-"""Shared query-execution core (RFC-024).
+"""Shared query-execution core (docs/for-developers/modules/ask/spec.md).
 
 The connector resolution, read-only guard, capability resolution, execution,
 and `query.execute` audit emission used to live inline in the `/query` route.
-RFC-024 removes that standalone route and makes the **sessions message
+docs/for-developers/modules/ask/spec.md removes that standalone route and makes the **sessions message
 endpoint** the only HTTP entry point — so this logic moves here as a reusable
 service both could call. ``execute_query`` does NOT commit; the caller owns the
 transaction (a session message endpoint commits the messages + the run result
@@ -172,7 +172,8 @@ async def _resolve_connector(session: AsyncSession, *, graph: Graph, manager: Gr
 async def resolve_query_language(
     session: AsyncSession, *, graph: Graph, manager: GraphConnectionManager
 ) -> QueryLanguage:
-    """The graph's live query language — used to ground NL translation (RFC-030)."""
+    """The graph's live query language — used to ground NL translation
+    (docs/for-developers/modules/ask/features/ask-in-natural-language.md)."""
     _, connector = await _resolve_connector(session, graph=graph, manager=manager)
     return _resolve_query_language(connector)
 

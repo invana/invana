@@ -215,7 +215,7 @@ class GraphContainerView(ModelView):
 class GraphMemberView(ModelView):
     label = "Graph members"
     icon = "fa fa-users"
-    # Binary membership post-RFC-023 — no role column.
+    # Binary membership post-docs/for-developers/modules/identity-and-access/features/membership.md — no role column.
     fields = [
         "graph_id",
         "user_id",
@@ -406,7 +406,8 @@ class TaskDependencyView(ModelView):
 
 
 class EventView(ModelView):
-    """Audit events (RFC-018). Read + delete only — admin shouldn't be able
+    """Audit events (docs/for-developers/modules/operate/features/audit-and-activity.md). Read + delete only — admin
+    shouldn't be able
     to author new events or rewrite the audit trail in-place."""
 
     label = "Events"
@@ -529,7 +530,8 @@ class SessionMessageView(ModelView):
     ]
 
 
-# ── Thinkings (RFC-048 / RFC-055) — the run behind a session reply ────────────
+# ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+# docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply ────────────
 
 
 class ThoughtView(ModelView):
@@ -600,7 +602,8 @@ class CanvasView(ModelView):
 
 
 class CanvasStateView(ModelView):
-    # Append-only history (RFC-047). Heavy render blobs (snapshot / positions /
+    # Append-only history (docs/for-developers/modules/explore/features/canvases.md). Heavy render blobs (snapshot /
+    # positions /
     # banner / styling / settings) are excluded — JSON payloads, not browsable.
     fields = [
         "id",
@@ -644,7 +647,8 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Graph container + membership (Layer 2 — RFC-017) ─────────────────────
+    # ── Graph container + membership (Layer 2 — docs/for-developers/modules/identity-and-access/spec.md)
+    # ─────────────────────
     admin.add_view(
         DropDown(
             label="Graphs",
@@ -669,7 +673,8 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Audit (RFC-018 — domain event log) ───────────────────────────────────
+    # ── Audit (docs/for-developers/modules/operate/features/audit-and-activity.md — domain event log)
+    # ───────────────────────────────────
     admin.add_view(
         DropDown(
             label="Audit",
@@ -680,7 +685,8 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Ingestion (datasets + import jobs — RFC-020) ─────────────────────────
+    # ── Ingestion (datasets + import jobs — docs/for-developers/modules/bring-data-in/features/load-data.md)
+    # ─────────────────────────
     admin.add_view(
         DropDown(
             label="Ingestion",
@@ -712,7 +718,7 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Query sessions (RFC-024) ─────────────────────────────────────────────
+    # ── Query sessions (docs/for-developers/modules/ask/spec.md) ─────────────────────────────────────────────
     admin.add_view(
         DropDown(
             label="Sessions",
@@ -724,7 +730,8 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Thinkings (RFC-048 / RFC-055 — the run behind every reply) ───────────
+    # ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+    # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the run behind every reply) ───────────
     admin.add_view(
         DropDown(
             label="Thinkings",
@@ -738,7 +745,7 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Agents at work (RFC-057) ─────────────────────────────────────────────
+    # ── Agents at work (docs/for-developers/modules/work/spec.md) ─────────────────────────────────────────────
     admin.add_view(
         DropDown(
             label="Agents at work",
@@ -754,7 +761,8 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Explorer canvases (RFC-043) ──────────────────────────────────────────
+    # ── Explorer canvases (docs/for-developers/modules/explore/features/canvases.md)
+    # ──────────────────────────────────────────
     admin.add_view(
         DropDown(
             label="Canvases",

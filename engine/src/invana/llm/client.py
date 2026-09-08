@@ -1,4 +1,4 @@
-"""Provider-agnostic LLM client (RFC-032).
+"""Provider-agnostic LLM client (docs/for-developers/modules/agents/features/providers-and-models.md).
 
 ``complete_tool`` turns (provider config, system prompt, messages, a JSON
 schema) into a *validated structured object*, dispatching by
@@ -9,7 +9,8 @@ then raises ``LLMError``. Other providers (openai / local / google / azure) are
 not wired for generation yet and raise a clear ``LLMError``.
 
 This is a library, not a route: it emits no events and owns no DB state — its
-consumers (RFC-030 translation, RFC-031 modeller proposals, the L6 agent loop)
+consumers (docs/for-developers/modules/ask/features/ask-in-natural-language.md translation,
+docs/for-developers/modules/ask/spec.md modeller proposals, the L6 agent loop)
 own those.
 """
 
@@ -30,7 +31,8 @@ from invana.llm.schemas import TokenUsage, ToolResult
 from invana.llm_providers.models import LLMProvider, LLMProviderKind
 from invana.telemetry.recorders import add_llm_in_flight, record_llm_request
 
-# OpenTelemetry lives in the optional ``telemetry`` extra (RFC-007/025); the LLM
+# OpenTelemetry lives in the optional ``telemetry`` extra (docs/for-developers/modules/platform/features/telemetry.md ·
+# docs/for-developers/modules/platform/features/telemetry.md); the LLM
 # client must import cleanly without it. Resolve a tracer lazily and fall back to
 # no-op spans — mirrors the graph connector's pattern so the NL translate step
 # shows up in the same FE→BE trace as the query execution.
@@ -54,9 +56,10 @@ _Dispatch = Callable[..., Awaitable[tuple[dict | None, TokenUsage]]]
 # Wired today: keyless local dev (ollama), production (anthropic), the
 # OpenAI-compatible path (openai = first-party OpenAI; local = any
 # OpenAI-compatible server reached via base_url, e.g. LM Studio / vLLM), and
-# Claude through the local Claude Code CLI (claude_agent_sdk, RFC-053).
+# Claude through the local Claude Code CLI (claude_agent_sdk,
+# docs/for-developers/modules/agents/features/providers-and-models.md).
 # google / azure still raise a clear error until a consumer needs them
-# (RFC-032 § Decision 3).
+# (docs/for-developers/modules/agents/features/providers-and-models.md).
 _DISPATCH: dict[LLMProviderKind, _Dispatch] = {
     LLMProviderKind.ollama: ollama_provider.call,
     LLMProviderKind.anthropic: anthropic_provider.call,
@@ -80,7 +83,8 @@ async def complete_tool(
     """Force a schema-valid structured object from ``provider``.
 
     ``operation`` labels the calling surface (``translate`` / ``propose``) on the
-    ``invana.llm.*`` metrics (RFC-041); it doesn't affect behaviour.
+    ``invana.llm.*`` metrics (docs/for-developers/modules/operate/features/observability.md); it doesn't affect
+    behaviour.
 
     Raises ``LLMError`` (user-facing message) on config, transport, or
     validation failure — nothing else escapes.
@@ -173,7 +177,7 @@ async def _invoke(
     # One provider round-trip = one span + one metric sample. The corrective
     # retry is a second call here, so it lands as a second sample — keeping the
     # ``invana.llm.request.duration`` histogram aligned with the ``llm.generate``
-    # span (RFC-041).
+    # span (docs/for-developers/modules/operate/features/observability.md).
     add_llm_in_flight(1, provider=provider_name, model_id=model_id, operation=operation)
     start = time.perf_counter()
     with _llm_span("llm.generate") as span:

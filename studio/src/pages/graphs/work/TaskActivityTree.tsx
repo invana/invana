@@ -1,5 +1,5 @@
 /**
- * The activity tree for one task (RFC-057 § 9.3, journey J2).
+ * The activity tree for one task (docs/for-developers/modules/work/spec.md, journey J2).
  *
  * *Who did what, for whom, caused by what.* Two things make this readable
  * rather than a log dump:
@@ -9,7 +9,7 @@
  *   thing in the tree a prompt cannot influence.
  * - **Skills are labelled by certainty.** *offered* is a fact about the prompt;
  *   *reported* is the model's own claim, and the badge says so. Nothing here
- *   says "used" (RFC-057 § 8.3).
+ *   says "used" (docs/for-developers/modules/work/spec.md).
  */
 
 import { cn } from "@invana/ui";

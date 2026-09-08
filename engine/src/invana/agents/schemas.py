@@ -1,4 +1,4 @@
-"""Pydantic request/response models for the Agents API (RFC-057 § 11)."""
+"""Pydantic request/response models for the Agents API (docs/for-developers/modules/work/spec.md)."""
 
 from __future__ import annotations
 
@@ -67,7 +67,8 @@ class AgentListResponse(BaseModel):
 
 
 class AgentNode(BaseModel):
-    """One node on the lineage canvas. Heterogeneous by design (RFC-059 § 6.3)."""
+    """One node on the lineage canvas. Heterogeneous by design
+    (docs/for-developers/modules/agents/features/lineage.md)."""
 
     id: str
     kind: str  # agent · user · task
@@ -79,7 +80,8 @@ class AgentNode(BaseModel):
 
 
 class AgentEdge(BaseModel):
-    """One causal hop. Selecting it is the point of the trace (RFC-059 D7)."""
+    """One causal hop. Selecting it is the point of the trace
+    (docs/for-developers/modules/agents/features/lineage.md)."""
 
     id: str
     source: str
@@ -97,7 +99,7 @@ class AgentLineageResponse(BaseModel):
 
 
 class RetireRequest(BaseModel):
-    # Where the agent's open tasks go. None leaves them `blocked` (RFC-057 § 4.4).
+    # Where the agent's open tasks go. None leaves them `blocked` (docs/for-developers/modules/work/spec.md).
     reassign_to_kind: str | None = None
     reassign_to_id: str | None = None
 

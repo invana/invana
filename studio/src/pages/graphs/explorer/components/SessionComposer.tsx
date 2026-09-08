@@ -22,7 +22,7 @@ import type { Session } from "../../../../types/session";
 
 // ── CodeMirror theme ──────────────────────────────────────────────────────────
 // Reads the design-kit colour tokens so the QL editor follows the active theme
-// (light or dark, any preset — RFC-044) instead of a hard-coded dark palette.
+// (light or dark, any preset — docs/for-developers/modules/platform/features/theming.md) instead of a hard-coded dark palette.
 
 const editorTheme = EditorView.theme({
 	"&": {
@@ -101,12 +101,12 @@ export interface ComposerConfig {
 }
 
 /**
- * The mode + model to restore when a session is reopened (RFC-030), read from
+ * The mode + model to restore when a session is reopened (docs/for-developers/modules/ask/features/ask-in-natural-language.md), read from
  * its last real assistant reply. The engine persists `mode` ("nl" | "ql") per
  * message, so it's read directly — robust even when that reply errored or was a
  * rerun. Older rows predate the field, so it falls back to inferring from `via`
  * ("<provider> · <model>" for NL, "Cypher"/"Gremlin" for QL). Operation turns
- * (expand/load, RFC-046) carry a ql mode but aren't the user's composer choice,
+ * (expand/load, docs/for-developers/modules/explore/features/canvases.md) carry a ql mode but aren't the user's composer choice,
  * so they're skipped. Null until messages load — the composer then keeps the
  * user's current selection.
  */
@@ -158,13 +158,13 @@ export interface SessionComposerProps {
 	/** Mode/model to restore for the open session; null until derivable. */
 	initialConfig?: ComposerConfig | null;
 	/** Bump to focus the input — e.g. when the user picks "let me type instead"
-	 *  on a clarification (RFC-038). Ignored at 0 (initial). */
+	 *  on a clarification (docs/for-developers/modules/ask/features/clarifying-questions.md). Ignored at 0 (initial). */
 	focusSignal?: number;
-	/** RFC-031 — which surface the composer serves. A "modeller" composer is
+	/** docs/for-developers/modules/ask/spec.md — which surface the composer serves. A "modeller" composer is
 	 *  NL-only (it authors a model): the mode switch is hidden and QL is
 	 *  unreachable. Defaults to "explorer" (the full NL/QL composer). */
 	surface?: "explorer" | "modeller";
-	/** The agent this session thinks through (RFC-051 D-A) — the composer names
+	/** The agent this session thinks through (docs/for-developers/modules/agents/spec.md) — the composer names
 	 *  it where the LLM picker used to be. */
 	agentName?: string | null;
 	/** `paused` / `retired` blocks the ask and points at the Agents panel. */
@@ -172,7 +172,7 @@ export interface SessionComposerProps {
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
-// The session's input bar (RFC-054). Natural-language mode is the design-kit
+// The session's input bar (docs/for-developers/modules/platform/features/design-system.md). Natural-language mode is the design-kit
 // `ChatSessionComposer` — Studio only supplies the toolbar controls (mode,
 // model, timeout, attach) and the attachment chips. Query-language mode needs a
 // CodeMirror editor, which the design-kit composer has no slot for, so it
@@ -276,7 +276,7 @@ export function SessionComposer({
 	// re-applying over the user's manual switches within the same session.
 	const appliedSessionRef = useRef<string | null>(null);
 
-	// ── Restore the open session's mode + model once on open (RFC-030) ────────
+	// ── Restore the open session's mode + model once on open (docs/for-developers/modules/ask/features/ask-in-natural-language.md) ────────
 	useEffect(() => {
 		if (!sessionKey) {
 			appliedSessionRef.current = null; // back on the list — re-apply on next open
@@ -471,7 +471,7 @@ export function SessionComposer({
 	// select and buttons stay fixed; the second control absorbs the leftover
 	// width.
 	//
-	// **There is no LLM picker here** (RFC-051 D-A). The session names an
+	// **There is no LLM picker here** (docs/for-developers/modules/agents/spec.md). The session names an
 	// *agent*, and the agent carries the provider and the model — so the one
 	// question the composer asks is what *kind* of ask this is (NL or QL), which
 	// is a fact about what the user typed rather than a choice of machinery. The

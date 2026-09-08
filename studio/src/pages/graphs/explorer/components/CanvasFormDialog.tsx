@@ -25,7 +25,7 @@ interface Props {
 	sessionId: string | null;
 	/**
 	 * Current title of the canvas's session. The title names the session and its
-	 * 1:1 canvas (RFC-045), so it's owned by the session, not the canvas.
+	 * 1:1 canvas (docs/for-developers/modules/explore/features/graph-canvas.md), so it's owned by the session, not the canvas.
 	 */
 	sessionTitle: string;
 	/** Rename the canvas's session (the shared title). */
@@ -34,7 +34,7 @@ interface Props {
 }
 
 /**
- * Edit a session's canvas: rename the session (the shared title, RFC-045) and
+ * Edit a session's canvas: rename the session (the shared title, docs/for-developers/modules/explore/features/graph-canvas.md) and
  * describe the canvas's purpose (instructions). Opened from a tab/row header.
  * Creation is handled by "Save current view" in the panel (it needs the live
  * canvas state); this dialog only renames + re-purposes an existing one.
@@ -66,7 +66,7 @@ export function CanvasFormDialog({
 		setBanner(null);
 		setError(null);
 		if (!canvasId) return;
-		// Fetch the full canvas for its purpose + banner preview (RFC-045); the list
+		// Fetch the full canvas for its purpose + banner preview (docs/for-developers/modules/explore/features/graph-canvas.md); the list
 		// summary is lossy/lagging, so read the source of truth directly.
 		let cancelled = false;
 		canvasesApi

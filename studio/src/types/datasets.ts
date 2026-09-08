@@ -1,4 +1,4 @@
-// Datasets + import jobs (RFC-020, view-only).
+// Datasets + import jobs (docs/for-developers/modules/bring-data-in/features/load-data.md, view-only).
 
 export type JobStatus =
 	| "queued"

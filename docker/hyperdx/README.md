@@ -35,7 +35,7 @@ dashboard covering **message and query APIs** together:
 
 Every tile is a raw-SQL tile over `otel_traces` (service `invana-engine`); the perf
 panels read the child spans the engine emits (`llm.generate`,
-`graph.query.db_execute` — RFC-025/041).
+`graph.query.db_execute` — docs/for-developers/modules/platform/features/telemetry.md · docs/for-developers/modules/operate/features/observability.md).
 
 ### Run
 

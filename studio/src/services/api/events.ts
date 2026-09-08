@@ -1,5 +1,5 @@
 /**
- * Audit events API client (RFC-018).
+ * Audit events API client (docs/for-developers/modules/operate/features/audit-and-activity.md).
  *
  * Two endpoint families:
  * - `/api/v1/events` — global, superuser only.

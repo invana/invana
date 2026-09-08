@@ -1,4 +1,5 @@
-"""HTTP routes for Explorer node-expand / graph traversal (RFC-035).
+"""HTTP routes for Explorer node-expand / graph traversal
+(docs/for-developers/modules/explore/features/graph-canvas.md).
 
 Three focused, individually-triggerable read-only endpoints under the graph
 prefix. Each maps to a focused connector ``data_reader`` method and returns the

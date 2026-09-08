@@ -1,4 +1,4 @@
-"""Theme preference persistence via patch_me (RFC-044)."""
+"""Theme preference persistence via patch_me (docs/for-developers/modules/platform/features/theming.md)."""
 
 from __future__ import annotations
 

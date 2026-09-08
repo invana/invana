@@ -1,4 +1,4 @@
-// Live thinking state (RFC-055 § 9.4). One view per thinking, folded from its
+// Live thinking state (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). One view per thinking, folded from its
 // stream by `apply` — the only place emissions are interpreted. Settled
 // replies read their steps from the session detail; this store is for what's
 // moving right now (and keeps the reasoning / diagnosis / result that only

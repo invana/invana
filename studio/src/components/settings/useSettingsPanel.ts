@@ -7,10 +7,10 @@ import { useSearchParams } from "react-router-dom";
 // exclusive with the exact same toggle as the bottom items — the page (via
 // GraphDetail) renders its own panel for these instead of the SettingsPanel.
 //
-// After RFC-057 the page-owned set is the whole S12 vocabulary — sessions ·
+// With the work surfaces (docs/for-developers/modules/work/spec.md) the page-owned set is the whole S12 vocabulary — sessions ·
 // model · layers · projects · tasks · agents · workflows — because every new
 // noun opens in the left panel and paints on the canvas rather than getting a
-// page of its own. `schema` and `messages` are RFC-058 O2 leftovers: the
+// page of its own. `schema` and `messages` are leftovers from the one-page decision (docs/for-developers/modules/explore/spec.md): the
 // separate Modeller page is retired, so `schema` redirects onto `model` and
 // `messages` onto `sessions`.
 export type SettingsSection =
@@ -60,7 +60,7 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"workflows",
 ];
 
-// RFC-058 O2 retired the Modeller page, so its two panel keys now name panels
+// docs/for-developers/modules/explore/spec.md retired the Modeller page, so its two panel keys now name panels
 // that live on the one page. A bookmark keeps working instead of 404ing.
 const ALIASES: Partial<Record<string, SettingsSection>> = {
 	schema: "model",

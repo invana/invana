@@ -1,4 +1,4 @@
-// TanStack Query hooks for canvas version history (RFC-047). A canvas's states
+// TanStack Query hooks for canvas version history (docs/for-developers/modules/explore/features/canvases.md). A canvas's states
 // are its append-only timeline; the list is summary-only (no heavy blobs), a
 // per-state banner is lazy-loaded like the sessions-list preview, and a fork
 // mutation restores a state into a brand-new canvas.

@@ -1,4 +1,4 @@
-"""The workflow library — reusable plans, referenced by agents (RFC-051 D-E).
+"""The workflow library — reusable plans, referenced by agents (docs/for-developers/modules/agents/spec.md).
 
 Three words that are easy to confuse, kept apart here and everywhere:
 
@@ -16,5 +16,6 @@ Three words that are easy to confuse, kept apart here and everywhere:
 
 Authoring a workflow from scratch is out of MVP (`mvp.md` § *Not in MVP*):
 a spec drives dispatch, so authoring is an execution surface and needs its own
-threat model. A canvas is not a loophole in that (RFC-059 § 5).
+threat model. A canvas is not a loophole in that
+(docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 """

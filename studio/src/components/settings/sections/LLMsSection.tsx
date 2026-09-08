@@ -207,7 +207,7 @@ function LLMProviderForm({
 	);
 	const [modelId, setModelId] = useState(existing?.model_id ?? "");
 	const [apiKey, setApiKey] = useState("");
-	// claude_agent_sdk only (RFC-056) — which env var the credential becomes.
+	// claude_agent_sdk only (docs/for-developers/modules/agents/features/providers-and-models.md) — which env var the credential becomes.
 	const [credentialKind, setCredentialKind] = useState<LLMCredentialKind>(
 		existing?.credential_kind ?? "api_key",
 	);
@@ -366,7 +366,7 @@ function LLMProviderForm({
 				/>
 			</div>
 
-			{/* Credential type (claude_agent_sdk only, RFC-056) */}
+			{/* Credential type (claude_agent_sdk only, docs/for-developers/modules/agents/features/providers-and-models.md) */}
 			{isClaudeAgentSdk && (
 				<div className="space-y-1.5">
 					<Label htmlFor="credential_kind">Credential type</Label>

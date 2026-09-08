@@ -1,4 +1,5 @@
-"""Add feedback to session messages (RFC-038/039).
+"""Add feedback to session messages (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+docs/for-developers/modules/workflows/features/promote-a-plan.md).
 
 A 👍/👎 vote on an assistant reply — the capture signal for refining
 understanding. "up" | "down"; null on every other reply (and existing rows).

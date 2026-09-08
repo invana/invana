@@ -1,4 +1,4 @@
-"""Drop graph roles + invitations (RFC-023).
+"""Drop graph roles + invitations (docs/for-developers/modules/identity-and-access/features/membership.md).
 
 Membership is flattened to binary access: ``graph_members`` loses its ``role``
 column, the ``graph_role`` enum type is dropped, and the ``invitations`` table

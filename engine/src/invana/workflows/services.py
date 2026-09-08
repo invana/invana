@@ -26,7 +26,7 @@ async def ensure_seeded(session: AsyncSession, *, graph_id: str) -> None:
 
     Seeded YAML still lives in the repo; the table exists so a **promoted**
     plan has somewhere to go and *used by* is a query rather than a scan of
-    every envelope (RFC-051 § 11.9 D-E).
+    every envelope (docs/for-developers/modules/agents/spec.md).
     """
     existing = {
         (key, version)
@@ -189,7 +189,7 @@ async def run_stats(session: AsyncSession, *, graph_id: str, refs: list[str]) ->
     """How often each library entry ran, and how often it **served**.
 
     The verdict is not on the thinking — it is the *Verify* step's output
-    (``{"served": "yes" | "partial" | "no"}``, RFC-051 § 11.10), which is the
+    (``{"served": "yes" | "partial" | "no"}``, docs/for-developers/modules/agents/spec.md), which is the
     only place a deterministic check wrote it. Reading it from there keeps one
     definition of *served*: the same one the card's badge shows.
     """
@@ -252,7 +252,8 @@ def pinned_by(workflow: Workflow, agents: list[Agent]) -> dict[str, dict[str, An
     Returned per task rather than per workflow because that is the granularity
     the question is asked at — and returned as a **list of agents** so the UI
     can render a count and chips, never a singular claim that would be false
-    the moment two agents pin the same thing (RFC-059 D2-D3).
+    the moment two agents pin the same thing
+    (docs/for-developers/modules/explore/features/selection-and-the-panel.md-D3).
     """
     out: dict[str, dict[str, Any]] = {}
     for agent in agents:

@@ -1,4 +1,4 @@
-"""Metric-recorder tests (RFC-041).
+"""Metric-recorder tests (docs/for-developers/modules/operate/features/observability.md).
 
 Verifies the ``invana.llm.*``, ``invana.query.graph.*``, and
 ``invana.session.message.*`` families emit with the right labels and the right

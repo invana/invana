@@ -1,4 +1,5 @@
-"""Tests for the canonical version-aware capability model (RFC-022)."""
+"""Tests for the canonical version-aware capability model
+(docs/for-developers/modules/graph-connectors/features/capabilities.md)."""
 
 from types import SimpleNamespace
 

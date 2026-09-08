@@ -1,4 +1,4 @@
-"""The DAG the workflow canvas draws (RFC-051 § 11.9 D-E).
+"""The DAG the workflow canvas draws (docs/for-developers/modules/agents/spec.md).
 
 The claim under test is a narrow one: the picture is the **partial order**, not
 the stored list. A spec is a list because the interpreter walks one, but "runs

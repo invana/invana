@@ -1,10 +1,11 @@
-"""The tasks a thinking is made of (RFC-048 task contract, trimmed to the MVP).
+"""The tasks a thinking is made of (docs/for-developers/modules/ask/spec.md task contract, trimmed to the MVP).
 
 Each task takes the run's shared ``RunVars`` and a ``TaskContext`` (a DB session
 for this step, the graph manager, the emitter, the step row) and either returns
 an ``Out`` (what the step row shows + what the next task needs), raises
-``NeedsInput`` (the model asked back — the thinking suspends, RFC-048 pause /
-resume) or raises ``TaskFailure`` carrying a failure **class** (RFC-052 § 2) so
+``NeedsInput`` (the model asked back — the thinking suspends, docs/for-developers/modules/ask/spec.md pause /
+resume) or raises ``TaskFailure`` carrying a failure **class**
+(docs/for-developers/modules/ask/features/when-it-cannot-answer.md) so
 the runtime can decide between retry, diagnose and stop.
 
 The bodies are today's ``sessions.services`` orchestration, split at the task
@@ -59,7 +60,8 @@ from invana.work.models import Task as WorkTask
 
 
 class TaskFailure(Exception):
-    """A task failed. ``cls`` is the RFC-052 failure class that decides the response.
+    """A task failed. ``cls`` is the failure class from
+    docs/for-developers/modules/ask/features/when-it-cannot-answer.md that decides the response.
 
     ``cause`` is the machine code for the diagnosis, ``message`` the user-facing
     sentence, ``evidence`` the structured facts it was derived from.
@@ -85,7 +87,8 @@ class TaskFailure(Exception):
 
 
 class NeedsInput(Exception):
-    """The model asked a question instead of answering (RFC-038)."""
+    """The model asked a question instead of answering
+    (docs/for-developers/modules/ask/features/clarifying-questions.md)."""
 
     def __init__(self, *, question: str, options: list[str]) -> None:
         super().__init__(question)
@@ -128,7 +131,8 @@ class RunVars:
     assistant_message_id: str
     mode: str  # "nl" | "ql"
     prompt: str
-    #: On a resumed run (RFC-055 UC7) the question this pass answers — ``prompt``
+    # : On a resumed run (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) the question this pass
+    # answers — ``prompt``
     #: is then the user's answer to it. Recorded in the step's input digest so
     #: every round of a multi-question clarification is auditable on its own.
     answering: str | None = None
@@ -138,7 +142,8 @@ class RunVars:
     provider: LLMProvider | None = None
     history: list[dict] = field(default_factory=list)
     grounding: GraphVersion | None = None
-    # The prose the agent carries into every prompt (RFC-040). ``skills`` is
+    # The prose the agent carries into every prompt (docs/for-developers/modules/ask/features/reasoning-trace.md).
+    # ``skills`` is
     # the rows; ``skill_names`` maps a model's self-reported name back to an id
     # so ``skills_applied`` stores ids like ``skills_offered`` does.
     skills: list[Skill] = field(default_factory=list)
@@ -290,7 +295,8 @@ def _query_failure(exc: QueryExecutionError, *, query: str, mode: str) -> TaskFa
 
 
 async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
-    """NL → grounded query via the bound provider (RFC-030); asks back when ambiguous (RFC-038).
+    """NL → grounded query via the bound provider (docs/for-developers/modules/ask/features/ask-in-natural-language.md);
+    asks back when ambiguous (docs/for-developers/modules/ask/features/clarifying-questions.md).
 
     A compound plan runs this step more than once, each time with its own
     ``ask`` — one sub-question per step, so *Translate A* and *Translate B* are
@@ -487,7 +493,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
     v.result = result
     v.query_language = result.query_language
     # One emission carrying the whole result today; ``graph.delta`` batches
-    # arrive when the connector streams (RFC-048 build step 8).
+    # arrive when the connector streams (docs/for-developers/modules/ask/spec.md build step 8).
     await ctx.emit("result", {"result": result.model_dump(), "message_id": v.assistant_message_id})
     rows = result.row_count
     return Out(
@@ -498,7 +504,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
 
 
 async def shape_for_canvas(ctx: TaskContext, v: RunVars) -> Out:
-    """Counts + the one-line summary the reply shows (RFC-033)."""
+    """Counts + the summary the reply shows (docs/for-developers/modules/ask/features/the-answer-surface.md)."""
     assert v.result is not None
     r = v.result
     v.nodes = len(r.data.nodes) if r.data else 0
@@ -516,7 +522,7 @@ async def shape_for_canvas(ctx: TaskContext, v: RunVars) -> Out:
 
 
 async def understand_ask(ctx: TaskContext, v: RunVars) -> Out:
-    """Resolve the draft a modeller session authors and the turns to replay (RFC-031)."""
+    """Resolve the modeller draft and the turns to replay (docs/for-developers/modules/ask/spec.md)."""
     assert v.provider is not None
     v.model, v.draft = await _ensure_model_and_draft(ctx.db, sess=v.sess, graph=v.graph, prompt=v.prompt)
     turns = len(v.history) // 2
@@ -583,7 +589,8 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
 
 
 async def validate_proposal_task(ctx: TaskContext, v: RunVars) -> Out:
-    """Referential integrity before any draft mutation (RFC-031 D9), then reconcile into the draft."""
+    """Referential integrity before any draft mutation (docs/for-developers/modules/ask/spec.md), then reconcile into
+    the draft."""
     assert v.proposal is not None and v.draft is not None and v.model is not None and v.provider is not None
     existing = {nt.name for nt in v.draft.node_types}
     try:
@@ -625,7 +632,7 @@ async def validate_proposal_task(ctx: TaskContext, v: RunVars) -> Out:
     )
 
 
-# ── understand · plan · verify (RFC-051 § 11.9 D-B / D-C / D-D) ───────────────
+# ── understand · plan · verify (docs/for-developers/modules/agents/spec.md / D-C / D-D) ───────────────
 
 
 def offered_skill_ids(v: RunVars) -> list[str]:
@@ -744,7 +751,9 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
     ctx.step.skills_offered = offered_skill_ids(v)
     await ctx.progress(f"{_provider_label(v.provider)} · composing a workflow")
     errors: list[str] | None = None
-    for attempt in range(2):  # one proposal, one repair (RFC-052's budget, one level up)
+    # one proposal, one repair — that budget, one level up
+    # (docs/for-developers/modules/ask/features/when-it-cannot-answer.md)
+    for attempt in range(2):
         try:
             proposed = await generate_plan(
                 provider=v.provider,
@@ -790,7 +799,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
 
 
 async def verify_result(ctx: TaskContext, v: RunVars) -> Out:
-    """Did the plan serve the intent? **Deterministic first** (RFC-051 D-D).
+    """Did the plan serve the intent? **Deterministic first** (docs/for-developers/modules/agents/spec.md).
 
     The intent carries an expected shape and the types it is about; the result
     either matches or it does not. No LLM judge — a self-report about whether
@@ -868,7 +877,7 @@ async def _resolve_options(ctx: TaskContext, v: RunVars, clarification: Clarific
     return options
 
 
-# ── delegation (RFC-057 § 7.2) — envelope-gated, bounds enforced here ─────────
+# ── delegation (docs/for-developers/modules/work/spec.md) — envelope-gated, bounds enforced here ─────────
 
 
 async def spawn_agent(ctx: TaskContext, v: RunVars) -> Out:

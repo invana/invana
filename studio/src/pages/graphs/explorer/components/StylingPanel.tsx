@@ -26,7 +26,7 @@ interface Props {
 const DEFAULT_COLOR = "#9ca3af";
 
 /**
- * Per node/edge-type styling controls (RFC-045): colour, label property and
+ * Per node/edge-type styling controls (docs/for-developers/modules/explore/features/graph-canvas.md): colour, label property and
  * size/width for each type currently on the canvas. Floats over the canvas like
  * the expand fine-tune panel; edits apply live and are persisted by the caller.
  */

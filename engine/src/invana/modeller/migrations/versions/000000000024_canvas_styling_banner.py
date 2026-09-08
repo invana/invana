@@ -1,4 +1,4 @@
-"""Add canvas styling + banner (RFC-045).
+"""Add canvas styling + banner (docs/for-developers/modules/explore/features/graph-canvas.md).
 
 Enriches the 1:1 canvas visual layer with per node/edge-type ``styling`` rules
 and a base64 ``banner`` screenshot. Both additive — ``styling`` defaults to an

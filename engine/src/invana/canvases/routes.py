@@ -1,4 +1,4 @@
-"""HTTP routes for graph-scoped Explorer Canvases (RFC-043).
+"""HTTP routes for graph-scoped Explorer Canvases (docs/for-developers/modules/explore/features/canvases.md).
 
 Canvases are **shared across every graph member** (contrast sessions, which are
 private): the routes gate on ``require_graph_member`` only and never filter by
@@ -112,7 +112,8 @@ async def delete_canvas(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# ── Version history (RFC-047) ────────────────────────────────────────────────────
+# ── Version history (docs/for-developers/modules/explore/features/canvases.md)
+# ────────────────────────────────────────────────────
 
 
 @canvases_router.get("/{canvas_id}/states", response_model=CanvasStateListResponse)

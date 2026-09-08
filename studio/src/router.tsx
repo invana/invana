@@ -23,16 +23,16 @@ const LazyFallback = () => (
 
 export const router = createBrowserRouter([
 	// Public auth pages — no shell, no protection. Self-service registration was
-	// removed (RFC-023): accounts are superuser-provisioned, so there is no
+	// removed (docs/for-developers/modules/identity-and-access/features/membership.md): accounts are superuser-provisioned, so there is no
 	// public /register page — only /login.
 	{ path: "/login", element: <LoginPage />, errorElement: <ErrorPage /> },
 
 	// Full-page layouts — own AppLayoutV2, not nested under App shell.
-	// Graph-scoped URLs (RFC-017). Explorer/Modeller hit the graph-scoped
+	// Graph-scoped URLs (docs/for-developers/modules/identity-and-access/spec.md). Explorer/Modeller hit the graph-scoped
 	// /u/:username/:graphSlug/* surface end-to-end (connection, query, schema,
 	// introspect).
 	{
-		// RFC-058 O2 retired the separate Modeller page — the model is a canvas
+		// docs/for-developers/modules/explore/spec.md retired the separate Modeller page — the model is a canvas
 		// kind on the one page now. The route is kept as a redirect rather than
 		// dropped: it shipped, it is bookmarked, and a 404 would be a worse
 		// answer than the panel the bookmark meant.

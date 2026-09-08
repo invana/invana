@@ -1,4 +1,4 @@
-"""Natural-language → proposed graph model (RFC-031).
+"""Natural-language → proposed graph model (docs/for-developers/modules/ask/spec.md).
 
 The Modeller counterpart to ``translate.nl_to_query``: it grounds on a model's
 **draft** version and forces a ``propose_model`` structured result — node/edge
@@ -22,7 +22,8 @@ from invana.llm_providers.models import LLMProvider
 from invana.modeller.models import GraphVersion
 
 # Universal property types — available on every backend regardless of version
-# (RFC-022 ``PropertyType`` universal tier + always-available temporal). Keeping
+# (docs/for-developers/modules/graph-connectors/features/capabilities.md ``PropertyType`` universal tier +
+# always-available temporal). Keeping
 # generation to this safe subset means a generated draft activates on any bound
 # DB; richer/native types stay a hand-authoring choice.
 ALLOWED_PROPERTY_TYPES = ("string", "integer", "float", "boolean", "date", "datetime")
@@ -243,7 +244,7 @@ async def propose_model(
 
 
 def validate_proposal(proposal: ModelProposal, *, existing_node_type_names: set[str]) -> None:
-    """Referential-integrity pre-check (RFC-031 Decision 9) — raises before any mutation.
+    """Referential-integrity pre-check (docs/for-developers/modules/ask/spec.md) — raises before any mutation.
 
     Every edge endpoint must reference a node type that is proposed here or
     already in the draft; every property key must have a non-empty name and an

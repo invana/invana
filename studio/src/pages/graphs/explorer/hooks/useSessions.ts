@@ -40,7 +40,7 @@ function toBody(payload: QueryRunPayload): SendMessageBody {
 		};
 	}
 	// NL → the engine translates the prompt into a grounded query with the
-	// chosen provider (RFC-030). Attachments aren't sent yet.
+	// chosen provider (docs/for-developers/modules/ask/features/ask-in-natural-language.md). Attachments aren't sent yet.
 	return {
 		content: payload.query,
 		mode: "nl",
@@ -52,7 +52,7 @@ function toBody(payload: QueryRunPayload): SendMessageBody {
 export interface UseSessionsOptions {
 	surface?: "explorer" | "modeller";
 	modelId?: string;
-	/** A query result landed on a thinking's stream (RFC-055) — the page paints
+	/** A query result landed on a thinking's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the page paints
 	 *  it. Fires once per result, before the reply settles. */
 	onResult?: (info: {
 		sessionId: string;
@@ -70,7 +70,7 @@ export interface UseSessionsOptions {
 }
 
 /**
- * Server-backed session state (RFC-024) on the thinking runtime (RFC-055).
+ * Server-backed session state (docs/for-developers/modules/ask/spec.md) on the thinking runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
  * Wraps the sessions API in TanStack Query: a list query drives the panel's
  * list view, a detail query the thread. Sending returns as soon as the engine
  * has recorded the ask (202) and opened a thinking; this hook then tails the
@@ -83,7 +83,7 @@ export function useSessions(
 	opts?: UseSessionsOptions,
 ) {
 	const qc = useQueryClient();
-	// Default to the Explorer surface so existing callers are untouched (RFC-031).
+	// Default to the Explorer surface so existing callers are untouched (docs/for-developers/modules/ask/spec.md).
 	const surface = opts?.surface ?? "explorer";
 	const modelId = opts?.modelId;
 	const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -322,7 +322,7 @@ export function useSessions(
 			if (!sessionId) {
 				// No open session — create one, then drop into it right away with the
 				// optimistic pair already in place (no list→detail wait). A modeller
-				// session carries its surface + (optional) model binding (RFC-031).
+				// session carries its surface + (optional) model binding (docs/for-developers/modules/ask/spec.md).
 				const created = await sessionsApi.create(u, g, {
 					surface,
 					model_id: modelId,
@@ -412,7 +412,7 @@ export function useSessions(
 		}
 	};
 
-	// Re-run a reply's query: a new thinking on the same thought (RFC-048
+	// Re-run a reply's query: a new thinking on the same thought (docs/for-developers/modules/ask/spec.md
 	// rethink). The reply's step list is replaced by the new run's; the result
 	// arrives on `onResult` like a first run.
 	const rerun = async (messageId: string): Promise<string | null> => {
@@ -443,7 +443,7 @@ export function useSessions(
 		}
 	};
 
-	// Log an explicit "Load to canvas" as an operation turn (RFC-046), then
+	// Log an explicit "Load to canvas" as an operation turn (docs/for-developers/modules/explore/features/canvases.md), then
 	// refetch the thread + list so it shows. No-op without an active session.
 	const recordLoad = async (body: RecordOperationBody) => {
 		if (!activeSessionId) return;
@@ -457,11 +457,11 @@ export function useSessions(
 	};
 
 	// The conversation context (prior turns) the model was given for an assistant
-	// reply (RFC-036/040) — recomputed server-side, fetched lazily on disclosure.
+	// reply (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/reasoning-trace.md) — recomputed server-side, fetched lazily on disclosure.
 	const fetchContext = (messageId: string) =>
 		sessionsApi.getMessageContext(u, g, activeSessionId ?? "", messageId);
 
-	// Record a 👍/👎 vote on a reply (RFC-038/039). Optimistic so the thumb
+	// Record a 👍/👎 vote on a reply (docs/for-developers/modules/ask/features/clarifying-questions.md · docs/for-developers/modules/workflows/features/promote-a-plan.md). Optimistic so the thumb
 	// highlights instantly; revert by refetch on failure.
 	const setFeedback = async (
 		messageId: string,
@@ -506,7 +506,7 @@ export function useSessions(
 	const setArchived = (id: string, archived: boolean) =>
 		updateMutation.mutate({ id, body: { archived } });
 	// Rename a session — its title is the single name for the session and its 1:1
-	// canvas (RFC-045), shown in the breadcrumb and the canvas tab.
+	// canvas (docs/for-developers/modules/explore/features/graph-canvas.md), shown in the breadcrumb and the canvas tab.
 	const renameSession = (id: string, title: string) =>
 		updateMutation.mutateAsync({ id, body: { title } });
 

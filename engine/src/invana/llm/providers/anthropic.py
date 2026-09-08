@@ -55,7 +55,8 @@ async def call(
     tool_schema: dict,
     tool_name: str,
     timeout_s: float,  # SDK manages its own timeout/retries
-    credential_kind: str | None = None,  # unused — RFC-056 is claude_agent_sdk-only
+    # unused — docs/for-developers/modules/agents/features/providers-and-models.md is claude_agent_sdk-only
+    credential_kind: str | None = None,
 ) -> tuple[dict | None, TokenUsage]:
     if not api_key:
         raise LLMError("The Anthropic provider requires an API key.")

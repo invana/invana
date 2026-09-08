@@ -1,4 +1,4 @@
-// Graph models (modeller; RFC-019). Response shapes for the version tree
+// Graph models (modeller; docs/for-developers/modules/connect-and-model/features/domain-models.md). Response shapes for the version tree
 // (node/edge types, property keys, constraints, indexes) live in ./schemas.
 
 export type VersionStatus = "draft" | "active" | "archived";

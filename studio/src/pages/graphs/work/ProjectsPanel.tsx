@@ -1,5 +1,5 @@
 /**
- * Projects, and the **Plan** tab (RFC-057 § 5, § 6.2a — journeys J1 and J1a).
+ * Projects, and the **Plan** tab (docs/for-developers/modules/work/spec.md, § 6.2a — journeys J1 and J1a).
  *
  * The Plan tab is the panel half of the `plan` canvas: the same one call feeds
  * both, because a list and a DAG disagreeing about what comes next is worse

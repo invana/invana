@@ -1,1 +1,1 @@
-"""Explorer canvases — saved, session-backed graph views (RFC-043)."""
+"""Explorer canvases — saved, session-backed graph views (docs/for-developers/modules/explore/features/canvases.md)."""

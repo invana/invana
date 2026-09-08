@@ -1,9 +1,12 @@
-"""Service-layer tests for Query Sessions (RFC-024 / RFC-030) against a real Postgres.
+"""Service-layer tests for Query Sessions (docs/for-developers/modules/ask/spec.md ·
+docs/for-developers/modules/ask/features/ask-in-natural-language.md) against a real Postgres.
 
 Covers the persistence behaviors that don't need a live graph DB connector:
 private-to-creator scoping, ordering, rename, cascade delete, monotonic
-sequencing, and natural-language provider resolution (RFC-030). Both `ql` and
-`nl` execute through the thinking runtime (RFC-055) and are exercised via the
+sequencing, and natural-language provider resolution
+(docs/for-developers/modules/ask/features/ask-in-natural-language.md). Both `ql` and
+`nl` execute through the thinking runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) and
+are exercised via the
 API harness (httpx + a live graph DB + a real LLM); message-persistence
 properties here append rows through the store directly.
 """
@@ -144,7 +147,8 @@ class TestSessionPersistence:
         assert await _message_count(session, sess.id) == 0
 
     async def test_nl_without_provider_is_rejected(self, session, graph, user):
-        """An nl send with no LLM provider configured fails fast (RFC-030) — the
+        """An nl send with no LLM provider configured fails fast
+        (docs/for-developers/modules/ask/features/ask-in-natural-language.md) — the
         422 raises before any message is written, so nothing persists."""
         sess = await services.create_session(session, graph=graph, user_id=user.id, title=None)
         with pytest.raises(HTTPException) as exc:
@@ -188,7 +192,8 @@ class TestFriendlyQueryError:
 
 
 class TestOperationLogging:
-    """Canvas operations logged as session turns (RFC-046) — no graph DB needed:
+    """Canvas operations logged as session turns (docs/for-developers/modules/explore/features/canvases.md) — no graph
+    DB needed:
     these exercise persistence + the context-replay exclusion directly."""
 
     async def test_record_expand_appends_pair_and_grows_totals(self, session, graph, user):

@@ -1,5 +1,5 @@
 /**
- * **Unrouted.** RFC-058 O2 retired the separate Modeller page: there is one
+ * **Unrouted.** docs/for-developers/modules/explore/spec.md retired the separate Modeller page: there is one
  * route now, the Explorer / Modeller toggle is gone, and the schema opens from
  * the Model rail icon on the same page. `/modeller` redirects to
  * `?settings=model` (see `router.tsx`).
@@ -162,13 +162,13 @@ export function ModellerPage() {
 	const [selected, setSelected] = useState<SelectedItem>(null);
 	const [introspecting, setIntrospecting] = useState(false);
 
-	// Generative sessions (RFC-031): the Modeller's "Messages" native panel mounts
+	// Generative sessions (docs/for-developers/modules/ask/spec.md): the Modeller's "Messages" native panel mounts
 	// the same SessionsPanel as the Explorer, scoped to surface=modeller and bound
 	// to the open model. A prompt proposes node/edge types into the model's draft.
 	const sessions = useSessions(username, graphSlug, {
 		surface: "modeller",
 		modelId,
-		// A generation writes into the draft while its thinking runs (RFC-055);
+		// A generation writes into the draft while its thinking runs (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md);
 		// refresh the model tree + canvas when it settles, not when the ask is
 		// accepted.
 		onThinkingSettled: () => {
@@ -251,7 +251,7 @@ export function ModellerPage() {
 	const [pendingModelDelete, setPendingModelDelete] =
 		useState<GraphModelSummary | null>(null);
 	// Confirms the single whole-model commit (Publish) — staged draft edits only
-	// reach the active version through this deliberate step (RFC-029).
+	// reach the active version through this deliberate step (docs/for-developers/modules/connect-and-model/features/model-editor.md).
 	const [publishConfirm, setPublishConfirm] = useState(false);
 
 	// Resolve which version is on screen: prefer the editable draft, else the
@@ -419,7 +419,7 @@ export function ModellerPage() {
 			typeId: pendingDelete.id,
 		};
 		try {
-			// Draft edits stage silently (RFC-029) — Publish is the single commit.
+			// Draft edits stage silently (docs/for-developers/modules/connect-and-model/features/model-editor.md) — Publish is the single commit.
 			await suppressActionToast(async () => {
 				if (pendingDelete.kind === "node") await deleteNode.mutateAsync(args);
 				else await deleteEdge.mutateAsync(args);
@@ -450,7 +450,7 @@ export function ModellerPage() {
 		};
 		try {
 			// Erase deletes silently by design (the canvas already removed the
-			// element) — suppress the per-request action toast (RFC-028).
+			// element) — suppress the per-request action toast.
 			await suppressActionToast(async () => {
 				if (d.kind === "node") await deleteNode.mutateAsync(args);
 				else await deleteEdge.mutateAsync(args);
@@ -469,7 +469,7 @@ export function ModellerPage() {
 		if (!et) return;
 		try {
 			// Reverse reuses the generic edge-type PATCH; draft edits stage silently
-			// (RFC-029) — suppress the per-request toast and emit no summary.
+			// (docs/for-developers/modules/connect-and-model/features/model-editor.md) — suppress the per-request toast and emit no summary.
 			await suppressActionToast(() =>
 				updateEdge.mutateAsync({
 					modelId: ctx.modelId,
@@ -503,7 +503,7 @@ export function ModellerPage() {
 	} else if (setupIncomplete) {
 		leftContent = <SetupRequiredBanner pageLabel="Modeller" reason="setup" />;
 	} else if (settingsPanel.section === "messages") {
-		// Generative sessions panel (RFC-031) — author the draft by chat. Commit
+		// Generative sessions panel (docs/for-developers/modules/ask/spec.md) — author the draft by chat. Commit
 		// reuses the Modeller's Publish (the existing confirm + activate mutation).
 		leftContent = (
 			<SessionsPanel

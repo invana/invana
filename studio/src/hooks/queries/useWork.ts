@@ -1,6 +1,6 @@
 /**
  * TanStack Query hooks for the S12 surfaces — Agents · Projects · Tasks ·
- * Workflows (RFC-057).
+ * Workflows (docs/for-developers/modules/work/spec.md).
  *
  * One convention throughout: a mutation that can move a **task's** state
  * invalidates tasks *and* the project plan, because a status change recomputes
@@ -330,7 +330,7 @@ export function useWorkflowQuery(
 }
 
 /**
- * **Promote a plan** — the workflow library's only write (RFC-051 § 11.9 D-D).
+ * **Promote a plan** — the workflow library's only write (docs/for-developers/modules/agents/spec.md).
  *
  * Invalidates workflows *and* thinkings: the promoted plan leaves the
  * candidates list the moment a library entry claims it as its origin, and a

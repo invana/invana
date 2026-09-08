@@ -1,8 +1,9 @@
-"""Natural-language → grounded read-only query (RFC-030).
+"""Natural-language → grounded read-only query (docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 
 Assembles a grounded system prompt (the active model + target language + a hard
 read-only instruction), forces a ``submit_query`` structured result via the
-RFC-032 runtime, and returns the generated query for the sessions endpoint to
+docs/for-developers/modules/agents/features/providers-and-models.md runtime, and returns the generated query for the
+sessions endpoint to
 run through the existing ``execute_query``. A generated query that looks like a
 write is refused here (the read-only execution guard is the deeper backstop).
 """
@@ -45,7 +46,7 @@ SUBMIT_QUERY_TOOL = {
             ),
         },
         # A **self-report**, and rendered as one: the step row badges it
-        # *reported*, never *used* (RFC-057 § 8.3). Nothing downstream trusts
+        # *reported*, never *used* (docs/for-developers/modules/work/spec.md). Nothing downstream trusts
         # it — it is a signal for the person reading the trace.
         "skills_applied": {
             "type": "array",
@@ -84,13 +85,15 @@ class GeneratedQuery:
     skills_applied: list[str]
     usage: TokenUsage
     # Wall-clock of the LLM translation step, surfaced so the sessions endpoint
-    # can report LLM time next to query time (RFC-025/030).
+    # can report LLM time next to query time (docs/for-developers/modules/platform/features/telemetry.md ·
+    # docs/for-developers/modules/ask/features/ask-in-natural-language.md).
     duration_ms: float = 0.0
 
 
 @dataclass(slots=True)
 class Clarification:
-    """The model asked a question instead of producing a query (RFC-038).
+    """The model asked a question instead of producing a query
+    (docs/for-developers/modules/ask/features/clarifying-questions.md).
 
     Returned only when the ask is genuinely ambiguous — the sessions endpoint
     persists the question as an assistant reply rather than running anything.

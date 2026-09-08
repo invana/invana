@@ -107,7 +107,8 @@ def instrument_app(app, engine) -> None:
 
     FastAPIInstrumentor.instrument_app(
         app,
-        # ``telemetry/traces`` is the browser-span proxy (RFC-025) — exclude it
+        # ``telemetry/traces`` is the browser-span proxy (docs/for-developers/modules/platform/features/telemetry.md) —
+        # exclude it
         # so shipping spans doesn't itself generate spans.
         excluded_urls="health,metrics,ping,telemetry/traces",
     )

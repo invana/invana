@@ -10,7 +10,7 @@ import {
 import { CAPABILITIES } from "./sessionCapabilities";
 
 // localStorage flag so the tutorial auto-opens only on a user's first session
-// (RFC-045). Reopenable anytime via the "?" in the canvas header.
+// (docs/for-developers/modules/explore/features/graph-canvas.md). Reopenable anytime via the "?" in the canvas header.
 const SEEN_KEY = "explorer.session.tutorial.seen";
 
 export function hasSeenSessionTutorial(): boolean {
@@ -35,7 +35,7 @@ interface Props {
 }
 
 /**
- * The session tutorial (RFC-045): what you can do in a session — query, expand,
+ * The session tutorial (docs/for-developers/modules/explore/features/graph-canvas.md): what you can do in a session — query, expand,
  * visualise, interact, run complex logic. Auto-shown once on a user's first
  * session; reopenable from the "?" action in the canvas header.
  */

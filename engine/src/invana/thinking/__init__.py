@@ -1,4 +1,5 @@
-"""Thoughts, thinkings and the inline runtime (RFC-048 / RFC-055, S9b).
+"""Thoughts, thinkings and the inline runtime (docs/for-developers/modules/ask/spec.md ·
+docs/for-developers/modules/ask/features/streaming-and-the-workflow.md, S9b).
 
 A session ask is recorded as a **Thought**; answering it opens a **Thinking**
 that runs a workflow (``understand → validate → execute → project``) step by

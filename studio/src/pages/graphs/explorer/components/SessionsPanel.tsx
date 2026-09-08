@@ -40,24 +40,24 @@ export interface SessionsPanelProps {
 	sessions: Session[];
 	activeSession: Session | null;
 	/** Owning graph coordinates — let bannered rows lazy-fetch their canvas
-	 *  preview (RFC-045). Undefined until the route params resolve. */
+	 *  preview (docs/for-developers/modules/explore/features/graph-canvas.md). Undefined until the route params resolve. */
 	username?: string;
 	graphSlug?: string;
 	/** sessionId → canvasId for sessions whose 1:1 canvas has a banner
-	 *  screenshot (RFC-045). Rows in this map render the preview above the title. */
+	 *  screenshot (docs/for-developers/modules/explore/features/graph-canvas.md). Rows in this map render the preview above the title. */
 	bannerCanvasIdBySession?: Map<string, string>;
 	onOpenSession: (id: string) => void;
 	onBack: () => void;
 	/** Re-run a past assistant message's query in place (a new thinking). */
 	onRerun: (messageId: string) => void;
 	/** Fetch the conversation context the model was given for an assistant reply
-	 *  (RFC-036/040) — lazily, when its disclosure is opened. */
+	 *  (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/reasoning-trace.md) — lazily, when its disclosure is opened. */
 	onFetchContext: (messageId: string) => Promise<SessionContextTurn[]>;
-	/** Record (or clear) a 👍/👎 vote on a reply (RFC-038/039). */
+	/** Record (or clear) a 👍/👎 vote on a reply (docs/for-developers/modules/ask/features/clarifying-questions.md · docs/for-developers/modules/workflows/features/promote-a-plan.md). */
 	onSetFeedback: (messageId: string, value: "up" | "down" | null) => void;
-	/** Transient per-message query results, keyed by assistant message id (RFC-033). */
+	/** Transient per-message query results, keyed by assistant message id (docs/for-developers/modules/ask/features/the-answer-surface.md). */
 	results: Record<string, QueryResponse | null>;
-	/** Project a graph result onto the canvas (logs a `load` turn, RFC-046). The
+	/** Project a graph result onto the canvas (logs a `load` turn, docs/for-developers/modules/explore/features/canvases.md). The
 	 *  message is the reply the result belongs to — its query is what was loaded. */
 	onLoadToCanvas: (result: QueryResponse, message: SessionMessage) => void;
 	/** Refetch sessions from the engine (header refresh control). */
@@ -76,10 +76,10 @@ export interface SessionsPanelProps {
 	onPin: (id: string, pinned: boolean) => void;
 	/** Toggle a session's archived flag. */
 	onArchive: (id: string, archived: boolean) => void;
-	/** RFC-031 — which surface this panel serves. "modeller" turns the composer
+	/** docs/for-developers/modules/ask/spec.md — which surface this panel serves. "modeller" turns the composer
 	 *  NL-only and surfaces the Commit affordance. Defaults to "explorer". */
 	surface?: "explorer" | "modeller";
-	/** RFC-031 — commit (Publish) the bound model's draft. Shown only on a
+	/** docs/for-developers/modules/ask/spec.md — commit (Publish) the bound model's draft. Shown only on a
 	 *  modeller surface, inside an open session. */
 	onCommit?: () => void;
 	/** Whether the bound draft has something to publish (gates the Commit button). */
@@ -89,7 +89,7 @@ export interface SessionsPanelProps {
 }
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
-// Two views in one rail panel (RFC-054/055): the list of past sessions, and the
+// Two views in one rail panel (docs/for-developers/modules/platform/features/design-system.md · docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): the list of past sessions, and the
 // console transcript of the open one — with a Tasks view (every step of every
 // reply) reachable from the status bar. The composer, the pinned strip of what
 // is running and the status bar are the footer in every view, so asking from
@@ -132,7 +132,7 @@ export function SessionsPanel({
 }: SessionsPanelProps) {
 	const isModeller = surface === "modeller";
 	// Bumped to focus the composer when the user picks "let me type instead" on a
-	// clarification (RFC-038).
+	// clarification (docs/for-developers/modules/ask/features/clarifying-questions.md).
 	const [composerFocus, setComposerFocus] = useState(0);
 	// Chat (the transcript) or Tasks (every step of every reply) — UC11.
 	const [view, setView] = useState<"chat" | "tasks">("chat");
@@ -169,7 +169,7 @@ export function SessionsPanel({
 	// When inside a thread, the tab header becomes a breadcrumb: "Sessions" (click
 	// to return to the list — the tab *is* the back affordance, so there's no
 	// separate back button) › the open session's title, ellipsized. On the list
-	// it's just "Sessions" (RFC-045).
+	// it's just "Sessions" (docs/for-developers/modules/explore/features/graph-canvas.md).
 	const tabLabel =
 		inDetail && activeSession ? (
 			<span className="flex min-w-0 items-center gap-1">
@@ -218,7 +218,7 @@ export function SessionsPanel({
 		setExcludedLLMs(new Set());
 	};
 
-	// Mode/model/timeout to restore for the open session (RFC-030).
+	// Mode/model/timeout to restore for the open session (docs/for-developers/modules/ask/features/ask-in-natural-language.md).
 	const composerConfig = useMemo(
 		() => deriveComposerConfig(activeSession, llmProviders),
 		[activeSession, llmProviders],
@@ -231,7 +231,7 @@ export function SessionsPanel({
 			activeSession
 				? activeSession.messages
 						// Skip operation prompts ("Expand …", "Load to canvas") — the ↑/↓
-						// history should walk only what the user typed (RFC-046).
+						// history should walk only what the user typed (docs/for-developers/modules/explore/features/canvases.md).
 						.filter((m) => m.role === "user" && !m.operation)
 						.map((m) => m.content)
 						.reverse()
@@ -239,7 +239,7 @@ export function SessionsPanel({
 		[activeSession],
 	);
 
-	// Clicking a clarification option sends it as the answer (RFC-038): the
+	// Clicking a clarification option sends it as the answer (docs/for-developers/modules/ask/features/clarifying-questions.md): the
 	// engine resumes the waiting thinking with it (UC7). Reuses the session's
 	// resolved nl config (provider/timeout), like the composer would.
 	const handleSelectOption = (text: string) => {
@@ -257,10 +257,10 @@ export function SessionsPanel({
 	};
 
 	// "Let me type instead" on a clarification — focus the composer so the user
-	// answers in their own words (RFC-038).
+	// answers in their own words (docs/for-developers/modules/ask/features/clarifying-questions.md).
 	const handleTypeInstead = () => setComposerFocus((n) => n + 1);
 
-	// 👍/👎 a reply (RFC-038/039). A downvote also kicks off a refinement: it
+	// 👍/👎 a reply (docs/for-developers/modules/ask/features/clarifying-questions.md · docs/for-developers/modules/workflows/features/promote-a-plan.md). A downvote also kicks off a refinement: it
 	// sends a follow-up NL turn so the model asks what to change (with options),
 	// re-translating with this reply now in context. Clearing a vote doesn't.
 	const handleVote = (messageId: string, value: "up" | "down" | null) => {
@@ -287,7 +287,7 @@ export function SessionsPanel({
 		if (!activeSession)
 			return [] as { message: SessionMessage; view: ThinkingView }[];
 		// One row per *run*, not per reply: a thinking resumed after a
-		// clarification spans two replies (RFC-055 UC7), and messages are in
+		// clarification spans two replies (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md), and messages are in
 		// order, so the last one wins — the reply the run is writing now.
 		const byThinking = new Map<
 			string,
@@ -415,7 +415,7 @@ export function SessionsPanel({
 	);
 
 	// Modeller: a Commit bar above the composer publishes the bound draft —
-	// identical to the Modeller's Publish, in the session's context (RFC-031 D7).
+	// identical to the Modeller's Publish, in the session's context (docs/for-developers/modules/ask/spec.md).
 	const commitBar =
 		isModeller && inDetail && onCommit ? (
 			<div className="shrink-0 border-t border-border px-3 py-2 flex items-center justify-between gap-2">

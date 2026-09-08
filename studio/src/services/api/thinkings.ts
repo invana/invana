@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Thinkings API client (RFC-055 § 9.3): read, resume, cancel, and the SSE tail.
+// Thinkings API client (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): read, resume, cancel, and the SSE tail.
 //
 // The tail is a native `EventSource` with the access token as `?token=` — the
 // same pattern as the audit-event live tail (`useEventStream`): the browser

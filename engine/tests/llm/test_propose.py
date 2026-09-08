@@ -1,4 +1,4 @@
-"""NL → model proposal tests (RFC-031).
+"""NL → model proposal tests (docs/for-developers/modules/ask/spec.md).
 
 ``validate_proposal`` is pure (no external deps). ``propose_model`` runs against
 a real local Ollama and skips when it is not reachable (repo rule 7 — real

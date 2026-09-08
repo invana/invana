@@ -6,7 +6,7 @@ import type {
 } from "../../types/traversal";
 import { request } from "./client";
 
-// Explorer node-expand / graph-traversal APIs (RFC-035). Three focused,
+// Explorer node-expand / graph-traversal APIs (docs/for-developers/modules/explore/features/graph-canvas.md). Three focused,
 // individually-triggerable read-only endpoints under the graph prefix.
 export const explorerApi = {
 	expandNeighbors: (

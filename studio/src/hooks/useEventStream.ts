@@ -1,5 +1,5 @@
 /**
- * SSE subscription to the audit-event live tail (RFC-018 § Live tail).
+ * SSE subscription to the audit-event live tail (docs/for-developers/modules/operate/features/audit-and-activity.md § Live tail).
  *
  * Opens a native `EventSource` against `/api/v1/u/.../events/stream` (per-graph)
  * or `/api/v1/events/stream` (global). On each `event: row` frame, invalidates

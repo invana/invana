@@ -1,4 +1,5 @@
-"""Service-layer tests for Explorer node-expand (RFC-035) against a real Neo4j."""
+"""Service-layer tests for Explorer node-expand (docs/for-developers/modules/explore/features/graph-canvas.md) against a
+real Neo4j."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 /**
- * Header theme picker (RFC-044). A compact icon button that opens a popover with
+ * Header theme picker (docs/for-developers/modules/platform/features/theming.md). A compact icon button that opens a popover with
  * the full `<ThemeSelector>` — theme cards, light/dark/system mode, and accent
  * swatches. It drives the app `<ThemeProvider>`, and the app-level
  * `<ThemeSyncBridge>` persists any change to the user's profile.

@@ -1,4 +1,4 @@
-"""Domain audit events (RFC-018).
+"""Domain audit events (docs/for-developers/modules/operate/features/audit-and-activity.md).
 
 Append-only event log alongside the existing state tables. Every domain-level
 write produces an `events` row via the ``emit_event`` helper. Read APIs at

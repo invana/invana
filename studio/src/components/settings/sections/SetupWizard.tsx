@@ -86,7 +86,7 @@ interface Props {
  *
  * State mutation goes through `useSetupSectionMutation` → POST
  * /u/.../setup/{section}; events flow naturally through the engine's
- * `setup.*` emit sites (RFC-018).
+ * `setup.*` emit sites (docs/for-developers/modules/operate/features/audit-and-activity.md).
  */
 export function SetupWizard({ graph }: Props) {
 	const setupMutation = useSetupSectionMutation();

@@ -1,12 +1,13 @@
 """FastAPI dependencies for graph-scoped routes.
 
-Resolution chain (per RFC-017):
+Resolution chain (per docs/for-developers/modules/identity-and-access/spec.md):
 
     resolve_graph_by_username_slug(username, graphSlug)
     └─> get_graph_membership(current_user, graph)
         └─> require_graph_member
 
-Membership is binary (RFC-023): a ``GraphMember`` row == full access. The old
+Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md): a ``GraphMember`` row ==
+full access. The old
 ``require_graph_builder`` / ``require_graph_admin`` role tiers were removed.
 
 All graph-scoped URLs are namespaced as ``/api/v1/u/{username}/{graphSlug}/...``.
@@ -74,7 +75,8 @@ async def get_graph_membership(
 async def require_graph_member(
     member: GraphMember = Depends(get_graph_membership),
 ) -> GraphMember:
-    """Any member of the Graph — the sole graph-scoped access gate (RFC-023)."""
+    """Any member of the Graph — the sole graph-scoped access gate
+    (docs/for-developers/modules/identity-and-access/features/membership.md)."""
     return member
 
 

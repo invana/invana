@@ -44,7 +44,8 @@ class GraphConnectionStore:
         encryption_key: str,
     ) -> GraphConnection:
         auth_encrypted = encrypt_credentials(data.auth, encryption_key) if data.auth else None
-        # A manually-declared version (RFC-022) is stored as a fallback; a successful
+        # A manually-declared version (docs/for-developers/modules/graph-connectors/features/capabilities.md) is stored
+        # as a fallback; a successful
         # auto-detect on connect overrides it (see GraphConnectionManager._persist_version).
         declared = (data.server_version or "").strip() or None
         connection = GraphConnection(
@@ -181,7 +182,8 @@ class GraphConnectionStore:
         source: str,
         compatibility_status: str,
     ) -> bool:
-        """Persist the detected/declared server version + compatibility (RFC-022).
+        """Persist the detected/declared server version + compatibility
+        (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 
         Resets ``version_acknowledged`` whenever the version actually changes — a new
         version must be re-acknowledged. Returns ``True`` when the version changed.

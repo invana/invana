@@ -31,7 +31,7 @@ interface Turn {
  * Steps for a reply: the live view while it runs, the record afterwards.
  *
  * A thinking that pauses for a clarification resumes under a **new** reply
- * (RFC-055 UC7), so one live view spans two replies — the question and the
+ * (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md), so one live view spans two replies — the question and the
  * answered run. A reply shows only the attempts that ran under it (the record
  * is already scoped that way by `ThinkingStep.message_id`); without the filter
  * both replies would list the whole run and one turn would read as two.
@@ -59,7 +59,7 @@ export interface Timeline {
 
 /**
  * The full, auditable timeline for the run `message` belongs to: every step
- * across a paused-then-resumed ask (RFC-055 UC7) as one continuous list, with
+ * across a paused-then-resumed ask (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) as one continuous list, with
  * the step that paused carrying its question — and, once answered, the answer
  * — instead of the pause and its resume showing up as two "Understand" rows.
  * Mirrors the reference mock's `resume()`, which mutates a single turn in
@@ -134,7 +134,7 @@ function turnState(turn: Turn): string {
 
 /**
  * Every step of every reply in the session, grouped by turn, in the order they
- * happened (RFC-055 UC11): oldest at the top, the latest turn at the bottom —
+ * happened (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): oldest at the top, the latest turn at the bottom —
  * the same reading direction as the chat thread, so switching tabs doesn't flip
  * the timeline. Turns still running or waiting sink to the bottom, where the
  * view is parked; a row click jumps to the reply in the chat.
@@ -144,7 +144,7 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 
 	const turns = useMemo<Turn[]>(() => {
 		const out: Turn[] = [];
-		// A reply that resumes an earlier clarified ask (RFC-055 UC7) folds into
+		// A reply that resumes an earlier clarified ask (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) folds into
 		// that ask's group instead of starting a second one headed by the
 		// mid-run answer — one run is one row, its steps one continuous
 		// timeline, no matter how many times it paused for input.

@@ -1,4 +1,4 @@
-"""`invana datasets ...` — dataset ingestion (RFC-020)."""
+"""`invana datasets ...` — dataset ingestion (docs/for-developers/modules/bring-data-in/features/load-data.md)."""
 
 from __future__ import annotations
 

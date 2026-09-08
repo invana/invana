@@ -1,9 +1,11 @@
-"""The inline runtime — one ``asyncio`` task per thinking (RFC-048 ``inline`` adapter).
+"""The inline runtime — one ``asyncio`` task per thinking (docs/for-developers/modules/ask/spec.md ``inline`` adapter).
 
-``ThinkingRuntime`` owns the interpreter loop of RFC-055 § 9.2: for each step of
+``ThinkingRuntime`` owns the interpreter loop of docs/for-developers/modules/ask/features/streaming-and-the-workflow.md:
+for each step of
 the workflow, mark the row running, run the task, and settle the row as
 succeeded / failed / needs_input / stopped — retrying on the classes the step's
-policy allows (RFC-052 § 3), emitting a ``diagnosis`` on a terminal failure and
+policy allows (docs/for-developers/modules/ask/features/when-it-cannot-answer.md), emitting a ``diagnosis`` on a
+terminal failure and
 writing the assistant reply exactly as the synchronous path used to when the
 run ends. It holds **one** DB session for the run (like the request it
 replaces) and commits at every step boundary so subscribers replaying from the
@@ -73,7 +75,7 @@ async def _dispatch(task_key: str, ctx: TaskContext, v: RunVars):
         raise http_failure(exc) from exc
 
 
-# Prior turns replayed as NL context (RFC-036) — same window as the old path.
+# Prior turns replayed as NL context (docs/for-developers/modules/ask/spec.md) — same window as the old path.
 _HISTORY_TURNS = 6
 
 
@@ -87,7 +89,8 @@ def _ms(start: datetime | None, end: datetime | None) -> int | None:
     return round((end - start).total_seconds() * 1000)
 
 
-# **The spec declares, the runtime executes** (RFC-052 § 3.1). A static
+# **The spec declares, the runtime executes** (docs/for-developers/modules/ask/features/when-it-cannot-answer.md). A
+# static
 # workflow declares retry on its own step, and that still wins. A *planned*
 # step has no static definition, so the fallback is keyed by what the task is —
 # which is the same policy expressed one level up.
@@ -104,7 +107,8 @@ def _retry_for(wf, row: ThinkingStep) -> Retry:
 
 def _awaiting_detail(options: list[str]) -> str:
     """What a paused step says. Not the question — the reply bubble right above
-    the step row already carries it verbatim, options and all (RFC-055 UC7)."""
+    the step row already carries it verbatim, options and all
+    (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md)."""
     n = len(options)
     return f"{n} option{'' if n == 1 else 's'} offered" if n else "waiting on your answer"
 
@@ -227,7 +231,7 @@ class ThinkingRuntime:
     async def cancel(self, thinking_id: str) -> bool:
         """Stop a running thinking, and everything it delegated to.
 
-        The cascade walks ``parent_thinking_id`` **down** (RFC-057 § 7.3):
+        The cascade walks ``parent_thinking_id`` **down** (docs/for-developers/modules/work/spec.md):
         cancelling a parent while its children keep spending budget would make
         the stop button a lie.
         """
@@ -385,7 +389,7 @@ class ThinkingRuntime:
 
         An agent with no explicit binding gets every skill in the graph — the
         behaviour before agents existed, and what the seeded Explorer wants
-        (RFC-057 § 8.2). An authored agent's empty list means *no skills*, and
+        (docs/for-developers/modules/work/spec.md). An authored agent's empty list means *no skills*, and
         is distinguishable because seeded agents ship with none set.
         """
         stmt = select(Skill).where(Skill.graph_id == graph_id)
@@ -441,7 +445,7 @@ class ThinkingRuntime:
                     await self._finish_cannot_answer(db, emitter, th, v, assistant, cannot.reason)
                     return "cannot_answer"
                 except NeedsInput as ni:
-                    # Rounds are bounded (RFC-051 D-B): past `max_clarifications`
+                    # Rounds are bounded (docs/for-developers/modules/agents/spec.md): past `max_clarifications`
                     # the step must decide rather than ask again. Never a
                     # silent loop, and never an unattended thinking asking a
                     # question nobody is there to answer.
@@ -474,7 +478,8 @@ class ThinkingRuntime:
                     # The cursor carries the question, not just where to resume:
                     # the attempt that continues the run records what it was
                     # answering, so each round of a multi-question clarification
-                    # is auditable from its own step (RFC-055 UC7).
+                    # is auditable from its own step
+                    # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
                     th.cursor = {"step": i, "question": ni.question}
                     await self._finish_needs_input(db, v, assistant, ni)
                     await db.commit()
@@ -763,7 +768,7 @@ class ThinkingRuntime:
         The thinking is finished — it said what it could not settle. The task
         goes ``needs_input`` so *the assignee's human* sees the question and
         can answer it, which is the only place an answer can come from
-        (RFC-057 § 6.4, unattended).
+        (docs/for-developers/modules/work/spec.md, unattended).
         """
         if not th.task_id:
             return

@@ -30,12 +30,13 @@ from invana.graphs.schemas import (
 )
 
 # ---------------------------------------------------------------------------
-# Graph container CRUD (RFC-017)
+# Graph container CRUD (docs/for-developers/modules/identity-and-access/spec.md)
 # ---------------------------------------------------------------------------
 
 
 async def create_graph(session: AsyncSession, *, owner: User, payload: GraphCreate) -> GraphRead:
-    """Create a Graph and attach the creator as its member (binary access, RFC-023)."""
+    """Create a Graph and attach the creator as its member (binary access,
+    docs/for-developers/modules/identity-and-access/features/membership.md)."""
     slug = payload.slug.lower()
     existing = await session.execute(select(Graph).where(Graph.created_by_id == owner.id, Graph.slug == slug))
     if existing.scalar_one_or_none() is not None:
@@ -58,7 +59,7 @@ async def create_graph(session: AsyncSession, *, owner: User, payload: GraphCrea
     await session.flush()
 
     # Every graph is born with its agents — Explorer (the default), Query and
-    # Modeller (RFC-051 D-A). A session that names none still has one, so the
+    # Modeller (docs/for-developers/modules/agents/spec.md). A session that names none still has one, so the
     # header can always say which mind is answering.
     from invana.agents.services import seed_agents  # noqa: PLC0415
 
@@ -251,7 +252,8 @@ async def put_graph_connection(
     existing.read_only = payload.read_only
     if payload.auth:
         existing.auth_encrypted = encrypt_credentials(payload.auth, encryption_key)
-    # Manually-declared version (RFC-022) — fallback for backends we can't auto-detect.
+    # Manually-declared version (docs/for-developers/modules/graph-connectors/features/capabilities.md) — fallback for
+    # backends we can't auto-detect.
     # A successful auto-detect on the reconnect below overrides it.
     declared = (payload.server_version or "").strip() or None
     if declared:
@@ -321,7 +323,8 @@ async def test_connection_credentials(
     try:
         await asyncio.wait_for(connector.connect(), timeout=timeout_s)
         latency_ms = int((time.monotonic() - t0) * 1000)
-        # connect() already auto-detected the server version (RFC-022). Capture it
+        # connect() already auto-detected the server version
+        # (docs/for-developers/modules/graph-connectors/features/capabilities.md). Capture it
         # here so the version is sourced from the database itself, not user input.
         resolved = connector.resolve_capabilities()
     except TimeoutError:

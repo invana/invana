@@ -1,6 +1,7 @@
 """Graph-model endpoints — graph-scoped under /u/{username}/{graphSlug}/models.
 
-A Graph owns many **graph models** (RFC-019). Each model has a
+A Graph owns many **graph models** (docs/for-developers/modules/connect-and-model/features/domain-models.md). Each model
+has a
 versioned type tree (node/edge types, property keys, constraints, indexes).
 This router is thin plumbing over ``ModelStore`` (which already implements all
 CRUD) + ``Versioner``.
@@ -125,7 +126,8 @@ def _conflict(exc: ValueError) -> HTTPException:
 
 
 async def _enforce_supported_type(session: AsyncSession, graph: Graph, type_str: str) -> None:
-    """Reject a property type the bound backend can't store for its version (RFC-022).
+    """Reject a property type the bound backend can't store for its version
+    (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 
     No-ops when no connection is bound or the connector reports no profile (unknown
     backend) — the modeller falls back to its full vocabulary in those cases.

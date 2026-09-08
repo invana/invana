@@ -111,11 +111,13 @@ class TelemetryMiddleware:
         span_name = f"{method} {raw_path}"
 
         # Adopt the caller's W3C trace context (e.g. the studio's `traceparent`,
-        # RFC-026) so this request nests under the browser's client span as one
+        # docs/for-developers/modules/platform/features/telemetry.md) so this request nests under the browser's client
+        # span as one
         # distributed trace. Absent a header, `extract` yields an empty context
         # and the SERVER span is a clean root. SERVER kind is the correct
         # semantic for an inbound request (the custom middleware is the sole
-        # request-span source — FastAPIInstrumentor is a no-op here, RFC-026 D1).
+        # request-span source — FastAPIInstrumentor is a no-op here,
+        # docs/for-developers/modules/platform/features/telemetry.md).
         parent_ctx = extract(dict(request.headers))
         with tracer.start_as_current_span(span_name, context=parent_ctx, kind=SpanKind.SERVER) as span:
             _attach_request(span, request, raw_path, method, client_ip, user_agent, req_size)

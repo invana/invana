@@ -1,4 +1,5 @@
-"""Add import_jobs.logs (RFC-020 — structured per-run log lines).
+"""Add import_jobs.logs (docs/for-developers/modules/bring-data-in/features/load-data.md — structured per-run log
+lines).
 
 Revision ID: 000000000011
 Revises: 000000000010

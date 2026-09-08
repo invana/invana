@@ -1,4 +1,5 @@
-"""The thought stream: persist-then-broadcast, replay from a cursor, terminal frames (RFC-048)."""
+"""The thought stream: persist-then-broadcast, replay from a cursor, terminal frames
+(docs/for-developers/modules/ask/spec.md)."""
 
 from __future__ import annotations
 

@@ -7,7 +7,7 @@ import { RouterProvider } from "react-router-dom";
 import { SaturationBridge } from "./components/SaturationBridge";
 import { ThemeSyncBridge } from "./components/ThemeSyncBridge";
 import { router } from "./router";
-// Side-effect import: register OpenTelemetry-Web (RFC-025) before the app
+// Side-effect import: register OpenTelemetry-Web (docs/for-developers/modules/platform/features/telemetry.md) before the app
 // renders, so the query→render pipeline is traced from the first interaction.
 import "./services/telemetry/setup";
 // Side-effect import: the auth store registers itself with the axios client
@@ -31,7 +31,7 @@ createRoot(container).render(
 	<StrictMode>
 		<ThemeProvider defaultTheme="default" defaultMode="system">
 			{/* Reconciles the theme selection with the signed-in user's profile
-			    (RFC-044) — hydrates from /auth/me on login, PATCHes on change. */}
+			    (docs/for-developers/modules/platform/features/theming.md) — hydrates from /auth/me on login, PATCHes on change. */}
 			<ThemeSyncBridge />
 			{/* Applies the local saturation preference to the active theme's
 			    primary + accent colours. */}

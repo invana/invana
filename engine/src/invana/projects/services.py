@@ -71,7 +71,7 @@ async def get_or_404(session: AsyncSession, *, key: str, graph_id: str) -> Proje
 
 
 def require_writable(project: Project | None) -> None:
-    """An archived project freezes its tasks read-only (RFC-057 § 5).
+    """An archived project freezes its tasks read-only (docs/for-developers/modules/work/spec.md).
 
     Running thinkings finish — freezing is about what a *person or an agent may
     start*, not about killing work already in flight.

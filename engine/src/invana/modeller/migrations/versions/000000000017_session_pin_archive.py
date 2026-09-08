@@ -1,4 +1,4 @@
-"""Add pin/archive flags to query sessions (RFC-024).
+"""Add pin/archive flags to query sessions (docs/for-developers/modules/ask/spec.md).
 
 Two per-user organization flags on ``sessions``: ``pinned`` (sort to the top of
 the list) and ``archived`` (hidden from the default list, revealed on demand).

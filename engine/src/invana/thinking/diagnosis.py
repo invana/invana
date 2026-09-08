@@ -1,4 +1,4 @@
-"""Grounded failure explanations (RFC-052 § 5).
+"""Grounded failure explanations (docs/for-developers/modules/ask/features/when-it-cannot-answer.md).
 
 ``cause`` and ``evidence`` come from the actual failure; ``suggestions`` are
 drawn from what the failure allows — never invented. The LLM is not consulted.

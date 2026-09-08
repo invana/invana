@@ -1,4 +1,5 @@
-"""Action vocabulary for audit events (RFC-018 § Action vocabulary).
+"""Action vocabulary for audit events (docs/for-developers/modules/operate/features/audit-and-activity.md § Action
+vocabulary).
 
 Hierarchical dotted-path strings keyed by feature area. Callers should
 reference these constants rather than passing strings so the vocabulary stays
@@ -10,7 +11,8 @@ feature area so `?action_prefix=skill.` continues to work in the read API.
 
 from __future__ import annotations
 
-# ── Graph container (RFC-017) ─────────────────────────────────────────────────
+# ── Graph container (docs/for-developers/modules/identity-and-access/spec.md)
+# ─────────────────────────────────────────────────
 GRAPH_CREATE = "graph.create"
 GRAPH_UPDATE = "graph.update"
 GRAPH_DELETE = "graph.delete"
@@ -24,48 +26,54 @@ CONNECTION_DELETE = "connection.delete"
 CONNECTION_TEST = "connection.test"
 CONNECTION_PING = "connection.ping"
 CONNECTION_INTROSPECT = "connection.introspect"
-# Backend version compatibility (RFC-022)
+# Backend version compatibility (docs/for-developers/modules/graph-connectors/features/capabilities.md)
 CONNECTION_VERSION_DETECTED = "connection.version_detected"
 CONNECTION_COMPATIBILITY_DOWNGRADE = "connection.compatibility_downgrade"
 CONNECTION_VERSION_ACKNOWLEDGE = "connection.version_acknowledge"
 CONNECTION_VERSION_DECLARE = "connection.version_declare"
 
 # ── Members ───────────────────────────────────────────────────────────────────
-# Membership is binary post-RFC-023; the owner is added once at graph creation.
+# Membership is binary post-docs/for-developers/modules/identity-and-access/features/membership.md; the owner is added
+# once at graph creation.
 # Role-change / removal / invitation actions were removed with the feature.
 MEMBER_ADD = "member.add"
 
-# ── LLM providers (RFC-018 § 2.6) ─────────────────────────────────────────────
+# ── LLM providers (docs/for-developers/modules/operate/features/audit-and-activity.md)
+# ─────────────────────────────────────────────
 LLM_CREATE = "llm.create"
 LLM_UPDATE = "llm.update"
 LLM_DELETE = "llm.delete"
 LLM_PING = "llm.ping"
 LLM_SET_DEFAULT = "llm.set_default"
-LLM_TRANSLATE = "llm.translate"  # NL → query mapping (RFC-030); target = session
+# NL → query mapping (docs/for-developers/modules/ask/features/ask-in-natural-language.md); target = session
+LLM_TRANSLATE = "llm.translate"
 
 # ── Skills ────────────────────────────────────────────────────────────────────
 SKILL_CREATE = "skill.create"
 SKILL_UPDATE = "skill.update"
 SKILL_DELETE = "skill.delete"
-# The model reported following the skill on a step (RFC-057 § 8.3 — a
+# The model reported following the skill on a step (docs/for-developers/modules/work/spec.md — a
 # self-report, labelled as one; ``skill.invoke`` needs executable skills).
 SKILL_APPLY = "skill.apply"
 
-# ── Graph models (modeller; RFC-019) ──────────────────────────────────────────
+# ── Graph models (modeller; docs/for-developers/modules/connect-and-model/features/domain-models.md)
+# ──────────────────────────────────────────
 MODEL_CREATE = "model.create"
 MODEL_UPDATE = "model.update"
 MODEL_DELETE = "model.delete"
 MODEL_ACTIVATE = "model.activate"
-MODEL_GENERATE = "model.generate"  # NL → proposed model written to a draft (RFC-031); target = session
+# NL → proposed model written to a draft (docs/for-developers/modules/ask/spec.md); target = session
+MODEL_GENERATE = "model.generate"
 
-# ── Thinkings (RFC-048 / RFC-055) — the run behind a session reply or a task ──
+# ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+# docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply or a task ──
 THINKING_OPEN = "thinking.open"  # a thinking started, under which agent, for whom
 THINKING_FINISH = "thinking.finish"  # succeeded | failed, with duration
 THINKING_CANCEL = "thinking.cancel"  # stopped by the user; cascades to children
-THINKING_DELEGATE = "thinking.delegate"  # a step opened a child thinking (RFC-057 § 7.2)
+THINKING_DELEGATE = "thinking.delegate"  # a step opened a child thinking (docs/for-developers/modules/work/spec.md)
 THINKING_RESUME = "thinking.resume"  # a clarification was answered
 
-# ── Projects (RFC-057 § 5) ────────────────────────────────────────────────────
+# ── Projects (docs/for-developers/modules/work/spec.md) ────────────────────────────────────────────────────
 PROJECT_CREATE = "project.create"
 PROJECT_UPDATE = "project.update"
 PROJECT_ARCHIVE = "project.archive"
@@ -73,7 +81,7 @@ PROJECT_STAFF = "project.staff"
 PROJECT_UNSTAFF = "project.unstaff"
 PROJECT_DELETE = "project.delete"
 
-# ── Tasks — the assignable unit of work (RFC-057 § 6) ─────────────────────────
+# ── Tasks — the assignable unit of work (docs/for-developers/modules/work/spec.md) ─────────────────────────
 TASK_CREATE = "task.create"
 TASK_UPDATE = "task.update"
 TASK_ASSIGN = "task.assign"
@@ -90,7 +98,7 @@ TASK_REJECT = "task.reject"  # the note becomes a new thought on the same task
 TASK_CANCEL = "task.cancel"
 TASK_DELETE = "task.delete"
 
-# ── Agents as principals (RFC-057 § 4) ────────────────────────────────────────
+# ── Agents as principals (docs/for-developers/modules/work/spec.md) ────────────────────────────────────────
 AGENT_CREATE = "agent.create"
 AGENT_UPDATE = "agent.update"
 AGENT_PAUSE = "agent.pause"
@@ -100,10 +108,11 @@ AGENT_DELETE = "agent.delete"
 AGENT_SPAWN = "agent.spawn"  # an agent created an agent; actor_kind = agent
 AGENT_SET_DEFAULT = "agent.set_default"  # the graph's default agent
 
-# ── Workflows library (RFC-051 § 11.9 D-E) ────────────────────────────────────
+# ── Workflows library (docs/for-developers/modules/agents/spec.md) ────────────────────────────────────
 WORKFLOW_PROMOTE = "workflow.promote"  # a served plan became a library entry
 
-# ── Datasets / ingestion (RFC-020) ────────────────────────────────────────────
+# ── Datasets / ingestion (docs/for-developers/modules/bring-data-in/features/load-data.md)
+# ────────────────────────────────────────────
 DATASET_IMPORT = "dataset.import"
 
 # ── Setup wizard ──────────────────────────────────────────────────────────────
@@ -123,15 +132,17 @@ AUTH_USERNAME_CHANGE = "auth.username_change"
 # ── Query executions ──────────────────────────────────────────────────────────
 QUERY_EXECUTE = "query.execute"
 
-# ── Explorer node expand / traversal (RFC-035) ────────────────────────────────
+# ── Explorer node expand / traversal (docs/for-developers/modules/explore/features/graph-canvas.md)
+# ────────────────────────────────
 GRAPH_EXPAND = "graph.expand"
 
-# ── Query sessions (RFC-024) ──────────────────────────────────────────────────
+# ── Query sessions (docs/for-developers/modules/ask/spec.md) ──────────────────────────────────────────────────
 SESSION_CREATE = "session.create"
-SESSION_UPDATE = "session.update"  # agent change, with the diff (RFC-051 D-A)
+SESSION_UPDATE = "session.update"  # agent change, with the diff (docs/for-developers/modules/agents/spec.md)
 SESSION_DELETE = "session.delete"
 
-# ── Explorer canvases (RFC-043) ───────────────────────────────────────────────
+# ── Explorer canvases (docs/for-developers/modules/explore/features/canvases.md)
+# ───────────────────────────────────────────────
 CANVAS_CREATE = "canvas.create"
 CANVAS_UPDATE = "canvas.update"
 CANVAS_DELETE = "canvas.delete"

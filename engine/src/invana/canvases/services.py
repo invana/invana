@@ -1,4 +1,4 @@
-"""Service layer for Explorer Canvases (RFC-043).
+"""Service layer for Explorer Canvases (docs/for-developers/modules/explore/features/canvases.md).
 
 Owns canvas persistence. Canvases are **shared graph-wide** (``get_or_404``
 enforces graph scope only, not creator), but each is created from — and backed
@@ -152,7 +152,8 @@ async def delete_canvas(session: AsyncSession, *, canvas: Canvas, actor_id: str)
     )
 
 
-# ── Version history (RFC-047) ────────────────────────────────────────────────────
+# ── Version history (docs/for-developers/modules/explore/features/canvases.md)
+# ────────────────────────────────────────────────────
 
 
 async def list_states(
@@ -216,7 +217,8 @@ async def create_state(
     )
     store = CanvasStateStore()
     await store.add(session, state)
-    # Retention (RFC-047): keep only the newest N states per canvas so keep-all
+    # Retention (docs/for-developers/modules/explore/features/canvases.md): keep only the newest N states per canvas so
+    # keep-all
     # growth is bounded. Configurable via INVANA_CANVAS_HISTORY_LIMIT (0 = keep all).
     await store.prune_for_canvas(session, canvas_id=canvas.id, keep=settings.canvas_history_limit)
     return state

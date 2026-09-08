@@ -17,7 +17,7 @@ export const authApi = {
 			)
 		).data,
 
-	// `identifier` is a username or an email (RFC-034).
+	// `identifier` is a username or an email (docs/for-developers/modules/identity-and-access/features/accounts.md).
 	login: async (identifier: string, password: string) =>
 		(
 			await apiClient.post<AuthResponse>("/api/v1/auth/login", {
@@ -38,7 +38,7 @@ export const authApi = {
 		first_name?: string;
 		last_name?: string | null;
 		username?: string;
-		// Theme selection persisted to the profile (RFC-044); merged server-side
+		// Theme selection persisted to the profile (docs/for-developers/modules/platform/features/theming.md); merged server-side
 		// into `preferences.theme`.
 		theme?: ThemeSelection;
 	}) => (await apiClient.patch<AuthUser>("/api/v1/auth/me", body)).data,

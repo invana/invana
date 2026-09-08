@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Sessions API client (RFC-024).
+// Sessions API client (docs/for-developers/modules/ask/spec.md).
 //
 // The engine speaks snake_case DTOs; the Studio UI consumes the camelCase
 // `Session` / `SessionMessage` shapes (with `Date`s). Mapping happens here so
@@ -46,11 +46,11 @@ interface ApiMessage {
 interface ApiSummary {
 	id: string;
 	graph_id: string;
-	// RFC-031 — which Studio surface this session lives on, and (modeller only)
+	// docs/for-developers/modules/ask/spec.md — which Studio surface this session lives on, and (modeller only)
 	// the model it authors.
 	surface?: "explorer" | "modeller" | null;
 	model_id?: string | null;
-	// RFC-051 D-A — the agent this session thinks through, resolved by the
+	// docs/for-developers/modules/agents/spec.md — the agent this session thinks through, resolved by the
 	// engine so the header names it without a second call.
 	agent_id?: string | null;
 	agent_name?: string | null;
@@ -96,13 +96,13 @@ export interface SendMessageBody {
 	content: string;
 	mode: "ql" | "nl";
 	language?: QueryLanguage;
-	/** nl only — which LLM provider translates the prompt (RFC-030). */
+	/** nl only — which LLM provider translates the prompt (docs/for-developers/modules/ask/features/ask-in-natural-language.md). */
 	llm_provider_id?: string;
 	/** nl only — seconds to wait on the LLM translation before giving up. */
 	timeout_s?: number;
 }
 
-/** A client-driven canvas operation to log as a session turn (RFC-046). Only
+/** A client-driven canvas operation to log as a session turn (docs/for-developers/modules/explore/features/canvases.md). Only
  *  "Load to canvas" today — the engine records expands itself. */
 export interface RecordOperationBody {
 	kind: "load";
@@ -123,11 +123,11 @@ export interface SessionListOptions {
 	offset?: number;
 	sort?: SessionSort;
 	includeArchived?: boolean;
-	/** RFC-031 — list only one surface's sessions (Explorer vs Modeller). */
+	/** docs/for-developers/modules/ask/spec.md — list only one surface's sessions (Explorer vs Modeller). */
 	surface?: "explorer" | "modeller";
 }
 
-/** Body for creating a session — title plus (RFC-031) optional surface + model
+/** Body for creating a session — title plus (docs/for-developers/modules/ask/spec.md) optional surface + model
  *  binding. A modeller session with no model_id binds on its first generation. */
 export interface SessionCreateBody {
 	title?: string;
@@ -147,7 +147,7 @@ export interface SessionListResult {
 	total: number;
 }
 
-/** 202 — the ask is recorded and a thinking is running (RFC-055); the reply
+/** 202 — the ask is recorded and a thinking is running (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md); the reply
  *  settles over the thinking's stream. `result` is always null now. */
 export interface SendMessageResult {
 	userMessage: SessionMessage;
@@ -310,7 +310,7 @@ export const sessionsApi = {
 	},
 
 	// The conversation context (prior turns) the model was given for an assistant
-	// reply (RFC-036/040). Recomputed server-side; empty for a first turn.
+	// reply (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/reasoning-trace.md). Recomputed server-side; empty for a first turn.
 	getMessageContext: async (
 		username: string,
 		graphSlug: string,
@@ -324,7 +324,7 @@ export const sessionsApi = {
 		),
 
 	// Log a client-driven canvas operation ("Load to canvas") as a session turn
-	// (RFC-046). Returns the recorded user+assistant pair (unused by the caller,
+	// (docs/for-developers/modules/explore/features/canvases.md). Returns the recorded user+assistant pair (unused by the caller,
 	// which refetches the thread).
 	recordOperation: async (
 		username: string,
@@ -338,7 +338,7 @@ export const sessionsApi = {
 		);
 	},
 
-	// Record (or clear) a 👍/👎 vote on an assistant reply (RFC-038/039).
+	// Record (or clear) a 👍/👎 vote on an assistant reply (docs/for-developers/modules/ask/features/clarifying-questions.md · docs/for-developers/modules/workflows/features/promote-a-plan.md).
 	setFeedback: async (
 		username: string,
 		graphSlug: string,

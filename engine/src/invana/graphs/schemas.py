@@ -16,14 +16,14 @@ from invana.graph.types.data_elements import GraphResponse
 from invana.graphs.models import GraphStatus
 
 # Slug validation mirrors username: lowercase letters, digits, hyphens; no
-# leading/trailing hyphen. Per RFC-017 slug is unique per owner.
+# leading/trailing hyphen. Per docs/for-developers/modules/identity-and-access/spec.md slug is unique per owner.
 GRAPH_SLUG_PATTERN = r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
 GRAPH_SLUG_MIN = 2
 GRAPH_SLUG_MAX = 64
 
 
 # ---------------------------------------------------------------------------
-# Graph container (RFC-017)
+# Graph container (docs/for-developers/modules/identity-and-access/spec.md)
 # ---------------------------------------------------------------------------
 
 
@@ -99,7 +99,8 @@ class GraphConnectionCreate(BaseModel):
     connector_class: str = Field(..., min_length=1, max_length=512)
     auth: dict = Field(default_factory=dict)
     read_only: bool = False
-    # Optional manually-declared DB version (RFC-022) — used as a fallback when
+    # Optional manually-declared DB version (docs/for-developers/modules/graph-connectors/features/capabilities.md) —
+    # used as a fallback when
     # the backend can't be auto-detected (e.g. Gremlin). A successful auto-detect
     # on connect overrides it; leave blank to rely on detection.
     server_version: str | None = Field(default=None, max_length=32)
@@ -136,7 +137,8 @@ class GraphConnectionRead(BaseModel):
     capabilities: list[str] = Field(default_factory=list)
     query_languages: list[str] = Field(default_factory=list)
 
-    # Backend property-type capabilities + version compatibility (RFC-022).
+    # Backend property-type capabilities + version compatibility
+    # (docs/for-developers/modules/graph-connectors/features/capabilities.md).
     # `supported_property_types` drives the modeller's property-type dropdowns;
     # the version/compatibility fields drive the read-only safety valve + banner.
     supported_property_types: list[str] = Field(default_factory=list)

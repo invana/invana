@@ -1,4 +1,4 @@
-"""Service layer for emitting domain audit events (RFC-018).
+"""Service layer for emitting domain audit events (docs/for-developers/modules/operate/features/audit-and-activity.md).
 
 The single entry point for any service-layer function that wants to record
 an event. Inserts into the same SQLAlchemy session as the state change so
@@ -83,13 +83,13 @@ async def emit_event(
 
     ``actor_kind`` defaults to ``user``; callers running background work should
     pass ``ActorKind.system`` and leave ``actor_id=None``. ``actor_type`` is the
-    pre-RFC-057 spelling, accepted so call sites migrate without a flag day.
+    pre-docs/for-developers/modules/work/spec.md spelling, accepted so call sites migrate without a flag day.
 
     **An ``agent`` row must name the human it acted for.** ``on_behalf_of_user_id``
     is set by the engine from the root thinking, never from anything an agent
     can influence, and this helper refuses the row when it is missing — the
     attribution chain is only worth reading if it cannot be skipped
-    (RFC-057 § 13, *attribution laundering*).
+    (docs/for-developers/modules/work/spec.md, *attribution laundering*).
 
     Sensitive fields in ``details`` (keys matching ``*_hash``, ``*_encrypted``,
     ``password``, ``api_key``, ``secret``, ``token``) are stripped before

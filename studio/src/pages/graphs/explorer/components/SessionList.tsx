@@ -17,7 +17,7 @@ export interface SessionListProps {
 	username?: string;
 	graphSlug?: string;
 	/** sessionId → canvasId for sessions whose 1:1 canvas has a banner
-	 *  screenshot (RFC-045). Rows in this map render the preview above the title. */
+	 *  screenshot (docs/for-developers/modules/explore/features/graph-canvas.md). Rows in this map render the preview above the title. */
 	bannerCanvasIdBySession?: Map<string, string>;
 	onOpen: (id: string) => void;
 	/** LLM providers excluded from the list (client-side). Empty = show all. */
@@ -27,9 +27,9 @@ export interface SessionListProps {
 }
 
 /**
- * The Sessions panel's list view: past sessions as rail rows (RFC-043's
+ * The Sessions panel's list view: past sessions as rail rows (docs/for-developers/modules/explore/features/canvases.md's
  * `ListRow`), filtered by the header search, with the two most recent showing
- * their canvas banner (RFC-045) and pin/archive revealing on hover.
+ * their canvas banner (docs/for-developers/modules/explore/features/graph-canvas.md) and pin/archive revealing on hover.
  *
  * Reads bottom-up, like the thread it sits above: the newest session is the row
  * nearest the composer and history runs upwards, so the `MORE` expander — which
@@ -92,7 +92,7 @@ export function SessionList({
 		if (viewport) viewport.scrollTop = viewport.scrollHeight;
 	}, [rows.length, newestId, viewportOf]);
 
-	// Banners (RFC-045) resolve after the rows first lay out and grow the bottom
+	// Banners (docs/for-developers/modules/explore/features/graph-canvas.md) resolve after the rows first lay out and grow the bottom
 	// of the list by a whole thumbnail, which would shove the newest row out of
 	// view. Follow that growth — but only while the user is still at the bottom;
 	// scrolled up reading history, they stay where they are.
@@ -182,7 +182,7 @@ export function SessionList({
 }
 
 /**
- * The canvas preview shown above a session row's title (RFC-045). Lazily pulls
+ * The canvas preview shown above a session row's title (docs/for-developers/modules/explore/features/graph-canvas.md). Lazily pulls
  * the (heavy) banner screenshot off the session's 1:1 canvas — the caller only
  * mounts this for rows whose canvas advertised `hasBanner`. While it loads a
  * skeleton holds the space; if it resolves empty nothing renders.
@@ -233,7 +233,7 @@ function SessionRow({
 	sort: SessionSort;
 	username?: string;
 	graphSlug?: string;
-	/** The session's 1:1 canvas id when that canvas has a banner (RFC-045). */
+	/** The session's 1:1 canvas id when that canvas has a banner (docs/for-developers/modules/explore/features/graph-canvas.md). */
 	bannerCanvasId?: string;
 	onClick: () => void;
 	onPin: (id: string, pinned: boolean) => void;

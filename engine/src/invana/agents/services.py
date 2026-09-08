@@ -74,7 +74,7 @@ async def seed_agents(session: AsyncSession, *, graph: Graph) -> list[Agent]:
 
 
 async def default_agent_for_surface(session: AsyncSession, *, graph: Graph, surface: str) -> Agent | None:
-    """Which agent a new session on this surface binds (RFC-051 D-A).
+    """Which agent a new session on this surface binds (docs/for-developers/modules/agents/spec.md).
 
     Explorer takes the graph's default so an owner can re-point it; Modeller
     always takes the seeded modeller, because a modeller session that plans
@@ -117,7 +117,8 @@ async def require_available(session: AsyncSession, *, agent_id: str, graph_id: s
 
     A paused or retired agent is not an error in the abstract — it is a state
     the user can fix — so the 409 says which one it is and the composer offers
-    the picker (RFC-051 D-A, RFC-057 J1's *blocked* seam).
+    the picker (docs/for-developers/modules/agents/spec.md, docs/for-developers/modules/work/spec.md J1's *blocked*
+    seam).
     """
     agent = await get_or_404(session, agent_id=agent_id, graph_id=graph_id)
     if not agent.is_available:
@@ -255,7 +256,7 @@ async def retire_agent(
     reassign_to_id: str | None = None,
 ) -> Agent:
     """Retire, not delete. **The row stays** so lineage and every trace row
-    still resolve to a name (RFC-057 § 4.4)."""
+    still resolve to a name (docs/for-developers/modules/work/spec.md)."""
     agent.status = AgentStatus.retired.value
     tasks = await _open_tasks(session, agent=agent)
     for task in tasks:
@@ -337,7 +338,7 @@ async def set_default_agent(session: AsyncSession, *, graph: Graph, agent: Agent
 
 
 async def retire_ephemeral_for_task(session: AsyncSession, *, task_id: str, graph_id: str) -> None:
-    """Close out the agents a task's thinkings spawned (RFC-057 § 7.1).
+    """Close out the agents a task's thinkings spawned (docs/for-developers/modules/work/spec.md).
 
     An ephemeral agent exists for the task it was spawned for; when that task
     closes it is retired automatically, hidden from the roster, and still fully
@@ -373,7 +374,8 @@ async def lineage(session: AsyncSession, *, agent: Agent) -> AgentLineageRespons
     """Ancestors, descendants, and the people and tasks around them.
 
     The first canvas kind whose nodes are **not all the same thing**
-    (RFC-059 § 6.3): agents, people and tasks share one drawing, which is why
+    (docs/for-developers/modules/explore/features/selection-and-the-panel.md): agents, people and tasks share one
+    drawing, which is why
     a click has to branch on the node's kind.
     """
     store = AgentStore()
@@ -497,7 +499,8 @@ def agent_actor(agent: Agent) -> dict:
     """The kwargs every event an agent emits carries.
 
     ``actor_name`` is snapshotted into ``details`` so a *deleted* agent still
-    reads by name — the RFC-018 convention, applied to the new principal kind.
+    reads by name — the audit convention (docs/for-developers/modules/operate/features/audit-and-activity.md), applied
+    to the new principal kind.
     """
     return {
         "actor_kind": ActorKind.agent,

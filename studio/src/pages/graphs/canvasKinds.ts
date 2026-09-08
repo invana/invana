@@ -1,7 +1,7 @@
 /**
  * The canvas `kind` taxonomy, and the law that governs a click on each.
  *
- * ## The canvas law (RFC-059 § 2, `studio.md` § 6)
+ * ## The canvas law (docs/for-developers/modules/explore/features/selection-and-the-panel.md, `studio.md` § 6)
  *
  * > The canvas **selects and draws**. The panel **edits**. A gesture on the
  * > canvas writes only where the **geometry is the datum** — drawing an edge
@@ -17,7 +17,7 @@
  * ## Why this file exists
  *
  * `CanvasTabsBar` switches tools, inspector, legend and footer by kind
- * (RFC-058 § 3 / RFC-059 F4), and the selection handler branches by kind too.
+ * (docs/for-developers/modules/explore/spec.md / docs/for-developers/modules/explore/features/selection-and-the-panel.md F4), and the selection handler branches by kind too.
  * Keeping the table here means those two never drift, and adding a seventh
  * kind is one entry rather than a hunt.
  */
@@ -61,7 +61,7 @@ export interface CanvasKindSpec {
 	writesFromGesture: boolean;
 	/** Which panel holds this kind's detail block. */
 	panel: string;
-	/** The Layers panel is a `data`-only affordance (RFC-059 § 11). */
+	/** The Layers panel is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md). */
 	hasLayers: boolean;
 	/** Per-kind footer copy, before any live counts are appended. */
 	footer: string;
@@ -88,7 +88,7 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
 		icon: Boxes,
 		nodes: "node types",
 		edges: "edge types",
-		// Add · Connect · Delete, on an editable draft only (RFC-027).
+		// Add · Connect · Delete, on an editable draft only (docs/for-developers/modules/connect-and-model/features/model-editor.md).
 		writesFromGesture: true,
 		panel: "model",
 		hasLayers: false,
@@ -100,7 +100,7 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
 		icon: ListTree,
 		nodes: "tasks",
 		edges: "dependencies (finish → start)",
-		// Drag card → card adds a dependency (RFC-057 § 6.2a).
+		// Drag card → card adds a dependency (docs/for-developers/modules/work/spec.mda).
 		writesFromGesture: true,
 		panel: "projects",
 		hasLayers: false,
@@ -113,7 +113,7 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
 		nodes: "steps",
 		edges: "required order + ${steps.X.y} bindings",
 		// Authoring a workflow is out of MVP; a canvas is not a loophole in a
-		// threat model (RFC-059 § 5).
+		// threat model (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 		writesFromGesture: false,
 		panel: "workflows",
 		hasLayers: false,
@@ -155,7 +155,7 @@ export function specFor(kind: string | undefined): CanvasKindSpec {
  *
  * Five kinds are unambiguous, because every node is the same kind of thing as
  * the rows in the open panel. `lineage` breaks that — its nodes are agents,
- * people and tasks — so it is the one kind with a per-node branch (RFC-059 D6):
+ * people and tasks — so it is the one kind with a per-node branch (docs/for-developers/modules/agents/features/lineage.md):
  * an *agent* selects into the roster, a *task* navigates to Tasks, a *person*
  * is inert because MVP has no person surface.
  */

@@ -1,4 +1,5 @@
-"""Opening, resuming, re-running and reading thinkings (RFC-055 § 9.3).
+"""Opening, resuming, re-running and reading thinkings
+(docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
 
 These write the rows a run needs **before** the runtime starts (the route
 commits, then submits), so a subscriber that connects immediately sees the plan
@@ -58,7 +59,7 @@ def _queue_opening(db: AsyncSession, th: Thinking, message_id: str | None, openi
 
     For a static agent that is the whole workflow, before any LLM call. For a
     planning one it is *Understand* and *Plan* alone — the rest appear when the
-    plan lands, which is the difference the user actually sees (RFC-051 § 11.1).
+    plan lands, which is the difference the user actually sees (docs/for-developers/modules/agents/spec.md).
     """
     for i, step in enumerate(opening.steps):
         db.add(
@@ -92,7 +93,8 @@ async def _next_attempt(db: AsyncSession, thinking_id: str, seq: int) -> int:
 
 
 async def _prune(db: AsyncSession, graph_id: str) -> None:
-    """Keep the newest ``INVANA_THINKING_HISTORY_LIMIT`` thinkings per graph (RFC-048 D11)."""
+    """Keep the newest ``INVANA_THINKING_HISTORY_LIMIT`` thinkings per graph
+    (docs/for-developers/modules/ask/spec.md)."""
     limit = settings.thinking_history_limit
     if limit <= 0:
         return
@@ -120,7 +122,7 @@ async def open_turn(
             detail="Modeller sessions author a model — query mode isn't available here.",
         )
 
-    # **The agent decides the provider** (RFC-051 D-A). The composer no longer
+    # **The agent decides the provider** (docs/for-developers/modules/agents/spec.md). The composer no longer
     # sends one; a session bound before agents existed falls back to its
     # surface's seeded agent rather than failing.
     agent = await _session_agent(db, sess=sess, graph=graph)
@@ -196,7 +198,7 @@ async def _session_agent(db: AsyncSession, *, sess: Session, graph: Graph) -> Ag
 
     A paused or retired agent is a 409, not a silent fallback: running the ask
     through a different mind than the header names would be the worst possible
-    resolution of the conflict (RFC-051 D-A).
+    resolution of the conflict (docs/for-developers/modules/agents/spec.md).
     """
     surface = sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface)
     if sess.agent_id:
@@ -241,7 +243,7 @@ async def open_task_thinking(
     (R1, R3).
 
     A task-triggered thinking starts at **Plan**: the task body already *is* an
-    intent, so there is nothing for *Understand* to settle (RFC-051 D-B).
+    intent, so there is nothing for *Understand* to settle (docs/for-developers/modules/agents/spec.md).
     """
     thought = Thought(
         graph_id=graph.id,
@@ -479,7 +481,8 @@ async def list_thinkings(
     candidates: bool = False,
     limit: int = 50,
 ) -> tuple[list[dict], int]:
-    """Thinkings as list rows, newest first (RFC-051 § 11.9 D-D, RFC-057 J3/J6).
+    """Thinkings as list rows, newest first (docs/for-developers/modules/agents/spec.md,
+    docs/for-developers/modules/work/spec.md J3/J6).
 
     Two callers, one query. The Agent surface asks *what has this agent run?*;
     the Workflows library asks *which generated plans served and were never

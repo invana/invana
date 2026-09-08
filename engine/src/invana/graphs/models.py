@@ -1,4 +1,4 @@
-"""SQLAlchemy async models for the Graph domain (RFC-017).
+"""SQLAlchemy async models for the Graph domain (docs/for-developers/modules/identity-and-access/spec.md).
 
 Tables
 ------
@@ -7,7 +7,8 @@ Tables
 - ``graph_connections``  — 1:1 child of Graph; the DB binding (URL, driver, encrypted auth,
                            runtime health). Renamed from the previous ``graphs`` table.
 - ``graph_members``      — (graph, user) access join. Composite PK. Binary membership
-                           (a row == full access); roles removed in RFC-023.
+                           (a row == full access); roles removed in
+                           docs/for-developers/modules/identity-and-access/features/membership.md.
 """
 
 from __future__ import annotations
@@ -94,7 +95,7 @@ class Graph(Base):
     # Shape: {graph_info: {completed_at?, skipped_at?}, instructions: {...}, skills: {...}, datasets: {...}}.
     setup_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     status: Mapped[GraphStatus] = mapped_column(_graph_status_enum, nullable=False, default=GraphStatus.active)
-    # The agent a new session starts with (RFC-051 D-A). No FK: agents cascade
+    # The agent a new session starts with (docs/for-developers/modules/agents/spec.md). No FK: agents cascade
     # from the graph, so a real FK here would be a cycle at delete time.
     default_agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # RESTRICT — owner cannot be deleted while they still own a Graph.
@@ -158,7 +159,8 @@ class GraphConnection(Base):
     last_health_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    # Backend version compatibility (RFC-022). Populated at connect/health-check.
+    # Backend version compatibility (docs/for-developers/modules/graph-connectors/features/capabilities.md). Populated
+    # at connect/health-check.
     # server_version: detected (or user-declared) DB version, e.g. "5.20.0".
     # server_version_source: "detected" | "declared".
     # compatibility_status: cached CompatibilityStatus (supported/untested/unsupported/unknown).
@@ -194,7 +196,8 @@ class GraphConnection(Base):
 class GraphMember(Base):
     """User↔graph access join. Binary membership (a row == full access).
 
-    Roles were removed in RFC-023; this table no longer carries a ``role``
+    Roles were removed in docs/for-developers/modules/identity-and-access/features/membership.md; this table no longer
+    carries a ``role``
     column. ``get_graph_membership`` / ``require_graph_member`` gate every
     graph-scoped route on the mere existence of a row.
     """

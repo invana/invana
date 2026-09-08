@@ -1,9 +1,9 @@
 """The envelope, and the validator that keeps a planned workflow inside it.
 
-RFC-048 **D2** rejected workflow-as-code because a spec drives dispatch. A plan
+docs/for-developers/modules/ask/spec.md **D2** rejected workflow-as-code because a spec drives dispatch. A plan
 the *model* writes is authored too — by the model — so it stays safe the same
 way D2's ``plan`` task does: **the model proposes, the interpreter disposes**
-(RFC-051 § 11.4).
+(docs/for-developers/modules/agents/spec.md).
 
 Two documents, one grammar:
 
@@ -19,7 +19,7 @@ Two documents, one grammar:
     **before dispatch**, never at step 6.
 
 The grammar is inert data on purpose: ``${steps.X.y}`` is a path lookup, not an
-expression, so there is nowhere for a model to put code (RFC-051 § 3.1).
+expression, so there is nowhere for a model to put code (docs/for-developers/modules/agents/spec.md).
 """
 
 from __future__ import annotations
@@ -41,7 +41,8 @@ class PlanRejected(Exception):
 
     Raised by :func:`validate_plan` and turned into a step failure of the
     *planning* step by the runtime, with the one-repair policy applied — the
-    same posture RFC-052 takes for an invalid generated query, one level up.
+    same posture taken in docs/for-developers/modules/ask/features/when-it-cannot-answer.md for an invalid generated
+    query, one level up.
     """
 
     def __init__(self, errors: list[str]) -> None:
@@ -109,7 +110,7 @@ class Envelope:
             r for r in (spec.get("require") or DEFAULT_REQUIRE) if isinstance(r, dict) and "task" in r and "after" in r
         )
         # An envelope with static steps but no explicit allow-list allows
-        # exactly what it declares — the degenerate case RFC-051 § 11.4 names.
+        # exactly what it declares — the degenerate case named in docs/for-developers/modules/agents/spec.md.
         allow = spec.get("allow")
         allow_set = frozenset(allow) if allow else frozenset(s.task for s in steps)
         return cls(
@@ -136,7 +137,7 @@ class Envelope:
 def validate_plan(plan_steps: list[Any], envelope: Envelope) -> list[PlanStep]:
     """Check a proposed plan against the envelope. Raises :class:`PlanRejected`.
 
-    Every check RFC-051 § 11.4 tabulates, run at dispatch rather than at save
+    Every check tabulated in docs/for-developers/modules/agents/spec.md, run at dispatch rather than at save
     time — the validator is the same one because the grammar is the same.
     Errors accumulate so the model gets the whole list back on its one repair,
     not the first problem over and over.

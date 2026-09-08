@@ -1,4 +1,4 @@
-"""Dataset import pipeline (RFC-020, slice 1).
+"""Dataset import pipeline (docs/for-developers/modules/bring-data-in/features/load-data.md, slice 1).
 
 `import_dataset(...)` runs the whole flow synchronously:
 
@@ -8,7 +8,7 @@
 
 Slice 1 targets the **Cypher** backends (Neo4j / Memgraph) — node/edge writes are
 generated Cypher `MERGE` keyed by identity. Gremlin ingest + MinIO + async jobs are
-follow-ups (see RFC-020 § Slice plan).
+follow-ups (see docs/for-developers/modules/bring-data-in/features/load-data.md § Slice plan).
 """
 
 from __future__ import annotations

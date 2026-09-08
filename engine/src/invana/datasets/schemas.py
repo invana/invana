@@ -1,4 +1,5 @@
-"""Pydantic response schemas for the dataset read API (RFC-020)."""
+"""Pydantic response schemas for the dataset read API
+(docs/for-developers/modules/bring-data-in/features/load-data.md)."""
 
 from __future__ import annotations
 

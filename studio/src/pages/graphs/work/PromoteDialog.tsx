@@ -1,5 +1,5 @@
 /**
- * **Promote a plan** — the workflow library's only write (RFC-051 § 11.9 D-D,
+ * **Promote a plan** — the workflow library's only write (docs/for-developers/modules/agents/spec.md,
  * journey J6).
  *
  * Authoring a workflow from scratch is post-MVP, because a spec drives dispatch
@@ -8,7 +8,7 @@
  * worth stating: **the plan already ran, inside an envelope, and Verify said it
  * served.** Nothing new becomes executable — a shape that already executed
  * successfully gets a key and a version so the next promotion is diffable
- * against it (RFC-039's review stage, applied to plans).
+ * against it (docs/for-developers/modules/workflows/features/promote-a-plan.md's review stage, applied to plans).
  *
  * That is why the picker offers candidates and nothing else. A free-text
  * thinking id, or a list including plans that failed or were never verified,

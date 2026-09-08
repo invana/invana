@@ -99,7 +99,8 @@ def _build_cache(version: GraphVersion, validation_mode: str = "strict") -> _Cac
 # ---------------------------------------------------------------------------
 
 # Keyed by canonical ``PropertyType`` values so the validator and the vocabulary
-# advertised by connectors (RFC-022) never drift. Temporal/spatial + semantic-overlay
+# advertised by connectors (docs/for-developers/modules/graph-connectors/features/capabilities.md) never drift.
+# Temporal/spatial + semantic-overlay
 # values are accepted as ISO strings / json; container cardinality is handled below.
 _TYPE_VALIDATORS: dict[str, type | tuple[type, ...]] = {
     PropertyType.STRING.value: str,

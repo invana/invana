@@ -24,7 +24,7 @@ interface Props {
 }
 
 /**
- * Canvas version history (RFC-047): the append-only timeline of a canvas'
+ * Canvas version history (docs/for-developers/modules/explore/features/canvases.md): the append-only timeline of a canvas'
  * states, newest first. Each row shows the state's banner thumbnail, a label,
  * and when it was captured, with "Open as new canvas" to restore it (a
  * non-destructive fork). Floats over the canvas like the styling / fine-tune

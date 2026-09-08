@@ -1,8 +1,9 @@
-"""Built-in workflows as data (RFC-051 § 3).
+"""Built-in workflows as data (docs/for-developers/modules/agents/spec.md).
 
 A workflow is the ordered list of tasks that turns an ask into an answer. Each
 step names itself (``label`` — what the step row shows) and carries its retry
-policy (RFC-052 § 3.1: the spec declares, the runtime executes). The MVP ships
+policy (docs/for-developers/modules/ask/features/when-it-cannot-answer.md: the spec declares, the runtime executes). The
+MVP ships
 three, seeded here in code; authoring is out of scope.
 """
 
@@ -14,7 +15,8 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True, slots=True)
 class Retry:
     max_attempts: int = 1
-    # Failure classes that may retry (RFC-052 § 2) — never exception types.
+    # Failure classes that may retry (docs/for-developers/modules/ask/features/when-it-cannot-answer.md) — never
+    # exception types.
     on: frozenset[str] = frozenset()
     initial_ms: int = 500
     max_ms: int = 10_000
@@ -64,7 +66,7 @@ QL_QUERY = Workflow(
     ),
 )
 
-# A modeller session authors a model draft (RFC-031) instead of running a query.
+# A modeller session authors a model draft (docs/for-developers/modules/ask/spec.md) instead of running a query.
 MODELLER_GENERATE = Workflow(
     key="modeller-generate",
     steps=(

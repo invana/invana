@@ -1,4 +1,4 @@
-"""Add explorer canvases table (RFC-043).
+"""Add explorer canvases table (docs/for-developers/modules/explore/features/canvases.md).
 
 A ``Canvas`` is a saved, shared view over a graph — the painted snapshot,
 viewport, filters, node positions and settings, plus a title and purpose. Each

@@ -1,4 +1,4 @@
-"""Pydantic request/response models for the Sessions API (RFC-024)."""
+"""Pydantic request/response models for the Sessions API (docs/for-developers/modules/ask/spec.md)."""
 
 from __future__ import annotations
 
@@ -16,13 +16,14 @@ from invana.thinking.schemas import ThinkingStepRead
 
 
 class SendMessage(BaseModel):
-    """One ask. `ql` runs the content as a query; `nl` translates it first (RFC-030)."""
+    """One ask. `ql` runs the content as a query; `nl` translates it first
+    (docs/for-developers/modules/ask/features/ask-in-natural-language.md)."""
 
     content: str = Field(..., min_length=1)
     mode: Literal["ql", "nl"] = "ql"
     language: QueryLanguage | None = None
     parameters: dict | None = None
-    # **Deprecated** (RFC-051 D-A): the composer no longer picks a provider —
+    # **Deprecated** (docs/for-developers/modules/agents/spec.md): the composer no longer picks a provider —
     # the session's agent carries provider *and* model. Kept so an older client
     # keeps working; when the session has an agent, the agent's binding wins.
     llm_provider_id: str | None = None
@@ -34,15 +35,15 @@ class SendMessage(BaseModel):
 
 class SessionCreate(BaseModel):
     title: str | None = Field(default=None, max_length=255)
-    # Which Studio surface this session lives on (RFC-031). ``modeller`` sessions
+    # Which Studio surface this session lives on (docs/for-developers/modules/ask/spec.md). ``modeller`` sessions
     # author a model draft; ``explorer`` (default) query the graph.
     surface: Literal["explorer", "modeller"] = "explorer"
-    # The agent this thread thinks through (RFC-051 D-A). Omitted means the
+    # The agent this thread thinks through (docs/for-developers/modules/agents/spec.md). Omitted means the
     # surface's default: Explorer → the graph's default agent, Modeller → the
     # seeded modeller.
     agent_id: str | None = None
     # Optional model binding for a modeller session — the draft to author. When
-    # absent, the first generation creates + binds a model (RFC-031 Decision 2).
+    # absent, the first generation creates + binds a model (docs/for-developers/modules/ask/spec.md).
     model_id: str | None = None
     # Optional first message → create-and-send in one call (the "ask from the
     # list with no active session" UX).
@@ -50,13 +51,15 @@ class SessionCreate(BaseModel):
 
 
 class SetFeedback(BaseModel):
-    """A 👍/👎 vote on an assistant reply (RFC-038/039). ``None`` clears it."""
+    """A 👍/👎 vote on an assistant reply (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+    docs/for-developers/modules/workflows/features/promote-a-plan.md). ``None`` clears it."""
 
     value: Literal["up", "down"] | None = None
 
 
 class RecordOperation(BaseModel):
-    """A client-driven canvas operation to log as a session turn (RFC-046).
+    """A client-driven canvas operation to log as a session turn
+    (docs/for-developers/modules/explore/features/canvases.md).
 
     Only ``load`` ("Load to canvas") is accepted here — no query executes, so the
     client supplies the referenced query + counts. ``expand`` is recorded
@@ -84,7 +87,7 @@ class SessionUpdate(BaseModel):
     pinned: bool | None = None
     archived: bool | None = None
     # Takes effect on the **next** thought; earlier thinkings keep the agent
-    # they ran under, because the thinking row is the record (RFC-051 § 11.2).
+    # they ran under, because the thinking row is the record (docs/for-developers/modules/agents/spec.md).
     agent_id: str | None = None
 
 
@@ -101,7 +104,7 @@ class SessionMessageRead(BaseModel):
     content: str
     status: SessionMessageStatus | None = None
     # "expand" | "load" when this turn is a canvas operation, not a composer query
-    # (RFC-046). Null on a normal NL/QL turn.
+    # (docs/for-developers/modules/explore/features/canvases.md). Null on a normal NL/QL turn.
     operation: str | None = None
     # "nl" | "ql" — how the ask was started, so the composer restores the mode on
     # reopen. Null on rows written before this field existed.
@@ -109,9 +112,11 @@ class SessionMessageRead(BaseModel):
     via: str | None = None
     query_language: str | None = None
     source_query: str | None = None
-    # NL clarification only — answer options the user can pick (RFC-038).
+    # NL clarification only — answer options the user can pick
+    # (docs/for-developers/modules/ask/features/clarifying-questions.md).
     clarification_options: list[str] | None = None
-    # 👍/👎 on this reply (RFC-038/039). "up" | "down" | null.
+    # 👍/👎 on this reply (docs/for-developers/modules/ask/features/clarifying-questions.md ·
+    # docs/for-developers/modules/workflows/features/promote-a-plan.md). "up" | "down" | null.
     feedback: str | None = None
     row_count: int | None = None
     execution_time_ms: int | None = None
@@ -119,7 +124,8 @@ class SessionMessageRead(BaseModel):
     timeout_s: float | None = None
     node_count: int | None = None
     edge_count: int | None = None
-    # The thinking behind this reply and its task trace (RFC-055) — one row per
+    # The thinking behind this reply and its task trace
+    # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — one row per
     # attempt, from the reply's current thinking. Empty on user rows and on
     # replies from before the runtime existed.
     thinking_id: str | None = None
@@ -128,11 +134,13 @@ class SessionMessageRead(BaseModel):
 
 
 class SessionContextTurn(BaseModel):
-    """One prior turn in the conversation context sent to the model (RFC-036/040).
+    """One prior turn in the conversation context sent to the model (docs/for-developers/modules/ask/spec.md ·
+    docs/for-developers/modules/ask/features/reasoning-trace.md).
 
     Structured so the UI can render with hierarchy rather than one blob. A turn is
     either a query turn (``query`` set) or a clarification turn (``question`` set,
-    RFC-038). Same turns ``_assemble_history`` replays to the model.
+    docs/for-developers/modules/ask/features/clarifying-questions.md). Same turns ``_assemble_history`` replays to the
+    model.
     """
 
     prompt: str
@@ -146,11 +154,11 @@ class SessionSummary(BaseModel):
 
     id: str
     graph_id: str
-    # RFC-031: which surface + (modeller-only) the model this session authors, so
+    # docs/for-developers/modules/ask/spec.md: which surface + (modeller-only) the model this session authors, so
     # the FE can filter Explorer/Modeller lists and sync the canvas to the draft.
     surface: Literal["explorer", "modeller"] = "explorer"
     # The agent this thread thinks through. The header shows the name; the
-    # card names it on every reply (RFC-051 D-A).
+    # card names it on every reply (docs/for-developers/modules/agents/spec.md).
     agent_id: str | None = None
     agent_name: str | None = None
     # Set when the bound agent is paused or retired: the composer blocks and
@@ -183,7 +191,8 @@ class SessionListResponse(BaseModel):
 
 
 class SendMessageResponse(BaseModel):
-    """202 — the ask is recorded and a thinking is running (RFC-055). The reply
+    """202 — the ask is recorded and a thinking is running
+    (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). The reply
     settles over the thinking's stream; ``result`` is always null now and kept
     only so older clients keep parsing."""
 
@@ -204,7 +213,8 @@ class RerunResponse(BaseModel):
 
 
 class OperationResponse(BaseModel):
-    """The user/assistant pair recorded for a canvas operation (RFC-046)."""
+    """The user/assistant pair recorded for a canvas operation
+    (docs/for-developers/modules/explore/features/canvases.md)."""
 
     user_message: SessionMessageRead
     assistant_message: SessionMessageRead

@@ -1,5 +1,5 @@
 /**
- * The selected-element detail grammar (RFC-059 § 6.1).
+ * The selected-element detail grammar (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
  *
  * Four of the six canvas kinds show a detail that is **a statement of fact**,
  * not a disabled form — and the whole difference is in the container, not in a
@@ -14,7 +14,7 @@
  *
  * The one place this grammar is deliberately *replaced* rather than extended is
  * an editable object (an agent's envelope) — keeping the two visibly distinct
- * is what stops a read-only detail from reading as broken (RFC-059 D10).
+ * is what stops a read-only detail from reading as broken (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
  */
 
 import { cn } from "@invana/ui";
@@ -33,7 +33,7 @@ export function DetailBlock({
 }) {
 	return (
 		// `mt-auto` bottom-pins it: the detail is the same slot on every kind,
-		// which is what lets one inspector render N shapes (RFC-059 § 11).
+		// which is what lets one inspector render N shapes (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 		<div className={cn("mt-auto border-t px-3 py-2.5", className)}>
 			<div className="mb-2">
 				<div className="text-base font-medium text-foreground">{title}</div>
@@ -123,7 +123,7 @@ export function DetailStatus({
 /**
  * An agent chip. Plural by construction — which is the point: a pin lives on
  * one agent's envelope and a library entry is used by N, so the answer to
- * *whose* is a list, never a link to "the" agent (RFC-059 D3, D4).
+ * *whose* is a list, never a link to "the" agent (docs/for-developers/modules/explore/features/selection-and-the-panel.md, D4).
  */
 export function AgentChipRow({
 	agents,

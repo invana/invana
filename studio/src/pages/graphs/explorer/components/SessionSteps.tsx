@@ -139,9 +139,9 @@ export interface StepListProps {
 }
 
 /**
- * The tasks behind a reply as `ChatSessionTaskRow`s (RFC-055 § 4): status dot,
+ * The tasks behind a reply as `ChatSessionTaskRow`s (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): status dot,
  * label, one-liner, duration (ticking while running). A retried step shows one
- * row per attempt (RFC-052 § 3.2); the reasoning line hangs under a running
+ * row per attempt (docs/for-developers/modules/ask/features/when-it-cannot-answer.md); the reasoning line hangs under a running
  * Understand; the open step's trace disclosure renders beneath its row; a
  * step that paused for input carries its question (and once answered, the
  * answer) nested under it, in place instead of above the whole timeline.
@@ -400,7 +400,7 @@ export function StepsSummary({
 // ── Diagnosis ─────────────────────────────────────────────────────────────────
 
 /**
- * A grounded failure explanation (RFC-052 § 5): the cause in the user's terms
+ * A grounded failure explanation (docs/for-developers/modules/ask/features/when-it-cannot-answer.md): the cause in the user's terms
  * and the actions the failure allows. Styled as *blocked* — unlike an answer.
  */
 export function DiagnosisBlock({

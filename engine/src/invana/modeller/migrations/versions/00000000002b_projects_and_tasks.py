@@ -1,4 +1,4 @@
-"""Projects, tasks and dependencies (S12b, RFC-057 sections 5-6).
+"""Projects, tasks and dependencies (S12b, docs/for-developers/modules/work/spec.md sections 5-6).
 
 Four tables and no second execution path: a Task is *worked through as*
 thoughts and thinkings, which is why there is no ``task_runs`` here. The two

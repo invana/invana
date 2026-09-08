@@ -1,4 +1,5 @@
-"""Backend version compatibility columns on graph_connections (RFC-022).
+"""Backend version compatibility columns on graph_connections
+(docs/for-developers/modules/graph-connectors/features/capabilities.md).
 
 Adds detected/declared DB version + compatibility tracking so the modeller can gate
 property types per backend+version and degrade untested/unknown versions to read-only.

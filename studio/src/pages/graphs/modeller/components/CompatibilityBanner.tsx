@@ -17,7 +17,7 @@ interface Props {
 }
 
 /**
- * Backend version-compatibility banner (RFC-022).
+ * Backend version-compatibility banner (docs/for-developers/modules/graph-connectors/features/capabilities.md).
  *
  * Renders nothing when the bound DB version is within the connector's tested
  * window. For untested/unsupported/unknown versions it warns the user and offers

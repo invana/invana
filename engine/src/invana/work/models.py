@@ -1,4 +1,4 @@
-"""SQLAlchemy models for ``tasks`` and ``task_dependencies`` (RFC-057 § 6)."""
+"""SQLAlchemy models for ``tasks`` and ``task_dependencies`` (docs/for-developers/modules/work/spec.md)."""
 
 from __future__ import annotations
 
@@ -29,11 +29,11 @@ def _new_id() -> str:
 
 
 class TaskStatus(enum.StrEnum):
-    """The states of RFC-057 § 6.2.
+    """The states of a task (docs/for-developers/modules/work/spec.md)
 
     The one that carries the design is ``review``: **an agent never marks its
     own task done.** It posts a result and a human accepts — the governance
-    seam, and the capture signal the learning loop reads (RFC-051 D-D).
+    seam, and the capture signal the learning loop reads (docs/for-developers/modules/agents/spec.md).
     """
 
     open = "open"
@@ -86,7 +86,7 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     # The goal as prose. **This is the intent an agent plans from** — a
     # task-triggered thinking starts at *Plan* because the body already is an
-    # intent (RFC-051 D-B).
+    # intent (docs/for-developers/modules/agents/spec.md).
     body: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # What "done" means. Prose in v1; the Verify step reads the result, not this.
     acceptance: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -130,7 +130,7 @@ class TaskDependency(Base):
         String(36), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(String(24), default=DependencyKind.finish_to_start.value, nullable=False)
-    # Reserved (RFC-057 § 6.2a): a dependency that also *feeds* its result —
+    # Reserved (docs/for-developers/modules/work/spec.mda): a dependency that also *feeds* its result —
     # {"baseline": "${tasks.t2.result.emitted[metric]}"} — is a chain of
     # thoughts one layer up. Not built; the column keeps it additive (R2, R5).
     binds: Mapped[dict | None] = mapped_column(JSON, nullable=True)

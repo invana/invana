@@ -156,7 +156,7 @@ class GraphConnectionManager:
         self._spawn(self._connect_graph(graph))
 
     # -----------------------------------------------------------------------
-    # Version compatibility (RFC-022)
+    # Version compatibility (docs/for-developers/modules/graph-connectors/features/capabilities.md)
     # -----------------------------------------------------------------------
 
     async def _persist_version(
@@ -360,7 +360,8 @@ class GraphConnectionManager:
     async def _auto_introspect(self, session: AsyncSession, graph: GraphConnection, connector: BaseConnector) -> None:
         """(Re)generate the graph's read-only **global** model from live DB introspection.
 
-        The global model is the graph's system-managed model (RFC-021): named
+        The global model is the graph's system-managed model
+        (docs/for-developers/modules/connect-and-model/features/domain-models.md): named
         ``global``, ``origin=introspected``, owned by the Graph (``graph_id``) so it
         appears in ``/models``. It is **idempotent** — re-introspecting reuses the same
         model and adds a new active version (it does not spawn duplicates), and it is

@@ -1,4 +1,5 @@
-"""Backend version-compatibility resolution for graph connections (RFC-022).
+"""Backend version-compatibility resolution for graph connections
+(docs/for-developers/modules/graph-connectors/features/capabilities.md).
 
 Two concerns live here, both pure (no I/O):
 
@@ -63,7 +64,8 @@ def supported_property_type_values(connection: GraphConnection) -> set[str]:
 def compatibility_status_for(connector_class: str, server_version: str | None) -> str:
     """Compatibility status for a (connector, version) without a live connection.
 
-    Used when persisting a manually-declared version (RFC-022). Returns ``"unknown"``
+    Used when persisting a manually-declared version
+    (docs/for-developers/modules/graph-connectors/features/capabilities.md). Returns ``"unknown"``
     when the connector profile can't be loaded or the version doesn't parse.
     """
     profile = load_profile(connector_class)

@@ -48,7 +48,7 @@ export const stepTone = (status: string): Tone => STEP_TONES[status] ?? "muted";
 export const humanStatus = (status: string): string =>
 	status.replace(/_/g, " ");
 
-/** Verify's verdict, as the badge reads it (RFC-051 D-D). */
+/** Verify's verdict, as the badge reads it (docs/for-developers/modules/agents/spec.md). */
 export const verdictLabel = (served: string | null | undefined): string =>
 	({ yes: "served", partial: "partial", no: "not served" })[served ?? ""] ?? "";
 

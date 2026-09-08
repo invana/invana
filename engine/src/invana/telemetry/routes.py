@@ -1,4 +1,4 @@
-"""Browser telemetry proxy (RFC-025).
+"""Browser telemetry proxy (docs/for-developers/modules/platform/features/telemetry.md).
 
 The studio exports its OpenTelemetry spans over OTLP/HTTP (browsers can't speak
 OTLP gRPC), and we keep the collector off the public network. This thin proxy

@@ -1,8 +1,8 @@
 """Seeded agents, the workflow template library, and the intent → template map.
 
 Three kinds of data live here, and all three are **data** rather than code —
-RFC-051 § 11.9 D-D **V6**: an INSERT changes which template an intent picks, the
-same posture RFC-048 D2 takes for "adding an agent is an INSERT".
+docs/for-developers/modules/agents/spec.md **V6**: an INSERT changes which template an intent picks, the
+same posture taken in docs/for-developers/modules/ask/spec.md for "adding an agent is an INSERT".
 
 ``TEMPLATES``
     The library. Each entry is `key@version` with an ordered step list in the
@@ -12,7 +12,7 @@ same posture RFC-048 D2 takes for "adding an agent is an INSERT".
 
 ``INTENT_TEMPLATES``
     The map *Plan* reads: `(ask kind, intent kind) → template key`. Tuning this
-    is the cheapest half of RFC-039's learning loop.
+    is the cheapest half of the learning loop in docs/for-developers/modules/workflows/features/promote-a-plan.md.
 
 ``SEEDED_AGENTS``
     The agents every graph gets: *Explorer* (plans), *Query* (static QL tail),
@@ -28,9 +28,9 @@ from typing import Any
 # ── Step labels ──────────────────────────────────────────────────────────────
 #
 # The words on the card. `translate_thought` was labelled *Understand* before
-# RFC-051 D-B; calling translation "Understand" is what made "understand then
+# docs/for-developers/modules/agents/spec.md; calling translation "Understand" is what made "understand then
 # plan" sound like a duplicate. It is *Translate* now, and *Understand* is its
-# own step (RFC-051 § 11.9 D-B "the current label lies").
+# own step (docs/for-developers/modules/agents/spec.md "the current label lies").
 
 LABELS: dict[str, str] = {
     "understand_intent": "Understand",
@@ -252,5 +252,5 @@ MODELLER = SeededAgent(
 SEEDED_AGENTS: tuple[SeededAgent, ...] = (EXPLORER, QL_AGENT, MODELLER)
 
 # Which seeded agent a surface starts a session with, when the graph has no
-# default of its own (RFC-051 D-A: "defaulted at session creation by surface").
+# default of its own (docs/for-developers/modules/agents/spec.md: "defaulted at session creation by surface").
 SURFACE_DEFAULT_AGENT: dict[str, str] = {"explorer": "explorer", "modeller": "modeller"}

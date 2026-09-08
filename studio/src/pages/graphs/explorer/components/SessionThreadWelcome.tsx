@@ -2,7 +2,7 @@ import { ArrowDown } from "lucide-react";
 import { CAPABILITIES } from "./sessionCapabilities";
 
 /**
- * Inline helper shown in a fresh session's empty thread (RFC-045). Instead of a
+ * Inline helper shown in a fresh session's empty thread (docs/for-developers/modules/explore/features/graph-canvas.md). Instead of a
  * bare box, it introduces what a session is for — asking questions to explore
  * the graph — and lists what you can do, the same capabilities as the first-run
  * tutorial modal (content shared via {@link CAPABILITIES}). Deliberately muted:

@@ -2,7 +2,7 @@
 
 One ``llm_providers`` row = one configured LLM endpoint scoped to a Graph
 (``Anthropic | OpenAI | Google | Azure | Ollama | local | Claude Agent SDK``). Hard delete,
-cascade-from-Graph (matches RFC-012 cascade matrix). At most one row per
+cascade-from-Graph (matches the redesign's initial schema cascade matrix). At most one row per
 Graph can be ``is_default = true`` (partial unique index in the migration).
 """
 
@@ -41,7 +41,8 @@ class LLMProviderKind(enum.StrEnum):
     azure = "azure"
     ollama = "ollama"
     local = "local"
-    # Claude via the Claude Agent SDK / Claude Code CLI (RFC-053). API key optional.
+    # Claude via the Claude Agent SDK / Claude Code CLI
+    # (docs/for-developers/modules/agents/features/providers-and-models.md). API key optional.
     claude_agent_sdk = "claude_agent_sdk"
 
 
@@ -54,7 +55,8 @@ _llm_provider_kind_enum = Enum(
 
 
 class LLMCredentialKind(enum.StrEnum):
-    """Disambiguates what ``api_key_encrypted`` holds for ``claude_agent_sdk`` rows (RFC-056).
+    """Disambiguates what ``api_key_encrypted`` holds for ``claude_agent_sdk`` rows
+    (docs/for-developers/modules/agents/features/providers-and-models.md).
 
     Meaningless for every other provider kind, where the column is always an API key.
     """
@@ -86,10 +88,12 @@ class LLMProvider(Base):
     model_id: Mapped[str] = mapped_column(String(255), nullable=False)
     # Nullable: ollama / local providers don't need a key.
     api_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    # Disambiguates api_key_encrypted for claude_agent_sdk rows (RFC-056): a
+    # Disambiguates api_key_encrypted for claude_agent_sdk rows
+    # (docs/for-developers/modules/agents/features/providers-and-models.md): a
     # Claude API key vs. a `claude setup-token` subscription token. NULL for
     # every other provider kind, and for legacy claude_agent_sdk rows — where
-    # it means "api_key" semantics (RFC-053's original, only shape).
+    # it means "api_key" semantics (docs/for-developers/modules/agents/features/providers-and-models.md's original, only
+    # shape).
     credential_kind: Mapped[LLMCredentialKind | None] = mapped_column(_llm_credential_kind_enum, nullable=True)
     # Used by azure (endpoint URL) and ollama (e.g. http://localhost:11434).
     base_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)

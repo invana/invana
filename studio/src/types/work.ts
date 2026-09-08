@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Agents · Projects · Tasks · Workflows — mirrors the engine's S12 schemas
-// (RFC-057). Four nouns, one shape: each opens in the left panel and paints
+// (docs/for-developers/modules/work/spec.md). Four nouns, one shape: each opens in the left panel and paints
 // something on the canvas.
 //
-// The vocabulary is load-bearing (RFC-057 § 2):
+// The vocabulary is load-bearing (docs/for-developers/modules/work/spec.md):
 //   Task  — a unit of assignable work. The user-facing word.
 //   Step  — one attempt of one runtime callable inside a thinking. `task_key`
 //           in code; the word *task* never means this in the UI.
@@ -61,7 +61,7 @@ export interface AgentCreate {
 
 export type AgentUpdate = Partial<Omit<AgentCreate, "envelope_from">>;
 
-/** A lineage node. Heterogeneous by design — RFC-059 § 6.3. */
+/** A lineage node. Heterogeneous by design — docs/for-developers/modules/agents/features/lineage.md */
 export interface AgentNode {
 	id: string;
 	kind: "agent" | "user" | "task";
@@ -71,7 +71,7 @@ export interface AgentNode {
 	lifetime?: AgentLifetime | null;
 }
 
-/** A causal hop. Selecting one is the point of the trace (RFC-059 D7). */
+/** A causal hop. Selecting one is the point of the trace (docs/for-developers/modules/agents/features/lineage.md). */
 export interface AgentEdge {
 	id: string;
 	source: string;
@@ -234,7 +234,7 @@ export interface ProjectPlan {
 	critical_path: string[];
 }
 
-/** One row of the activity tree (RFC-057 § 9.3). */
+/** One row of the activity tree (docs/for-developers/modules/work/spec.md). */
 export interface ActivityNode {
 	id: string;
 	kind: "event" | "step";
@@ -308,7 +308,7 @@ export interface WorkflowDagNode extends WorkflowStepSpec {
 	/**
 	 * A **count**, never a claim: a pin lives on one agent's envelope and a
 	 * library entry is used by N, so `pinned` alone would be false as soon as
-	 * N > 1 (RFC-059 D2).
+	 * N > 1 (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 	 */
 	pinned_by_count: number;
 	pinned_by: AgentChip[];

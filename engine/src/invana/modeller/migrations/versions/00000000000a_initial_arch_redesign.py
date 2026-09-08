@@ -1,4 +1,4 @@
-"""Initial schema for the arch/redesign branch (RFC-012 + RFC-017).
+"""Initial schema for the arch/redesign branch (docs/for-developers/modules/identity-and-access/spec.md).
 
 Single migration covering:
 

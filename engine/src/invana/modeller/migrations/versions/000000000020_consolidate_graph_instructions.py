@@ -1,6 +1,7 @@
 """Consolidate graph "intent" into Graph.instructions; drop the instructions table.
 
-RFC-040. The single ``graphs.intent`` field (the graph's standing guidance) is
+docs/for-developers/modules/ask/features/reasoning-trace.md. The single ``graphs.intent`` field (the graph's standing
+guidance) is
 renamed to ``graphs.instructions`` — a ChatGPT-/Claude-project-style custom
 instructions block. The separate, never-wired ``instructions`` table (named,
 prioritized directives) is removed: nothing read it, and it now duplicates the

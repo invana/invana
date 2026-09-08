@@ -4,7 +4,8 @@ The two rules that shape everything here:
 
 1. **An agent never marks its own task done.** It posts a result → ``review``;
    a ``user`` principal accepts. That is the governance seam, and the capture
-   signal the learning loop reads (RFC-057 § 6.2, RFC-051 D-D).
+   signal the learning loop reads (docs/for-developers/modules/work/spec.md,
+   docs/for-developers/modules/agents/spec.md).
 2. **Assignment opens exactly one thinking.** A Task is worked *through*
    thoughts, never run — so there is no second execution path to keep in step
    with the session one (R1).
@@ -204,7 +205,7 @@ async def assign(
     For an agent this is the whole trigger: the assignment opens exactly one
     thinking, and the thinking is what moves the task to ``in_progress``. A
     *blocked* task is the one exception — the agent does nothing and holds no
-    budget until the last dependency closes (RFC-057 § 6.2a).
+    budget until the last dependency closes (docs/for-developers/modules/work/spec.mda).
     """
     await _require_writable(session, task)
     agent: Agent | None = None
@@ -611,7 +612,7 @@ async def unblock_dependants(session: AsyncSession, *, graph: Graph, task: Task,
 
 async def reopen_dependants(session: AsyncSession, *, task: Task) -> None:
     """A rejected dependency pushes back only the dependants that have **not
-    started** (RFC-057 § 6.2a). Ones already running keep going and show
+    started** (docs/for-developers/modules/work/spec.mda). Ones already running keep going and show
     *dependency re-opened* — stopping live work because an upstream review
     turned would waste more than it protects."""
     for dependant_id in await dependants_of(session, task.id):

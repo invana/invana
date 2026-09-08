@@ -47,7 +47,8 @@ def _validate_credential_kind(
     *,
     has_key: bool,
 ) -> None:
-    """RFC-056: ``credential_kind`` only means something on ``claude_agent_sdk`` rows.
+    """docs/for-developers/modules/agents/features/providers-and-models.md: ``credential_kind`` only means something on
+    ``claude_agent_sdk`` rows.
 
     ``has_key`` is the *effective* post-write state (a fresh key in this payload,
     or the row's already-stored one) — an ``oauth_token`` row can't end up with
@@ -95,7 +96,7 @@ async def create_provider(
         await store.clear_default(session, graph_id)
 
     # claude_agent_sdk: key optional — without one the SDK uses the local Claude
-    # Code CLI's own login (RFC-053).
+    # Code CLI's own login (docs/for-developers/modules/agents/features/providers-and-models.md).
     needs_key = payload.provider not in (
         LLMProviderKind.ollama,
         LLMProviderKind.local,

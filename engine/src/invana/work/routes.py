@@ -1,4 +1,4 @@
-"""HTTP routes for Tasks (RFC-057 § 11).
+"""HTTP routes for Tasks (docs/for-developers/modules/work/spec.md).
 
     GET/POST                /tasks
     GET/PATCH/DELETE        /tasks/{id}

@@ -1,4 +1,4 @@
-"""Reconcile an LLM model proposal into a draft version (RFC-031 Decision 4).
+"""Reconcile an LLM model proposal into a draft version (docs/for-developers/modules/ask/spec.md).
 
 Conservative, by-name diff: create property keys / node types / edge types that
 don't yet exist, and *add* properties (and edge endpoints) to those that do —

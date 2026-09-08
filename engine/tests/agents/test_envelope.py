@@ -1,5 +1,5 @@
-"""The envelope validator (RFC-051 § 11.4) — the line that keeps a model-written
-workflow inside RFC-048 **D2**.
+"""The envelope validator (docs/for-developers/modules/agents/spec.md) — the line that keeps a model-written
+workflow inside the envelope (docs/for-developers/modules/ask/spec.md).
 
 The model proposes; the interpreter disposes. Everything here is about the
 disposing: what a plan may contain, what it may not rebind, and that a bad plan

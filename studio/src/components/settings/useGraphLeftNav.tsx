@@ -22,7 +22,7 @@ interface SectionMeta {
 	icon: typeof Database;
 }
 
-// Membership is binary (RFC-023) — every member sees every section; there is
+// Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md) — every member sees every section; there is
 // no admin-only gating and no Members/Invitations management section.
 const SETTINGS_SECTIONS: SectionMeta[] = [
 	// "Info" is a read-only overview of the graph (status + stats). The DB
@@ -32,16 +32,16 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 	{ key: "llms", label: "LLMs", icon: Sparkles },
 	{ key: "skills", label: "Skills", icon: Wand2 },
 	{ key: "datasets", label: "Datasets", icon: Layers },
-	// Events (RFC-018) — the graph's audit log.
+	// Events (docs/for-developers/modules/operate/features/audit-and-activity.md) — the graph's audit log.
 	{ key: "events", label: "Events", icon: Activity },
 	// Settings sits at the bottom of the rail, just above the profile menu.
 	{ key: "settings", label: "Settings", icon: Settings },
 ];
 
-// The panels the page itself owns — the top group of the rail. After RFC-058
+// The panels the page itself owns — the top group of the rail. Since the one page (docs/for-developers/modules/explore/spec.md)
 // O2 there is no Explorer / Modeller mode switch: the Model panel is one of
 // these, beside Sessions, and a model draft opens as a canvas tab rather than
-// as a different page. RFC-057 adds the four work surfaces.
+// as a different page. The work surfaces (docs/for-developers/modules/work/spec.md) add four more.
 const VIEW_SECTIONS: SectionMeta[] = [
 	{ key: "sessions", label: "Sessions", icon: MessagesSquare },
 	{ key: "model", label: "Model", icon: ListTree },
@@ -61,15 +61,15 @@ const VIEW_SECTIONS: SectionMeta[] = [
  *   Datasets / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
  *
- * **There is no mode switch** (RFC-058 O2). The Explorer / Modeller toggle was
+ * **There is no mode switch** (docs/for-developers/modules/explore/spec.md). The Explorer / Modeller toggle was
  * the last top-level one in Studio, and it switched *pages* when everything
  * else switches *content* — so it is gone, and the header breadcrumb answers
  * "where am I?" without being a control.
  */
 export function useGraphLeftNav(
-	// The Layers panel is a `data`-only affordance (RFC-059 § 11) and needs a
+	// The Layers panel is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md) and needs a
 	// live canvas, so it appears only while one is open. The rail took a
-	// username, slug and active tab before RFC-058 O2 — all three existed only
+	// username, slug and active tab before the one page (docs/for-developers/modules/explore/spec.md) — all three existed only
 	// to navigate between the two pages there used to be.
 	showLayers = false,
 ) {

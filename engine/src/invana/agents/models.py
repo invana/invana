@@ -1,4 +1,5 @@
-"""SQLAlchemy model for ``agents`` (RFC-048 data model, extended by RFC-057 § 4).
+"""SQLAlchemy model for ``agents`` (docs/for-developers/modules/ask/spec.md data model, extended by
+docs/for-developers/modules/work/spec.md).
 
 One row = one named actor in a graph. The columns split into four groups:
 
@@ -41,7 +42,7 @@ class AgentKind(enum.StrEnum):
     seeded = "seeded"
     # A user made it.
     authored = "authored"
-    # An agent made it, under its parent's envelope (RFC-057 § 7).
+    # An agent made it, under its parent's envelope (docs/for-developers/modules/work/spec.md).
     spawned = "spawned"
 
 
@@ -102,7 +103,7 @@ class Agent(Base):
     status: Mapped[str] = mapped_column(String(16), default=AgentStatus.active.value, nullable=False, index=True)
 
     # ── bindings ─────────────────────────────────────────────────────────────
-    # The envelope (RFC-051 § 11.4): allow-list · pinned args · require ·
+    # The envelope (docs/for-developers/modules/agents/spec.md): allow-list · pinned args · require ·
     # budgets · which library workflows a Plan step may select. Not a table —
     # it is versioned with its agent.
     workflow_spec: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
@@ -116,7 +117,7 @@ class Agent(Base):
     # except by ``GET …/skills/{id}/usage``, which scans the roster.
     skill_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     # The agent's brief, layered on top of ``graph.instructions``. For a spawned
-    # agent this is what its parent told it (RFC-057 § 7.4 — the brief is all a
+    # agent this is what its parent told it (docs/for-developers/modules/work/spec.md — the brief is all a
     # child receives; never the parent's step history).
     instructions: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
@@ -126,7 +127,7 @@ class Agent(Base):
         String(36), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # The trace's answer to "why does this agent exist". No FK — a thinking may
-    # be pruned (RFC-048 D11) while the agent it created stays.
+    # be pruned (docs/for-developers/modules/ask/spec.md) while the agent it created stays.
     spawned_in_thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     # ── bounds ───────────────────────────────────────────────────────────────

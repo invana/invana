@@ -2,7 +2,7 @@
 
 Identity (User + RefreshToken) lives here. Graph-scoped membership lives
 in :mod:`invana.graphs.models` alongside the Graph container and
-GraphConnection per RFC-017.
+GraphConnection per docs/for-developers/modules/identity-and-access/spec.md.
 
 - ``users``           — authenticated principal. Carries ``username`` (URL
                         identity, globally unique) plus an optional ``email``
@@ -40,7 +40,8 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(320), unique=True, nullable=True, index=True)
     # URL identity. Lowercase + digits + hyphen, 2-64, no leading/trailing/consecutive hyphens.
     # All graph-scoped URLs live under /u/{username}/{graphSlug}, so usernames cannot collide
-    # with Studio top-level routes (RFC-017). Globally unique, case-insensitive (stored lowercase).
+    # with Studio top-level routes (docs/for-developers/modules/identity-and-access/spec.md). Globally unique,
+    # case-insensitive (stored lowercase).
     username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     first_name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -48,7 +49,8 @@ class User(Base):
     # Free-form per-user UI preferences (client-owned bag). Currently holds the
     # theme selection under `theme` ({"theme", "mode", "accent"}); the studio
     # theme picker reads/writes it via PATCH /auth/me so the choice follows the
-    # user across devices (RFC-044). Kept as an open JSON bag so future UI prefs
+    # user across devices (docs/for-developers/modules/platform/features/theming.md). Kept as an open JSON bag so future
+    # UI prefs
     # don't need a migration each.
     preferences: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     # Platform-level superuser flag. Gates starlette-admin. Set ONLY by

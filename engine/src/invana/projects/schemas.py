@@ -81,7 +81,7 @@ class PlanTaskRead(BaseModel):
     blocked_by: list[str]
     critical: bool
     # A cross-project dependency is allowed within a graph and drawn greyed
-    # with the other project's key (RFC-057 § 6.2a).
+    # with the other project's key (docs/for-developers/modules/work/spec.mda).
     project_key: str | None = None
 
 

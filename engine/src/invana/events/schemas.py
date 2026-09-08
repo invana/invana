@@ -1,4 +1,5 @@
-"""Pydantic request/response models for the Events API (RFC-018)."""
+"""Pydantic request/response models for the Events API
+(docs/for-developers/modules/operate/features/audit-and-activity.md)."""
 
 from __future__ import annotations
 
@@ -46,7 +47,8 @@ class EventRead(BaseModel):
     actor_kind: ActorKind
     # Filled for ``actor_kind='agent'`` rows, where ``actor`` is null because
     # the actor is not a user. The name comes from the agents table, or from
-    # ``details.actor_name`` when the agent row is gone (RFC-018 convention).
+    # ``details.actor_name`` when the agent row is gone
+    # (docs/for-developers/modules/operate/features/audit-and-activity.md convention).
     actor_name: str | None = None
     on_behalf_of: OnBehalfOfRef | None = None
     parent_event_id: str | None = None

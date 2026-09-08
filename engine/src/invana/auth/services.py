@@ -166,14 +166,15 @@ async def _build_auth_response(session: AsyncSession, *, user: User) -> AuthResp
 
 
 # ---------------------------------------------------------------------------
-# Registration — superuser-provisioned (RFC-023)
+# Registration — superuser-provisioned (docs/for-developers/modules/identity-and-access/features/membership.md)
 # ---------------------------------------------------------------------------
 
 
 async def register(session: AsyncSession, *, payload: RegisterRequest, actor_id: str) -> UserOut:
     """Provision a new (non-superuser) account.
 
-    Self-service signup was removed in RFC-023 — the route is gated behind
+    Self-service signup was removed in docs/for-developers/modules/identity-and-access/features/membership.md — the
+    route is gated behind
     ``require_superuser``, so ``actor_id`` is the platform admin creating the
     account, not the new user. Returns the created user; no session/token is
     issued for the new account.
@@ -219,7 +220,8 @@ async def register(session: AsyncSession, *, payload: RegisterRequest, actor_id:
 
 
 async def login(session: AsyncSession, *, payload: LoginRequest) -> AuthResponse:
-    # Resolve by username OR email (RFC-034); email-less accounts sign in by username.
+    # Resolve by username OR email (docs/for-developers/modules/identity-and-access/features/accounts.md); email-less
+    # accounts sign in by username.
     user = await find_user_by_email_or_username(session, identifier=payload.identifier)
     if user is None or not user.is_active:
         # Constant-time guard against account enumeration — verify against a
@@ -384,7 +386,8 @@ async def delete_me(session: AsyncSession, *, user: User, payload: DeleteMeReque
             status.HTTP_409_CONFLICT,
             detail="You are the only superuser. Promote another user before deleting this account.",
         )
-    # Guard B (RFC-023): refuse if the user owns any Graph. With roles/sharing
+    # Guard B (docs/for-developers/modules/identity-and-access/features/membership.md): refuse if the user owns any
+    # Graph. With roles/sharing
     # removed, graphs are owner-only — delete them first. The Graph.created_by_id
     # FK is RESTRICT, so the DB would error anyway; fail early with a clear message.
     if await _owns_any_graph(session, user_id=user.id):
@@ -405,7 +408,8 @@ async def _is_sole_active_superuser(session: AsyncSession, *, user_id: str) -> b
 
 
 async def _owns_any_graph(session: AsyncSession, *, user_id: str) -> bool:
-    """True if the user owns any Graph (graphs are owner-only post-RFC-023)."""
+    """True if the user owns any Graph (graphs are owner-only
+    post-docs/for-developers/modules/identity-and-access/features/membership.md)."""
     stmt = select(func.count()).select_from(Graph).where(Graph.created_by_id == user_id)
     return (await session.execute(stmt)).scalar_one() > 0
 
@@ -441,7 +445,8 @@ async def bootstrap_root(
     first_name: str,
     last_name: str | None,
 ) -> User:
-    """Create the root superuser. Does NOT create a personal Graph (RFC-017).
+    """Create the root superuser. Does NOT create a personal Graph
+    (docs/for-developers/modules/identity-and-access/spec.md).
 
     Idempotent guard at the call site: refuse if any superuser already exists.
     """

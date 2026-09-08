@@ -1,4 +1,5 @@
-"""HTTP routes for the Graph container + graph-scoped sub-resources (RFC-017).
+"""HTTP routes for the Graph container + graph-scoped sub-resources
+(docs/for-developers/modules/identity-and-access/spec.md).
 
 Two routers live here:
 
@@ -8,7 +9,8 @@ Two routers live here:
 - ``graph_router`` at ``/api/v1/u/{username}/{graphSlug}`` — GET / PATCH / DELETE on
   the Graph itself plus its connection sub-resource. Future S2+ resources
   (llm, skills, datasets) hang off the same prefix. Membership is binary
-  (RFC-023): every route gates on ``require_graph_member``.
+  (docs/for-developers/modules/identity-and-access/features/membership.md): every route gates on
+  ``require_graph_member``.
 """
 
 from __future__ import annotations
@@ -135,7 +137,7 @@ async def patch_graph(
 ) -> ActionResponse[GraphRead]:
     out = await services.update_graph(session, graph=graph, payload=payload, actor_id=user.id)
     await session.commit()
-    # Backend owns the toast copy (RFC-028). Archiving toggles status on its own,
+    # Backend owns the toast copy. Archiving toggles status on its own,
     # so distinguish it from a details save for a message that matches the intent.
     if "status" in payload.model_fields_set and payload.status is not None:
         message = "Graph archived" if payload.status == GraphStatus.archived else "Graph unarchived"
@@ -221,7 +223,8 @@ async def acknowledge_connection_version(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GraphConnectionRead:
-    """Accept the risk of an UNTESTED backend version — lifts the version read-only (RFC-022)."""
+    """Accept the risk of an UNTESTED backend version — lifts the version read-only
+    (docs/for-developers/modules/graph-connectors/features/capabilities.md)."""
     connection = await services.get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No connection is attached to this Graph.")
@@ -253,7 +256,8 @@ async def declare_connection_version(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GraphConnectionRead:
-    """Declare a server version when auto-detection is unavailable (e.g. Gremlin) (RFC-022)."""
+    """Declare a server version when auto-detection is unavailable (e.g. Gremlin)
+    (docs/for-developers/modules/graph-connectors/features/capabilities.md)."""
     connection = await services.get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No connection is attached to this Graph.")

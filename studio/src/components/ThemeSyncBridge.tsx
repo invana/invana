@@ -1,6 +1,6 @@
 /**
  * Keeps the active theme selection in sync with the signed-in user's profile
- * (RFC-044). The `<ThemeProvider>` already persists the selection to
+ * (docs/for-developers/modules/platform/features/theming.md). The `<ThemeProvider>` already persists the selection to
  * localStorage (per-device); this bridge makes it follow the user across
  * devices by reconciling with the engine:
  *

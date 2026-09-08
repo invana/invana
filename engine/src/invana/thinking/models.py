@@ -1,11 +1,13 @@
-"""SQLAlchemy models for thoughts · thinkings · thinking_steps · thought_stream (RFC-048).
+"""SQLAlchemy models for thoughts · thinkings · thinking_steps · thought_stream
+(docs/for-developers/modules/ask/spec.md).
 
 ``thoughts`` is the ask, written once and never edited. ``thinkings`` is one run
 of a workflow over a thought (a rethink adds another row). ``thinking_steps`` is
-one row **per attempt** of a task (RFC-052 § 3.2) — the card's step chips and
+one row **per attempt** of a task (docs/for-developers/modules/ask/features/when-it-cannot-answer.md) — the card's step
+chips and
 the trace are this table at two resolutions. ``thought_stream`` is the
 append-only log Studio tails: persist first, then broadcast; every subscription
-takes ``after=<seq>`` so a reload replays from the record (RFC-048 "a log with a
+takes ``after=<seq>`` so a reload replays from the record (docs/for-developers/modules/ask/spec.md "a log with a
 cursor").
 
 Every JSON column is ``sqlalchemy.JSON`` (never JSONB) so SQLite dev keeps
@@ -33,14 +35,15 @@ def _new_id() -> str:
 
 
 class TriggeredBy(enum.StrEnum):
-    """What opened this thinking (RFC-051 Q1's enum, + RFC-057's task trigger)."""
+    """What opened this thinking (docs/for-developers/modules/agents/spec.md Q1's enum, +
+    docs/for-developers/modules/work/spec.md's task trigger)."""
 
     user = "user"
     schedule = "schedule"
     # An assignment, or the last dependency closing. Either way the trace reads
     # the same, which is the point of using one trigger for both.
     task = "task"
-    # A parent's `delegate` step (RFC-057 § 7.2).
+    # A parent's `delegate` step (docs/for-developers/modules/work/spec.md).
     delegation = "delegation"
 
 
@@ -68,7 +71,7 @@ class StepStatus(enum.StrEnum):
 
 
 class Thought(Base):
-    """The ask, as asked — immutable (RFC-048)."""
+    """The ask, as asked — immutable (docs/for-developers/modules/ask/spec.md)."""
 
     __tablename__ = "thoughts"
 
@@ -76,7 +79,7 @@ class Thought(Base):
     graph_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("graphs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # A thought attaches to a session's user message (RFC-048 D10); both nullable
+    # A thought attaches to a session's user message (docs/for-developers/modules/ask/spec.md); both nullable
     # so thoughts can later be posed outside a session (schedules, the CLI).
     session_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=True, index=True
@@ -88,7 +91,7 @@ class Thought(Base):
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # An agent may pose a thought too (a delegation's brief), so the author is a
-    # principal pair like every other actor column (RFC-057 § 9.1).
+    # principal pair like every other actor column (docs/for-developers/modules/work/spec.md).
     author_kind: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
     # The Task this thought is a pass at, when it is not a session ask. No FK —
     # a thought outlives the task's project moving around it.
@@ -118,7 +121,7 @@ class Thinking(Base):
     # because the trace of a pre-agent thinking still reads by it.
     workflow_key: Mapped[str] = mapped_column(String(64), nullable=False)
     # **The record of what actually ran** — never inferred from the session
-    # (RFC-051 § 11.2). A rethink under another agent records that agent here.
+    # (docs/for-developers/modules/agents/spec.md). A rethink under another agent records that agent here.
     agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The workflow *this* thinking runs, in the envelope grammar. Lives on the
@@ -126,13 +129,13 @@ class Thinking(Base):
     # the agent's envelope changes (R3).
     plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Provenance: "template:<key>@<version>" · "generated" · "envelope" ·
-    # "promoted:<key>" (RFC-051 § 11.9 D-D V2).
+    # "promoted:<key>" (docs/for-developers/modules/agents/spec.md V2).
     plan_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Bumped by each `plan.revised`; 0 until a plan lands.
     plan_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     triggered_by: Mapped[str] = mapped_column(String(16), default=TriggeredBy.user.value, nullable=False)
-    # Delegation (RFC-057 § 7.2). The child is a full thinking — own plan, own
+    # Delegation (docs/for-developers/modules/work/spec.md). The child is a full thinking — own plan, own
     # stream, own trace (R3); these two columns are the explicit chain
     # membership R5 demands, never inferred from timestamps.
     parent_thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
@@ -146,7 +149,7 @@ class Thinking(Base):
     replans: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     status: Mapped[str] = mapped_column(String(16), default=ThinkingStatus.queued.value, nullable=False)
-    # The assistant reply this run writes when it finishes. A resume (RFC-048
+    # The assistant reply this run writes when it finishes. A resume (docs/for-developers/modules/ask/spec.md
     # clarification) moves it to the new reply row; steps remember the reply
     # they ran under via ``ThinkingStep.message_id``.
     assistant_message_id: Mapped[str | None] = mapped_column(
@@ -184,7 +187,7 @@ class ThinkingStep(Base):
     step_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The resolved args this attempt ran with, envelope pins included.
     args: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    # Human label from the workflow spec ("Understand"), RFC-051 § 3.1.
+    # Human label from the workflow spec ("Understand"), docs/for-developers/modules/agents/spec.md
     label: Mapped[str] = mapped_column(String(64), nullable=False)
     attempt: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default=StepStatus.queued.value, nullable=False)
@@ -192,13 +195,13 @@ class ThinkingStep(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The one-liner shown on the step row ("proposed Cypher · 5 lines").
     detail: Mapped[str] = mapped_column(String(255), default="", nullable=False)
-    # Trace: digests and small facts, never raw payloads (RFC-048 task contract).
+    # Trace: digests and small facts, never raw payloads (docs/for-developers/modules/ask/spec.md task contract).
     input: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     output: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     tokens_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tokens_out: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Two lists, two certainties (RFC-057 § 8.3). ``skills_offered`` is written
+    # Two lists, two certainties (docs/for-developers/modules/work/spec.md). ``skills_offered`` is written
     # by prompt assembly and is a **fact**: this prose was in the prompt.
     # ``skills_applied`` comes back in the model's structured output and is a
     # **self-report** — the badge says *reported*, and nothing pretends
@@ -211,7 +214,8 @@ class ThinkingStep(Base):
 
 
 class ThoughtStream(Base):
-    """Append-only emission log for one thinking (RFC-048 "one structure, three jobs")."""
+    """Append-only emission log for one thinking (docs/for-developers/modules/ask/spec.md "one structure, three
+    jobs")."""
 
     __tablename__ = "thought_stream"
     __table_args__ = (UniqueConstraint("thinking_id", "seq", name="uq_thought_stream_seq"),)
@@ -223,6 +227,6 @@ class ThoughtStream(Base):
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(48), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # Lets a retried task's duplicate emission collapse (RFC-048).
+    # Lets a retried task's duplicate emission collapse (docs/for-developers/modules/ask/spec.md).
     idem_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

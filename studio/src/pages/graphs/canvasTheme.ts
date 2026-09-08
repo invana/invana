@@ -1,4 +1,4 @@
-// Live theme → canvas colours (RFC-044).
+// Live theme → canvas colours (docs/for-developers/modules/platform/features/theming.md).
 //
 // The Explorer/Modeller canvases can't use Tailwind classes (they paint to a
 // PixiJS surface), so their background / node / edge / minimap colours have to
