@@ -170,8 +170,10 @@ services:
       start_period: 30s
 
   # ── Observability ─────────────────────────────────────────────────────────
-  # HyperDX Local: no auth, no backend API, config stored in browser localStorage.
-  # Includes: ClickHouse + OTel Collector (no MongoDB, no HyperDX API server)
+  # HyperDX Local: no auth, no login. Bundles ClickHouse + OTel Collector + the
+  # HyperDX API server and its MongoDB — so sources and dashboards are stored
+  # server-side in /data/db, NOT in browser localStorage. Both stores are on
+  # named volumes below; without them a recreate loses every dashboard.
   # UI:  http://localhost:8080  (no login required)
   #
   # OTLP ingest (both go to the same pipeline):
@@ -197,10 +199,10 @@ services:
       # & logs from the host without the image's bundled `default` password.
       # ClickHouse hot-reloads users.d, so it applies a few seconds after mount.
       - ./docker/clickhouse/users.d/invana-readonly.xml:/etc/clickhouse-server/users.d/invana-readonly.xml:ro
-      # ClickHouse storage — keeps traces/logs across restarts and recreates.
-      # (Dashboards still live in browser localStorage; reseed with
-      #  docker/hyperdx/seed-*.py — see docker/hyperdx/README.md)
-      - hyperdx-ch-data:/var/lib/clickhouse
+      # ClickHouse storage — traces, logs and metrics.
+      - hyperdx-data:/var/lib/clickhouse
+      # HyperDX's own MongoDB — sources, saved searches and dashboards.
+      - hyperdx-mongo-data:/data/db
     restart: unless-stopped
 
 volumes:
@@ -209,6 +211,7 @@ volumes:
   janusgraph-data:
   memgraph-data:
   arcadedb-data:
-  hyperdx-ch-data:
+  hyperdx-data:
+  hyperdx-mongo-data:
   engine-venv:
   studio-node-modules:

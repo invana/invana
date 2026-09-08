@@ -1,13 +1,18 @@
 # HyperDX dashboards
 
-Local HyperDX (the `telemetry` compose profile) keeps its **ClickHouse data** —
-traces, logs, metrics — in the named volume `hyperdx-ch-data`, so ingested
-telemetry survives `restart`, `down` and container recreates.
+Local HyperDX (the `telemetry` compose profile) keeps state in two stores, both
+on named volumes so they survive `restart`, `down` and container recreates:
 
-**Dashboards are a different story.** HyperDX Local runs with no backend API
-server: dashboards and sources live in the *browser's* localStorage, so they are
-lost on a new browser/profile, cleared site data, or a different host. The
-dashboards we care about are therefore rebuilt from code here.
+| Volume | Mount | Holds |
+|---|---|---|
+| `hyperdx-data` | `/var/lib/clickhouse` | traces, logs, metrics |
+| `hyperdx-mongo-data` | `/data/db` | sources, saved searches, **dashboards** |
+
+Despite the "local" name, the image bundles the HyperDX API server and its
+MongoDB — dashboards are stored server-side, not in browser localStorage. Before
+those volumes existed every recreate silently wiped them, which is why the
+dashboards we care about are rebuilt from code here. Keep it that way: a
+dashboard that only exists in one developer's container isn't reviewable.
 
 > Note: the service is behind the `telemetry` profile, so a plain
 > `docker compose up -d` does **not** start it — pass `--profile telemetry`.
