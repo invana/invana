@@ -9,6 +9,7 @@ at ``/u/{username}/{graphSlug}/connection``.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,6 +41,11 @@ class GraphUpdate(BaseModel):
     objectives: str | None = None
     success_criteria: str | None = None
     status: GraphStatus | None = None
+    # The outermost bound
+    # (docs/for-developers/modules/agents/features/concurrency-and-contention.md):
+    # how many thinkings run at once here, and what happens at the ceiling.
+    max_concurrent_thinkings: int | None = Field(default=None, ge=0, le=64)
+    concurrency_policy: Literal["queue", "refuse"] | None = None
     # slug is not editable here — would break /u/{username}/{graphSlug} URLs.
 
 
@@ -59,6 +65,8 @@ class GraphRead(BaseModel):
     owner_username: str
     member_count: int
     has_connection: bool
+    max_concurrent_thinkings: int = 4
+    concurrency_policy: str = "queue"
     created_at: datetime
     updated_at: datetime
 

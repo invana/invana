@@ -6,18 +6,38 @@ import {
 	SlidersHorizontal,
 } from "lucide-react";
 import type { QueryResultItem } from "../../../../types/query";
+import {
+	ProvenanceBlock,
+	isProvenanceKey,
+	readProvenance,
+} from "./datasets/ProvenanceBlock";
 
 interface InspectorPanelProps {
 	selected: QueryResultItem | null;
 	allItems: QueryResultItem[];
 	/** Collapse the panel, handing the freed width back to the canvas. */
 	onClose: () => void;
+	/**
+	 * Elements the graph no longer holds, found when the canvas reopened.
+	 *
+	 * They stay drawn and are **marked** here (graph-canvas.md GC5) — a canvas
+	 * that quietly dropped them would be claiming the exploration went differently
+	 * than it did.
+	 */
+	missingIds?: ReadonlySet<string>;
+	/** Resolves a dataset id to its name, when the list is loaded. */
+	datasetName?: (datasetId: string) => string | undefined;
+	/** Opens the Datasets panel on the dataset this element came from. */
+	onOpenDataset?: (datasetId: string) => void;
 }
 
 export function InspectorPanel({
 	selected,
 	allItems,
 	onClose,
+	missingIds,
+	datasetName,
+	onOpenDataset,
 }: InspectorPanelProps) {
 	// Resolve the full item from allItems using selected.id
 	const item = selected
@@ -45,6 +65,14 @@ export function InspectorPanel({
 								{item.type}
 							</span>
 							<span className="font-semibold">{item.label}</span>
+							{missingIds?.has(String(item.id)) ? (
+								<span
+									className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium uppercase text-warning"
+									title="No longer in the graph — kept on the canvas so the exploration still reads true"
+								>
+									missing
+								</span>
+							) : null}
 						</div>
 						<p className="text-[10px] text-muted-foreground font-mono break-all">
 							{item.id}
@@ -75,22 +103,36 @@ export function InspectorPanel({
 						</div>
 					)}
 
+					{/* Where it came from, before what it says — a value you cannot
+					    trace is a value you cannot use (IW1). */}
+					<ProvenanceBlock
+						provenance={readProvenance(item.properties)}
+						datasetName={(() => {
+							const p = readProvenance(item.properties);
+							return p ? datasetName?.(p.datasetId) : undefined;
+						})()}
+						onOpenDataset={onOpenDataset}
+					/>
+
 					<div>
 						<p className="text-muted-foreground mb-1.5">Properties</p>
-						{Object.keys(item.properties).length === 0 ? (
+						{Object.keys(item.properties).filter((k) => !isProvenanceKey(k))
+							.length === 0 ? (
 							<p className="text-muted-foreground italic">No properties</p>
 						) : (
 							<div className="flex flex-col gap-1.5">
-								{Object.entries(item.properties).map(([key, val]) => (
-									<div key={key} className="flex flex-col gap-0.5">
-										<span className="text-[10px] text-muted-foreground">
-											{key}
-										</span>
-										<span className="font-mono text-foreground break-all">
-											{String(val)}
-										</span>
-									</div>
-								))}
+								{Object.entries(item.properties)
+									.filter(([key]) => !isProvenanceKey(key))
+									.map(([key, val]) => (
+										<div key={key} className="flex flex-col gap-0.5">
+											<span className="text-[10px] text-muted-foreground">
+												{key}
+											</span>
+											<span className="font-mono text-foreground break-all">
+												{String(val)}
+											</span>
+										</div>
+									))}
 							</div>
 						)}
 					</div>

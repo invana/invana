@@ -59,6 +59,9 @@ async def seed_agents(session: AsyncSession, *, graph: Graph) -> list[Agent]:
             kind=AgentKind.seeded.value,
             instructions=seeded.instructions,
             workflow_spec=copy.deepcopy(seeded.workflow_spec),
+            # Delegation's bounds — depth, fan-out — travel with the agent that
+            # may delegate, and the interpreter reads them from here (DG2).
+            budget=copy.deepcopy(seeded.budget),
             llm_config_id=default_llm.id if default_llm else None,
             created_by_kind="system",
         )

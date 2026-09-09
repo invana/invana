@@ -16,6 +16,7 @@ Two routers live here:
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
@@ -381,3 +382,44 @@ async def introspect_connection(
 
 
 __all__ = ["graph_router", "graphs_collection_router"]
+
+
+class ContentionRead(BaseModel):
+    """What is running in this Graph and what is waiting behind it.
+
+    Contention has to be **visible**
+    (docs/for-developers/modules/agents/features/concurrency-and-contention.md C8):
+    what is running, what is queued, and why. Without it, one agent starving the
+    Graph looks exactly like the Graph being slow.
+    """
+
+    ceiling: int
+    policy: str
+    running: list[str] = []
+    queued: list[dict] = []
+    running_count: int = 0
+    queued_count: int = 0
+
+
+@graph_router.get("/contention", response_model=ContentionRead)
+async def get_contention(
+    request: Request,
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+) -> ContentionRead:
+    """The Graph's ceiling, and what it is holding back right now.
+
+    Read from the runtime rather than from a table: the queue lives in the
+    process that owns the runs, and a row would be a second, staler answer to the
+    same question.
+    """
+    runtime = getattr(request.app.state, "thinking_runtime", None)
+    snapshot = runtime.contention(graph.id) if runtime is not None else {"running": [], "queued": []}
+    return ContentionRead(
+        ceiling=graph.max_concurrent_thinkings,
+        policy=graph.concurrency_policy,
+        running=snapshot["running"],
+        queued=snapshot["queued"],
+        running_count=len(snapshot["running"]),
+        queued_count=len(snapshot["queued"]),
+    )

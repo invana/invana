@@ -24,6 +24,8 @@ export type SettingsSection =
 	| "sessions"
 	| "schema"
 	| "model"
+	| "links"
+	| "templates"
 	| "layers"
 	| "canvases"
 	| "messages"
@@ -51,6 +53,8 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"sessions",
 	"schema",
 	"model",
+	"links",
+	"templates",
 	"layers",
 	"canvases",
 	"messages",
@@ -65,6 +69,10 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 const ALIASES: Partial<Record<string, SettingsSection>> = {
 	schema: "model",
 	messages: "sessions",
+	// The connection is a field group in the one settings form, not a page of its
+	// own (docs/for-developers/modules/connect-and-model/features/connect-a-database.md CD6).
+	// The key stays as an alias so a bookmark lands on the group rather than 404ing.
+	connection: "settings",
 };
 
 // Expanded (full-width) state is non-URL local store — shared across the

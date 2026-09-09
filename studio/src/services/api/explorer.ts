@@ -38,4 +38,17 @@ export const explorerApi = {
 			`/api/v1/u/${username}/${graphSlug}/explorer/expand/by-node-type`,
 			{ method: "POST", body: JSON.stringify(body) },
 		),
+
+	/**
+	 * Which of a reopened canvas's elements the graph still holds (GC5).
+	 *
+	 * One request for the whole drawing, on hydrate. What comes back missing is
+	 * **kept and marked**, never dropped: a canvas that quietly loses a node is a
+	 * canvas that lies about what was explored.
+	 */
+	resolveElements: (username: string, graphSlug: string, vertexIds: string[]) =>
+		request<{ present: string[]; missing: string[]; checked: number }>(
+			`/api/v1/u/${username}/${graphSlug}/explorer/resolve`,
+			{ method: "POST", body: JSON.stringify({ vertex_ids: vertexIds }) },
+		),
 };

@@ -98,6 +98,17 @@ class Graph(Base):
     # The agent a new session starts with (docs/for-developers/modules/agents/spec.md). No FK: agents cascade
     # from the graph, so a real FK here would be a cycle at delete time.
     default_agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # How many thinkings may run at once in this Graph, and what happens at the
+    # ceiling (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
+    #
+    # A budget bounds one agent's spend; nothing bounded the Graph. Ten agents,
+    # each inside its own ceiling, are still ten concurrent query loads, ten
+    # claims on a provider's rate limit, and ten connections from a pool that has
+    # fewer. The default suits one machine (CC1).
+    max_concurrent_thinkings: Mapped[int] = mapped_column(Integer, nullable=False, default=4, server_default="4")
+    # ``queue`` waits for a slot; ``refuse`` says so immediately. Stated on the
+    # Graph rather than guessed per caller (CC2).
+    concurrency_policy: Mapped[str] = mapped_column(String(8), nullable=False, default="queue", server_default="queue")
     # RESTRICT — owner cannot be deleted while they still own a Graph.
     # Account deletion checks for this and 409s on guard B.
     created_by_id: Mapped[str] = mapped_column(

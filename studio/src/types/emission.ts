@@ -21,14 +21,35 @@ export type EmissionKind =
 
 /** The projection template that chose the rendering, when one did (AS9). */
 export interface EmissionTemplate {
+	id?: string;
 	name: string;
 	version: number;
+}
+
+/**
+ * A template the reader could switch to.
+ *
+ * One that cannot render this shape is offered **disabled with its reason**
+ * rather than hidden (projections.md P10) — otherwise a reader is left wondering
+ * where the chart went.
+ */
+export interface TemplateOffer {
+	templateId: string;
+	name: string;
+	surface: string;
+	version: number;
+	available: boolean;
+	reason: string | null;
 }
 
 /** What the emission was produced from — the query, and how many records. */
 export interface EmissionCitation {
 	recordCount: number;
 	queryId?: string;
+	/** The query itself, verbatim and copyable (RT2). */
+	query?: string;
+	queryLanguage?: string;
+	executionTimeMs?: number;
 }
 
 export interface TableEmission {
@@ -79,8 +100,12 @@ export type EmissionBody =
 	| EmptyEmission;
 
 export type Emission = EmissionBody & {
+	/** The row's id, once the engine has written it. Absent for a derived one. */
+	id?: string;
 	/** Order within the answer. */
 	seq: number;
 	template?: EmissionTemplate;
 	citation: EmissionCitation;
+	/** What else would render these same records, and why the rest cannot. */
+	templates?: TemplateOffer[];
 };

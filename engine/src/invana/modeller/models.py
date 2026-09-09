@@ -12,6 +12,8 @@ Tables
 - ``constraint_definitions``     — explicit constraints (unique, exists, node_key) on labels
 - ``index_definitions``          — schema-managed indexes
 - ``schema_projections``         — records of DDL pushed to graph databases
+- ``model_links``                — declared anchors and relationship links between two
+                                   published versions (stitch-models.md)
 """
 
 from __future__ import annotations
@@ -70,6 +72,14 @@ class GraphModel(Base):
     graph_id: Mapped[str | None] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
+    # Portable identity (share-a-model.md SM2). The name is local — two Graphs may
+    # call the same package different things — so ``package_id`` is what an upgrade
+    # resolves against. Stable for the life of the model, and carried in its artefact.
+    package_id: Mapped[str] = mapped_column(String(64), nullable=False, default=_new_id, index=True)
+    # Where this model came from, when it did not start here: ``file`` for an
+    # imported artefact, ``starter`` for one shipped with the distribution
+    # (starter-models.md SR1). NULL means it was authored in this Graph.
+    import_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     validation_mode: Mapped[str] = mapped_column(
         Enum("strict", "permissive", name="validation_mode_enum"),
         default="strict",
@@ -116,6 +126,10 @@ class GraphVersion(Base):
         default="draft",
     )
     change_summary: Mapped[str] = mapped_column(Text, default="")
+    # SHA-256 over the version's canonical artefact body, stamped when it publishes
+    # (share-a-model.md SM2). With ``package_id`` it is the version's identity, so the
+    # same content arriving under another name is recognised as an upgrade, not a copy.
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -363,3 +377,59 @@ class SchemaProjection(Base):
     projected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     version: Mapped[GraphVersion] = relationship(back_populates="projections")
+
+
+# ---------------------------------------------------------------------------
+# Model Link — a declared anchor or relationship between two published versions
+# (docs/for-developers/modules/connect-and-model/features/stitch-models.md)
+#
+# Nothing here is inferred (ST1). An anchor says two types are the same entity and
+# is resolved by a named identity property; it never merges the two nodes (ST2). A
+# relationship link declares a cross-model edge type whose records arrive in a
+# dataset like any other data (ST4). The global model is the read-time union of the
+# published versions plus these rows — it is never itself stored (ST3).
+# ---------------------------------------------------------------------------
+
+
+class ModelLink(Base):
+    __tablename__ = "model_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "graph_id",
+            "kind",
+            "source_version_id",
+            "source_type",
+            "target_version_id",
+            "target_type",
+            "edge_type",
+            name="uq_model_link",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    graph_id: Mapped[str] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(Enum("anchor", "relationship", name="model_link_kind_enum"), nullable=False)
+
+    # Both endpoints name a *published* version (ST7 / "links only bind published
+    # versions"), so a link always points at something immutable.
+    source_version_id: Mapped[str] = mapped_column(ForeignKey("graph_versions.id", ondelete="CASCADE"), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_version_id: Mapped[str] = mapped_column(ForeignKey("graph_versions.id", ondelete="CASCADE"), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # anchor: the property both sides are matched on, and how. No score, ever (C3).
+    identity_property: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    identity_match: Mapped[str] = mapped_column(
+        Enum("exact", "case_insensitive", name="model_link_match_enum"),
+        default="exact",
+        nullable=False,
+    )
+
+    # relationship: the edge type declared between the two, and the dataset its
+    # records arrive with.
+    edge_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

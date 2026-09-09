@@ -57,3 +57,23 @@ class NeighborExpandResponse(BaseModel):
     limit: int
     returned: int
     has_more: bool
+
+
+class ResolveElementsRequest(BaseModel):
+    """Which of these ids does the graph still hold?
+
+    A canvas reopens from its own snapshot, and the graph may have moved on. An
+    element that is gone is **kept and marked missing**
+    (docs/for-developers/modules/explore/features/graph-canvas.md GC5) rather than
+    dropped: a drawing that quietly loses a node is a drawing that lies about what
+    was explored.
+    """
+
+    vertex_ids: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class ResolveElementsResponse(BaseModel):
+    present: list[str] = Field(default_factory=list)
+    #: Asked for and not found — the ones the canvas marks missing.
+    missing: list[str] = Field(default_factory=list)
+    checked: int = 0

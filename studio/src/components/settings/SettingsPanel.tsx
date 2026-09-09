@@ -3,7 +3,6 @@ import {
 	Activity,
 	type Database,
 	Info,
-	Layers,
 	Maximize2,
 	Minimize2,
 	Settings,
@@ -12,8 +11,6 @@ import {
 	X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { ConnectionSection } from "./sections/ConnectionSection";
-import { DatasetsSection } from "./sections/DatasetsSection";
 import { EventsSection } from "./sections/EventsSection";
 import { InfoSection } from "./sections/InfoSection";
 import { LLMsSection } from "./sections/LLMsSection";
@@ -64,18 +61,6 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 			</div>
 		),
 	};
-
-	// Connection hosts its own two-tab TabbedPanel (Connection + Capabilities).
-	if (section === "connection") {
-		return (
-			<ConnectionSection
-				username={username}
-				graphSlug={graphSlug}
-				className="h-full"
-				headerActions={headerActions}
-			/>
-		);
-	}
 
 	// The top-rail view panels are rendered by the page (GraphDetail), never as
 	// a SettingsPanel tab. Guard defensively so the exhaustive section lookup
@@ -130,6 +115,9 @@ type SingleTabSection = Exclude<
 	| "sessions"
 	| "schema"
 	| "model"
+	| "links"
+	| "datasets"
+	| "templates"
 	| "layers"
 	| "canvases"
 	| "messages"
@@ -150,7 +138,6 @@ const SINGLE_TAB_SECTIONS: Record<
 	settings: { label: "Settings", icon: Settings },
 	llms: { label: "LLMs", icon: Sparkles },
 	skills: { label: "Skills", icon: Wand2 },
-	datasets: { label: "Datasets", icon: Layers },
 	events: { label: "Events", icon: Activity },
 };
 
@@ -172,8 +159,6 @@ function SectionContent({
 			return <SkillsSection username={username} graphSlug={graphSlug} />;
 		case "settings":
 			return <GraphSettingsSection username={username} graphSlug={graphSlug} />;
-		case "datasets":
-			return <DatasetsSection username={username} graphSlug={graphSlug} />;
 		case "events":
 			return <EventsSection username={username} graphSlug={graphSlug} />;
 	}

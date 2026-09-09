@@ -3,6 +3,8 @@ import type {
 	DatasetSummary,
 	ImportJobResponse,
 	ImportJobSummary,
+	RecordProvenance,
+	ValidationReport,
 } from "../../types/datasets";
 import { request } from "./client";
 
@@ -20,5 +22,20 @@ export const datasetsApi = {
 	job: (username: string, graphSlug: string, id: string, jobId: string) =>
 		request<ImportJobResponse>(
 			`${base(username, graphSlug)}/${id}/jobs/${jobId}`,
+		),
+	/** The run's rejections, grouped by reason (IW2). */
+	report: (username: string, graphSlug: string, id: string, jobId: string) =>
+		request<ValidationReport>(
+			`${base(username, graphSlug)}/${id}/jobs/${jobId}/report`,
+		),
+	/** What one dataset record wrote into the graph (IW1). */
+	recordProvenance: (
+		username: string,
+		graphSlug: string,
+		id: string,
+		recordId: string,
+	) =>
+		request<RecordProvenance>(
+			`${base(username, graphSlug)}/${id}/records/${encodeURIComponent(recordId)}`,
 		),
 };

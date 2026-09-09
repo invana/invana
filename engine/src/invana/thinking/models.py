@@ -96,8 +96,10 @@ class Thought(Base):
     # The Task this thought is a pass at, when it is not a session ask. No FK —
     # a thought outlives the task's project moving around it.
     work_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
-    # "nl" | "ql" — how the ask was posed.
-    kind: Mapped[str] = mapped_column(String(2), nullable=False)
+    # How the ask was posed: "nl" | "ql" for a question, "import" for a dataset
+    # load (docs/for-developers/modules/bring-data-in/spec.md BD7). A load is a
+    # Thought so it inherits one runtime, one trace vocabulary and one failure story.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     # The composer's knobs for this ask: language, llm_provider_id, timeout_s,
     # parameters — what a rethink needs to re-ask the same question.
@@ -163,6 +165,12 @@ class Thinking(Base):
     stream_seq: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Where to re-enter the workflow on resume: {"step": <index>}.
     cursor: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # How the run ended, as a reader would say it
+    # (docs/for-developers/modules/ask/features/when-it-cannot-answer.md CA1):
+    # ``answered`` · ``cannot_answer`` · ``failed`` · ``cancelled``. Distinct from
+    # ``status``, which is machinery: a run that finished cleanly having found
+    # nothing is *succeeded* and *cannot_answer*, and those are not the same claim.
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class ThinkingStep(Base):
@@ -230,3 +238,104 @@ class ThoughtStream(Base):
     # Lets a retried task's duplicate emission collapse (docs/for-developers/modules/ask/spec.md).
     idem_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Emission — one thing a step produced, of a declared kind
+# (docs/for-developers/modules/ask/features/the-answer-surface.md)
+#
+# An answer is a sequence of these, not a text blob (AS1). The **producing step**
+# declares the kind (AS2) — it is never guessed from the payload at render time —
+# and every one cites the query and the records behind it (AS3).
+#
+# This row is what makes AS10 true: an emission is a record, so an answer
+# survives a reload instead of living in the page until someone refreshes.
+# ---------------------------------------------------------------------------
+
+
+class Emission(Base):
+    __tablename__ = "emissions"
+    __table_args__ = (UniqueConstraint("thinking_id", "seq", name="uq_emission_seq"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    thinking_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("thinkings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # The reply this emission belongs to, so a thread renders without a join walk.
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # Which step produced it — the trace's own row, for "where did this come from".
+    step_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    # subgraph | table | metric | chart | prose | empty. Declared, never inferred.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    # The body, in the shape that kind renders from.
+    payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # The template that chose the rendering. NULL means the kind's default — and
+    # the header says so rather than being filled in to look complete (AS9).
+    template_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # The query and the records behind it (AS3): {"query": …, "record_count": n,
+    # "query_language": …}. Never empty — an emission with no citation is refused
+    # at production, not rendered without one.
+    citation: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Projection templates and the answers to prompts
+# (docs/for-developers/modules/ask/features/projections.md)
+#
+# A projection is a declared mapping from a shape to a surface, and it runs in
+# both directions: how a question is put to a person, and how records are shown
+# to one. The template owns the markup; the step supplies values (P1) — the same
+# reason a plan is validated against an envelope.
+# ---------------------------------------------------------------------------
+
+
+class ProjectionTemplate(Base):
+    __tablename__ = "projection_templates"
+    __table_args__ = (UniqueConstraint("graph_id", "name", "version", name="uq_projection_template_version"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    # NULL for the templates shipped with the distribution — every Graph has them,
+    # and none of them is anybody's row to edit.
+    graph_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("graphs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    # prompt = asking a person something; result = showing them records.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    # choice · multi-choice · boolean · pick-from-graph · value · confirm
+    # table · metric · chart · subgraph · markdown · html
+    surface: Mapped[str] = mapped_column(String(24), nullable=False)
+    # The shape it can render: required fields and their types. Checked *before*
+    # render, so a missing field is refused by name rather than drawn half-empty (P4).
+    accepts: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # The surface's own definition — columns for a table, axes for a chart, the
+    # option source for a choice.
+    spec: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # What it is for, so `project` selects it the way `plan` selects a workflow.
+    intent: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="published", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class PromptAnswer(Base):
+    """What a person answered when a step asked (projections.md F1)."""
+
+    __tablename__ = "prompt_answers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    thinking_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("thinkings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    step_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    template_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Only a person answers a clarification (CQ5); the pair records which one.
+    answered_by_kind: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
+    answered_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # The chosen option's id and its value — never the label, so it replays,
+    # parameterises and diffs (P3).
+    value: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

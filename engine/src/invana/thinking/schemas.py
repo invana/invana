@@ -37,6 +37,10 @@ class ThinkingRead(BaseModel):
     graph_id: str
     workflow_key: str
     status: str
+    # How it ended, said the way a reader would say it: ``answered`` ·
+    # ``cannot_answer`` · ``failed`` · ``cancelled``
+    # (docs/for-developers/modules/ask/features/when-it-cannot-answer.md CA1).
+    outcome: str | None = None
     assistant_message_id: str | None = None
     queued_at: datetime | None = None
     started_at: datetime | None = None
@@ -98,3 +102,116 @@ class ResumeThinking(BaseModel):
 class CancelResponse(BaseModel):
     id: str
     status: str
+
+
+# ── Emissions (docs/for-developers/modules/ask/features/the-answer-surface.md) ──
+
+
+class TemplateOffer(BaseModel):
+    """One template the reader could switch to, and why it cannot when it cannot.
+
+    An unavailable template is offered **disabled with its reason** rather than
+    hidden (projections.md P10) — otherwise a reader wonders where the chart went.
+    """
+
+    template_id: str
+    name: str
+    surface: str
+    version: int = 1
+    available: bool = True
+    reason: str | None = None
+
+
+class EmissionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    seq: int
+    kind: str
+    payload: dict
+    # NULL means no template chose the rendering; the header says so rather than
+    # naming a default so the row looks complete (AS9).
+    template_id: str | None = None
+    citation: dict = Field(default_factory=dict)
+    message_id: str | None = None
+    templates: list[TemplateOffer] = []
+
+
+class SwitchTemplate(BaseModel):
+    """Re-render an emission through another template — never a re-run (P5)."""
+
+    template_id: str | None = None
+
+
+# ── The trace (docs/for-developers/modules/ask/features/reasoning-trace.md) ──
+
+
+class TraceStep(BaseModel):
+    """One step, with everything it is honest to show about how it ran."""
+
+    id: str
+    seq: int
+    attempt: int
+    task_key: str
+    label: str
+    status: str
+    detail: str = ""
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    input: dict | None = None
+    output: dict | None = None
+    error: dict | None = None
+    # Two lists, two certainties: offered is a fact about the prompt, applied is
+    # the model's own report (RT3).
+    skills_offered: list = Field(default_factory=list)
+    skills_applied: list = Field(default_factory=list)
+    child_thinking_id: str | None = None
+
+
+class TraceRead(BaseModel):
+    """The whole run, after the fact — part of the answer, not an admin view (RT1)."""
+
+    thinking_id: str
+    workflow_key: str
+    status: str
+    outcome: str | None = None
+    agent_id: str | None = None
+    agent_version: int | None = None
+    plan_source: str | None = None
+    plan_version: int = 0
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    tokens_in: int = 0
+    tokens_out: int = 0
+    steps: list[TraceStep] = []
+    emissions: list[EmissionRead] = []
+    error: dict | None = None
+
+
+# ── Prompt answers (docs/for-developers/modules/ask/features/projections.md F1) ──
+
+
+class AnswerPrompt(BaseModel):
+    """A person's answer to a closed question — a value and an option id (P3)."""
+
+    step_seq: int
+    template_id: str | None = None
+    option_id: str | None = None
+    value: dict = Field(default_factory=dict)
+
+
+class PromptAnswerRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    thinking_id: str
+    step_seq: int
+    template_id: str | None = None
+    answered_by_kind: str
+    answered_by_id: str | None = None
+    value: dict
+    answered_at: datetime

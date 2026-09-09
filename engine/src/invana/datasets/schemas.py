@@ -17,6 +17,9 @@ class ImportJobSummary(BaseModel):
     id: str
     status: str
     model_version_id: str | None
+    # The thinking this run ran as — its trace is the step card an answer uses
+    # (docs/for-developers/modules/bring-data-in/spec.md BD7, BD8).
+    thinking_id: str | None = None
     records_total: int
     records_processed: int
     error_count: int
@@ -33,6 +36,48 @@ class ImportJobResponse(ImportJobSummary):
     logs: list[dict[str, Any]]
 
 
+class RejectionGroup(BaseModel):
+    """Rejections grouped by reason (IW2) — the count is the headline."""
+
+    reason: str
+    count: int
+    files: dict[str, int] = {}
+    samples: list[dict[str, Any]] = []
+
+
+class ValidationReport(BaseModel):
+    """What a run rejected, and what it was checked against."""
+
+    job_id: str
+    status: str
+    model_version_id: str | None = None
+    records_total: int = 0
+    records_processed: int = 0
+    reported: int = 0
+    groups: list[RejectionGroup] = []
+    fatal: str | None = None
+
+    model_config = _CONFIG
+
+
+class WrittenElement(BaseModel):
+    """One node or edge a dataset record created (IW1)."""
+
+    kind: str
+    id: str | None = None
+    labels: list[str] = []
+    properties: dict[str, Any] = {}
+
+
+class RecordProvenance(BaseModel):
+    """From a record, everything it wrote — the other direction of IW1."""
+
+    dataset_id: str
+    record_id: str
+    job_id: str | None = None
+    elements: list[WrittenElement] = []
+
+
 class DatasetSummary(BaseModel):
     id: str
     graph_id: str
@@ -40,6 +85,11 @@ class DatasetSummary(BaseModel):
     name: str
     description: str
     record_counts: dict[str, Any]
+    # What the counts were checked against. A count with no version behind it is
+    # a number nobody can check (IW5).
+    model_name: str | None = None
+    model_version: str | None = None
+    storage_uri: str = ""
     last_job_id: str | None
     latest_status: str | None = None
     created_at: datetime

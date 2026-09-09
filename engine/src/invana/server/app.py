@@ -44,6 +44,16 @@ async def lifespan(app: FastAPI):
     app.state.event_broadcaster = event_broadcaster
     await event_broadcaster.start()
 
+    # docs/for-developers/modules/ask/features/projections.md — the result templates
+    # shipped with the distribution. Ordinary rows with `graph_id = NULL`, seeded
+    # once, so a Graph's own template competes with them on the same terms.
+    from invana.thinking.projections import ensure_builtins
+
+    async with session_factory() as db:
+        created = await ensure_builtins(db)
+        if created:
+            await db.commit()
+
     # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline thinking runtime: one asyncio
     # task per session ask.
     # Startup fails whatever a previous process left mid-flight.
@@ -77,11 +87,13 @@ def create_app() -> FastAPI:
     from invana.projects.routes import projects_router
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
+    from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
     from invana.sessions.routes import sessions_router
     from invana.skills.routes import skills_router
     from invana.thinking.routes import thinkings_router
+    from invana.thinking.template_routes import templates_router
     from invana.work.routes import tasks_router
     from invana.workflows.routes import workflows_router
 
@@ -136,9 +148,11 @@ def create_app() -> FastAPI:
     app.include_router(workflows_router)
     app.include_router(datasets_router)
     app.include_router(models_router)
+    app.include_router(model_links_router)
     app.include_router(schemas_router)
     app.include_router(sessions_router)
     app.include_router(thinkings_router)
+    app.include_router(templates_router)
     app.include_router(canvases_router)
     app.include_router(explorer_router)
     app.include_router(events_router)

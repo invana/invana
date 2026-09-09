@@ -26,8 +26,21 @@ class TestSeeding:
     async def test_an_atlas_is_born_with_a_roster_and_a_default(self, session, graph):
         created = await agent_services.seed_agents(session, graph=graph)
         await session.flush()
-        assert {a.key for a in created} == {"explorer", "ql-query", "modeller"}
+        assert {a.key for a in created} == {"explorer", "ql-query", "modeller", "coordinator"}
         assert graph.default_agent_id is not None
+
+    async def test_only_the_coordinator_may_delegate(self, session, graph):
+        """Delegation is expensive — one question becoming four — so exactly one
+        seeded agent allows it, and it is not the default (delegation.md DG1)."""
+        created = await agent_services.seed_agents(session, graph=graph)
+        await session.flush()
+
+        by_key = {a.key: a for a in created}
+        delegating = {key for key, agent in by_key.items() if "delegate" in (agent.workflow_spec.get("allow") or [])}
+        assert delegating == {"coordinator"}
+        # And its bounds come from the registry, enforced by the interpreter (DG2).
+        assert by_key["coordinator"].budget == {"max_depth": 2, "max_children": 3}
+        assert graph.default_agent_id != by_key["coordinator"].id
 
     async def test_seeding_twice_adds_nothing(self, session, graph):
         await agent_services.seed_agents(session, graph=graph)

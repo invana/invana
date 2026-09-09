@@ -2,6 +2,7 @@ import type {
 	Graph,
 	GraphConnectionCreate,
 	GraphConnectionRead,
+	GraphContention,
 	GraphCreate,
 	GraphListResponse,
 	GraphUpdate,
@@ -125,4 +126,8 @@ export const graphsApi = {
 			method: "POST",
 			body: JSON.stringify(data),
 		}),
+
+	/** The Graph's ceiling, and what it is holding back right now (C8). */
+	contention: (username: string, graphSlug: string) =>
+		request<GraphContention>(`/api/v1/u/${username}/${graphSlug}/contention`),
 };

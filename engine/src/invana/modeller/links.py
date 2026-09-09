@@ -1,0 +1,294 @@
+"""Stitching — declared links between two published models, and the union they imply.
+
+Two domain models meet only where somebody said they meet
+(docs/for-developers/modules/connect-and-model/features/stitch-models.md). An **anchor**
+says two types are the same entity and names the property that decides it; it links
+and never merges (ST2). A **relationship link** declares a cross-model edge type
+whose records arrive in a dataset like any other data (ST4).
+
+The **global model** is the read-time union of the published versions plus these
+rows (ST3). Nothing here is stored: ``derive_global_model`` computes it on every
+read, which is why there is no row to edit and nothing to keep in sync.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from invana.modeller.models import GraphModel, GraphVersion, ModelLink
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from invana.modeller.store import ModelStore
+
+
+class LinkRefused(ValueError):
+    """A link that cannot be declared, with the reason a person can act on."""
+
+    def __init__(self, error: str, detail: dict[str, Any]) -> None:
+        super().__init__(error)
+        self.error = error
+        self.detail = detail
+
+
+# ---------------------------------------------------------------------------
+# Declaring
+# ---------------------------------------------------------------------------
+
+
+async def _published_version(session: AsyncSession, store: ModelStore, version_id: str) -> GraphVersion:
+    version = await store.get_version(session, version_id)
+    if version is None:
+        raise LinkRefused("version_not_found", {"version_id": version_id})
+    if version.status == "draft":
+        raise LinkRefused("version_is_draft", {"version_id": version_id, "version": version.version})
+    return version
+
+
+def _has_node_type(version: GraphVersion, name: str) -> bool:
+    return any(nt.name == name for nt in version.node_types)
+
+
+async def declare(
+    session: AsyncSession,
+    store: ModelStore,
+    *,
+    graph_id: str,
+    kind: str,
+    source_version_id: str,
+    source_type: str,
+    target_version_id: str,
+    target_type: str,
+    identity_property: str | None = None,
+    identity_match: str = "exact",
+    edge_type: str | None = None,
+    dataset_id: str | None = None,
+    description: str = "",
+) -> ModelLink:
+    """Declare one link. Refuses anything it cannot state plainly."""
+    source = await _published_version(session, store, source_version_id)
+    target = await _published_version(session, store, target_version_id)
+
+    for version, type_name in ((source, source_type), (target, target_type)):
+        if not _has_node_type(version, type_name):
+            raise LinkRefused(
+                "type_not_in_version",
+                {"version_id": version.id, "version": version.version, "type": type_name},
+            )
+
+    if kind == "anchor":
+        if not identity_property:
+            raise LinkRefused("identity_property_required", {"kind": kind})
+        if edge_type:
+            raise LinkRefused("edge_type_on_anchor", {"edge_type": edge_type})
+    elif kind == "relationship":
+        if not edge_type:
+            raise LinkRefused("edge_type_required", {"kind": kind})
+    else:
+        raise LinkRefused("unknown_link_kind", {"kind": kind})
+
+    existing = await list_links(session, graph_id)
+    for link in existing:
+        same_pair = (
+            link.kind == kind
+            and link.source_version_id == source_version_id
+            and link.source_type == source_type
+            and link.target_version_id == target_version_id
+            and link.target_type == target_type
+            and link.edge_type == edge_type
+        )
+        if same_pair:
+            raise LinkRefused("link_already_declared", {"link_id": link.id})
+
+    link = ModelLink(
+        graph_id=graph_id,
+        kind=kind,
+        source_version_id=source_version_id,
+        source_type=source_type,
+        target_version_id=target_version_id,
+        target_type=target_type,
+        identity_property=identity_property,
+        identity_match=identity_match,
+        edge_type=edge_type,
+        dataset_id=dataset_id,
+        description=description,
+    )
+    session.add(link)
+    await session.flush()
+    return link
+
+
+async def list_links(session: AsyncSession, graph_id: str) -> list[ModelLink]:
+    stmt = select(ModelLink).where(ModelLink.graph_id == graph_id).order_by(ModelLink.created_at)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_link(session: AsyncSession, graph_id: str, link_id: str) -> ModelLink | None:
+    stmt = select(ModelLink).where(ModelLink.graph_id == graph_id, ModelLink.id == link_id)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def remove(session: AsyncSession, graph_id: str, link_id: str) -> bool:
+    link = await get_link(session, graph_id, link_id)
+    if link is None:
+        return False
+    await session.delete(link)
+    await session.flush()
+    return True
+
+
+# ---------------------------------------------------------------------------
+# The global model — derived, never stored
+# ---------------------------------------------------------------------------
+
+
+class GlobalType(BaseModel):
+    """One type in the union, and every model that holds a copy of it."""
+
+    name: str
+    models: list[str] = []
+    anchored: bool = False
+
+
+class GlobalModel(BaseModel):
+    """The union of a Graph's published models plus its declared links."""
+
+    node_types: list[GlobalType] = []
+    edge_types: list[GlobalType] = []
+    model_count: int = 0
+    link_count: int = 0
+    anchor_count: int = 0
+    relationship_count: int = 0
+    # Set when two anchored types collapse into one entry — "Stock once, across 4".
+    collapsed: list[str] = []
+
+
+async def derive_global_model(session: AsyncSession, store: ModelStore, *, graph_id: str) -> GlobalModel:
+    """Compute the union on read. There is no row behind this (ST3)."""
+    models = await store.list_graph_models(session, graph_id)
+    authored = [m for m in models if m.origin != "introspected"]
+    links = await list_links(session, graph_id)
+
+    # Anchored types share one entry: an anchor says they are the same entity, so
+    # counting them twice would overstate the domain (C5). They still both exist —
+    # nothing is merged (ST2); only the count is honest.
+    canonical: dict[tuple[str, str], tuple[str, str]] = {}
+    for link in (link for link in links if link.kind == "anchor"):
+        source_key = (link.source_version_id, link.source_type)
+        target_key = (link.target_version_id, link.target_type)
+        canonical[source_key] = canonical.get(target_key, target_key)
+
+    def resolve(key: tuple[str, str]) -> tuple[str, str]:
+        seen: set[tuple[str, str]] = set()
+        while key in canonical and key not in seen:
+            seen.add(key)
+            key = canonical[key]
+        return key
+
+    node_entries: dict[tuple[str, str], GlobalType] = {}
+    edge_entries: dict[str, GlobalType] = {}
+    collapsed: list[str] = []
+
+    for model in authored:
+        version = await _active_or_latest(session, store, model)
+        if version is None:
+            continue
+        for nt in version.node_types:
+            key = resolve((version.id, nt.name))
+            entry = node_entries.get(key)
+            if entry is None:
+                entry = GlobalType(name=nt.name, models=[], anchored=key != (version.id, nt.name))
+                node_entries[key] = entry
+            if model.name not in entry.models:
+                entry.models.append(model.name)
+            if len(entry.models) > 1 and entry.name not in collapsed:
+                entry.anchored = True
+                collapsed.append(entry.name)
+        for et in version.edge_types:
+            entry = edge_entries.setdefault(et.name, GlobalType(name=et.name, models=[]))
+            if model.name not in entry.models:
+                entry.models.append(model.name)
+
+    for link in (link for link in links if link.kind == "relationship" and link.edge_type):
+        edge_entries.setdefault(link.edge_type, GlobalType(name=link.edge_type, models=[], anchored=False))
+
+    return GlobalModel(
+        node_types=sorted(node_entries.values(), key=lambda t: t.name),
+        edge_types=sorted(edge_entries.values(), key=lambda t: t.name),
+        model_count=len(authored),
+        link_count=len(links),
+        anchor_count=sum(1 for link in links if link.kind == "anchor"),
+        relationship_count=sum(1 for link in links if link.kind == "relationship"),
+        collapsed=sorted(collapsed),
+    )
+
+
+async def _active_or_latest(session: AsyncSession, store: ModelStore, model: GraphModel) -> GraphVersion | None:
+    version = await store.get_active_version(session, model.id)
+    if version is not None:
+        return version
+    versions = await store.list_versions(session, model.id)
+    published = [v for v in versions if v.status != "draft"]
+    return await store.get_version(session, published[-1].id) if published else None
+
+
+# ---------------------------------------------------------------------------
+# Preview — how many resolve, before anything is declared
+# ---------------------------------------------------------------------------
+
+
+class AnchorPreview(BaseModel):
+    """What an identity rule would actually match, counted before the link exists."""
+
+    source_total: int = 0
+    target_total: int = 0
+    resolved: int = 0
+    unresolved_source: int = 0
+    unresolved_target: int = 0
+    # Stated plainly when nothing matches: the rule is wrong, not the data.
+    verdict: str = ""
+
+
+def anchor_preview_query(
+    *,
+    source_type: str,
+    target_type: str,
+    identity_property: str,
+    case_insensitive: bool = False,
+) -> str:
+    """openCypher that counts what the rule resolves, without writing anything."""
+    value = f"toLower(toString(x.`{identity_property}`))" if case_insensitive else f"x.`{identity_property}`"
+    return (
+        f"MATCH (x:`{source_type}`) WHERE x.`{identity_property}` IS NOT NULL "
+        f"WITH collect(DISTINCT {value}) AS source_keys "
+        f"MATCH (y:`{target_type}`) WHERE y.`{identity_property}` IS NOT NULL "
+        f"WITH source_keys, collect(DISTINCT "
+        f"{value.replace('x.', 'y.')}) AS target_keys "
+        f"RETURN size(source_keys) AS source_total, size(target_keys) AS target_total, "
+        f"size([k IN source_keys WHERE k IN target_keys]) AS resolved"
+    )
+
+
+def read_preview(row: dict[str, Any]) -> AnchorPreview:
+    """Turn one result row into the preview the panel shows."""
+    source_total = int(row.get("source_total") or 0)
+    target_total = int(row.get("target_total") or 0)
+    resolved = int(row.get("resolved") or 0)
+    if resolved == 0:
+        verdict = "Nothing resolves under this rule — the identity property is wrong, not the data."
+    elif resolved == source_total == target_total:
+        verdict = "Every value on both sides resolves."
+    else:
+        verdict = f"{resolved} of {source_total} resolve against {target_total} on the other side."
+    return AnchorPreview(
+        source_total=source_total,
+        target_total=target_total,
+        resolved=resolved,
+        unresolved_source=max(0, source_total - resolved),
+        unresolved_target=max(0, target_total - resolved),
+        verdict=verdict,
+    )

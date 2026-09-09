@@ -12,7 +12,15 @@
  * (AS9). Nothing is defaulted in so the row looks complete.
  */
 
-import { cn } from "@invana/ui";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+	cn,
+} from "@invana/ui";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import type { Emission } from "../../../../../types/emission";
 import {
 	ChartBody,
@@ -23,25 +31,111 @@ import {
 	TableBody,
 } from "./EmissionBodies";
 
-function EmissionHeader({ emission }: { emission: Emission }) {
+function EmissionHeader({
+	emission,
+	onSwitchTemplate,
+	onOpenCitation,
+}: {
+	emission: Emission;
+	onSwitchTemplate?: (templateId: string) => void;
+	onOpenCitation?: () => void;
+}) {
 	const { template, citation } = emission;
+	const offers = emission.templates ?? [];
+	// Switching is a control *here*, on the header, not a setting elsewhere (P9).
+	const canSwitch = Boolean(onSwitchTemplate) && offers.length > 1;
+
 	return (
 		<div className="flex h-6 items-center justify-between gap-2 border-b border-border bg-muted/50 px-2 text-[11px] leading-none">
 			<div className="flex min-w-0 items-center gap-1.5">
 				<span className="font-medium text-foreground">{emission.kind}</span>
-				{template && (
-					<span className="truncate text-muted-foreground">
-						{template.name}@{template.version}
-					</span>
+				{canSwitch ? (
+					<TemplatePicker
+						emission={emission}
+						onSwitchTemplate={onSwitchTemplate as (id: string) => void}
+					/>
+				) : (
+					template && (
+						<span className="truncate text-muted-foreground">
+							{template.name}@{template.version}
+						</span>
+					)
 				)}
 			</div>
-			{/* Not a link yet: resolving a citation to its records is 3.7's trace,
-			    which is not built. The count is the part that is true today. */}
-			<span className="shrink-0 whitespace-nowrap text-muted-foreground">
+			<button
+				type="button"
+				disabled={!onOpenCitation}
+				onClick={onOpenCitation}
+				className={cn(
+					"shrink-0 whitespace-nowrap text-muted-foreground",
+					onOpenCitation && "hover:text-foreground hover:underline",
+				)}
+				title={citation.query ?? undefined}
+			>
 				cite · {citation.recordCount.toLocaleString()}{" "}
 				{citation.recordCount === 1 ? "record" : "records"}
-			</span>
+			</button>
 		</div>
+	);
+}
+
+/**
+ * The template in use, and what else would render these same records.
+ *
+ * A template that cannot accept this shape is listed **disabled with its
+ * reason** (P10) rather than hidden — a reader who expected a chart should be
+ * told why there isn't one, not left to wonder. Choosing one re-renders from the
+ * records already returned; the query never runs again (P5).
+ */
+function TemplatePicker({
+	emission,
+	onSwitchTemplate,
+}: {
+	emission: Emission;
+	onSwitchTemplate: (templateId: string) => void;
+}) {
+	const [open, setOpen] = useState(false);
+	const offers = emission.templates ?? [];
+	const label = emission.template
+		? `${emission.template.name}@${emission.template.version}`
+		: "no template";
+
+	return (
+		<DropdownMenu open={open} onOpenChange={setOpen}>
+			<DropdownMenuTrigger asChild>
+				<button
+					type="button"
+					className="flex min-w-0 items-center gap-0.5 truncate text-muted-foreground hover:text-foreground"
+				>
+					<span className="truncate">{label}</span>
+					<ChevronDown className="h-3 w-3 shrink-0" />
+				</button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" className="w-64">
+				{offers.map((offer) => (
+					<DropdownMenuItem
+						key={offer.templateId}
+						disabled={!offer.available}
+						onSelect={() => {
+							if (offer.available) onSwitchTemplate(offer.templateId);
+						}}
+						className="flex flex-col items-start gap-0.5"
+					>
+						<span className="text-xs">
+							{offer.name}
+							<span className="ml-1.5 text-muted-foreground">
+								{offer.surface}
+							</span>
+						</span>
+						{offer.reason ? (
+							<span className="text-[10px] text-muted-foreground">
+								{offer.reason}
+							</span>
+						) : null}
+					</DropdownMenuItem>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 
@@ -65,9 +159,15 @@ function EmissionBody({ emission }: { emission: Emission }) {
 export function EmissionCard({
 	emission,
 	className,
+	onSwitchTemplate,
+	onOpenCitation,
 }: {
 	emission: Emission;
 	className?: string;
+	/** Re-render these records through another template — never a re-run (P5). */
+	onSwitchTemplate?: (templateId: string) => void;
+	/** Open the trace at the step that produced this (AS3, RT1). */
+	onOpenCitation?: () => void;
 }) {
 	return (
 		<div
@@ -80,19 +180,45 @@ export function EmissionCard({
 				className,
 			)}
 		>
-			<EmissionHeader emission={emission} />
+			<EmissionHeader
+				emission={emission}
+				onSwitchTemplate={onSwitchTemplate}
+				onOpenCitation={onOpenCitation}
+			/>
 			<EmissionBody emission={emission} />
 		</div>
 	);
 }
 
 /** An answer's emissions, in the order the steps produced them (AS1, C2). */
-export function EmissionList({ emissions }: { emissions: Emission[] }) {
+export function EmissionList({
+	emissions,
+	onSwitchTemplate,
+	onOpenCitation,
+}: {
+	emissions: Emission[];
+	onSwitchTemplate?: (emissionId: string, templateId: string) => void;
+	onOpenCitation?: (emissionId: string) => void;
+}) {
 	if (emissions.length === 0) return null;
 	return (
 		<div className="flex flex-col gap-2">
 			{emissions.map((emission) => (
-				<EmissionCard key={emission.seq} emission={emission} />
+				<EmissionCard
+					key={emission.id ?? emission.seq}
+					emission={emission}
+					onSwitchTemplate={
+						emission.id && onSwitchTemplate
+							? (templateId) =>
+									onSwitchTemplate(emission.id as string, templateId)
+							: undefined
+					}
+					onOpenCitation={
+						emission.id && onOpenCitation
+							? () => onOpenCitation(emission.id as string)
+							: undefined
+					}
+				/>
 			))}
 		</div>
 	);

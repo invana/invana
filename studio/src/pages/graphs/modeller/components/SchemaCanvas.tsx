@@ -587,11 +587,20 @@ function ExploreSchemaCanvas(
 				<WheelZoomBehaviour id="wheel" />
 				<PinchZoomBehaviour id="pinch" />
 
-				{/* Selection — Shift+click selects; the menu's "Select mode" submenu
-				    arms exactly one of brush / lasso (both Shift+drag). */}
+				{/* Selection. `click-select` is registered but **not gesture-enabled**:
+				    it and `click-inspect` both claim `pointer+click`, and the canvas
+				    refuses the second claimant — so enabling both left `click-inspect`
+				    unarmed and a click on a type selected nothing at all.
+
+				    Inspect wins the gesture because it is what carries canvas → panel,
+				    and the panel is where a type is read and edited. `click-select`
+				    keeps its imperative `select()` API for the panel → canvas
+				    direction, which {@link SelectionBridge} drives. Multi-select stays
+				    available through brush and lasso (both Shift+drag). */}
 				<ClickSelectBehaviour
 					id="click-select"
 					targetLayerId={LAYER_ID}
+					enabled={false}
 					multiple
 				/>
 				<BrushSelectBehaviour id="brush-select" targetLayerId={LAYER_ID} />
@@ -1014,11 +1023,23 @@ function ModellerTools({
 	return (
 		<>
 			{/* Select tool: move nodes, click to select / inspect. Enabled regardless
-			    of editability — selecting/inspecting is harmless on read-only models. */}
+			    of editability — selecting/inspecting is harmless on read-only models.
+
+			    `click-select` is **registered but never gesture-enabled**, and that is
+			    load-bearing rather than an oversight: it and `click-inspect` both claim
+			    `pointer+click`, and the canvas refuses the second claimant. Enabling
+			    both meant `click-inspect` never armed — so `useInspectTarget()` stayed
+			    null, `onSelect` never fired, and clicking a type on the canvas selected
+			    nothing at all.
+
+			    The two have different jobs (see {@link SelectionBridge}):
+			    `click-inspect` carries canvas → panel, and `click-select` is driven
+			    *programmatically* by the bridge for panel → canvas highlighting. Only
+			    the first needs the gesture. */}
 			<DragNodeBehaviour targetLayerId={LAYER_ID} enabled={tool === "select"} />
 			<ClickSelectBehaviour
 				targetLayerId={LAYER_ID}
-				enabled={tool === "select"}
+				enabled={false}
 				multiple={false}
 			/>
 			<ClickInspectBehaviour

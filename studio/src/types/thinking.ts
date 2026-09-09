@@ -7,6 +7,7 @@
 // is what the thinking store keeps while a run is live, folded from the frames.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { Emission } from "./emission";
 import type { QueryResponse } from "./query";
 
 export type ThinkingStatus =
@@ -87,6 +88,26 @@ export interface ThinkingView {
 	clarification?: { question: string; options: string[] };
 	result?: QueryResponse;
 	diagnosis?: Diagnosis;
+	/**
+	 * The graph does not hold what was asked, and why
+	 * (docs/for-developers/modules/ask/features/when-it-cannot-answer.md).
+	 *
+	 * Kept apart from `diagnosis` on purpose: a cannot-answer is an **answer** —
+	 * the graph is telling you what it does not have — and a diagnosis is a
+	 * failure. Folding them into one field would be the first step towards
+	 * rendering them the same way (CA1).
+	 */
+	cannotAnswer?: { reason: string; stage?: string };
+	/**
+	 * The emissions this run produced, as they stream in.
+	 *
+	 * They are read back from the record once the run settles (AS10); this is
+	 * what paints them *while* it runs, so a table appears as the next step
+	 * starts rather than at the end (SW1).
+	 */
+	emissions?: Emission[];
+	/** How the run ended, once it has: answered · cannot_answer · failed · cancelled. */
+	outcome?: string;
 	/** Last stream seq applied — the reconnect cursor. */
 	seq: number;
 }

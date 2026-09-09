@@ -470,6 +470,8 @@ async def _serialize_graph(session: AsyncSession, graph: Graph) -> GraphRead:
         owner_username=owner.username if owner else "",
         member_count=member_count,
         has_connection=has_connection,
+        max_concurrent_thinkings=graph.max_concurrent_thinkings,
+        concurrency_policy=graph.concurrency_policy,
         created_at=graph.created_at,
         updated_at=graph.updated_at,
     )

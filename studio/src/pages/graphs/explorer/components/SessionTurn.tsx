@@ -35,7 +35,6 @@ import {
 import { LoadToCanvasAction, ResultBlock, loadableGraph } from "./ResultBlock";
 import { SessionContextDisclosure } from "./SessionContextDisclosure";
 import {
-	DiagnosisBlock,
 	type StepClarification,
 	StepList,
 	StepTrace,
@@ -43,6 +42,7 @@ import {
 	useTicker,
 } from "./SessionSteps";
 import { stepsFor } from "./SessionTasksView";
+import { CannotAnswerCard, DiagnosisCard } from "./emissions/NotAnAnswer";
 
 // ── User turn ─────────────────────────────────────────────────────────────────
 
@@ -466,8 +466,19 @@ function SettledTurn({
 							Interrupted · ask again, or narrow the question
 						</ChatSessionActivitySubLine>
 					)}
+					{/* Four outcomes, four surfaces (CA1). A cannot-answer is an
+					    answer — the graph saying what it does not hold — so it is
+					    drawn calmly and apart from a failure, which is drawn as a
+					    fault with its evidence (CA6). Retry and repair appear on the
+					    step rows above, never here (CA7). */}
+					{view?.cannotAnswer && (
+						<CannotAnswerCard
+							reason={view.cannotAnswer.reason}
+							stage={view.cannotAnswer.stage}
+						/>
+					)}
 					{message.status === "error" && view?.diagnosis && (
-						<DiagnosisBlock
+						<DiagnosisCard
 							diagnosis={view.diagnosis}
 							onRetry={
 								message.sourceQuery ? () => onRerun(message.id) : onTypeInstead
@@ -495,7 +506,11 @@ function SettledTurn({
 					)}
 					{/* The reply's emissions. A landed subgraph says so here — it is
 					    the emission's own line, not a sub-line beside it (AS5, AS8). */}
-					<ResultBlock result={result} onCanvas={loaded} />
+					<ResultBlock
+						result={result}
+						onCanvas={loaded}
+						thinkingId={message.thinkingId}
+					/>
 				</>
 			}
 		>

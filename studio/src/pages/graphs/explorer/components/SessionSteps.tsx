@@ -1,5 +1,4 @@
 import {
-	Button,
 	ChatSessionActivitySubLine,
 	ChatSessionDisclosure,
 	ChatSessionTaskRow,
@@ -9,7 +8,6 @@ import { useEffect, useState } from "react";
 import { formatCompactCount } from "../../../../lib/format";
 import { formatDuration } from "../../../../lib/time";
 import type {
-	Diagnosis,
 	ThinkingStep,
 	ThinkingStepStatus,
 } from "../../../../types/thinking";
@@ -398,44 +396,3 @@ export function StepsSummary({
 }
 
 // ── Diagnosis ─────────────────────────────────────────────────────────────────
-
-/**
- * A grounded failure explanation (docs/for-developers/modules/ask/features/when-it-cannot-answer.md): the cause in the user's terms
- * and the actions the failure allows. Styled as *blocked* — unlike an answer.
- */
-export function DiagnosisBlock({
-	diagnosis,
-	onRetry,
-	onFocusComposer,
-	onRoute,
-}: {
-	diagnosis: Diagnosis;
-	onRetry?: () => void;
-	onFocusComposer?: () => void;
-	onRoute?: (route: string) => void;
-}) {
-	return (
-		<div className="flex flex-col gap-1.5 border-l-2 border-destructive py-0.5 pl-2.5">
-			<span>{diagnosis.summary}</span>
-			{diagnosis.suggestions.length > 0 && (
-				<div className="flex flex-wrap gap-1.5">
-					{diagnosis.suggestions.map((s) => (
-						<Button
-							key={s.label}
-							variant="outline"
-							size="sm"
-							className="h-7 px-3 font-normal"
-							onClick={() => {
-								if (s.action?.retry) onRetry?.();
-								else if (s.action?.focus_composer) onFocusComposer?.();
-								else if (s.route) onRoute?.(s.route);
-							}}
-						>
-							{s.label}
-						</Button>
-					))}
-				</div>
-			)}
-		</div>
-	);
-}

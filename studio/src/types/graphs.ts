@@ -33,8 +33,34 @@ export interface Graph {
 	owner_username: string;
 	member_count: number;
 	has_connection: boolean;
+	/**
+	 * The outermost bound
+	 * (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
+	 *
+	 * A budget bounds one agent's spend; this bounds the Graph. Ten agents, each
+	 * inside its own ceiling, are still ten concurrent query loads and ten claims
+	 * on one provider's rate limit.
+	 */
+	max_concurrent_thinkings: number;
+	/** `queue` waits for a slot; `refuse` says so immediately. */
+	concurrency_policy: "queue" | "refuse";
 	created_at: string;
 	updated_at: string;
+}
+
+/** What is running in a Graph and what is waiting behind it (C8). */
+export interface GraphContention {
+	ceiling: number;
+	policy: "queue" | "refuse";
+	running: string[];
+	queued: {
+		thinking_id: string;
+		position: number;
+		triggered_by: string;
+		queued_at: string;
+	}[];
+	running_count: number;
+	queued_count: number;
 }
 
 export interface GraphCreate {
@@ -50,6 +76,8 @@ export interface GraphUpdate {
 	objectives?: string | null;
 	success_criteria?: string | null;
 	status?: GraphContainerStatus;
+	max_concurrent_thinkings?: number;
+	concurrency_policy?: "queue" | "refuse";
 }
 
 export interface GraphListResponse {

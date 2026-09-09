@@ -1,15 +1,17 @@
 import {
 	Activity,
 	Bot,
-	Database,
+	type Database,
 	FolderOpen,
 	Info,
 	Layers,
+	Link2,
 	ListChecks,
 	ListTree,
 	MessagesSquare,
 	Settings,
 	Sparkles,
+	Table2,
 	Wand2,
 	Workflow,
 } from "lucide-react";
@@ -25,13 +27,12 @@ interface SectionMeta {
 // Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md) — every member sees every section; there is
 // no admin-only gating and no Members/Invitations management section.
 const SETTINGS_SECTIONS: SectionMeta[] = [
-	// "Info" is a read-only overview of the graph (status + stats). The DB
-	// connection form lives under its own "Connection" icon below.
+	// "Info" is a read-only overview of the graph (status + stats). The database
+	// connection is a *group inside Settings* rather than an icon of its own
+	// (connect-a-database.md CD6) — settings is two groups, both fields.
 	{ key: "info", label: "Info", icon: Info },
-	{ key: "connection", label: "Connection", icon: Database },
 	{ key: "llms", label: "LLMs", icon: Sparkles },
 	{ key: "skills", label: "Skills", icon: Wand2 },
-	{ key: "datasets", label: "Datasets", icon: Layers },
 	// Events (docs/for-developers/modules/operate/features/audit-and-activity.md) — the graph's audit log.
 	{ key: "events", label: "Events", icon: Activity },
 	// Settings sits at the bottom of the rail, just above the profile menu.
@@ -45,6 +46,18 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 const VIEW_SECTIONS: SectionMeta[] = [
 	{ key: "sessions", label: "Sessions", icon: MessagesSquare },
 	{ key: "model", label: "Model", icon: ListTree },
+	// Links is its own panel rather than a tab inside Model: it is about the
+	// space *between* models, and the global model it derives spans all of them
+	// (docs/for-developers/modules/connect-and-model/features/stitch-models.md).
+	{ key: "links", label: "Links", icon: Link2 },
+	// Datasets is a view, not a setting: what it answers — what landed, and what
+	// was reported instead of written — is work
+	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md).
+	{ key: "datasets", label: "Datasets", icon: Layers },
+	// Projection templates decide what an answer looks like
+	// (docs/for-developers/modules/ask/features/projections.md), so they sit with
+	// the other things a person authors rather than under Settings.
+	{ key: "templates", label: "Templates", icon: Table2 },
 	{ key: "projects", label: "Projects", icon: FolderOpen },
 	{ key: "tasks", label: "Tasks", icon: ListChecks },
 	{ key: "agents", label: "Agents", icon: Bot },

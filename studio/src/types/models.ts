@@ -176,3 +176,163 @@ export interface IndexCreate {
 	index_type?: IndexType;
 	index_options?: Record<string, unknown> | null;
 }
+
+// ── The staged set (docs/for-developers/modules/connect-and-model/features/model-editor.md) ──
+//
+// The draft *is* the staged set (ME2, ME4): what is staged is the difference
+// between the draft and the version it replaces, which is why it survives a
+// reload and reads the same to everyone who opens the model.
+
+export type StagedOp = "added" | "removed" | "modified";
+export type StagedKind =
+	| "node_type"
+	| "edge_type"
+	| "property_key"
+	| "constraint"
+	| "index";
+
+export interface StagedChange {
+	id: string;
+	op: StagedOp;
+	kind: StagedKind;
+	name: string;
+	/** field → [was, now], for a modification. */
+	changes: Record<string, unknown[]>;
+	/** Named before the commit, never after (model-editor.md seams). */
+	dependents: string[];
+}
+
+export interface StagedSet {
+	version_id: string;
+	based_on: string | null;
+	count: number;
+	changes: StagedChange[];
+	can_commit: boolean;
+	/** Why the commit is unavailable — the action says this rather than going quiet. */
+	reason: string | null;
+}
+
+export interface CommitResult {
+	version: import("./schemas").GraphVersionResponse;
+	committed: number;
+	content_hash: string | null;
+}
+
+// ── Portability (share-a-model.md) ──────────────────────────────────────────
+
+export interface ModelArtefact {
+	format: string;
+	package_id: string;
+	content_hash: string;
+	name: string;
+	description: string;
+	version: string | null;
+	model: Record<string, unknown>;
+	links: unknown[];
+}
+
+/** A property type the bound database cannot hold — named, never dropped (SM4). */
+export interface UnsupportedPropertyType {
+	property_key: string;
+	type: string;
+}
+
+export interface ModelImportResult {
+	model: GraphModelResponse;
+	version: import("./schemas").GraphVersionResponse;
+	unsupported_property_types: UnsupportedPropertyType[];
+	publishable: boolean;
+}
+
+export interface SchemaDiff {
+	added_property_keys: string[];
+	removed_property_keys: string[];
+	added_node_types: string[];
+	removed_node_types: string[];
+	modified_node_types: { name: string }[];
+	added_edge_types: string[];
+	removed_edge_types: string[];
+	modified_edge_types: { name: string }[];
+	added_constraints: string[];
+	removed_constraints: string[];
+	added_indexes: string[];
+	removed_indexes: string[];
+	classification: "major" | "minor" | "patch";
+}
+
+export interface ModelUpgradeResult extends ModelImportResult {
+	diff: SchemaDiff;
+}
+
+export interface StarterSummary {
+	slug: string;
+	name: string;
+	description: string;
+	version: string | null;
+	package_id: string;
+	node_types: string[];
+	edge_types: string[];
+}
+
+// ── Links and the global model (stitch-models.md) ───────────────────────────
+
+export type LinkKind = "anchor" | "relationship";
+export type IdentityMatch = "exact" | "case_insensitive";
+
+export interface ModelLink {
+	id: string;
+	kind: LinkKind;
+	source_version_id: string;
+	source_type: string;
+	source_model: string | null;
+	source_version: string | null;
+	target_version_id: string;
+	target_type: string;
+	target_model: string | null;
+	target_version: string | null;
+	identity_property: string | null;
+	identity_match: IdentityMatch;
+	edge_type: string | null;
+	dataset_id: string | null;
+	description: string;
+}
+
+export interface ModelLinkDeclare {
+	kind: LinkKind;
+	source_version_id: string;
+	source_type: string;
+	target_version_id: string;
+	target_type: string;
+	identity_property?: string | null;
+	identity_match?: IdentityMatch;
+	edge_type?: string | null;
+	dataset_id?: string | null;
+	description?: string;
+}
+
+/** How many the rule resolves, counted *before* the link is declared. */
+export interface AnchorPreview {
+	source_total: number;
+	target_total: number;
+	resolved: number;
+	unresolved_source: number;
+	unresolved_target: number;
+	verdict: string;
+}
+
+export interface GlobalType {
+	name: string;
+	models: string[];
+	anchored: boolean;
+}
+
+/** The union of the Graph's published models plus its links — derived on read (ST3). */
+export interface GlobalModel {
+	node_types: GlobalType[];
+	edge_types: GlobalType[];
+	model_count: number;
+	link_count: number;
+	anchor_count: number;
+	relationship_count: number;
+	collapsed: string[];
+}

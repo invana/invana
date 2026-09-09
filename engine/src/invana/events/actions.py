@@ -64,6 +64,24 @@ MODEL_DELETE = "model.delete"
 MODEL_ACTIVATE = "model.activate"
 # NL → proposed model written to a draft (docs/for-developers/modules/ask/spec.md); target = session
 MODEL_GENERATE = "model.generate"
+# The staged set turned into a published version in one action
+# (docs/for-developers/modules/connect-and-model/features/model-editor.md ME5)
+MODEL_COMMIT = "model.commit"
+MODEL_DISCARD = "model.discard"
+# Portability (docs/for-developers/modules/connect-and-model/features/share-a-model.md)
+MODEL_EXPORT = "model.export"
+MODEL_IMPORT = "model.import"
+MODEL_UPGRADE = "model.upgrade"
+
+# ── Model links (docs/for-developers/modules/connect-and-model/features/stitch-models.md)
+# ──────────────────────────────────────────
+# ── Projection templates (docs/for-developers/modules/ask/features/projections.md)
+PROJECTION_TEMPLATE_CREATE = "projection_template.create"
+PROJECTION_TEMPLATE_PUBLISH = "projection_template.publish"
+PROJECTION_TEMPLATE_DELETE = "projection_template.delete"
+
+MODEL_LINK_DECLARE = "model_link.declare"
+MODEL_LINK_REMOVE = "model_link.remove"
 
 # ── Thinkings (docs/for-developers/modules/ask/spec.md ·
 # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply or a task ──
@@ -160,6 +178,8 @@ TARGET_MEMBER = "member"
 TARGET_LLM = "llm_provider"
 TARGET_SKILL = "skill"
 TARGET_MODEL = "graph_model"
+TARGET_MODEL_LINK = "model_link"
+TARGET_PROJECTION_TEMPLATE = "projection_template"
 TARGET_DATASET = "dataset"
 TARGET_USER = "user"
 TARGET_QUERY = "query"

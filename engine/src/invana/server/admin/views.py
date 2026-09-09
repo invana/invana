@@ -22,6 +22,7 @@ from invana.modeller.models import (
     GraphModel,
     GraphVersion,
     IndexDefinition,
+    ModelLink,
     NodeTypeDefinition,
     PropertyKeyDefinition,
     SchemaProjection,
@@ -32,7 +33,15 @@ from invana.projects.models import Project, ProjectAssignment
 from invana.server.admin.auth import SuperuserAuthProvider
 from invana.sessions.models import Session, SessionMessage
 from invana.skills.models import Skill
-from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream
+from invana.thinking.models import (
+    Emission,
+    ProjectionTemplate,
+    PromptAnswer,
+    Thinking,
+    ThinkingStep,
+    Thought,
+    ThoughtStream,
+)
 from invana.work.models import Task, TaskDependency
 from invana.workflows.models import Workflow
 
@@ -146,6 +155,28 @@ class IndexDefinitionView(ModelView):
         "index_options",
     ]
     search_fields = ["name"]
+
+
+class ModelLinkView(ModelView):
+    """Declared anchors and relationship links
+    (docs/for-developers/modules/connect-and-model/features/stitch-models.md)."""
+
+    fields = [
+        "id",
+        "graph_id",
+        StringField("kind", label="Kind"),
+        "source_version_id",
+        "source_type",
+        "target_version_id",
+        "target_type",
+        "identity_property",
+        StringField("identity_match", label="Identity Match"),
+        "edge_type",
+        "dataset_id",
+        "description",
+        "created_at",
+    ]
+    search_fields = ["source_type", "target_type", "edge_type"]
 
 
 class SchemaProjectionView(ModelView):
@@ -581,6 +612,58 @@ class ThoughtStreamView(ModelView):
     fields = ["id", "thinking_id", "seq", "kind", "payload", "idem_key", "created_at"]
 
 
+class EmissionView(ModelView):
+    """One thing a step produced (docs/for-developers/modules/ask/features/the-answer-surface.md)."""
+
+    fields = [
+        "id",
+        "thinking_id",
+        "message_id",
+        "step_id",
+        "seq",
+        StringField("kind", label="Kind"),
+        "payload",
+        "template_id",
+        "citation",
+        "created_at",
+    ]
+
+
+class ProjectionTemplateView(ModelView):
+    """A declared mapping from a shape to a surface
+    (docs/for-developers/modules/ask/features/projections.md)."""
+
+    fields = [
+        "id",
+        "graph_id",
+        "name",
+        StringField("kind", label="Kind"),
+        StringField("surface", label="Surface"),
+        "accepts",
+        "spec",
+        "intent",
+        "version",
+        StringField("status", label="Status"),
+        "created_at",
+    ]
+    search_fields = ["name", "intent"]
+
+
+class PromptAnswerView(ModelView):
+    """What a person answered when a step asked."""
+
+    fields = [
+        "id",
+        "thinking_id",
+        "step_seq",
+        "template_id",
+        StringField("answered_by_kind", label="Answered By Kind"),
+        "answered_by_id",
+        "value",
+        "answered_at",
+    ]
+
+
 class CanvasView(ModelView):
     # Heavy render blobs (snapshot / positions / view_state / filters / settings)
     # are excluded from the list for readability — they're JSON payloads, not
@@ -714,6 +797,7 @@ def mount_admin(app: FastAPI) -> None:
                 ValidationRuleView(ValidationRule, label="Validation rules"),
                 IndexDefinitionView(IndexDefinition, label="Indexes"),
                 SchemaProjectionView(SchemaProjection, label="Projections"),
+                ModelLinkView(ModelLink, label="Model links"),
             ],
         ),
     )
@@ -741,6 +825,9 @@ def mount_admin(app: FastAPI) -> None:
                 ThinkingView(Thinking, label="Thinkings", icon="fa fa-brain"),
                 ThinkingStepView(ThinkingStep, label="Thinking steps", icon="fa fa-list-check"),
                 ThoughtStreamView(ThoughtStream, label="Thought stream", icon="fa fa-stream"),
+                EmissionView(Emission, label="Emissions", icon="fa fa-square-poll-vertical"),
+                ProjectionTemplateView(ProjectionTemplate, label="Projection templates", icon="fa fa-table-cells"),
+                PromptAnswerView(PromptAnswer, label="Prompt answers", icon="fa fa-circle-check"),
             ],
         ),
     )

@@ -46,6 +46,7 @@ class Dataset(Base):
     # {"nodes": {"<Type>": n, ...}, "edges": {"<Type>": n, ...}}
     record_counts: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     last_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -70,6 +71,9 @@ class ImportJob(Base):
     model_version_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("graph_versions.id", ondelete="SET NULL"), nullable=True
     )
+    # The thinking this run ran as (BD7). Nullable for rows written before imports
+    # became thinkings; no FK, because a run outlives a pruned thinking.
+    thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     records_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     records_processed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

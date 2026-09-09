@@ -177,7 +177,19 @@ class ModelStore:
         return len(drafts)
 
     async def get_version(self, session: AsyncSession, version_id: str) -> GraphVersion | None:
-        stmt = select(GraphVersion).where(GraphVersion.id == version_id).options(*_VERSION_EAGER)
+        """Load a version and its whole type tree, as the database has it now.
+
+        ``populate_existing`` because a caller that just staged or discarded
+        something reads the version back in the same session: without it the
+        already-loaded collections come back as they were before the write, and
+        the staged set would report a change that is no longer there.
+        """
+        stmt = (
+            select(GraphVersion)
+            .where(GraphVersion.id == version_id)
+            .options(*_VERSION_EAGER)
+            .execution_options(populate_existing=True)
+        )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -701,6 +713,15 @@ class ModelStore:
             await session.flush()
 
         return mapping
+
+    async def clone_version_contents(
+        self,
+        session: AsyncSession,
+        source: GraphVersion,
+        target: GraphVersion,
+    ) -> None:
+        """Public entry point — discarding a staged set rebuilds a draft this way."""
+        await self._clone_version_contents(session, source, target)
 
     async def _clone_version_contents(
         self,

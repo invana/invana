@@ -1,16 +1,27 @@
 import type {
+	AnchorPreview,
+	CommitResult,
 	ConstraintCreate,
 	EdgeTypeCreate,
 	EdgeTypeUpdate,
+	GlobalModel,
 	GraphModelCreate,
 	GraphModelResponse,
 	GraphModelSummary,
 	GraphModelUpdate,
 	IndexCreate,
+	ModelArtefact,
+	ModelImportResult,
+	ModelLink,
+	ModelLinkDeclare,
+	ModelUpgradeResult,
 	NodeTypeCreate,
 	NodeTypeUpdate,
 	PropertyKeyCreate,
 	PropertyKeyUpdate,
+	SchemaDiff,
+	StagedSet,
+	StarterSummary,
 	VersionActivate,
 	VersionCreate,
 	VersionSummary,
@@ -27,6 +38,11 @@ import { request } from "./client";
 
 function base(username: string, graphSlug: string): string {
 	return `/api/v1/u/${username}/${graphSlug}/models`;
+}
+
+/** Links and the global model hang off the graph, not off one model. */
+function graphBase(username: string, graphSlug: string): string {
+	return `/api/v1/u/${username}/${graphSlug}`;
 }
 
 function ver(
@@ -197,4 +213,78 @@ export const modelsApi = {
 		vid: string,
 		indexId: string,
 	) => del(`${ver(u, g, id, vid)}/indexes/${indexId}`),
+
+	/** What changed between two published versions (domain-models.md · Surfaces). */
+	versionDiff: (
+		u: string,
+		g: string,
+		id: string,
+		versionId: string,
+		against?: string,
+	) =>
+		request<SchemaDiff>(
+			`${base(u, g)}/${id}/versions/${versionId}/diff${
+				against ? `?against=${against}` : ""
+			}`,
+		),
+
+	// ── The staged set and the commit (model-editor.md) ──────────────────────
+	// The draft is the staged set, so there is nothing to POST as you edit: the
+	// bar reads the difference, and one action turns it into a version.
+	staged: (u: string, g: string, id: string) =>
+		request<StagedSet>(`${base(u, g)}/${id}/draft/staged`),
+	discardAll: (u: string, g: string, id: string) =>
+		post(`${base(u, g)}/${id}/draft/discard`, {}) as Promise<StagedSet>,
+	discardOne: (u: string, g: string, id: string, changeId: string) =>
+		request<StagedSet>(
+			`${base(u, g)}/${id}/draft/staged/${encodeURIComponent(changeId)}`,
+			{ method: "DELETE" },
+		),
+	commit: (u: string, g: string, id: string, version?: string | null) =>
+		post(`${base(u, g)}/${id}/commit`, {
+			version: version ?? null,
+		}) as Promise<CommitResult>,
+
+	// ── Portability (share-a-model.md) ───────────────────────────────────────
+	starters: (u: string, g: string) =>
+		request<StarterSummary[]>(`${base(u, g)}/starters`),
+	exportModel: (u: string, g: string, id: string, versionId?: string) =>
+		request<ModelArtefact>(
+			`${base(u, g)}/${id}/export${versionId ? `?version_id=${versionId}` : ""}`,
+		),
+	importModel: (
+		u: string,
+		g: string,
+		body: { artefact?: ModelArtefact; starter?: string; name?: string },
+	) => post(`${base(u, g)}/import`, body) as Promise<ModelImportResult>,
+	upgradeModel: (
+		u: string,
+		g: string,
+		id: string,
+		body: { artefact?: ModelArtefact; starter?: string },
+	) => post(`${base(u, g)}/${id}/upgrade`, body) as Promise<ModelUpgradeResult>,
+
+	// ── Links and the global model (stitch-models.md) ────────────────────────
+	links: (u: string, g: string) =>
+		request<ModelLink[]>(`${graphBase(u, g)}/model-links`),
+	declareLink: (u: string, g: string, data: ModelLinkDeclare) =>
+		post(`${graphBase(u, g)}/model-links`, data) as Promise<ModelLink>,
+	removeLink: (u: string, g: string, linkId: string) =>
+		del(`${graphBase(u, g)}/model-links/${linkId}`),
+	previewAnchor: (
+		u: string,
+		g: string,
+		data: {
+			source_type: string;
+			target_type: string;
+			identity_property: string;
+			identity_match?: "exact" | "case_insensitive";
+		},
+	) =>
+		post(
+			`${graphBase(u, g)}/model-links/preview`,
+			data,
+		) as Promise<AnchorPreview>,
+	globalModel: (u: string, g: string) =>
+		request<GlobalModel>(`${graphBase(u, g)}/global-model`),
 };

@@ -184,6 +184,10 @@ class SeededAgent:
     # Explorer is the graph default: a session that names no agent gets it.
     default: bool = False
     surface: str = "explorer"
+    # The bounds the interpreter enforces on delegation — depth, fan-out, spend
+    # (docs/for-developers/modules/agents/features/delegation.md DG2). Empty on an
+    # agent that does not delegate, which is all of them but one.
+    budget: dict = field(default_factory=dict)
 
 
 _PLANNING_ALLOW = [
@@ -249,7 +253,39 @@ MODELLER = SeededAgent(
     },
 )
 
-SEEDED_AGENTS: tuple[SeededAgent, ...] = (EXPLORER, QL_AGENT, MODELLER)
+# The one seeded agent that may delegate
+# (docs/for-developers/modules/agents/features/delegation.md).
+#
+# Until this existed, `spawn_agent · delegate · await_delegations` shipped with
+# no agent allowed to run them — so the path had never actually run. It is
+# seeded **not as the default** and with tight bounds, because delegation is the
+# expensive shape: one question becoming four.
+#
+# The bounds are enforced by the interpreter, never by the prompt (DG2): depth 2,
+# three children per thinking, and a child's allow-list, skills, budget and LLM
+# are all subsets of this one's.
+COORDINATOR = SeededAgent(
+    key="coordinator",
+    name="Coordinator",
+    description="Splits a question into parts, hands each to a helper it creates, and answers from what they return.",
+    instructions=(
+        "Delegate only when the question genuinely has independent parts. Give each helper "
+        "one part, in its own words, and cite what it returned. If one question answers it, "
+        "answer it yourself — a helper you did not need is a cost nobody agreed to."
+    ),
+    workflow_spec={
+        "entry": "understand",
+        "allow": [*_PLANNING_ALLOW, "spawn_agent", "delegate", "await_delegations"],
+        "pins": {"execute_graph_query": {"read_only": True}},
+        "templates": ["nl-single", "nl-compare", "ql-direct"],
+        "max_steps": 24,
+        "max_replans": 1,
+        "max_clarifications": 3,
+    },
+    budget={"max_depth": 2, "max_children": 3},
+)
+
+SEEDED_AGENTS: tuple[SeededAgent, ...] = (EXPLORER, QL_AGENT, MODELLER, COORDINATOR)
 
 # Which seeded agent a surface starts a session with, when the graph has no
 # default of its own (docs/for-developers/modules/agents/spec.md: "defaulted at session creation by surface").

@@ -9,7 +9,8 @@ import type {
 	GraphCanvas,
 	GraphLayer,
 } from "@invana/graph";
-import { Network } from "lucide-react";
+import { Button, cn } from "@invana/ui";
+import { Network, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import {
 	useCreateCanvasMutation,
 	useUpdateCanvasMutation,
 } from "../../../hooks/queries/useCanvases";
+import { useDatasetsQuery } from "../../../hooks/queries/useDatasets";
 import {
 	useGraphConnectionQuery,
 	useGraphQuery,
@@ -31,6 +33,7 @@ import { useTaskMutations } from "../../../hooks/queries/useWork";
 import { canvasStatesApi } from "../../../services/api/canvasStates";
 import { canvasesApi } from "../../../services/api/canvases";
 import { ApiError } from "../../../services/api/client";
+import { explorerApi } from "../../../services/api/explorer";
 import { sessionsApi } from "../../../services/api/sessions";
 import { workflowsApi } from "../../../services/api/work";
 import {
@@ -77,6 +80,10 @@ import {
 	type WorkCanvasTarget,
 } from "../work/WorkCanvasChrome";
 import { WorkflowsPanel } from "../work/WorkflowsPanel";
+import {
+	AssistantDrawerShell,
+	attachmentFor,
+} from "./components/AssistantDrawer";
 import { CanvasFormDialog } from "./components/CanvasFormDialog";
 import { CanvasHistoryPanel } from "./components/CanvasHistoryPanel";
 import { CanvasTabsBar } from "./components/CanvasTabsBar";
@@ -90,7 +97,6 @@ import {
 } from "./components/ExplorerCanvas";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { LayersPanel } from "./components/LayersPanel";
-import { SchemaBrowser } from "./components/SchemaBrowser";
 import {
 	SessionTutorialModal,
 	hasSeenSessionTutorial,
@@ -98,6 +104,12 @@ import {
 } from "./components/SessionTutorialModal";
 import { SessionsPanel } from "./components/SessionsPanel";
 import { type StyleTypeInfo, StylingPanel } from "./components/StylingPanel";
+import { DatasetsPanel } from "./components/datasets/DatasetsPanel";
+import { TemplatesPanel } from "./components/emissions/TemplatesPanel";
+import { LinksPanel } from "./components/model/LinksPanel";
+import { ModelCanvas } from "./components/model/ModelCanvas";
+import { ModelPanel, type ModelSelection } from "./components/model/ModelPanel";
+import { useAssistantDrawer } from "./hooks/useAssistantDrawer";
 import { useExpandNode } from "./hooks/useExpandNode";
 import { useSessions } from "./hooks/useSessions";
 import { STATE_THUMB_MAX_EDGE, captureBanner } from "./lib/captureBanner";
@@ -250,6 +262,30 @@ export function ExplorerPage() {
 	// Which of the six kinds the main area is drawing. `data` is the canvas the
 	// Explorer has always shown; the rest are opened from their panel.
 	const [workKind, setWorkKind] = useState<CanvasKind | null>(null);
+	// Which model the Model panel has open, and which of its types is selected —
+	// the selection drives the form that spans the main column (model-editor.md ME6).
+	// The assistant lives on its own axis (`?ai=`), so opening it never costs the
+	// panel you had open (docs/for-developers/modules/explore/features/the-assistant-drawer.md).
+	const assistant = useAssistantDrawer();
+	// The attachment is the canvas selection until someone takes it off — asked
+	// without it, and the thread records that (AD2).
+	const [attachmentDetached, setAttachmentDetached] = useState(false);
+	const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+	// The dataset whose runs the panel is showing; also the target when a node's
+	// provenance line is clicked.
+	const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(
+		null,
+	);
+	// A node carries the id of the dataset that wrote it; the inspector shows the
+	// name. One list, cached, rather than a lookup per selection.
+	const datasetList = useDatasetsQuery(username, graphSlug);
+	const datasetName = useCallback(
+		(id: string) => datasetList.data?.find((d) => d.id === id)?.name,
+		[datasetList.data],
+	);
+	const [modelSelection, setModelSelection] = useState<ModelSelection | null>(
+		null,
+	);
 	// A dependency that would close a loop comes back as a 422 naming it; the
 	// canvas shows that rather than drawing anything (docs/for-developers/modules/work/spec.mda).
 	const [planError, setPlanError] = useState<string | null>(null);
@@ -349,6 +385,10 @@ export function ExplorerPage() {
 	// and the seed re-fed to a freshly-mounted canvas (e.g. on a backend remount).
 	// A fresh query *replaces* it; a node-expand *appends* to it (docs/for-developers/modules/explore/features/graph-canvas.md).
 	const [canvasData, setCanvasData] = useState<QueryResultItem[]>([]);
+	// Elements the graph no longer holds, found when the canvas reopened (GC5).
+	// Kept as ids rather than removed from `canvasData`, because the point is that
+	// they are still drawn.
+	const [missingIds, setMissingIds] = useState<Set<string>>(new Set());
 	// Mirror in a ref so the imperative expand path and the backend-remount reseed
 	// can read the latest contents without re-deriving the GraphLayer seed.
 	const canvasDataRef = useRef<QueryResultItem[]>([]);
@@ -685,19 +725,46 @@ export function ExplorerPage() {
 	// Paint the Explorer canvas from a saved canvas: repaint its snapshot and seed
 	// each node at its saved position (the force layout then only relaxes),
 	// mirroring the node-expand seeding path. Also restores the magnet toggle.
-	const paintFromCanvas = useCallback((c: Canvas) => {
-		const items = c.snapshot?.items ?? [];
-		setCanvasData(items);
-		setSelectedId(null);
-		const seed = adaptItems(items);
-		for (const n of seed.nodes) {
-			const p = c.positions?.[n.id];
-			if (p) n.position = { x: p.x, y: p.y };
-		}
-		setSeedData(seed);
-		if (typeof c.settings?.magnet === "boolean") setMagnet(c.settings.magnet);
-		setStyling(c.styling ?? {});
-	}, []);
+	const paintFromCanvas = useCallback(
+		(c: Canvas) => {
+			const items = c.snapshot?.items ?? [];
+			setCanvasData(items);
+			setSelectedId(null);
+			const seed = adaptItems(items);
+			for (const n of seed.nodes) {
+				const p = c.positions?.[n.id];
+				if (p) n.position = { x: p.x, y: p.y };
+			}
+			setSeedData(seed);
+			if (typeof c.settings?.magnet === "boolean") setMagnet(c.settings.magnet);
+			setStyling(c.styling ?? {});
+
+			// A canvas reopens from its own snapshot, and the graph may have moved
+			// on. What is gone is **kept and marked missing**, never dropped (GC5):
+			// a drawing that quietly loses a node is a drawing that lies about what
+			// was explored. One request for the whole canvas, on hydrate.
+			const vertexIds = items
+				.filter((i) => i.type === "vertex")
+				.map((i) => String(i.id));
+			if (!username || !graphSlug || vertexIds.length === 0) return;
+			void explorerApi
+				.resolveElements(username, graphSlug, vertexIds)
+				.then(({ missing }) => {
+					if (missing.length === 0) return;
+					setMissingIds(new Set(missing));
+					toast.warning(
+						`${missing.length} element${missing.length === 1 ? "" : "s"} on this canvas ${
+							missing.length === 1 ? "is" : "are"
+						} no longer in the graph — kept and marked.`,
+					);
+				})
+				.catch(() => {
+					// A connection that is down is the connection's problem to report;
+					// it does not make the drawing wrong.
+				});
+		},
+		[username, graphSlug],
+	);
 
 	// Capture a downscaled banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md), honouring the throttle
 	// (docs/for-developers/modules/explore/features/canvases.md Part A): "force" always captures; "throttle" reuses a shot younger
@@ -1190,10 +1257,9 @@ export function ExplorerPage() {
 		[expand, handleExpandResult, activeSessionId, refresh, captureCanvasState],
 	);
 
-	// Active model schema drives the expand submenus + fine-tune pickers, and the
-	// read-only model browser (SchemaBrowser) docked under `?settings=model`.
-	const { data: activeVersion, isLoading: activeVersionLoading } =
-		useActiveVersionQuery(username, graphSlug);
+	// Active model schema drives the expand submenus and the fine-tune pickers.
+	// The Model panel loads its own version, because it may be looking at a draft.
+	const { data: activeVersion } = useActiveVersionQuery(username, graphSlug);
 	const expandSchema = useMemo<ExpandMenuSchema | null>(() => {
 		if (!activeVersion) return null;
 		return {
@@ -1350,7 +1416,21 @@ export function ExplorerPage() {
 		],
 	);
 
-	const handleRun = async (payload: QueryRunPayload) => {
+	const handleRun = async (incoming: QueryRunPayload) => {
+		// The attachment goes into the ask itself, in words, rather than as a
+		// hidden context field: what the thread records has to be what was asked
+		// (docs/for-developers/modules/explore/features/the-assistant-drawer.md AD2).
+		// Removing the chip removes the line — asked without it, and the thread
+		// shows that too.
+		const attached =
+			assistant.isOpen && !attachmentDetached ? attachmentFor(selected) : null;
+		const payload: QueryRunPayload =
+			attached && incoming.mode === "nl"
+				? {
+						...incoming,
+						query: `${incoming.query}\n\n(About ${attached.kind} ${attached.label}.)`,
+					}
+				: incoming;
 		if (setupIncomplete) {
 			toast.error(
 				"Finish the setup wizard (Graph Info + Intent) before running queries.",
@@ -1670,10 +1750,45 @@ export function ExplorerPage() {
 	// state lives on this page rather than inside them.
 	const leftContent =
 		settingsPanel.section === "model" ? (
-			<SchemaBrowser
-				version={activeVersion}
-				isLoading={activeVersionLoading}
-				backend={backend}
+			// Authoring lives here now: the Modeller's page is retired, and the
+			// model is a canvas kind opened from this panel (docs/for-developers/modules/explore/spec.md).
+			<ModelPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedModelId={selectedModelId}
+				onSelectModel={(id) => {
+					setSelectedModelId(id);
+					if (!id) setWorkKind(null);
+				}}
+				selection={modelSelection}
+				onSelect={setModelSelection}
+				onOpenCanvas={(id) => {
+					setSelectedModelId(id);
+					setWorkKind("model");
+				}}
+			/>
+		) : settingsPanel.section === "links" ? (
+			<LinksPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+			/>
+		) : settingsPanel.section === "datasets" ? (
+			// Read-only: import is CLI and API (docs/for-developers/modules/bring-data-in/spec.md BD6).
+			// It sits in the top rail rather than in Settings because what it answers
+			// — what landed, and what did not — is work, not configuration.
+			<DatasetsPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
+				onClose={closeSessions}
+				selectedDatasetId={selectedDatasetId}
+				onSelectDataset={setSelectedDatasetId}
+			/>
+		) : settingsPanel.section === "templates" ? (
+			<TemplatesPanel
+				username={username as string}
+				graphSlug={graphSlug as string}
 				onClose={closeSessions}
 			/>
 		) : settingsPanel.section === "layers" && activeSessionId ? (
@@ -1824,17 +1939,25 @@ export function ExplorerPage() {
 	 * of the panel you are actually looking at.
 	 */
 	const canvasEmptyHint =
-		settingsSection === "projects"
-			? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
-			: settingsSection === "tasks"
-				? "Pick a task to see the graph behind its result."
-				: settingsSection === "agents"
-					? "Pick an agent to draw who created it and what it has worked on."
-					: settingsSection === "workflows"
-						? "Pick a workflow to draw its steps and the bindings between them."
-						: settingsSection === "skills"
-							? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
-							: "Open a session or start a new one to see its canvas.";
+		settingsSection === "model"
+			? "Pick a model to draw it — its types as nodes, its edge types as the edges between them."
+			: settingsSection === "links"
+				? "Links join two published models. The global model they imply is derived on read — there is no row to open."
+				: settingsSection === "datasets"
+					? "Pick a dataset to see what it validated against, what landed, and what was reported instead of written."
+					: settingsSection === "templates"
+						? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
+						: settingsSection === "projects"
+							? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
+							: settingsSection === "tasks"
+								? "Pick a task to see the graph behind its result."
+								: settingsSection === "agents"
+									? "Pick an agent to draw who created it and what it has worked on."
+									: settingsSection === "workflows"
+										? "Pick a workflow to draw its steps and the bindings between them."
+										: settingsSection === "skills"
+											? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
+											: "Open a session or start a new one to see its canvas.";
 
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (
@@ -1899,6 +2022,20 @@ export function ExplorerPage() {
 			<GraphDetail
 				sectionId="explorer"
 				pageLabel="Explorer"
+				// One assistant, reachable from every surface (AD1). The trigger sits
+				// in the header's panel controls, after fullscreen — a persistent
+				// control, so it keeps one name wherever you are.
+				headerPanelControls={
+					<Button
+						variant="ghost"
+						size="icon"
+						className={cn("h-7 w-7", assistant.isOpen && "text-primary")}
+						onClick={assistant.toggle}
+						title={assistant.isOpen ? "Close the assistant" : "Ask about this"}
+					>
+						<Sparkles className="h-4 w-4" />
+					</Button>
+				}
 				// Layers rail icon only while a session's canvas is open.
 				showLayersNav={!!activeSessionId}
 				headerCenter={
@@ -1938,7 +2075,20 @@ export function ExplorerPage() {
 					// mounts its canvas fresh. A work canvas takes the same slot: the
 					// main area is always a canvas, only ever of a different kind.
 					content:
-						workCanvas && workTarget ? (
+						// The model canvas carries its own chrome: `WorkCanvasHeader`
+						// resolves its title through the work queries, and a model is not
+						// a work surface. Its own branch, before the work canvases.
+						workKind === "model" && selectedModelId ? (
+							<ModelCanvas
+								username={username as string}
+								graphSlug={graphSlug as string}
+								modelId={selectedModelId}
+								backend={backend}
+								selection={modelSelection}
+								onSelect={setModelSelection}
+								onClose={() => setWorkKind(null)}
+							/>
+						) : workCanvas && workTarget ? (
 							<div className="flex h-full w-full flex-col overflow-hidden">
 								<WorkCanvasHeader
 									username={username as string}
@@ -1961,22 +2111,48 @@ export function ExplorerPage() {
 							</div>
 						),
 				}}
+				// Inspecting and asking stop competing for the right side: while the
+				// drawer is open it *is* the right side, and the inspector comes back
+				// when it closes (the-assistant-drawer.md).
 				rightSection={
-					inspectorClosed
-						? undefined
-						: {
-								defaultSize: "280px",
-								minSize: "240px",
-								maxSize: "360px",
+					assistant.isOpen
+						? {
+								defaultSize: "360px",
+								minSize: "300px",
+								maxSize: "560px",
 								collapsible: false,
 								content: (
-									<InspectorPanel
-										selected={selected}
-										allItems={canvasData}
-										onClose={closeInspector}
-									/>
+									<AssistantDrawerShell
+										attachment={
+											attachmentDetached ? null : attachmentFor(selected)
+										}
+										onRemoveAttachment={() => setAttachmentDetached(true)}
+									>
+										{sessionsContent}
+									</AssistantDrawerShell>
 								),
 							}
+						: inspectorClosed
+							? undefined
+							: {
+									defaultSize: "280px",
+									minSize: "240px",
+									maxSize: "360px",
+									collapsible: false,
+									content: (
+										<InspectorPanel
+											selected={selected}
+											allItems={canvasData}
+											missingIds={missingIds}
+											onClose={closeInspector}
+											datasetName={datasetName}
+											onOpenDataset={(id) => {
+												setSelectedDatasetId(id);
+												settingsPanel.setSection("datasets");
+											}}
+										/>
+									),
+								}
 				}
 				statusMetrics={
 					// Live engine telemetry — node/edge totals, zoom, pan, pointer world

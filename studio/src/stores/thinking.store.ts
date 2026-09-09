@@ -6,6 +6,7 @@
 
 import { create } from "zustand";
 import { stepFromFrame } from "../services/api/thinkings";
+import type { Emission } from "../types/emission";
 import type { QueryResponse } from "../types/query";
 import type {
 	Diagnosis,
@@ -77,14 +78,114 @@ function fold(view: ThinkingView, e: ThoughtFrame): ThinkingView {
 			};
 		case "result":
 			return { ...v, result: p.result as QueryResponse };
+		case "emission": {
+			// Emissions paint as they arrive rather than at the end of the run
+			// (SW1). They are re-read from the record once it settles (AS10);
+			// this is the live copy, and the seq keeps their order.
+			const arriving = p as unknown as {
+				id: string;
+				seq: number;
+				kind: string;
+				payload: Record<string, unknown>;
+				citation: Record<string, unknown>;
+			};
+			const existing = v.emissions ?? [];
+			const emission = foldEmission(arriving);
+			return {
+				...v,
+				emissions: [
+					...existing.filter((e) => e.id !== emission.id),
+					emission,
+				].sort((a, b) => a.seq - b.seq),
+			};
+		}
+		case "cannot_answer":
+			// Not a diagnosis: the graph is telling you what it does not hold,
+			// which is an answer (CA1). Rendering it beside "the graph timed out"
+			// would put two different things in one shape.
+			return {
+				...v,
+				cannotAnswer: {
+					reason: String(p.reason ?? ""),
+					stage: p.stage ? String(p.stage) : undefined,
+				},
+			};
 		case "diagnosis":
 			return { ...v, diagnosis: p as unknown as Diagnosis };
 		case "thinking.done":
-			return { ...v, status: (p.status as ThinkingStatus) ?? "succeeded" };
+			return {
+				...v,
+				status: (p.status as ThinkingStatus) ?? "succeeded",
+				outcome: p.outcome ? String(p.outcome) : undefined,
+			};
 		case "thinking.cancelled":
 			return { ...v, status: "cancelled" };
 		default:
 			return v;
+	}
+}
+
+/**
+ * One arriving emission frame, as the card reads it.
+ *
+ * The kind comes off the frame — the producing step declared it (AS2) — so this
+ * never inspects the payload to decide what it is looking at.
+ */
+function foldEmission(frame: {
+	id: string;
+	seq: number;
+	kind: string;
+	payload: Record<string, unknown>;
+	citation: Record<string, unknown>;
+	templates?: unknown[];
+}): Emission {
+	const p = frame.payload as Record<string, never>;
+	const base = {
+		id: frame.id,
+		seq: frame.seq,
+		citation: {
+			recordCount: Number(frame.citation?.record_count ?? 0),
+			query: (frame.citation?.query as string | undefined) ?? undefined,
+		},
+		templates: ((frame.templates ?? []) as Record<string, never>[]).map(
+			(t) => ({
+				templateId: String(t.template_id),
+				name: String(t.name),
+				surface: String(t.surface),
+				version: Number(t.version ?? 1),
+				available: Boolean(t.available),
+				reason: (t.reason as string | null) ?? null,
+			}),
+		),
+	};
+	switch (frame.kind) {
+		case "subgraph":
+			return {
+				...base,
+				kind: "subgraph",
+				data: p.data as never,
+				onCanvas: Boolean(p.on_canvas),
+			};
+		case "metric":
+			return {
+				...base,
+				kind: "metric",
+				value: String(p.value ?? "—"),
+				label: p.label as string | undefined,
+			};
+		case "chart":
+			return {
+				...base,
+				kind: "chart",
+				caption: p.caption as string | undefined,
+				series: (p.series ?? []) as never,
+			};
+		case "prose":
+			return { ...base, kind: "prose", text: String(p.text ?? "") };
+		case "empty":
+			return { ...base, kind: "empty", statement: String(p.statement ?? "") };
+		default:
+			return { ...base, kind: "table", rows: (p.rows ?? []) as never };
 	}
 }
 

@@ -39,6 +39,7 @@ from invana.sessions.services import _friendly_query_error, _model_summary, _tit
 from invana.sessions.store import SessionStore
 from invana.skills.models import Skill
 from invana.telemetry.recorders import add_message_in_flight, record_session_message
+from invana.thinking.contention import GraphSlots, Refused
 from invana.thinking.delegation import cost_rollup, descendants
 from invana.thinking.diagnosis import diagnose, internal_failure
 from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
@@ -165,6 +166,16 @@ def message_payload(m: SessionMessage) -> dict:
     }
 
 
+# What a run *ended as*, said the way a reader would say it
+# (docs/for-developers/modules/ask/features/when-it-cannot-answer.md CA1). Only
+# `cannot_answer` is not derivable from the status, so it is passed explicitly.
+_OUTCOME_BY_STATUS = {
+    "succeeded": "answered",
+    "failed": "failed",
+    "cancelled": "cancelled",
+}
+
+
 class ThinkingRuntime:
     """Runs thinkings in-process. Created in the app lifespan; stubbed in route tests."""
 
@@ -179,6 +190,10 @@ class ThinkingRuntime:
         self._manager = manager
         self._key = encryption_key
         self._tasks: dict[str, asyncio.Task] = {}
+        # The Graph's ceiling and its wait queue
+        # (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
+        # A budget bounds one agent; this bounds the Graph.
+        self._slots = GraphSlots()
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -223,10 +238,80 @@ class ThinkingRuntime:
             await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
     def submit(self, thinking_id: str) -> None:
-        """Start (or resume) a thinking whose rows are already committed."""
+        """Start (or resume) a thinking whose rows are already committed.
+
+        Admission against the Graph's ceiling happens inside ``_run`` rather than
+        here, because it needs the Graph row and this is a synchronous call from a
+        route that has already committed. A run that has to wait does so as a
+        **queued** thinking with a position, not as a caller blocked on a lock
+        (CC5).
+        """
         task = asyncio.create_task(self._run(thinking_id), name=f"invana.thinking.{thinking_id}")
         self._tasks[thinking_id] = task
         task.add_done_callback(lambda t: self._tasks.pop(thinking_id, None))
+
+    def contention(self, graph_id: str) -> dict:
+        """What is running in this Graph and what is waiting behind it (CC5, C8)."""
+        return self._slots.snapshot(graph_id)
+
+    async def _await_slot(self, db: AsyncSession, th: Thinking, emitter: Emitter) -> bool:
+        """Take a slot for *th*, waiting or refusing as the Graph's policy says.
+
+        Returns False when the run was refused — the caller settles it as failed,
+        naming the ceiling. A wait polls rather than holding a condition variable:
+        the queue is small, the wait is measured in seconds of other people's
+        queries, and a poll is the version that cannot deadlock on a task that
+        died without releasing.
+        """
+        graph = await db.get(Graph, th.graph_id)
+        ceiling = getattr(graph, "max_concurrent_thinkings", 0) or 0
+        policy = getattr(graph, "concurrency_policy", "queue") or "queue"
+        if ceiling <= 0:
+            return True
+
+        try:
+            admission = self._slots.admit(
+                graph_id=th.graph_id,
+                thinking_id=th.id,
+                ceiling=ceiling,
+                policy=policy,
+                triggered_by=th.triggered_by,
+            )
+        except Refused as refused:
+            await emitter.emit(
+                "run.refused_ceiling",
+                {"ceiling": refused.ceiling, "running": refused.running, "graph_id": th.graph_id},
+            )
+            th.status = ThinkingStatus.failed.value
+            th.outcome = "failed"
+            th.finished_at = _now()
+            th.error = {
+                "cls": "bound",
+                "cause": "graph_ceiling",
+                # The bound by name — never "something went wrong" (CC6).
+                "message": f"This Graph runs at most {refused.ceiling} thinkings at once, "
+                f"and {refused.running} are running. Try again when one finishes.",
+            }
+            await db.commit()
+            return False
+
+        if admission.admitted:
+            return True
+
+        # Queued is a state a person can read, with what it is waiting behind.
+        await emitter.emit(
+            "run.queued",
+            {
+                "position": admission.position,
+                "ceiling": admission.ceiling,
+                "running": admission.running,
+            },
+        )
+        while True:
+            await asyncio.sleep(0.25)
+            if th.id in self._slots.snapshot(th.graph_id)["running"]:
+                await emitter.emit("run.started", {"waited": True})
+                return True
 
     async def cancel(self, thinking_id: str) -> bool:
         """Stop a running thinking, and everything it delegated to.
@@ -239,6 +324,11 @@ class ThinkingRuntime:
         async with self._factory() as db:
             with contextlib.suppress(Exception):
                 children = await descendants(db, thinking_id)
+            # A queued run leaves the line; the others move up on their own
+            # (concurrency-and-contention.md — "a queued task cancelled").
+            th = await db.get(Thinking, thinking_id)
+            if th is not None:
+                self._slots.withdraw(graph_id=th.graph_id, thinking_id=thinking_id)
         stopped = False
         for target in [*children, thinking_id]:
             task = self._tasks.get(target)
@@ -264,7 +354,18 @@ class ThinkingRuntime:
             log.exception("thinking %s crashed", thinking_id)
             await self._on_crash(thinking_id, exc)
         finally:
+            # The slot goes back whatever happened, and the next in line takes it
+            # — a run that crashed must not hold the Graph's ceiling down.
+            await self._release_slot(thinking_id)
             broadcaster.close(thinking_id)
+
+    async def _release_slot(self, thinking_id: str) -> None:
+        """Hand this run's slot to whoever is next in the Graph's queue."""
+        async with self._factory() as db:
+            th = await db.get(Thinking, thinking_id)
+            if th is None:
+                return
+            self._slots.release(graph_id=th.graph_id, thinking_id=thinking_id)
 
     async def _run_inner(self, thinking_id: str) -> None:
         emitter = Emitter(self._factory, thinking_id)
@@ -272,6 +373,11 @@ class ThinkingRuntime:
         async with self._factory() as db:
             th = await db.get(Thinking, thinking_id)
             if th is None or th.status not in {ThinkingStatus.queued.value, ThinkingStatus.thinking.value}:
+                return
+            # The Graph's ceiling, before anything else runs: a slot, a place in
+            # the queue with a position, or a refusal naming the bound
+            # (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
+            if not await self._await_slot(db, th, emitter):
                 return
             thought = await db.get(Thought, th.thought_id)
             graph = await db.get(Graph, th.graph_id)
@@ -652,7 +758,7 @@ class ThinkingRuntime:
             m.llm_time_ms = round(v.llm_ms) if v.llm_ms is not None else None
             m.timeout_s = v.timeout_s
         v.summary = reason
-        await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded)
+        await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded, outcome="cannot_answer")
 
     async def _finish_needs_input(self, db: AsyncSession, v: RunVars, m: SessionMessage | None, ni: NeedsInput) -> None:
         if m is None or v.sess is None:
@@ -712,6 +818,7 @@ class ThinkingRuntime:
         v: RunVars,
         m: SessionMessage | None,
         status: ThinkingStatus,
+        outcome: str | None = None,
     ) -> None:
         sess = v.sess
         if sess is not None and m is not None:
@@ -719,6 +826,11 @@ class ThinkingRuntime:
             if not sess.title:
                 sess.title = _title_from_text(v.prompt)
         th.status = status.value
+        # How a reader would say it ended
+        # (docs/for-developers/modules/ask/features/when-it-cannot-answer.md CA1). Distinct
+        # from ``status``: a run that finished cleanly having found nothing is
+        # *succeeded* and *cannot_answer*, and those are not the same claim.
+        th.outcome = outcome or _OUTCOME_BY_STATUS.get(status.value)
         th.finished_at = _now()
         rollup = await cost_rollup(db, thinking_id=th.id)
         agent_kwargs: dict = {"actor_type": ActorType.system, "actor_id": None}
@@ -742,6 +854,7 @@ class ThinkingRuntime:
                 "thinking_id": th.id,
                 "workflow": th.workflow_key,
                 "status": status.value,
+                "outcome": th.outcome,
                 "duration_ms": _ms(th.started_at, th.finished_at),
                 "verdict": v.verdict,
                 **rollup,
@@ -756,6 +869,7 @@ class ThinkingRuntime:
             {
                 "thinking_id": th.id,
                 "status": status.value,
+                "outcome": th.outcome,
                 "verdict": v.verdict,
                 "cost": rollup,
                 "message": message_payload(m) if m else None,
@@ -846,6 +960,7 @@ class ThinkingRuntime:
                     row.finished_at = _now()
                     row.detail = "stopped"
             th.status = ThinkingStatus.cancelled.value
+            th.outcome = "cancelled"
             th.finished_at = _now()
             if m is not None:
                 m.status = SessionMessageStatus.stopped
@@ -882,6 +997,7 @@ class ThinkingRuntime:
                 row.detail = "failed · engine error"
                 row.error = {"cls": "defect", "cause": "internal", "message": failure.message}
             th.status = ThinkingStatus.failed.value
+            th.outcome = "failed"
             th.finished_at = _now()
             th.error = {"cls": "defect", "cause": "internal", "message": failure.message, "raw": repr(exc)[:2000]}
             m = await db.get(SessionMessage, th.assistant_message_id) if th.assistant_message_id else None
@@ -906,6 +1022,7 @@ class ThinkingRuntime:
             row.detail = "failed · the engine restarted while this was running"
             row.error = {"cls": "defect", "cause": "internal", "message": "engine restarted"}
         th.status = ThinkingStatus.failed.value
+        th.outcome = "failed"
         th.finished_at = _now()
         th.error = {"cls": "defect", "cause": "internal", "message": "The engine restarted while this was running."}
         if th.assistant_message_id:

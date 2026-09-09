@@ -234,3 +234,34 @@ async def _finalize(
         returned=returned,
         has_more=has_more,
     )
+
+
+async def resolve_elements(
+    session: AsyncSession,
+    *,
+    graph: Graph,
+    manager: GraphConnectionManager,
+    vertex_ids: list[str],
+) -> tuple[list[str], list[str]]:
+    """Split *vertex_ids* into the ones the graph still holds and the ones it does not.
+
+    One query for the whole canvas rather than one per node: a reopened canvas
+    asks this once, on hydrate, and marking a hundred elements should not cost a
+    hundred round trips.
+    """
+    if not vertex_ids:
+        return [], []
+    _, connector = await _resolve_connector(session, graph=graph, manager=manager)
+    result = await connector.execute(
+        "MATCH (n) WHERE n.id IN $ids RETURN collect(DISTINCT n.id) AS present",
+        parameters={"ids": vertex_ids},
+    )
+    rows = getattr(result, "records", None) or getattr(result, "rows", None) or []
+    present = set()
+    for row in rows:
+        values = row.get("present") if isinstance(row, dict) else None
+        if values:
+            present.update(str(v) for v in values)
+    ordered_present = [vid for vid in vertex_ids if vid in present]
+    missing = [vid for vid in vertex_ids if vid not in present]
+    return ordered_present, missing

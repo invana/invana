@@ -8,6 +8,11 @@
 // so a dropped connection replays from where it left off.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type {
+	Emission,
+	EmissionKind,
+	TemplateOffer,
+} from "../../types/emission";
 import type { QueryResponse } from "../../types/query";
 import type { SessionMessage } from "../../types/session";
 import type {
@@ -270,3 +275,233 @@ export function messageFromFrame(
 }
 
 export type { QueryResponse };
+
+// ── Emissions and the trace (the-answer-surface.md · reasoning-trace.md) ─────
+
+interface ApiTemplateOffer {
+	template_id: string;
+	name: string;
+	surface: string;
+	version: number;
+	available: boolean;
+	reason: string | null;
+}
+
+interface ApiEmission {
+	id: string;
+	seq: number;
+	kind: EmissionKind;
+	payload: Record<string, unknown>;
+	template_id: string | null;
+	citation: {
+		query?: string | null;
+		query_language?: string | null;
+		record_count?: number;
+		execution_time_ms?: number | null;
+	};
+	message_id: string | null;
+	templates: ApiTemplateOffer[];
+}
+
+/**
+ * Fold the engine's row into the emission the card renders.
+ *
+ * The kind comes from the row, never from the payload's shape: the producing
+ * step declared it (AS2), and re-deriving it here would be a second opinion.
+ */
+function toEmission(row: ApiEmission): Emission {
+	const offers: TemplateOffer[] = row.templates.map((t) => ({
+		templateId: t.template_id,
+		name: t.name,
+		surface: t.surface,
+		version: t.version,
+		available: t.available,
+		reason: t.reason,
+	}));
+	const chosen = offers.find((t) => t.templateId === row.template_id);
+	const base = {
+		id: row.id,
+		seq: row.seq,
+		citation: {
+			recordCount: row.citation.record_count ?? 0,
+			query: row.citation.query ?? undefined,
+			queryLanguage: row.citation.query_language ?? undefined,
+			executionTimeMs: row.citation.execution_time_ms ?? undefined,
+		},
+		// Absent until a projection chose the rendering — never defaulted in so
+		// the header looks complete (AS9).
+		template: chosen
+			? { id: chosen.templateId, name: chosen.name, version: chosen.version }
+			: undefined,
+		templates: offers,
+	};
+	const p = row.payload as Record<string, never>;
+	switch (row.kind) {
+		case "table":
+			return { ...base, kind: "table", rows: (p.rows ?? []) as never };
+		case "subgraph":
+			return {
+				...base,
+				kind: "subgraph",
+				data: p.data as never,
+				onCanvas: Boolean(p.on_canvas),
+			};
+		case "metric":
+			return {
+				...base,
+				kind: "metric",
+				value: String(p.value ?? "—"),
+				label: p.label as string | undefined,
+				comparison: p.comparison as string | undefined,
+			};
+		case "chart":
+			return {
+				...base,
+				kind: "chart",
+				caption: p.caption as string | undefined,
+				series: (p.series ?? []) as never,
+			};
+		case "prose":
+			return {
+				...base,
+				kind: "prose",
+				text: String(p.text ?? ""),
+				citations: (p.citations ?? []) as never,
+			};
+		default:
+			return {
+				...base,
+				kind: "empty",
+				statement: String(p.statement ?? ""),
+			};
+	}
+}
+
+export const emissionsApi = {
+	/** The answer this run produced — records, so it survives a reload (AS10). */
+	list: async (
+		username: string,
+		graphSlug: string,
+		thinkingId: string,
+	): Promise<Emission[]> => {
+		const rows = await request<ApiEmission[]>(
+			`${base(username, graphSlug)}/${thinkingId}/emissions`,
+		);
+		return rows.map(toEmission);
+	},
+
+	/** Re-render the same records through another template — never a re-run (P5). */
+	switchTemplate: async (
+		username: string,
+		graphSlug: string,
+		thinkingId: string,
+		emissionId: string,
+		templateId: string | null,
+	): Promise<Emission> => {
+		const row = await request<ApiEmission>(
+			`${base(username, graphSlug)}/${thinkingId}/emissions/${emissionId}/template`,
+			{ method: "POST", body: JSON.stringify({ template_id: templateId }) },
+		);
+		return toEmission(row);
+	},
+};
+
+export const traceApi = {
+	/** The whole run, after the fact — part of the answer, not an admin view (RT1). */
+	get: (username: string, graphSlug: string, thinkingId: string) =>
+		request<TraceRead>(`${base(username, graphSlug)}/${thinkingId}/trace`),
+};
+
+/** The trace, as the engine returns it. */
+export interface TraceRead {
+	thinking_id: string;
+	workflow_key: string;
+	status: string;
+	outcome: string | null;
+	agent_id: string | null;
+	agent_version: number | null;
+	plan_source: string | null;
+	plan_version: number;
+	started_at: string | null;
+	finished_at: string | null;
+	duration_ms: number | null;
+	tokens_in: number;
+	tokens_out: number;
+	steps: TraceStepRead[];
+	emissions: ApiEmission[];
+	error: Record<string, unknown> | null;
+}
+
+export interface TraceStepRead {
+	id: string;
+	seq: number;
+	attempt: number;
+	task_key: string;
+	label: string;
+	status: string;
+	detail: string;
+	started_at: string | null;
+	finished_at: string | null;
+	duration_ms: number | null;
+	tokens_in: number | null;
+	tokens_out: number | null;
+	input: Record<string, unknown> | null;
+	output: Record<string, unknown> | null;
+	error: Record<string, unknown> | null;
+	skills_offered: string[];
+	skills_applied: string[];
+	child_thinking_id: string | null;
+}
+
+// ── Projection templates (projections.md § 5 — the templates page) ──────────
+
+export interface ProjectionTemplateRead {
+	id: string;
+	graph_id: string | null;
+	name: string;
+	kind: "prompt" | "result";
+	surface: string;
+	accepts: Record<string, unknown>;
+	spec: Record<string, unknown>;
+	intent: string;
+	version: number;
+	status: "draft" | "published";
+	/** How many emissions it rendered — what a promotion is argued from (P7). */
+	used: number;
+	/** Ships with Invana: belongs to every Graph, editable by none. */
+	shipped: boolean;
+}
+
+function templatesBase(username: string, graphSlug: string): string {
+	return `/api/v1/u/${username}/${graphSlug}/projection-templates`;
+}
+
+export const projectionTemplatesApi = {
+	list: (username: string, graphSlug: string) =>
+		request<ProjectionTemplateRead[]>(templatesBase(username, graphSlug)),
+	create: (
+		username: string,
+		graphSlug: string,
+		body: {
+			name: string;
+			kind?: "prompt" | "result";
+			surface: string;
+			accepts?: Record<string, unknown>;
+			spec?: Record<string, unknown>;
+			intent?: string;
+		},
+	) =>
+		request<ProjectionTemplateRead>(templatesBase(username, graphSlug), {
+			method: "POST",
+			body: JSON.stringify(body),
+		}),
+	publish: (username: string, graphSlug: string, id: string) =>
+		request<ProjectionTemplateRead>(
+			`${templatesBase(username, graphSlug)}/${id}/publish`,
+			{ method: "POST" },
+		),
+	remove: (username: string, graphSlug: string, id: string) =>
+		request<void>(`${templatesBase(username, graphSlug)}/${id}`, {
+			method: "DELETE",
+		}),
+};

@@ -53,3 +53,64 @@ export function useImportJobQuery(
 		enabled: !!username && !!graphSlug && !!datasetId && !!jobId,
 	});
 }
+
+/** The run's rejections, grouped by reason (IW2). */
+export function useImportReportQuery(
+	username?: string,
+	graphSlug?: string,
+	datasetId?: string,
+	jobId?: string,
+) {
+	return useQuery({
+		queryKey: [
+			"datasets",
+			username,
+			graphSlug,
+			datasetId,
+			"jobs",
+			jobId,
+			"report",
+		] as const,
+		queryFn: () =>
+			datasetsApi.report(
+				username as string,
+				graphSlug as string,
+				datasetId as string,
+				jobId as string,
+			),
+		enabled: !!username && !!graphSlug && !!datasetId && !!jobId,
+	});
+}
+
+/**
+ * What one dataset record wrote (IW1).
+ *
+ * The other direction needs no request: a node carries `_inv_dataset_id`,
+ * `_inv_record_id`, `_inv_file` and `_inv_job_id` on itself, so the inspector
+ * reads them off the node it already has.
+ */
+export function useRecordProvenanceQuery(
+	username?: string,
+	graphSlug?: string,
+	datasetId?: string,
+	recordId?: string,
+) {
+	return useQuery({
+		queryKey: [
+			"datasets",
+			username,
+			graphSlug,
+			datasetId,
+			"records",
+			recordId,
+		] as const,
+		queryFn: () =>
+			datasetsApi.recordProvenance(
+				username as string,
+				graphSlug as string,
+				datasetId as string,
+				recordId as string,
+			),
+		enabled: !!username && !!graphSlug && !!datasetId && !!recordId,
+	});
+}

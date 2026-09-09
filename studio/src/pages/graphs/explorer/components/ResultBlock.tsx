@@ -1,7 +1,13 @@
 import { Button } from "@invana/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Network } from "lucide-react";
+import { useState } from "react";
+import { useParams } from "react-router-dom";
+import { emissionsApi } from "../../../../services/api/thinkings";
+import type { Emission } from "../../../../types/emission";
 import type { QueryResponse } from "../../../../types/query";
 import { emissionsFromResult } from "../lib/emissions";
+import { TraceDialog } from "./TraceDialog";
 import { EmissionList } from "./emissions/EmissionCard";
 
 // An assistant reply's result, rendered as the emissions it is
@@ -14,21 +20,96 @@ import { EmissionList } from "./emissions/EmissionCard";
 // are already in the reply sentence and the Project step above it. Once it has
 // landed, the subgraph emission states what landed and what it did not replace
 // (AS5).
-// An emission is held in the page, not read back from the record — a reload
-// loses it and re-running the ask brings it back (AS10,
-// docs/for-developers/modules/ask/features/the-answer-surface.md).
+// An emission is a **record** now (AS10): given a thinking, this reads the
+// emissions the `project` step wrote, so an answer survives a reload instead of
+// living in the page until someone refreshes. A reply with no thinking — an
+// older row, or one whose run was pruned — still falls back to folding one out of
+// the query result it carries, and says nothing it cannot back up: no template
+// name, because none chose the rendering (AS9).
 
 export interface ResultBlockProps {
 	result: QueryResponse | null | undefined;
 	/** This reply's graph result is already painted on the canvas. */
 	onCanvas?: boolean;
+	/** The run that produced the answer; without one there is nothing to read. */
+	thinkingId?: string;
 }
 
-export function ResultBlock({ result, onCanvas = false }: ResultBlockProps) {
-	const emissions = emissionsFromResult(result, { onCanvas }).filter(
-		(e) => e.kind !== "subgraph" || e.onCanvas,
+export function ResultBlock({
+	result,
+	onCanvas = false,
+	thinkingId,
+}: ResultBlockProps) {
+	// The citation opens the trace in place: "where did this number come from" is
+	// a question about *this* emission, so the answer opens from its own header
+	// rather than from a menu somewhere else (RT1).
+	const [traceOpen, setTraceOpen] = useState(false);
+	// The scope comes from the route rather than from six layers of props: this
+	// card is rendered deep inside a thread, and every one of those layers would
+	// carry the pair only to hand it down.
+	const { username, graphSlug } = useParams();
+	const scoped = Boolean(thinkingId && username && graphSlug);
+	const persisted = useQuery({
+		queryKey: ["emissions", username, graphSlug, thinkingId] as const,
+		queryFn: () =>
+			emissionsApi.list(
+				username as string,
+				graphSlug as string,
+				thinkingId as string,
+			),
+		enabled: scoped,
+		// The run has finished by the time a reply renders; re-reading on every
+		// focus would flicker a table for nothing.
+		staleTime: 60_000,
+	});
+
+	const qc = useQueryClient();
+	const switchTemplate = useMutation({
+		mutationFn: ({
+			emissionId,
+			templateId,
+		}: { emissionId: string; templateId: string }) =>
+			emissionsApi.switchTemplate(
+				username as string,
+				graphSlug as string,
+				thinkingId as string,
+				emissionId,
+				templateId,
+			),
+		onSuccess: () =>
+			qc.invalidateQueries({
+				queryKey: ["emissions", username, graphSlug, thinkingId],
+			}),
+	});
+
+	const emissions: Emission[] =
+		scoped && persisted.data?.length
+			? persisted.data
+			: emissionsFromResult(result, { onCanvas });
+
+	return (
+		<>
+			<EmissionList
+				emissions={emissions.filter((e) => e.kind !== "subgraph" || e.onCanvas)}
+				onSwitchTemplate={
+					scoped
+						? (emissionId, templateId) =>
+								switchTemplate.mutate({ emissionId, templateId })
+						: undefined
+				}
+				onOpenCitation={scoped ? () => setTraceOpen(true) : undefined}
+			/>
+			{scoped ? (
+				<TraceDialog
+					open={traceOpen}
+					onClose={() => setTraceOpen(false)}
+					username={username as string}
+					graphSlug={graphSlug as string}
+					thinkingId={thinkingId as string}
+				/>
+			) : null}
+		</>
 	);
-	return <EmissionList emissions={emissions} />;
 }
 
 /** The graph result a reply can paint, or `null` when it has nothing to load. */

@@ -15,11 +15,15 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import {
+	useGraphConnectionQuery,
 	useGraphQuery,
 	useUpdateGraphMutation,
 } from "../../../hooks/queries/useGraphs";
 import type { Graph, GraphUpdate } from "../../../types/graphs";
 import { FormError } from "../../forms/FormError";
+import { ConcurrencyFields } from "./ConcurrencyFields";
+import { ConnectionFields } from "./ConnectionFields";
+import { type GroupState, SettingsGroup } from "./SettingsGroup";
 
 interface Props {
 	username: string;
@@ -27,15 +31,29 @@ interface Props {
 }
 
 /**
- * Graph settings / edit panel. Owns every editable field on the Graph
- * container — name, description, instructions, objectives, success criteria —
- * shown in edit mode by default, plus the Archive action. The Info section
- * keeps the read-only overview (connection, stats, setup wizard).
+ * The settings form — **two groups, both fields** (`Graph · settings` hi-fi).
+ *
+ * Info holds everything editable on the Graph container: name, description,
+ * instructions, objectives, success criteria. Connection holds the database
+ * binding, with `Test connection` and `Introspect` beside the fields, because a
+ * connection that has not connected cannot be saved (connect-a-database.md CD2)
+ * and that gate belongs next to the thing it gates.
+ *
+ * The connection is a group here rather than a page of its own (CD6). Rules,
+ * Skills and Datasets have their own pages, so they are not settings.
  */
 export function SettingsSection({ username, graphSlug }: Props) {
 	const { data: graph, isLoading } = useGraphQuery(username, graphSlug);
+	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const mutation = useUpdateGraphMutation();
 	const archived = graph?.status === "archived";
+
+	// A connection that never connected is not "saved" — the chip says which.
+	const connectionState: GroupState = !connection
+		? "unset"
+		: connection.status === "ACTIVE"
+			? "tested"
+			: "untested";
 
 	// Success toasts are owned by the backend: the API returns a
 	// `{ message, data }` envelope and the axios layer toasts `message` centrally,
@@ -62,7 +80,7 @@ export function SettingsSection({ username, graphSlug }: Props) {
 	if (!graph) return <p className="text-muted-foreground">Graph not found.</p>;
 
 	return (
-		<div className="space-y-6">
+		<div className="space-y-2">
 			<div className="flex items-center gap-2">
 				<p className="font-mono text-muted-foreground">
 					@{graph.owner_username} / {graph.slug}
@@ -70,12 +88,31 @@ export function SettingsSection({ username, graphSlug }: Props) {
 				{archived && <Badge variant="outline">Archived</Badge>}
 			</div>
 
-			<DetailsForm
-				graph={graph}
-				pending={mutation.isPending}
-				error={mutation.error}
-				onSave={save}
-			/>
+			<SettingsGroup title="Info" fieldCount={5} state="saved">
+				<DetailsForm
+					graph={graph}
+					pending={mutation.isPending}
+					error={mutation.error}
+					onSave={save}
+				/>
+			</SettingsGroup>
+
+			<SettingsGroup
+				title="Connection"
+				state={connectionState}
+				rule="Required · Test gates Save · the connector is read-only after the first save"
+			>
+				<ConnectionFields username={username} graphSlug={graphSlug} />
+			</SettingsGroup>
+
+			<SettingsGroup
+				title="Concurrency"
+				fieldCount={2}
+				rule="A budget bounds one agent. This bounds the Graph — the database it queries and the provider behind it."
+				defaultOpen={false}
+			>
+				<ConcurrencyFields username={username} graphSlug={graphSlug} />
+			</SettingsGroup>
 
 			<ArchivePanel
 				archived={!!archived}

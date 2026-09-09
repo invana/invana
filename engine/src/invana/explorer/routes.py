@@ -21,6 +21,8 @@ from invana.explorer.schemas import (
     ExpandByNodeTypeRequest,
     ExpandNeighborsRequest,
     NeighborExpandResponse,
+    ResolveElementsRequest,
+    ResolveElementsResponse,
 )
 from invana.graphs.deps import require_graph_member, require_graph_setup_complete
 from invana.graphs.manager import GraphConnectionManager
@@ -76,3 +78,22 @@ async def expand_by_node_type(
     result = await services.expand_by_node_type(session, graph=graph, manager=manager, actor_id=user.id, req=payload)
     await session.commit()
     return result
+
+
+@explorer_router.post("/resolve", response_model=ResolveElementsResponse)
+async def resolve_elements(
+    payload: ResolveElementsRequest,
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(require_graph_setup_complete),
+    manager: GraphConnectionManager = Depends(_get_manager),
+    session: AsyncSession = Depends(get_session),
+) -> ResolveElementsResponse:
+    """Which of a canvas's elements the graph still holds (GC5).
+
+    Read-only, and it emits no event: a canvas asking whether its own drawing is
+    still true is not an action anybody audits.
+    """
+    present, missing = await services.resolve_elements(
+        session, graph=graph, manager=manager, vertex_ids=payload.vertex_ids
+    )
+    return ResolveElementsResponse(present=present, missing=missing, checked=len(payload.vertex_ids))
