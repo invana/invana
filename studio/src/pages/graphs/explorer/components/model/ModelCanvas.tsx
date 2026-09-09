@@ -111,6 +111,16 @@ export function ModelCanvas({
 			? (edgeTypes.find((t) => t.name === selection.name) ?? null)
 			: null;
 
+	// The canvas re-announces its inspect target on every render of this
+	// component; answering an unchanged target with a fresh object would write
+	// state on the page that owns the selection, re-render this canvas, and
+	// announce again. Same selection, no write — the loop has nowhere to go.
+	const select = (next: ModelSelection | null) => {
+		if (next?.kind === selection?.kind && next?.name === selection?.name)
+			return;
+		onSelect(next);
+	};
+
 	const canvasSelection: SelectedItem = selectedNode
 		? { kind: "node-type", id: selectedNode.id }
 		: selectedEdge
@@ -187,20 +197,20 @@ export function ModelCanvas({
 						backend={backend}
 						ctx={ctx}
 						onSelect={(item) => {
-							if (!item) return onSelect(null);
+							if (!item) return select(null);
 							if (item.kind === "node-type") {
 								const hit = nodeTypes.find((t) => t.id === item.id);
-								return onSelect(
+								return select(
 									hit ? { kind: "node_type", name: hit.name } : null,
 								);
 							}
 							if (item.kind === "edge-type") {
 								const hit = edgeTypes.find((t) => t.id === item.id);
-								return onSelect(
+								return select(
 									hit ? { kind: "edge_type", name: hit.name } : null,
 								);
 							}
-							onSelect(null);
+							select(null);
 						}}
 						onRequestAddNode={ctx ? () => setAddingNode(true) : undefined}
 						onRequestAddEdge={

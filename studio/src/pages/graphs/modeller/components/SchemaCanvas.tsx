@@ -430,12 +430,23 @@ function buildSchemaData(
 	};
 }
 
+const NO_NODE_TYPES: NodeTypeResponse[] = [];
+const NO_EDGE_TYPES: EdgeTypeResponse[] = [];
+
 // Selector: an editable draft (`ctx`) gets the tool-driven authoring canvas; a
 // read-only model (global/introspected + published) gets the Explorer-grade
 // exploration canvas. Both share the data adapter; the empty read-only case shows
 // the introspect hint (no draft to draw on).
 export function SchemaCanvas(props: SchemaCanvasProps) {
-	const { nodeTypes, edgeTypes, ctx } = props;
+	const { ctx } = props;
+	// Callers reach for `?? []` while their version query is in flight, which
+	// hands us a *new* empty array on every render. The data build is keyed on
+	// these references and `<GraphLayer data>` replaces the drawing when its
+	// reference flips, so an unstable empty would rebuild the canvas every
+	// render. Collapse empties onto one frozen reference; a loaded list already
+	// comes back stable from the query cache.
+	const nodeTypes = props.nodeTypes.length ? props.nodeTypes : NO_NODE_TYPES;
+	const edgeTypes = props.edgeTypes.length ? props.edgeTypes : NO_EDGE_TYPES;
 	const schema = useMemo(
 		() => buildSchemaData(nodeTypes, edgeTypes),
 		[nodeTypes, edgeTypes],
@@ -654,16 +665,20 @@ function ExploreInspectBridge({
 	nameToNodeId: Map<string, string>;
 	onSelect: (item: SelectedItem) => void;
 }) {
+	// `onSelect` through a ref, out of the deps — same render loop as the
+	// authoring bridge above, and the same reason.
+	const selectRef = useRef(onSelect);
+	selectRef.current = onSelect;
 	const target = useInspectTarget();
 	useEffect(() => {
 		if (!target) return;
 		if (target.kind === "node") {
 			const id = nameToNodeId.get(target.id);
-			if (id) onSelect({ kind: "node-type", id });
+			if (id) selectRef.current({ kind: "node-type", id });
 		} else {
-			onSelect({ kind: "edge-type", id: edgeTypeIdOf(target.id) });
+			selectRef.current({ kind: "edge-type", id: edgeTypeIdOf(target.id) });
 		}
-	}, [target, nameToNodeId, onSelect]);
+	}, [target, nameToNodeId]);
 	return null;
 }
 
@@ -890,16 +905,28 @@ function ModellerTools({
 	cb.current = { onRequestAddNode, onRequestAddEdge, onEraseType };
 
 	// Click an element (Select tool) → drive the right-side DetailPanel.
+	//
+	// `onSelect` is read through a ref and deliberately kept OUT of the deps. A
+	// caller that passes an inline handler and answers by storing a fresh object
+	// closes a render loop otherwise: fire → set state → new handler identity →
+	// effect re-runs on the unchanged target → fire again. React reports that as
+	// "Maximum update depth exceeded". The inspect target is what says a new
+	// element was clicked, so the target alone drives this.
+	const selectRef = useRef(onSelect);
+	selectRef.current = onSelect;
 	const inspectTarget = useInspectTarget();
 	useEffect(() => {
 		if (!inspectTarget) return;
 		if (inspectTarget.kind === "node") {
 			const id = nameToNodeId.get(inspectTarget.id);
-			if (id) onSelect({ kind: "node-type", id });
+			if (id) selectRef.current({ kind: "node-type", id });
 		} else {
-			onSelect({ kind: "edge-type", id: edgeTypeIdOf(inspectTarget.id) });
+			selectRef.current({
+				kind: "edge-type",
+				id: edgeTypeIdOf(inspectTarget.id),
+			});
 		}
-	}, [inspectTarget, nameToNodeId, onSelect]);
+	}, [inspectTarget, nameToNodeId]);
 
 	const setInspect = useCallback(
 		(target: InspectTarget | null) => {
