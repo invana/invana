@@ -155,29 +155,27 @@ export function ModelListPanel({
 				tabs={[
 					{ value: "models", label: "Models", icon: Boxes, content: body },
 				]}
-				headerActions={{
-					rightNavItems: [
-						{
-							key: "introspect",
-							name: introspecting ? "Introspecting…" : "Introspect",
-							icon: RefreshCw,
-							iconClassName: introspecting ? "animate-spin" : undefined,
-							onClick: onIntrospect,
-						},
-						{
-							key: "new",
-							name: "New model",
-							icon: Plus,
-							onClick: onNewModel,
-						},
-						{
-							key: "close",
-							name: "Collapse panel",
-							icon: PanelLeftClose,
-							onClick: onClose,
-						},
-					],
-				}}
+				headerActions={[
+					{
+						key: "introspect",
+						name: introspecting ? "Introspecting…" : "Introspect",
+						icon: RefreshCw,
+						iconClassName: introspecting ? "animate-spin" : undefined,
+						onClick: onIntrospect,
+					},
+					{
+						key: "new",
+						name: "New model",
+						icon: Plus,
+						onClick: onNewModel,
+					},
+					{
+						key: "close",
+						name: "Collapse panel",
+						icon: PanelLeftClose,
+						onClick: onClose,
+					},
+				]}
 			/>
 
 			<DeleteModelDialog

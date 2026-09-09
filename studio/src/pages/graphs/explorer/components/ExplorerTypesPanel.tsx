@@ -15,7 +15,14 @@
 import type { GraphCanvas, GraphLayer, GraphStore } from "@invana/graph";
 import { PanelStack, ScrollArea, cn } from "@invana/ui";
 import { Compass, Eye, EyeOff } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useTypeCountsQuery } from "../../../../hooks/queries/useTypeCounts";
 import type { CanvasStyling } from "../../../../types/canvas";
 import type { QueryResultItem } from "../../../../types/query";
@@ -24,6 +31,27 @@ import { typeDotColor } from "../lib/typeColor";
 import { hiddenNodeTypes, setNodeTypeHidden } from "../lib/visibility";
 import { ListPanelChrome } from "./ListPanel";
 import { readProvenance } from "./datasets/ProvenanceBlock";
+
+/**
+ * A `PanelStack` section title that carries a count on its right.
+ *
+ * `PanelStackSection` has no separate slot for it: `headerActions` is a nav-item
+ * list and stays hidden until hover, and the kit's guidance is that chrome which
+ * must always read — a count — belongs in the title. A custom title node is
+ * rendered as-is, so the label repeats the kit's own default header typography.
+ */
+const sectionTitle = (label: string, meta: ReactNode) => (
+	<>
+		<span className="truncate text-meta font-semibold uppercase tracking-wide">
+			{label}
+		</span>
+		{meta ? (
+			<span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+				{meta}
+			</span>
+		) : null}
+	</>
+);
 
 interface Props {
 	username: string | undefined;
@@ -110,13 +138,11 @@ export function ExplorerTypesPanel({
 						sections={[
 							{
 								id: "node-types",
-								title: "Node types",
-								actions: (
-									<span className="text-xs text-muted-foreground">
-										{hiddenCount > 0
-											? `${shown} shown · ${hiddenCount} hidden`
-											: `${shown}`}
-									</span>
+								title: sectionTitle(
+									"Node types",
+									hiddenCount > 0
+										? `${shown} shown · ${hiddenCount} hidden`
+										: `${shown}`,
 								),
 								content: (
 									<TypeList
@@ -137,11 +163,9 @@ export function ExplorerTypesPanel({
 							},
 							{
 								id: "relationships",
-								title: "Relationships",
-								actions: (
-									<span className="text-xs text-muted-foreground tabular-nums">
-										{edges.length}
-									</span>
+								title: sectionTitle(
+									"Relationships",
+									<span className="tabular-nums">{edges.length}</span>,
 								),
 								content: (
 									<TypeList
@@ -160,12 +184,7 @@ export function ExplorerTypesPanel({
 							},
 							{
 								id: "selected",
-								title: "Selected",
-								actions: selected ? (
-									<span className="text-xs text-muted-foreground">
-										{selected.label}
-									</span>
-								) : null,
+								title: sectionTitle("Selected", selected?.label ?? null),
 								content: (
 									<SelectedBlock
 										selected={selected}

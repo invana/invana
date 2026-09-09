@@ -1,4 +1,4 @@
-import { Button, TabbedPanel } from "@invana/ui";
+import { TabbedPanel } from "@invana/ui";
 import {
 	Activity,
 	type Database,
@@ -36,31 +36,20 @@ interface Props {
 export function SettingsPanel({ username, graphSlug }: Props) {
 	const { section, expanded, toggleExpanded, close } = useSettingsPanel();
 
-	const ToggleIcon = expanded ? Minimize2 : Maximize2;
-	const headerActions = {
-		right: (
-			<div className="flex items-center gap-1 pr-2">
-				<Button
-					variant="ghost"
-					size="icon"
-					className="h-6 w-6"
-					onClick={toggleExpanded}
-					title={expanded ? "Collapse to side panel" : "Expand to full width"}
-				>
-					<ToggleIcon className="w-3.5 h-3.5" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="h-6 w-6"
-					onClick={close}
-					title="Close panel"
-				>
-					<X className="w-3.5 h-3.5" />
-				</Button>
-			</div>
-		),
-	};
+	const headerActions = [
+		{
+			key: "expand",
+			name: expanded ? "Collapse to side panel" : "Expand to full width",
+			icon: expanded ? Minimize2 : Maximize2,
+			onClick: toggleExpanded,
+		},
+		{
+			key: "close",
+			name: "Close panel",
+			icon: X,
+			onClick: close,
+		},
+	];
 
 	// The top-rail view panels are rendered by the page (GraphDetail), never as
 	// a SettingsPanel tab. Guard defensively so the exhaustive section lookup

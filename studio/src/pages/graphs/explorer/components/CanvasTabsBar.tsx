@@ -214,57 +214,55 @@ export function CanvasTabsBar({
 				// gets squeezed out.
 				headerClassName="[&>[role=tablist]]:min-w-0 [&>[role=tablist]]:overflow-x-auto [&>[role=tablist]]:overflow-y-hidden [&>div:last-child]:shrink-0"
 				bodyClassName="hidden"
-				headerActions={{
-					rightNavItems: [
-						// "+" lives in the pinned actions group (not the scrolling tab
-						// list) so it stays visible however many canvases are open. No
-						// onClick while a create is in flight makes it non-interactive.
-						{
-							key: "new-canvas",
-							name: "New canvas",
-							icon: Plus,
-							onClick: isCreating ? undefined : onNew,
-							iconClassName: isCreating ? "opacity-40" : undefined,
-							showSeperator: true,
-						},
-						{
-							key: "help",
-							name: "What can I do here?",
-							icon: HelpCircle,
-							onClick: onHelp,
-						},
-						{
-							key: "display",
-							name: "Styling",
-							icon: SlidersHorizontal,
-							onClick: onStyle,
-						},
-						{
-							key: "history",
-							name: "History",
-							icon: History,
-							onClick: onHistory,
-						},
-						{
-							key: "find",
-							name: "Find in canvas",
-							icon: comingSoon(
-								Search,
-								"Find in canvas",
-								"Search within this canvas is coming soon.",
-							),
-							showSeperator: true,
-						},
-						{
-							key: "inspector",
-							name: inspectorClosed
-								? "Show inspector panel"
-								: "Hide inspector panel",
-							icon: inspectorClosed ? PanelRightOpen : PanelRightClose,
-							onClick: onToggleInspector,
-						},
-					],
-				}}
+				headerActions={[
+					// "+" lives in the pinned actions group (not the scrolling tab
+					// list) so it stays visible however many canvases are open. No
+					// onClick while a create is in flight makes it non-interactive.
+					{
+						key: "new-canvas",
+						name: "New canvas",
+						icon: Plus,
+						onClick: isCreating ? undefined : onNew,
+						iconClassName: isCreating ? "opacity-40" : undefined,
+						showSeperator: true,
+					},
+					{
+						key: "help",
+						name: "What can I do here?",
+						icon: HelpCircle,
+						onClick: onHelp,
+					},
+					{
+						key: "display",
+						name: "Styling",
+						icon: SlidersHorizontal,
+						onClick: onStyle,
+					},
+					{
+						key: "history",
+						name: "History",
+						icon: History,
+						onClick: onHistory,
+					},
+					{
+						key: "find",
+						name: "Find in canvas",
+						icon: comingSoon(
+							Search,
+							"Find in canvas",
+							"Search within this canvas is coming soon.",
+						),
+						showSeperator: true,
+					},
+					{
+						key: "inspector",
+						name: inspectorClosed
+							? "Show inspector panel"
+							: "Hide inspector panel",
+						icon: inspectorClosed ? PanelRightOpen : PanelRightClose,
+						onClick: onToggleInspector,
+					},
+				]}
 			/>
 		</div>
 	);

@@ -690,34 +690,32 @@ export function ModellerPage() {
 						content: detailBody,
 					},
 				]}
-				headerActions={{
-					rightNavItems: [
-						// The system "global" model mirrors the live DB — read-only, no edit/delete.
-						...(isSystem
-							? []
-							: [
-									{
-										key: "edit",
-										name: "Edit model",
-										icon: Pencil,
-										onClick: () =>
-											setModelForm({ open: true, model: selectedModel }),
-									},
-									{
-										key: "delete",
-										name: "Delete model",
-										icon: Trash2,
-										onClick: () => setPendingModelDelete(selectedModel),
-									},
-								]),
-						{
-							key: "close",
-							name: "Collapse panel",
-							icon: PanelLeftClose,
-							onClick: closeLeft,
-						},
-					],
-				}}
+				headerActions={[
+					// The system "global" model mirrors the live DB — read-only, no edit/delete.
+					...(isSystem
+						? []
+						: [
+								{
+									key: "edit",
+									name: "Edit model",
+									icon: Pencil,
+									onClick: () =>
+										setModelForm({ open: true, model: selectedModel }),
+								},
+								{
+									key: "delete",
+									name: "Delete model",
+									icon: Trash2,
+									onClick: () => setPendingModelDelete(selectedModel),
+								},
+							]),
+					{
+						key: "close",
+						name: "Collapse panel",
+						icon: PanelLeftClose,
+						onClick: closeLeft,
+					},
+				]}
 			/>
 		);
 	}
@@ -772,16 +770,14 @@ export function ModellerPage() {
 			tabs={[
 				{ value: "details", label: "Details", icon: Info, content: rightBody },
 			]}
-			headerActions={{
-				rightNavItems: [
-					{
-						key: "close",
-						name: "Collapse panel",
-						icon: PanelRightClose,
-						onClick: closeRight,
-					},
-				],
-			}}
+			headerActions={[
+				{
+					key: "close",
+					name: "Collapse panel",
+					icon: PanelRightClose,
+					onClick: closeRight,
+				},
+			]}
 		/>
 	);
 

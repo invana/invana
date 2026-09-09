@@ -196,7 +196,7 @@ export function ListPanelChrome({
 					content,
 				},
 			]}
-			headerActions={{ rightNavItems }}
+			headerActions={rightNavItems}
 		/>
 	);
 }

@@ -165,16 +165,14 @@ export function InspectorPanel({
 					content: designContent,
 				},
 			]}
-			headerActions={{
-				rightNavItems: [
-					{
-						key: "close",
-						name: "Collapse panel",
-						icon: PanelRightClose,
-						onClick: onClose,
-					},
-				],
-			}}
+			headerActions={[
+				{
+					key: "close",
+					name: "Collapse panel",
+					icon: PanelRightClose,
+					onClick: onClose,
+				},
+			]}
 		/>
 	);
 }
