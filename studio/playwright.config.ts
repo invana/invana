@@ -19,7 +19,9 @@ export default defineConfig({
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
-	reporter: process.env.CI ? "github" : "list",
+	// A run always writes the HTML report `pnpm test:e2e:report` opens; the
+	// live reporter is what you watch while it runs.
+	reporter: [[process.env.CI ? "github" : "list"], ["html", { open: "never" }]],
 	use: {
 		baseURL: BASE_URL,
 		trace: "on-first-retry",

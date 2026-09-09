@@ -13,6 +13,15 @@ cd studio && pnpm exec playwright install chromium   # first run only
 pnpm test:e2e
 ```
 
+| Command | Does |
+|---|---|
+| `pnpm test:e2e` | Runs the suite headless — the one CI would run |
+| `pnpm test:e2e:ui` | Playwright's UI mode: pick a spec, watch it drive the browser, step through the trace, re-run on save. Use it while writing a spec or reading a failure |
+| `pnpm test:e2e:report` | Opens the HTML report of the last run |
+
+UI mode needs the full browser, not only the headless shell — `pnpm exec playwright
+install chromium` installs both.
+
 | Variable | Default | What |
 |---|---|---|
 | `E2E_BASE_URL` | `http://localhost:8300` | Where Studio is served |
