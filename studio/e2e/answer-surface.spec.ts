@@ -1,4 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { ask, emission } from "./explorer";
 
 /**
  * The answer surface, end to end
@@ -9,36 +10,6 @@ import { type Page, expect, test } from "@playwright/test";
  * and are deliberately not covered: a test that fed them a fixture would assert
  * that Studio can render its own invention, not that an answer arrives.
  */
-
-const GRAPH = process.env.E2E_GRAPH_PATH ?? "/u/admin/air-routes-graph";
-
-/** Open the Explorer with the composer in query-language mode. */
-async function openExplorer(page: Page) {
-	await page.goto(`${GRAPH}/explorer?settings=sessions`);
-
-	// The mode is remembered between visits, so switch only when it is not
-	// already where this suite needs it.
-	const mode = page.getByRole("combobox", { name: "Ask mode" });
-	await expect(mode).toBeVisible({ timeout: 30_000 });
-	if ((await mode.textContent())?.includes("Natural")) {
-		await mode.click();
-		await page.getByRole("option", { name: "Query Language" }).click();
-	}
-
-	// The composer is a contenteditable, not an <input> — it has no placeholder
-	// attribute to address it by, and it can carry a draft from a previous visit.
-	return page.getByRole("textbox").first();
-}
-
-async function ask(page: Page, query: string) {
-	const composer = await openExplorer(page);
-	await composer.fill(query);
-	await page.getByRole("button", { name: "Send" }).click();
-}
-
-function emission(page: Page, kind: string) {
-	return page.locator(`[data-testid="emission"][data-emission-kind="${kind}"]`);
-}
 
 test("rows come back as a table emission, with the records cited", async ({
 	page,

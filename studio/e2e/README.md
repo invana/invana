@@ -19,6 +19,11 @@ pnpm test:e2e
 | `pnpm test:e2e:ui` | Playwright's UI mode: pick a spec, watch it drive the browser, step through the trace, re-run on save. Use it while writing a spec or reading a failure |
 | `pnpm test:e2e:report` | Opens the HTML report of the last run |
 
+In UI mode, check the `Projects:` line under the filter box — it remembers what
+was ticked last time, and with only `setup` ticked the list shows one test
+(`signs in`), because every spec belongs to the `chromium` project. Expand that
+row with the `›` chevron beside the filter box and tick `chromium`.
+
 UI mode needs the full browser, not only the headless shell — `pnpm exec playwright
 install chromium` installs both.
 
@@ -37,6 +42,8 @@ database, and parallel files would race each other's sessions.
 | Spec | Asserts |
 |---|---|
 | `answer-surface.spec.ts` | A result renders as a `table` emission with its citation · zero rows render as the `empty` emission and no table beside it · a `subgraph` states what it added once it lands |
+| `explorer.spec.ts` | The workflow's steps paint as the run goes · a session comes back after a reload and its answer does not, which is the seam AS10 names · a rejected query is a diagnosis with no emission card beside it |
 
-`metric`, `chart` and `prose` are not covered: no step produces them yet, and
+A run leaves its sessions behind in the Graph — the specs ask real questions and
+nothing cleans up after them. `metric`, `chart` and `prose` are not covered: no step produces them yet, and
 feeding them a fixture would test Studio against its own invention.

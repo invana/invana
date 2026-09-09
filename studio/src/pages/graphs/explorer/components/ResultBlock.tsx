@@ -14,7 +14,9 @@ import { EmissionList } from "./emissions/EmissionCard";
 // are already in the reply sentence and the Project step above it. Once it has
 // landed, the subgraph emission states what landed and what it did not replace
 // (AS5).
-// Results are transient (held in the page, re-fetched by re-run) — docs/for-developers/modules/ask/spec.md.
+// An emission is held in the page, not read back from the record — a reload
+// loses it and re-running the ask brings it back (AS10,
+// docs/for-developers/modules/ask/features/the-answer-surface.md).
 
 export interface ResultBlockProps {
 	result: QueryResponse | null | undefined;
