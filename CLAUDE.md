@@ -107,6 +107,24 @@ Journeys, surfaces and engine shapes all live in the feature's own file under
 `docs/for-developers/modules/<module>/features/<feature>.md` — one place per feature, not split
 by layer. What several features share lives in that module's `spec.md`.
 
+## Design rules
+
+**Every hi-fi design is composed from `@invana/design-kit`.** Designs and code share one component
+set, so a screen that can be drawn can be built, and a screen that cannot be built cannot be drawn.
+
+| Rule | Detail |
+|---|---|
+| Compose, don't draw | A hi-fi screen is `@invana/ui` + `@invana/forms` + `@invana/tables` + `@invana/themes` + `@invana/canvas` components. No hand-written HTML with inline styles, no one-off CSS, no ad-hoc colours. |
+| Tokens only | Colour, spacing, radius and control heights come from `@invana/styling` tokens (`--primary`, `--muted-foreground`, `--border`, `--success`, …). Never a literal `hsl()`/hex in a design or in Studio. |
+| Missing component → build it in the kit first | If a design needs something the kit does not have, add it to `~/Projects/invana/design-kit` **with a story**, then use it. Never inline it into the design and never reimplement it in Studio. |
+| Three repos, one direction | `design-kit` (`~/Projects/invana/design-kit`) → `canvas` (`~/Projects/invana/canvas`) → `invana` (here). `@invana/canvas-ui` peer-depends on `@invana/ui`; nothing depends back up. A component belongs in the **lowest layer that can own it** — if canvas-ui invents something general, promote it down into `@invana/ui` and have canvas-ui consume it. |
+| Where it goes | shadcn-style primitive → `design-kit/packages/ui/src/components/ui/`. Composition of primitives, **including Invana-domain ones** (emissions, citations, charts) → `ui-extended/`. Form field → `@invana/forms`. Needs an external JS library (editor, uploader, heavy picker) → its own package. Anything bound to canvas state (toolbars, layers, minimap, context menus, canvas status bar) → `@invana/canvas-ui` — **check there before building it**, it already ships most canvas chrome. |
+| Density is a token, not a prop | `@invana/styling` ships `data-density="compact"`; Studio and the board set it on the root. Components read `--control-h*` / `--font-size-*` — never a hard-coded `h-8`/`h-9`, never a `size="xs"` at every call site. |
+| One story per file | `apps/storybook/stories/…` — one exported story per `*.stories.tsx`, folder mirroring `packages/ui/src/components/`. A new component without a story is not done. Whole *screens* are not stories — they live on the board. |
+| The board | `.design/board/` is the hi-fi board: React artboards composed only from `@invana/*`, compiled by `build.mjs` into one self-contained HTML file, published as the Artifact `invana-hifi-with-design-kit`. The build fails on a raw `hsl(`, a hex colour, a `style={{}}` literal, or any element outside `@invana/*`. |
+| The map | `.design/design-kit-coverage.md` is the authoritative board element → design-kit component map, the decisions, and the build order. Update it whenever a component ships or an artboard changes. |
+| Journeys still lead | The journey-first process above is unchanged. Naming design-kit components is step 4 (*name the surfaces*), not step 1. |
+
 ## Rules
 
 0. **Every design decision lands in a document.** `docs/for-developers/` is the record — chat is not. If a decision was made in conversation, write it into the relevant feature file or module spec in the same turn.
@@ -124,6 +142,6 @@ by layer. What several features share lives in that module's `spec.md`.
 6. Coverage target: 80% minimum for both engine and studio.
 7. Don't mock the tests, unless asked, always test using graph databases.
 8. Every user-facing change requires a changeset.
-9. Studio uses `@invana/design-kit` for all UI components — don't create custom components unless absolutely necessary.
+9. Studio uses `@invana/design-kit` for all UI components — don't create custom components unless absolutely necessary. A component Studio needs and the kit lacks is built in design-kit, with a story, not in `studio/`. See **Design rules**.
 10. Studio uses `@invana/canvas` for all graph rendering — no PixiJS code in studio.
 11. **Never commit automatically.** Only run `git commit` when the user has explicitly asked for it in the current turn (e.g. "commit", "commit the changes"). Finishing a task is not implicit approval to commit — leave changes staged or unstaged and let the user decide. This rule applies even when a previous turn included a commit request; each commit needs its own ask. Same goes for `git push` and any other action that publishes work outside the local repo.

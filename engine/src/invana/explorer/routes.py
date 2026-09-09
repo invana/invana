@@ -23,6 +23,8 @@ from invana.explorer.schemas import (
     NeighborExpandResponse,
     ResolveElementsRequest,
     ResolveElementsResponse,
+    TypeCount,
+    TypeCountsResponse,
 )
 from invana.graphs.deps import require_graph_member, require_graph_setup_complete
 from invana.graphs.manager import GraphConnectionManager
@@ -97,3 +99,23 @@ async def resolve_elements(
         session, graph=graph, manager=manager, vertex_ids=payload.vertex_ids
     )
     return ResolveElementsResponse(present=present, missing=missing, checked=len(payload.vertex_ids))
+
+
+@explorer_router.get("/type-counts", response_model=TypeCountsResponse)
+async def type_counts(
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(require_graph_setup_complete),
+    session: AsyncSession = Depends(get_session),
+    manager: GraphConnectionManager = Depends(_get_manager),
+) -> TypeCountsResponse:
+    """Node and edge types with graph-wide counts — the Explorer panel's legend.
+
+    Read-only and unlogged: it states what the graph holds, which is not a
+    traversal anybody took (selection-and-the-panel.md SP6).
+    """
+    nodes, edges, counted = await services.type_counts(session, graph=graph, manager=manager)
+    return TypeCountsResponse(
+        nodes=[TypeCount(name=name, count=count) for name, count in nodes],
+        edges=[TypeCount(name=name, count=count) for name, count in edges],
+        counted=counted,
+    )

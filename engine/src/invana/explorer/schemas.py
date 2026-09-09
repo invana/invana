@@ -77,3 +77,28 @@ class ResolveElementsResponse(BaseModel):
     #: Asked for and not found — the ones the canvas marks missing.
     missing: list[str] = Field(default_factory=list)
     checked: int = 0
+
+
+class TypeCount(BaseModel):
+    """One type and how many of it the graph holds.
+
+    ``count`` is ``None`` when the vendor cannot count
+    (selection-and-the-panel.md SP8) — the type is still named, because a list
+    with no numbers is still the canvas legend.
+    """
+
+    name: str
+    count: int | None = None
+
+
+class TypeCountsResponse(BaseModel):
+    """Every node and edge type in the graph, biggest first.
+
+    Graph-wide, not canvas-wide (SP6): the panel answers "what does this graph
+    hold", the status bar answers "what am I looking at".
+    """
+
+    nodes: list[TypeCount] = Field(default_factory=list)
+    edges: list[TypeCount] = Field(default_factory=list)
+    #: False when the vendor could not count; every ``count`` is then ``None``.
+    counted: bool = True

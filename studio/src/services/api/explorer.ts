@@ -3,6 +3,7 @@ import type {
 	ExpandByNodeTypeRequest,
 	ExpandNeighborsRequest,
 	NeighborExpandResponse,
+	TypeCountsResponse,
 } from "../../types/traversal";
 import { request } from "./client";
 
@@ -37,6 +38,19 @@ export const explorerApi = {
 		request<NeighborExpandResponse>(
 			`/api/v1/u/${username}/${graphSlug}/explorer/expand/by-node-type`,
 			{ method: "POST", body: JSON.stringify(body) },
+		),
+
+	/**
+	 * Node and edge types with graph-wide counts — the Explorer panel's legend
+	 * (selection-and-the-panel.md SP6/SP8).
+	 *
+	 * Graph-wide, not canvas-wide: the panel answers "what does this graph hold",
+	 * the status bar answers "what am I looking at". `counted: false` means the
+	 * vendor cannot count and every `count` is null.
+	 */
+	typeCounts: (username: string, graphSlug: string) =>
+		request<TypeCountsResponse>(
+			`/api/v1/u/${username}/${graphSlug}/explorer/type-counts`,
 		),
 
 	/**

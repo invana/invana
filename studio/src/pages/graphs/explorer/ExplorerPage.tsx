@@ -95,6 +95,7 @@ import {
 	ExplorerCanvas,
 	ExplorerHeaderToolbar,
 } from "./components/ExplorerCanvas";
+import { ExplorerTypesPanel } from "./components/ExplorerTypesPanel";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { LayersPanel } from "./components/LayersPanel";
 import {
@@ -227,8 +228,8 @@ export function ExplorerPage() {
 	// never auto-opens it.
 	const [searchParams, setSearchParams] = useSearchParams();
 	const inspectorClosed = searchParams.get("inspector") !== "open";
-	// The sessions panel is just the Explorer's entry in the shared single-open
-	// left-rail param (`?settings=sessions`) — same toggle as every other icon.
+	// The left rail's single-open param. Sessions is no longer one of its keys —
+	// it is the drawer, on `?ai=` (the-assistant-drawer.md AD1/AD7).
 	const settingsPanel = useSettingsPanel();
 	const setPanelParam = useCallback(
 		(key: string, value: string | null) => {
@@ -267,6 +268,27 @@ export function ExplorerPage() {
 	// The assistant lives on its own axis (`?ai=`), so opening it never costs the
 	// panel you had open (docs/for-developers/modules/explore/features/the-assistant-drawer.md).
 	const assistant = useAssistantDrawer();
+	// Sessions used to be a left-rail panel. Links carrying `?settings=sessions`
+	// (and `?settings=messages`, which aliases onto it) still exist, so honour
+	// them where the panel actually lives now: open the drawer, drop the rail
+	// key. One write, not two — `settingsPanel.close()` followed by
+	// `assistant.open()` would each rebuild the query string from its own
+	// snapshot, the second restoring the key the first removed, and the effect
+	// would fire forever on the URL it just wrote.
+	const staleSessionsKey =
+		settingsPanel.isOpen && settingsPanel.section === "sessions";
+	useEffect(() => {
+		if (!staleSessionsKey) return;
+		setSearchParams(
+			(current) => {
+				const next = new URLSearchParams(current);
+				next.delete("settings");
+				if (!next.has("ai")) next.set("ai", "1");
+				return next;
+			},
+			{ replace: true },
+		);
+	}, [staleSessionsKey, setSearchParams]);
 	// The attachment is the canvas selection until someone takes it off — asked
 	// without it, and the thread records that (AD2).
 	const [attachmentDetached, setAttachmentDetached] = useState(false);
@@ -1707,8 +1729,10 @@ export function ExplorerPage() {
 		</div>
 	);
 
-	// The left rail is single-open: `?settings=model` docks the read-only model
-	// browser; otherwise the page shows its Sessions panel (or a setup banner).
+	// The assistant drawer's body. Sessions lives on the RIGHT and nowhere else
+	// (the-assistant-drawer.md AD1/AD6, and the `Explorer · …` hi-fi artboards all
+	// draw it there): the left rail is for the page's own panels, and asking
+	// never costs you the one you had open. Its close closes the drawer.
 	const sessionsContent = connectionMissing ? (
 		<SetupRequiredBanner pageLabel="Explorer" reason="connection" />
 	) : setupIncomplete ? (
@@ -1735,7 +1759,7 @@ export function ExplorerPage() {
 			onLoadToCanvas={handleLoadToCanvasClick}
 			onRefresh={refresh}
 			isRefreshing={isRefreshing}
-			onClose={closeSessions}
+			onClose={assistant.close}
 			sort={sort}
 			onSortChange={setSort}
 			showArchived={showArchived}
@@ -1914,7 +1938,21 @@ export function ExplorerPage() {
 				}
 			/>
 		) : (
-			sessionsContent
+			// The default. Sessions is not a left panel (AD1); the Explorer's own is
+			// the graph's type list and the selection
+			// (selection-and-the-panel.md) — the legend for the drawing beside it.
+			<ExplorerTypesPanel
+				username={username}
+				graphSlug={graphSlug}
+				canvas={canvas}
+				selected={selected}
+				styling={styling}
+				canvasName={
+					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
+				}
+				datasetName={datasetName}
+				onClose={closeSessions}
+			/>
 		);
 
 	// The main area, when a work canvas is open. The Explorer's data canvas is
@@ -2067,6 +2105,9 @@ export function ExplorerPage() {
 					collapsible: false,
 					content: leftContent,
 				}}
+				// With no rail key open the column is the Explorer's own panel — the
+				// legend for the canvas beside it (selection-and-the-panel.md).
+				leftSectionIsDefault
 				mainSection={{
 					defaultSize: "600px",
 					minSize: "300px",

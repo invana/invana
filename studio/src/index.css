@@ -10,6 +10,17 @@
    The active theme's `[data-theme]` block always wins over the base defaults. */
 @import "@invana/styling/themes/presets-base.css";
 @import "@invana/styling/themes/presets.css";
+/* The categorical data palette (`--color-data-1…8`) — one scale for node/edge
+   type dots, chart series and legends, light and dark each selected
+   (design-kit-coverage.md D2).
+   TODO(data-palette): uncomment on the @invana/styling 0.0.21 bump. The file
+   exists in design-kit but not in the published 0.0.20, and importing an export
+   npm does not have fails the build for everyone (DS3). Until then
+   `typeColor.ts` resolves the slots to `--color-muted-foreground`, so the dots
+   are neutral rather than absent — and to see the real palette now, run against
+   a local checkout (`INVANA_DESIGN_KIT=../../design-kit pnpm dev`, DS10) with
+   this line uncommented. */
+/* @import "@invana/styling/themes/data-palette.css"; */
 
 /* @invana/forms ships no precompiled CSS (unlike @invana/ui), so its
    components' utility classes only live in its dist JS. Tailwind 4 skips

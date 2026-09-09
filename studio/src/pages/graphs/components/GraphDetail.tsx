@@ -45,6 +45,15 @@ interface GraphDetailProps {
 	 *  (`sessions` / `schema`); a settings section docks the SettingsPanel here
 	 *  instead, and nothing open means no left column. Overview omits this. */
 	leftSection?: SectionConfig;
+	/**
+	 * Show `leftSection` while no rail key is open, as the column's resting
+	 * state. The Explorer does: its own panel is the graph's type list, which is
+	 * the legend for the canvas beside it, so an Explorer with an empty left
+	 * column is an Explorer missing half of what it draws
+	 * (selection-and-the-panel.md). Pages without a resting panel leave this off
+	 * and get no column until a rail key opens one.
+	 */
+	leftSectionIsDefault?: boolean;
 	/** Main content. Replaced by SettingsPanel when settings is expanded. */
 	mainSection: MainSectionConfig;
 	/** Right auxiliary panel (e.g. Inspector / DetailPanel). Hidden when
@@ -73,10 +82,15 @@ interface GraphDetailProps {
 // the page's own `leftSection` instead of rendering a SettingsPanel tab — so the
 // whole rail stays one single-open accordion.
 //
-// There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Sessions · Model ·
-// Layers plus the five work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
+// There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Model · Layers
+// plus the five work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
+//
+// `sessions` is deliberately absent: it is the assistant drawer, on the right
+// (the-assistant-drawer.md AD1). It stays in ALL_NATIVE_SECTIONS below so a
+// stale `?settings=sessions` link is still recognised as page-owned — the page
+// answers it by opening the drawer — rather than docking the SettingsPanel.
 //
 // `skills` is native to the Explorer and a settings section everywhere else.
 // That is deliberate: a skill is *configured* like a connection but *read* like
@@ -85,7 +99,6 @@ interface GraphDetailProps {
 const NATIVE_SECTIONS: Partial<Record<GraphDetailSection, SettingsSection[]>> =
 	{
 		explorer: [
-			"sessions",
 			"model",
 			"layers",
 			"projects",
@@ -124,6 +137,7 @@ export function GraphDetail({
 	sectionId,
 	pageLabel,
 	leftSection,
+	leftSectionIsDefault = false,
 	mainSection,
 	rightSection,
 	statusMetrics,
@@ -168,7 +182,9 @@ export function GraphDetail({
 	// Native panel open → render the page's own leftSection. Settings docked →
 	// render SettingsPanel with panel-sized constraints (independent of the
 	// page's own sizing). Settings expanded → drop leftSection so the panel can
-	// own main width. Nothing open → no left column.
+	// own main width. Nothing open → the page's own leftSection again if it named
+	// it the resting state (`leftSectionIsDefault`), otherwise no left column.
+	const restingLeftSection = leftSectionIsDefault ? leftSection : undefined;
 	const effectiveLeftSection: SectionConfig | undefined = showNative
 		? leftSection
 		: settingsExpanded
@@ -186,7 +202,7 @@ export function GraphDetail({
 							/>
 						),
 					}
-				: undefined;
+				: restingLeftSection;
 
 	const effectiveMainSection: MainSectionConfig = settingsExpanded
 		? {

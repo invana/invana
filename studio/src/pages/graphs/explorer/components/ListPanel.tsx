@@ -69,6 +69,11 @@ export interface ListPanelChromeProps {
 	/** Collapse handler for the header's panel-close control. Omit to hide it. */
 	onClose?: () => void;
 	closeLabel?: string;
+	/** The close control's icon. Defaults to the left-collapse chevron, which is
+	 *  right for a panel in the left rail. A panel that lives on the RIGHT — the
+	 *  assistant drawer — passes its own, because a left-pointing collapse there
+	 *  says it will fold the left column, and it will not. */
+	closeIcon?: ElementType;
 	/** Extra header actions prepended before refresh (e.g. Canvases' "Save view"). */
 	leadingActions?: ListHeaderAction[];
 	/** Whether the search + filter controls apply right now. Panels with a
@@ -94,6 +99,7 @@ export function ListPanelChrome({
 	filterLabel = "Sort & filter",
 	onClose,
 	closeLabel = "Collapse panel",
+	closeIcon = PanelLeftClose,
 	leadingActions,
 	listControls = true,
 	footer,
@@ -140,7 +146,7 @@ export function ListPanelChrome({
 		rightNavItems.push({
 			key: "close",
 			name: closeLabel,
-			icon: PanelLeftClose,
+			icon: closeIcon,
 			onClick: onClose,
 		});
 	}

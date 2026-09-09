@@ -83,3 +83,18 @@ export function expandKey(req: ExpandRequest): string {
 	const node = req.kind === "by-node-type" ? req.body.neighbor_label : "";
 	return `${b.vertex_id}:${b.direction ?? "both"}:${edge}:${node}`;
 }
+
+/** One type and how many of it the graph holds; `count` is null when the
+ *  vendor cannot count (selection-and-the-panel.md SP8). */
+export interface TypeCount {
+	name: string;
+	count: number | null;
+}
+
+/** Every node and edge type in the graph, biggest first. */
+export interface TypeCountsResponse {
+	nodes: TypeCount[];
+	edges: TypeCount[];
+	/** False when the vendor could not count; every `count` is then null. */
+	counted: boolean;
+}

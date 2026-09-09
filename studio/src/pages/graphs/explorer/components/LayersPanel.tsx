@@ -10,7 +10,6 @@ import type {
 	ClickSelectBehaviour,
 	GraphCanvas,
 	GraphLayer,
-	GraphStore,
 } from "@invana/graph";
 import {
 	DropdownMenu,
@@ -48,6 +47,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { setNodeHidden } from "../lib/visibility";
 import { HIDDEN_STATE_NAME } from "./ExplorerCanvas";
 import { ListPanelChrome } from "./ListPanel";
 
@@ -392,31 +392,6 @@ function focusElement(
 		select?.select(id, "connector");
 		layer?.focusEdges([id]);
 	}
-}
-
-// TODO(canvas-visibility): delete this once `@invana/canvas` owns the cascade —
-// replace callers with `layer.hideNode(id)` / `showNode(id)`, and swap the
-// `hasNodeState(id, HIDDEN_STATE_NAME)` indicator for `isNodeHidden` / `isEdgeHidden`.
-// See docs/for-developers/modules/explore/spec.md § What this module owns.
-//
-// Hide/show a single node by toggling the sticky `hidden` overlay (registered on
-// the layer in ExplorerCanvas). Incident edges follow so nothing dangles to an
-// invisible endpoint; on show, an edge only reappears if its other end is
-// visible. One batch → one flush → one paint.
-function setNodeHidden(store: GraphStore, id: string, hidden: boolean) {
-	store.batch(() => {
-		store.setNodeState(id, HIDDEN_STATE_NAME, hidden);
-		for (const e of store.edgesOf(id, "both")) {
-			if (hidden) {
-				store.setEdgeState(e.id, HIDDEN_STATE_NAME, true);
-			} else {
-				const other = e.source === id ? e.target : e.source;
-				if (!store.hasNodeState(other, HIDDEN_STATE_NAME)) {
-					store.setEdgeState(e.id, HIDDEN_STATE_NAME, false);
-				}
-			}
-		}
-	});
 }
 
 // ── Context menu ─────────────────────────────────────────────────────────────

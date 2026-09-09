@@ -8,7 +8,6 @@ import {
 	Link2,
 	ListChecks,
 	ListTree,
-	MessagesSquare,
 	Settings,
 	Sparkles,
 	Table2,
@@ -41,10 +40,15 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 
 // The panels the page itself owns — the top group of the rail. Since the one page (docs/for-developers/modules/explore/spec.md)
 // O2 there is no Explorer / Modeller mode switch: the Model panel is one of
-// these, beside Sessions, and a model draft opens as a canvas tab rather than
-// as a different page. The work surfaces (docs/for-developers/modules/work/spec.md) add four more.
+// these, and a model draft opens as a canvas tab rather than as a different
+// page. The work surfaces (docs/for-developers/modules/work/spec.md) add four more.
+//
+// **Sessions is not here.** It is the assistant drawer, on the right
+// (docs/for-developers/modules/explore/features/the-assistant-drawer.md AD1/AD6),
+// reached from the header's Assistant control — the one trigger, in the one
+// place, on every surface. A rail icon would be a second door onto a panel that
+// does not live in this column.
 const VIEW_SECTIONS: SectionMeta[] = [
-	{ key: "sessions", label: "Sessions", icon: MessagesSquare },
 	{ key: "model", label: "Model", icon: ListTree },
 	// Links is its own panel rather than a tab inside Model: it is about the
 	// space *between* models, and the global model it derives spans all of them
@@ -67,9 +71,11 @@ const VIEW_SECTIONS: SectionMeta[] = [
 /**
  * The one left rail (icon column). Surfaces:
  *
- * - Top: the page's own panels — Sessions · Model · Layers · Projects · Tasks ·
- *   Agents · Workflows. Every one is a `?settings` key, so the whole rail is a
- *   single-open accordion with one mechanism.
+ * - Top: the page's own panels — Model · Layers · Links · Datasets · Templates ·
+ *   Projects · Tasks · Agents · Workflows. Every one is a `?settings` key, so
+ *   the whole rail is a single-open accordion with one mechanism. Sessions is
+ *   not among them: it is the assistant drawer, on the right, opened from the
+ *   header.
  * - Bottom: one icon per settings section (Info / Connection / LLMs / Skills /
  *   Datasets / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
@@ -126,11 +132,10 @@ export function useGraphLeftNav(
 	// canvas rather than to a noun, and it only shows with a live one.
 	const topNavItems = [
 		railItem(VIEW_SECTIONS[0]),
-		railItem(VIEW_SECTIONS[1]),
 		...(showLayers
 			? [railItem({ key: "layers", label: "Layers", icon: Layers })]
 			: []),
-		...VIEW_SECTIONS.slice(2).map(railItem),
+		...VIEW_SECTIONS.slice(1).map(railItem),
 	];
 
 	// Each section icon is a toggle: clicking the open section closes the panel,

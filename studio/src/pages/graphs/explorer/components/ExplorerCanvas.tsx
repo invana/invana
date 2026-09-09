@@ -111,6 +111,7 @@ import {
 import type { CanvasStyling } from "../../../../types/canvas";
 import type { ExpandRequest } from "../../../../types/traversal";
 import { readCanvasThemeConfig } from "../../canvasTheme";
+import { typeColorNumber } from "../lib/typeColor";
 
 /** Schema slice that drives the node-expand submenus (docs/for-developers/modules/explore/features/graph-canvas.md). */
 export interface ExpandMenuSchema {
@@ -172,43 +173,11 @@ const HIDDEN_EDGE_STATE = {
 	},
 };
 
-// Distinct colour per node label (its graph-DB type). `ColorByLabelBehaviour`
-// defaults `nodeLabel` to `node.type`, which our adapter stamps with the
-// vertex/edge label.
-const PALETTE = [
-	0x9ca3af, 0xef4444, 0xf59e0b, 0xeab308, 0x10b981, 0x06b6d4, 0x3b82f6,
-	0x8b5cf6, 0xec4899, 0x14b8a6, 0xa3e635,
-] as const;
-
 // Defaults applied only once the user has styled *some* type (so an unstyled
 // canvas keeps the theme defaults untouched).
 const DEFAULT_NODE_SIZE = 16;
 const DEFAULT_EDGE_COLOR = 0x94a3b8;
 const DEFAULT_EDGE_WIDTH = 1.5;
-
-/** "#7c3aed" / "#abc" → 0x7c3aed. Undefined for empty/invalid. */
-function hexToNum(hex?: string): number | undefined {
-	if (!hex) return undefined;
-	const h = hex.replace(/^#/, "");
-	const full =
-		h.length === 3
-			? h
-					.split("")
-					.map((c) => c + c)
-					.join("")
-			: h;
-	const n = Number.parseInt(full, 16);
-	return Number.isNaN(n) ? undefined : n;
-}
-
-// Stable palette colour per type name — the default when no explicit styling
-// colour is set (replaces ColorByLabelBehaviour, docs/for-developers/modules/explore/features/graph-canvas.md).
-function stableColorForType(type: string | undefined): number {
-	if (!type) return PALETTE[0];
-	let h = 0;
-	for (let i = 0; i < type.length; i++) h = (h * 31 + type.charCodeAt(i)) >>> 0;
-	return PALETTE[h % PALETTE.length];
-}
 
 // Forces for the registered active layout (run on every query repaint by
 // `<AutoLayoutBridge>` and on every node-expand). `animate: true` writes
@@ -925,9 +894,10 @@ export function ExplorerCanvas({
 		const hasEdgeColor = Object.values(et).some((s) => !!s?.color);
 		const hasEdgeWidth = Object.values(et).some((s) => s?.width != null);
 		const nodeStyle = {
+			// Explicit styling first, then the shared data-palette slot — the same
+			// resolution the type panel's dots use, so the legend matches the paint.
 			bgFill: (n: GraphNode) =>
-				hexToNum(nt[String(n.type ?? "")]?.color) ??
-				stableColorForType(n.type ? String(n.type) : undefined),
+				typeColorNumber(String(n.type ?? ""), nt[String(n.type ?? "")]?.color),
 			labelText: (n: GraphNode) => {
 				const lp = nt[String(n.type ?? "")]?.labelProperty;
 				if (lp) {
@@ -946,8 +916,12 @@ export function ExplorerCanvas({
 		const edgeStyle = {
 			...(hasEdgeColor
 				? {
-						strokeColor: (e: graph.GraphEdge) =>
-							hexToNum(et[String(e.type ?? "")]?.color) ?? DEFAULT_EDGE_COLOR,
+						strokeColor: (e: graph.GraphEdge) => {
+							const set = et[String(e.type ?? "")]?.color;
+							return set
+								? typeColorNumber(String(e.type ?? ""), set)
+								: DEFAULT_EDGE_COLOR;
+						},
 					}
 				: {}),
 			...(hasEdgeWidth

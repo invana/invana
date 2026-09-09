@@ -6,7 +6,13 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 } from "@invana/ui";
-import { Check, ChevronRight, HelpCircle, MessageSquare } from "lucide-react";
+import {
+	Check,
+	ChevronRight,
+	HelpCircle,
+	MessageSquare,
+	X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { formatCompactCount } from "../../../../lib/format";
 import type { SessionSort } from "../../../../services/api/sessions";
@@ -64,7 +70,8 @@ export interface SessionsPanelProps {
 	onRefresh: () => void;
 	/** True while a refetch is in flight — spins the refresh icon. */
 	isRefreshing: boolean;
-	/** Collapse the panel, handing the freed width back to the canvas. */
+	/** Close the assistant drawer. Sessions lives on the RIGHT and nowhere else
+	 *  (AD1/AD6), so this closes the drawer — it never touches the left rail. */
 	onClose: () => void;
 	/** List ordering (server-side); pinned always float to the top. */
 	sort: SessionSort;
@@ -479,6 +486,11 @@ export function SessionsPanel({
 				searchable
 				searchLabel="Search sessions"
 				onClose={onClose}
+				// The drawer is on the right, so its control is a close ✕ — the hi-fi
+				// draws exactly that (`Assistant · the shell`). A left-collapse chevron
+				// here promised to fold the left column, and did.
+				closeIcon={X}
+				closeLabel="Close the assistant"
 				// Search + filter only apply on the list, not inside a thread.
 				listControls={!inDetail}
 				filterMenu={

@@ -206,6 +206,26 @@ make studio-lint                # Lint (biome check)
 make studio-format              # Format (biome format)
 ```
 
+### Working against a local design-kit
+
+Studio's UI comes from the published `@invana/*` packages, and that is the default for everyone —
+you do not need a design-kit checkout to run Studio. To try a kit change before it is released,
+point Studio at your checkout for that run:
+
+```bash
+cd studio
+INVANA_DESIGN_KIT=../../design-kit pnpm dev     # or pnpm build
+```
+
+The path is resolved relative to `studio/`, so it works the same on macOS, Linux and Windows.
+`@invana/styling` resolves to its source; the rest resolve to their local `dist`, so run
+`pnpm build` in design-kit after editing them. Unset the variable and everything comes from npm
+again.
+
+Nothing about this is committed: a local link never enters `package.json`
+(`docs/for-developers/modules/platform/features/design-system.md` DS3/DS10). A kit change reaches
+`main` by being released and the dependency bumped — not by pointing Studio at a checkout.
+
 ### Docs
 
 ```bash
