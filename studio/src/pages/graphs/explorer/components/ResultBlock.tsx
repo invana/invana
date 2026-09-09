@@ -1,27 +1,32 @@
 import { Button } from "@invana/ui";
 import { Network } from "lucide-react";
 import type { QueryResponse } from "../../../../types/query";
-import { ResultsTable } from "./ResultsTable";
+import { emissionsFromResult } from "../lib/emissions";
+import { EmissionList } from "./emissions/EmissionCard";
 
-// Renders an assistant reply's result inline in the thread (docs/for-developers/modules/ask/features/the-answer-surface.md): a windowed
-// table for tabular results; a graph result is an offer on the reply's own line
-// instead (see `LoadToCanvasAction`) — the counts it used to box up are already
-// in the reply text and the Project step above it.
+// An assistant reply's result, rendered as the emissions it is
+// (docs/for-developers/modules/ask/features/the-answer-surface.md). Every one
+// of them goes through the emission card — header over a body (AS8) — rather
+// than a bare table under the reply.
+//
+// A graph result is the one that waits: until it is on the canvas it is an
+// offer on the reply's own line (see `LoadToCanvasAction`), because the counts
+// are already in the reply sentence and the Project step above it. Once it has
+// landed, the subgraph emission states what landed and what it did not replace
+// (AS5).
 // Results are transient (held in the page, re-fetched by re-run) — docs/for-developers/modules/ask/spec.md.
 
 export interface ResultBlockProps {
 	result: QueryResponse | null | undefined;
+	/** This reply's graph result is already painted on the canvas. */
+	onCanvas?: boolean;
 }
 
-export function ResultBlock({ result }: ResultBlockProps) {
-	if (!result) return null;
-
-	if (result.result_type === "tabular") {
-		if (!result.rows || result.rows.length === 0) return null;
-		return <ResultsTable rows={result.rows} />;
-	}
-
-	return null;
+export function ResultBlock({ result, onCanvas = false }: ResultBlockProps) {
+	const emissions = emissionsFromResult(result, { onCanvas }).filter(
+		(e) => e.kind !== "subgraph" || e.onCanvas,
+	);
+	return <EmissionList emissions={emissions} />;
 }
 
 /** The graph result a reply can paint, or `null` when it has nothing to load. */

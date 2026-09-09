@@ -64,3 +64,12 @@ docs/site/
 .understand-anything/
 # Local MCP servers — contains auth tokens
 .mcp.json
+
+# ─── Design canvas cache (scripts/design-pull.py) ───
+.design/
+
+# ─── Studio end-to-end tests ───
+studio/e2e/.auth/
+studio/test-results/
+studio/playwright-report/
+studio/blob-report/

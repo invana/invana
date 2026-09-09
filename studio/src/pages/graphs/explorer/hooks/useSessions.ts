@@ -8,7 +8,7 @@ import {
 } from "../../../../services/api/sessions";
 import {
 	type ThinkingStreamHandle,
-	messageFromEmission,
+	messageFromFrame,
 	thinkingsApi,
 } from "../../../../services/api/thinkings";
 import { useAuthStore } from "../../../../stores/auth.store";
@@ -16,8 +16,8 @@ import { useThinkingStore } from "../../../../stores/thinking.store";
 import type { QueryResponse, QueryRunPayload } from "../../../../types/query";
 import type { Session, SessionMessage } from "../../../../types/session";
 import {
-	type Emission,
 	LIVE_THINKING_STATUSES,
+	type ThoughtFrame,
 } from "../../../../types/thinking";
 
 // A session's title is seeded from its first message so it's never blank —
@@ -139,7 +139,7 @@ export function useSessions(
 	// closed on a terminal frame. Emissions fold into the thinking store.
 	const streams = useRef<Map<string, ThinkingStreamHandle>>(new Map());
 	const seed = useThinkingStore((s) => s.seed);
-	const applyEmission = useThinkingStore((s) => s.apply);
+	const applyFrame = useThinkingStore((s) => s.apply);
 	const views = useThinkingStore((s) => s.views);
 	// Latest callbacks, readable from stream handlers wired once.
 	const optsRef = useRef(opts);
@@ -173,8 +173,8 @@ export function useSessions(
 			const handle = thinkingsApi.stream(u, g, thinkingId, {
 				token: accessToken,
 				after,
-				onEmission: (e: Emission) => {
-					applyEmission(thinkingId, e);
+				onFrame: (e: ThoughtFrame) => {
+					applyFrame(thinkingId, e);
 					if (e.kind === "result") {
 						optsRef.current?.onResult?.({
 							sessionId,
@@ -190,7 +190,7 @@ export function useSessions(
 					) {
 						// The terminal frame carries the settled reply — patch it in so
 						// the thread updates before the refetch lands.
-						const m = messageFromEmission(
+						const m = messageFromFrame(
 							e.payload.message as Record<string, unknown> | undefined,
 						);
 						if (m) {
@@ -220,7 +220,7 @@ export function useSessions(
 			detailKey,
 			listPrefix,
 			seed,
-			applyEmission,
+			applyFrame,
 			patchDetail,
 		],
 	);

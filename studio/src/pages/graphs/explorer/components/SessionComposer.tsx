@@ -484,7 +484,10 @@ export function SessionComposer({
 			    hidden (QL is unreachable). Explorer keeps the NL/QL toggle. */}
 			{!isModeller && (
 				<Select value={mode} onValueChange={(v) => setMode(v as QueryMode)}>
-					<SelectTrigger className={FIXED_TRIGGER}>
+					{/* Named for the same reason the timeout select is: a control with
+					    only its current value as text is unreadable to a screen reader,
+					    and unaddressable to a test. */}
+					<SelectTrigger aria-label="Ask mode" className={FIXED_TRIGGER}>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>

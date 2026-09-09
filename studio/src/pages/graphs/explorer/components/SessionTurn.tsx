@@ -461,11 +461,6 @@ function SettledTurn({
 							{replyBody}
 						</ChatSessionActivitySubLine>
 					)}
-					{graph && loaded && (
-						<ChatSessionActivitySubLine className="pl-5">
-							you loaded this to canvas
-						</ChatSessionActivitySubLine>
-					)}
 					{isStopped && (
 						<ChatSessionActivitySubLine className="pl-5">
 							Interrupted · ask again, or narrow the question
@@ -498,7 +493,9 @@ function SettledTurn({
 							onClose={() => setShowContext(false)}
 						/>
 					)}
-					<ResultBlock result={result} />
+					{/* The reply's emissions. A landed subgraph says so here — it is
+					    the emission's own line, not a sub-line beside it (AS5, AS8). */}
+					<ResultBlock result={result} onCanvas={loaded} />
 				</>
 			}
 		>

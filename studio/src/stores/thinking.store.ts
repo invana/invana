@@ -5,15 +5,15 @@
 // ride the stream, so they stay visible after the reply settles).
 
 import { create } from "zustand";
-import { stepFromEmission } from "../services/api/thinkings";
+import { stepFromFrame } from "../services/api/thinkings";
 import type { QueryResponse } from "../types/query";
 import type {
 	Diagnosis,
-	Emission,
 	QueryProposed,
 	ThinkingStatus,
 	ThinkingStep,
 	ThinkingView,
+	ThoughtFrame,
 } from "../types/thinking";
 
 interface ThinkingState {
@@ -23,7 +23,7 @@ interface ThinkingState {
 		view: Pick<ThinkingView, "id" | "sessionId" | "messageId"> &
 			Partial<ThinkingView>,
 	) => void;
-	apply: (thinkingId: string, e: Emission) => void;
+	apply: (thinkingId: string, e: ThoughtFrame) => void;
 	remove: (thinkingId: string) => void;
 }
 
@@ -36,7 +36,7 @@ function upsertStep(steps: ThinkingStep[], step: ThinkingStep): ThinkingStep[] {
 	return next.sort((a, b) => a.seq - b.seq || a.attempt - b.attempt);
 }
 
-function fold(view: ThinkingView, e: Emission): ThinkingView {
+function fold(view: ThinkingView, e: ThoughtFrame): ThinkingView {
 	const p = e.payload;
 	const v: ThinkingView = { ...view, seq: Math.max(view.seq, e.seq) };
 	switch (e.kind) {
@@ -49,9 +49,9 @@ function fold(view: ThinkingView, e: Emission): ThinkingView {
 		case "step.started":
 		case "step.needs_input":
 		case "step.finished":
-			return { ...v, steps: upsertStep(v.steps, stepFromEmission(p)) };
+			return { ...v, steps: upsertStep(v.steps, stepFromFrame(p)) };
 		case "step.retrying": {
-			const step = stepFromEmission(p);
+			const step = stepFromFrame(p);
 			step.retryReason = p.reason as string | undefined;
 			return { ...v, steps: upsertStep(v.steps, step) };
 		}

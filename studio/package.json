@@ -9,7 +9,8 @@
 		"preview": "vite preview",
 		"lint": "biome check .",
 		"format": "biome format --write .",
-		"check-types": "tsc --noEmit"
+		"check-types": "tsc --noEmit",
+		"test:e2e": "playwright test"
 	},
 	"dependencies": {
 		"@codemirror/commands": "^6.10.3",
@@ -49,6 +50,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.0",
+		"@playwright/test": "^1.63.0",
 		"@tailwindcss/vite": "^4.0.0",
 		"@types/d3-force": "^3.0.10",
 		"@types/node": "^25.6.0",

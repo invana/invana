@@ -11,10 +11,10 @@
 import type { QueryResponse } from "../../types/query";
 import type { SessionMessage } from "../../types/session";
 import type {
-	Emission,
 	ThinkingStatus,
 	ThinkingStep,
 	ThinkingStepStatus,
+	ThoughtFrame,
 } from "../../types/thinking";
 import type { ThinkingListResponse } from "../../types/work";
 import { API_BASE_URL, request } from "./client";
@@ -86,7 +86,7 @@ export function toThinkingStep(s: ApiThinkingStep): ThinkingStep {
 }
 
 /** A step as the stream carries it (the runtime's `_step_payload`). */
-export function stepFromEmission(p: Record<string, unknown>): ThinkingStep {
+export function stepFromFrame(p: Record<string, unknown>): ThinkingStep {
 	return toThinkingStep({
 		id: String(p.step_id),
 		thinking_id: "",
@@ -201,7 +201,7 @@ export const thinkingsApi = {
 		),
 
 	/**
-	 * Tail a thinking's stream from `after`. `onEmission` receives every frame in
+	 * Tail a thinking's stream from `after`. `onFrame` receives every frame in
 	 * order; the handle closes itself after a terminal kind. `onError` fires when
 	 * the browser gives up reconnecting (it retries transient drops on its own).
 	 */
@@ -212,7 +212,7 @@ export const thinkingsApi = {
 		opts: {
 			token: string;
 			after: number;
-			onEmission: (e: Emission) => void;
+			onFrame: (e: ThoughtFrame) => void;
 			onError?: () => void;
 		},
 	): ThinkingStreamHandle => {
@@ -222,13 +222,13 @@ export const thinkingsApi = {
 		const es = new EventSource(url);
 		const handle = { close: () => es.close() };
 		const onFrame = (ev: MessageEvent<string>) => {
-			let frame: Emission;
+			let frame: ThoughtFrame;
 			try {
-				frame = JSON.parse(ev.data) as Emission;
+				frame = JSON.parse(ev.data) as ThoughtFrame;
 			} catch {
 				return;
 			}
-			opts.onEmission(frame);
+			opts.onFrame(frame);
 			if (TERMINAL_KINDS.has(frame.kind)) es.close();
 		};
 		for (const kind of EMISSION_KINDS) es.addEventListener(kind, onFrame);
@@ -243,7 +243,7 @@ export const thinkingsApi = {
 };
 
 /** Narrow the `message` payload a terminal frame carries into a SessionMessage. */
-export function messageFromEmission(
+export function messageFromFrame(
 	p: Record<string, unknown> | undefined,
 ): SessionMessage | null {
 	if (!p || typeof p.id !== "string") return null;

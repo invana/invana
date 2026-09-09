@@ -4,7 +4,7 @@
 // A session ask opens a *thinking*: a run of a workflow (understand → validate
 // → execute → project) whose steps are recorded one row per attempt and whose
 // events stream to Studio over SSE. `ThinkingStep` is the record; `ThinkingView`
-// is what the thinking store keeps while a run is live, folded from emissions.
+// is what the thinking store keeps while a run is live, folded from the frames.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { QueryResponse } from "./query";
@@ -91,8 +91,12 @@ export interface ThinkingView {
 	seq: number;
 }
 
-/** One frame of the thinking's stream. */
-export interface Emission {
+/**
+ * One frame of the thinking's stream — a step transition, a reasoning line, an
+ * emission arriving. Not an `Emission`: that is the produced answer part a
+ * reader sees, in `types/emission.ts` (docs/for-developers/terminology.md · Ask K9).
+ */
+export interface ThoughtFrame {
 	seq: number;
 	kind: string;
 	payload: Record<string, unknown>;
