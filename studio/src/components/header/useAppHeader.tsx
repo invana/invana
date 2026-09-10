@@ -9,15 +9,17 @@ import { Link, useLocation } from "react-router-dom";
 
 interface AppHeaderOptions {
 	/** Last breadcrumb segment for the current page. Defaults to a label
-	 *  derived from the URL (Graphs, Explorer, Modeller, Settings, etc.). */
+	 *  derived from the URL (Graphs, New graph, Profile, Settings). The graph
+	 *  page passes none: its URL is the graph (graph-detail-page.md G15), so
+	 *  `owner › graph` already names where you are. */
 	pageLabel?: string;
 	/** The object open on this screen — the canvas, the model, the agent. Drawn
-	 *  as the last crumb, after the screen: `owner › graph › Explorer › Defence
-	 *  theme`. Omitted when the screen holds nothing yet. */
+	 *  as the last crumb: `owner › graph › Defence theme`. Omitted when the
+	 *  screen holds nothing yet. */
 	objectLabel?: string;
 	/** Drop the breadcrumb entirely — used when `leftExtras` already names the
-	 *  current view (e.g. the Explorer/Modeller switcher), so the label would
-	 *  just be redundant. The separator still renders before `leftExtras`. */
+	 *  current view, so the label would just be redundant. The separator still
+	 *  renders before `leftExtras`. */
 	hideBreadcrumb?: boolean;
 	/** Extra content rendered to the right of the breadcrumb on the left side. */
 	leftExtras?: ReactNode;
@@ -38,9 +40,8 @@ interface AppHeaderOptions {
  *   [Invana Studio] | breadcrumb [+ leftExtras]   [center]   [rightExtras] [GitHubStars] [ThemeMenu] [FullscreenToggle] [panelControls]
  *
  * Breadcrumb behaviour (after the "Invana Studio" badge):
- * - Graph-scoped (`/u/:username/:graphSlug[/...]`): `owner › graph › screen`,
- *   plus `› object` when the screen has one open
- *   (e.g. `Explorer`). The owner + graph name are not shown.
+ * - Graph-scoped (`/u/:username/:graphSlug`): `owner › graph`, plus `› object`
+ *   when something is open on it.
  * - Otherwise: `@username / pageLabel` (e.g. `@ravi-merugu / Graphs`).
  * - If logged out, the leading user segment is dropped.
  */
@@ -198,10 +199,10 @@ function graphRestSegments(
 	rest: string | undefined,
 	graphRoot: string,
 ): Segment[] {
-	// The graph root redirects into the Explorer, so a missing tail means Explorer.
-	if (!rest) return [{ label: "Explorer" }];
-	if (rest === "explorer") return [{ label: "Explorer" }];
-	if (rest === "modeller") return [{ label: "Modeller" }];
+	// The graph's own URL *is* the page (graph-detail-page.md G15), so a missing
+	// tail adds no third crumb — `owner › graph` already names where you are.
+	// The page passes a `pageLabel` override for what is open on it.
+	if (!rest) return [];
 	if (rest === "settings") return [{ label: "Settings" }];
 	const settingsSub = rest.match(/^settings\/(.+)$/);
 	if (settingsSub) {

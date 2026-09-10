@@ -2,8 +2,6 @@ import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import { ArrowRight, ListChecks, Plug } from "lucide-react";
 
 interface Props {
-	/** Surface name shown in the heading — e.g. "Explorer", "Modeller". */
-	pageLabel: string;
 	/**
 	 * Why the surface is gated:
 	 * - `connection` (default): no `GraphConnection` attached yet.
@@ -16,9 +14,12 @@ interface Props {
 
 /**
  * Reusable "graph connection isn't set up" empty-state. Rendered wherever a
- * surface can't function without an attached `GraphConnection` — Explorer +
- * Modeller's leftSection today, future surfaces (agent runner, dataset
- * viewer, ...) the same way.
+ * surface can't function without an attached `GraphConnection`.
+ *
+ * It names the **graph**, not a screen. It used to take a `pageLabel` and say
+ * "Explorer isn't ready yet", which located the problem on a surface when what
+ * is missing belongs to the graph — and there is one page now anyway
+ * (graph-detail-page.md G15), so there is no screen name to put there.
  *
  * Self-contained: clicking "Open setup" calls `useSettingsPanel().setSection("info")`
  * to dock the Info panel (which hosts the Setup wizard with the "Set up →"
@@ -28,17 +29,13 @@ interface Props {
  * Designed for narrow panes — fits a ~260px wide leftSection without
  * scrolling. The card chrome adapts to whatever width its container offers.
  */
-export function SetupRequiredBanner({
-	pageLabel,
-	reason = "connection",
-}: Props) {
+export function SetupRequiredBanner({ reason = "connection" }: Props) {
 	const settingsPanel = useSettingsPanel();
-	const lowerLabel = pageLabel.toLowerCase();
 	const Icon = reason === "setup" ? ListChecks : Plug;
 	const body =
 		reason === "setup"
-			? `Finish the setup wizard (Graph Info + Instructions) before you can use the ${lowerLabel}.`
-			: `Attach a graph database connection to this graph before you can use the ${lowerLabel}.`;
+			? "Finish the setup wizard (Graph Info + Instructions) before you can query this graph."
+			: "Attach a graph database connection before you can query this graph.";
 
 	return (
 		<div className="h-full w-full flex items-center justify-center p-4">
@@ -47,7 +44,7 @@ export function SetupRequiredBanner({
 					<Icon className="w-5 h-5 text-muted-foreground" />
 				</div>
 				<div>
-					<h2 className="font-semibold">{pageLabel} isn't ready yet</h2>
+					<h2 className="font-semibold">This graph isn't ready yet</h2>
 					<p className="text-muted-foreground mt-1">{body}</p>
 				</div>
 				<button

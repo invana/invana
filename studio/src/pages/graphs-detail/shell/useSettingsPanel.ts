@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 
-// The left panel is a single-open accordion driven by one `?settings` param.
+// The left panel is a single-open accordion driven by one `?panel` param.
 // Most values are the bottom-rail settings sections; the rest are page-owned
 // view panels. They share the same param so the whole rail is mutually
 // exclusive with the exact same toggle as the bottom items — the page (via
@@ -35,9 +35,21 @@ export type SettingsSection =
 
 const DEFAULT_SECTION: SettingsSection = "info";
 
-const SETTINGS_PARAM = "settings";
+// One param per axis of the page (graph-detail-page.md G16):
+//
+//   ?panel=  the left column's open section — this hook
+//   ?page=   what fills mainSection (the canvas pages strip)
+//   ?ai=     the assistant drawer, on the right
+//
+// `?settings=` was this param's first name, from when every value in it was a
+// settings section. Most are not — Model, Datasets, Templates and the four work
+// surfaces are the page's own panels — so the param is named for the region it
+// drives rather than for the group that used to fill it. The old name is still
+// **read**, so a bookmark keeps working; it is never written.
+const PANEL_PARAM = "panel";
+const LEGACY_PANEL_PARAM = "settings";
 
-// Allow-list of valid sections. The `settings` search param is user-controlled
+// Allow-list of valid sections. The `panel` search param is user-controlled
 // (and can point at removed sections from stale links/bookmarks), so anything
 // not in this set falls back to DEFAULT_SECTION rather than crashing the render
 // on an undefined section lookup.
@@ -62,8 +74,12 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"workflows",
 ];
 
+// Retired keys, kept as aliases so a bookmark lands on the panel that now holds
+// the thing it named rather than on nothing. These are values of `?panel`; the
+// param's own old name is handled by LEGACY_PANEL_PARAM above.
+//
 // docs/for-developers/modules/explore/spec.md retired the Modeller page, so its two panel keys now name panels
-// that live on the one page. A bookmark keeps working instead of 404ing.
+// that live on the one page.
 const ALIASES: Partial<Record<string, SettingsSection>> = {
 	schema: "model",
 	// Stitching moved into the Model panel and the union became a page
@@ -91,17 +107,21 @@ const setExpandedState = (v: boolean) => {
 /**
  * URL-backed state for the docked Settings panel.
  *
- * - `isOpen`    — true when the `settings` search param is present.
+ * - `isOpen`    — true when the `panel` search param is present.
  * - `section`   — the selected section (defaults to "info").
  * - `expanded`  — true when the panel is shown at full width (in-memory).
- * - `open(section?)`     — sets `?settings=<section>`.
+ * - `open(section?)`     — sets `?panel=<section>`.
  * - `setSection(s)`      — switches to a different section without closing.
  * - `toggleExpanded()`   — flips the in-memory expanded flag.
- * - `close()`            — removes `?settings` from URL and resets expanded.
+ * - `close()`            — removes `?panel` from URL and resets expanded.
+ *
+ * Every write drops the legacy `?settings` key alongside setting `?panel`. A
+ * link that arrives with the old name is honoured once and then normalised, so
+ * two keys never disagree about which panel is open.
  */
 export function useSettingsPanel() {
 	const [params, setParams] = useSearchParams();
-	const raw = params.get(SETTINGS_PARAM);
+	const raw = params.get(PANEL_PARAM) ?? params.get(LEGACY_PANEL_PARAM);
 	const isOpen = raw !== null;
 	const resolved = raw ? (ALIASES[raw] ?? raw) : raw;
 	const section =
@@ -118,23 +138,22 @@ export function useSettingsPanel() {
 		() => false,
 	);
 
-	const open = useCallback(
-		(s: SettingsSection = DEFAULT_SECTION) => {
+	const write = useCallback(
+		(s: SettingsSection) => {
 			const next = new URLSearchParams(params);
-			next.set(SETTINGS_PARAM, s);
+			next.set(PANEL_PARAM, s);
+			next.delete(LEGACY_PANEL_PARAM);
 			setParams(next, { replace: true });
 		},
 		[params, setParams],
 	);
 
-	const setSection = useCallback(
-		(s: SettingsSection) => {
-			const next = new URLSearchParams(params);
-			next.set(SETTINGS_PARAM, s);
-			setParams(next, { replace: true });
-		},
-		[params, setParams],
+	const open = useCallback(
+		(s: SettingsSection = DEFAULT_SECTION) => write(s),
+		[write],
 	);
+
+	const setSection = useCallback((s: SettingsSection) => write(s), [write]);
 
 	const toggleExpanded = useCallback(() => {
 		setExpandedState(!expandedState);
@@ -143,7 +162,8 @@ export function useSettingsPanel() {
 	const close = useCallback(() => {
 		setExpandedState(false);
 		const next = new URLSearchParams(params);
-		next.delete(SETTINGS_PARAM);
+		next.delete(PANEL_PARAM);
+		next.delete(LEGACY_PANEL_PARAM);
 		setParams(next, { replace: true });
 	}, [params, setParams]);
 

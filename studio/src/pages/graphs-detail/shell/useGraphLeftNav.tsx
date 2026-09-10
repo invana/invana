@@ -75,7 +75,7 @@ const VIEW_SECTIONS: SectionMeta[] = [
  * The one left rail (icon column). Surfaces:
  *
  * - Top: the page's own panels — Model · Layers · Links · Datasets · Templates ·
- *   Projects · Tasks · Agents · Workflows. Every one is a `?settings` key, so
+ *   Projects · Tasks · Agents · Workflows. Every one is a `?panel` key, so
  *   the whole rail is a single-open accordion with one mechanism. Sessions is
  *   not among them: it is the assistant drawer, on the right, opened from the
  *   header.

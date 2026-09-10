@@ -1,5 +1,5 @@
 // The Explorer's canvas Layers browser, docked in the left rail under
-// `?settings=layers`. Lists every layer registered on the live `GraphCanvas`
+// `?panel=layers`. Lists every layer registered on the live `GraphCanvas`
 // (background / graph / minimap …) as a file-tree, top layer first. The Graph
 // layer expands into its painted contents grouped by node/edge type with live
 // counts; each type expands into its individual elements. Each layer row carries
@@ -54,7 +54,7 @@ import {
 interface Props {
 	/** The live canvas engine (null until `<Canvas>` publishes it). */
 	canvas: GraphCanvas | null;
-	/** Collapse the panel (closes the shared `?settings=layers` rail key). */
+	/** Collapse the panel (closes the shared `?panel=layers` rail key). */
 	onClose?: () => void;
 }
 

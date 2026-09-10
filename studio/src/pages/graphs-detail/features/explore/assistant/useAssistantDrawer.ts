@@ -1,7 +1,7 @@
 /**
  * The assistant drawer's own URL state (`?ai=`).
  *
- * **Two axes, two params.** The left panel lives in `?settings=` and the thread
+ * **Two axes, two params.** The left panel lives in `?panel=` and the thread
  * lives in `?ai=` — they are independent, which is the proof they were never
  * peers (docs/for-developers/modules/explore/features/the-assistant-drawer.md).
  * Before this, asking meant giving up whatever panel you had open; now the

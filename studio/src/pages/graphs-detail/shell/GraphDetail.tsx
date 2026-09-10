@@ -30,20 +30,15 @@ interface MainSectionConfig {
 	minSize?: number | string;
 }
 
-export type GraphDetailSection = "overview" | "explorer" | "modeller";
-
 interface GraphDetailProps {
-	/** Drives the left-rail "active page" highlight. */
-	sectionId: GraphDetailSection;
-	/** Last breadcrumb segment + footer right-side label. */
-	pageLabel: string;
 	/** The object open on this screen — drawn as the last breadcrumb crumb,
-	 *  after the screen name. Omitted when nothing is open. */
+	 *  after `owner › graph › panel`. Omitted when nothing is open. There is no
+	 *  *screen* crumb: the graph's URL is the page (graph-detail-page.md G15),
+	 *  so what follows the graph is the open panel, then what it opened. */
 	objectLabel?: string;
-	/** Page-side left panel (e.g. SessionsPanel in Explorer, SchemaNav in
-	 *  Modeller). Shown only while this view's native `?settings` key is open
-	 *  (`sessions` / `schema`); a settings section docks the SettingsPanel here
-	 *  instead, and nothing open means no left column. Overview omits this. */
+	/** Page-side left panel. Shown only while a page-owned `?settings` key is
+	 *  open; a settings section docks the SettingsPanel here instead, and
+	 *  nothing open means no left column. */
 	leftSection?: SectionConfig;
 	/**
 	 * Show `leftSection` while no rail key is open, as the column's resting
@@ -62,8 +57,7 @@ interface GraphDetailProps {
 	/** Slot inside ConnectionStatusBar (left of footer) for page-specific
 	 *  counters — "0 nodes · 0 relationships · 0 queries", etc. */
 	statusMetrics?: ReactNode;
-	/** Extras rendered before the AppVersion + pageLabel in the footer
-	 *  right cluster (e.g. Modeller's "schema v1"). */
+	/** Extras rendered before the AppVersion in the footer right cluster. */
 	footerRightExtras?: ReactNode;
 	/** Page-specific header right extras (e.g. Modeller's Introspect +
 	 *  Refresh buttons). */
@@ -89,25 +83,26 @@ interface GraphDetailProps {
 //
 // `sessions` is deliberately absent: it is the assistant drawer, on the right
 // (the-assistant-drawer.md AD1). It stays in ALL_NATIVE_SECTIONS below so a
-// stale `?settings=sessions` link is still recognised as page-owned — the page
+// stale `?panel=sessions` link is still recognised as page-owned — the page
 // answers it by opening the drawer — rather than docking the SettingsPanel.
 //
-// `skills` is native to the Explorer and a settings section everywhere else.
-// That is deliberate: a skill is *configured* like a connection but *read* like
-// work — "is this prose doing anything?" is answered by the usage list, which
-// only exists beside the agents and steps it is talking about.
-const NATIVE_SECTIONS: Partial<Record<GraphDetailSection, SettingsSection[]>> =
-	{
-		explorer: [
-			"model",
-			"layers",
-			"projects",
-			"tasks",
-			"agents",
-			"workflows",
-			"skills",
-		],
-	};
+// `skills` is page-owned rather than a settings section. That is deliberate: a
+// skill is *configured* like a connection but *read* like work — "is this prose
+// doing anything?" is answered by the usage list, which only exists beside the
+// agents and steps it is talking about.
+//
+// This used to be a record keyed by a `GraphDetailSection` ("overview" |
+// "explorer" | "modeller") with one key filled in. There is one page, so it is
+// one list.
+const PAGE_OWNED_SECTIONS: SettingsSection[] = [
+	"model",
+	"layers",
+	"projects",
+	"tasks",
+	"agents",
+	"workflows",
+	"skills",
+];
 const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 	"sessions",
 	"schema",
@@ -122,20 +117,18 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 ];
 
 /**
- * Shared shell for every graph-scoped detail page (Overview, Explorer,
- * Modeller — and any future siblings). Owns:
+ * The shell for the graph page — one page, at the graph's own URL
+ * (graph-detail-page.md G1 · G15). Owns:
  *
  * - The breadcrumb header (`useAppHeader`) and left rail (`useGraphLeftNav`).
  * - SettingsPanel takeover: docked replaces `leftSection`; expanded replaces
  *   `mainSection` and hides both `leftSection` and `rightSection`.
  * - Footer with the shared `ConnectionStatusBar` (connection chip + page metrics)
- *   and a right cluster (extras + `AppVersion` + page label).
+ *   and a right cluster (extras + `AppVersion`).
  *
  * Pages provide their own data + content slots; layout/wiring lives here.
  */
 export function GraphDetail({
-	sectionId,
-	pageLabel,
 	objectLabel,
 	leftSection,
 	leftSectionIsDefault = false,
@@ -160,8 +153,11 @@ export function GraphDetail({
 	// **No mode switch** (docs/for-developers/modules/explore/spec.md). The header is a breadcrumb naming the
 	// graph and the open panel; the view crumb follows the rail, so it answers
 	// "where am I?" without being a second way to navigate.
+	// `owner › graph › panel › object`. The panel crumb is the `?panel` value
+	// verbatim (G16), so the breadcrumb is a literal reading of the URL — the two
+	// crumbs before it are identifiers too, the username and the slug.
 	const header = useAppHeader({
-		pageLabel,
+		pageLabel: settingsPanel.isOpen ? settingsPanel.section : undefined,
 		objectLabel,
 		rightExtras: headerRightExtras,
 		panelControls: headerPanelControls,
@@ -172,7 +168,7 @@ export function GraphDetail({
 	// (SessionsPanel / SchemaNav) opens under its native key; every other value
 	// is a bottom-rail settings section that renders the SettingsPanel. A value
 	// belonging to the *other* view's native key shows nothing here.
-	const nativeKeys = NATIVE_SECTIONS[sectionId] ?? [];
+	const nativeKeys = PAGE_OWNED_SECTIONS;
 	const sectionIsNative = ALL_NATIVE_SECTIONS.includes(settingsPanel.section);
 	const showNative =
 		settingsPanel.isOpen && nativeKeys.includes(settingsPanel.section);

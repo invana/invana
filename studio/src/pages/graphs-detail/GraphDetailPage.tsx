@@ -306,8 +306,8 @@ export function GraphDetailPage() {
 	// The assistant lives on its own axis (`?ai=`), so opening it never costs the
 	// panel you had open (docs/for-developers/modules/explore/features/the-assistant-drawer.md).
 	const assistant = useAssistantDrawer();
-	// Sessions used to be a left-rail panel. Links carrying `?settings=sessions`
-	// (and `?settings=messages`, which aliases onto it) still exist, so honour
+	// Sessions used to be a left-rail panel. Links carrying `?panel=sessions`
+	// (and `?panel=messages`, which aliases onto it) still exist, so honour
 	// them where the panel actually lives now: open the drawer, drop the rail
 	// key. One write, not two — `settingsPanel.close()` followed by
 	// `assistant.open()` would each rebuild the query string from its own
@@ -360,7 +360,7 @@ export function GraphDetailPage() {
 
 	// Layers is a canvas-only panel: if the session (its canvas) closes while
 	// Layers is the open rail section, fall back to Sessions so we don't leave a
-	// dangling `?settings=layers` with no matching (now-hidden) rail icon.
+	// dangling `?panel=layers` with no matching (now-hidden) rail icon.
 	const { section: settingsSection, isOpen: settingsIsOpen } = settingsPanel;
 	const setPanelSection = settingsPanel.setSection;
 	useEffect(() => {
@@ -1773,9 +1773,9 @@ export function GraphDetailPage() {
 	// draw it there): the left rail is for the page's own panels, and asking
 	// never costs you the one you had open. Its close closes the drawer.
 	const sessionsContent = connectionMissing ? (
-		<SetupRequiredBanner pageLabel="Explorer" reason="connection" />
+		<SetupRequiredBanner reason="connection" />
 	) : setupIncomplete ? (
-		<SetupRequiredBanner pageLabel="Explorer" reason="setup" />
+		<SetupRequiredBanner reason="setup" />
 	) : (
 		<SessionsPanel
 			availableLanguages={availableLanguages}
@@ -2266,11 +2266,11 @@ export function GraphDetailPage() {
 		// in GraphDetail's header (a sibling of <Canvas>, outside its own provider).
 		<CanvasContext.Provider value={canvas}>
 			<GraphDetail
-				sectionId="explorer"
-				pageLabel="Explorer"
 				// The last crumb is what is open — the canvas you are looking at,
-				// named by its session (`ExplorerHiFi` draws it as
-				// `ravi › finance › Explorer › Defence theme — Sep 2026`).
+				// named by its session: `ravi › finance › Defence theme — Sep 2026`.
+				// There is no screen crumb before it. `Explorer` used to sit there,
+				// which named the page after one of its ten `leftNav` items
+				// (graph-detail-page.md G15).
 				objectLabel={
 					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
 				}
@@ -2307,7 +2307,7 @@ export function GraphDetailPage() {
 						</div>
 					) : undefined
 				}
-				// GraphDetail shows this only while `?settings=sessions` is the open
+				// GraphDetail shows this only while `?panel=sessions` is the open
 				// rail panel; otherwise it docks a settings section or nothing.
 				leftSection={{
 					// Generous max so long Cypher/Gremlin queries can spread out.

@@ -31,7 +31,7 @@ interface Props {
  * `@invana/ui` `TabbedPanel` — most sections have a single tab (the section
  * itself) while Connection hosts a two-tab nested panel (Connection +
  * Capabilities). Switching between sections is driven by the rail icons via
- * `?settings=<section>` (see `useGraphLeftNav`).
+ * `?panel=<section>` (see `useGraphLeftNav`).
  *
  * The TabbedPanel's built-in chrome handles the close button (wired to
  * `useSettingsPanel().close`); the maximize button lives in `headerActions`.

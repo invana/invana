@@ -27,9 +27,8 @@ interface SectionMeta {
 	/**
 	 * The docked SettingsPanel section this row opens. We switch the panel in
 	 * place via `useSettingsPanel().setSection` rather than `<Link>`-ing to a
-	 * URL: the wizard lives inside the panel, and the graph root redirects
-	 * (`/u/:u/:s` → `/explorer`) drop any `?settings=` query string, which would
-	 * bounce the user to the page's empty-state instead of the form.
+	 * URL: the wizard lives inside the panel, so switching sections is not
+	 * navigation, and doing it in place keeps the rest of the page mounted.
 	 */
 	settingsSection: SettingsSection;
 }
