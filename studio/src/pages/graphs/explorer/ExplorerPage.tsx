@@ -104,6 +104,7 @@ import { LinksPanel } from "./components/model/LinksPanel";
 import { ModelCanvas } from "./components/model/ModelCanvas";
 import { ModelPanel, type ModelSelection } from "./components/model/ModelPanel";
 import { useAssistantDrawer } from "./hooks/useAssistantDrawer";
+import { useCanvasStates } from "./hooks/useCanvasStates";
 import { useExpandNode } from "./hooks/useExpandNode";
 import { useSessions } from "./hooks/useSessions";
 import { STATE_THUMB_MAX_EDGE, captureBanner } from "./lib/captureBanner";
@@ -417,17 +418,14 @@ export function ExplorerPage() {
 	// Full current canvas contents — drives the Inspector (`allItems` / `selected`)
 	// and the seed re-fed to a freshly-mounted canvas (e.g. on a backend remount).
 	// A fresh query *replaces* it; a node-expand *appends* to it (docs/for-developers/modules/explore/features/graph-canvas.md).
-	const [canvasData, setCanvasData] = useState<QueryResultItem[]>([]);
+	// Held per canvas by `useCanvasStates` (below), not per page — a second
+	// canvas can hold its own contents at the same time. Resolved against the
+	// active one, so every caller below reads and writes exactly as before.
 	// Elements the graph no longer holds, found when the canvas reopened (GC5).
 	// Kept as ids rather than removed from `canvasData`, because the point is that
 	// they are still drawn.
-	const [missingIds, setMissingIds] = useState<Set<string>>(new Set());
-	// Mirror in a ref so the imperative expand path and the backend-remount reseed
-	// can read the latest contents without re-deriving the GraphLayer seed.
+
 	const canvasDataRef = useRef<QueryResultItem[]>([]);
-	useEffect(() => {
-		canvasDataRef.current = canvasData;
-	}, [canvasData]);
 
 	// What `<GraphLayer data>` is seeded/replaced with. Its *reference* only changes
 	// on a full repaint (fresh query / load-to-canvas / restore) or a backend
@@ -435,10 +433,6 @@ export function ExplorerPage() {
 	// (the non-destructive path) so existing node positions survive. Re-feeding the
 	// whole dataset here would call the destructive `setData`, wiping every position
 	// and re-laying the graph out from the origin on each expand.
-	const [seedData, setSeedData] = useState<EngineGraphData>({
-		nodes: [],
-		edges: [],
-	});
 
 	// Per-message query results (docs/for-developers/modules/ask/features/the-answer-surface.md): transient, keyed by assistant message
 	// id, populated on send/rerun and rendered inline in the thread.
@@ -492,17 +486,6 @@ export function ExplorerPage() {
 		return canUseWebGPU() ? "webgpu" : "webgl";
 	});
 
-	// Switching the backend remounts the canvas (ExplorerCanvas keys on `backend`),
-	// which rebuilds the store from the GraphLayer seed. Reseed with the full
-	// current contents first — including node-expand additions, which were appended
-	// straight to the store and so aren't in the paint-only `seedData` — so nothing
-	// is lost across the switch.
-	const setBackend = useCallback((b: CanvasBackend) => {
-		localStorage.setItem(BACKEND_STORAGE_KEY, b);
-		setSeedData(adaptItems(canvasDataRef.current));
-		setBackendState(b);
-	}, []);
-
 	// Toggling the left column no longer remounts the canvas: GraphDetail keeps the
 	// main (canvas) panel mounted at a stable position and renders the sidebar as a
 	// conditional sibling, so the live store — positions and all — survives a panel
@@ -537,7 +520,6 @@ export function ExplorerPage() {
 	// reopenable from the "?" in the canvas header.
 	// Per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md) for the active canvas — hydrated from it on open,
 	// edited in the StylingPanel, applied live by the renderer + persisted.
-	const [styling, setStyling] = useState<CanvasStyling>({});
 	// Canvas list — used to resolve an existing session's canvas when opening it
 	// from the sessions list (`handleOpenSession`). Titles/purposes for the tabs
 	// and edit dialog come from the session + a direct canvas fetch, not this.
@@ -547,6 +529,44 @@ export function ExplorerPage() {
 	});
 	const activeCanvasId =
 		openTabs.find((t) => t.sessionId === activeSessionId)?.id ?? null;
+
+	// Canvas contents, per canvas. The five values and five setters below are the
+	// ones the page has always used — `useCanvasStates` just resolves them
+	// against the active canvas instead of holding one canvas's worth for the
+	// whole page (the-shell.md).
+	const {
+		items: canvasData,
+		seed: seedData,
+		styling,
+		selectedId,
+		missingIds,
+		setItems: setCanvasData,
+		setSeed: setSeedData,
+		setStyling,
+		setSelectedId,
+		setMissingIds,
+		forget: forgetCanvasState,
+	} = useCanvasStates(activeCanvasId);
+
+	// Switching the backend remounts the canvas (ExplorerCanvas keys on `backend`),
+	// which rebuilds the store from the GraphLayer seed. Reseed with the full
+	// current contents first — including node-expand additions, which were appended
+	// straight to the store and so aren't in the paint-only `seedData` — so nothing
+	// is lost across the switch.
+	const setBackend = useCallback(
+		(b: CanvasBackend) => {
+			localStorage.setItem(BACKEND_STORAGE_KEY, b);
+			setSeedData(adaptItems(canvasDataRef.current));
+			setBackendState(b);
+		},
+		[setSeedData],
+	);
+
+	// Mirror the active canvas's contents in a ref so the imperative expand path
+	// and the backend-remount reseed read the latest without re-deriving the seed.
+	useEffect(() => {
+		canvasDataRef.current = canvasData;
+	}, [canvasData]);
 	// Mirror in a ref so the delayed state-capture (which runs after the canvas
 	// settles) reads the canvas that's active *now*, not the one closed over when
 	// the turn fired.
@@ -603,7 +623,7 @@ export function ExplorerPage() {
 				});
 			}
 		},
-		[activeCanvasId, username, graphSlug],
+		[activeCanvasId, username, graphSlug, setStyling],
 	);
 
 	// Node/edge types currently on the canvas (+ their property keys) — the rows
@@ -629,7 +649,6 @@ export function ExplorerPage() {
 	}, [canvasData]);
 
 	// Clicked node/edge id, lifted from the canvas by <InspectorSelectionBridge>.
-	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const selected: QueryResultItem | null = selectedId
 		? (canvasData.find((i) => String(i.id) === selectedId) ?? null)
 		: null;
@@ -641,7 +660,7 @@ export function ExplorerPage() {
 			setSelectedId(id);
 			openInspector();
 		},
-		[openInspector],
+		[openInspector, setSelectedId],
 	);
 
 	// The engine resolves capabilities from the live connector and returns
@@ -654,47 +673,50 @@ export function ExplorerPage() {
 		: FALLBACK_QUERY_LANGUAGES;
 	const defaultLanguage: QueryLanguage = availableLanguages[0] ?? "cypher";
 
-	const paintCanvas = useCallback((result: QueryResponse | null) => {
-		if (result?.result_type !== "graph" || !result.data) return;
-		const data = result.data;
-		// `explorer.transform` span (docs/for-developers/modules/platform/features/telemetry.md) — time the dedupe of query results
-		// before they're handed to the canvas. No-ops when there's no active run.
-		measureSync(runRef.current, "explorer.transform", (span) => {
-			// Path queries (e.g. `MATCH path = (n)-[r]->() RETURN path`) repeat shared
-			// endpoints once per row, so the engine returns the same node/edge id many
-			// times. The canvas store rejects duplicate ids (GraphStore.addNode), so
-			// dedupe by id here — keeping the first occurrence — before painting.
-			const nodeMap = new Map<string, QueryResultItem>();
-			for (const n of data.nodes) {
-				const id = String(n.id);
-				if (!nodeMap.has(id)) nodeMap.set(id, { ...n, type: "vertex" });
-			}
-			const edgeMap = new Map<string, QueryResultItem>();
-			for (const e of data.edges) {
-				const id = String(e.id);
-				if (!edgeMap.has(id)) edgeMap.set(id, { ...e, type: "edge" });
-			}
-			const nodes = [...nodeMap.values()];
-			const edges = [...edgeMap.values()];
-			const items = [...nodes, ...edges];
-			setCanvasData(items);
-			setSelectedId(null);
-			// Replace the canvas seed (full repaint → destructive setData + relayout).
-			// `explorer.adapt` span (docs/for-developers/modules/platform/features/telemetry.md) — time mapping results to GraphData.
-			setSeedData(
-				measureSync(runRef.current, "explorer.adapt", (adaptSpan) => {
-					const seed = adaptItems(items);
-					adaptSpan?.setAttribute("explorer.node_count", seed.nodes.length);
-					adaptSpan?.setAttribute("explorer.edge_count", seed.edges.length);
-					return seed;
-				}),
-			);
-			span?.setAttribute("explorer.raw_nodes", data.nodes.length);
-			span?.setAttribute("explorer.raw_edges", data.edges.length);
-			span?.setAttribute("explorer.node_count", nodes.length);
-			span?.setAttribute("explorer.edge_count", edges.length);
-		});
-	}, []);
+	const paintCanvas = useCallback(
+		(result: QueryResponse | null) => {
+			if (result?.result_type !== "graph" || !result.data) return;
+			const data = result.data;
+			// `explorer.transform` span (docs/for-developers/modules/platform/features/telemetry.md) — time the dedupe of query results
+			// before they're handed to the canvas. No-ops when there's no active run.
+			measureSync(runRef.current, "explorer.transform", (span) => {
+				// Path queries (e.g. `MATCH path = (n)-[r]->() RETURN path`) repeat shared
+				// endpoints once per row, so the engine returns the same node/edge id many
+				// times. The canvas store rejects duplicate ids (GraphStore.addNode), so
+				// dedupe by id here — keeping the first occurrence — before painting.
+				const nodeMap = new Map<string, QueryResultItem>();
+				for (const n of data.nodes) {
+					const id = String(n.id);
+					if (!nodeMap.has(id)) nodeMap.set(id, { ...n, type: "vertex" });
+				}
+				const edgeMap = new Map<string, QueryResultItem>();
+				for (const e of data.edges) {
+					const id = String(e.id);
+					if (!edgeMap.has(id)) edgeMap.set(id, { ...e, type: "edge" });
+				}
+				const nodes = [...nodeMap.values()];
+				const edges = [...edgeMap.values()];
+				const items = [...nodes, ...edges];
+				setCanvasData(items);
+				setSelectedId(null);
+				// Replace the canvas seed (full repaint → destructive setData + relayout).
+				// `explorer.adapt` span (docs/for-developers/modules/platform/features/telemetry.md) — time mapping results to GraphData.
+				setSeedData(
+					measureSync(runRef.current, "explorer.adapt", (adaptSpan) => {
+						const seed = adaptItems(items);
+						adaptSpan?.setAttribute("explorer.node_count", seed.nodes.length);
+						adaptSpan?.setAttribute("explorer.edge_count", seed.edges.length);
+						return seed;
+					}),
+				);
+				span?.setAttribute("explorer.raw_nodes", data.nodes.length);
+				span?.setAttribute("explorer.raw_edges", data.edges.length);
+				span?.setAttribute("explorer.node_count", nodes.length);
+				span?.setAttribute("explorer.edge_count", edges.length);
+			});
+		},
+		[setCanvasData, setSeedData, setSelectedId],
+	);
 
 	// ── Saved canvases + tabs (docs/for-developers/modules/explore/features/canvases.md) ─────────────────────────────────────────
 	// Node positions from the live canvas store, keyed by id — captured on save so
@@ -783,7 +805,15 @@ export function ExplorerPage() {
 					// it does not make the drawing wrong.
 				});
 		},
-		[username, graphSlug],
+		[
+			username,
+			graphSlug,
+			setCanvasData,
+			setSeedData,
+			setStyling,
+			setSelectedId,
+			setMissingIds,
+		],
 	);
 
 	// Capture a downscaled banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md), honouring the throttle
@@ -1048,6 +1078,9 @@ export function ExplorerPage() {
 			graphSlug,
 			paintFromCanvas,
 			openSession,
+			setCanvasData,
+			setStyling,
+			setSelectedId,
 		],
 	);
 
@@ -1108,6 +1141,10 @@ export function ExplorerPage() {
 		magnet,
 		refresh,
 		openSession,
+		setCanvasData,
+		setSeedData,
+		setStyling,
+		setSelectedId,
 	]);
 
 	// Close a tab (does NOT delete the canvas). If it was active, save it and fall
@@ -1120,6 +1157,9 @@ export function ExplorerPage() {
 			if (wasActive) await persistActiveCanvas();
 			const remaining = openTabs.filter((t) => t.id !== id);
 			setOpenTabs(remaining);
+			// The canvas is gone, so its contents are too — otherwise the record
+			// keeps every canvas the session ever opened.
+			forgetCanvasState(id);
 			if (!wasActive) return;
 			const next = remaining[remaining.length - 1];
 			if (next) {
@@ -1131,7 +1171,17 @@ export function ExplorerPage() {
 				backToList();
 			}
 		},
-		[openTabs, activeSessionId, persistActiveCanvas, openCanvasTab, backToList],
+		[
+			openTabs,
+			activeSessionId,
+			persistActiveCanvas,
+			openCanvasTab,
+			backToList,
+			forgetCanvasState,
+			setCanvasData,
+			setSeedData,
+			setSelectedId,
+		],
 	);
 
 	// ── Node expand / graph traversal (docs/for-developers/modules/explore/features/graph-canvas.md) ────────────────────────────────
@@ -1241,7 +1291,7 @@ export function ExplorerPage() {
 			store.addData(seed);
 			void canvas?.runLayout(ACTIVE_LAYOUT_ID);
 		},
-		[canvas],
+		[canvas, setCanvasData],
 	);
 
 	const expand = useExpandNode(username, graphSlug);
@@ -1570,7 +1620,7 @@ export function ExplorerPage() {
 		setSeedData({ nodes: [], edges: [] });
 		setCanvasData([]);
 		setSelectedId(null);
-	}, [activeSessionId]);
+	}, [activeSessionId, setCanvasData, setSeedData, setSelectedId]);
 
 	// Returning to the list (breadcrumb) closes the thread. Flush the canvas first
 	// so the last edits before the debounced autosave aren't lost, then hand off to
@@ -1648,6 +1698,9 @@ export function ExplorerPage() {
 			itemsFromStore,
 			openSession,
 			refresh,
+			setCanvasData,
+			setStyling,
+			setSelectedId,
 		],
 	);
 
