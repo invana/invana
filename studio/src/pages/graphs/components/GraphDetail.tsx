@@ -1,9 +1,4 @@
-import { AppLayoutV1 } from "@invana/themes";
-import {
-	ResizableHandle,
-	ResizablePanel,
-	ResizablePanelGroup,
-} from "@invana/ui";
+import { AppLayoutV2 } from "@invana/themes";
 import type { ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { useAppHeader } from "../../../components/header/useAppHeader";
@@ -17,8 +12,10 @@ import { useGraphConnectionQuery } from "../../../hooks/queries/useGraphs";
 import { AppVersion } from "./AppVersion";
 import { GraphStatusBar } from "./GraphStatusBar";
 
-// Mirror the AppLayoutV2 SectionConfig shape without importing it (the
-// theme package doesn't re-export the type at the top level).
+// The shell's own section shapes. Re-declared rather than imported because
+// `@invana/themes` does not export them at the top level; they are the same
+// four keys `AppLayoutV2` reads, so a page written against these is written
+// against the shell.
 interface SectionConfig {
 	content: ReactNode;
 	defaultSize?: number | string;
@@ -218,83 +215,21 @@ export function GraphDetail({
 
 	const effectiveRightSection = settingsExpanded ? undefined : rightSection;
 
-	// We build the horizontal split ourselves on top of AppLayoutV1 (which takes a
-	// raw `main`) rather than using AppLayoutV2's `leftSection`/`mainSection` props.
-	// AppLayoutV2 renders the main content through a `leftSection ? <Group>…</Group>
-	// : <div>…</div>` ternary, so toggling the left panel swaps the *element type* at
-	// the main content's parent position — React unmounts and remounts the whole
-	// subtree, including the Explorer/Modeller canvas, which then rebuilds its store
-	// from the seed and re-runs layout from origin on every panel open/close.
-	//
-	// Here the `editor-panel` holding the main content is ALWAYS mounted at a
-	// stable position, and the sidebar is a *conditional sibling before it* — the
-	// exact pattern AppLayoutV2 itself uses for its right (auxiliary) panel, which
-	// is why toggling the inspector never remounts the canvas. React reconciles the
-	// stable-position editor panel across sidebar toggles, so the canvas survives
-	// and keeps its live positions. Structure/classNames otherwise mirror
-	// AppLayoutV2 so sizing behaviour is unchanged.
-	const mainArea = (
-		<div className="flex-1 h-full">
-			<ResizablePanelGroup orientation="horizontal" id="main-layout">
-				<ResizablePanel
-					id="left-main-area"
-					defaultSize={effectiveRightSection ? "800px" : undefined}
-					minSize={effectiveRightSection ? "400px" : undefined}
-				>
-					<ResizablePanelGroup orientation="horizontal" id="editor-horizontal">
-						{effectiveLeftSection && (
-							<>
-								<ResizablePanel
-									id="sidebar-panel"
-									defaultSize={effectiveLeftSection.defaultSize ?? "250px"}
-									minSize={effectiveLeftSection.minSize ?? "150px"}
-									maxSize={effectiveLeftSection.maxSize ?? "500px"}
-									collapsible={effectiveLeftSection.collapsible ?? true}
-									groupResizeBehavior="preserve-pixel-size"
-								>
-									<div className="h-full overflow-auto bg-card">
-										{effectiveLeftSection.content}
-									</div>
-								</ResizablePanel>
-								<ResizableHandle withHandle className="w-1" />
-							</>
-						)}
-						<ResizablePanel
-							id="editor-panel"
-							defaultSize={effectiveMainSection.defaultSize ?? "600px"}
-							minSize={effectiveMainSection.minSize ?? "400px"}
-						>
-							<div className="h-full overflow-auto">
-								{effectiveMainSection.content}
-							</div>
-						</ResizablePanel>
-					</ResizablePanelGroup>
-				</ResizablePanel>
-				{effectiveRightSection && (
-					<>
-						<ResizableHandle withHandle className="w-1" />
-						<ResizablePanel
-							id="auxiliary-panel"
-							defaultSize={effectiveRightSection.defaultSize ?? "300px"}
-							minSize={effectiveRightSection.minSize ?? "200px"}
-							maxSize={effectiveRightSection.maxSize ?? "600px"}
-							collapsible={effectiveRightSection.collapsible ?? true}
-						>
-							<div className="h-full overflow-auto bg-card">
-								{effectiveRightSection.content}
-							</div>
-						</ResizablePanel>
-					</>
-				)}
-			</ResizablePanelGroup>
-		</div>
-	);
-
+	// The shell owns the layout (DS12). It keeps `mainSection` mounted at a
+	// stable position with each side region as a conditional sibling, so opening
+	// a panel never remounts the canvas — a property of the shell since
+	// `@invana/themes` 0.0.23, not something a page re-implements to protect
+	// itself. `idPrefix` is stable rather than the default `useId()` value
+	// because the Explorer nests a canvas app inside main, and the e2e specs
+	// locate panels by id.
 	return (
-		<AppLayoutV1
+		<AppLayoutV2
+			idPrefix="graph-detail"
 			leftNav={leftNav}
 			header={header}
-			main={mainArea}
+			leftSection={effectiveLeftSection}
+			mainSection={effectiveMainSection}
+			rightSection={effectiveRightSection}
 			footer={{
 				className: "!h-[25px]",
 				left: (
