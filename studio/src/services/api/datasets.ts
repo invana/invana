@@ -1,3 +1,4 @@
+import { request } from "@/services/api/client";
 import type {
 	DatasetResponse,
 	DatasetSummary,
@@ -5,8 +6,7 @@ import type {
 	ImportJobSummary,
 	RecordProvenance,
 	ValidationReport,
-} from "../../types/datasets";
-import { request } from "./client";
+} from "@/types/datasets";
 
 function base(username: string, graphSlug: string): string {
 	return `/api/v1/u/${username}/${graphSlug}/datasets`;

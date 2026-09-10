@@ -1,5 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { modelsApi } from "../../services/api/models";
+import { modelsApi } from "@/services/api/models";
 import type {
 	ConstraintCreate,
 	EdgeTypeCreate,
@@ -14,8 +13,9 @@ import type {
 	NodeTypeUpdate,
 	PropertyKeyCreate,
 	PropertyKeyUpdate,
-} from "../../types/models";
-import type { GraphVersionResponse } from "../../types/schemas";
+} from "@/types/models";
+import type { GraphVersionResponse } from "@/types/schemas";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const root = (u: string, g: string) => ["models", u, g] as const;
 

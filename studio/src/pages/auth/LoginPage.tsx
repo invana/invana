@@ -1,3 +1,8 @@
+import { ModeToggle } from "@/components/ModeToggle";
+import { FormError } from "@/components/forms/FormError";
+import { useAuth } from "@/hooks/useAuth";
+import { authApi } from "@/services/api/auth";
+import { ApiError } from "@/services/api/client";
 import { Checkbox, Input, Label } from "@invana/forms";
 import {
 	Button,
@@ -20,11 +25,6 @@ import {
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ThemeToggle } from "../../components/ThemeToggle";
-import { FormError } from "../../components/forms/FormError";
-import { useAuth } from "../../hooks/useAuth";
-import { authApi } from "../../services/api/auth";
-import { ApiError } from "../../services/api/client";
 
 // Capability pillars shown on the brand panel. Phrased as what Invana *is
 // about* — no falsifiable benchmarks (the "100K+ nodes" line deliberately
@@ -131,7 +131,7 @@ export function LoginPage() {
 
 			{/* Theme switcher */}
 			<div className="absolute right-6 top-6 z-10">
-				<ThemeToggle />
+				<ModeToggle />
 			</div>
 
 			<div className="relative mx-auto flex min-h-screen max-w-[108rem] items-center gap-20 px-14 py-12">

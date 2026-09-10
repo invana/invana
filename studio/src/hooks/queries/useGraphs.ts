@@ -1,13 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { authApi } from "../../services/api/auth";
-import { graphsApi } from "../../services/api/graphs";
-import { useAuthStore } from "../../stores/auth.store";
+import { authApi } from "@/services/api/auth";
+import { graphsApi } from "@/services/api/graphs";
+import { useAuthStore } from "@/stores/auth.store";
 import type {
 	GraphConnectionCreate,
 	GraphCreate,
 	GraphUpdate,
 	SetupSection,
-} from "../../types/graphs";
+} from "@/types/graphs";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 /**
  * Re-fetch `/auth/me` and update the auth store. Keeps `user.graphs` in

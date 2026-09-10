@@ -1,5 +1,5 @@
+import { datasetsApi } from "@/services/api/datasets";
 import { useQuery } from "@tanstack/react-query";
-import { datasetsApi } from "../../services/api/datasets";
 
 const root = (u: string, g: string) => ["datasets", u, g] as const;
 

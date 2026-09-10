@@ -1,3 +1,4 @@
+import { request } from "@/services/api/client";
 import type {
 	Agent,
 	AgentCreate,
@@ -19,8 +20,7 @@ import type {
 	TaskUpdate,
 	WorkflowDetail,
 	WorkflowListResponse,
-} from "../../types/work";
-import { request } from "./client";
+} from "@/types/work";
 
 function base(username: string, graphSlug: string): string {
 	return `/api/v1/u/${username}/${graphSlug}`;

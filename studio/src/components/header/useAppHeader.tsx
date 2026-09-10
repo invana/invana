@@ -1,11 +1,11 @@
+import { FullscreenToggle } from "@/components/FullscreenToggle";
+import { GitHubStars } from "@/components/GitHubStars";
+import { ThemeMenu } from "@/components/ThemeMenu";
+import { useAuth } from "@/hooks/useAuth";
 import { Separator } from "@invana/ui";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useAuth } from "../../hooks/useAuth";
-import { FullscreenToggle } from "../FullscreenToggle";
-import { GitHubStars } from "../GitHubStars";
-import { ThemeMenu } from "../ThemeMenu";
 
 interface AppHeaderOptions {
 	/** Last breadcrumb segment for the current page. Defaults to a label

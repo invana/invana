@@ -7,8 +7,8 @@
 // is what the thinking store keeps while a run is live, folded from the frames.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { Emission } from "./emission";
-import type { QueryResponse } from "./query";
+import type { Emission } from "@/types/emission";
+import type { QueryResponse } from "@/types/query";
 
 export type ThinkingStatus =
 	| "queued"

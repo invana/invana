@@ -8,15 +8,14 @@
  * with the panel.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { thinkingsApi } from "../../services/api/thinkings";
+import { thinkingsApi } from "@/services/api/thinkings";
 import {
 	agentsApi,
 	projectsApi,
 	skillUsageApi,
 	tasksApi,
 	workflowsApi,
-} from "../../services/api/work";
+} from "@/services/api/work";
 import type {
 	AgentCreate,
 	AgentUpdate,
@@ -24,7 +23,8 @@ import type {
 	ProjectUpdate,
 	TaskCreate,
 	TaskUpdate,
-} from "../../types/work";
+} from "@/types/work";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Scope = { username: string; graphSlug: string };
 

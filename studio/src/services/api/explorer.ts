@@ -1,11 +1,11 @@
+import { request } from "@/services/api/client";
 import type {
 	ExpandByEdgeTypeRequest,
 	ExpandByNodeTypeRequest,
 	ExpandNeighborsRequest,
 	NeighborExpandResponse,
 	TypeCountsResponse,
-} from "../../types/traversal";
-import { request } from "./client";
+} from "@/types/traversal";
 
 // Explorer node-expand / graph-traversal APIs (docs/for-developers/modules/explore/features/graph-canvas.md). Three focused,
 // individually-triggerable read-only endpoints under the graph prefix.

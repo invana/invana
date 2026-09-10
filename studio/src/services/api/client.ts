@@ -7,6 +7,7 @@
  * bounces the user to /login on next render.
  */
 
+import { startClientSpan } from "@/services/telemetry/tracer";
 import { type Span, SpanStatusCode, propagation } from "@opentelemetry/api";
 import axios, {
 	type AxiosError,
@@ -15,7 +16,6 @@ import axios, {
 	type InternalAxiosRequestConfig,
 } from "axios";
 import { toast } from "sonner";
-import { startClientSpan } from "../telemetry/tracer";
 
 /** Engine origin — shared with the SSE clients, which can't go through axios. */
 export const API_BASE_URL =

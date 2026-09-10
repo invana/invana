@@ -2,13 +2,13 @@
 // sessions: a list query plus create / update / delete mutations that invalidate
 // the graph's canvas list on success.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type CanvasCreateBody,
 	type CanvasListOptions,
 	type CanvasUpdateBody,
 	canvasesApi,
-} from "../../services/api/canvases";
+} from "@/services/api/canvases";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const CANVASES_KEY = ["canvases"] as const;
 const canvasesKey = (username: string, graphSlug: string) =>

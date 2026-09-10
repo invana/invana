@@ -1,8 +1,8 @@
 // The graph's node and edge types with graph-wide counts — the Explorer
 // panel's legend (docs/for-developers/modules/explore/features/selection-and-the-panel.md SP6).
 
+import { explorerApi } from "@/services/api/explorer";
 import { useQuery } from "@tanstack/react-query";
-import { explorerApi } from "../../services/api/explorer";
 
 const TYPE_COUNTS_KEY = ["type-counts"] as const;
 

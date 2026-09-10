@@ -1,3 +1,5 @@
+import { FormError } from "@/components/forms/FormError";
+import { useCreateGraphMutation } from "@/hooks/queries/useGraphs";
 import {
 	type Control,
 	type FieldConfig,
@@ -13,8 +15,6 @@ import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { FormError } from "../../components/forms/FormError";
-import { useCreateGraphMutation } from "../../hooks/queries/useGraphs";
 
 function slugify(input: string): string {
 	return input

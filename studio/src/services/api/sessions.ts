@@ -6,15 +6,15 @@
 // the panel/composer/thread components stay unchanged.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { QueryLanguage } from "../../types/graphs";
-import type { QueryResponse } from "../../types/query";
+import { request } from "@/services/api/client";
+import { type ApiThinkingStep, toThinkingStep } from "@/services/api/thinkings";
+import type { QueryLanguage } from "@/types/graphs";
+import type { QueryResponse } from "@/types/query";
 import type {
 	Session,
 	SessionContextTurn,
 	SessionMessage,
-} from "../../types/session";
-import { request } from "./client";
-import { type ApiThinkingStep, toThinkingStep } from "./thinkings";
+} from "@/types/session";
 
 // ── Wire DTOs (snake_case, as the engine returns) ────────────────────────────
 

@@ -9,7 +9,7 @@
 // a reader sees (docs/for-developers/terminology.md · Ask K9).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { GraphData } from "./query";
+import type { GraphData } from "@/types/query";
 
 export type EmissionKind =
 	| "subgraph"

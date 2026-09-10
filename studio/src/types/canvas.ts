@@ -5,7 +5,7 @@
 // written purpose (`instructions`). Canvases are shared across every graph
 // member and each is backed 1:1 by a session.
 
-import type { QueryResultItem } from "./query";
+import type { QueryResultItem } from "@/types/query";
 
 /** The painted graph, stored verbatim so a canvas reopens without a re-query. */
 export interface CanvasSnapshot {

@@ -1,4 +1,9 @@
 import {
+	useDeleteGraphMutation,
+	useGraphsQuery,
+} from "@/hooks/queries/useGraphs";
+import type { Graph } from "@/types/graphs";
+import {
 	Button,
 	Dialog,
 	DialogContent,
@@ -24,11 +29,6 @@ import {
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import {
-	useDeleteGraphMutation,
-	useGraphsQuery,
-} from "../../hooks/queries/useGraphs";
-import type { Graph } from "../../types/graphs";
 
 const PAGE_SIZE = 6;
 

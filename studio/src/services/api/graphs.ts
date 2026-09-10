@@ -1,3 +1,4 @@
+import { request } from "@/services/api/client";
 import type {
 	Graph,
 	GraphConnectionCreate,
@@ -7,8 +8,7 @@ import type {
 	GraphListResponse,
 	GraphUpdate,
 	SetupSection,
-} from "../../types/graphs";
-import { request } from "./client";
+} from "@/types/graphs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Graph container API (docs/for-developers/modules/identity-and-access/spec.md)

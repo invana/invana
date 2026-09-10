@@ -1,20 +1,20 @@
+import App from "@/App";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ErrorPage } from "@/pages/ErrorPage";
+import { LoginPage } from "@/pages/auth/LoginPage";
+import { GraphCreatePage } from "@/pages/graphs/GraphCreatePage";
+import { GraphsListPage } from "@/pages/graphs/GraphsListPage";
+import { PlatformEventsPage } from "@/pages/platform/PlatformEventsPage";
+import { ProfileSettingsPage } from "@/pages/settings/ProfileSettingsPage";
 import { Suspense, lazy } from "react";
 import { Navigate, createBrowserRouter } from "react-router-dom";
-import App from "./App";
-import { ProtectedRoute } from "./components/ProtectedRoute";
-import { ErrorPage } from "./pages/ErrorPage";
-import { LoginPage } from "./pages/auth/LoginPage";
-import { GraphCreatePage } from "./pages/graphs/GraphCreatePage";
-import { GraphsListPage } from "./pages/graphs/GraphsListPage";
-import { PlatformEventsPage } from "./pages/platform/PlatformEventsPage";
-import { ProfileSettingsPage } from "./pages/settings/ProfileSettingsPage";
 
 // Lazy-loaded — the graph page carries the heaviest UI (graph rendering). Lazy
 // keeps the auth + settings flows snappy and isolates any canvas-side
 // regressions to their own chunk.
-const ExplorerPage = lazy(() =>
-	import("./pages/graphs-detail/explorer/ExplorerPage").then((m) => ({
-		default: m.ExplorerPage,
+const GraphDetailPage = lazy(() =>
+	import("@/pages/graphs-detail/GraphDetailPage").then((m) => ({
+		default: m.GraphDetailPage,
 	})),
 );
 const LazyFallback = () => (
@@ -47,7 +47,7 @@ export const router = createBrowserRouter([
 		element: (
 			<ProtectedRoute>
 				<Suspense fallback={<LazyFallback />}>
-					<ExplorerPage />
+					<GraphDetailPage />
 				</Suspense>
 			</ProtectedRoute>
 		),

@@ -6,9 +6,9 @@
  * surfaces can render an append-as-you-scroll list naturally.
  */
 
+import { eventsApi } from "@/services/api/events";
+import type { EventListFilters } from "@/types/events";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { eventsApi } from "../../services/api/events";
-import type { EventListFilters } from "../../types/events";
 
 const STALE_MS = 30_000; // 30s — events are streamed live; cache rarely matters.
 

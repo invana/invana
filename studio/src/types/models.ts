@@ -213,7 +213,7 @@ export interface StagedSet {
 }
 
 export interface CommitResult {
-	version: import("./schemas").GraphVersionResponse;
+	version: import("@/types/schemas").GraphVersionResponse;
 	committed: number;
 	content_hash: string | null;
 }
@@ -239,7 +239,7 @@ export interface UnsupportedPropertyType {
 
 export interface ModelImportResult {
 	model: GraphModelResponse;
-	version: import("./schemas").GraphVersionResponse;
+	version: import("@/types/schemas").GraphVersionResponse;
 	unsupported_property_types: UnsupportedPropertyType[];
 	publishable: boolean;
 }

@@ -4,10 +4,9 @@
 // moving right now (and keeps the reasoning / diagnosis / result that only
 // ride the stream, so they stay visible after the reply settles).
 
-import { create } from "zustand";
-import { stepFromFrame } from "../services/api/thinkings";
-import type { Emission } from "../types/emission";
-import type { QueryResponse } from "../types/query";
+import { stepFromFrame } from "@/services/api/thinkings";
+import type { Emission } from "@/types/emission";
+import type { QueryResponse } from "@/types/query";
 import type {
 	Diagnosis,
 	QueryProposed,
@@ -15,7 +14,8 @@ import type {
 	ThinkingStep,
 	ThinkingView,
 	ThoughtFrame,
-} from "../types/thinking";
+} from "@/types/thinking";
+import { create } from "zustand";
 
 interface ThinkingState {
 	views: Record<string, ThinkingView>;

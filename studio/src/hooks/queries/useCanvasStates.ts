@@ -3,11 +3,11 @@
 // per-state banner is lazy-loaded like the sessions-list preview, and a fork
 // mutation restores a state into a brand-new canvas.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type CanvasStateCreateBody,
 	canvasStatesApi,
-} from "../../services/api/canvasStates";
+} from "@/services/api/canvasStates";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const STATES_KEY = ["canvasStates"] as const;
 export const canvasStatesKey = (

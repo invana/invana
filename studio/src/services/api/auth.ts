@@ -1,10 +1,10 @@
+import { apiClient } from "@/services/api/client";
 import type {
 	AuthResponse,
 	AuthUser,
 	ThemeSelection,
 	UsernameAvailabilityResponse,
-} from "../../types/auth";
-import { apiClient } from "./client";
+} from "@/types/auth";
 
 export const authApi = {
 	usernameAvailable: async (username: string) =>

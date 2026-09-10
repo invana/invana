@@ -6,13 +6,13 @@
 // DTOs; the Studio UI consumes the camelCase `CanvasState` shapes (with `Date`s).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { request } from "@/services/api/client";
 import type {
 	CanvasState,
 	CanvasStateKind,
 	CanvasStateSummary,
 	CanvasStyling,
-} from "../../types/canvas";
-import { request } from "./client";
+} from "@/types/canvas";
 
 // ── Wire DTOs (snake_case, as the engine returns) ────────────────────────────
 

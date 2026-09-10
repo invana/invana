@@ -1,3 +1,4 @@
+import { request } from "@/services/api/client";
 import type {
 	AnchorPreview,
 	CommitResult,
@@ -25,7 +26,7 @@ import type {
 	VersionActivate,
 	VersionCreate,
 	VersionSummary,
-} from "../../types/models";
+} from "@/types/models";
 import type {
 	ConstraintResponse,
 	EdgeTypeResponse,
@@ -33,8 +34,7 @@ import type {
 	IndexResponse,
 	NodeTypeResponse,
 	PropertyKeyResponse,
-} from "../../types/schemas";
-import { request } from "./client";
+} from "@/types/schemas";
 
 function base(username: string, graphSlug: string): string {
 	return `/api/v1/u/${username}/${graphSlug}/models`;

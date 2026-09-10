@@ -1,17 +1,17 @@
+import { useGlobalEventsQuery } from "@/hooks/queries/useEvents";
+import { useAuth } from "@/hooks/useAuth";
+import { useEventStream } from "@/hooks/useEventStream";
+import { EventTypeFilter } from "@/pages/graphs-detail/features/operate/EventTypeFilter";
+import { matchesEventSearch } from "@/pages/graphs-detail/features/operate/eventSearch";
+import {
+	StatusFilter,
+	matchesStatusFilter,
+} from "@/pages/graphs-detail/features/operate/eventStatus";
+import type { AuditEvent } from "@/types/events";
 import { Button, SearchInput, Skeleton } from "@invana/ui";
 import { Activity, ArrowLeft } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { EventTypeFilter } from "../../components/settings/sections/EventTypeFilter";
-import { matchesEventSearch } from "../../components/settings/sections/eventSearch";
-import {
-	StatusFilter,
-	matchesStatusFilter,
-} from "../../components/settings/sections/eventStatus";
-import { useGlobalEventsQuery } from "../../hooks/queries/useEvents";
-import { useAuth } from "../../hooks/useAuth";
-import { useEventStream } from "../../hooks/useEventStream";
-import type { AuditEvent } from "../../types/events";
 
 /**
  * Platform-wide events view (docs/for-developers/modules/operate/features/audit-and-activity.md) — superuser-only. Mirrors the per-graph

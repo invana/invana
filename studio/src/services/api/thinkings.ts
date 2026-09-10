@@ -8,21 +8,17 @@
 // so a dropped connection replays from where it left off.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type {
-	Emission,
-	EmissionKind,
-	TemplateOffer,
-} from "../../types/emission";
-import type { QueryResponse } from "../../types/query";
-import type { SessionMessage } from "../../types/session";
+import { API_BASE_URL, request } from "@/services/api/client";
+import type { Emission, EmissionKind, TemplateOffer } from "@/types/emission";
+import type { QueryResponse } from "@/types/query";
+import type { SessionMessage } from "@/types/session";
 import type {
 	ThinkingStatus,
 	ThinkingStep,
 	ThinkingStepStatus,
 	ThoughtFrame,
-} from "../../types/thinking";
-import type { ThinkingListResponse } from "../../types/work";
-import { API_BASE_URL, request } from "./client";
+} from "@/types/thinking";
+import type { ThinkingListResponse } from "@/types/work";
 
 // ── Wire DTOs ────────────────────────────────────────────────────────────────
 

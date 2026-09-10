@@ -9,9 +9,9 @@
 // (docs/for-developers/modules/ask/spec.md); only message metadata is stored, never result payloads.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { QueryLanguage } from "./graphs";
-import type { QueryMode } from "./query";
-import type { ThinkingStep } from "./thinking";
+import type { QueryLanguage } from "@/types/graphs";
+import type { QueryMode } from "@/types/query";
+import type { ThinkingStep } from "@/types/thinking";
 
 export type SessionMessageRole = "user" | "assistant";
 
