@@ -37,6 +37,9 @@ interface GraphDetailProps {
 	sectionId: GraphDetailSection;
 	/** Last breadcrumb segment + footer right-side label. */
 	pageLabel: string;
+	/** The object open on this screen — drawn as the last breadcrumb crumb,
+	 *  after the screen name. Omitted when nothing is open. */
+	objectLabel?: string;
 	/** Page-side left panel (e.g. SessionsPanel in Explorer, SchemaNav in
 	 *  Modeller). Shown only while this view's native `?settings` key is open
 	 *  (`sessions` / `schema`); a settings section docks the SettingsPanel here
@@ -133,6 +136,7 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 export function GraphDetail({
 	sectionId,
 	pageLabel,
+	objectLabel,
 	leftSection,
 	leftSectionIsDefault = false,
 	mainSection,
@@ -158,6 +162,7 @@ export function GraphDetail({
 	// "where am I?" without being a second way to navigate.
 	const header = useAppHeader({
 		pageLabel,
+		objectLabel,
 		rightExtras: headerRightExtras,
 		panelControls: headerPanelControls,
 		center: headerCenter,

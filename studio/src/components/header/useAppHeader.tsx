@@ -11,6 +11,10 @@ interface AppHeaderOptions {
 	/** Last breadcrumb segment for the current page. Defaults to a label
 	 *  derived from the URL (Graphs, Explorer, Modeller, Settings, etc.). */
 	pageLabel?: string;
+	/** The object open on this screen — the canvas, the model, the agent. Drawn
+	 *  as the last crumb, after the screen: `owner › graph › Explorer › Defence
+	 *  theme`. Omitted when the screen holds nothing yet. */
+	objectLabel?: string;
 	/** Drop the breadcrumb entirely — used when `leftExtras` already names the
 	 *  current view (e.g. the Explorer/Modeller switcher), so the label would
 	 *  just be redundant. The separator still renders before `leftExtras`. */
@@ -34,7 +38,8 @@ interface AppHeaderOptions {
  *   [Invana Studio] | breadcrumb [+ leftExtras]   [center]   [rightExtras] [GitHubStars] [ThemeMenu] [FullscreenToggle] [panelControls]
  *
  * Breadcrumb behaviour (after the "Invana Studio" badge):
- * - Graph-scoped (`/u/:username/:graphSlug[/...]`): just `pageLabel`
+ * - Graph-scoped (`/u/:username/:graphSlug[/...]`): `owner › graph › screen`,
+ *   plus `› object` when the screen has one open
  *   (e.g. `Explorer`). The owner + graph name are not shown.
  * - Otherwise: `@username / pageLabel` (e.g. `@ravi-merugu / Graphs`).
  * - If logged out, the leading user segment is dropped.
@@ -42,6 +47,7 @@ interface AppHeaderOptions {
 export function useAppHeader(options: AppHeaderOptions = {}) {
 	const {
 		pageLabel,
+		objectLabel,
 		hideBreadcrumb,
 		leftExtras,
 		center,
@@ -53,7 +59,9 @@ export function useAppHeader(options: AppHeaderOptions = {}) {
 
 	const segments = hideBreadcrumb
 		? []
-		: computeSegments(pathname, user?.username, pageLabel);
+		: computeSegments(pathname, user?.username, pageLabel).concat(
+				objectLabel ? [{ label: objectLabel }] : [],
+			);
 
 	return {
 		// `relative` makes the header bar a positioning context so a `center`
@@ -157,12 +165,20 @@ function computeSegments(
 	const graphMatch = pathname.match(/^\/u\/([^/]+)\/([^/]+)(?:\/(.+?))?\/?$/);
 	if (graphMatch) {
 		const [, owner, graphSlug, rest] = graphMatch;
-		// Graph-scoped breadcrumbs show only the page label (Explorer, Modeller,
-		// …) — the owner + graph name are intentionally dropped from the header.
-		if (override) {
-			return [{ label: override }];
-		}
-		return graphRestSegments(rest, `/u/${owner}/${graphSlug}`);
+		const graphRoot = `/u/${owner}/${graphSlug}`;
+		// `owner › graph › screen`. The owner and the graph are **not** dropped:
+		// every graph-scoped screen is inside a graph, and a header that does not
+		// name it leaves the URL as the only way to tell which one you are in.
+		// This is what the hi-fi draws (`ExplorerHiFi`), and what both shell
+		// references draw — design-kit's `Themes/AppV2 › ExplorerShell` and
+		// canvas-ui's `apps/AppLayoutV2`.
+		const trail: Segment[] = [
+			{ label: owner, to: "/graphs" },
+			{ label: graphSlug, to: graphRoot },
+		];
+		return trail.concat(
+			override ? [{ label: override }] : graphRestSegments(rest, graphRoot),
+		);
 	}
 
 	// Non-graph routes (/graphs, /graphs/new, /settings/profile, /login, ...)

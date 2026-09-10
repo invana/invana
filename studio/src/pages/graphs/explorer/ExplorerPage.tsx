@@ -2079,6 +2079,12 @@ export function ExplorerPage() {
 			<GraphDetail
 				sectionId="explorer"
 				pageLabel="Explorer"
+				// The last crumb is what is open — the canvas you are looking at,
+				// named by its session (`ExplorerHiFi` draws it as
+				// `ravi › finance › Explorer › Defence theme — Sep 2026`).
+				objectLabel={
+					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
+				}
 				// One assistant, reachable from every surface (AD1). The trigger sits
 				// in the header's panel controls, after fullscreen — a persistent
 				// control, so it keeps one name wherever you are.
