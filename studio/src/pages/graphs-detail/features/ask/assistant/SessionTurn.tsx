@@ -2,12 +2,12 @@ import { formatDuration } from "@/lib/time";
 import {
 	CannotAnswerCard,
 	DiagnosisCard,
-} from "@/pages/graphs-detail/features/ask/NotAnAnswer";
+} from "@/pages/graphs-detail/features/ask/answer-surface/NotAnAnswer";
 import {
 	LoadToCanvasAction,
 	ResultBlock,
 	loadableGraph,
-} from "@/pages/graphs-detail/features/ask/ResultBlock";
+} from "@/pages/graphs-detail/features/ask/answer-surface/ResultBlock";
 import { SessionContextDisclosure } from "@/pages/graphs-detail/features/ask/assistant/SessionContextDisclosure";
 import {
 	type StepClarification,

@@ -13,7 +13,6 @@ import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
 import { useActiveVersionQuery } from "@/hooks/queries/useSchema";
 import { useTaskMutations } from "@/hooks/queries/useWork";
 import { AgentsPanel } from "@/pages/graphs-detail/features/agents/AgentsPanel";
-import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/TemplatesPanel";
 import { AssistantPanel } from "@/pages/graphs-detail/features/ask/assistant/AssistantPanel";
 import { attachmentFor } from "@/pages/graphs-detail/features/ask/assistant/SessionComposer";
 import {
@@ -21,6 +20,7 @@ import {
 	markSessionTutorialSeen,
 } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
 import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
+import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/projections/TemplatesPanel";
 import { DatasetsPanel } from "@/pages/graphs-detail/features/bring-data-in/DatasetsPanel";
 import { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/GlobalModelPage";
 import { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/ModelCanvas";

@@ -1,6 +1,6 @@
-import { EmissionList } from "@/pages/graphs-detail/features/ask/EmissionCard";
-import { TraceDialog } from "@/pages/graphs-detail/features/ask/TraceDialog";
-import { emissionsFromResult } from "@/pages/graphs-detail/features/ask/emissions";
+import { EmissionList } from "@/pages/graphs-detail/features/ask/answer-surface/EmissionCard";
+import { TraceDialog } from "@/pages/graphs-detail/features/ask/answer-surface/TraceDialog";
+import { emissionsFromResult } from "@/pages/graphs-detail/features/ask/answer-surface/emissions";
 import { emissionsApi } from "@/services/api/thinkings";
 import type { Emission } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";

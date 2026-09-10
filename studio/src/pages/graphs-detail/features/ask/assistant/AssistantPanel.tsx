@@ -119,6 +119,9 @@ export interface AssistantPanelProps {
 // `SessionList`, the transcript `SessionThread` (design-kit `ChatSession*`),
 // the input `SessionComposer`; this file is the chrome and the glue.
 
+/** The panel's one name, in the tab header and the breadcrumb alike (AD14). */
+const PANEL_NAME = "Ask Assistant";
+
 export function AssistantPanel({
 	availableLanguages,
 	defaultLanguage,
@@ -190,10 +193,13 @@ export function AssistantPanel({
 		if (!inDetail) setView("chat");
 	}, [inDetail]);
 
-	// When inside a thread, the tab header becomes a breadcrumb: "Sessions" (click
-	// to return to the list — the tab *is* the back affordance, so there's no
-	// separate back button) › the open session's title, ellipsized. On the list
-	// it's just "Sessions" (docs/for-developers/modules/explore/features/graph-canvas.md).
+	// The panel is named for the occupant, not its contents: **Ask Assistant**,
+	// because the region holds the assistant and sessions are what it holds
+	// (docs/for-developers/modules/ask/features/the-assistant.md AD14).
+	//
+	// Inside a thread the header becomes a breadcrumb: `Ask Assistant` (click to
+	// return to the list — the tab *is* the back affordance, so there's no
+	// separate back button) › the open session's title, ellipsized.
 	const tabLabel =
 		inDetail && activeSession ? (
 			<span className="flex min-w-0 items-center gap-1">
@@ -214,7 +220,7 @@ export function AssistantPanel({
 						}
 					}}
 				>
-					Sessions
+					{PANEL_NAME}
 				</span>
 				<ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
 				<span
@@ -225,7 +231,7 @@ export function AssistantPanel({
 				</span>
 			</span>
 		) : (
-			"Sessions"
+			PANEL_NAME
 		);
 
 	const toggleLLM = (id: string) => {

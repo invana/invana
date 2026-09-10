@@ -14,7 +14,7 @@
  * on these components existing (Ask §7a).
  */
 
-import { ResultsTable } from "@/pages/graphs-detail/features/ask/ResultsTable";
+import { ResultsTable } from "@/pages/graphs-detail/features/ask/answer-surface/ResultsTable";
 import type {
 	ChartEmission,
 	EmptyEmission,

@@ -19,7 +19,7 @@ import {
 	ProseBody,
 	SubgraphBody,
 	TableEmissionBody,
-} from "@/pages/graphs-detail/features/ask/EmissionBodies";
+} from "@/pages/graphs-detail/features/ask/answer-surface/EmissionBodies";
 import type { Emission } from "@/types/emission";
 import {
 	DropdownMenu,
