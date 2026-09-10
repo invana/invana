@@ -122,7 +122,9 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 | Density is a token, not a prop | `@invana/styling` ships `data-density="compact"`; Studio and the board set it on the root. Components read `--control-h*` / `--font-size-*` — never a hard-coded `h-8`/`h-9`, never a `size="xs"` at every call site. |
 | One story per file | `apps/storybook/stories/…` — one exported story per `*.stories.tsx`, folder mirroring `packages/ui/src/components/`. A new component without a story is not done. Whole *screens* are not stories — they live on the board. |
 | The board | `.design/board/` is the hi-fi board: React artboards composed only from `@invana/*`, compiled by `build.mjs` into one self-contained HTML file, published as the Artifact `invana-hifi-with-design-kit`. The build fails on a raw `hsl(`, a hex colour, a `style={{}}` literal, or any element outside `@invana/*`. |
-| The map | `.design/design-kit-coverage.md` is the authoritative board element → design-kit component map, the decisions, and the build order. Update it whenever a component ships or an artboard changes. |
+| The map | `docs/for-developers/building-studio/design-kit-coverage.md` is the authoritative board element → design-kit component map, the decisions, and the build order. Update it whenever a component ships or an artboard changes. |
+| The screen index | `docs/for-developers/the-screens.md` lists all 42 hi-fi artboards with their status — is the screen built, is it on the kit, which feature it draws. **Flip a row the moment a screen ships.** It is to screens what `for-developers/README.md` is to features. |
+| How Studio is built | `docs/for-developers/building-studio/` — `code-shape.md` (feature modules, deletion lists, routing, guardrails) and `refactor-plan.md` (the phases, the ui/canvas-ui substitution tables, how a move is made safely). |
 | Journeys still lead | The journey-first process above is unchanged. Naming design-kit components is step 4 (*name the surfaces*), not step 1. |
 
 ## Rules
