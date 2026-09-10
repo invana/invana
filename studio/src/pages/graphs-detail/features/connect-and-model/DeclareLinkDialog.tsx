@@ -8,7 +8,7 @@
  * says so in words: the rule is wrong, not the data.
  *
  * Only published versions appear in the pickers — a link has to point at
- * something immutable (ST7).
+ * something immutable (ST8).
  */
 
 import {
@@ -37,12 +37,20 @@ import {
 	Spinner,
 } from "@invana/ui";
 import { useQueries } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 interface Props {
 	kind: LinkKind | null;
 	username: string;
 	graphSlug: string;
+	/**
+	 * The side you already had selected, as `${versionId}::${typeName}`.
+	 *
+	 * Declaring starts from a type you are looking at in the Modeller, so one
+	 * half of the link is always known. Asking for it again from an empty
+	 * dropdown is asking the user to re-answer a question they just answered.
+	 */
+	sourceKey?: string;
 	onClose: () => void;
 }
 
@@ -50,9 +58,10 @@ export function DeclareLinkDialog({
 	kind,
 	username,
 	graphSlug,
+	sourceKey: presetSource,
 	onClose,
 }: Props) {
-	const [sourceKey, setSourceKey] = useState("");
+	const [sourceKey, setSourceKey] = useState(presetSource ?? "");
 	const [targetKey, setTargetKey] = useState("");
 	const [identity, setIdentity] = useState("");
 	const [edgeType, setEdgeType] = useState("");
@@ -96,11 +105,17 @@ export function DeclareLinkDialog({
 	const source = options.find((o) => o.key === sourceKey) ?? null;
 	const target = options.find((o) => o.key === targetKey) ?? null;
 
+	// Reopening from a different type must re-seed the source; the dialog is
+	// kept mounted, so state does not reset on its own.
+	useEffect(() => {
+		if (kind !== null) setSourceKey(presetSource ?? "");
+	}, [kind, presetSource]);
+
 	const declare = useDeclareLinkMutation(username, graphSlug);
 	const runPreview = usePreviewAnchorMutation(username, graphSlug);
 
 	const reset = () => {
-		setSourceKey("");
+		setSourceKey(presetSource ?? "");
 		setTargetKey("");
 		setIdentity("");
 		setEdgeType("");

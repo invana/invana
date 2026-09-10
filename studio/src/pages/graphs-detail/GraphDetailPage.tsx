@@ -15,7 +15,7 @@ import { useTaskMutations } from "@/hooks/queries/useWork";
 import { AgentsPanel } from "@/pages/graphs-detail/features/agents/AgentsPanel";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/TemplatesPanel";
 import { DatasetsPanel } from "@/pages/graphs-detail/features/bring-data-in/DatasetsPanel";
-import { LinksPanel } from "@/pages/graphs-detail/features/connect-and-model/LinksPanel";
+import { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/GlobalModelPage";
 import { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/ModelCanvas";
 import {
 	ModelPanel,
@@ -115,6 +115,7 @@ import type {
 } from "@invana/graph";
 import { Button, cn } from "@invana/ui";
 import {
+	Boxes,
 	HelpCircle,
 	History,
 	Home,
@@ -131,6 +132,9 @@ import { toast } from "sonner";
 
 /** The page that is always open and can never be closed (graph-detail-page.md G6). */
 const GRAPH_PAGE_ID = "graph";
+
+/** The derived union (stitch-models.md ST3) — a page, owned by no model. */
+const GLOBAL_MODEL_PAGE_ID = "global-model";
 
 // Fallback when the engine hasn't reported any query languages yet (e.g. the
 // connector class couldn't be loaded server-side). Studio shows both rather
@@ -531,6 +535,10 @@ export function GraphDetailPage() {
 	// page id (graph-detail-page.md G12), so the shell calls into the page
 	// rather than passing one.
 	const canvasPageRef = useRef<CanvasPageHandle>(null);
+
+	// The derived union, as a page. It belongs to no single model, so it is not a
+	// section in any model's panel (stitch-models.md · Surfaces).
+	const [globalModelOpen, setGlobalModelOpen] = useState(false);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
 	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
@@ -1822,12 +1830,7 @@ export function GraphDetailPage() {
 					setSelectedModelId(id);
 					setWorkKind("model");
 				}}
-			/>
-		) : settingsPanel.section === "links" ? (
-			<LinksPanel
-				username={username as string}
-				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onOpenGlobalModel={() => setGlobalModelOpen(true)}
 			/>
 		) : settingsPanel.section === "datasets" ? (
 			// Read-only: import is CLI and API (docs/for-developers/modules/bring-data-in/spec.md BD6).
@@ -2010,23 +2013,21 @@ export function GraphDetailPage() {
 	const canvasEmptyHint =
 		settingsSection === "model"
 			? "Pick a model to draw it — its types as nodes, its edge types as the edges between them."
-			: settingsSection === "links"
-				? "Links join two published models. The global model they imply is derived on read — there is no row to open."
-				: settingsSection === "datasets"
-					? "Pick a dataset to see what it validated against, what landed, and what was reported instead of written."
-					: settingsSection === "templates"
-						? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
-						: settingsSection === "projects"
-							? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
-							: settingsSection === "tasks"
-								? "Pick a task to see the graph behind its result."
-								: settingsSection === "agents"
-									? "Pick an agent to draw who created it and what it has worked on."
-									: settingsSection === "workflows"
-										? "Pick a workflow to draw its steps and the bindings between them."
-										: settingsSection === "skills"
-											? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
-											: "Open a session or start a new one to see its canvas.";
+			: settingsSection === "datasets"
+				? "Pick a dataset to see what it validated against, what landed, and what was reported instead of written."
+				: settingsSection === "templates"
+					? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
+					: settingsSection === "projects"
+						? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
+						: settingsSection === "tasks"
+							? "Pick a task to see the graph behind its result."
+							: settingsSection === "agents"
+								? "Pick an agent to draw who created it and what it has worked on."
+								: settingsSection === "workflows"
+									? "Pick a workflow to draw its steps and the bindings between them."
+									: settingsSection === "skills"
+										? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
+										: "Open a session or start a new one to see its canvas.";
 
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (
@@ -2102,8 +2103,9 @@ export function GraphDetailPage() {
 			}`
 		: null;
 
-	const activePageId =
-		workKind === "model" && modelPageId
+	const activePageId = globalModelOpen
+		? GLOBAL_MODEL_PAGE_ID
+		: workKind === "model" && modelPageId
 			? modelPageId
 			: workCanvas && workPageId
 				? workPageId
@@ -2133,6 +2135,21 @@ export function GraphDetailPage() {
 			// exactly what the four-branch ternary did, minus the fighting.
 			content: activeCanvasId === tab.id ? canvasContent : null,
 		})),
+		...(globalModelOpen
+			? [
+					{
+						id: GLOBAL_MODEL_PAGE_ID,
+						title: "Global model",
+						icon: Boxes,
+						content: (
+							<GlobalModelPage
+								username={username as string}
+								graphSlug={graphSlug as string}
+							/>
+						),
+					},
+				]
+			: []),
 		...(modelPageId && selectedModelId
 			? [
 					{
@@ -2181,9 +2198,15 @@ export function GraphDetailPage() {
 	const selectPage = (id: string) => {
 		if (id === GRAPH_PAGE_ID) {
 			setWorkKind(null);
+			setGlobalModelOpen(false);
 			backToList();
 			return;
 		}
+		if (id === GLOBAL_MODEL_PAGE_ID) {
+			setGlobalModelOpen(true);
+			return;
+		}
+		setGlobalModelOpen(false);
 		if (id.startsWith("canvas:")) {
 			setWorkKind(null);
 			void openCanvasTab(id.slice("canvas:".length));
@@ -2202,6 +2225,10 @@ export function GraphDetailPage() {
 	const closePage = (id: string) => {
 		if (id.startsWith("canvas:")) {
 			void closeCanvasTab(id.slice("canvas:".length));
+			return;
+		}
+		if (id === GLOBAL_MODEL_PAGE_ID) {
+			setGlobalModelOpen(false);
 			return;
 		}
 		setWorkKind(null);

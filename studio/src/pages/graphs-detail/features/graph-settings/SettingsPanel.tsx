@@ -107,7 +107,6 @@ type SingleTabSection = Exclude<
 	| "sessions"
 	| "schema"
 	| "model"
-	| "links"
 	| "datasets"
 	| "templates"
 	| "layers"

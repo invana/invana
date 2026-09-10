@@ -24,7 +24,6 @@ export type SettingsSection =
 	| "sessions"
 	| "schema"
 	| "model"
-	| "links"
 	| "templates"
 	| "layers"
 	| "canvases"
@@ -53,7 +52,6 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"sessions",
 	"schema",
 	"model",
-	"links",
 	"templates",
 	"layers",
 	"canvases",
@@ -68,6 +66,10 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 // that live on the one page. A bookmark keeps working instead of 404ing.
 const ALIASES: Partial<Record<string, SettingsSection>> = {
 	schema: "model",
+	// Stitching moved into the Model panel and the union became a page
+	// (stitch-models.md · Surfaces). A bookmark lands on the panel that now
+	// holds it rather than on nothing.
+	links: "model",
 	messages: "sessions",
 	// The connection is a field group in the one settings form, not a page of its
 	// own (docs/for-developers/modules/connect-and-model/features/connect-a-database.md CD6).

@@ -11,7 +11,6 @@ import {
 	FolderOpen,
 	Info,
 	Layers,
-	Link2,
 	ListChecks,
 	ListTree,
 	Settings,
@@ -54,10 +53,10 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 // does not live in this column.
 const VIEW_SECTIONS: SectionMeta[] = [
 	{ key: "model", label: "Model", icon: ListTree },
-	// Links is its own panel rather than a tab inside Model: it is about the
-	// space *between* models, and the global model it derives spans all of them
-	// (docs/for-developers/modules/connect-and-model/features/stitch-models.md).
-	{ key: "links", label: "Links", icon: Link2 },
+	// **No Links item.** Stitching is not a surface you browse — declaring a link
+	// starts from a type you already have selected, so it lives in the Model
+	// panel, and the union it implies is a page because it belongs to no single
+	// model (stitch-models.md · Surfaces).
 	// Datasets is a view, not a setting: what it answers — what landed, and what
 	// was reported instead of written — is work
 	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md).
