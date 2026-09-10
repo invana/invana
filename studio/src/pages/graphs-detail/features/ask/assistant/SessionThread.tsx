@@ -1,9 +1,9 @@
-import { timelineFor } from "@/pages/graphs-detail/features/explore/assistant/SessionTasksView";
-import { SessionThreadWelcome } from "@/pages/graphs-detail/features/explore/assistant/SessionThreadWelcome";
+import { timelineFor } from "@/pages/graphs-detail/features/ask/assistant/SessionTasksView";
+import { SessionThreadWelcome } from "@/pages/graphs-detail/features/ask/assistant/SessionThreadWelcome";
 import {
 	AssistantTurn,
 	PromptTurn,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionTurn";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionTurn";
 import { useThinkingStore } from "@/stores/thinking.store";
 import type { QueryResponse } from "@/types/query";
 import {

@@ -1,6 +1,10 @@
 import type { QueryLanguage } from "@/types/graphs";
 import type { LLMProvider } from "@/types/llm";
-import type { QueryMode, QueryRunPayload } from "@/types/query";
+import type {
+	QueryMode,
+	QueryResultItem,
+	QueryRunPayload,
+} from "@/types/query";
 import type { Session } from "@/types/session";
 import { defaultKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { StreamLanguage } from "@codemirror/language";
@@ -141,6 +145,63 @@ export function deriveComposerConfig(
 	};
 }
 
+/**
+ * What the ask is about — the canvas selection, named
+ * (docs/for-developers/modules/ask/features/the-assistant.md C2).
+ */
+export interface AssistantAttachment {
+	id: string;
+	label: string;
+	kind: string;
+}
+
+/** The canvas selection, as an attachment — or nothing, which is fine (C1 seam). */
+export function attachmentFor(
+	selected: QueryResultItem | null,
+): AssistantAttachment | null {
+	if (!selected) return null;
+	return {
+		id: selected.id,
+		label: selected.label || selected.id,
+		kind: selected.type === "edge" ? "edge" : "node",
+	};
+}
+
+/**
+ * `Asking about obs_20260908_bpcl_01 · Observation`, with a remove.
+ *
+ * Visible and removable, both on purpose (AD2): an attachment that cannot be
+ * seen is a hidden prompt, and one that cannot be removed makes the composer
+ * useless for the next question. It sits **here**, directly above the input,
+ * rather than at the top of the panel — a chip a list's length away from the
+ * ask it qualifies is not attached to anything the user can see (AD10).
+ */
+function AttachmentChip({
+	attachment,
+	onRemove,
+}: {
+	attachment: AssistantAttachment;
+	onRemove: () => void;
+}) {
+	return (
+		<div className="flex shrink-0 items-center gap-1.5 border-t bg-muted/40 px-3 py-1.5 text-xs">
+			<span className="text-muted-foreground">Asking about</span>
+			<span className="min-w-0 flex-1 truncate font-medium">
+				{attachment.label}
+			</span>
+			<span className="shrink-0 text-muted-foreground">{attachment.kind}</span>
+			<button
+				type="button"
+				onClick={onRemove}
+				title="Ask without it — the thread records that you did"
+				className="shrink-0 text-muted-foreground hover:text-foreground"
+			>
+				<X className="h-3.5 w-3.5" />
+			</button>
+		</div>
+	);
+}
+
 export interface SessionComposerProps {
 	availableLanguages: readonly QueryLanguage[];
 	defaultLanguage: QueryLanguage;
@@ -169,6 +230,11 @@ export interface SessionComposerProps {
 	agentName?: string | null;
 	/** `paused` / `retired` blocks the ask and points at the Agents panel. */
 	agentStatus?: string | null;
+	/** What the ask is about, drawn as a chip above the input (AD2/AD10). Null
+	 *  when nothing is selected, or when the user took it off. */
+	attachment?: AssistantAttachment | null;
+	/** Take the attachment off — the next ask goes without it. */
+	onRemoveAttachment?: () => void;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -193,13 +259,17 @@ export function SessionComposer({
 	surface = "explorer",
 	agentName,
 	agentStatus,
+	attachment,
+	onRemoveAttachment,
 }: SessionComposerProps) {
 	const isModeller = surface === "modeller";
 	const [mode, setMode] = useState<QueryMode>("nl");
 	const [language, setLanguage] = useState<QueryLanguage>(defaultLanguage);
 	const [llmProviderId, setLlmProviderId] = useState<string>("");
 	const [nlQuery, setNlQuery] = useState("");
-	const [attachments, setAttachments] = useState<File[]>([]);
+	// Picked files. The *selection* attachment is the `attachment` prop below —
+	// these are the paperclip's, and they ride the payload under its own name.
+	const [files, setFiles] = useState<File[]>([]);
 	const [timeoutS, setTimeoutS] = useState<number>(DEFAULT_TIMEOUT_S);
 
 	// Wraps the NL composer so Studio can reach its textarea (focus, ↑/↓ keys)
@@ -421,9 +491,9 @@ export function SessionComposer({
 		}
 		const query = nlQuery.trim();
 		if (!query || !llmProviderId) return;
-		onRun({ mode: "nl", query, llmProviderId, attachments, timeoutS });
+		onRun({ mode: "nl", query, llmProviderId, attachments: files, timeoutS });
 		setNlQuery("");
-		setAttachments([]);
+		setFiles([]);
 		historyIndexRef.current = -1;
 	};
 	handleRunRef.current = handleRun;
@@ -454,15 +524,15 @@ export function SessionComposer({
 		}
 	};
 
-	const handleAttachChange = (e: ChangeEvent<HTMLInputElement>) => {
-		const files = e.target.files;
-		if (!files) return;
-		setAttachments((prev) => [...prev, ...Array.from(files)]);
+	const handleFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+		const picked = e.target.files;
+		if (!picked) return;
+		setFiles((prev) => [...prev, ...Array.from(picked)]);
 		e.target.value = ""; // allow re-picking the same file after removal
 	};
 
-	const removeAttachment = (index: number) =>
-		setAttachments((prev) => prev.filter((_, i) => i !== index));
+	const removeFile = (index: number) =>
+		setFiles((prev) => prev.filter((_, i) => i !== index));
 
 	const noLlmProviders = llmProviders.length === 0;
 
@@ -576,7 +646,7 @@ export function SessionComposer({
 						ref={fileInputRef}
 						type="file"
 						multiple
-						onChange={handleAttachChange}
+						onChange={handleFilePick}
 						className="hidden"
 					/>
 					<Button
@@ -593,52 +663,61 @@ export function SessionComposer({
 		</>
 	);
 
+	// The subject rides directly above the input, on both surfaces (AD10).
+	const attachmentChip =
+		attachment && onRemoveAttachment ? (
+			<AttachmentChip attachment={attachment} onRemove={onRemoveAttachment} />
+		) : null;
+
 	// ── Query-language surface: CodeMirror in the design-kit card chrome ──────
 	if (mode === "ql") {
 		return (
-			<div className="p-3">
-				<div className="rounded-control border border-border bg-card shadow-sm overflow-hidden focus-within:border-ring transition-colors">
-					{/* The editor mounts into a flex-1 child of a resize-y wrapper so
+			<>
+				{attachmentChip}
+				<div className="p-3">
+					<div className="rounded-control border border-border bg-card shadow-sm overflow-hidden focus-within:border-ring transition-colors">
+						{/* The editor mounts into a flex-1 child of a resize-y wrapper so
 					    CodeMirror keeps a resolved height (its hit-region needs one). */}
-					<div className="min-h-16 h-24 max-h-64 resize-y overflow-hidden flex flex-col">
-						<div ref={editorContainerRef} className="flex-1 min-h-0" />
-					</div>
-					<div className="px-2 py-1.5 border-t border-border flex items-center gap-1.5">
-						<div className="flex-1 min-w-0 flex items-center gap-1.5">
-							{toolbarStart}
+						<div className="min-h-16 h-24 max-h-64 resize-y overflow-hidden flex flex-col">
+							<div ref={editorContainerRef} className="flex-1 min-h-0" />
 						</div>
-						{toolbarEnd}
-						{isRunning ? (
-							<Button
-								size="icon"
-								className="h-7 w-7 shrink-0 rounded-control"
-								onClick={onStop}
-								title="Stop"
-								aria-label="Stop"
-							>
-								<Square className="w-3 h-3 fill-current" />
-							</Button>
-						) : (
-							<Button
-								size="icon"
-								className="h-7 w-7 shrink-0 rounded-control"
-								onClick={handleRun}
-								title="Send"
-								aria-label="Send"
-							>
-								<ArrowUp className="w-4 h-4" />
-							</Button>
-						)}
+						<div className="px-2 py-1.5 border-t border-border flex items-center gap-1.5">
+							<div className="flex-1 min-w-0 flex items-center gap-1.5">
+								{toolbarStart}
+							</div>
+							{toolbarEnd}
+							{isRunning ? (
+								<Button
+									size="icon"
+									className="h-7 w-7 shrink-0 rounded-control"
+									onClick={onStop}
+									title="Stop"
+									aria-label="Stop"
+								>
+									<Square className="w-3 h-3 fill-current" />
+								</Button>
+							) : (
+								<Button
+									size="icon"
+									className="h-7 w-7 shrink-0 rounded-control"
+									onClick={handleRun}
+									title="Send"
+									aria-label="Send"
+								>
+									<ArrowUp className="w-4 h-4" />
+								</Button>
+							)}
+						</div>
 					</div>
 				</div>
-			</div>
+			</>
 		);
 	}
 
 	// ── Natural-language surface: the design-kit composer ────────────────────
-	const attachmentChips =
-		attachments.length > 0
-			? attachments.map((file, i) => (
+	const fileChips =
+		files.length > 0
+			? files.map((file, i) => (
 					<span
 						key={`${file.name}-${i}`}
 						className="inline-flex items-center gap-1 bg-muted border border-border rounded-control px-1.5 py-0.5 text-muted-foreground max-w-full"
@@ -648,7 +727,7 @@ export function SessionComposer({
 						</span>
 						<button
 							type="button"
-							onClick={() => removeAttachment(i)}
+							onClick={() => removeFile(i)}
 							className="hover:text-foreground shrink-0"
 							aria-label={`Remove ${file.name}`}
 						>
@@ -659,28 +738,31 @@ export function SessionComposer({
 			: undefined;
 
 	return (
-		<div ref={rootRef} onKeyDown={handleNlKeyDown}>
-			<ChatSessionComposer
-				value={nlQuery}
-				onChange={(v) => {
-					setNlQuery(v);
-					historyIndexRef.current = -1; // manual edit → live draft again
-				}}
-				onSend={handleRun}
-				onStop={onStop}
-				isRunning={isRunning}
-				placeholder={
-					isModeller
-						? "Describe the model to build…"
-						: "Ask anything about your graph…"
-				}
-				toolbarStart={toolbarStart}
-				toolbarEnd={toolbarEnd}
-				attachments={attachmentChips}
-				sendIcon={<ArrowUp className="w-4 h-4" />}
-				stopIcon={<Square className="w-3 h-3 fill-current" />}
-				sendDisabled={noLlmProviders || !nlQuery.trim()}
-			/>
-		</div>
+		<>
+			{attachmentChip}
+			<div ref={rootRef} onKeyDown={handleNlKeyDown}>
+				<ChatSessionComposer
+					value={nlQuery}
+					onChange={(v) => {
+						setNlQuery(v);
+						historyIndexRef.current = -1; // manual edit → live draft again
+					}}
+					onSend={handleRun}
+					onStop={onStop}
+					isRunning={isRunning}
+					placeholder={
+						isModeller
+							? "Describe the model to build…"
+							: "Ask anything about your graph…"
+					}
+					toolbarStart={toolbarStart}
+					toolbarEnd={toolbarEnd}
+					attachments={fileChips}
+					sendIcon={<ArrowUp className="w-4 h-4" />}
+					stopIcon={<Square className="w-3 h-3 fill-current" />}
+					sendDisabled={noLlmProviders || !nlQuery.trim()}
+				/>
+			</div>
+		</>
 	);
 }

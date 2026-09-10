@@ -14,6 +14,13 @@ import { useActiveVersionQuery } from "@/hooks/queries/useSchema";
 import { useTaskMutations } from "@/hooks/queries/useWork";
 import { AgentsPanel } from "@/pages/graphs-detail/features/agents/AgentsPanel";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/TemplatesPanel";
+import { AssistantPanel } from "@/pages/graphs-detail/features/ask/assistant/AssistantPanel";
+import { attachmentFor } from "@/pages/graphs-detail/features/ask/assistant/SessionComposer";
+import {
+	hasSeenSessionTutorial,
+	markSessionTutorialSeen,
+} from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
+import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
 import { DatasetsPanel } from "@/pages/graphs-detail/features/bring-data-in/DatasetsPanel";
 import { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/GlobalModelPage";
 import { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/ModelCanvas";
@@ -22,17 +29,6 @@ import {
 	type ModelSelection,
 } from "@/pages/graphs-detail/features/connect-and-model/ModelPanel";
 import { ExplorerTypesPanel } from "@/pages/graphs-detail/features/explore/ExplorerTypesPanel";
-import {
-	AssistantDrawerShell,
-	attachmentFor,
-} from "@/pages/graphs-detail/features/explore/assistant/AssistantDrawer";
-import {
-	hasSeenSessionTutorial,
-	markSessionTutorialSeen,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionTutorialModal";
-import { SessionsPanel } from "@/pages/graphs-detail/features/explore/assistant/SessionsPanel";
-import { useAssistantDrawer } from "@/pages/graphs-detail/features/explore/assistant/useAssistantDrawer";
-import { useSessions } from "@/pages/graphs-detail/features/explore/assistant/useSessions";
 import {
 	ACTIVE_LAYOUT_ID,
 	type CanvasBackend,
@@ -74,6 +70,10 @@ import {
 import { WorkflowsPanel } from "@/pages/graphs-detail/features/workflows/WorkflowsPanel";
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
+import {
+	type RightSectionKey,
+	useRightSection,
+} from "@/pages/graphs-detail/shell/useRightSection";
 import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import { canvasStatesApi } from "@/services/api/canvasStates";
 import { canvasesApi } from "@/services/api/canvases";
@@ -126,6 +126,7 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -259,26 +260,20 @@ export function GraphDetailPage() {
 			handleStreamResult(sessionId, messageId, result),
 	});
 
-	// Panel state lives in the URL. The left (sessions) panel defaults OPEN
-	// (`?sessions=closed` hides it). The right (inspector / property detail) panel
-	// defaults CLOSED — it's only useful with a node selected, so it stays out of
-	// the way until the user opens it (`?inspector=open`); navigating to Explorer
-	// never auto-opens it.
-	const [searchParams, setSearchParams] = useSearchParams();
-	const inspectorClosed = searchParams.get("inspector") !== "open";
+	// Page state lives in the URL, one param per region (graph-detail-page.md
+	// G16). `setSearchParams` is here for the one-write legacy migration below;
+	// each region reads and writes its own param through its own hook.
+	const [, setSearchParams] = useSearchParams();
+	// Who holds the right side — `?right=assistant | inspector`, absent means
+	// closed. One param, so opening one occupant replaces the other and the
+	// region survives a reload. The inspector defaults closed: it is only useful
+	// with something selected, so navigating here never opens it.
+	const right = useRightSection();
 	// The left rail's single-open param. Sessions is no longer one of its keys —
-	// it is the drawer, on `?ai=` (the-assistant-drawer.md AD1/AD7).
+	// it is the `assistant` occupant of the right side (the-assistant.md
+	// AD1/AD7).
 	const settingsPanel = useSettingsPanel();
-	const setPanelParam = useCallback(
-		(key: string, value: string | null) => {
-			const next = new URLSearchParams(searchParams);
-			if (value === null) next.delete(key);
-			else next.set(key, value);
-			setSearchParams(next, { replace: true });
-		},
-		[searchParams, setSearchParams],
-	);
-	const closeSessions = settingsPanel.close;
+	const closeLeftPanel = settingsPanel.close;
 
 	// ── S12 surfaces (docs/for-developers/modules/work/spec.md) ────────────────────────────────────────────────
 	//
@@ -303,14 +298,11 @@ export function GraphDetailPage() {
 	const [workKind, setWorkKind] = useState<CanvasKind | null>(null);
 	// Which model the Model panel has open, and which of its types is selected —
 	// the selection drives the form that spans the main column (model-editor.md ME6).
-	// The assistant lives on its own axis (`?ai=`), so opening it never costs the
-	// panel you had open (docs/for-developers/modules/explore/features/the-assistant-drawer.md).
-	const assistant = useAssistantDrawer();
 	// Sessions used to be a left-rail panel. Links carrying `?panel=sessions`
 	// (and `?panel=messages`, which aliases onto it) still exist, so honour
-	// them where the panel actually lives now: open the drawer, drop the rail
+	// them where the panel actually lives now: open the assistant, drop the rail
 	// key. One write, not two — `settingsPanel.close()` followed by
-	// `assistant.open()` would each rebuild the query string from its own
+	// `right.open("assistant")` would each rebuild the query string from its own
 	// snapshot, the second restoring the key the first removed, and the effect
 	// would fire forever on the URL it just wrote.
 	const staleSessionsKey =
@@ -321,7 +313,7 @@ export function GraphDetailPage() {
 			(current) => {
 				const next = new URLSearchParams(current);
 				next.delete("settings");
-				if (!next.has("ai")) next.set("ai", "1");
+				if (!next.has("right")) next.set("right", "assistant");
 				return next;
 			},
 			{ replace: true },
@@ -427,13 +419,16 @@ export function GraphDetailPage() {
 		selectedAgentId,
 		selectedTaskId,
 	]);
-	const closeInspector = useCallback(
-		() => setPanelParam("inspector", null),
-		[setPanelParam],
-	);
+	// The inspector is an occupant of the right side, not a flag on it: showing
+	// it *is* `?right=inspector`, and hiding it closes the region.
+	const closeInspector = right.close;
 	const openInspector = useCallback(
-		() => setPanelParam("inspector", "open"),
-		[setPanelParam],
+		() => right.open("inspector"),
+		[right.open],
+	);
+	const toggleInspector = useCallback(
+		() => right.toggle("inspector"),
+		[right.toggle],
 	);
 	const { data: llmProvidersResponse } = useLLMProvidersQuery(
 		username,
@@ -1513,11 +1508,13 @@ export function GraphDetailPage() {
 	const handleRun = async (incoming: QueryRunPayload) => {
 		// The attachment goes into the ask itself, in words, rather than as a
 		// hidden context field: what the thread records has to be what was asked
-		// (docs/for-developers/modules/explore/features/the-assistant-drawer.md AD2).
+		// (docs/for-developers/modules/ask/features/the-assistant.md AD2).
 		// Removing the chip removes the line — asked without it, and the thread
 		// shows that too.
 		const attached =
-			assistant.isOpen && !attachmentDetached ? attachmentFor(selected) : null;
+			right.is("assistant") && !attachmentDetached
+				? attachmentFor(selected)
+				: null;
 		const payload: QueryRunPayload =
 			attached && incoming.mode === "nl"
 				? {
@@ -1768,16 +1765,17 @@ export function GraphDetailPage() {
 		/>
 	);
 
-	// The assistant drawer's body. Sessions lives on the RIGHT and nowhere else
-	// (the-assistant-drawer.md AD1/AD6, and the `Explorer · …` hi-fi artboards all
-	// draw it there): the left rail is for the page's own panels, and asking
-	// never costs you the one you had open. Its close closes the drawer.
-	const sessionsContent = connectionMissing ? (
+	// The assistant, as the right side's `assistant` occupant. Its sessions live
+	// on the RIGHT and nowhere else (the-assistant.md AD1/AD6, and the
+	// `Explorer · …` hi-fi artboards all draw it there): the left rail is for the
+	// page's own panels, and asking never costs you the one you had open. Its
+	// close closes the region.
+	const assistantContent = connectionMissing ? (
 		<SetupRequiredBanner reason="connection" />
 	) : setupIncomplete ? (
 		<SetupRequiredBanner reason="setup" />
 	) : (
-		<SessionsPanel
+		<AssistantPanel
 			availableLanguages={availableLanguages}
 			defaultLanguage={defaultLanguage}
 			llmProviders={llmProviders}
@@ -1798,7 +1796,11 @@ export function GraphDetailPage() {
 			onLoadToCanvas={handleLoadToCanvasClick}
 			onRefresh={refresh}
 			isRefreshing={isRefreshing}
-			onClose={assistant.close}
+			onClose={right.close}
+			// The chip rides above the composer's input, not above the panel
+			// (the-assistant.md AD10).
+			attachment={attachmentDetached ? null : attachmentFor(selected)}
+			onRemoveAttachment={() => setAttachmentDetached(true)}
 			sort={sort}
 			onSortChange={setSort}
 			showArchived={showArchived}
@@ -1807,6 +1809,48 @@ export function GraphDetailPage() {
 			onArchive={setArchived}
 		/>
 	);
+
+	// The occupants of `rightSection`, keyed by `?right=`. Inspecting and asking
+	// stopped competing for the side the moment one param named which of them
+	// holds it; closing it closes the region rather than restoring the other
+	// (the-assistant.md AD11).
+	const rightSections: Record<
+		RightSectionKey,
+		{
+			defaultSize: string;
+			minSize: string;
+			maxSize: string;
+			collapsible: boolean;
+			content: ReactNode;
+		}
+	> = {
+		assistant: {
+			defaultSize: "360px",
+			minSize: "300px",
+			maxSize: "560px",
+			collapsible: false,
+			content: assistantContent,
+		},
+		inspector: {
+			defaultSize: "280px",
+			minSize: "240px",
+			maxSize: "360px",
+			collapsible: false,
+			content: (
+				<InspectorPanel
+					selected={selected}
+					allItems={canvasData}
+					missingIds={missingIds}
+					onClose={closeInspector}
+					datasetName={datasetName}
+					onOpenDataset={(id) => {
+						setSelectedDatasetId(id);
+						settingsPanel.setSection("datasets");
+					}}
+				/>
+			),
+		},
+	};
 
 	// One rail, one page (docs/for-developers/modules/explore/spec.md). Every panel below is a `?settings` key,
 	// and each one owns the canvas kind it opens — which is why the selection
@@ -1818,7 +1862,7 @@ export function GraphDetailPage() {
 			<ModelPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedModelId={selectedModelId}
 				onSelectModel={(id) => {
 					setSelectedModelId(id);
@@ -1839,7 +1883,7 @@ export function GraphDetailPage() {
 			<DatasetsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedDatasetId={selectedDatasetId}
 				onSelectDataset={setSelectedDatasetId}
 			/>
@@ -1847,17 +1891,17 @@ export function GraphDetailPage() {
 			<TemplatesPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 			/>
 		) : settingsPanel.section === "layers" && activeSessionId ? (
 			// Layers is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md): the icon is only
 			// offered while a session's canvas is open.
-			<LayersPanel canvas={canvas} onClose={closeSessions} />
+			<LayersPanel canvas={canvas} onClose={closeLeftPanel} />
 		) : settingsPanel.section === "projects" ? (
 			<ProjectsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedProjectKey={selectedProjectKey}
 				onSelectProject={(key) => {
 					setSelectedProjectKey(key);
@@ -1893,7 +1937,7 @@ export function GraphDetailPage() {
 			<TasksPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedTaskId={selectedTaskId}
 				onSelectTask={setSelectedTaskId}
 				projectKey={selectedProjectKey}
@@ -1912,7 +1956,7 @@ export function GraphDetailPage() {
 			<SkillsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedSkillId={selectedSkillId}
 				onSelectSkill={setSelectedSkillId}
 				onOpenAgent={(id) => {
@@ -1925,7 +1969,7 @@ export function GraphDetailPage() {
 			<AgentsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedAgentId={selectedAgentId}
 				onSelectAgent={(id) => {
 					setSelectedAgentId(id);
@@ -1950,7 +1994,7 @@ export function GraphDetailPage() {
 			<WorkflowsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 				selectedKey={selectedWorkflowKey}
 				onSelectKey={(key) => {
 					setSelectedWorkflowKey(key);
@@ -1985,7 +2029,7 @@ export function GraphDetailPage() {
 					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
 				}
 				datasetName={datasetName}
-				onClose={closeSessions}
+				onClose={closeLeftPanel}
 			/>
 		);
 
@@ -2281,9 +2325,11 @@ export function GraphDetailPage() {
 					<Button
 						variant="ghost"
 						size="icon"
-						className={cn("h-7 w-7", assistant.isOpen && "text-primary")}
-						onClick={assistant.toggle}
-						title={assistant.isOpen ? "Close the assistant" : "Ask about this"}
+						className={cn("h-7 w-7", right.is("assistant") && "text-primary")}
+						onClick={() => right.toggle("assistant")}
+						title={
+							right.is("assistant") ? "Close the assistant" : "Ask about this"
+						}
 					>
 						<Sparkles className="h-4 w-4" />
 					</Button>
@@ -2364,60 +2410,24 @@ export function GraphDetailPage() {
 								...pageHeaderActions,
 								{
 									id: "inspector",
-									label: inspectorClosed
-										? "Show inspector panel"
-										: "Hide inspector panel",
-									icon: inspectorClosed ? PanelRightOpen : PanelRightClose,
-									onClick: inspectorClosed ? openInspector : closeInspector,
+									label: right.is("inspector")
+										? "Hide inspector panel"
+										: "Show inspector panel",
+									icon: right.is("inspector")
+										? PanelRightClose
+										: PanelRightOpen,
+									onClick: toggleInspector,
 								},
 							]}
 							className="h-full"
 						/>
 					),
 				}}
-				// Inspecting and asking stop competing for the right side: while the
-				// drawer is open it *is* the right side, and the inspector comes back
-				// when it closes (the-assistant-drawer.md).
-				rightSection={
-					assistant.isOpen
-						? {
-								defaultSize: "360px",
-								minSize: "300px",
-								maxSize: "560px",
-								collapsible: false,
-								content: (
-									<AssistantDrawerShell
-										attachment={
-											attachmentDetached ? null : attachmentFor(selected)
-										}
-										onRemoveAttachment={() => setAttachmentDetached(true)}
-									>
-										{sessionsContent}
-									</AssistantDrawerShell>
-								),
-							}
-						: inspectorClosed
-							? undefined
-							: {
-									defaultSize: "280px",
-									minSize: "240px",
-									maxSize: "360px",
-									collapsible: false,
-									content: (
-										<InspectorPanel
-											selected={selected}
-											allItems={canvasData}
-											missingIds={missingIds}
-											onClose={closeInspector}
-											datasetName={datasetName}
-											onOpenDataset={(id) => {
-												setSelectedDatasetId(id);
-												settingsPanel.setSection("datasets");
-											}}
-										/>
-									),
-								}
-				}
+				// One region, one occupant, looked up by `?right=`. A third occupant
+				// is one more entry here — not another branch (graph-detail-page.md
+				// G16). Each entry carries its own size triple, because the size
+				// belongs to what is in the region rather than to the region.
+				rightSection={right.key ? rightSections[right.key] : undefined}
 				statusMetrics={
 					// Live engine telemetry — node/edge totals, zoom, pan, pointer world
 					// position, hovered node/edge, selection counts — self-wired off the

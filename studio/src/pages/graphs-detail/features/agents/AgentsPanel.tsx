@@ -209,8 +209,9 @@ export function AgentsPanel({
 		return out;
 	}, [all, showEphemeral, kindFilter, statusFilter]);
 
-	// One agent's surface replaces the roster entirely — it is a page, not a
-	// drawer, because the envelope needs the room.
+	// One agent's surface replaces the roster entirely — it takes the whole
+	// panel rather than opening beside the list, because the envelope needs
+	// the room.
 	if (openAgent) {
 		return (
 			<ListPanelChrome

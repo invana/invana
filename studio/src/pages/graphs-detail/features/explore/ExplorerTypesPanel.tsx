@@ -292,7 +292,7 @@ function TypeList({
 
 /**
  * Id, a summary of its telling properties, its relationship chips, and where it
- * came from. The full property table is the drawer's inspector (SP9) — this
+ * came from. The full property table is `InspectorPanel` (SP9) — this
  * says which thing is selected, not everything about it.
  */
 function SelectedBlock({

@@ -81,10 +81,10 @@ interface GraphDetailProps {
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
 //
-// `sessions` is deliberately absent: it is the assistant drawer, on the right
-// (the-assistant-drawer.md AD1). It stays in ALL_NATIVE_SECTIONS below so a
+// `sessions` is deliberately absent: it is the assistant, on the right
+// (the-assistant.md AD1). It stays in ALL_NATIVE_SECTIONS below so a
 // stale `?panel=sessions` link is still recognised as page-owned — the page
-// answers it by opening the drawer — rather than docking the SettingsPanel.
+// answers it by opening the assistant — rather than docking the SettingsPanel.
 //
 // `skills` is page-owned rather than a settings section. That is deliberate: a
 // skill is *configured* like a connection but *read* like work — "is this prose
@@ -165,7 +165,7 @@ export function GraphDetail({
 	});
 
 	// The whole left rail shares one `?settings` param. This view's own panel
-	// (SessionsPanel / SchemaNav) opens under its native key; every other value
+	// (AssistantPanel / SchemaNav) opens under its native key; every other value
 	// is a bottom-rail settings section that renders the SettingsPanel. A value
 	// belonging to the *other* view's native key shows nothing here.
 	const nativeKeys = PAGE_OWNED_SECTIONS;

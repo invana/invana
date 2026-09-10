@@ -2,14 +2,15 @@ import { formatCompactCount } from "@/lib/format";
 import {
 	SessionComposer,
 	deriveComposerConfig,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionComposer";
-import { SessionLegendDialog } from "@/pages/graphs-detail/features/explore/assistant/SessionLegendDialog";
-import { SessionList } from "@/pages/graphs-detail/features/explore/assistant/SessionList";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionComposer";
+import type { AssistantAttachment } from "@/pages/graphs-detail/features/ask/assistant/SessionComposer";
+import { SessionLegendDialog } from "@/pages/graphs-detail/features/ask/assistant/SessionLegendDialog";
+import { SessionList } from "@/pages/graphs-detail/features/ask/assistant/SessionList";
 import {
 	SessionTasksView,
 	stepsFor,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionTasksView";
-import { SessionThread } from "@/pages/graphs-detail/features/explore/assistant/SessionThread";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionTasksView";
+import { SessionThread } from "@/pages/graphs-detail/features/ask/assistant/SessionThread";
 import {
 	ListFilterMenu,
 	ListPanelChrome,
@@ -42,7 +43,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-export interface SessionsPanelProps {
+export interface AssistantPanelProps {
 	// Composer
 	availableLanguages: readonly QueryLanguage[];
 	defaultLanguage: QueryLanguage;
@@ -79,8 +80,8 @@ export interface SessionsPanelProps {
 	onRefresh: () => void;
 	/** True while a refetch is in flight — spins the refresh icon. */
 	isRefreshing: boolean;
-	/** Close the assistant drawer. Sessions lives on the RIGHT and nowhere else
-	 *  (AD1/AD6), so this closes the drawer — it never touches the left rail. */
+	/** Close the assistant. Its sessions live on the RIGHT and nowhere else
+	 *  (AD1/AD6), so this closes the region — it never touches the left rail. */
 	onClose: () => void;
 	/** List ordering (server-side); pinned always float to the top. */
 	sort: SessionSort;
@@ -102,6 +103,11 @@ export interface SessionsPanelProps {
 	canCommit?: boolean;
 	/** True while a commit (activate) is in flight. */
 	isCommitting?: boolean;
+	/** What the ask is about — drawn as a chip above the composer's input
+	 *  (the-assistant.md AD2/AD10). Null when nothing is attached. */
+	attachment?: AssistantAttachment | null;
+	/** Take the attachment off; the next ask goes without it. */
+	onRemoveAttachment?: () => void;
 }
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
@@ -113,7 +119,7 @@ export interface SessionsPanelProps {
 // `SessionList`, the transcript `SessionThread` (design-kit `ChatSession*`),
 // the input `SessionComposer`; this file is the chrome and the glue.
 
-export function SessionsPanel({
+export function AssistantPanel({
 	availableLanguages,
 	defaultLanguage,
 	llmProviders,
@@ -145,7 +151,9 @@ export function SessionsPanel({
 	onCommit,
 	canCommit,
 	isCommitting,
-}: SessionsPanelProps) {
+	attachment,
+	onRemoveAttachment,
+}: AssistantPanelProps) {
 	const isModeller = surface === "modeller";
 	// Bumped to focus the composer when the user picks "let me type instead" on a
 	// clarification (docs/for-developers/modules/ask/features/clarifying-questions.md).
@@ -468,6 +476,8 @@ export function SessionsPanel({
 				surface={surface}
 				agentName={activeSession?.agentName ?? null}
 				agentStatus={activeSession?.agentStatus ?? null}
+				attachment={attachment}
+				onRemoveAttachment={onRemoveAttachment}
 			/>
 			<ChatSessionStatusBar
 				className="pt-0"
@@ -495,7 +505,7 @@ export function SessionsPanel({
 				searchable
 				searchLabel="Search sessions"
 				onClose={onClose}
-				// The drawer is on the right, so its control is a close ✕ — the hi-fi
+				// The assistant is on the right, so its control is a close ✕ — the hi-fi
 				// draws exactly that (`Assistant · the shell`). A left-collapse chevron
 				// here promised to fold the left column, and did.
 				closeIcon={X}

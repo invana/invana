@@ -8,15 +8,15 @@ import {
 	ResultBlock,
 	loadableGraph,
 } from "@/pages/graphs-detail/features/ask/ResultBlock";
-import { SessionContextDisclosure } from "@/pages/graphs-detail/features/explore/assistant/SessionContextDisclosure";
+import { SessionContextDisclosure } from "@/pages/graphs-detail/features/ask/assistant/SessionContextDisclosure";
 import {
 	type StepClarification,
 	StepList,
 	StepTrace,
 	StepsSummary,
 	useTicker,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionSteps";
-import { stepsFor } from "@/pages/graphs-detail/features/explore/assistant/SessionTasksView";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
+import { stepsFor } from "@/pages/graphs-detail/features/ask/assistant/SessionTasksView";
 import { useThinkingStore } from "@/stores/thinking.store";
 import type { QueryResponse } from "@/types/query";
 import {

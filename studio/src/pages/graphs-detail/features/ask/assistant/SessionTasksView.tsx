@@ -2,7 +2,7 @@ import {
 	type StepClarification,
 	StepList,
 	totalDuration,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionSteps";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { useThinkingStore } from "@/stores/thinking.store";
 import {
 	type Session,

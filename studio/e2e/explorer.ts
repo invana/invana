@@ -10,11 +10,12 @@ export const GRAPH = process.env.E2E_GRAPH_PATH ?? "/u/admin/air-routes-graph";
 
 /** Open the Explorer with the composer in query-language mode. */
 export async function openExplorer(page: Page) {
-	// The composer lives in the assistant drawer, on the right (`?ai=`) — Sessions
-	// is not a left-rail panel (the-assistant-drawer.md AD1).
+	// The composer lives in the assistant, which is the `assistant` occupant of
+	// the right side (`?right=`) — Sessions is not a left-rail panel
+	// (the-assistant.md AD1/AD7).
 	// The graph's own URL is the page (graph-detail-page.md G15); `/explorer` is
 	// a redirect now, and going straight there saves the hop.
-	await page.goto(`${GRAPH}?ai=1`);
+	await page.goto(`${GRAPH}?right=assistant`);
 
 	// The mode is remembered between visits, so switch only when it is not
 	// already where these specs need it.

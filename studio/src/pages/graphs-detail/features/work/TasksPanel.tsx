@@ -31,7 +31,7 @@ import { formatDuration } from "@/lib/time";
 import {
 	StepList,
 	totalDuration,
-} from "@/pages/graphs-detail/features/explore/assistant/SessionSteps";
+} from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { TaskActivityTree } from "@/pages/graphs-detail/features/work/TaskActivityTree";
 import {
 	DetailBlock,

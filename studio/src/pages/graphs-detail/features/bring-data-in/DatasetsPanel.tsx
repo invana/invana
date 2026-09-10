@@ -21,7 +21,7 @@ import {
 	useDatasetsQuery,
 	useImportReportQuery,
 } from "@/hooks/queries/useDatasets";
-import { StepList } from "@/pages/graphs-detail/features/explore/assistant/SessionSteps";
+import { StepList } from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
 import {
 	PanelCrumbs,

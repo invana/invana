@@ -22,7 +22,7 @@
  * `CanvasHeaderAction` is strip-level and carries no page id (G12).
  */
 
-import { SessionTutorialModal } from "@/pages/graphs-detail/features/explore/assistant/SessionTutorialModal";
+import { SessionTutorialModal } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
 import { CanvasFormDialog } from "@/pages/graphs-detail/features/explore/canvas/CanvasFormDialog";
 import { CanvasHistoryPanel } from "@/pages/graphs-detail/features/explore/canvas/CanvasHistoryPanel";
 import { ExpandFineTunePanel } from "@/pages/graphs-detail/features/explore/canvas/ExpandFineTunePanel";

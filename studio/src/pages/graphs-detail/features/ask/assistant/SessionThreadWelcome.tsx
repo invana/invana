@@ -1,4 +1,4 @@
-import { CAPABILITIES } from "@/pages/graphs-detail/features/explore/assistant/sessionCapabilities";
+import { CAPABILITIES } from "@/pages/graphs-detail/features/ask/assistant/sessionCapabilities";
 import { ArrowDown } from "lucide-react";
 
 /**

@@ -39,7 +39,7 @@ const DEFAULT_SECTION: SettingsSection = "info";
 //
 //   ?panel=  the left column's open section — this hook
 //   ?page=   what fills mainSection (the canvas pages strip)
-//   ?ai=     the assistant drawer, on the right
+//   ?right=  who holds rightSection — assistant | inspector, absent is closed
 //
 // `?settings=` was this param's first name, from when every value in it was a
 // settings section. Most are not — Model, Datasets, Templates and the four work

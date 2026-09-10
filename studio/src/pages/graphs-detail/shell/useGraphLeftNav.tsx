@@ -46,8 +46,8 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 // these, and a model draft opens as a canvas tab rather than as a different
 // page. The work surfaces (docs/for-developers/modules/work/spec.md) add four more.
 //
-// **Sessions is not here.** It is the assistant drawer, on the right
-// (docs/for-developers/modules/explore/features/the-assistant-drawer.md AD1/AD6),
+// **Sessions is not here.** It is the assistant, on the right
+// (docs/for-developers/modules/ask/features/the-assistant.md AD1/AD6),
 // reached from the header's Assistant control — the one trigger, in the one
 // place, on every surface. A rail icon would be a second door onto a panel that
 // does not live in this column.
@@ -77,7 +77,7 @@ const VIEW_SECTIONS: SectionMeta[] = [
  * - Top: the page's own panels — Model · Layers · Links · Datasets · Templates ·
  *   Projects · Tasks · Agents · Workflows. Every one is a `?panel` key, so
  *   the whole rail is a single-open accordion with one mechanism. Sessions is
- *   not among them: it is the assistant drawer, on the right, opened from the
+ *   not among them: it is the assistant, on the right, opened from the
  *   header.
  * - Bottom: one icon per settings section (Info / Connection / LLMs / Skills /
  *   Datasets / Events / Settings).

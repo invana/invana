@@ -71,7 +71,7 @@ export interface ListPanelChromeProps {
 	closeLabel?: string;
 	/** The close control's icon. Defaults to the left-collapse chevron, which is
 	 *  right for a panel in the left rail. A panel that lives on the RIGHT — the
-	 *  assistant drawer — passes its own, because a left-pointing collapse there
+	 *  assistant — passes its own, because a left-pointing collapse there
 	 *  says it will fold the left column, and it will not. */
 	closeIcon?: ElementType;
 	/** Extra header actions prepended before refresh (e.g. Canvases' "Save view"). */

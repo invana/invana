@@ -7,7 +7,7 @@ interface LegendEntry {
 }
 
 // Mirrors the status → color mapping in SessionTurn.tsx (ChatSessionActivityRow)
-// and SessionSteps.tsx / SessionsPanel.tsx (ChatSessionTaskRow), which both draw
+// and SessionSteps.tsx / AssistantPanel.tsx (ChatSessionTaskRow), which both draw
 // from @invana/ui's shared `bg-info` / `bg-success` / `bg-warning` /
 // `bg-destructive` / `bg-primary` tokens.
 const ENTRIES: LegendEntry[] = [
