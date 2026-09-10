@@ -2,19 +2,23 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 
 // The left panel is a single-open accordion driven by one `?panel` param.
+// **No value means no left column.** `explorer` is a key like every other, so
+// the Explorer's type list closes the same way it opens; the resting page is a
+// canvas with the rail beside it and nothing docked.
 // Most values are the bottom-rail settings sections; the rest are page-owned
 // view panels. They share the same param so the whole rail is mutually
 // exclusive with the exact same toggle as the bottom items — the page (via
 // GraphDetail) renders its own panel for these instead of the SettingsPanel.
 //
 // With the work surfaces (docs/for-developers/modules/work/spec.md) the page-owned set is the whole S12 vocabulary — sessions ·
-// model · layers · projects · tasks · agents · workflows — because every new
+// model · projects · tasks · agents · workflows — because every new
 // noun opens in the left panel and paints on the canvas rather than getting a
 // page of its own. `schema` and `messages` are leftovers from the one-page decision (docs/for-developers/modules/explore/spec.md): the
 // separate Modeller page is retired, so `schema` redirects onto `model` and
 // `messages` onto `sessions`.
 export type SettingsSection =
 	| "info"
+	| "explorer"
 	| "connection"
 	| "llms"
 	| "skills"
@@ -25,7 +29,6 @@ export type SettingsSection =
 	| "schema"
 	| "model"
 	| "templates"
-	| "layers"
 	| "canvases"
 	| "messages"
 	| "projects"
@@ -55,6 +58,7 @@ const LEGACY_PANEL_PARAM = "settings";
 // on an undefined section lookup.
 const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"info",
+	"explorer",
 	"connection",
 	"llms",
 	"skills",
@@ -65,7 +69,6 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"schema",
 	"model",
 	"templates",
-	"layers",
 	"canvases",
 	"messages",
 	"projects",
@@ -87,6 +90,10 @@ const ALIASES: Partial<Record<string, SettingsSection>> = {
 	// holds it rather than on nothing.
 	links: "model",
 	messages: "sessions",
+	// Layers left the left column: it is a canvas control on the page strip
+	// (graph-detail-page.md G18). A bookmark lands on the Explorer's type list —
+	// the other panel that reads the canvas beside it.
+	layers: "explorer",
 	// The connection is a field group in the one settings form, not a page of its
 	// own (docs/for-developers/modules/connect-and-model/features/connect-a-database.md CD6).
 	// The key stays as an alias so a bookmark lands on the group rather than 404ing.

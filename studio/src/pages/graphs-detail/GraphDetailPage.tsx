@@ -36,7 +36,6 @@ import {
 	ExplorerHeaderToolbar,
 } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
 import { InspectorPanel } from "@/pages/graphs-detail/features/explore/canvas/InspectorPanel";
-import { LayersPanel } from "@/pages/graphs-detail/features/explore/canvas/LayersPanel";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explore/canvas/StylingPanel";
 import {
 	CANVAS_KINDS,
@@ -119,6 +118,7 @@ import {
 	HelpCircle,
 	History,
 	Home,
+	Layers,
 	PanelRightClose,
 	PanelRightOpen,
 	Pencil,
@@ -350,16 +350,9 @@ export function GraphDetailPage() {
 		[settingsPanel],
 	);
 
-	// Layers is a canvas-only panel: if the session (its canvas) closes while
-	// Layers is the open rail section, fall back to Sessions so we don't leave a
-	// dangling `?panel=layers` with no matching (now-hidden) rail icon.
-	const { section: settingsSection, isOpen: settingsIsOpen } = settingsPanel;
-	const setPanelSection = settingsPanel.setSection;
-	useEffect(() => {
-		if (!activeSessionId && settingsIsOpen && settingsSection === "layers") {
-			setPanelSection("sessions");
-		}
-	}, [activeSessionId, settingsIsOpen, settingsSection, setPanelSection]);
+	// The open `?panel` key, read in several places below (which canvas kind the
+	// panel owns, which panel the left column draws).
+	const { section: settingsSection } = settingsPanel;
 
 	/**
 	 * **The main area is always a canvas, and it belongs to the open panel.**
@@ -1737,6 +1730,7 @@ export function GraphDetailPage() {
 			username={username as string}
 			graphSlug={graphSlug as string}
 			canvasId={activeCanvasId}
+			canvas={canvas}
 			sessionIdForTab={(id) =>
 				openTabs.find((t) => t.id === id)?.sessionId ?? null
 			}
@@ -1893,10 +1887,6 @@ export function GraphDetailPage() {
 				graphSlug={graphSlug as string}
 				onClose={closeLeftPanel}
 			/>
-		) : settingsPanel.section === "layers" && activeSessionId ? (
-			// Layers is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md): the icon is only
-			// offered while a session's canvas is open.
-			<LayersPanel canvas={canvas} onClose={closeLeftPanel} />
 		) : settingsPanel.section === "projects" ? (
 			<ProjectsPanel
 				username={username as string}
@@ -2015,10 +2005,11 @@ export function GraphDetailPage() {
 					workflowsApi.exportUrl(username as string, graphSlug as string, key)
 				}
 			/>
-		) : (
-			// The default. Sessions is not a left panel (AD1); the Explorer's own is
-			// the graph's type list and the selection
-			// (selection-and-the-panel.md) — the legend for the drawing beside it.
+		) : settingsPanel.section === "explorer" ? (
+			// Sessions is not a left panel (AD1); the Explorer's own is the graph's
+			// type list and the selection (selection-and-the-panel.md) — the legend
+			// for the drawing beside it. It is a `?panel` key like every other, so
+			// closing it leaves the column empty rather than falling back here.
 			<ExplorerTypesPanel
 				username={username}
 				graphSlug={graphSlug}
@@ -2031,7 +2022,7 @@ export function GraphDetailPage() {
 				datasetName={datasetName}
 				onClose={closeLeftPanel}
 			/>
-		);
+		) : null;
 
 	// The main area, when a work canvas is open. The Explorer's data canvas is
 	// still the default — these replace it only while their panel drove them
@@ -2291,6 +2282,14 @@ export function GraphDetailPage() {
 					onClick: () => canvasPageRef.current?.openHelp(),
 				},
 				{
+					// Layers describes the canvas in front of you, so it is a strip
+					// control and a card over the canvas, not a `leftNav` panel (G18).
+					id: "layers",
+					label: "Layers",
+					icon: Layers,
+					onClick: () => canvasPageRef.current?.toggleLayers(),
+				},
+				{
 					id: "styling",
 					label: "Styling",
 					icon: SlidersHorizontal,
@@ -2313,7 +2312,7 @@ export function GraphDetailPage() {
 				// The last crumb is what is open — the canvas you are looking at,
 				// named by its session: `ravi › finance › Defence theme — Sep 2026`.
 				// There is no screen crumb before it. `Explorer` used to sit there,
-				// which named the page after one of its ten `leftNav` items
+				// which named the page after one of its eight `leftNav` items
 				// (graph-detail-page.md G15).
 				objectLabel={
 					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
@@ -2334,8 +2333,6 @@ export function GraphDetailPage() {
 						<Sparkles className="h-4 w-4" />
 					</Button>
 				}
-				// Layers rail icon only while a session's canvas is open.
-				showLayersNav={!!activeSessionId}
 				headerCenter={
 					canvas && activeSessionId ? (
 						// The canvas toolbar reads the live camera; it only initialises
@@ -2353,21 +2350,22 @@ export function GraphDetailPage() {
 						</div>
 					) : undefined
 				}
-				// GraphDetail shows this only while `?panel=sessions` is the open
-				// rail panel; otherwise it docks a settings section or nothing.
-				leftSection={{
-					// Generous max so long Cypher/Gremlin queries can spread out.
-					// mainSection.minSize below still keeps the canvas usable when
-					// the user drags the divider far right.
-					defaultSize: "300px",
-					minSize: "240px",
-					maxSize: "900px",
-					collapsible: false,
-					content: leftContent,
-				}}
-				// With no rail key open the column is the Explorer's own panel — the
-				// legend for the canvas beside it (selection-and-the-panel.md).
-				leftSectionIsDefault
+				// One column, one open `?panel` key. With no key open — or one this
+				// page draws nothing for — there is no left column at all.
+				leftSection={
+					leftContent
+						? {
+								// Generous max so long Cypher/Gremlin queries can spread out.
+								// mainSection.minSize below still keeps the canvas usable when
+								// the user drags the divider far right.
+								defaultSize: "300px",
+								minSize: "240px",
+								maxSize: "900px",
+								collapsible: false,
+								content: leftContent,
+							}
+						: undefined
+				}
 				mainSection={{
 					defaultSize: "600px",
 					minSize: "300px",

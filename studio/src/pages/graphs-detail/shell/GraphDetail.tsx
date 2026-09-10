@@ -40,15 +40,6 @@ interface GraphDetailProps {
 	 *  open; a settings section docks the SettingsPanel here instead, and
 	 *  nothing open means no left column. */
 	leftSection?: SectionConfig;
-	/**
-	 * Show `leftSection` while no rail key is open, as the column's resting
-	 * state. The Explorer does: its own panel is the graph's type list, which is
-	 * the legend for the canvas beside it, so an Explorer with an empty left
-	 * column is an Explorer missing half of what it draws
-	 * (selection-and-the-panel.md). Pages without a resting panel leave this off
-	 * and get no column until a rail key opens one.
-	 */
-	leftSectionIsDefault?: boolean;
 	/** Main content. Replaced by SettingsPanel when settings is expanded. */
 	mainSection: MainSectionConfig;
 	/** Right auxiliary panel (e.g. Inspector / DetailPanel). Hidden when
@@ -67,16 +58,13 @@ interface GraphDetailProps {
 	/** Page-specific header center content (e.g. Explorer's canvas toolbar).
 	 *  Most pages won't need this. */
 	headerCenter?: ReactNode;
-	/** Surface the Explorer's Layers rail icon. Gated on a live canvas being open
-	 *  (a session), since the panel is meaningless without one. */
-	showLayersNav?: boolean;
 }
 
 // The page-owned panels keyed into the shared `?settings` param. These open via
 // the page's own `leftSection` instead of rendering a SettingsPanel tab — so the
 // whole rail stays one single-open accordion.
 //
-// There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Model · Layers
+// There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Model
 // plus the five work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
@@ -95,8 +83,8 @@ interface GraphDetailProps {
 // "explorer" | "modeller") with one key filled in. There is one page, so it is
 // one list.
 const PAGE_OWNED_SECTIONS: SettingsSection[] = [
+	"explorer",
 	"model",
-	"layers",
 	"projects",
 	"tasks",
 	"agents",
@@ -104,10 +92,10 @@ const PAGE_OWNED_SECTIONS: SettingsSection[] = [
 	"skills",
 ];
 const ALL_NATIVE_SECTIONS: SettingsSection[] = [
+	"explorer",
 	"sessions",
 	"schema",
 	"model",
-	"layers",
 	"canvases",
 	"messages",
 	"projects",
@@ -131,7 +119,6 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 export function GraphDetail({
 	objectLabel,
 	leftSection,
-	leftSectionIsDefault = false,
 	mainSection,
 	rightSection,
 	statusMetrics,
@@ -139,7 +126,6 @@ export function GraphDetail({
 	headerRightExtras,
 	headerPanelControls,
 	headerCenter,
-	showLayersNav = false,
 }: GraphDetailProps) {
 	const { username, graphSlug } = useParams<{
 		username: string;
@@ -148,7 +134,7 @@ export function GraphDetail({
 
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const settingsPanel = useSettingsPanel();
-	const leftNav = useGraphLeftNav(showLayersNav);
+	const leftNav = useGraphLeftNav();
 
 	// **No mode switch** (docs/for-developers/modules/explore/spec.md). The header is a breadcrumb naming the
 	// graph and the open panel; the view crumb follows the rail, so it answers
@@ -180,9 +166,9 @@ export function GraphDetail({
 	// Native panel open → render the page's own leftSection. Settings docked →
 	// render SettingsPanel with panel-sized constraints (independent of the
 	// page's own sizing). Settings expanded → drop leftSection so the panel can
-	// own main width. Nothing open → the page's own leftSection again if it named
-	// it the resting state (`leftSectionIsDefault`), otherwise no left column.
-	const restingLeftSection = leftSectionIsDefault ? leftSection : undefined;
+	// own main width. **Nothing open → no left column**: every panel here,
+	// the Explorer's own included, is a `?panel` key, so closing one leaves the
+	// canvas with the rail beside it and nothing docked.
 	const effectiveLeftSection: SectionConfig | undefined = showNative
 		? leftSection
 		: settingsExpanded
@@ -200,7 +186,7 @@ export function GraphDetail({
 							/>
 						),
 					}
-				: restingLeftSection;
+				: undefined;
 
 	const effectiveMainSection: MainSectionConfig = settingsExpanded
 		? {

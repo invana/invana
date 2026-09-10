@@ -74,11 +74,12 @@ const VIEW_SECTIONS: SectionMeta[] = [
 /**
  * The one left rail (icon column). Surfaces:
  *
- * - Top: the page's own panels — Model · Layers · Links · Datasets · Templates ·
+ * - Top: the page's own panels — Explorer · Model · Datasets · Templates ·
  *   Projects · Tasks · Agents · Workflows. Every one is a `?panel` key, so
- *   the whole rail is a single-open accordion with one mechanism. Sessions is
- *   not among them: it is the assistant, on the right, opened from the
- *   header.
+ *   the whole rail is a single-open accordion with one mechanism. Two things are
+ *   not among them: Sessions, which is the assistant on the right, opened from
+ *   the header; and Layers, which is a control on the page strip and a card over
+ *   the canvas (graph-detail-page.md G18).
  * - Bottom: one icon per settings section (Info / Connection / LLMs / Skills /
  *   Datasets / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
@@ -88,13 +89,11 @@ const VIEW_SECTIONS: SectionMeta[] = [
  * else switches *content* — so it is gone, and the header breadcrumb answers
  * "where am I?" without being a control.
  */
-export function useGraphLeftNav(
-	// The Layers panel is a `data`-only affordance (docs/for-developers/modules/explore/features/selection-and-the-panel.md) and needs a
-	// live canvas, so it appears only while one is open. The rail took a
-	// username, slug and active tab before the one page (docs/for-developers/modules/explore/spec.md) — all three existed only
-	// to navigate between the two pages there used to be.
-	showLayers = false,
-) {
+// The rail takes no arguments. It took a username, slug and active tab before
+// the one page (docs/for-developers/modules/explore/spec.md) — all three existed
+// only to navigate between the two pages there used to be — and a `showLayers`
+// flag until Layers became a canvas control (graph-detail-page.md G18).
+export function useGraphLeftNav() {
 	const settingsPanel = useSettingsPanel();
 
 	// `my-1.5` adds breathing room between rail items — the theme's own
@@ -131,30 +130,13 @@ export function useGraphLeftNav(
 		};
 	};
 
-	// One rail, one page. Layers slots in after Model because it belongs to the
-	// canvas rather than to a noun, and it only shows with a live one.
-	// Explorer is the first icon and the resting one: with no rail key open the
-	// left column is already the Explorer's own panel — the graph's type list,
-	// which is the legend for the canvas beside it
-	// (selection-and-the-panel.md). So the item does not open a panel, it
-	// *closes* whatever is covering the one that is always there, and it is lit
-	// exactly when nothing else is.
-	const explorerItem = {
-		name: "Explorer",
-		icon: Compass,
-		iconClassName: "w-5 h-5",
-		tooltipSide: "right" as const,
-		className: activeClass(!settingsPanel.isOpen),
-		onClick: () => settingsPanel.close(),
-	};
-
+	// One rail, one page. Explorer is the first icon and a `?panel` key like every other: its panel
+	// is the graph's type list, the legend for the canvas beside it
+	// (selection-and-the-panel.md), and the same click that opens it closes it.
+	// With nothing open the left column is gone and no rail icon is lit.
 	const topNavItems = [
-		explorerItem,
-		railItem(VIEW_SECTIONS[0]),
-		...(showLayers
-			? [railItem({ key: "layers", label: "Layers", icon: Layers })]
-			: []),
-		...VIEW_SECTIONS.slice(1).map(railItem),
+		railItem({ key: "explorer", label: "Explorer", icon: Compass }),
+		...VIEW_SECTIONS.map(railItem),
 	];
 
 	// Each section icon is a toggle: clicking the open section closes the panel,

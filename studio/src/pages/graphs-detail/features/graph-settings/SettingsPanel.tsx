@@ -104,12 +104,12 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 type SingleTabSection = Exclude<
 	SettingsSection,
 	| "connection"
+	| "explorer"
 	| "sessions"
 	| "schema"
 	| "model"
 	| "datasets"
 	| "templates"
-	| "layers"
 	| "canvases"
 	| "messages"
 	| "projects"

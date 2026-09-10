@@ -1,5 +1,6 @@
-// The Explorer's canvas Layers browser, docked in the left rail under
-// `?panel=layers`. Lists every layer registered on the live `GraphCanvas`
+// The Explorer's canvas Layers browser, a card floating over the canvas, opened
+// from the page strip beside Help · Styling · History (graph-detail-page.md G18,
+// canvases.md CV6). Lists every layer registered on the live `GraphCanvas`
 // (background / graph / minimap …) as a file-tree, top layer first. The Graph
 // layer expands into its painted contents grouped by node/edge type with live
 // counts; each type expands into its individual elements. Each layer row carries
@@ -8,13 +9,14 @@
 
 import { HIDDEN_STATE_NAME } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
 import { setNodeHidden } from "@/pages/graphs-detail/features/explore/canvas/visibility";
-import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
+import { Panel, PanelContent } from "@invana/canvas-ui";
 import type {
 	ClickSelectBehaviour,
 	GraphCanvas,
 	GraphLayer,
 } from "@invana/graph";
 import {
+	Button,
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -35,6 +37,7 @@ import {
 	MoreHorizontal,
 	MousePointer2,
 	Network,
+	RefreshCw,
 	Spline,
 } from "lucide-react";
 import type {
@@ -52,9 +55,11 @@ import {
 } from "react";
 
 interface Props {
+	/** Rendered only while open — the strip's Layers control toggles it. */
+	open: boolean;
 	/** The live canvas engine (null until `<Canvas>` publishes it). */
 	canvas: GraphCanvas | null;
-	/** Collapse the panel (closes the shared `?panel=layers` rail key). */
+	/** Dismiss the card. */
 	onClose?: () => void;
 }
 
@@ -481,7 +486,17 @@ function ContextMenuItems({
 	);
 }
 
-export function LayersPanel({ canvas, onClose }: Props) {
+/**
+ * The Layers card. Mounted only while open — the tree subscribes to the live
+ * store, so a closed card should not be listening (hence the wrapper below
+ * rather than an early return inside the body).
+ */
+export function LayersPanel({ open, canvas, onClose }: Props) {
+	if (!open) return null;
+	return <LayersPanelBody canvas={canvas} onClose={onClose} />;
+}
+
+function LayersPanelBody({ canvas, onClose }: Omit<Props, "open">) {
 	// Layers/store are live mutable canvas state, not React state — bumping `rev`
 	// re-derives the tree. `rev` is a dependency of the memo below, never read.
 	const [rev, bumpRev] = useReducer((n: number) => n + 1, 0);
@@ -591,25 +606,38 @@ export function LayersPanel({ canvas, onClose }: Props) {
 	const items = useMemo(() => buildItems(canvas, ctx), [canvas, ctx, rev]);
 
 	return (
-		<ListPanelChrome
-			tab={{ value: "layers", label: "Layers", icon: Layers }}
-			onRefresh={bumpRev}
-			refreshLabel="Refresh layers"
-			onClose={onClose}
-			listControls={false}
-		>
-			{() =>
-				items.length === 0 ? (
-					<div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground">
+		// Floats over the canvas, top right, like Styling and History — `Panel`
+		// pins to the canvas host (`relative`) and `PanelContent` is the card
+		// (CV6). The canvas chrome is canvas-ui's; this file only builds the tree.
+		<Panel position="top-right" offset={12} zIndex={20}>
+			<PanelContent
+				width={320}
+				className="max-h-[70vh]"
+				onClose={onClose}
+				header={
+					<span className="flex items-center gap-1.5">
+						<Layers className="h-4 w-4" />
+						Layers
+						<Button
+							variant="ghost"
+							size="icon"
+							className="h-6 w-6"
+							title="Refresh layers"
+							onClick={bumpRev}
+						>
+							<RefreshCw className="h-3.5 w-3.5" />
+						</Button>
+					</span>
+				}
+			>
+				{items.length === 0 ? (
+					<div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center text-muted-foreground">
 						<Layers className="h-6 w-6" />
 						<p className="text-sm">No canvas layers</p>
 						<p className="text-xs">Open a session to paint a canvas.</p>
 					</div>
 				) : (
-					<div
-						className="h-full overflow-auto p-2"
-						onContextMenu={handleContextMenu}
-					>
+					<div className="p-2" onContextMenu={handleContextMenu}>
 						<TreeView
 							items={items}
 							className="w-full border-0 bg-transparent p-0 shadow-none"
@@ -639,8 +667,8 @@ export function LayersPanel({ canvas, onClose }: Props) {
 							)}
 						</DropdownMenu>
 					</div>
-				)
-			}
-		</ListPanelChrome>
+				)}
+			</PanelContent>
+		</Panel>
 	);
 }

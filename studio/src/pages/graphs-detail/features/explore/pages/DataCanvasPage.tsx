@@ -17,9 +17,13 @@
  * **The strip is not here.** `mainSection` is `CanvasPagesViewPanel`
  * (`docs/for-developers/building-studio/graph-detail-page.md` G4), which owns the
  * tabs for every open page — a canvas, a model, a plan. This page is one body
- * inside it. The four controls that act on *this* canvas — help, styling,
- * history, rename — reach it through {@link CanvasPageHandle}, because
+ * inside it. The five controls that act on *this* canvas — help, layers,
+ * styling, history, rename — reach it through {@link CanvasPageHandle}, because
  * `CanvasHeaderAction` is strip-level and carries no page id (G12).
+ *
+ * Layers, Styling and History are **one at a time**: all three are cards pinned
+ * to the canvas's top-right corner, so opening one closes the other
+ * (`docs/for-developers/modules/explore/features/canvases.md` CV6).
  */
 
 import { SessionTutorialModal } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
@@ -32,6 +36,7 @@ import type {
 	ExpandMenuSchema,
 } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
 import { ExplorerCanvas } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
+import { LayersPanel } from "@/pages/graphs-detail/features/explore/canvas/LayersPanel";
 import { RendererCapabilityBanner } from "@/pages/graphs-detail/features/explore/canvas/RendererCapabilityBanner";
 import {
 	type StyleTypeInfo,
@@ -59,6 +64,8 @@ import {
 export interface CanvasPageHandle {
 	/** The tutorial — "what can I do here?" */
 	openHelp: () => void;
+	/** This canvas's layers, elements and their visibility. */
+	toggleLayers: () => void;
 	/** Per-type styling for this canvas. */
 	toggleStyling: () => void;
 	/** Saved states, and forking one into a new canvas. */
@@ -72,6 +79,8 @@ export interface CanvasPageProps {
 	graphSlug: string;
 	/** The canvas this page draws. Null while none is open. */
 	canvasId: string | null;
+	/** The live engine, for the Layers card. Null until `<Canvas>` publishes it. */
+	canvas: GraphCanvasEngine | null;
 
 	/** Resolve a canvas's session, for the rename dialog. */
 	sessionIdForTab: (canvasId: string) => string | null;
@@ -116,6 +125,7 @@ export const DataCanvasPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
 			username,
 			graphSlug,
 			canvasId,
+			canvas,
 			sessionIdForTab,
 			sessionTitle,
 			onRenameSession,
@@ -142,9 +152,16 @@ export const DataCanvasPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
 		},
 		ref,
 	) {
-		// Overlays. Each is about this canvas, so each lives with it.
-		const [stylingOpen, setStylingOpen] = useState(false);
-		const [historyOpen, setHistoryOpen] = useState(false);
+		// Overlays. Each is about this canvas, so each lives with it. The three
+		// corner cards share one slot — they share the corner (CV6).
+		const [overlay, setOverlay] = useState<
+			"layers" | "styling" | "history" | null
+		>(null);
+		const toggleOverlay = useCallback(
+			(next: "layers" | "styling" | "history") =>
+				setOverlay((open) => (open === next ? null : next)),
+			[],
+		);
 		const [tutorialOpen, setTutorialOpen] = useState(!tutorialSeen);
 		const [editingCanvasId, setEditingCanvasId] = useState<string | null>(null);
 		const [fineTuneVertex, setFineTuneVertex] = useState<string | null>(null);
@@ -163,24 +180,25 @@ export const DataCanvasPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
 		// A fork opens a *different* canvas, so the panel that offered it is done.
 		const handleFork = useCallback(
 			(stateId: string) => {
-				setHistoryOpen(false);
+				setOverlay(null);
 				onFork(stateId);
 			},
 			[onFork],
 		);
 
-		// The strip's four canvas controls. `CanvasHeaderAction.onClick` takes no
+		// The strip's five canvas controls. `CanvasHeaderAction.onClick` takes no
 		// page id (G12), so the shell cannot address this page by argument — it holds
 		// the handle instead and calls straight into it.
 		useImperativeHandle(
 			ref,
 			() => ({
 				openHelp: () => setTutorialOpen(true),
-				toggleStyling: () => setStylingOpen((o) => !o),
-				toggleHistory: () => setHistoryOpen((o) => !o),
+				toggleLayers: () => toggleOverlay("layers"),
+				toggleStyling: () => toggleOverlay("styling"),
+				toggleHistory: () => toggleOverlay("history"),
 				openRename: (id: string) => setEditingCanvasId(id),
 			}),
-			[],
+			[toggleOverlay],
 		);
 
 		const closeTutorial = useCallback(() => {
@@ -203,17 +221,22 @@ export const DataCanvasPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
 						onShowDetail={onShowDetail}
 						styling={styling}
 					/>
+					<LayersPanel
+						open={overlay === "layers"}
+						canvas={canvas}
+						onClose={() => setOverlay(null)}
+					/>
 					<StylingPanel
-						open={stylingOpen}
-						onClose={() => setStylingOpen(false)}
+						open={overlay === "styling"}
+						onClose={() => setOverlay(null)}
 						nodeTypes={styleTypes.nodeTypes}
 						edgeTypes={styleTypes.edgeTypes}
 						styling={styling}
 						onChange={onStylingChange}
 					/>
 					<CanvasHistoryPanel
-						open={historyOpen}
-						onClose={() => setHistoryOpen(false)}
+						open={overlay === "history"}
+						onClose={() => setOverlay(null)}
 						username={username}
 						graphSlug={graphSlug}
 						canvasId={canvasId}
