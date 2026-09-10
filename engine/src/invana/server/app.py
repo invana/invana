@@ -160,12 +160,14 @@ def create_app() -> FastAPI:
 
     # docs/for-developers/modules/platform/features/telemetry.md — proxy the studio's browser OTLP/HTTP span export to
     # the collector.
-    # Only mounted when telemetry is on; excluded from auto-instrumentation in
+    # Always mounted (TE6): the studio exports on its own gate, so a route that
+    # disappears when the engine's telemetry is off answers every batch with a
+    # 404 the browser console reports as an error. With telemetry off the route
+    # accepts the batch and drops it. Excluded from auto-instrumentation in
     # telemetry/setup.py so the proxy never traces itself.
-    if settings.telemetry_enabled:
-        from invana.telemetry.routes import telemetry_router
+    from invana.telemetry.routes import telemetry_router
 
-        app.include_router(telemetry_router)
+    app.include_router(telemetry_router)
 
     mount_admin(app)
     return app

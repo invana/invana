@@ -7,9 +7,12 @@ collector — no parsing, so it stays agnostic to the OTLP encoding (protobuf or
 JSON). Export failures are swallowed: telemetry must never surface as a
 user-visible error.
 
-Mounted only when ``settings.telemetry_enabled`` (see server/app.py) and
-excluded from FastAPI auto-instrumentation (see telemetry/setup.py) so the proxy
-never traces itself.
+Always mounted (see server/app.py) and excluded from FastAPI
+auto-instrumentation (see telemetry/setup.py) so the proxy never traces itself.
+With ``settings.telemetry_enabled`` off there is nothing to forward to, so the
+batch is accepted and dropped — the studio runs on its own gate, and a missing
+route would answer every batch with a 404 the browser console reports as an
+error (TE6).
 """
 
 from __future__ import annotations
@@ -34,6 +37,11 @@ _UPSTREAM_TIMEOUT_S = 5.0
 @telemetry_router.post("/traces")
 async def proxy_traces(request: Request) -> Response:
     """Forward an OTLP/HTTP span export to the collector."""
+    if not settings.telemetry_enabled:
+        # No collector behind this engine — take the batch and drop it, rather
+        # than 404 a studio whose own gate is still on (TE6).
+        return Response(status_code=HTTPStatus.ACCEPTED)
+
     body = await request.body()
     if len(body) > _MAX_BODY_BYTES:
         return Response(status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)

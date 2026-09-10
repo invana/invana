@@ -169,6 +169,18 @@ const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 // on that key. The `background`/edge patch merges onto NODE_STYLE (which carries
 // the shape).
 
+// The force config both canvases lay out with. `animate: false` is the part
+// that matters (ME12): an animated sim keeps moving for ten seconds or more
+// after the types appear, and a drawing that drifts into place reads as a canvas
+// that is still loading. Run it to completion, fit once, then hold still.
+const FORCE_OPTS = {
+	animate: false,
+	charge: { strength: -300 },
+	link: { distance: 90 },
+	center: { x: 0, y: 0 },
+	collide: { radius: 28 },
+};
+
 // ── Read-only explore mode constants ────────────────────────────────────────
 // The global (introspected) + published models render a rich, Explorer-grade
 // read-only canvas: select modes, minimap, colour-by-type, label LOD, and the
@@ -188,13 +200,6 @@ const EXPLORE_PALETTE = [
 // Active layout registered on the explore canvas so the toolbar's Re-render
 // (`canvas.refresh()`) re-runs it; <ExploreAutoLayout> runs it on data change.
 const EXPLORE_LAYOUT_ID = "d3-force-active";
-const EXPLORE_FORCE_OPTS = {
-	animate: false,
-	charge: { strength: -300 },
-	link: { distance: 90 },
-	center: { x: 0, y: 0 },
-	collide: { radius: 28 },
-};
 
 // Select-mode key → registered behaviour id (empty ⇒ plain click, no drag-select).
 // Mirrors the Explorer; surfaced as a submenu of the background context menu.
@@ -518,12 +523,7 @@ function AuthoringSchemaCanvas(
 					<D3ForceLayout
 						key={layoutKeyRef.current}
 						targetLayerId={LAYER_ID}
-						options={{
-							charge: { strength: -300 },
-							link: { distance: 90 },
-							center: { x: 0, y: 0 },
-							collide: { radius: 28 },
-						}}
+						options={FORCE_OPTS}
 					/>
 				)}
 
@@ -590,7 +590,7 @@ function ExploreSchemaCanvas(
 				<D3ForceLayout
 					id={EXPLORE_LAYOUT_ID}
 					targetLayerId={LAYER_ID}
-					options={EXPLORE_FORCE_OPTS}
+					options={FORCE_OPTS}
 				/>
 				<ExploreAutoLayout data={data} />
 				<ThemeBridge />
