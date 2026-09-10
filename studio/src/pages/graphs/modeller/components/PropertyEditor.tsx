@@ -325,7 +325,7 @@ function EditableRow({
 	onCancel,
 }: {
 	draft: DraftRow;
-	typeOptions: string[];
+	typeOptions: readonly string[];
 	busy: boolean;
 	autoFocus?: boolean;
 	onChange: (d: DraftRow) => void;

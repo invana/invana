@@ -100,7 +100,7 @@ export function ExplorerTypesPanel({
 	const drawn = useMemo(() => {
 		if (!store) return new Set<string>();
 		const seen = new Set<string>();
-		for (const node of store.getNodes()) if (node.type) seen.add(node.type);
+		for (const node of store.nodes()) if (node.type) seen.add(node.type);
 		return seen;
 	}, [store]);
 

@@ -100,6 +100,11 @@ export default defineConfig({
 		// `textureBatch.clear`).
 		dedupe: ["pixi.js", "pixi-viewport"],
 		alias: {
+			// `@/` is `src/`. Deep relative imports are positional — a file move
+			// rewrites every neighbour that pointed at it — so cross-module imports
+			// name the module (`@/features/agents`) and only same-folder imports
+			// stay relative. Mirrored in `tsconfig.app.json` `paths`.
+			"@": path.resolve(__dirname, "src"),
 			// @invana/themes imports cn from '@invana/ui/lib/utils' which isn't a
 			// published subpath export — redirect to the actual dist bundle.
 			"@invana/ui/lib/utils": path.resolve(

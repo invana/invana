@@ -23,7 +23,9 @@ interface Turn {
 	message: SessionMessage;
 	prompt: string;
 	steps: ThinkingStep[];
-	clarifications: Map<string, StepClarification>;
+	/** A step can be asked back more than once, so the value is the rounds —
+	 *  same shape `Timeline` produces and `StepList` consumes. */
+	clarifications: Map<string, StepClarification[]>;
 	view?: ThinkingView;
 }
 

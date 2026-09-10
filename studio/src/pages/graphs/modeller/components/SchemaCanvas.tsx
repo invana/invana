@@ -1,34 +1,30 @@
+// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
+// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// at the type level says so.
 import {
 	BackgroundLayer,
 	BrushSelectBehaviour,
 	type CanvasProps,
-	Canvas as CanvasRoot,
 	ClickInspectBehaviour,
 	ClickSelectBehaviour,
-	ColorByLabelBehaviour,
+	ColorByBehaviour,
 	CreateNodeBehaviour,
 	D3ForceLayout,
 	DragNodeBehaviour,
 	DragPanBehaviour,
 	DrawEdgeBehaviour,
 	EraseBehaviour,
-	GraphBackgroundContextMenu,
-	type GraphBackgroundMenuContext,
-	GraphEdgeContextMenu,
-	type GraphEdgeMenuContext,
+	GraphCanvas,
 	GraphLayer,
-	GraphNodeContextMenu,
-	type GraphNodeMenuContext,
 	type GraphTool,
-	LabelResolutionLODBehaviour,
 	LassoSelectBehaviour,
 	MiniMapLayer,
 	ParallelEdgeBehaviour,
 	PinchZoomBehaviour,
-	type ToolbarItem,
-	ToolbarItems,
+	TextResolutionLODBehaviour,
 	WheelZoomBehaviour,
-	applyIconOverrides,
 	useFitContent,
 	useGraphCanvas,
 	useGraphCanvasUpdate,
@@ -38,15 +34,26 @@ import {
 	useTool,
 	useViewSection,
 } from "@invana/canvas-react";
+import {
+	GraphBackgroundContextMenu,
+	type GraphBackgroundMenuContext,
+	GraphEdgeContextMenu,
+	type GraphEdgeMenuContext,
+	GraphNodeContextMenu,
+	type GraphNodeMenuContext,
+	type ToolbarItem,
+	ToolbarItems,
+	applyIconOverrides,
+} from "@invana/canvas-ui";
 import type {
-	EdgeStyle,
 	ErasedElement,
 	GraphCanvas as GraphCanvasEngine,
 	GraphData,
 	GraphEdge,
 	GraphNode,
 	InspectTarget,
-	NodeStyle,
+	ResolvableEdgeStyle,
+	ResolvableNodeStyle,
 } from "@invana/graph";
 import type * as graph from "@invana/graph";
 import { useTheme } from "@invana/themes";
@@ -135,7 +142,7 @@ const HINTS: Record<string, string> = {
 // shape from the moment the layer mounts. Theme-varying colours (label on the
 // background; edge stroke) are patched on top by <ThemeBridge>, which merges (so
 // the shape survives) and runs after the layer exists.
-const NODE_STYLE: NodeStyle = {
+const NODE_STYLE: ResolvableNodeStyle<GraphNode> = {
 	shape: { kind: "circle", radius: 14 },
 	// Brand green (--primary 142 70%) instead of the stock indigo, so the schema
 	// nodes sit on-palette with studio's grey/green theme.
@@ -152,7 +159,7 @@ const NODE_STYLE: NodeStyle = {
 	labelPlacement: "bottom",
 	labelOffsetY: 4,
 };
-const EDGE_STYLE: EdgeStyle = {
+const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 	strokeColor: 0x646b73,
 	strokeWidth: 1.5,
 	labelText: (e: GraphEdge) => (e.type ? String(e.type) : ""),
@@ -174,7 +181,7 @@ const EDGE_STYLE: EdgeStyle = {
 // "Focus on node" zooms in to at least this scale.
 const FOCUS_ZOOM = 2;
 
-// Distinct colour per node-type (ColorByLabelBehaviour keys on `node.type`, which
+// Distinct colour per node-type (ColorByBehaviour keys on `node.type`, which
 // the adapter stamps with the type name).
 const EXPLORE_PALETTE = [
 	0x9ca3af, 0xef4444, 0xf59e0b, 0xeab308, 0x10b981, 0x06b6d4, 0x3b82f6,
@@ -391,7 +398,7 @@ interface SchemaData {
 
 // Adapt schema types into canvas data. Node-type *names* are the canonical ids on
 // the modeller side (edge endpoints reference names), so we key canvas nodes by
-// name; `type` is also the name so the explore canvas's ColorByLabelBehaviour
+// name; `type` is also the name so the explore canvas's ColorByBehaviour
 // gives each type a distinct colour. Edge types fan out to one canvas edge per
 // (source, target) pair. Shared by both the authoring and explore canvases.
 function buildSchemaData(
@@ -489,7 +496,7 @@ function AuthoringSchemaCanvas(
 
 	return (
 		<div className="relative w-full h-full bg-background">
-			<CanvasRoot autoResize className="w-full h-full">
+			<GraphCanvas autoResize className="w-full h-full">
 				{/* Style lives on the layer props (creation options), NOT canvas
 				    `config` — see NODE_STYLE for why. */}
 				<BackgroundLayer
@@ -540,7 +547,7 @@ function AuthoringSchemaCanvas(
 				{/* Last child: publishes the live engine to the lifted CanvasContext
 				    only after everything above has registered. */}
 				<CanvasBridge onReady={onReady} />
-			</CanvasRoot>
+			</GraphCanvas>
 		</div>
 	);
 }
@@ -558,7 +565,7 @@ function ExploreSchemaCanvas(
 		<div className="relative w-full h-full bg-background">
 			{/* `key={backend}`: the renderer backend is fixed at `Application.init`,
 			    so flipping it only takes effect on a fresh mount. */}
-			<CanvasRoot
+			<GraphCanvas
 				key={backend}
 				autoResize
 				preference={backend}
@@ -575,7 +582,7 @@ function ExploreSchemaCanvas(
 
 				{/* Distinct colour per node-type (keys on `node.type` = the type name).
 				    Edges keep their theme stroke. */}
-				<ColorByLabelBehaviour
+				<ColorByBehaviour
 					targetLayerId={LAYER_ID}
 					palette={EXPLORE_PALETTE}
 					colorEdges={false}
@@ -621,7 +628,7 @@ function ExploreSchemaCanvas(
 				<ClickInspectBehaviour id="click-inspect" targetLayerId={LAYER_ID} />
 				<ExploreInspectBridge nameToNodeId={nameToNodeId} onSelect={onSelect} />
 
-				<LabelResolutionLODBehaviour id="label-lod" targetLayerId={LAYER_ID} />
+				<TextResolutionLODBehaviour id="label-lod" targetLayerId={LAYER_ID} />
 				<ParallelEdgeBehaviour targetLayerId={LAYER_ID} />
 				<MiniMapLayer id="minimap" graphLayerId={LAYER_ID} />
 
@@ -636,7 +643,7 @@ function ExploreSchemaCanvas(
 
 				{/* Last child: publishes the live engine to the lifted CanvasContext. */}
 				<CanvasBridge onReady={onReady} />
-			</CanvasRoot>
+			</GraphCanvas>
 		</div>
 	);
 }

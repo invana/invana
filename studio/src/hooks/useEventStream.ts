@@ -14,7 +14,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useAuth } from "./useAuth";
+import { useAuthStore } from "../stores/auth.store";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8200";
 
@@ -42,7 +42,9 @@ type Props = GraphProps | GlobalProps;
  */
 export function useEventStream(props: Props): void {
 	const queryClient = useQueryClient();
-	const { accessToken } = useAuth();
+	// `useAuth` deliberately does not expose the raw token; the store is where
+	// it lives, and the EventSource URL needs it directly.
+	const accessToken = useAuthStore((s) => s.accessToken);
 	const enabled = props.enabled !== false;
 
 	// Pre-destructure the scope-dependent values so the dep array doesn't

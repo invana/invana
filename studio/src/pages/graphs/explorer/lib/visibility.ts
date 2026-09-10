@@ -60,7 +60,7 @@ export function setNodeTypeHidden(
 	hidden: boolean,
 ): void {
 	store.batch(() => {
-		for (const node of store.getNodes()) {
+		for (const node of store.nodes()) {
 			if (node.type !== type) continue;
 			setNodeHidden(store, String(node.id), hidden);
 		}
@@ -70,7 +70,7 @@ export function setNodeTypeHidden(
 /** Which node types are currently hidden on the canvas, wholly or in part. */
 export function hiddenNodeTypes(store: GraphStore): Set<string> {
 	const hidden = new Set<string>();
-	for (const node of store.getNodes()) {
+	for (const node of store.nodes()) {
 		if (node.type && isNodeHidden(store, String(node.id)))
 			hidden.add(node.type);
 	}

@@ -1,9 +1,9 @@
+import type { CanvasStateSnapshot } from "@invana/canvas";
+import { CanvasContext, canUseWebGPU } from "@invana/canvas-react";
 import {
-	CanvasContext,
 	CanvasMessageBar,
 	GraphStatusBar as CanvasStatusBar,
-	canUseWebGPU,
-} from "@invana/canvas-react";
+} from "@invana/canvas-ui";
 import type {
 	GraphData as EngineGraphData,
 	GraphCanvas,
@@ -122,6 +122,23 @@ const FALLBACK_QUERY_LANGUAGES: readonly QueryLanguage[] = [
 	"cypher",
 	"gremlin",
 ];
+
+/**
+ * A saved canvas state, as the engine will accept it. `canvas_states.snapshot`
+ * is `Record<string, unknown>` on the wire, so this is the one place the shape
+ * is established — the envelope only, since the engine validates the rest.
+ */
+function isCanvasStateSnapshot(
+	value: Record<string, unknown>,
+): value is Record<string, unknown> & CanvasStateSnapshot {
+	return (
+		typeof value.version === "number" &&
+		typeof value.view === "object" &&
+		value.view !== null &&
+		typeof value.data === "object" &&
+		value.data !== null
+	);
+}
 
 // localStorage key persisting the user's render-backend choice across reloads.
 const BACKEND_STORAGE_KEY = "explorer.canvas.backend";
@@ -1609,10 +1626,16 @@ export function ExplorerPage() {
 					snapshot: { items: [] },
 					settings: { backend, magnet },
 				});
-				// Hydrate the live canvas from the saved engine state.
-				canvas.importState(
-					state.snapshot as Parameters<typeof canvas.importState>[0],
-				);
+				// Hydrate the live canvas from the saved engine state. The row is
+				// typed `Record<string, unknown>` because it round-trips through
+				// JSON, so it is checked rather than asserted — a state written by
+				// an older engine reaches us as an ordinary object, and refusing it
+				// here beats throwing inside the renderer.
+				if (!isCanvasStateSnapshot(state.snapshot)) {
+					toast.error("That saved state is not readable by this version.");
+					return;
+				}
+				canvas.importState(state.snapshot);
 				// Sync the React mirrors to what importState painted, and adopt the new
 				// tab. Mark restored so the restore effect doesn't re-run a base query
 				// over the imported view. The change autosave then persists {items}.

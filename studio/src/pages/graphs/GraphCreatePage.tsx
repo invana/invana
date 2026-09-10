@@ -1,7 +1,15 @@
-import { type FieldConfig, Form, ObjectField } from "@invana/forms";
+import {
+	type Control,
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	ObjectField,
+} from "@invana/forms";
 import { Button } from "@invana/ui";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
+// Only `useForm` — @invana/forms re-exports every form *type* Studio needs
+// but not the hook itself, so this is the one react-hook-form import left.
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -153,7 +161,12 @@ export function GraphCreatePage() {
 				<Form {...form}>
 					<form onSubmit={onSubmit} className="flex flex-col gap-5">
 						<ObjectField
-							control={form.control}
+							// `ObjectFieldProps.control` is `Control<any>`, and react-hook-form's
+							// `Control` is invariant in its field-values parameter — so a real
+							// `Control<CreateGraphForm>` will not assign to it. The fix belongs in
+							// `@invana/forms` (make `ObjectField` generic in `TFieldValues`);
+							// until that ships, this is the one place Studio says so (DS3).
+							control={form.control as unknown as Control<FieldValues>}
 							name="graph"
 							fields={fields}
 							rowConfig={rowConfig}

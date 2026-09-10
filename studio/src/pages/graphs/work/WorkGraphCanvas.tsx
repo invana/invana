@@ -27,17 +27,23 @@
  * endpoint the panel uses.
  */
 
+// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
+// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// at the type level says so.
+import { WorldLayer } from "@invana/canvas";
 import {
 	BackgroundLayer,
 	type CanvasProps,
-	Canvas as CanvasRoot,
 	ClickSelectBehaviour,
 	DragNodeBehaviour,
 	DragPanBehaviour,
 	DrawEdgeBehaviour,
+	GraphCanvas,
 	GraphLayer,
-	LabelResolutionLODBehaviour,
 	PinchZoomBehaviour,
+	TextResolutionLODBehaviour,
 	WheelZoomBehaviour,
 	useCanvasEvent,
 	useGraphCanvas,
@@ -45,11 +51,11 @@ import {
 	useSelection,
 } from "@invana/canvas-react";
 import type {
-	EdgeStyle,
 	GraphData,
 	GraphEdge,
 	GraphNode,
-	NodeStyle,
+	ResolvableEdgeStyle,
+	ResolvableNodeStyle,
 } from "@invana/graph";
 import type * as graph from "@invana/graph";
 import { ElkLayout } from "@invana/graph-layout-elkjs";
@@ -177,7 +183,7 @@ function clampLine(line: string): string {
 		: line;
 }
 
-const NODE_STYLE: NodeStyle = {
+const NODE_STYLE: ResolvableNodeStyle<GraphNode> = {
 	shape: { kind: "circle", radius: NODE_RADIUS },
 	// Every field resolves from the node's own datum at the *template* level.
 	// A per-instance `style` would REPLACE this template — the node would keep
@@ -201,7 +207,7 @@ const NODE_STYLE: NodeStyle = {
 	labelLineHeight: LABEL_LINE_HEIGHT,
 };
 
-const EDGE_STYLE: EdgeStyle = {
+const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 	strokeColor: (e: GraphEdge) =>
 		(e.data as EdgeDatum)?.highlight ? TONE_FILL.primary : EDGE_COLOUR,
 	strokeWidth: (e: GraphEdge) => ((e.data as EdgeDatum)?.highlight ? 2.5 : 1.5),
@@ -314,6 +320,10 @@ export function WorkGraphCanvas({
 					id: edge.id,
 					source: edge.source,
 					target: edge.target,
+					// `@invana/graph` 0.0.12 requires a type on every edge. The
+					// distinction the canvas already draws is the one `dashed`
+					// names: a binding or an assignment, against plain order.
+					type: edge.dashed ? "binding" : "order",
 					data: {
 						label: edge.label ?? "",
 						dashed: !!edge.dashed,
@@ -334,7 +344,7 @@ export function WorkGraphCanvas({
 
 	return (
 		<div className="relative h-full w-full">
-			<CanvasRoot autoResize config={OPTIONS} className="h-full w-full">
+			<GraphCanvas autoResize config={OPTIONS} className="h-full w-full">
 				<BackgroundLayer id="background" />
 				<GraphLayer
 					id={LAYER_ID}
@@ -356,7 +366,7 @@ export function WorkGraphCanvas({
 				<WheelZoomBehaviour id="wheel" />
 				<PinchZoomBehaviour id="pinch" />
 				<ClickSelectBehaviour id="click-select" targetLayerId={LAYER_ID} />
-				<LabelResolutionLODBehaviour id="label-lod" targetLayerId={LAYER_ID} />
+				<TextResolutionLODBehaviour id="label-lod" targetLayerId={LAYER_ID} />
 				{onConnect ? (
 					<DrawEdgeBehaviour
 						targetLayerId={LAYER_ID}
@@ -378,7 +388,7 @@ export function WorkGraphCanvas({
 					onSelectNode={onSelectNode}
 					onSelectEdge={onSelectEdge}
 				/>
-			</CanvasRoot>
+			</GraphCanvas>
 
 			{onConnect ? (
 				<ToolSwitch connecting={connecting} onChange={setConnecting} />
@@ -420,7 +430,9 @@ function LayoutBridge({ data, run }: { data: GraphData; run: boolean }) {
 		let alive = true;
 		const fit = () => {
 			const layer = canvas.layers.get(LAYER_ID);
-			if (!alive || !layer) return;
+			// `layers.get` is typed to `ILayer`; only a world layer has an extent
+			// to fit to. The engine duck-types this the same way.
+			if (!alive || !layer || !(layer instanceof WorldLayer)) return;
 			canvas.camera.fitContent(layer.getBounds(), 70);
 			// **Fit, don't magnify.** A lineage with one node, or a three-step
 			// workflow, fits by zooming until the circles fill the viewport and

@@ -189,6 +189,12 @@ function foldEmission(frame: {
 	}
 }
 
+/** A view's resting state. A function, not a constant — `steps` is mutable, and
+ *  one shared array across every thinking would be a cross-talk bug. */
+function freshView(): Pick<ThinkingView, "status" | "steps" | "seq"> {
+	return { status: "queued", steps: [], seq: 0 };
+}
+
 export const useThinkingStore = create<ThinkingState>((set) => ({
 	views: {},
 	seed: (view) =>
@@ -196,9 +202,11 @@ export const useThinkingStore = create<ThinkingState>((set) => ({
 			views: {
 				...state.views,
 				[view.id]: {
-					status: "queued",
-					steps: [],
-					seq: 0,
+					// Defaults, then whatever is already known, then the seed —
+					// each layer only fills what the one after it leaves out.
+					// Spread rather than written inline: keys before a spread that
+					// may carry them are silently overwritten (TS2783).
+					...freshView(),
 					...state.views[view.id],
 					...view,
 				},

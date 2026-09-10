@@ -11,36 +11,32 @@
 // Distinct from the Modeller's `SchemaCanvas.tsx`, which wires the same
 // `@invana/canvas-react` bindings into a tool-driven schema editor.
 
+// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
+// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// at the type level says so.
 import {
 	BackgroundLayer,
 	BrushSelectBehaviour,
 	type CanvasProps,
-	Canvas as CanvasRoot,
 	ClickSelectBehaviour,
 	ClickViewBehaviour,
 	D3ForceLayout,
 	DragNodeBehaviour,
 	DragPanBehaviour,
-	GraphBackgroundContextMenu,
-	type GraphBackgroundMenuContext,
+	GraphCanvas,
 	GraphClipboardProvider,
-	GraphEdgeContextMenu,
-	type GraphEdgeMenuContext,
 	GraphHistoryProvider,
 	GraphLayer,
-	GraphNodeContextMenu,
-	type GraphNodeMenuContext,
 	HoverActivateBehaviour,
-	LabelResolutionLODBehaviour,
 	LassoSelectBehaviour,
 	type LayoutFactory,
 	MiniMapLayer,
 	PinchZoomBehaviour,
-	type ToolbarItem,
-	ToolbarItems,
+	TextResolutionLODBehaviour,
 	type UseClipboardResult,
 	WheelZoomBehaviour,
-	applyIconOverrides,
 	canUseWebGPU,
 	useCanvas,
 	useCanvasEvent,
@@ -55,6 +51,17 @@ import {
 	useViewContext,
 	useViewSection,
 } from "@invana/canvas-react";
+import {
+	GraphBackgroundContextMenu,
+	type GraphBackgroundMenuContext,
+	GraphEdgeContextMenu,
+	type GraphEdgeMenuContext,
+	GraphNodeContextMenu,
+	type GraphNodeMenuContext,
+	type ToolbarItem,
+	ToolbarItems,
+	applyIconOverrides,
+} from "@invana/canvas-ui";
 import type {
 	GraphCanvas as GraphCanvasEngine,
 	GraphData,
@@ -938,7 +945,7 @@ export function ExplorerCanvas({
 		// flipping `preference` only takes effect on a fresh mount — keying on it
 		// tears down and rebuilds the canvas (re-feeding `data` → re-layout). The
 		// default is WebGPU (PixiJS falls back to WebGL when it's unavailable).
-		<CanvasRoot
+		<GraphCanvas
 			key={backend}
 			autoResize
 			preference={backend}
@@ -947,7 +954,7 @@ export function ExplorerCanvas({
 		>
 			<BackgroundLayer id="background" />
 			{/* Colour/label/size resolve from the canvas's per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md);
-			    colour has a stable palette fallback, replacing ColorByLabelBehaviour. */}
+			    colour has a stable palette fallback, replacing ColorByBehaviour. */}
 			<GraphLayer
 				id="graph"
 				data={data}
@@ -991,7 +998,7 @@ export function ExplorerCanvas({
 			    InspectorPanel instead of a floating viewer. */}
 			<ClickViewBehaviour id="click-view" targetLayerId="graph" />
 
-			<LabelResolutionLODBehaviour id="label-lod" targetLayerId="graph" />
+			<TextResolutionLODBehaviour id="label-lod" targetLayerId="graph" />
 			<MiniMapLayer id="minimap" graphLayerId="graph" />
 
 			{/* Right-click menus — wrapped in the clipboard provider so their
@@ -1003,7 +1010,7 @@ export function ExplorerCanvas({
 			<InspectorSelectionBridge onViewTargetChange={onViewTargetChange} />
 			{/* Last child: publishes the engine only after everything registered. */}
 			<CanvasBridge onReady={onReady} />
-		</CanvasRoot>
+		</GraphCanvas>
 	);
 }
 
