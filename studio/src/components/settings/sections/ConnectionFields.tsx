@@ -25,7 +25,7 @@ import {
 	useGraphQuery,
 	usePutGraphConnectionMutation,
 } from "../../../hooks/queries/useGraphs";
-import { GraphForm } from "../../../pages/graphs/components/GraphForm";
+import { GraphForm } from "../../../pages/graphs-detail/components/GraphForm";
 import { graphsApi } from "../../../services/api/graphs";
 import {
 	CONNECTOR_OPTIONS,

@@ -13,7 +13,7 @@ import { ProfileSettingsPage } from "./pages/settings/ProfileSettingsPage";
 // keeps the auth + settings flows snappy and isolates any canvas-side
 // regressions to their own chunk.
 const ExplorerPage = lazy(() =>
-	import("./pages/graphs/explorer/ExplorerPage").then((m) => ({
+	import("./pages/graphs-detail/explorer/ExplorerPage").then((m) => ({
 		default: m.ExplorerPage,
 	})),
 );
