@@ -63,7 +63,6 @@ import type {
 import type { AgentEdge } from "../../../types/work";
 import { CANVAS_KINDS, type CanvasKind } from "../canvasKinds";
 import { GraphDetail } from "../components/GraphDetail";
-import { RendererCapabilityBanner } from "../components/RendererCapabilityBanner";
 import { AgentsPanel } from "../work/AgentsPanel";
 import { ProjectsPanel } from "../work/ProjectsPanel";
 import { SkillsPanel } from "../work/SkillsPanel";
@@ -84,27 +83,21 @@ import {
 	AssistantDrawerShell,
 	attachmentFor,
 } from "./components/AssistantDrawer";
-import { CanvasFormDialog } from "./components/CanvasFormDialog";
-import { CanvasHistoryPanel } from "./components/CanvasHistoryPanel";
-import { CanvasTabsBar } from "./components/CanvasTabsBar";
-import { ExpandFineTunePanel } from "./components/ExpandFineTunePanel";
 import {
 	ACTIVE_LAYOUT_ID,
 	type CanvasBackend,
 	type ExpandMenuSchema,
-	ExplorerCanvas,
 	ExplorerHeaderToolbar,
 } from "./components/ExplorerCanvas";
 import { ExplorerTypesPanel } from "./components/ExplorerTypesPanel";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { LayersPanel } from "./components/LayersPanel";
 import {
-	SessionTutorialModal,
 	hasSeenSessionTutorial,
 	markSessionTutorialSeen,
 } from "./components/SessionTutorialModal";
 import { SessionsPanel } from "./components/SessionsPanel";
-import { type StyleTypeInfo, StylingPanel } from "./components/StylingPanel";
+import type { StyleTypeInfo } from "./components/StylingPanel";
 import { DatasetsPanel } from "./components/datasets/DatasetsPanel";
 import { TemplatesPanel } from "./components/emissions/TemplatesPanel";
 import { LinksPanel } from "./components/model/LinksPanel";
@@ -114,6 +107,7 @@ import { useAssistantDrawer } from "./hooks/useAssistantDrawer";
 import { useExpandNode } from "./hooks/useExpandNode";
 import { useSessions } from "./hooks/useSessions";
 import { STATE_THUMB_MAX_EDGE, captureBanner } from "./lib/captureBanner";
+import { CanvasPage } from "./pages/CanvasPage";
 
 // Fallback when the engine hasn't reported any query languages yet (e.g. the
 // connector class couldn't be loaded server-side). Studio shows both rather
@@ -527,7 +521,6 @@ export function ExplorerPage() {
 	const [openTabs, setOpenTabs] = useState<{ id: string; sessionId: string }[]>(
 		[],
 	);
-	const [editingCanvasId, setEditingCanvasId] = useState<string | null>(null);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
 	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
@@ -539,21 +532,12 @@ export function ExplorerPage() {
 	// preview) whenever we capture a new history state — so the banner always
 	// shows the latest image (docs/for-developers/modules/explore/features/canvases.md).
 	const updateCanvas = useUpdateCanvasMutation(username ?? "", graphSlug ?? "");
-	const [historyOpen, setHistoryOpen] = useState(false);
 	const [isRestoring, setIsRestoring] = useState(false);
 	// Session tutorial (docs/for-developers/modules/explore/features/graph-canvas.md) — auto-open once on a user's first session,
 	// reopenable from the "?" in the canvas header.
-	const [tutorialOpen, setTutorialOpen] = useState(
-		() => !hasSeenSessionTutorial(),
-	);
-	const closeTutorial = useCallback(() => {
-		markSessionTutorialSeen();
-		setTutorialOpen(false);
-	}, []);
 	// Per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md) for the active canvas — hydrated from it on open,
 	// edited in the StylingPanel, applied live by the renderer + persisted.
 	const [styling, setStyling] = useState<CanvasStyling>({});
-	const [stylingOpen, setStylingOpen] = useState(false);
 	// Canvas list — used to resolve an existing session's canvas when opening it
 	// from the sessions list (`handleOpenSession`). Titles/purposes for the tabs
 	// and edit dialog come from the session + a direct canvas fetch, not this.
@@ -607,9 +591,6 @@ export function ExplorerPage() {
 	// The session behind the tab being edited (its title is what the edit dialog
 	// renames). Read from `openTabs` — always present for an open tab, unlike the
 	// canvas list cache which can lag a freshly created canvas.
-	const editingSessionId = editingCanvasId
-		? (openTabs.find((t) => t.id === editingCanvasId)?.sessionId ?? null)
-		: null;
 
 	// Persist a styling edit onto the active canvas (docs/for-developers/modules/explore/features/graph-canvas.md); applied live via
 	// the `styling` state passed to <ExplorerCanvas>.
@@ -1315,12 +1296,10 @@ export function ExplorerPage() {
 		[activeVersion],
 	);
 
-	const [fineTuneVertex, setFineTuneVertex] = useState<string | null>(null);
 	const expandHandlers = useMemo(
 		() => ({
 			schema: expandSchema,
 			onExpand: (req: ExpandRequest) => void runExpand(req),
-			onOpenFineTune: (vertexId: string) => setFineTuneVertex(vertexId),
 		}),
 		[expandSchema, runExpand],
 	);
@@ -1651,7 +1630,6 @@ export function ExplorerPage() {
 				]);
 				restoredRef.current = session.id;
 				openSession(session.id);
-				setHistoryOpen(false);
 				refresh();
 			} catch {
 				toast.error("Failed to restore this state.");
@@ -1678,78 +1656,43 @@ export function ExplorerPage() {
 	// main-section header carries the canvas tabs (docs/for-developers/modules/explore/features/canvases.md) + the canvas toolbar;
 	// the canvas fills the area below.
 	const canvasContent = (
-		<div className="flex h-full w-full flex-col overflow-hidden">
-			<CanvasTabsBar
-				tabs={tabItems}
-				activeId={activeCanvasId}
-				onSelect={(id) => void openCanvasTab(id)}
-				onClose={(id) => void closeCanvasTab(id)}
-				onEdit={(id) => setEditingCanvasId(id)}
-				onNew={() => void newCanvasTab()}
-				isCreating={createCanvas.isPending}
-				onHelp={() => setTutorialOpen(true)}
-				onStyle={() => setStylingOpen((o) => !o)}
-				onHistory={() => setHistoryOpen((o) => !o)}
-				inspectorClosed={inspectorClosed}
-				onToggleInspector={inspectorClosed ? openInspector : closeInspector}
-			/>
-			<div className="relative min-h-0 w-full flex-1 overflow-hidden">
-				<RendererCapabilityBanner />
-				<ExplorerCanvas
-					data={seedData}
-					onReady={handleReady}
-					onViewTargetChange={setSelectedId}
-					magnet={magnet}
-					interactionRef={runRef}
-					backend={backend}
-					expand={expandHandlers}
-					onShowDetail={handleShowDetail}
-					styling={styling}
-				/>
-				<StylingPanel
-					open={stylingOpen}
-					onClose={() => setStylingOpen(false)}
-					nodeTypes={styleTypes.nodeTypes}
-					edgeTypes={styleTypes.edgeTypes}
-					styling={styling}
-					onChange={handleStylingChange}
-				/>
-				<CanvasHistoryPanel
-					open={historyOpen}
-					onClose={() => setHistoryOpen(false)}
-					username={username}
-					graphSlug={graphSlug}
-					canvasId={activeCanvasId}
-					onFork={(stateId) => void handleForkState(stateId)}
-					isForking={isRestoring}
-					onSave={() => void handleSaveState()}
-					isSaving={createCanvasState.isPending}
-				/>
-				{fineTuneVertex && (
-					<ExpandFineTunePanel
-						open
-						vertexId={fineTuneVertex}
-						schema={expandSchema}
-						propertyKeys={propertyKeys}
-						onClose={() => setFineTuneVertex(null)}
-						onExpand={runExpand}
-					/>
-				)}
-			</div>
-			<CanvasFormDialog
-				open={editingCanvasId !== null}
-				username={username as string}
-				graphSlug={graphSlug as string}
-				canvasId={editingCanvasId}
-				sessionId={editingSessionId}
-				sessionTitle={
-					editingSessionId ? (sessionTitleById.get(editingSessionId) ?? "") : ""
-				}
-				onRenameSession={renameSession}
-				onClose={() => setEditingCanvasId(null)}
-			/>
-			<SessionTutorialModal open={tutorialOpen} onClose={closeTutorial} />
-		</div>
+		<CanvasPage
+			username={username as string}
+			graphSlug={graphSlug as string}
+			canvasId={activeCanvasId}
+			tabs={tabItems}
+			onSelectTab={(id) => void openCanvasTab(id)}
+			onCloseTab={(id) => void closeCanvasTab(id)}
+			onNewTab={() => void newCanvasTab()}
+			isCreatingTab={createCanvas.isPending}
+			sessionIdForTab={(id) =>
+				openTabs.find((t) => t.id === id)?.sessionId ?? null
+			}
+			sessionTitle={(id) => sessionTitleById.get(id) ?? ""}
+			onRenameSession={renameSession}
+			seedData={seedData}
+			magnet={magnet}
+			backend={backend}
+			styling={styling}
+			styleTypes={styleTypes}
+			onStylingChange={handleStylingChange}
+			onReady={handleReady}
+			onViewTargetChange={setSelectedId}
+			onShowDetail={handleShowDetail}
+			interactionRef={runRef}
+			expand={expandHandlers}
+			expandSchema={expandSchema}
+			propertyKeys={propertyKeys}
+			onExpand={runExpand}
+			onFork={(stateId) => void handleForkState(stateId)}
+			isForking={isRestoring}
+			onSave={() => void handleSaveState()}
+			isSaving={createCanvasState.isPending}
+			inspectorClosed={inspectorClosed}
+			onToggleInspector={inspectorClosed ? openInspector : closeInspector}
+			tutorialSeen={hasSeenSessionTutorial()}
+			onTutorialSeen={markSessionTutorialSeen}
+		/>
 	);
 
 	// The assistant drawer's body. Sessions lives on the RIGHT and nowhere else
