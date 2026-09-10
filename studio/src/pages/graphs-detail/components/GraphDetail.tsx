@@ -1,6 +1,7 @@
 import { AppLayoutV2 } from "@invana/themes";
 import type { ReactNode } from "react";
 import { useParams } from "react-router-dom";
+import { AppVersion } from "../../../components/AppVersion";
 import { useAppHeader } from "../../../components/header/useAppHeader";
 import { SettingsPanel } from "../../../components/settings/SettingsPanel";
 import { useGraphLeftNav } from "../../../components/settings/useGraphLeftNav";
@@ -9,7 +10,6 @@ import {
 	useSettingsPanel,
 } from "../../../components/settings/useSettingsPanel";
 import { useGraphConnectionQuery } from "../../../hooks/queries/useGraphs";
-import { AppVersion } from "./AppVersion";
 import { GraphStatusBar } from "./GraphStatusBar";
 
 // The shell's own section shapes. Re-declared rather than imported because
