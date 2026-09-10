@@ -18,7 +18,7 @@
  * purpose: a step row must mean one thing in Studio, not two.
  */
 
-import { Button, Spinner, Tabs, TabsContent } from "@invana/ui";
+import { Button, PropertyRow, Spinner, Tabs, TabsContent } from "@invana/ui";
 import { Check, ListChecks, Plus, Undo2, UserCog } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -39,7 +39,6 @@ import {
 	DetailBlock,
 	DetailPlaceholder,
 	DetailProse,
-	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
 import {
@@ -597,7 +596,7 @@ function TaskDetail({
 			</Tabs>
 
 			<DetailBlock title="State" subtitle={task.project_key ?? "No project"}>
-				<DetailRow label="status">
+				<PropertyRow label="status">
 					<DetailStatus tone={taskTone(task.status)}>
 						{humanStatus(task.status)}
 					</DetailStatus>
@@ -607,27 +606,27 @@ function TaskDetail({
 					{task.blocked_reason && task.status === "blocked" ? (
 						<DetailProse>{task.blocked_reason}</DetailProse>
 					) : null}
-				</DetailRow>
-				<DetailRow label="assignee">
+				</PropertyRow>
+				<PropertyRow label="assignee">
 					{task.assignee_name ?? "unassigned"}
-				</DetailRow>
-				<DetailRow label="depends on">
+				</PropertyRow>
+				<PropertyRow label="depends on">
 					{task.depends_on.length
 						? `${task.depends_on.length} task${task.depends_on.length === 1 ? "" : "s"}`
 						: "nothing"}
-				</DetailRow>
-				<DetailRow label="blocks">
+				</PropertyRow>
+				<PropertyRow label="blocks">
 					{task.blocks.length
 						? `${task.blocks.length} task${task.blocks.length === 1 ? "" : "s"}`
 						: "nothing"}
-				</DetailRow>
+				</PropertyRow>
 				{task.sub_task_ids.length ? (
-					<DetailRow label="sub-tasks">
+					<PropertyRow label="sub-tasks">
 						{task.sub_task_ids.length}
 						<DetailProse>
 							this task cannot go to review while one is open
 						</DetailProse>
-					</DetailRow>
+					</PropertyRow>
 				) : null}
 			</DetailBlock>
 

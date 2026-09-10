@@ -15,7 +15,7 @@
  * because "which of the N?" has no honest default (D4).
  */
 
-import { Button, Spinner } from "@invana/ui";
+import { Button, PropertyRow, Spinner } from "@invana/ui";
 import {
 	ArrowUpFromLine,
 	Download,
@@ -33,7 +33,6 @@ import {
 	DetailBlock,
 	DetailPlaceholder,
 	DetailProse,
-	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
 import {
@@ -331,23 +330,23 @@ function WorkflowDetailBlock({
 				</>
 			}
 		>
-			<DetailRow label="matches" mono>
+			<PropertyRow label="matches" mono>
 				intent: {workflow.intents.join(" · ") || "any"}
 				<br />
 				kind: {kind}
-			</DetailRow>
+			</PropertyRow>
 			{params.length ? (
-				<DetailRow label="params" mono>
+				<PropertyRow label="params" mono>
 					{params.join(" · ")}
-				</DetailRow>
+				</PropertyRow>
 			) : null}
-			<DetailRow label="used by">
+			<PropertyRow label="used by">
 				<AgentChipRow agents={workflow.used_by} onOpen={onOpenAgent} />
-			</DetailRow>
+			</PropertyRow>
 			{/* The steps in the order the interpreter walks them. The canvas draws
 			    the *partial* order — what waits on what — and these two answer
 			    different questions, so the panel keeps the list. */}
-			<DetailRow label={`steps (${workflow.nodes.length})`}>
+			<PropertyRow label={`steps (${workflow.nodes.length})`}>
 				<ol className="space-y-0.5">
 					{workflow.nodes.map((node, index) => (
 						<li key={node.id} className="flex gap-2">
@@ -371,8 +370,8 @@ function WorkflowDetailBlock({
 						</li>
 					))}
 				</ol>
-			</DetailRow>
-			<DetailRow label="runs">
+			</PropertyRow>
+			<PropertyRow label="runs">
 				{workflow.runs ? (
 					<>
 						{workflow.runs}
@@ -393,11 +392,11 @@ function WorkflowDetailBlock({
 				) : (
 					<span className="text-muted-foreground">never run</span>
 				)}
-			</DetailRow>
+			</PropertyRow>
 			{workflow.promoted_from_thinking_id ? (
-				<DetailRow label="source">
+				<PropertyRow label="source">
 					<DetailProse>promoted from a plan that served</DetailProse>
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 			{onOpenCanvas ? (
 				<Button
@@ -442,32 +441,32 @@ function StepDetail({
 			title={step.label}
 			subtitle={`${workflow.key}@${workflow.version}`}
 		>
-			<DetailRow label="task">
+			<PropertyRow label="task">
 				<DetailStatus>{step.task}</DetailStatus>
-			</DetailRow>
+			</PropertyRow>
 			{requiredBy.length ? (
-				<DetailRow label="after" mono>
+				<PropertyRow label="after" mono>
 					{requiredBy.map((e) => e.source).join(", ")}
 					<DetailProse>runs first — required order</DetailProse>
-				</DetailRow>
+				</PropertyRow>
 			) : (
-				<DetailRow label="after">
+				<PropertyRow label="after">
 					nothing
 					<DetailProse>the first step</DetailProse>
-				</DetailRow>
+				</PropertyRow>
 			)}
 			{consumes.length ? (
-				<DetailRow label="consumes" mono>
+				<PropertyRow label="consumes" mono>
 					{consumes.map((e) => e.label).join(" · ")}
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 			{feeds.length ? (
-				<DetailRow label="feeds" mono>
+				<PropertyRow label="feeds" mono>
 					{feeds.map((e) => `${e.target} (${e.label})`).join(" · ")}
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 			{Object.keys(step.args).length ? (
-				<DetailRow label="args" mono>
+				<PropertyRow label="args" mono>
 					{Object.entries(step.args).map(([k, v]) => (
 						<div key={k}>
 							{k}: {String(v)}
@@ -484,15 +483,15 @@ function StepDetail({
 							) : null}
 						</div>
 					))}
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 			{step.pinned_by.length ? (
-				<DetailRow label="pinned by">
+				<PropertyRow label="pinned by">
 					<AgentChipRow agents={step.pinned_by} onOpen={onOpenAgent} />
 					<div className="mt-1 text-muted-foreground">
 						a pin lives on an agent's envelope, which is where it changes
 					</div>
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 		</DetailBlock>
 	);

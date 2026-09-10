@@ -31,6 +31,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 	Button,
+	PropertyRow,
 	Spinner,
 } from "@invana/ui";
 import {
@@ -59,7 +60,6 @@ import {
 	DetailBlock,
 	DetailPlaceholder,
 	DetailProse,
-	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
 import {
@@ -597,7 +597,7 @@ function AgentSummary({
 					: agent.description || undefined
 			}
 		>
-			<DetailRow label="status">
+			<PropertyRow label="status">
 				<DetailStatus tone={agentTone(agent.status)}>
 					{humanStatus(agent.status)}
 				</DetailStatus>
@@ -610,18 +610,18 @@ function AgentSummary({
 				{isDefault ? (
 					<DetailProse>the graph default for new sessions</DetailProse>
 				) : null}
-			</DetailRow>
-			<DetailRow label="allows" mono>
+			</PropertyRow>
+			<PropertyRow label="allows" mono>
 				{(spec.allow ?? []).length
 					? `${spec.allow?.length} steps`
 					: "nothing yet"}
-			</DetailRow>
+			</PropertyRow>
 			{spec.templates?.length ? (
-				<DetailRow label="workflows" mono>
+				<PropertyRow label="workflows" mono>
 					{spec.templates.join(" · ")}
-				</DetailRow>
+				</PropertyRow>
 			) : null}
-			<DetailRow label={`work (${tasks.length})`}>
+			<PropertyRow label={`work (${tasks.length})`}>
 				{tasks.length ? (
 					<ul className="space-y-0.5">
 						{tasks.slice(0, 5).map((task) => (
@@ -643,7 +643,7 @@ function AgentSummary({
 				) : (
 					<span className="text-muted-foreground">no tasks</span>
 				)}
-			</DetailRow>
+			</PropertyRow>
 		</DetailBlock>
 	);
 }
@@ -670,18 +670,18 @@ function EdgeDetail({
 	const name = (id: string) => byId.get(id)?.name ?? id;
 	return (
 		<DetailBlock title={verbs[edge.kind] ?? edge.kind} subtitle="one event">
-			<DetailRow label="event" mono>
+			<PropertyRow label="event" mono>
 				{verbs[edge.kind] ?? edge.kind}
 				{edge.event_id ? (
 					<span className="text-muted-foreground"> · {edge.event_id}</span>
 				) : null}
-			</DetailRow>
-			<DetailRow label="actor">{name(edge.source)}</DetailRow>
-			<DetailRow label="target">{name(edge.target)}</DetailRow>
-			<DetailRow label="reads as">
+			</PropertyRow>
+			<PropertyRow label="actor">{name(edge.source)}</PropertyRow>
+			<PropertyRow label="target">{name(edge.target)}</PropertyRow>
+			<PropertyRow label="reads as">
 				{edge.label}
 				<DetailProse>the causal hop, not the whole chain</DetailProse>
-			</DetailRow>
+			</PropertyRow>
 		</DetailBlock>
 	);
 }

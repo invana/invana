@@ -16,7 +16,14 @@
  * than four panels because switching between them is how a project is read.
  */
 
-import { Button, Spinner, Tabs, TabsContent, cn } from "@invana/ui";
+import {
+	Button,
+	PropertyRow,
+	Spinner,
+	Tabs,
+	TabsContent,
+	cn,
+} from "@invana/ui";
 import { Archive, FolderOpen, Plus, Spline, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -37,7 +44,6 @@ import {
 	DetailBlock,
 	DetailPlaceholder,
 	DetailProse,
-	DetailRow,
 	DetailStatus,
 } from "./DetailRows";
 import {
@@ -870,18 +876,18 @@ function PlanTaskDetail({
 
 	return (
 		<DetailBlock title={task.title} subtitle={`wave ${task.wave}`}>
-			<DetailRow label="status">
+			<PropertyRow label="status">
 				<DetailStatus tone={taskTone(task.status)}>
 					{humanStatus(task.status)}
 				</DetailStatus>
-			</DetailRow>
-			<DetailRow label="assignee">
+			</PropertyRow>
+			<PropertyRow label="assignee">
 				{task.assignee_name ?? "unassigned"}
 				{task.assignee_kind === "agent" ? (
 					<DetailProse>an agent</DetailProse>
 				) : null}
-			</DetailRow>
-			<DetailRow label="depends on">
+			</PropertyRow>
+			<PropertyRow label="depends on">
 				{task.blocked_by.length
 					? task.blocked_by
 							.map((id) => {
@@ -891,13 +897,13 @@ function PlanTaskDetail({
 							})
 							.join(", ")
 					: "nothing"}
-			</DetailRow>
-			<DetailRow label="blocks">
+			</PropertyRow>
+			<PropertyRow label="blocks">
 				{blocks.length
 					? blocks.map((b) => `#${b.order} ${b.title}`).join(", ")
 					: "nothing"}
-			</DetailRow>
-			<DetailRow label="when done">
+			</PropertyRow>
+			<PropertyRow label="when done">
 				{blocks.length ? (
 					<>
 						{blocks.map((b) => `#${b.order}`).join(" and ")} start
@@ -909,12 +915,12 @@ function PlanTaskDetail({
 				) : (
 					<>nothing waits on it</>
 				)}
-			</DetailRow>
+			</PropertyRow>
 			{task.critical ? (
-				<DetailRow label="critical">
+				<PropertyRow label="critical">
 					on the longest chain
 					<DetailProse>slipping this slips the project</DetailProse>
-				</DetailRow>
+				</PropertyRow>
 			) : null}
 			{onOpenTask ? (
 				<Button

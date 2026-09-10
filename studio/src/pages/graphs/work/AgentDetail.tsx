@@ -28,7 +28,7 @@
  * **Save** writes them.
  */
 
-import { Spinner, Tabs, TabsContent, cn } from "@invana/ui";
+import { PropertyRow, Spinner, Tabs, TabsContent, cn } from "@invana/ui";
 import { Archive, Pause, Play, Save, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLLMProvidersQuery } from "../../../hooks/queries/useLLMProviders";
@@ -39,7 +39,7 @@ import {
 	useThinkingsQuery,
 } from "../../../hooks/queries/useWork";
 import type { Agent, AgentUpdate, ThinkingSummary } from "../../../types/work";
-import { DetailProse, DetailRow, DetailStatus } from "./DetailRows";
+import { DetailProse, DetailStatus } from "./DetailRows";
 import {
 	FieldPill,
 	PanelActionBar,
@@ -481,7 +481,7 @@ export function AgentDetail({
 							</div>
 						) : (
 							<dl className="space-y-2">
-								<DetailRow label="entry">
+								<PropertyRow label="entry">
 									<span className="font-mono">
 										{draft.spec.entry ?? "plan"}
 									</span>
@@ -490,7 +490,7 @@ export function AgentDetail({
 											? "a planning agent — it composes a plan per ask"
 											: "runs a fixed workflow"}
 									</DetailProse>
-								</DetailRow>
+								</PropertyRow>
 
 								<div className="grid grid-cols-[110px_1fr] gap-2 text-sm">
 									<dt className="text-muted-foreground">allow</dt>
@@ -525,7 +525,7 @@ export function AgentDetail({
 									</dd>
 								</div>
 
-								<DetailRow label="pinned" mono>
+								<PropertyRow label="pinned" mono>
 									{Object.keys(pins).length ? (
 										Object.entries(pins).map(([task, args]) => (
 											<div key={task}>
@@ -539,8 +539,8 @@ export function AgentDetail({
 											nothing pinned
 										</span>
 									)}
-								</DetailRow>
-								<DetailRow label="require" mono>
+								</PropertyRow>
+								<PropertyRow label="require" mono>
 									{require.length ? (
 										require.map((r) => `${r.task} ← ${r.after}`).join(" · ")
 									) : (
@@ -548,8 +548,8 @@ export function AgentDetail({
 											no ordering rules
 										</span>
 									)}
-								</DetailRow>
-								<DetailRow label="templates" mono>
+								</PropertyRow>
+								<PropertyRow label="templates" mono>
 									{templates.length ? (
 										templates.join(" · ")
 									) : (
@@ -557,7 +557,7 @@ export function AgentDetail({
 											any workflow the library offers
 										</span>
 									)}
-								</DetailRow>
+								</PropertyRow>
 							</dl>
 						)}
 						<p className="mt-2 text-sm text-muted-foreground">

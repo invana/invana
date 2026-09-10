@@ -17,7 +17,7 @@
  * is what stops a read-only detail from reading as broken (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
  */
 
-import { cn } from "@invana/ui";
+import { PropertyList, cn } from "@invana/ui";
 import type { ReactNode } from "react";
 
 export function DetailBlock({
@@ -41,34 +41,9 @@ export function DetailBlock({
 					<div className="text-sm text-muted-foreground">{subtitle}</div>
 				) : null}
 			</div>
-			<dl className="space-y-1.5">{children}</dl>
-		</div>
-	);
-}
-
-/** One labelled row. The value is bare — no box, because nothing here is a field. */
-export function DetailRow({
-	label,
-	children,
-	mono,
-}: {
-	label: string;
-	children: ReactNode;
-	mono?: boolean;
-}) {
-	if (children === null || children === undefined || children === "")
-		return null;
-	return (
-		<div className="grid grid-cols-[110px_1fr] gap-2 text-sm">
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd
-				className={cn(
-					"min-w-0 break-words text-foreground",
-					mono && "font-mono text-sm",
-				)}
-			>
-				{children}
-			</dd>
+			{/* `PropertyList` owns the label column, so every value in the block
+			    starts on the same x — the reason to use it over a row of grids. */}
+			<PropertyList labelWidth={110}>{children}</PropertyList>
 		</div>
 	);
 }
