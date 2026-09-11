@@ -25,17 +25,22 @@ import {
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	FilterChipRow,
-	FilterSelect,
-	PanelActionBar,
-	PanelCrumbs,
-	PanelStatusBar,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { WorkflowDagNode, WorkflowDetail } from "@/types/work";
-import { Button, PropertyRow, Spinner } from "@invana/ui";
+import { FilterSelect } from "@/ui/FilterSelect";
+import { PanelStatusBar, StatusCrumb } from "@/ui/PanelStatusBar";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+	Button,
+	CardFooter,
+	FilterBar,
+	PropertyRow,
+	Spinner,
+} from "@invana/ui";
 import {
 	ArrowUpFromLine,
 	Download,
@@ -92,17 +97,22 @@ export function WorkflowsPanel({
 	return (
 		<>
 			<ListPanelChrome
-				tab={{
-					value: "workflows",
-					label: detail.data ? (
-						<PanelCrumbs
-							trail={["Workflows", `${detail.data.key}@${detail.data.version}`]}
-						/>
+				title={
+					detail.data ? (
+						<Breadcrumb>
+							<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+								<BreadcrumbItem>Workflows</BreadcrumbItem>
+								<BreadcrumbSeparator />
+								<BreadcrumbItem className="min-w-0">
+									<BreadcrumbPage className="truncate">{`${detail.data.key}@${detail.data.version}`}</BreadcrumbPage>
+								</BreadcrumbItem>
+							</BreadcrumbList>
+						</Breadcrumb>
 					) : (
 						"Workflows"
-					),
-					icon: WorkflowIcon,
-				}}
+					)
+				}
+				icon={WorkflowIcon}
 				onRefresh={() => list.refetch()}
 				isRefreshing={list.isFetching}
 				searchable
@@ -124,8 +134,8 @@ export function WorkflowsPanel({
 					).length;
 					return (
 						<div className="flex h-full min-h-0 flex-col">
-							<FilterChipRow
-								count={`${rows.length} workflow${rows.length === 1 ? "" : "s"}`}
+							<FilterBar
+								summary={`${rows.length} workflow${rows.length === 1 ? "" : "s"}`}
 							>
 								<FilterSelect
 									label="kind"
@@ -139,7 +149,7 @@ export function WorkflowsPanel({
 									options={SOURCE_OPTIONS}
 									onChange={setSourceFilter}
 								/>
-							</FilterChipRow>
+							</FilterBar>
 
 							<div className="flex-1 overflow-y-auto">
 								{list.isLoading ? (
@@ -216,35 +226,30 @@ export function WorkflowsPanel({
 								<DetailPlaceholder hint="Pick a workflow to see what it does, which agents use it, and how its steps feed each other." />
 							)}
 
-							<PanelActionBar
-								actions={[
-									{
-										key: "promote",
-										label: "Promote a plan…",
-										icon: ArrowUpFromLine,
-										primary: true,
-										title:
-											"Turn a plan that served into a reusable entry — the only write this library takes",
-										onClick: () => setPromoting(true),
-									},
-									...(exportUrl && detail.data
-										? [
-												{
-													key: "export",
-													label: "Export YAML",
-													icon: Download,
-													onClick: () => {
-														window.open(
-															exportUrl(detail.data.key),
-															"_blank",
-															"noopener",
-														);
-													},
-												},
-											]
-										: []),
-								]}
-							/>
+							<CardFooter className="shrink-0 gap-2 border-t">
+								<Button
+									size="sm"
+									title="Turn a plan that served into a reusable entry — the only write this library takes"
+									onClick={() => setPromoting(true)}
+								>
+									<ArrowUpFromLine /> Promote a plan…
+								</Button>
+								{exportUrl && detail.data ? (
+									<Button
+										size="sm"
+										variant="outline"
+										onClick={() => {
+											window.open(
+												exportUrl(detail.data.key),
+												"_blank",
+												"noopener",
+											);
+										}}
+									>
+										<Download /> Export YAML
+									</Button>
+								) : null}
+							</CardFooter>
 
 							{/* Stating the deferral is the design, not an apology for it. */}
 							<PanelStatusBar

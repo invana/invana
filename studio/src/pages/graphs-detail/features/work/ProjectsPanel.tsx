@@ -33,27 +33,28 @@ import {
 	ListPanelChrome,
 	ListRow,
 } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	FilterChipRow,
-	FilterSelect,
-	PanelActionBar,
-	PanelCrumbs,
-	PanelStatusBar,
-	PanelTab,
-	PanelTabsList,
-	PrincipalChip,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
 import type { PlanTask, Project, Task, ThinkingSummary } from "@/types/work";
+import { FilterSelect } from "@/ui/FilterSelect";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
+import { PrincipalChip } from "@/ui/PrincipalChip";
 import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
 	Button,
+	CardFooter,
+	FilterBar,
 	PropertyRow,
 	Spinner,
 	Tabs,
 	TabsContent,
+	TabsList,
+	TabsTrigger,
 	cn,
 } from "@invana/ui";
 import { Archive, FolderOpen, Plus, Spline, UserPlus } from "lucide-react";
@@ -155,17 +156,32 @@ export function ProjectsPanel({
 
 	return (
 		<ListPanelChrome
-			tab={{
-				value: "projects",
-				// The tab names what is *open*, not just the panel — so the header
-				// answers "where am I?" and the row below needs only a way back.
-				label: selected ? (
-					<PanelCrumbs trail={["Projects", selected.name]} />
+			// The title names what is *open*, not just the panel, so the header
+			// answers "where am I?" — and `Projects` is the way back out of it.
+			title={
+				selected ? (
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbItem>
+								<BreadcrumbLink asChild>
+									<button type="button" onClick={() => onSelectProject(null)}>
+										Projects
+									</button>
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate">
+									{selected.name}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
 				) : (
 					"Projects"
-				),
-				icon: FolderOpen,
-			}}
+				)
+			}
+			icon={FolderOpen}
 			onRefresh={() => {
 				projects.refetch();
 				plan.refetch();
@@ -418,26 +434,27 @@ function ProjectDetail({
 			) : null}
 
 			<Tabs
+				size="sm"
 				value={tab}
 				onValueChange={(v) => setTabAndNotify(v as ProjectTab)}
 				className="flex min-h-0 flex-1 flex-col"
 			>
-				<PanelTabsList>
-					<PanelTab value="tasks">Tasks ({planTasks.length})</PanelTab>
-					<PanelTab value="plan">Plan</PanelTab>
-					<PanelTab value="agents">
+				<TabsList className="w-full justify-start gap-1 px-3">
+					<TabsTrigger value="tasks">Tasks ({planTasks.length})</TabsTrigger>
+					<TabsTrigger value="plan">Plan</TabsTrigger>
+					<TabsTrigger value="agents">
 						Agents ({staff.filter((s) => s.kind === "agent").length})
-					</PanelTab>
-					<PanelTab value="activity">Activity</PanelTab>
-				</PanelTabsList>
+					</TabsTrigger>
+					<TabsTrigger value="activity">Activity</TabsTrigger>
+				</TabsList>
 
 				{/* ── Tasks ─────────────────────────────────────────────────────── */}
 				<TabsContent
 					value="tasks"
 					className="flex min-h-0 flex-1 flex-col overflow-hidden"
 				>
-					<FilterChipRow
-						count={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
+					<FilterBar
+						summary={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
 					>
 						<FilterSelect
 							label="status"
@@ -451,7 +468,7 @@ function ProjectDetail({
 							options={assigneeOptions}
 							onChange={setAssigneeFilter}
 						/>
-					</FilterChipRow>
+					</FilterBar>
 
 					<div className="min-h-0 flex-1 overflow-y-auto">
 						{isLoading ? (
@@ -531,8 +548,8 @@ function ProjectDetail({
 					 * that does not exist: dependencies first, then due date. Anything
 					 * else would put the list and the agents' own order in conflict.
 					 */}
-					<FilterChipRow
-						count={critical ? `critical path: ${critical}` : undefined}
+					<FilterBar
+						summary={critical ? `critical path: ${critical}` : undefined}
 					>
 						<span className="inline-flex h-[22px] items-center rounded-full border border-border px-2.5 text-sm text-muted-foreground">
 							order: dependencies
@@ -540,7 +557,7 @@ function ProjectDetail({
 						<span className="text-sm text-muted-foreground/80">
 							then due date
 						</span>
-					</FilterChipRow>
+					</FilterBar>
 
 					<div className="min-h-0 flex-1 overflow-y-auto">
 						{isLoading ? (
@@ -691,48 +708,38 @@ function ProjectDetail({
 				<DetailPlaceholder hint="Pick a task — here or on the Plan canvas — to see what it waits on and what it blocks." />
 			)}
 
-			<PanelActionBar
-				actions={[
-					{
-						key: "new",
-						label: "New task",
-						icon: Plus,
-						primary: true,
-						onClick: onNewTask,
-					},
-					...(tab === "plan"
-						? [
-								{
-									key: "dep",
-									label: "Add dependency",
-									icon: Spline,
-									title:
-										"Drag from one card to another on the Plan canvas — the geometry is the datum",
-									onClick: () => onOpenPlanCanvas?.(project.key),
-								},
-							]
-						: [
-								{
-									key: "staff",
-									label: "Staff…",
-									icon: UserPlus,
-									title: "Assign an agent or a person to a task",
-									onClick: onNewTask,
-								},
-							]),
-					...(project.status === "active"
-						? [
-								{
-									key: "archive",
-									label: "Archive",
-									icon: Archive,
-									trailing: true,
-									onClick: onArchive,
-								},
-							]
-						: []),
-				]}
-			/>
+			<CardFooter className="shrink-0 gap-2 border-t">
+				<Button size="sm" onClick={onNewTask}>
+					<Plus /> New task
+				</Button>
+				{tab === "plan" ? (
+					<Button
+						size="sm"
+						variant="outline"
+						title="Drag from one card to another on the Plan canvas — the geometry is the datum"
+						onClick={() => onOpenPlanCanvas?.(project.key)}
+					>
+						<Spline /> Add dependency
+					</Button>
+				) : (
+					<Button
+						size="sm"
+						variant="outline"
+						title="Assign an agent or a person to a task"
+						onClick={onNewTask}
+					>
+						<UserPlus /> Staff…
+					</Button>
+				)}
+				{project.status === "active" ? (
+					<>
+						<span className="flex-1" />
+						<Button size="sm" variant="ghost" onClick={onArchive}>
+							<Archive /> Archive
+						</Button>
+					</>
+				) : null}
+			</CardFooter>
 
 			<PanelStatusBar
 				left={

@@ -17,18 +17,13 @@
  */
 
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	PanelActionBar,
-	PanelSection,
-	PanelStatusBar,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import {
 	type ProjectionTemplateRead,
 	projectionTemplatesApi,
 } from "@/services/api/thinkings";
+import { PanelSection } from "@/ui/PanelSection";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
 	Input,
 	Label,
@@ -38,7 +33,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { Button, Spinner } from "@invana/ui";
+import { Button, CardFooter, Spinner } from "@invana/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Table2, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -85,7 +80,8 @@ export function TemplatesPanel({ username, graphSlug, onClose }: Props) {
 
 	return (
 		<ListPanelChrome
-			tab={{ value: "templates", label: "Templates", icon: Table2 }}
+			title="Templates"
+			icon={Table2}
 			onRefresh={() => templates.refetch()}
 			isRefreshing={templates.isFetching}
 			onClose={onClose}
@@ -306,18 +302,19 @@ function TemplateForm({
 					</p>
 				</div>
 			</div>
-			<PanelActionBar
-				actions={[
-					{
-						key: "save",
-						label: "Save as a draft",
-						primary: true,
-						disabled: !name.trim() || create.isPending,
-						onClick: () => create.mutate(),
-					},
-					{ key: "cancel", label: "Cancel", trailing: true, onClick: onDone },
-				]}
-			/>
+			<CardFooter className="shrink-0 gap-2 border-t">
+				<Button
+					size="sm"
+					disabled={!name.trim() || create.isPending}
+					onClick={() => create.mutate()}
+				>
+					Save as a draft
+				</Button>
+				<span className="flex-1" />
+				<Button size="sm" variant="ghost" onClick={onDone}>
+					Cancel
+				</Button>
+			</CardFooter>
 		</div>
 	);
 }

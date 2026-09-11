@@ -41,17 +41,22 @@ import {
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	PanelActionBar,
-	PanelCrumbs,
-	PanelSection,
-	PanelStatusBar,
-	PrincipalChip,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { Skill } from "@/types/skills";
-import { Button, Spinner, StatusDot } from "@invana/ui";
+import { PanelSection } from "@/ui/PanelSection";
+import { PanelStatusBar, StatusCrumb } from "@/ui/PanelStatusBar";
+import { PrincipalChip } from "@/ui/PrincipalChip";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+	Button,
+	CardFooter,
+	Spinner,
+	StatusDot,
+} from "@invana/ui";
 import { Pencil, Plus, Trash2, Wand2 } from "lucide-react";
 import { useState } from "react";
 
@@ -82,15 +87,24 @@ export function SkillsPanel({
 
 	return (
 		<ListPanelChrome
-			tab={{
-				value: "skills",
-				label: selected ? (
-					<PanelCrumbs trail={["Skills", selected.name]} />
+			title={
+				selected ? (
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbItem>Skills</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate">
+									{selected.name}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
 				) : (
 					"Skills"
-				),
-				icon: Wand2,
-			}}
+				)
+			}
+			icon={Wand2}
 			onRefresh={() => skills.refetch()}
 			isRefreshing={skills.isFetching}
 			searchable
@@ -350,24 +364,15 @@ function SkillDetail({
 				</PanelSection>
 			</div>
 
-			<PanelActionBar
-				actions={[
-					{
-						key: "edit",
-						label: "Edit",
-						icon: Pencil,
-						primary: true,
-						onClick: onEdit,
-					},
-					{
-						key: "delete",
-						label: "Delete",
-						icon: Trash2,
-						trailing: true,
-						onClick: onDelete,
-					},
-				]}
-			/>
+			<CardFooter className="shrink-0 gap-2 border-t">
+				<Button size="sm" onClick={onEdit}>
+					<Pencil /> Edit
+				</Button>
+				<span className="flex-1" />
+				<Button size="sm" variant="ghost" onClick={onDelete}>
+					<Trash2 /> Delete
+				</Button>
+			</CardFooter>
 
 			<PanelStatusBar
 				left={

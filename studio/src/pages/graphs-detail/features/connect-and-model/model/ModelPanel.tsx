@@ -50,16 +50,9 @@ import type {
 	ModelEditCtx,
 	ModelSelection,
 } from "@/pages/graphs-detail/features/connect-and-model/model/types";
-import { LinksSection } from "@/pages/graphs-detail/features/connect-and-model/stitch/LinksSection";
+import { useLinksSection } from "@/pages/graphs-detail/features/connect-and-model/stitch/useLinksSection";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	PanelActionBar,
-	PanelCrumbs,
-	PanelSection,
-	PanelStatusBar,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
+import { SectionTitle } from "@/pages/graphs-detail/shared/SectionTitle";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { modelsApi } from "@/services/api/models";
 import type {
@@ -68,12 +61,27 @@ import type {
 	StagedSet,
 } from "@/types/models";
 import type { GraphVersionResponse } from "@/types/schemas";
-import { Button, Spinner, cn } from "@invana/ui";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+	Button,
+	CardFooter,
+	PanelStack,
+	type PanelStackSection,
+	Spinner,
+	cn,
+} from "@invana/ui";
 import {
 	Boxes,
 	Check,
 	Download,
 	Lock,
+	Maximize2,
 	Pencil,
 	Plus,
 	RotateCcw,
@@ -134,15 +142,39 @@ export function ModelPanel({
 	return (
 		<>
 			<ListPanelChrome
-				tab={{
-					value: "model",
-					label: selected ? (
-						<PanelCrumbs trail={["Model", selected.name]} />
+				// The header names what is open, and `Models` is the way back out of
+				// it (ME17). It can be a link because `PanelContent`'s title is a
+				// `<span>` — a tab label could not have carried one (ME18).
+				title={
+					selected ? (
+						<Breadcrumb>
+							<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+								<BreadcrumbItem>
+									<BreadcrumbLink asChild>
+										<button
+											type="button"
+											onClick={() => {
+												onSelectModel(null);
+												onSelect(null);
+											}}
+										>
+											Models
+										</button>
+									</BreadcrumbLink>
+								</BreadcrumbItem>
+								<BreadcrumbSeparator />
+								<BreadcrumbItem className="min-w-0">
+									<BreadcrumbPage className="truncate">
+										{selected.name}
+									</BreadcrumbPage>
+								</BreadcrumbItem>
+							</BreadcrumbList>
+						</Breadcrumb>
 					) : (
 						"Model"
-					),
-					icon: Boxes,
-				}}
+					)
+				}
+				icon={Boxes}
 				onRefresh={() => models.refetch()}
 				isRefreshing={models.isFetching}
 				searchable={selected === null}
@@ -185,15 +217,12 @@ export function ModelPanel({
 					if (selected) {
 						return (
 							<ModelDetail
+								key={selected.id}
 								username={username}
 								graphSlug={graphSlug}
 								model={selected}
 								selection={selection}
 								onSelect={onSelect}
-								onBack={() => {
-									onSelectModel(null);
-									onSelect(null);
-								}}
 								onOpenCanvas={() => onOpenCanvas(selected.id)}
 								onOpenGlobalModel={onOpenGlobalModel}
 								onEditModel={() => setEditingModel(selected)}
@@ -225,6 +254,7 @@ export function ModelPanel({
 										<ModelListRow
 											key={model.id}
 											model={model}
+											active={model.id === selectedModelId}
 											onClick={() => {
 												onSelectModel(model.id);
 												onOpenCanvas(model.id);
@@ -277,14 +307,18 @@ export function ModelPanel({
 
 function ModelListRow({
 	model,
+	active: selected,
 	onClick,
 }: {
 	model: GraphModelSummary;
+	/** The model the panel is open on — it stays marked while the drawer is open. */
+	active: boolean;
 	onClick: () => void;
 }) {
 	const active = model.active_version?.version;
 	return (
 		<WorkRow
+			active={selected}
 			onClick={onClick}
 			tone={active ? "info" : "muted"}
 			title={model.name}
@@ -308,7 +342,6 @@ function ModelDetail({
 	model,
 	selection,
 	onSelect,
-	onBack,
 	onOpenCanvas,
 	onOpenGlobalModel,
 	onEditModel,
@@ -321,7 +354,6 @@ function ModelDetail({
 	model: GraphModelSummary;
 	selection: ModelSelection | null;
 	onSelect: (selection: ModelSelection | null) => void;
-	onBack: () => void;
 	onOpenCanvas: () => void;
 	onOpenGlobalModel?: () => void;
 	onEditModel: () => void;
@@ -407,95 +439,37 @@ function ModelDetail({
 		"edge_type",
 	);
 
-	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<div className="flex items-center gap-2 border-b px-3 py-1.5">
-				<button
-					type="button"
-					onClick={onBack}
-					className="shrink-0 text-sm text-muted-foreground hover:text-foreground"
-				>
-					← Models
-				</button>
-				<span className="ml-auto">
-					<VersionBar
-						draft={draft?.version ?? null}
-						active={active?.version ?? null}
-						username={username}
-						graphSlug={graphSlug}
-						modelId={model.id}
-						activeVersionId={active?.id ?? null}
-					/>
-				</span>
-			</div>
+	// Stitch hands the model a drawer and a dialog; the model places both
+	// (stitch-models.md ST12). One direction — `model → stitch`, never back.
+	const { section: linksSection, dialog: linksDialog } = useLinksSection({
+		username,
+		graphSlug,
+		versionId: active?.id ?? null,
+		selection,
+		onOpenGlobalModel,
+	});
 
-			<div className="min-h-0 flex-1 overflow-y-auto">
-				{/* Renders nothing when the bound database's version is inside the
-				    connector's tested window. When it is not, writes are blocked
-				    server-side, and this is where a person finds that out — at the
-				    surface that would otherwise refuse their save
-				    (docs/for-developers/modules/graph-connectors/features/capabilities.md). */}
-				{connection ? (
-					<div className="px-3 pt-2.5">
-						<CompatibilityBanner
-							username={username}
-							graphSlug={graphSlug}
-							connection={connection}
-						/>
-					</div>
-				) : null}
-
-				{/* The single most confusing state this panel can be in: a published
-				    version, where the editor exists but nothing is editable. Saying so
-				    — with the one action that changes it — beats leaving a person to
-				    infer it from buttons that are not there (ME11). */}
-				{!ctx ? (
-					<div className="flex items-start gap-2 border-b px-3 py-2.5 text-xs">
-						<Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-						<div className="min-w-0 flex-1">
-							<p className="text-foreground">
-								{active
-									? `v${active.version} is published — published versions never change.`
-									: "Nothing published yet."}
-							</p>
-							<p className="text-muted-foreground">
-								Editing happens on a draft, and committing it publishes the next
-								version.
-							</p>
-						</div>
-						<Button
-							size="sm"
-							variant="outline"
-							className="h-6 shrink-0 px-2 text-xs"
-							disabled={createDraft.isPending}
-							onClick={() =>
-								createDraft.mutate(
-									{ modelId: model.id, basedOn: active?.version ?? null },
-									{ onSuccess: (v) => setFreshDraftId(v.id) },
-								)
-							}
-						>
-							{createDraft.isPending ? "Opening…" : "Open a draft"}
-						</Button>
-					</div>
-				) : null}
-
-				<PanelSection
-					title="Node types"
-					hint={`${nodeTypes.length}`}
-					action={
-						<AddButton
-							onClick={() => void authoring("node")}
-							title={
-								ctx
-									? "Add a node type — or draw one on the canvas"
-									: "Add a node type — this opens a draft first"
-							}
-						/>
-					}
-				>
+	// Six drawers, always all six (ME14). A section that vanished when its subject
+	// emptied would re-lay-out the stack under the reader and throw away the sizes
+	// they dragged; an empty body says so instead.
+	const sections: PanelStackSection[] = [
+		{
+			id: "node-types",
+			title: <SectionTitle count={nodeTypes.length}>Node types</SectionTitle>,
+			headerActions: [
+				{
+					key: "add",
+					name: ctx
+						? "Add a node type — or draw one on the canvas"
+						: "Add a node type — this opens a draft first",
+					icon: Plus,
+					onClick: () => void authoring("node"),
+				},
+			],
+			content: (
+				<div className="pb-2.5">
 					{nodeTypes.length === 0 ? (
-						<p className="text-sm text-muted-foreground">
+						<p className="px-3 text-sm text-muted-foreground">
 							Nothing modelled yet.
 						</p>
 					) : (
@@ -512,24 +486,26 @@ function ModelDetail({
 							/>
 						))
 					)}
-				</PanelSection>
-
-				<PanelSection
-					title="Edge types"
-					hint={`${edgeTypes.length}`}
-					action={
-						<AddButton
-							onClick={() => void authoring("edge")}
-							title={
-								ctx
-									? "Declare an edge type — or drag one type onto another"
-									: "Declare an edge type — this opens a draft first"
-							}
-						/>
-					}
-				>
+				</div>
+			),
+		},
+		{
+			id: "edge-types",
+			title: <SectionTitle count={edgeTypes.length}>Edge types</SectionTitle>,
+			headerActions: [
+				{
+					key: "add",
+					name: ctx
+						? "Declare an edge type — or drag one type onto another"
+						: "Declare an edge type — this opens a draft first",
+					icon: Plus,
+					onClick: () => void authoring("edge"),
+				},
+			],
+			content: (
+				<div className="pb-2.5">
 					{edgeTypes.length === 0 ? (
-						<p className="text-sm text-muted-foreground">
+						<p className="px-3 text-sm text-muted-foreground">
 							No edge types. Drag one type onto another on the canvas to declare
 							one — the endpoints come from the drag.
 						</p>
@@ -549,32 +525,34 @@ function ModelDetail({
 							/>
 						))
 					)}
-				</PanelSection>
-
-				{/* Stitching lives here, on the model it is about (stitch-models.md).
-				    A link joins two models, so neither owns it — but *declaring* one
-				    always starts from a type you already have selected, and asking for
-				    that side again from an empty dropdown asks the user to re-answer a
-				    question they just answered. The union the links imply is a page,
-				    not a row in this list: it belongs to no model. */}
-				<LinksSection
-					username={username}
-					graphSlug={graphSlug}
-					versionId={active?.id ?? null}
-					selection={selection}
-					onOpenGlobalModel={onOpenGlobalModel}
-				/>
-
-				{/* Type detail: properties, keys and constraints — inspect by default,
-				    edit while drafting (domain-models.md · Surfaces). It sits under the
-				    lists rather than replacing them, so the shape of the model stays
-				    on screen while one type is being worked on. */}
-				{selection && tree ? (
+				</div>
+			),
+		},
+		/* Type detail: properties, keys and constraints — inspect by default, edit
+		   while drafting (domain-models.md · Surfaces). It is a drawer of its own
+		   rather than replacing the lists, so the shape of the model stays on
+		   screen while one type is worked on. Selecting on the canvas fills this
+		   body and leaves the drawer exactly as the reader left it (ME16). */
+		{
+			id: "selected-type",
+			title: <SectionTitle>Selected type</SectionTitle>,
+			defaultCollapsed: true,
+			headerActions: selection
+				? [
+						{
+							key: "open",
+							name: "Open it on the canvas — the full form spans the column there",
+							icon: Maximize2,
+							onClick: onOpenCanvas,
+						},
+					]
+				: undefined,
+			content:
+				selection && tree ? (
 					<TypeDetail
 						tree={tree}
 						selection={selection}
 						ctx={ctx}
-						onOpenCanvas={onOpenCanvas}
 						onAddKey={() => void authoring("key")}
 						onOpenDraft={() =>
 							createDraft.mutate(
@@ -583,136 +561,233 @@ function ModelDetail({
 							)
 						}
 					/>
-				) : null}
-
-				<PanelSection
-					title="Keys"
-					hint={`${tree?.property_keys.length ?? 0}`}
-					action={
-						<AddButton
-							onClick={() => void authoring("key")}
-							title="A property key is global to the version; types map to it"
-						/>
-					}
-				>
+				) : (
+					<p className="px-3 pb-2.5 text-sm text-muted-foreground">
+						Select a type — on the canvas, or in the lists above — and its
+						properties, keys and constraints read here.
+					</p>
+				),
+		},
+		/* Stitching lives here, on the model it is about (stitch-models.md ST12).
+		   A link joins two models, so neither owns it — but *declaring* one always
+		   starts from a type you already have selected. The union the links imply
+		   is a page, not a row in this list: it belongs to no model. */
+		linksSection,
+		{
+			id: "keys",
+			title: (
+				<SectionTitle count={tree?.property_keys.length ?? 0}>
+					Keys
+				</SectionTitle>
+			),
+			defaultCollapsed: true,
+			headerActions: [
+				{
+					key: "add",
+					name: "A property key is global to the version; types map to it",
+					icon: Plus,
+					onClick: () => void authoring("key"),
+				},
+			],
+			content: (
+				<div className="px-3 pb-2.5">
 					{(tree?.property_keys ?? []).length === 0 ? (
 						<p className="text-sm text-muted-foreground">
 							No property keys yet. A key is defined once per version and mapped
 							onto the types that carry it.
 						</p>
 					) : (
-						<p className="truncate text-sm text-muted-foreground">
-							{(tree?.property_keys ?? [])
-								.slice(0, 12)
-								.map((k) => k.name)
-								.join(" · ")}
-							{(tree?.property_keys ?? []).length > 12 ? " …" : ""}
+						<p className="text-sm text-muted-foreground">
+							{(tree?.property_keys ?? []).map((k) => k.name).join(" · ")}
 						</p>
 					)}
-				</PanelSection>
-
-				{stagedSet && stagedSet.count > 0 ? (
-					<PanelSection
-						title="Staged"
-						hint={`${stagedSet.count} on ${stagedSet.version_id ? `v${draft?.version ?? "draft"}` : "the draft"}`}
-					>
-						{stagedSet.changes.map((change) => (
+				</div>
+			),
+		},
+		{
+			id: "staged",
+			title: <SectionTitle count={stagedSet?.count ?? 0}>Staged</SectionTitle>,
+			defaultCollapsed: true,
+			content: (
+				<div className="pb-2.5">
+					{stagedSet && stagedSet.count > 0 ? (
+						stagedSet.changes.map((change) => (
 							<StagedRow
 								key={change.id}
 								change={change}
 								onDiscard={() =>
-									discardOne.mutate({
-										modelId: model.id,
-										changeId: change.id,
-									})
+									discardOne.mutate({ modelId: model.id, changeId: change.id })
 								}
 							/>
-						))}
-					</PanelSection>
-				) : null}
+						))
+					) : (
+						<p className="px-3 text-sm text-muted-foreground">
+							{draft
+								? "Nothing staged. Every add, edit and delete lands here first, and one commit publishes the set (ME2)."
+								: "No draft open, so nothing can be staged."}
+						</p>
+					)}
+				</div>
+			),
+		},
+	];
+
+	return (
+		<div className="flex h-full min-h-0 flex-col">
+			{/* Where you are is the panel header's crumb (ME17); what is left on
+			    this row is the version readout, which belongs to the model rather
+			    than to any one of its drawers. */}
+			<div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+				<span className="ml-auto">
+					<VersionBar
+						draft={draft?.version ?? null}
+						active={active?.version ?? null}
+						username={username}
+						graphSlug={graphSlug}
+						modelId={model.id}
+						activeVersionId={active?.id ?? null}
+					/>
+				</span>
 			</div>
 
-			<PanelActionBar
-				actions={[
-					...(draft
-						? [
-								{
-									key: "commit",
-									label: `Publish ${draft.version ? `v${draft.version}` : "draft"}`,
-									icon: Check,
-									primary: true,
-									disabled: !stagedSet?.can_commit || commit.isPending,
-									// The action says why rather than going quiet (ME5).
-									title: stagedSet?.reason ?? "Commit the staged set",
-									onClick: () => commit.mutate({ modelId: model.id }),
-								},
-								{
-									key: "discard",
-									label: "Discard",
-									icon: RotateCcw,
-									disabled: !stagedSet?.count || discardAll.isPending,
-									title: stagedSet?.count
-										? "Put the draft back to the published version"
-										: "Nothing staged to discard",
-									onClick: () => discardAll.mutate(model.id),
-								},
-							]
-						: [
-								{
-									key: "draft",
-									label: "New draft",
-									icon: Plus,
-									primary: true,
-									title:
-										"Open the next draft — a published version never changes",
-									onClick: () =>
-										createDraft.mutate({
-											modelId: model.id,
-											basedOn: active?.version ?? null,
-										}),
-								},
-							]),
-					{
-						key: "edit-model",
-						label: "Edit",
-						icon: Pencil,
-						title: "Rename it, or change its description and validation mode",
-						onClick: onEditModel,
-					},
-					{
-						key: "export",
-						label: "Export",
-						icon: Download,
-						disabled: !active,
-						title: active
+			{/* Renders nothing when the bound database's version is inside the
+			    connector's tested window. When it is not, writes are blocked
+			    server-side, and this is where a person finds that out — at the
+			    surface that would otherwise refuse their save (ME10). Above the
+			    stack, not in it: a blocked write is not a section of the model. */}
+			{connection ? (
+				<div className="shrink-0 px-3 pt-2.5">
+					<CompatibilityBanner
+						username={username}
+						graphSlug={graphSlug}
+						connection={connection}
+					/>
+				</div>
+			) : null}
+
+			{/* The single most confusing state this panel can be in: a published
+			    version, where the editor exists but nothing is editable. Saying so
+			    — with the one action that changes it — beats leaving a person to
+			    infer it from buttons that are not there (ME11). */}
+			{!ctx ? (
+				<div className="flex shrink-0 items-start gap-2 border-b px-3 py-2.5 text-xs">
+					<Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+					<div className="min-w-0 flex-1">
+						<p className="text-foreground">
+							{active
+								? `v${active.version} is published — published versions never change.`
+								: "Nothing published yet."}
+						</p>
+						<p className="text-muted-foreground">
+							Editing happens on a draft, and committing it publishes the next
+							version.
+						</p>
+					</div>
+					<Button
+						size="sm"
+						variant="outline"
+						className="h-6 shrink-0 px-2 text-xs"
+						disabled={createDraft.isPending}
+						onClick={() =>
+							createDraft.mutate(
+								{ modelId: model.id, basedOn: active?.version ?? null },
+								{ onSuccess: (v) => setFreshDraftId(v.id) },
+							)
+						}
+					>
+						{createDraft.isPending ? "Opening…" : "Open a draft"}
+					</Button>
+				</div>
+			) : null}
+
+			{/* The stack fills what is left. Node types and Edge types arrive open
+			    and share it; the other four are closed headers beneath them (ME15). */}
+			<div className="min-h-0 flex-1">
+				<PanelStack sections={sections} withHandle />
+			</div>
+
+			<CardFooter className="shrink-0 gap-2 border-t">
+				{draft ? (
+					<>
+						<Button
+							size="sm"
+							disabled={!stagedSet?.can_commit || commit.isPending}
+							// The action says why rather than going quiet (ME5).
+							title={stagedSet?.reason ?? "Commit the staged set"}
+							onClick={() => commit.mutate({ modelId: model.id })}
+						>
+							<Check /> Publish {draft.version ? `v${draft.version}` : "draft"}
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={!stagedSet?.count || discardAll.isPending}
+							title={
+								stagedSet?.count
+									? "Put the draft back to the published version"
+									: "Nothing staged to discard"
+							}
+							onClick={() => discardAll.mutate(model.id)}
+						>
+							<RotateCcw /> Discard
+						</Button>
+					</>
+				) : (
+					<Button
+						size="sm"
+						title="Open the next draft — a published version never changes"
+						onClick={() =>
+							createDraft.mutate({
+								modelId: model.id,
+								basedOn: active?.version ?? null,
+							})
+						}
+					>
+						<Plus /> New draft
+					</Button>
+				)}
+				<Button
+					size="sm"
+					variant="outline"
+					title="Rename it, or change its description and validation mode"
+					onClick={onEditModel}
+				>
+					<Pencil /> Edit
+				</Button>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={!active}
+					title={
+						active
 							? "One file — package id and content hash travel with it"
-							: "Nothing published to export yet",
-						onClick: () => downloadArtefact(username, graphSlug, model),
-					},
-					{
-						key: "delete-model",
-						label: "Delete",
-						icon: Trash2,
-						trailing: true,
-						title: "Delete this model and every version of it",
-						onClick: onDeleteModel,
-					},
-					...(onIntrospect
-						? [
-								{
-									key: "introspect",
-									label: isIntrospecting ? "Reading…" : "Introspect",
-									icon: Sparkles,
-									trailing: true,
-									disabled: isIntrospecting,
-									title:
-										"Read what the database actually holds — the mirror, never the model",
-									onClick: onIntrospect,
-								},
-							]
-						: []),
-				]}
-			/>
+							: "Nothing published to export yet"
+					}
+					onClick={() => downloadArtefact(username, graphSlug, model)}
+				>
+					<Download /> Export
+				</Button>
+				<span className="flex-1" />
+				<Button
+					size="sm"
+					variant="ghost"
+					title="Delete this model and every version of it"
+					onClick={onDeleteModel}
+				>
+					<Trash2 /> Delete
+				</Button>
+				{onIntrospect ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={isIntrospecting}
+						title="Read what the database actually holds — the mirror, never the model"
+						onClick={onIntrospect}
+					>
+						<Sparkles /> {isIntrospecting ? "Reading…" : "Introspect"}
+					</Button>
+				) : null}
+			</CardFooter>
 
 			{ctx ? (
 				<>
@@ -738,6 +813,8 @@ function ModelDetail({
 					/>
 				</>
 			) : null}
+
+			{linksDialog}
 
 			<PanelStatusBar
 				left={<StatusCrumb active>{model.name}</StatusCrumb>}
@@ -882,21 +959,6 @@ function TypeRow({
 	);
 }
 
-/** `+ add` — the same affordance on every section that has one. */
-function AddButton({ onClick, title }: { onClick: () => void; title: string }) {
-	return (
-		<Button
-			size="sm"
-			variant="ghost"
-			className="h-6 px-1.5 text-xs"
-			onClick={onClick}
-			title={title}
-		>
-			<Plus className="h-3.5 w-3.5" /> add
-		</Button>
-	);
-}
-
 /**
  * The selected type's properties, keys and constraints — **in the panel**.
  *
@@ -913,14 +975,12 @@ function TypeDetail({
 	tree,
 	selection,
 	ctx,
-	onOpenCanvas,
 	onAddKey,
 	onOpenDraft,
 }: {
 	tree: GraphVersionResponse;
 	selection: ModelSelection;
 	ctx: ModelEditCtx | undefined;
-	onOpenCanvas: () => void;
 	onAddKey: () => void;
 	/** The way out of a read-only version, offered where the editing would be. */
 	onOpenDraft: () => void;
@@ -941,21 +1001,19 @@ function TypeDetail({
 	);
 
 	return (
-		<PanelSection
-			title={type.name}
-			hint={node ? "node type" : "edge type"}
-			action={
-				<Button
-					size="sm"
-					variant="ghost"
-					className="h-6 px-1.5 text-xs"
-					onClick={onOpenCanvas}
-					title="Open it on the canvas — the full form spans the column there"
-				>
-					open
-				</Button>
-			}
-		>
+		// The drawer header says *Selected type*; which one it is belongs here, so
+		// the header keeps one label and one position however the selection moves
+		// (ME16). `open` is the drawer's own header action.
+		<div className="px-3 pb-2.5">
+			<p className="mb-1.5 flex items-baseline gap-2">
+				<span className="truncate font-medium text-foreground">
+					{type.name}
+				</span>
+				<span className="shrink-0 text-meta text-muted-foreground">
+					{node ? "node type" : "edge type"}
+				</span>
+			</p>
+
 			{edge ? (
 				<p className="mb-1.5 truncate text-sm text-muted-foreground">
 					{(edge.source_node_types ?? []).join(" · ") || "—"} →{" "}
@@ -1002,7 +1060,7 @@ function TypeDetail({
 					Define a property key first
 				</button>
 			) : null}
-		</PanelSection>
+		</div>
 	);
 }
 

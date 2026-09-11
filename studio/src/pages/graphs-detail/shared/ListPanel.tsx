@@ -1,11 +1,19 @@
 // Reusable left-rail list panel chrome (docs/for-developers/modules/explore/features/canvases.md).
 //
 // The Sessions panel established the shape of every Explorer left rail: a
-// `TabbedPanel` with a persistent tab, an icon-only header (refresh · search ·
+// `PanelContent` with a title, an icon-only header (refresh · search ·
 // sort/filter · collapse), a togglable search box, a header-anchored filter
 // menu, and a list of rows whose per-item actions reveal on hover. This module
 // factors that behaviour out so Sessions, Canvases and future rails share one
 // implementation instead of drifting.
+//
+// **`PanelContent`, not `TabbedPanel`.** A rail is one panel, and it was drawing
+// itself as a tab strip holding a single permanent tab — a tab you cannot leave
+// is not a tab. The switch pays twice over: `PanelContent` is a real flex column,
+// so `footerContent` holds its height instead of overflowing the body (which is
+// why the composer used to be smuggled *inside* the tab), and its title is a
+// `<span>` rather than a button, so a breadcrumb in it may carry a link without
+// nesting one interactive element in another.
 //
 // - `ListPanelChrome` — the panel frame (tab + header actions + search + filter
 //   dropdown + optional footer). Owns the search/filter open state and hands the
@@ -24,8 +32,8 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
+	PanelContent,
 	SearchInput,
-	TabbedPanel,
 } from "@invana/ui";
 import {
 	PanelLeftClose,
@@ -49,8 +57,10 @@ export interface ListHeaderAction {
 }
 
 export interface ListPanelChromeProps {
-	/** The single persistent tab (label + icon) this rail shows. */
-	tab: { value: string; label: ReactNode; icon?: ElementType };
+	/** What this panel is — a word, or a trail when something is open in it. */
+	title: ReactNode;
+	/** A 14px lucide glyph before the title. */
+	icon?: ElementType;
 	/** Body renderer — receives the live search string (empty when the search
 	 *  box is closed) so the list can filter against it. */
 	children: (ctx: { search: string }) => ReactNode;
@@ -84,11 +94,12 @@ export interface ListPanelChromeProps {
 }
 
 /**
- * The shared left-rail frame. Renders a {@link TabbedPanel} with one tab, an
+ * The shared left-rail frame. Renders a {@link PanelContent} with a title, an
  * icon-only header, an optional search box and a header-anchored filter menu.
  */
 export function ListPanelChrome({
-	tab,
+	title,
+	icon: Icon,
 	children,
 	onRefresh,
 	isRefreshing,
@@ -155,8 +166,23 @@ export function ListPanelChrome({
 	// `footerContent`): the panel sizes its body to `calc(100% - header)` and
 	// stacks the footer below that, so a real footer would overflow. As a
 	// bottom-pinned flex child, the body scrolls above and the footer stays put.
-	const content = (
-		<div className="relative flex flex-col h-full min-h-0">
+	return (
+		<PanelContent
+			title={
+				<span className="flex min-w-0 items-center gap-1.5 text-xs font-normal">
+					{Icon ? <Icon className="h-3.5 w-3.5 shrink-0" /> : null}
+					{title}
+				</span>
+			}
+			headerActions={rightNavItems}
+			// A real footer now: `PanelContent` is a flex column, so this holds its
+			// height instead of being pushed past the bottom edge.
+			footerContent={footer}
+			className="rounded-none border"
+			headerClassName="h-[30px] pl-2"
+			bodyClassName="relative flex min-h-0 flex-col overflow-hidden p-0"
+			footerClassName="block p-0"
+		>
 			{/* The panel header API only renders icon buttons, so the filter funnel
 			    toggles this controlled menu anchored to an invisible corner element —
 			    the menu floats just under the header's funnel icon. */}
@@ -171,33 +197,13 @@ export function ListPanelChrome({
 					{filterMenu}
 				</DropdownMenu>
 			)}
-			<div className="flex flex-1 min-h-0 flex-col">
-				{showSearch && (
-					<div className="p-2 border-b border-border shrink-0">
-						<SearchInput value={search} onChange={setSearch} />
-					</div>
-				)}
-				<div className="flex-1 min-h-0">
-					{children({ search: activeSearch })}
+			{showSearch && (
+				<div className="shrink-0 border-b border-border p-2">
+					<SearchInput value={search} onChange={setSearch} />
 				</div>
-			</div>
-			{footer && <div className="shrink-0">{footer}</div>}
-		</div>
-	);
-
-	return (
-		<TabbedPanel
-			defaultTab={tab.value}
-			tabs={[
-				{
-					value: tab.value,
-					label: tab.label,
-					icon: tab.icon,
-					content,
-				},
-			]}
-			headerActions={rightNavItems}
-		/>
+			)}
+			<div className="min-h-0 flex-1">{children({ search: activeSearch })}</div>
+		</PanelContent>
 	);
 }
 

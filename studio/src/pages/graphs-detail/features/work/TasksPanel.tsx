@@ -40,29 +40,29 @@ import {
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	FilterChipRow,
-	FilterSelect,
-	PanelActionBar,
-	PanelCrumbs,
-	PanelStatusBar,
-	PanelTab,
-	PanelTabsList,
-	PrincipalChip,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
 import type { ThinkingStep } from "@/types/thinking";
 import type { Task, ThinkingSummary } from "@/types/work";
+import { FilterSelect } from "@/ui/FilterSelect";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
+import { PrincipalChip } from "@/ui/PrincipalChip";
 import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
 	Button,
+	CardFooter,
+	FilterBar,
 	MetricTile,
 	PropertyRow,
 	Spinner,
 	Tabs,
 	TabsContent,
+	TabsList,
+	TabsTrigger,
 } from "@invana/ui";
 import { Check, ListChecks, Plus, Undo2, UserCog } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -160,15 +160,24 @@ export function TasksPanel({
 
 	return (
 		<ListPanelChrome
-			tab={{
-				value: "tasks",
-				label: detail.data ? (
-					<PanelCrumbs trail={["Tasks", detail.data.title]} />
+			title={
+				detail.data ? (
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbItem>Tasks</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate">
+									{detail.data.title}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
 				) : (
 					"Tasks"
-				),
-				icon: ListChecks,
-			}}
+				)
+			}
+			icon={ListChecks}
 			onRefresh={() => {
 				list.refetch();
 				detail.refetch();
@@ -251,8 +260,8 @@ export function TasksPanel({
 							/>
 						) : (
 							<>
-								<FilterChipRow
-									count={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
+								<FilterBar
+									summary={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
 								>
 									<FilterSelect
 										label="status"
@@ -266,7 +275,7 @@ export function TasksPanel({
 										options={assigneeOptions}
 										onChange={setAssigneeFilter}
 									/>
-								</FilterChipRow>
+								</FilterBar>
 
 								<div className="flex-1 overflow-y-auto">
 									{list.isLoading ? (
@@ -457,17 +466,18 @@ function TaskDetail({
 			) : null}
 
 			<Tabs
+				size="sm"
 				value={tab}
 				onValueChange={(v) => setTab(v as TaskTab)}
 				className="flex min-h-0 flex-1 flex-col"
 			>
-				<PanelTabsList>
-					<PanelTab value="work">Work</PanelTab>
-					<PanelTab value="activity">Activity</PanelTab>
-					<PanelTab value="thoughts">
+				<TabsList className="w-full justify-start gap-1 px-3">
+					<TabsTrigger value="work">Work</TabsTrigger>
+					<TabsTrigger value="activity">Activity</TabsTrigger>
+					<TabsTrigger value="thoughts">
 						Thoughts ({task.thinking_ids.length})
-					</PanelTab>
-				</PanelTabsList>
+					</TabsTrigger>
+				</TabsList>
 
 				{/* ── Work ──────────────────────────────────────────────────────── */}
 				<TabsContent
@@ -639,44 +649,40 @@ function TaskDetail({
 				) : null}
 			</DetailBlock>
 
-			<PanelActionBar
-				actions={[
-					...(canAccept
-						? [
-								{
-									key: "accept",
-									label: "Accept",
-									icon: Check,
-									primary: true,
-									onClick: () => mutations.accept.mutate(task.id),
-								},
-								{
-									key: "reject",
-									label: "Reject with note",
-									icon: Undo2,
-									onClick: () => {
-										setTab("work");
-										setRejecting(true);
-									},
-								},
-							]
-						: []),
-					...(task.status !== "done" && task.status !== "cancelled"
-						? [
-								{
-									key: "reassign",
-									label: "Reassign",
-									icon: UserCog,
-									trailing: true,
-									onClick: () => {
-										setTab("work");
-										setReassigning(true);
-									},
-								},
-							]
-						: []),
-				]}
-			/>
+			<CardFooter className="shrink-0 gap-2 border-t">
+				{canAccept ? (
+					<>
+						<Button size="sm" onClick={() => mutations.accept.mutate(task.id)}>
+							<Check /> Accept
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => {
+								setTab("work");
+								setRejecting(true);
+							}}
+						>
+							<Undo2 /> Reject with note
+						</Button>
+					</>
+				) : null}
+				{task.status !== "done" && task.status !== "cancelled" ? (
+					<>
+						<span className="flex-1" />
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								setTab("work");
+								setReassigning(true);
+							}}
+						>
+							<UserCog /> Reassign
+						</Button>
+					</>
+				) : null}
+			</CardFooter>
 
 			<PanelStatusBar
 				left={

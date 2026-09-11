@@ -23,13 +23,6 @@ import {
 } from "@/hooks/queries/useDatasets";
 import { StepList } from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	PanelCrumbs,
-	PanelSection,
-	PanelStatusBar,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { Tone } from "@/pages/graphs-detail/shared/statusTone";
 import { thinkingsApi } from "@/services/api/thinkings";
@@ -38,7 +31,16 @@ import type {
 	ImportJobSummary,
 	RecordCounts,
 } from "@/types/datasets";
-import { Spinner } from "@invana/ui";
+import { PanelSection } from "@/ui/PanelSection";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+	Spinner,
+} from "@invana/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
 
@@ -66,15 +68,24 @@ export function DatasetsPanel({
 
 	return (
 		<ListPanelChrome
-			tab={{
-				value: "datasets",
-				label: selected ? (
-					<PanelCrumbs trail={["Datasets", selected.name]} />
+			title={
+				selected ? (
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbItem>Datasets</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate">
+									{selected.name}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
 				) : (
 					"Datasets"
-				),
-				icon: Layers,
-			}}
+				)
+			}
+			icon={Layers}
 			onRefresh={() => datasets.refetch()}
 			isRefreshing={datasets.isFetching}
 			searchable={selected === null}

@@ -496,7 +496,8 @@ export function AssistantPanel({
 	return (
 		<>
 			<ListPanelChrome
-				tab={{ value: "sessions", label: tabLabel, icon: MessageSquare }}
+				title={tabLabel}
+				icon={MessageSquare}
 				leadingActions={[
 					{
 						key: "legend",

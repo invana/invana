@@ -115,7 +115,8 @@ export function ExplorerTypesPanel({
 
 	return (
 		<ListPanelChrome
-			tab={{ value: "explorer", label: "Explorer", icon: Compass }}
+			title="Explorer"
+			icon={Compass}
 			onRefresh={() => void counts.refetch()}
 			isRefreshing={counts.isFetching}
 			refreshLabel="Recount the graph"

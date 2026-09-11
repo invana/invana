@@ -39,18 +39,6 @@ import {
 	DetailProse,
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
-import {
-	FieldPill,
-	PanelActionBar,
-	PanelSection,
-	PanelStatusBar,
-	PanelTab,
-	PanelTabsList,
-	PolicyFlag,
-	PrincipalChip,
-	StatusCount,
-	StatusCrumb,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import {
 	agentTone,
@@ -60,7 +48,20 @@ import {
 	verdictTone,
 } from "@/pages/graphs-detail/shared/statusTone";
 import type { Agent, AgentUpdate, ThinkingSummary } from "@/types/work";
-import { PropertyRow, Spinner, Tabs, TabsContent, cn } from "@invana/ui";
+import { PanelSection } from "@/ui/PanelSection";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
+import { PolicyFlag } from "@/ui/PolicyFlag";
+import {
+	Button,
+	CardFooter,
+	PropertyRow,
+	Spinner,
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+	cn,
+} from "@invana/ui";
 import { Archive, Pause, Play, Save, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -275,6 +276,7 @@ export function AgentDetail({
 			</div>
 
 			<Tabs
+				size="sm"
 				value={tab}
 				onValueChange={(v) => {
 					const next = v as AgentTab;
@@ -286,11 +288,11 @@ export function AgentDetail({
 				}}
 				className="flex min-h-0 flex-1 flex-col"
 			>
-				<PanelTabsList>
-					<PanelTab value="agent">Agent</PanelTab>
-					<PanelTab value="work">Work ({myTasks.length})</PanelTab>
-					<PanelTab value="lineage">Lineage</PanelTab>
-				</PanelTabsList>
+				<TabsList className="w-full justify-start gap-1 px-3">
+					<TabsTrigger value="agent">Agent</TabsTrigger>
+					<TabsTrigger value="work">Work ({myTasks.length})</TabsTrigger>
+					<TabsTrigger value="lineage">Lineage</TabsTrigger>
+				</TabsList>
 
 				{/* ── Agent ─────────────────────────────────────────────────────── */}
 				<TabsContent value="agent" className="min-h-0 flex-1 overflow-y-auto">
@@ -668,60 +670,50 @@ export function AgentDetail({
 				</TabsContent>
 			</Tabs>
 
-			<PanelActionBar
-				actions={[
-					{
-						key: "save",
-						label: isSaving ? "Saving…" : "Save",
-						icon: Save,
-						primary: true,
-						// A spec that does not parse must not be savable: the structured
-						// fields still hold the last valid document, so Save would write
-						// something the editor is not showing.
-						disabled: !dirty || isSaving || rawError !== null,
-						onClick: () =>
-							onSave({
-								instructions: draft.instructions,
-								llm_config_id: draft.llm_config_id,
-								skill_ids: draft.skill_ids,
-								budget: draft.budget,
-								policy: draft.policy,
-								workflow_spec: draft.spec as Record<string, unknown>,
-							}),
-					},
-					...(agent.status === "retired"
-						? []
-						: [
-								{
-									key: "pause",
-									label: agent.status === "paused" ? "Resume" : "Pause",
-									icon: agent.status === "paused" ? Play : Pause,
-									onClick: agent.status === "paused" ? onResume : onPause,
-								},
-							]),
-					...(!isDefault && agent.status === "active"
-						? [
-								{
-									key: "default",
-									label: "Set as default",
-									icon: Star,
-									onClick: onSetDefault,
-								},
-							]
-						: []),
-					...(agent.status === "retired"
-						? []
-						: [
-								{
-									key: "retire",
-									label: "Retire…",
-									icon: Archive,
-									trailing: true,
-									onClick: onRetire,
-								},
-							]),
-				]}
-			/>
+			<CardFooter className="shrink-0 gap-2 border-t">
+				{/* A spec that does not parse must not be savable: the structured
+				    fields still hold the last valid document, so Save would write
+				    something the editor is not showing. */}
+				<Button
+					size="sm"
+					disabled={!dirty || isSaving || rawError !== null}
+					onClick={() =>
+						onSave({
+							instructions: draft.instructions,
+							llm_config_id: draft.llm_config_id,
+							skill_ids: draft.skill_ids,
+							budget: draft.budget,
+							policy: draft.policy,
+							workflow_spec: draft.spec as Record<string, unknown>,
+						})
+					}
+				>
+					<Save /> {isSaving ? "Saving…" : "Save"}
+				</Button>
+				{agent.status === "retired" ? null : (
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={agent.status === "paused" ? onResume : onPause}
+					>
+						{agent.status === "paused" ? <Play /> : <Pause />}
+						{agent.status === "paused" ? "Resume" : "Pause"}
+					</Button>
+				)}
+				{!isDefault && agent.status === "active" ? (
+					<Button size="sm" variant="outline" onClick={onSetDefault}>
+						<Star /> Set as default
+					</Button>
+				) : null}
+				{agent.status === "retired" ? null : (
+					<>
+						<span className="flex-1" />
+						<Button size="sm" variant="ghost" onClick={onRetire}>
+							<Archive /> Retire…
+						</Button>
+					</>
+				)}
+			</CardFooter>
 
 			<PanelStatusBar
 				left={
@@ -760,7 +752,3 @@ export function AgentDetail({
 		</div>
 	);
 }
-
-/** The `Staffed`/roster chip an agent renders as elsewhere. Re-exported so the
- *  roster and the detail agree on what an agent looks like. */
-export { PrincipalChip as AgentChip, FieldPill };

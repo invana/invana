@@ -4,34 +4,35 @@ import {
 } from "@/hooks/queries/useModels";
 import type { ModelSelection } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import { DeclareLinkDialog } from "@/pages/graphs-detail/features/connect-and-model/stitch/components/DeclareLinkDialog";
-import { PanelSection } from "@/pages/graphs-detail/shared/PanelChrome";
+import { SectionTitle } from "@/pages/graphs-detail/shared/SectionTitle";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { LinkKind, ModelLink } from "@/types/models";
-import {
-	Button,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@invana/ui";
-import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Button, type PanelStackSection } from "@invana/ui";
+import { Link2, Plus, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 /**
- * One model's links, and the way to declare another.
+ * One model's links, as a drawer in the Model panel's stack, and the dialog
+ * that declares another (stitch-models.md ST12).
  *
  * A link joins **two** models, so this lists every link that touches the one on
- * screen — from either side — rather than pretending the model owns them. What
- * the model *does* own is the starting point: `add` is offered only while a node
- * type is selected, and the dialog opens with that type already filled in as the
- * source (stitch-models.md ST1 — declared, never inferred, and never re-asked).
+ * screen — from either side — rather than pretending the model owns them (ST10).
+ * What the model *does* own is the starting point: `add` is offered only while
+ * a node type is selected, and the dialog opens with that type already filled in
+ * as the source (ST1 — declared, never inferred, and never re-asked).
  *
  * **Both kinds are declared from here** (ST11). An anchor and a relationship
  * link start from the same selected type and differ only in what the dialog
  * then asks for — an identity property, or an edge type and its dataset — so
- * `add` names the two rather than sending one of them somewhere else.
+ * `add` names the two rather than sending one of them somewhere else. In the
+ * stack that is the drawer header's own `menuItems`, which is what ST11 always
+ * described and now is natively.
+ *
+ * Returned rather than rendered, because a `PanelStack` section is data. The
+ * model places `section` in its stack and `dialog` beside it; stitch keeps the
+ * declare state, so the seam stays one-way (`model → stitch`).
  */
-export function LinksSection({
+export function useLinksSection({
 	username,
 	graphSlug,
 	versionId,
@@ -44,13 +45,13 @@ export function LinksSection({
 	versionId: string | null;
 	selection: ModelSelection | null;
 	onOpenGlobalModel?: () => void;
-}) {
+}): { section: PanelStackSection; dialog: ReactNode } {
 	const [declaring, setDeclaring] = useState<LinkKind | null>(null);
 	const links = useModelLinksQuery(username, graphSlug);
 	const remove = useRemoveLinkMutation(username, graphSlug);
 
 	// Both directions. `Article ≡ Stock` is the same fact whether you are looking
-	// at the news model or the market one.
+	// at the news model or the market one (ST10).
 	const mine = (links.data ?? []).filter(
 		(l: ModelLink) =>
 			l.source_version_id === versionId || l.target_version_id === versionId,
@@ -60,36 +61,34 @@ export function LinksSection({
 		!!versionId && selection?.kind === "node_type" && !!selection.name;
 	const sourceKey = canDeclare ? `${versionId}::${selection.name}` : undefined;
 
-	return (
-		<>
-			<PanelSection
-				title="Links"
-				hint={`${mine.length}`}
-				action={
-					canDeclare ? (
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button
-									size="sm"
-									variant="ghost"
-									className="h-6 px-1.5 text-xs"
-									title={`Link ${selection.name} to a type in another model`}
-								>
-									<Plus className="h-3.5 w-3.5" /> add
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end">
-								<DropdownMenuItem onClick={() => setDeclaring("anchor")}>
-									Anchor — same entity, matched on a property
-								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => setDeclaring("relationship")}>
-									Relationship — an edge type, records from a dataset
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					) : undefined
-				}
-			>
+	const section: PanelStackSection = {
+		id: "links",
+		icon: Link2,
+		title: <SectionTitle count={mine.length}>Links</SectionTitle>,
+		defaultCollapsed: true,
+		headerActions: canDeclare
+			? [
+					{
+						key: "declare",
+						name: `Link ${selection.name} to a type in another model`,
+						icon: Plus,
+						menuItems: [
+							{
+								id: "anchor",
+								label: "Anchor — same entity, matched on a property",
+								onSelect: () => setDeclaring("anchor"),
+							},
+							{
+								id: "relationship",
+								label: "Relationship — an edge type, records from a dataset",
+								onSelect: () => setDeclaring("relationship"),
+							},
+						],
+					},
+				]
+			: undefined,
+		content: (
+			<div className="px-3 pb-2.5">
 				{mine.length === 0 ? (
 					<p className="text-sm text-muted-foreground">
 						{versionId
@@ -134,15 +133,19 @@ export function LinksSection({
 						Open the global model
 					</button>
 				) : null}
-			</PanelSection>
+			</div>
+		),
+	};
 
-			<DeclareLinkDialog
-				kind={declaring}
-				username={username}
-				graphSlug={graphSlug}
-				sourceKey={sourceKey}
-				onClose={() => setDeclaring(null)}
-			/>
-		</>
+	const dialog = (
+		<DeclareLinkDialog
+			kind={declaring}
+			username={username}
+			graphSlug={graphSlug}
+			sourceKey={sourceKey}
+			onClose={() => setDeclaring(null)}
+		/>
 	);
+
+	return { section, dialog };
 }

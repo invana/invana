@@ -38,22 +38,14 @@ import {
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import {
-	FilterChipRow,
-	FilterSelect,
-	PanelActionBar,
-	PanelCrumbs,
-	PanelStatusBar,
-	StatusCount,
-	StatusCrumb,
-	ToggleChip,
-} from "@/pages/graphs-detail/shared/PanelChrome";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import {
 	agentTone,
 	humanStatus,
 } from "@/pages/graphs-detail/shared/statusTone";
 import type { Agent, AgentEdge, AgentUpdate } from "@/types/work";
+import { FilterSelect } from "@/ui/FilterSelect";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -63,7 +55,15 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
 	Button,
+	CardFooter,
+	FilterBar,
+	FilterChip,
 	PropertyRow,
 	Spinner,
 } from "@invana/ui";
@@ -215,11 +215,20 @@ export function AgentsPanel({
 	if (openAgent) {
 		return (
 			<ListPanelChrome
-				tab={{
-					value: "agents",
-					label: <PanelCrumbs trail={["Agents", openAgent.name]} />,
-					icon: Bot,
-				}}
+				title={
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbItem>Agents</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate">
+									{openAgent.name}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+				}
+				icon={Bot}
 				onRefresh={() => query.refetch()}
 				isRefreshing={query.isFetching}
 				listControls={false}
@@ -252,7 +261,8 @@ export function AgentsPanel({
 	return (
 		<>
 			<ListPanelChrome
-				tab={{ value: "agents", label: "Agents", icon: Bot }}
+				title="Agents"
+				icon={Bot}
 				onRefresh={() => query.refetch()}
 				isRefreshing={query.isFetching}
 				searchable
@@ -277,7 +287,7 @@ export function AgentsPanel({
 					);
 					return (
 						<div className="flex h-full min-h-0 flex-col">
-							<FilterChipRow>
+							<FilterBar>
 								<FilterSelect
 									label="kind"
 									value={kindFilter}
@@ -290,12 +300,15 @@ export function AgentsPanel({
 									options={STATUS_OPTIONS}
 									onChange={setStatusFilter}
 								/>
-								<ToggleChip
+								{/* A chip that toggles rather than selects. `active` is the
+								    kit's pressed look; `aria-pressed` is what says so out loud. */}
+								<FilterChip
 									label="show ephemeral"
-									checked={showEphemeral}
-									onChange={setShowEphemeral}
+									active={showEphemeral}
+									aria-pressed={showEphemeral}
+									onClick={() => setShowEphemeral((v) => !v)}
 								/>
-							</FilterChipRow>
+							</FilterBar>
 
 							<div className="flex-1 overflow-y-auto">
 								{query.isLoading ? (
@@ -407,56 +420,53 @@ export function AgentsPanel({
 								<DetailPlaceholder hint="Pick an agent to see its brief, envelope and bounds — or open its lineage on the canvas." />
 							)}
 
-							<PanelActionBar
-								actions={[
-									...(onNewAgent
-										? [
-												{
-													key: "new",
-													label: "New agent",
-													icon: Plus,
-													primary: true,
-													onClick: onNewAgent,
-												},
-											]
-										: []),
-									...(selected
-										? [
-												{
-													key: "open",
-													label: "Open",
-													icon: SquareArrowOutUpRight,
-													onClick: () => setOpened(selected.id),
-												},
-												{
-													key: "pause",
-													icon: selected.status === "paused" ? Play : Pause,
-													label:
-														selected.status === "paused" ? "Resume" : "Pause",
-													disabled: selected.status === "retired",
-													onClick: () =>
-														(selected.status === "paused"
-															? mutations.resume
-															: mutations.pause
-														).mutate(selected.id),
-												},
-												...(selected.id !== defaultId &&
-												selected.status === "active"
-													? [
-															{
-																key: "default",
-																label: "Set as default",
-																icon: Star,
-																trailing: true,
-																onClick: () =>
-																	mutations.setDefault.mutate(selected.id),
-															},
-														]
-													: []),
-											]
-										: []),
-								]}
-							/>
+							<CardFooter className="shrink-0 gap-2 border-t">
+								{onNewAgent ? (
+									<Button size="sm" onClick={onNewAgent}>
+										<Plus /> New agent
+									</Button>
+								) : null}
+								{selected ? (
+									<>
+										<Button
+											size="sm"
+											variant="outline"
+											onClick={() => setOpened(selected.id)}
+										>
+											<SquareArrowOutUpRight /> Open
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											disabled={selected.status === "retired"}
+											onClick={() =>
+												(selected.status === "paused"
+													? mutations.resume
+													: mutations.pause
+												).mutate(selected.id)
+											}
+										>
+											{selected.status === "paused" ? <Play /> : <Pause />}
+											{selected.status === "paused" ? "Resume" : "Pause"}
+										</Button>
+										{selected.id !== defaultId &&
+										selected.status === "active" ? (
+											<>
+												<span className="flex-1" />
+												<Button
+													size="sm"
+													variant="ghost"
+													onClick={() =>
+														mutations.setDefault.mutate(selected.id)
+													}
+												>
+													<Star /> Set as default
+												</Button>
+											</>
+										) : null}
+									</>
+								) : null}
+							</CardFooter>
 
 							<PanelStatusBar
 								left={
