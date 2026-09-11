@@ -1,3 +1,11 @@
+/**
+ * @deprecated Unreachable — nothing imports it. Its only consumer was `DetailPanel`.
+ *
+ * Kept for now, not deleted: see *Deprecated surfaces* in
+ * docs/for-developers/modules/connect-and-model/features/model-editor.md.
+ * Do not wire it back in; each surface says its own empty state in place.
+ */
+
 import {
 	Table,
 	TableBody,

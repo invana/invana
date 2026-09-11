@@ -1,3 +1,11 @@
+/**
+ * @deprecated Unreachable — nothing imports it. The right-side details panel it filled is gone — the model canvas renders `NodeTypeDetail` / `EdgeTypeDetail` in the main column itself (ME19).
+ *
+ * Kept for now, not deleted: see *Deprecated surfaces* in
+ * docs/for-developers/modules/connect-and-model/features/model-editor.md.
+ * Do not wire it back in; a selected type reads through `ModelCanvas`.
+ */
+
 import { ConstraintTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/ConstraintTable";
 import { EdgeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/model/components/EdgeTypeDetail";
 import { IndexTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/IndexTable";

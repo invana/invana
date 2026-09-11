@@ -1,3 +1,11 @@
+/**
+ * @deprecated Unreachable — nothing imports it. Its only consumer was `DetailPanel`.
+ *
+ * Kept for now, not deleted: see *Deprecated surfaces* in
+ * docs/for-developers/modules/connect-and-model/features/model-editor.md.
+ * Do not wire it back in; a version's keys are added and retyped through `PropertyEditor`, on the type that carries them.
+ */
+
 import { useDeletePropertyKeyMutation } from "@/hooks/queries/useModels";
 import { PropertyKeyFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyKeyFormDialog";
 import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";

@@ -1,3 +1,11 @@
+/**
+ * @deprecated Unreachable — nothing imports it. Its only consumer was `PropertyKeyTable`, which is itself deprecated.
+ *
+ * Kept for now, not deleted: see *Deprecated surfaces* in
+ * docs/for-developers/modules/connect-and-model/features/model-editor.md.
+ * Do not wire it back in; `PropertyEditor` creates the key inline when a property is added to a type.
+ */
+
 import { FormError } from "@/components/forms/FormError";
 import { useGraphConnectionQuery } from "@/hooks/queries/useGraphs";
 import {

@@ -1,3 +1,11 @@
+/**
+ * @deprecated Unreachable — nothing imports it. Its only consumer was `DetailPanel`.
+ *
+ * Kept for now, not deleted: see *Deprecated surfaces* in
+ * docs/for-developers/modules/connect-and-model/features/model-editor.md.
+ * Do not wire it back in; a model's metadata reads on the model row and in `ModelFormDialog`.
+ */
+
 import type { GraphModelResponse, GraphModelSummary } from "@/types/models";
 import { Badge, Button, Separator } from "@invana/ui";
 import { Pencil } from "lucide-react";
