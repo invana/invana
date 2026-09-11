@@ -43,9 +43,6 @@ import { EdgeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-m
 import { ImportModelDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/ImportModelDialog";
 import { ModelFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/ModelFormDialog";
 import { NodeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/NodeTypeFormDialog";
-import { PropertyEditor } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyEditor";
-import { PropertyKeyFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyKeyFormDialog";
-import { PropertyMappingTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyMappingTable";
 import type {
 	ModelEditCtx,
 	ModelSelection,
@@ -60,7 +57,6 @@ import type {
 	StagedChange,
 	StagedSet,
 } from "@/types/models";
-import type { GraphVersionResponse } from "@/types/schemas";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
 	Breadcrumb,
@@ -81,7 +77,6 @@ import {
 	Check,
 	Download,
 	Lock,
-	Maximize2,
 	Pencil,
 	Plus,
 	RotateCcw,
@@ -148,7 +143,7 @@ export function ModelPanel({
 				title={
 					selected ? (
 						<Breadcrumb>
-							<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbList className="gap-1 sm:gap-1">
 								<BreadcrumbItem>
 									<BreadcrumbLink asChild>
 										<button
@@ -164,7 +159,7 @@ export function ModelPanel({
 								</BreadcrumbItem>
 								<BreadcrumbSeparator />
 								<BreadcrumbItem className="min-w-0">
-									<BreadcrumbPage className="truncate">
+									<BreadcrumbPage className="truncate font-semibold">
 										{selected.name}
 									</BreadcrumbPage>
 								</BreadcrumbItem>
@@ -223,7 +218,6 @@ export function ModelPanel({
 								model={selected}
 								selection={selection}
 								onSelect={onSelect}
-								onOpenCanvas={() => onOpenCanvas(selected.id)}
 								onOpenGlobalModel={onOpenGlobalModel}
 								onEditModel={() => setEditingModel(selected)}
 								onDeleteModel={() => setDeletingModel(selected)}
@@ -342,7 +336,6 @@ function ModelDetail({
 	model,
 	selection,
 	onSelect,
-	onOpenCanvas,
 	onOpenGlobalModel,
 	onEditModel,
 	onDeleteModel,
@@ -354,7 +347,6 @@ function ModelDetail({
 	model: GraphModelSummary;
 	selection: ModelSelection | null;
 	onSelect: (selection: ModelSelection | null) => void;
-	onOpenCanvas: () => void;
 	onOpenGlobalModel?: () => void;
 	onEditModel: () => void;
 	onDeleteModel: () => void;
@@ -393,10 +385,10 @@ function ModelDetail({
 		: freshDraftId
 			? { username, graphSlug, modelId: model.id, versionId: freshDraftId }
 			: undefined;
-	const [adding, setAdding] = useState<"node" | "edge" | "key" | null>(null);
+	const [adding, setAdding] = useState<"node" | "edge" | null>(null);
 
 	/** Open the authoring form, drafting first when this model has no draft. */
-	const authoring = async (what: "node" | "edge" | "key") => {
+	const authoring = async (what: "node" | "edge") => {
 		if (!ctx) {
 			const version = await createDraft.mutateAsync({
 				modelId: model.id,
@@ -449,9 +441,9 @@ function ModelDetail({
 		onOpenGlobalModel,
 	});
 
-	// Six drawers, always all six (ME14). A section that vanished when its subject
-	// emptied would re-lay-out the stack under the reader and throw away the sizes
-	// they dragged; an empty body says so instead.
+	// Four drawers, always all four (ME14). A section that vanished when its
+	// subject emptied would re-lay-out the stack under the reader and throw away
+	// the sizes they dragged; an empty body says so instead.
 	const sections: PanelStackSection[] = [
 		{
 			id: "node-types",
@@ -528,82 +520,11 @@ function ModelDetail({
 				</div>
 			),
 		},
-		/* Type detail: properties, keys and constraints — inspect by default, edit
-		   while drafting (domain-models.md · Surfaces). It is a drawer of its own
-		   rather than replacing the lists, so the shape of the model stays on
-		   screen while one type is worked on. Selecting on the canvas fills this
-		   body and leaves the drawer exactly as the reader left it (ME16). */
-		{
-			id: "selected-type",
-			title: <SectionTitle>Selected type</SectionTitle>,
-			defaultCollapsed: true,
-			headerActions: selection
-				? [
-						{
-							key: "open",
-							name: "Open it on the canvas — the full form spans the column there",
-							icon: Maximize2,
-							onClick: onOpenCanvas,
-						},
-					]
-				: undefined,
-			content:
-				selection && tree ? (
-					<TypeDetail
-						tree={tree}
-						selection={selection}
-						ctx={ctx}
-						onAddKey={() => void authoring("key")}
-						onOpenDraft={() =>
-							createDraft.mutate(
-								{ modelId: model.id, basedOn: active?.version ?? null },
-								{ onSuccess: (v) => setFreshDraftId(v.id) },
-							)
-						}
-					/>
-				) : (
-					<p className="px-3 pb-2.5 text-sm text-muted-foreground">
-						Select a type — on the canvas, or in the lists above — and its
-						properties, keys and constraints read here.
-					</p>
-				),
-		},
 		/* Stitching lives here, on the model it is about (stitch-models.md ST12).
 		   A link joins two models, so neither owns it — but *declaring* one always
 		   starts from a type you already have selected. The union the links imply
 		   is a page, not a row in this list: it belongs to no model. */
 		linksSection,
-		{
-			id: "keys",
-			title: (
-				<SectionTitle count={tree?.property_keys.length ?? 0}>
-					Keys
-				</SectionTitle>
-			),
-			defaultCollapsed: true,
-			headerActions: [
-				{
-					key: "add",
-					name: "A property key is global to the version; types map to it",
-					icon: Plus,
-					onClick: () => void authoring("key"),
-				},
-			],
-			content: (
-				<div className="px-3 pb-2.5">
-					{(tree?.property_keys ?? []).length === 0 ? (
-						<p className="text-sm text-muted-foreground">
-							No property keys yet. A key is defined once per version and mapped
-							onto the types that carry it.
-						</p>
-					) : (
-						<p className="text-sm text-muted-foreground">
-							{(tree?.property_keys ?? []).map((k) => k.name).join(" · ")}
-						</p>
-					)}
-				</div>
-			),
-		},
 		{
 			id: "staged",
 			title: <SectionTitle count={stagedSet?.count ?? 0}>Staged</SectionTitle>,
@@ -701,7 +622,7 @@ function ModelDetail({
 			) : null}
 
 			{/* The stack fills what is left. Node types and Edge types arrive open
-			    and share it; the other four are closed headers beneath them (ME15). */}
+			    and share it; the other two are closed headers beneath them (ME15). */}
 			<div className="min-h-0 flex-1">
 				<PanelStack sections={sections} withHandle />
 			</div>
@@ -803,12 +724,6 @@ function ModelDetail({
 						ctx={ctx}
 						edgeType={null}
 						existingNodeTypes={tree?.node_types ?? []}
-						onClose={() => setAdding(null)}
-					/>
-					<PropertyKeyFormDialog
-						open={adding === "key"}
-						ctx={ctx}
-						propertyKey={null}
 						onClose={() => setAdding(null)}
 					/>
 				</>
@@ -956,111 +871,6 @@ function TypeRow({
 			}
 			subtitle={<span className="truncate">{detail}</span>}
 		/>
-	);
-}
-
-/**
- * The selected type's properties, keys and constraints — **in the panel**.
- *
- * The canvas selects; the panel edits (explore/spec.md E3, model-editor.md C7).
- * So a property is added here, never in a modal over the drawing, and the
- * fuller form — name, parent, abstract, delete — spans the main column beneath
- * the canvas where there is room for it (ME6).
- *
- * Read-only without a draft: a published version is pan-and-zoom only (ME3), and
- * the block says which version it is showing rather than looking editable and
- * refusing on save.
- */
-function TypeDetail({
-	tree,
-	selection,
-	ctx,
-	onAddKey,
-	onOpenDraft,
-}: {
-	tree: GraphVersionResponse;
-	selection: ModelSelection;
-	ctx: ModelEditCtx | undefined;
-	onAddKey: () => void;
-	/** The way out of a read-only version, offered where the editing would be. */
-	onOpenDraft: () => void;
-}) {
-	const node =
-		selection.kind === "node_type"
-			? (tree.node_types.find((t) => t.name === selection.name) ?? null)
-			: null;
-	const edge =
-		selection.kind === "edge_type"
-			? (tree.edge_types.find((t) => t.name === selection.name) ?? null)
-			: null;
-	const type = node ?? edge;
-	if (!type) return null;
-
-	const constraints = tree.constraints.filter(
-		(c) => c.target_label === type.name,
-	);
-
-	return (
-		// The drawer header says *Selected type*; which one it is belongs here, so
-		// the header keeps one label and one position however the selection moves
-		// (ME16). `open` is the drawer's own header action.
-		<div className="px-3 pb-2.5">
-			<p className="mb-1.5 flex items-baseline gap-2">
-				<span className="truncate font-medium text-foreground">
-					{type.name}
-				</span>
-				<span className="shrink-0 text-meta text-muted-foreground">
-					{node ? "node type" : "edge type"}
-				</span>
-			</p>
-
-			{edge ? (
-				<p className="mb-1.5 truncate text-sm text-muted-foreground">
-					{(edge.source_node_types ?? []).join(" · ") || "—"} →{" "}
-					{(edge.target_node_types ?? []).join(" · ") || "—"}
-				</p>
-			) : null}
-
-			{ctx ? (
-				<PropertyEditor
-					ctx={ctx}
-					kind={node ? "node" : "edge"}
-					typeId={type.id}
-					mappings={type.property_mappings}
-					propertyKeys={tree.property_keys}
-				/>
-			) : (
-				<>
-					<PropertyMappingTable mappings={type.property_mappings} />
-					<button
-						type="button"
-						onClick={onOpenDraft}
-						className="mt-1.5 text-xs text-primary hover:underline"
-					>
-						Open a draft to add, remove or retype these
-					</button>
-				</>
-			)}
-
-			{constraints.length ? (
-				<p className="mt-2 text-xs text-muted-foreground">
-					constraints ·{" "}
-					{constraints
-						.map((c) => `${c.constraint_type} (${c.properties.join(", ")})`)
-						.join(" · ")}
-				</p>
-			) : null}
-
-			{ctx && tree.property_keys.length === 0 ? (
-				<button
-					type="button"
-					onClick={onAddKey}
-					className="mt-1.5 text-xs text-primary hover:underline"
-				>
-					Define a property key first
-				</button>
-			) : null}
-		</div>
 	);
 }
 
