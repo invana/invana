@@ -649,7 +649,7 @@ function TaskDetail({
 				) : null}
 			</DetailBlock>
 
-			<CardFooter className="shrink-0 gap-2 border-t">
+			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 				{canAccept ? (
 					<>
 						<Button size="sm" onClick={() => mutations.accept.mutate(task.id)}>

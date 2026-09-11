@@ -708,7 +708,7 @@ function ProjectDetail({
 				<DetailPlaceholder hint="Pick a task — here or on the Plan canvas — to see what it waits on and what it blocks." />
 			)}
 
-			<CardFooter className="shrink-0 gap-2 border-t">
+			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 				<Button size="sm" onClick={onNewTask}>
 					<Plus /> New task
 				</Button>

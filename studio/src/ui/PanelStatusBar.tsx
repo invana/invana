@@ -26,11 +26,18 @@ export function PanelStatusBar({
 }) {
 	return (
 		<AppStatusBar end={right} className="shrink-0">
-			{left}
-			{(middle ?? []).map((item, i) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: literal status fragments
-				<span key={i}>{item}</span>
-			))}
+			{/* `AppStatusBar` puts everything it is given inside a single truncating
+			    span, so its own `gap-2` never reaches these. The group carries its
+			    own row and its own gap. */}
+			<span className="flex min-w-0 items-center gap-3">
+				{left}
+				{(middle ?? []).map((item, i) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: literal status fragments
+					<span key={i} className="shrink-0">
+						{item}
+					</span>
+				))}
+			</span>
 		</AppStatusBar>
 	);
 }

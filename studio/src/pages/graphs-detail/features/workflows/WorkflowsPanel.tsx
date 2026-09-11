@@ -226,7 +226,7 @@ export function WorkflowsPanel({
 								<DetailPlaceholder hint="Pick a workflow to see what it does, which agents use it, and how its steps feed each other." />
 							)}
 
-							<CardFooter className="shrink-0 gap-2 border-t">
+							<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 								<Button
 									size="sm"
 									title="Turn a plan that served into a reusable entry — the only write this library takes"

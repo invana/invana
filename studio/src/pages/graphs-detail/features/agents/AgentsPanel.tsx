@@ -420,7 +420,7 @@ export function AgentsPanel({
 								<DetailPlaceholder hint="Pick an agent to see its brief, envelope and bounds — or open its lineage on the canvas." />
 							)}
 
-							<CardFooter className="shrink-0 gap-2 border-t">
+							<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 								{onNewAgent ? (
 									<Button size="sm" onClick={onNewAgent}>
 										<Plus /> New agent

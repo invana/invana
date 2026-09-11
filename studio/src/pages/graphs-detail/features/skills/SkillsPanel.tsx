@@ -364,7 +364,7 @@ function SkillDetail({
 				</PanelSection>
 			</div>
 
-			<CardFooter className="shrink-0 gap-2 border-t">
+			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 				<Button size="sm" onClick={onEdit}>
 					<Pencil /> Edit
 				</Button>

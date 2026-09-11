@@ -670,7 +670,7 @@ export function AgentDetail({
 				</TabsContent>
 			</Tabs>
 
-			<CardFooter className="shrink-0 gap-2 border-t">
+			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 				{/* A spec that does not parse must not be savable: the structured
 				    fields still hold the last valid document, so Save would write
 				    something the editor is not showing. */}

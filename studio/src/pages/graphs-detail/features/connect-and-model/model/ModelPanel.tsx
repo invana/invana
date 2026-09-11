@@ -706,7 +706,7 @@ function ModelDetail({
 				<PanelStack sections={sections} withHandle />
 			</div>
 
-			<CardFooter className="shrink-0 gap-2 border-t">
+			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
 				{draft ? (
 					<>
 						<Button
