@@ -169,7 +169,7 @@ export function ListPanelChrome({
 	return (
 		<PanelContent
 			title={
-				<span className="flex min-w-0 items-center gap-1.5 text-xs font-normal">
+				<span className="flex min-w-0 items-center gap-1.5 font-semibold">
 					{Icon ? <Icon className="h-3.5 w-3.5 shrink-0" /> : null}
 					{title}
 				</span>

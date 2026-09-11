@@ -71,11 +71,11 @@ export function DatasetsPanel({
 			title={
 				selected ? (
 					<Breadcrumb>
-						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 							<BreadcrumbItem>Datasets</BreadcrumbItem>
 							<BreadcrumbSeparator />
 							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate">
+								<BreadcrumbPage className="truncate font-semibold">
 									{selected.name}
 								</BreadcrumbPage>
 							</BreadcrumbItem>

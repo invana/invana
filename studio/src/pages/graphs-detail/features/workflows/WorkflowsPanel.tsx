@@ -100,11 +100,11 @@ export function WorkflowsPanel({
 				title={
 					detail.data ? (
 						<Breadcrumb>
-							<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+							<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 								<BreadcrumbItem>Workflows</BreadcrumbItem>
 								<BreadcrumbSeparator />
 								<BreadcrumbItem className="min-w-0">
-									<BreadcrumbPage className="truncate">{`${detail.data.key}@${detail.data.version}`}</BreadcrumbPage>
+									<BreadcrumbPage className="truncate font-semibold">{`${detail.data.key}@${detail.data.version}`}</BreadcrumbPage>
 								</BreadcrumbItem>
 							</BreadcrumbList>
 						</Breadcrumb>

@@ -161,7 +161,7 @@ export function ProjectsPanel({
 			title={
 				selected ? (
 					<Breadcrumb>
-						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 							<BreadcrumbItem>
 								<BreadcrumbLink asChild>
 									<button type="button" onClick={() => onSelectProject(null)}>
@@ -171,7 +171,7 @@ export function ProjectsPanel({
 							</BreadcrumbItem>
 							<BreadcrumbSeparator />
 							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate">
+								<BreadcrumbPage className="truncate font-semibold">
 									{selected.name}
 								</BreadcrumbPage>
 							</BreadcrumbItem>

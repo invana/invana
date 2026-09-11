@@ -163,11 +163,11 @@ export function TasksPanel({
 			title={
 				detail.data ? (
 					<Breadcrumb>
-						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 							<BreadcrumbItem>Tasks</BreadcrumbItem>
 							<BreadcrumbSeparator />
 							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate">
+								<BreadcrumbPage className="truncate font-semibold">
 									{detail.data.title}
 								</BreadcrumbPage>
 							</BreadcrumbItem>

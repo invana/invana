@@ -113,7 +113,10 @@ interface Segment {
 
 function Breadcrumb({ segments }: { segments: Segment[] }) {
 	return (
-		<nav className="flex items-center gap-1 min-w-0" aria-label="Breadcrumb">
+		<nav
+			className="flex items-center gap-1 min-w-0 font-semibold"
+			aria-label="Breadcrumb"
+		>
 			{segments.map((s, i) => {
 				const isLast = i === segments.length - 1;
 				return (
@@ -135,7 +138,7 @@ function Breadcrumb({ segments }: { segments: Segment[] }) {
 							<span
 								className={
 									isLast
-										? "text-foreground font-medium truncate"
+										? "text-foreground truncate"
 										: "text-muted-foreground truncate"
 								}
 							>

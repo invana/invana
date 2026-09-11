@@ -217,11 +217,11 @@ export function AgentsPanel({
 			<ListPanelChrome
 				title={
 					<Breadcrumb>
-						<BreadcrumbList className="gap-1 text-xs sm:gap-1">
+						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 							<BreadcrumbItem>Agents</BreadcrumbItem>
 							<BreadcrumbSeparator />
 							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate">
+								<BreadcrumbPage className="truncate font-semibold">
 									{openAgent.name}
 								</BreadcrumbPage>
 							</BreadcrumbItem>

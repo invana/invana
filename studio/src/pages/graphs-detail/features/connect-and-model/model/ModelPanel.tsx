@@ -143,7 +143,7 @@ export function ModelPanel({
 				title={
 					selected ? (
 						<Breadcrumb>
-							<BreadcrumbList className="gap-1 sm:gap-1">
+							<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
 								<BreadcrumbItem>
 									<BreadcrumbLink asChild>
 										<button
