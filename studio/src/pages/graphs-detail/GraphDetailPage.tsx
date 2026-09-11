@@ -35,12 +35,12 @@ import {
 	type CanvasPageHandle,
 	DataCanvasPage,
 } from "@/pages/graphs-detail/features/canvases";
-import { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/GlobalModelPage";
-import { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/ModelCanvas";
 import {
+	GlobalModelPage,
+	ModelCanvas,
 	ModelPanel,
 	type ModelSelection,
-} from "@/pages/graphs-detail/features/connect-and-model/ModelPanel";
+} from "@/pages/graphs-detail/features/connect-and-model";
 import { ExplorerTypesPanel } from "@/pages/graphs-detail/features/explorer";
 import {
 	ACTIVE_LAYOUT_ID,

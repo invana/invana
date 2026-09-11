@@ -1,12 +1,7 @@
-// Shared context threaded through the modeller's authoring UI: which model +
-// draft version the edit mutations should target. Only meaningful while a draft
-// is open; published versions are read-only.
-export interface ModelEditCtx {
-	username: string;
-	graphSlug: string;
-	modelId: string;
-	versionId: string;
-}
+// The property types a dropdown may offer, resolved from the bound connector.
+//
+// Named for what it holds, not for the shape of the code — a bag called `utils`
+// is the one §4.1c bans.
 
 // Fallback property types — used ONLY when the bound backend reports no
 // supported types (no connection attached yet, or an unknown connector). Normally

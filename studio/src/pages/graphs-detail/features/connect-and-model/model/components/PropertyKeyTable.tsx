@@ -1,6 +1,6 @@
 import { useDeletePropertyKeyMutation } from "@/hooks/queries/useModels";
-import { PropertyKeyFormDialog } from "@/pages/graphs-detail/features/connect-and-model/PropertyKeyFormDialog";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import { PropertyKeyFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyKeyFormDialog";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import { ApiError } from "@/services/api/client";
 import type {
 	EdgeTypeResponse,

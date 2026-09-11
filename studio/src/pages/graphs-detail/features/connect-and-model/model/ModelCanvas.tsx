@@ -25,14 +25,14 @@ import {
 	useModelVersionsQuery,
 	useModelsQuery,
 } from "@/hooks/queries/useModels";
-import type { SelectedItem } from "@/pages/graphs-detail/features/connect-and-model/DetailPanel";
-import { EdgeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/EdgeTypeDetail";
-import { EdgeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/EdgeTypeFormDialog";
-import type { ModelSelection } from "@/pages/graphs-detail/features/connect-and-model/ModelPanel";
-import { NodeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/NodeTypeDetail";
-import { NodeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/NodeTypeFormDialog";
-import { SchemaCanvas } from "@/pages/graphs-detail/features/connect-and-model/SchemaCanvas";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import { EdgeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/model/components/EdgeTypeDetail";
+import { EdgeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/EdgeTypeFormDialog";
+import { NodeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/model/components/NodeTypeDetail";
+import { NodeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/NodeTypeFormDialog";
+import { SchemaCanvas } from "@/pages/graphs-detail/features/connect-and-model/model/components/SchemaCanvas";
+import type { SelectedItem } from "@/pages/graphs-detail/features/connect-and-model/model/types";
+import type { ModelSelection } from "@/pages/graphs-detail/features/connect-and-model/model/types";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import type { CanvasBackend } from "@/pages/graphs-detail/features/explorer";
 import type { EdgeTypeResponse, NodeTypeResponse } from "@/types/schemas";
 import { GraphToolProvider } from "@invana/canvas-react";

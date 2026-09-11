@@ -3,7 +3,7 @@ import {
 	useCreateNodeTypeMutation,
 	useUpdateNodeTypeMutation,
 } from "@/hooks/queries/useModels";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import { ApiError, suppressActionToast } from "@/services/api/client";
 import type { NodeTypeResponse } from "@/types/schemas";
 import {

@@ -1,5 +1,5 @@
-import type { SelectedItem } from "@/pages/graphs-detail/features/connect-and-model/DetailPanel";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import type { SelectedItem } from "@/pages/graphs-detail/features/connect-and-model/model/types";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import type { CanvasBackend } from "@/pages/graphs-detail/features/explorer";
 import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer";
 import type { EdgeTypeResponse, NodeTypeResponse } from "@/types/schemas";

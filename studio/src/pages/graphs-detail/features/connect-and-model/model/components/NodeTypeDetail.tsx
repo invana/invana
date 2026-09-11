@@ -1,19 +1,19 @@
-import { ConstraintTable } from "@/pages/graphs-detail/features/connect-and-model/ConstraintTable";
-import { IndexTable } from "@/pages/graphs-detail/features/connect-and-model/IndexTable";
-import { PropertyEditor } from "@/pages/graphs-detail/features/connect-and-model/PropertyEditor";
-import { PropertyMappingTable } from "@/pages/graphs-detail/features/connect-and-model/PropertyMappingTable";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import { ConstraintTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/ConstraintTable";
+import { IndexTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/IndexTable";
+import { PropertyEditor } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyEditor";
+import { PropertyMappingTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyMappingTable";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import type {
 	ConstraintResponse,
-	EdgeTypeResponse,
 	IndexResponse,
+	NodeTypeResponse,
 	PropertyKeyResponse,
 } from "@/types/schemas";
 import { Badge, Button, Separator } from "@invana/ui";
 import { Pencil, Trash2 } from "lucide-react";
 
 interface Props {
-	edgeType: EdgeTypeResponse;
+	nodeType: NodeTypeResponse;
 	constraints: ConstraintResponse[];
 	indexes: IndexResponse[];
 	editable?: boolean;
@@ -29,8 +29,8 @@ interface Props {
 	onDelete?: () => void;
 }
 
-export function EdgeTypeDetail({
-	edgeType,
+export function NodeTypeDetail({
+	nodeType,
 	constraints,
 	indexes,
 	editable = false,
@@ -43,10 +43,10 @@ export function EdgeTypeDetail({
 	onDelete,
 }: Props) {
 	const filteredConstraints = constraints.filter(
-		(c) => c.target_label === edgeType.name,
+		(c) => c.target_label === nodeType.name,
 	);
 	const filteredIndexes = indexes.filter(
-		(i) => i.target_label === edgeType.name,
+		(i) => i.target_label === nodeType.name,
 	);
 
 	return (
@@ -54,8 +54,9 @@ export function EdgeTypeDetail({
 			{/* Header */}
 			<div className="flex flex-col gap-1">
 				<div className="flex items-center gap-2">
-					<span className="text-xl font-semibold">{edgeType.name}</span>
-					<Badge variant="secondary">edge type</Badge>
+					<span className="text-xl font-semibold">{nodeType.name}</span>
+					<Badge variant="secondary">node type</Badge>
+					{nodeType.is_abstract && <Badge variant="outline">abstract</Badge>}
 					{editable && (
 						<div className="ml-auto flex items-center gap-1">
 							<Button variant="ghost" size="sm" onClick={onEdit}>
@@ -68,43 +69,26 @@ export function EdgeTypeDetail({
 						</div>
 					)}
 				</div>
-				{edgeType.description ? (
-					<p className="text-muted-foreground">{edgeType.description}</p>
+				{nodeType.description ? (
+					<p className="text-muted-foreground">{nodeType.description}</p>
 				) : (
 					<p className="text-muted-foreground">—</p>
 				)}
 				<div className="flex gap-4 text-muted-foreground mt-1">
 					<span>
-						<span className="font-medium">multiplicity:</span>{" "}
-						{edgeType.multiplicity}
+						<span className="font-medium">parent:</span>{" "}
+						{nodeType.parent_type ?? "—"}
+					</span>
+					<span>
+						<span className="font-medium">validation:</span>{" "}
+						{nodeType.validation_mode ?? "—"}
 					</span>
 				</div>
-				<div className="flex gap-4 mt-1 flex-wrap">
-					<div className="flex items-center gap-1">
-						<span className="text-muted-foreground font-medium">source:</span>
-						{edgeType.source_node_types.length > 0 ? (
-							edgeType.source_node_types.map((t) => (
-								<Badge key={t} variant="outline">
-									{t}
-								</Badge>
-							))
-						) : (
-							<span className="text-muted-foreground">—</span>
-						)}
-					</div>
-					<div className="flex items-center gap-1">
-						<span className="text-muted-foreground font-medium">target:</span>
-						{edgeType.target_node_types.length > 0 ? (
-							edgeType.target_node_types.map((t) => (
-								<Badge key={t} variant="outline">
-									{t}
-								</Badge>
-							))
-						) : (
-							<span className="text-muted-foreground">—</span>
-						)}
-					</div>
-				</div>
+				{nodeType.hierarchy.length > 1 && (
+					<p className="text-muted-foreground">
+						{nodeType.hierarchy.join(" → ")}
+					</p>
+				)}
 			</div>
 
 			<Separator />
@@ -129,13 +113,13 @@ export function EdgeTypeDetail({
 				{editable && ctx ? (
 					<PropertyEditor
 						ctx={ctx}
-						kind="edge"
-						typeId={edgeType.id}
-						mappings={edgeType.property_mappings}
+						kind="node"
+						typeId={nodeType.id}
+						mappings={nodeType.property_mappings}
 						propertyKeys={propertyKeys}
 					/>
 				) : (
-					<PropertyMappingTable mappings={edgeType.property_mappings} />
+					<PropertyMappingTable mappings={nodeType.property_mappings} />
 				)}
 			</div>
 

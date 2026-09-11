@@ -1,11 +1,14 @@
-import { ConstraintTable } from "@/pages/graphs-detail/features/connect-and-model/ConstraintTable";
-import { EdgeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/EdgeTypeDetail";
-import { IndexTable } from "@/pages/graphs-detail/features/connect-and-model/IndexTable";
-import { ModelOverview } from "@/pages/graphs-detail/features/connect-and-model/ModelOverview";
-import { NoSelectionPlaceholder } from "@/pages/graphs-detail/features/connect-and-model/NoSelectionPlaceholder";
-import { NodeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/NodeTypeDetail";
-import { PropertyKeyTable } from "@/pages/graphs-detail/features/connect-and-model/PropertyKeyTable";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import { ConstraintTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/ConstraintTable";
+import { EdgeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/model/components/EdgeTypeDetail";
+import { IndexTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/IndexTable";
+import { ModelOverview } from "@/pages/graphs-detail/features/connect-and-model/model/components/ModelOverview";
+import { NoSelectionPlaceholder } from "@/pages/graphs-detail/features/connect-and-model/model/components/NoSelectionPlaceholder";
+import { NodeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model/model/components/NodeTypeDetail";
+import { PropertyKeyTable } from "@/pages/graphs-detail/features/connect-and-model/model/components/PropertyKeyTable";
+import type {
+	ModelEditCtx,
+	SelectedItem,
+} from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import type { GraphModelResponse, GraphModelSummary } from "@/types/models";
 import type {
 	ConstraintResponse,
@@ -14,14 +17,6 @@ import type {
 	NodeTypeResponse,
 	PropertyKeyResponse,
 } from "@/types/schemas";
-
-export type SelectedItem =
-	| { kind: "node-type"; id: string }
-	| { kind: "edge-type"; id: string }
-	| { kind: "property-keys" }
-	| { kind: "constraints" }
-	| { kind: "indexes" }
-	| null;
 
 interface Props {
 	selected: SelectedItem;

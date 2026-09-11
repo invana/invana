@@ -5,8 +5,8 @@ import {
 	useUpdateNodeTypeMutation,
 	useUpdatePropertyKeyMutation,
 } from "@/hooks/queries/useModels";
-import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
-import { propertyTypeOptions } from "@/pages/graphs-detail/features/connect-and-model/editing";
+import { propertyTypeOptions } from "@/pages/graphs-detail/features/connect-and-model/model/propertyTypes";
+import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/model/types";
 import { ApiError, suppressActionToast } from "@/services/api/client";
 import type { TypePropertyMappingCreate } from "@/types/models";
 import type {
