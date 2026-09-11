@@ -31,6 +31,7 @@ import {
 	useCreateDraftMutation,
 	useDiscardStagedChangeMutation,
 	useDiscardStagedSetMutation,
+	useModelQuery,
 	useModelVersionQuery,
 	useModelVersionsQuery,
 	useModelsQuery,
@@ -42,6 +43,7 @@ import { DeleteModelDialog } from "@/pages/graphs-detail/features/connect-and-mo
 import { EdgeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/EdgeTypeFormDialog";
 import { ImportModelDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/ImportModelDialog";
 import { ModelFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/ModelFormDialog";
+import { ModelMetaLine } from "@/pages/graphs-detail/features/connect-and-model/model/components/ModelMetaLine";
 import { NodeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/model/components/NodeTypeFormDialog";
 import type {
 	ModelEditCtx,
@@ -354,6 +356,9 @@ function ModelDetail({
 	isIntrospecting?: boolean;
 }) {
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
+	// The list summary carries neither `validation_mode` nor `created_at`; the
+	// detail does, and `ModelMetaLine` renders without waiting for it (ME21).
+	const { data: modelDetail } = useModelQuery(username, graphSlug, model.id);
 	const versions = useModelVersionsQuery(username, graphSlug, model.id);
 	const list = versions.data ?? [];
 	const draft = list.find((v) => v.status === "draft") ?? null;
@@ -555,11 +560,14 @@ function ModelDetail({
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			{/* Where you are is the panel header's crumb (ME17); what is left on
-			    this row is the version readout, which belongs to the model rather
-			    than to any one of its drawers. */}
-			<div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
-				<span className="ml-auto">
+			{/* Where you are is the panel header's crumb (ME17). What this model
+			    *is* — description on one line, everything else behind `More`,
+			    the version chips among it — is the only row above the stack
+			    (ME21). It describes the model, not a drawer. */}
+			<ModelMetaLine
+				model={model}
+				detail={modelDetail}
+				version={
 					<VersionBar
 						draft={draft?.version ?? null}
 						active={active?.version ?? null}
@@ -568,8 +576,8 @@ function ModelDetail({
 						modelId={model.id}
 						activeVersionId={active?.id ?? null}
 					/>
-				</span>
-			</div>
+				}
+			/>
 
 			{/* Renders nothing when the bound database's version is inside the
 			    connector's tested window. When it is not, writes are blocked
