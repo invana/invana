@@ -1,6 +1,6 @@
 import { GraphSettingsSection } from "@/pages/graphs-detail/features/graph-settings/GraphSettingsSection";
 import { InfoSection } from "@/pages/graphs-detail/features/graph-settings/InfoSection";
-import { LLMsSection } from "@/pages/graphs-detail/features/graph-settings/LLMsSection";
+import { LLMsPanel } from "@/pages/graphs-detail/features/graph-settings/LLMsPanel";
 import { EventsSection } from "@/pages/graphs-detail/features/operate/EventsSection";
 import { SkillsSection } from "@/pages/graphs-detail/features/skills/SkillsSection";
 import {
@@ -15,7 +15,6 @@ import {
 	Maximize2,
 	Minimize2,
 	Settings,
-	Sparkles,
 	Wand2,
 	X,
 } from "lucide-react";
@@ -53,6 +52,21 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 			onClick: close,
 		},
 	];
+
+	// LLM Providers owns its own chrome: it is a list with a detail and an add
+	// form, so its header is a breadcrumb rather than a tab label, and "Add"
+	// belongs in that header (providers-and-models.md PM6).
+	if (section === "llms") {
+		return (
+			<LLMsPanel
+				username={username}
+				graphSlug={graphSlug}
+				onClose={close}
+				expanded={expanded}
+				onToggleExpanded={toggleExpanded}
+			/>
+		);
+	}
 
 	// The top-rail view panels are rendered by the page (GraphDetail), never as
 	// a SettingsPanel tab. Guard defensively so the exhaustive section lookup
@@ -104,6 +118,7 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 type SingleTabSection = Exclude<
 	SettingsSection,
 	| "connection"
+	| "llms"
 	| "explorer"
 	| "sessions"
 	| "schema"
@@ -127,7 +142,6 @@ const SINGLE_TAB_SECTIONS: Record<
 > = {
 	info: { label: "Info", icon: Info },
 	settings: { label: "Settings", icon: Settings },
-	llms: { label: "LLMs", icon: Sparkles },
 	skills: { label: "Skills", icon: Wand2 },
 	events: { label: "Events", icon: Activity },
 };
@@ -144,8 +158,6 @@ function SectionContent({
 	switch (section) {
 		case "info":
 			return <InfoSection username={username} graphSlug={graphSlug} />;
-		case "llms":
-			return <LLMsSection username={username} graphSlug={graphSlug} />;
 		case "skills":
 			return <SkillsSection username={username} graphSlug={graphSlug} />;
 		case "settings":

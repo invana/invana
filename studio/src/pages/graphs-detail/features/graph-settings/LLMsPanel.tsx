@@ -6,6 +6,10 @@ import {
 	useSetDefaultLLMProviderMutation,
 	useUpdateLLMProviderMutation,
 } from "@/hooks/queries/useLLMProviders";
+import {
+	ListPanelChrome,
+	ListRow,
+} from "@/pages/graphs-detail/shared/ListPanel";
 import { llmProvidersApi } from "@/services/api/llm";
 import {
 	type LLMCredentialKind,
@@ -14,6 +18,7 @@ import {
 	type LLMProviderKind,
 	LLM_PROVIDER_OPTIONS,
 } from "@/types/llm";
+import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
 	Input,
 	Label,
@@ -24,14 +29,28 @@ import {
 	SelectValue,
 	Switch,
 } from "@invana/forms";
-import { Badge, Button, Skeleton } from "@invana/ui";
+import {
+	Badge,
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+	Button,
+	Skeleton,
+} from "@invana/ui";
 import { useMutation } from "@tanstack/react-query";
 import {
 	CheckCircle2,
 	Loader2,
+	Maximize2,
+	Minimize2,
 	Plus,
 	Sparkles,
+	Star,
 	Trash2,
+	X,
 	XCircle,
 } from "lucide-react";
 import { useState } from "react";
@@ -40,67 +59,186 @@ import { toast } from "sonner";
 interface Props {
 	username: string;
 	graphSlug: string;
+	/** Collapses the docked panel. */
+	onClose?: () => void;
+	/** Whether the panel currently fills the main column. */
+	expanded?: boolean;
+	onToggleExpanded?: () => void;
 }
 
-export function LLMsSection({ username, graphSlug }: Props) {
-	const { data, isLoading } = useLLMProvidersQuery(username, graphSlug);
-	const [editing, setEditing] = useState<"new" | LLMProvider | null>(null);
+/** What the panel is showing: the list, the add form, or one provider. */
+type View =
+	| { kind: "list" }
+	| { kind: "new" }
+	| { kind: "provider"; id: string };
 
-	if (isLoading) {
-		return (
-			<div className="space-y-3">
-				<Skeleton className="h-12 w-full" />
-				<Skeleton className="h-12 w-full" />
-			</div>
-		);
-	}
+/**
+ * Graph settings → LLM Providers.
+ *
+ * `ListPanelChrome`, not a one-tab `TabbedPanel` (ME18): the header is the
+ * breadcrumb — `LLM Providers` on the list, `LLM Providers › Add` while adding,
+ * `LLM Providers › <provider>` on one — and **Add** is a header action rather
+ * than a full-size button competing with the list beneath it.
+ */
+export function LLMsPanel({
+	username,
+	graphSlug,
+	onClose,
+	expanded,
+	onToggleExpanded,
+}: Props) {
+	const providers = useLLMProvidersQuery(username, graphSlug);
+	const [view, setView] = useState<View>({ kind: "list" });
 
-	if (editing) {
-		return (
-			<LLMProviderForm
-				username={username}
-				graphSlug={graphSlug}
-				existing={editing === "new" ? null : editing}
-				onDone={() => setEditing(null)}
-			/>
-		);
-	}
+	const items = providers.data?.items ?? [];
+	// Resolve by id, not by holding the row object: a refetch (or a delete from
+	// another tab) would otherwise keep an edit form open over a stale provider.
+	const selected =
+		view.kind === "provider"
+			? (items.find((p) => p.id === view.id) ?? null)
+			: null;
+	const inForm = view.kind === "new" || selected !== null;
+	const backToList = () => setView({ kind: "list" });
 
-	const items = data?.items ?? [];
+	const leadingActions = [
+		...(inForm
+			? []
+			: [
+					{
+						key: "new",
+						name: "Add provider",
+						icon: Plus,
+						onClick: () => setView({ kind: "new" }),
+					},
+				]),
+		...(onToggleExpanded
+			? [
+					{
+						key: "expand",
+						name: expanded ? "Collapse to side panel" : "Expand to full width",
+						icon: expanded ? Minimize2 : Maximize2,
+						onClick: onToggleExpanded,
+					},
+				]
+			: []),
+	];
 
 	return (
-		<div className="space-y-4">
-			<div className="flex items-center justify-between">
-				<p className="text-muted-foreground">
-					Configure LLM providers used by this Graph's agents.
-				</p>
-				<Button onClick={() => setEditing("new")}>
-					<Plus className="w-4 h-4 mr-1" />
-					Add provider
-				</Button>
-			</div>
+		<ListPanelChrome
+			title={
+				inForm ? (
+					<Breadcrumb>
+						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
+							<BreadcrumbItem>
+								<BreadcrumbLink asChild>
+									<button type="button" onClick={backToList}>
+										LLM Providers
+									</button>
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem className="min-w-0">
+								<BreadcrumbPage className="truncate font-semibold">
+									{selected ? providerLabel(selected) : "Add"}
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+				) : (
+					"LLM Providers"
+				)
+			}
+			icon={Sparkles}
+			onRefresh={() => providers.refetch()}
+			isRefreshing={providers.isFetching}
+			searchable
+			searchLabel="Search providers"
+			listControls={!inForm}
+			onClose={onClose}
+			closeLabel="Close panel"
+			closeIcon={X}
+			leadingActions={leadingActions}
+		>
+			{({ search }) => {
+				if (inForm) {
+					return (
+						<div className="h-full overflow-y-auto p-4">
+							<LLMProviderForm
+								username={username}
+								graphSlug={graphSlug}
+								existing={selected}
+								onDone={backToList}
+							/>
+						</div>
+					);
+				}
 
-			{items.length === 0 ? (
-				<div className="border border-border rounded-lg p-8 flex flex-col items-center gap-3 text-center">
-					<Sparkles className="w-8 h-8 text-muted-foreground opacity-50" />
-					<p className="text-muted-foreground">
-						No providers configured yet. Add one to enable agent runs.
-					</p>
-				</div>
-			) : (
-				<div className="border border-border rounded-lg divide-y divide-border">
-					{items.map((p) => (
-						<ProviderRow
-							key={p.id}
-							username={username}
-							graphSlug={graphSlug}
-							provider={p}
-							onEdit={() => setEditing(p)}
+				if (providers.isLoading) {
+					return (
+						<div className="space-y-3 p-4">
+							<Skeleton className="h-12 w-full" />
+							<Skeleton className="h-12 w-full" />
+						</div>
+					);
+				}
+
+				const q = search.trim().toLowerCase();
+				const shown = q
+					? items.filter((p) =>
+							`${providerLabel(p)} ${p.model_id} ${p.base_url ?? ""}`
+								.toLowerCase()
+								.includes(q),
+						)
+					: items;
+				const defaults = items.filter((p) => p.is_default).length;
+
+				return (
+					<div className="flex h-full min-h-0 flex-col">
+						<div className="min-h-0 flex-1 overflow-y-auto">
+							{items.length === 0 ? (
+								<p className="p-4 text-muted-foreground">
+									No providers configured yet. Add one to enable agent runs — an
+									agent binds a provider, and nothing else in the product picks
+									one.
+								</p>
+							) : shown.length === 0 ? (
+								<p className="p-4 text-muted-foreground">
+									No provider matches “{search}”.
+								</p>
+							) : (
+								shown.map((p) => (
+									<ProviderRow
+										key={p.id}
+										username={username}
+										graphSlug={graphSlug}
+										provider={p}
+										onOpen={() => setView({ kind: "provider", id: p.id })}
+									/>
+								))
+							)}
+						</div>
+						<PanelStatusBar
+							left={<StatusCrumb active>LLM Providers</StatusCrumb>}
+							middle={[
+								`${items.length} provider${items.length === 1 ? "" : "s"}`,
+								defaults === 0 ? (
+									<StatusCount key="d" tone="warning">
+										no default
+									</StatusCount>
+								) : null,
+							].filter(Boolean)}
 						/>
-					))}
-				</div>
-			)}
-		</div>
+					</div>
+				);
+			}}
+		</ListPanelChrome>
+	);
+}
+
+function providerLabel(provider: LLMProvider) {
+	return (
+		LLM_PROVIDER_OPTIONS.find((o) => o.value === provider.provider)?.label ??
+		provider.provider
 	);
 }
 
@@ -108,76 +246,76 @@ function ProviderRow({
 	username,
 	graphSlug,
 	provider,
-	onEdit,
+	onOpen,
 }: {
 	username: string;
 	graphSlug: string;
 	provider: LLMProvider;
-	onEdit: () => void;
+	onOpen: () => void;
 }) {
 	const setDefault = useSetDefaultLLMProviderMutation(username, graphSlug);
 	const remove = useDeleteLLMProviderMutation(username, graphSlug);
-	const meta = LLM_PROVIDER_OPTIONS.find((o) => o.value === provider.provider);
+	const label = providerLabel(provider);
 
 	return (
-		<div className="flex items-center gap-4 px-4 py-3">
-			<div className="flex-1 min-w-0">
-				<div className="flex items-center gap-2">
-					<span className="font-medium">
-						{meta?.label ?? provider.provider}
-					</span>
+		<ListRow
+			onClick={onOpen}
+			title={
+				<span className="flex items-center gap-2">
+					<span className="truncate font-medium">{label}</span>
 					{provider.is_default && (
 						<Badge variant="secondary" className="text-xs">
 							default
 						</Badge>
 					)}
-				</div>
-				<p className="text-muted-foreground font-mono mt-0.5">
+				</span>
+			}
+			subtitle={
+				<span className="truncate font-mono">
 					{provider.model_id}
 					{provider.base_url ? ` · ${provider.base_url}` : ""}
-				</p>
-			</div>
-			<div className="flex items-center gap-1 shrink-0">
-				{!provider.is_default && (
+				</span>
+			}
+			actions={
+				<>
+					{!provider.is_default && (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="h-7 w-7 opacity-0 group-hover:opacity-100"
+							title="Set as this Graph's default"
+							disabled={setDefault.isPending}
+							onClick={(e) => {
+								e.stopPropagation();
+								setDefault.mutate(provider.id, {
+									onError: (err) => toast.error(err.message),
+									onSuccess: () => toast.success("Default updated"),
+								});
+							}}
+						>
+							<Star className="h-3.5 w-3.5" />
+						</Button>
+					)}
 					<Button
 						variant="ghost"
-						size="sm"
-						disabled={setDefault.isPending}
-						onClick={() =>
-							setDefault.mutate(provider.id, {
+						size="icon"
+						className="h-7 w-7 opacity-0 group-hover:opacity-100"
+						title="Delete this provider"
+						disabled={remove.isPending}
+						onClick={(e) => {
+							e.stopPropagation();
+							if (!confirm(`Delete this ${label} provider?`)) return;
+							remove.mutate(provider.id, {
 								onError: (err) => toast.error(err.message),
-								onSuccess: () => toast.success("Default updated"),
-							})
-						}
+								onSuccess: () => toast.success("Provider deleted"),
+							});
+						}}
 					>
-						Set default
+						<Trash2 className="h-3.5 w-3.5" />
 					</Button>
-				)}
-				<Button variant="ghost" size="sm" onClick={onEdit}>
-					Edit
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="h-8 w-8"
-					disabled={remove.isPending}
-					onClick={() => {
-						if (
-							!confirm(
-								`Delete this ${meta?.label ?? provider.provider} provider?`,
-							)
-						)
-							return;
-						remove.mutate(provider.id, {
-							onError: (err) => toast.error(err.message),
-							onSuccess: () => toast.success("Provider deleted"),
-						});
-					}}
-				>
-					<Trash2 className="w-4 h-4" />
-				</Button>
-			</div>
-		</div>
+				</>
+			}
+		/>
 	);
 }
 
