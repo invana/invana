@@ -14,11 +14,11 @@
 
 import { useTypeCountsQuery } from "@/hooks/queries/useTypeCounts";
 import { readProvenance } from "@/pages/graphs-detail/features/bring-data-in/ProvenanceBlock";
-import { typeDotColor } from "@/pages/graphs-detail/features/explore/canvas/typeColor";
+import { typeDotColor } from "@/pages/graphs-detail/features/explorer/typeColor";
 import {
 	hiddenNodeTypes,
 	setNodeTypeHidden,
-} from "@/pages/graphs-detail/features/explore/canvas/visibility";
+} from "@/pages/graphs-detail/features/explorer/visibility";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
 import type { CanvasStyling } from "@/types/canvas";
 import type { QueryResultItem } from "@/types/query";

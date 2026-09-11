@@ -1,4 +1,4 @@
-import type { ExpandMenuSchema } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
+import type { ExpandMenuSchema } from "@/pages/graphs-detail/features/explorer/ExplorerCanvas";
 import type {
 	ExpandDirection,
 	ExpandRequest,

@@ -1,7 +1,7 @@
 import type { SelectedItem } from "@/pages/graphs-detail/features/connect-and-model/DetailPanel";
 import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
-import type { CanvasBackend } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
-import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explore/canvas/canvasTheme";
+import type { CanvasBackend } from "@/pages/graphs-detail/features/explorer";
+import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer";
 import type { EdgeTypeResponse, NodeTypeResponse } from "@/types/schemas";
 // The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
 // `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to

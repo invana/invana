@@ -13,7 +13,7 @@
  * "hidden" means.
  */
 
-import { HIDDEN_STATE_NAME } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
+import { HIDDEN_STATE_NAME } from "@/pages/graphs-detail/features/explorer/ExplorerCanvas";
 import type { GraphStore } from "@invana/graph";
 
 /** Is this node currently hidden on the canvas? */

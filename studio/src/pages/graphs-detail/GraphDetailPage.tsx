@@ -22,35 +22,35 @@ import {
 import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/projections/TemplatesPanel";
 import { DatasetsPanel } from "@/pages/graphs-detail/features/bring-data-in/DatasetsPanel";
+import {
+	CANVAS_KINDS,
+	type CanvasKind,
+} from "@/pages/graphs-detail/features/canvases";
+import {
+	STATE_THUMB_MAX_EDGE,
+	captureBanner,
+} from "@/pages/graphs-detail/features/canvases";
+import { useCanvasStates } from "@/pages/graphs-detail/features/canvases";
+import {
+	type CanvasPageHandle,
+	DataCanvasPage,
+} from "@/pages/graphs-detail/features/canvases";
 import { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/GlobalModelPage";
 import { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/ModelCanvas";
 import {
 	ModelPanel,
 	type ModelSelection,
 } from "@/pages/graphs-detail/features/connect-and-model/ModelPanel";
-import { ExplorerTypesPanel } from "@/pages/graphs-detail/features/explore/ExplorerTypesPanel";
+import { ExplorerTypesPanel } from "@/pages/graphs-detail/features/explorer";
 import {
 	ACTIVE_LAYOUT_ID,
 	type CanvasBackend,
 	type ExpandMenuSchema,
 	ExplorerHeaderToolbar,
-} from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
-import { InspectorPanel } from "@/pages/graphs-detail/features/explore/canvas/InspectorPanel";
-import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explore/canvas/StylingPanel";
-import {
-	CANVAS_KINDS,
-	type CanvasKind,
-} from "@/pages/graphs-detail/features/explore/canvas/canvasKinds";
-import {
-	STATE_THUMB_MAX_EDGE,
-	captureBanner,
-} from "@/pages/graphs-detail/features/explore/canvas/captureBanner";
-import { useCanvasStates } from "@/pages/graphs-detail/features/explore/canvas/useCanvasStates";
-import { useExpandNode } from "@/pages/graphs-detail/features/explore/canvas/useExpandNode";
-import {
-	type CanvasPageHandle,
-	DataCanvasPage,
-} from "@/pages/graphs-detail/features/explore/pages/DataCanvasPage";
+} from "@/pages/graphs-detail/features/explorer";
+import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
+import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
+import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
 import { SetupRequiredBanner } from "@/pages/graphs-detail/features/graph-settings/SetupRequiredBanner";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
 import { ProjectsPanel } from "@/pages/graphs-detail/features/work/ProjectsPanel";

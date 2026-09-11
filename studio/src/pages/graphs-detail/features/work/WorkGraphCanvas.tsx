@@ -30,8 +30,8 @@
 import {
 	CANVAS_KINDS,
 	type CanvasKind,
-} from "@/pages/graphs-detail/features/explore/canvas/canvasKinds";
-import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explore/canvas/canvasTheme";
+} from "@/pages/graphs-detail/features/canvases";
+import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer";
 import type { Tone } from "@/pages/graphs-detail/shared/statusTone";
 // The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
 // `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to

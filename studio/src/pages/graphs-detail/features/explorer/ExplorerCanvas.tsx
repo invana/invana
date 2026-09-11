@@ -11,8 +11,8 @@
 // Distinct from the Modeller's `SchemaCanvas.tsx`, which wires the same
 // `@invana/canvas-react` bindings into a tool-driven schema editor.
 
-import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explore/canvas/canvasTheme";
-import { typeColorNumber } from "@/pages/graphs-detail/features/explore/canvas/typeColor";
+import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer/canvasTheme";
+import { typeColorNumber } from "@/pages/graphs-detail/features/explorer/typeColor";
 import {
 	type InteractionRef,
 	endInteraction,

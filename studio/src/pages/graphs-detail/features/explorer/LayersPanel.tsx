@@ -7,8 +7,8 @@
 // a Photoshop-style visibility eye on the right; every layer/element row also has
 // a right-click context menu (Focus · Select · Hide/Show).
 
-import { HIDDEN_STATE_NAME } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
-import { setNodeHidden } from "@/pages/graphs-detail/features/explore/canvas/visibility";
+import { HIDDEN_STATE_NAME } from "@/pages/graphs-detail/features/explorer/ExplorerCanvas";
+import { setNodeHidden } from "@/pages/graphs-detail/features/explorer/visibility";
 import { Panel, PanelContent } from "@invana/canvas-ui";
 import type {
 	ClickSelectBehaviour,

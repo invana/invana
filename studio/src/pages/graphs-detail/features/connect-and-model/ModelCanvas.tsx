@@ -33,7 +33,7 @@ import { NodeTypeDetail } from "@/pages/graphs-detail/features/connect-and-model
 import { NodeTypeFormDialog } from "@/pages/graphs-detail/features/connect-and-model/NodeTypeFormDialog";
 import { SchemaCanvas } from "@/pages/graphs-detail/features/connect-and-model/SchemaCanvas";
 import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-model/editing";
-import type { CanvasBackend } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
+import type { CanvasBackend } from "@/pages/graphs-detail/features/explorer";
 import type { EdgeTypeResponse, NodeTypeResponse } from "@/types/schemas";
 import { GraphToolProvider } from "@invana/canvas-react";
 import { Button } from "@invana/ui";

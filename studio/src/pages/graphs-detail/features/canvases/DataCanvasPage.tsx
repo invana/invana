@@ -27,21 +27,21 @@
  */
 
 import { SessionTutorialModal } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
-import { CanvasFormDialog } from "@/pages/graphs-detail/features/explore/canvas/CanvasFormDialog";
-import { CanvasHistoryPanel } from "@/pages/graphs-detail/features/explore/canvas/CanvasHistoryPanel";
-import { ExpandFineTunePanel } from "@/pages/graphs-detail/features/explore/canvas/ExpandFineTunePanel";
+import { CanvasFormDialog } from "@/pages/graphs-detail/features/canvases/CanvasFormDialog";
+import { CanvasHistoryPanel } from "@/pages/graphs-detail/features/canvases/CanvasHistoryPanel";
+import { ExpandFineTunePanel } from "@/pages/graphs-detail/features/explorer";
 import type {
 	CanvasBackend,
 	ExpandMenuHandlers,
 	ExpandMenuSchema,
-} from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
-import { ExplorerCanvas } from "@/pages/graphs-detail/features/explore/canvas/ExplorerCanvas";
-import { LayersPanel } from "@/pages/graphs-detail/features/explore/canvas/LayersPanel";
-import { RendererCapabilityBanner } from "@/pages/graphs-detail/features/explore/canvas/RendererCapabilityBanner";
+} from "@/pages/graphs-detail/features/explorer";
+import { ExplorerCanvas } from "@/pages/graphs-detail/features/explorer";
+import { LayersPanel } from "@/pages/graphs-detail/features/explorer";
+import { RendererCapabilityBanner } from "@/pages/graphs-detail/features/explorer";
 import {
 	type StyleTypeInfo,
 	StylingPanel,
-} from "@/pages/graphs-detail/features/explore/canvas/StylingPanel";
+} from "@/pages/graphs-detail/features/explorer";
 import type { InteractionRef } from "@/services/telemetry/tracer";
 import type { CanvasStyling } from "@/types/canvas";
 import type { ExpandRequest, NeighborExpandResponse } from "@/types/traversal";
