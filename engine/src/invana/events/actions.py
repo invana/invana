@@ -82,6 +82,8 @@ PROJECTION_TEMPLATE_DELETE = "projection_template.delete"
 
 MODEL_LINK_DECLARE = "model_link.declare"
 MODEL_LINK_REMOVE = "model_link.remove"
+MODEL_LINK_COMMIT = "model_link.commit"
+MODEL_LINK_DISCARD = "model_link.discard"
 
 # ── Thinkings (docs/for-developers/modules/ask/spec.md ·
 # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply or a task ──

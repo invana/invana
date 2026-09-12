@@ -31,6 +31,7 @@ import {
 	useCreateDraftMutation,
 	useDiscardStagedChangeMutation,
 	useDiscardStagedSetMutation,
+	useGlobalModelQuery,
 	useModelQuery,
 	useModelVersionQuery,
 	useModelVersionsQuery,
@@ -49,7 +50,7 @@ import type {
 	ModelEditCtx,
 	ModelSelection,
 } from "@/pages/graphs-detail/features/connect-and-model/model/types";
-import { useLinksSection } from "@/pages/graphs-detail/features/connect-and-model/stitch/useLinksSection";
+import { useStitchesSection } from "@/pages/graphs-detail/features/connect-and-model/stitch/useStitchesSection";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
 import { SectionTitle } from "@/pages/graphs-detail/shared/SectionTitle";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
@@ -71,6 +72,8 @@ import {
 	CardFooter,
 	PanelStack,
 	type PanelStackSection,
+	PropertyList,
+	PropertyRow,
 	Spinner,
 	cn,
 } from "@invana/ui";
@@ -78,6 +81,7 @@ import {
 	Boxes,
 	Check,
 	Download,
+	LayoutGrid,
 	Lock,
 	Pencil,
 	Plus,
@@ -104,6 +108,8 @@ interface Props {
 	onOpenCanvas: (modelId: string) => void;
 	/** Opens the derived union as its own page — it belongs to no one model. */
 	onOpenGlobalModel?: () => void;
+	/** Opens every model on one canvas — all models (stitch-models.md ST14). */
+	onOpenAllModels?: () => void;
 	/** Read what the database actually holds — the mirror, never the model. */
 	onIntrospect?: () => void;
 	isIntrospecting?: boolean;
@@ -119,6 +125,7 @@ export function ModelPanel({
 	onSelect,
 	onOpenCanvas,
 	onOpenGlobalModel,
+	onOpenAllModels,
 	onIntrospect,
 	isIntrospecting,
 }: Props) {
@@ -193,6 +200,19 @@ export function ModelPanel({
 									icon: Upload,
 									onClick: () => setImporting(true),
 								},
+								// Every model at once. It lives on the *list* header because
+								// it belongs to no single model — the same reason the global
+								// model is a page and not a drawer (ST9).
+								...(onOpenAllModels
+									? [
+											{
+												key: "all-models",
+												name: "All models — every model on one canvas, and what stitches them",
+												icon: LayoutGrid,
+												onClick: onOpenAllModels,
+											},
+										]
+									: []),
 							]
 						: [
 								{
@@ -233,37 +253,20 @@ export function ModelPanel({
 						m.name.toLowerCase().includes(search.toLowerCase()),
 					);
 					return (
-						<div className="flex h-full min-h-0 flex-col">
-							<div className="flex-1 overflow-y-auto">
-								{models.isLoading ? (
-									<div className="p-4">
-										<Spinner />
-									</div>
-								) : rows.length === 0 ? (
-									<p className="p-4 text-sm text-muted-foreground">
-										No models yet. A model is authored against a domain — not
-										against this Graph — so it travels. Start a new one, import
-										an artefact, or begin from a starter.
-									</p>
-								) : (
-									rows.map((model) => (
-										<ModelListRow
-											key={model.id}
-											model={model}
-											active={model.id === selectedModelId}
-											onClick={() => {
-												onSelectModel(model.id);
-												onOpenCanvas(model.id);
-											}}
-										/>
-									))
-								)}
-							</div>
-							<PanelStatusBar
-								left={<StatusCrumb active>Models ({items.length})</StatusCrumb>}
-								right="a model belongs to its domain, not to this Graph"
-							/>
-						</div>
+						<ModelListView
+							username={username}
+							graphSlug={graphSlug}
+							rows={rows}
+							total={items.length}
+							isLoading={models.isLoading}
+							selectedModelId={selectedModelId}
+							onOpenModel={(id) => {
+								onSelectModel(id);
+								onOpenCanvas(id);
+							}}
+							onOpenGlobalModel={onOpenGlobalModel}
+							onOpenAllModels={onOpenAllModels}
+						/>
 					);
 				}}
 			</ListPanelChrome>
@@ -331,6 +334,156 @@ function ModelListRow({
 // ─────────────────────────────────────────────────────────────────────────────
 // One model: the version bar, its types, and the staged set
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The list view — three drawers, not a flat list (stitch-models.md ST22).
+ *
+ * *All models* draws every model on one canvas and reads its panel from here, so
+ * the column has to carry what that screen states: the models, every stitch in
+ * the Graph (the staged set is the Graph\u2019s, not one model\u2019s), and the
+ * derived union. A second panel that listed models would be a second place that
+ * can disagree about them (ME19, DS17), so this is the same panel with more in
+ * it rather than a new one.
+ */
+function ModelListView({
+	username,
+	graphSlug,
+	rows,
+	total,
+	isLoading,
+	selectedModelId,
+	onOpenModel,
+	onOpenGlobalModel,
+	onOpenAllModels,
+}: {
+	username: string;
+	graphSlug: string;
+	rows: GraphModelSummary[];
+	total: number;
+	isLoading: boolean;
+	selectedModelId: string | null;
+	onOpenModel: (id: string) => void;
+	onOpenGlobalModel?: () => void;
+	onOpenAllModels?: () => void;
+}) {
+	// Graph scope: no model is selected here, and the staged set spans the Graph.
+	const { section: stitchesSection, dialog: stitchesDialog } =
+		useStitchesSection({
+			username,
+			graphSlug,
+			versionId: null,
+			selection: null,
+			scope: "graph",
+			onOpenGlobalModel,
+		});
+	const globalModel = useGlobalModelQuery(username, graphSlug);
+	const derived = globalModel.data;
+
+	const sections: PanelStackSection[] = [
+		{
+			id: "models",
+			title: <SectionTitle count={total}>Models</SectionTitle>,
+			content: (
+				<div className="pb-2.5">
+					{/* The header carries this as an icon too, but an icon is not an
+					    affordance for something nobody knows exists yet. */}
+					{onOpenAllModels && rows.length > 0 ? (
+						<button
+							type="button"
+							onClick={onOpenAllModels}
+							className="mb-1 flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent/50"
+						>
+							<LayoutGrid className="size-3.5 shrink-0 text-primary" />
+							<span>
+								<span className="font-medium text-foreground">
+									Open all models on one canvas
+								</span>{" "}
+								— and stitch between them
+							</span>
+						</button>
+					) : null}
+					{isLoading ? (
+						<div className="p-4">
+							<Spinner />
+						</div>
+					) : rows.length === 0 ? (
+						<p className="px-3 text-sm text-muted-foreground">
+							No models yet. A model is authored against a domain — not against
+							this Graph — so it travels. Start a new one, import an artefact,
+							or begin from a starter.
+						</p>
+					) : (
+						rows.map((model) => (
+							<ModelListRow
+								key={model.id}
+								model={model}
+								active={model.id === selectedModelId}
+								onClick={() => onOpenModel(model.id)}
+							/>
+						))
+					)}
+				</div>
+			),
+		},
+		stitchesSection,
+		{
+			id: "global-model",
+			title: <SectionTitle>Global model</SectionTitle>,
+			defaultCollapsed: true,
+			content: (
+				<div className="px-3 pb-2.5">
+					{derived ? (
+						<PropertyList labelWidth={92}>
+							<PropertyRow label="node types">
+								{derived.node_types.length}
+							</PropertyRow>
+							<PropertyRow label="edge types">
+								{derived.edge_types.length}
+							</PropertyRow>
+							<PropertyRow label="stitches">
+								{derived.link_count} — {derived.anchor_count} anchors ·{" "}
+								{derived.relationship_count} relationships
+							</PropertyRow>
+							{/* Beside the union, never inside it (ST21). */}
+							{derived.staged_count > 0 ? (
+								<PropertyRow label="staged">
+									{derived.staged_count} — not counted above
+								</PropertyRow>
+							) : null}
+						</PropertyList>
+					) : (
+						<p className="text-sm text-muted-foreground">
+							Derived on read from every published model plus its active
+							stitches. There is no row behind it.
+						</p>
+					)}
+					{onOpenGlobalModel ? (
+						<button
+							type="button"
+							onClick={onOpenGlobalModel}
+							className="mt-1 text-meta text-primary hover:underline"
+						>
+							Open the global model
+						</button>
+					) : null}
+				</div>
+			),
+		},
+	];
+
+	return (
+		<div className="flex h-full min-h-0 flex-col">
+			<div className="min-h-0 flex-1">
+				<PanelStack sections={sections} withHandle />
+			</div>
+			<PanelStatusBar
+				left={<StatusCrumb active>Models ({total})</StatusCrumb>}
+				right="a model belongs to its domain, not to this Graph"
+			/>
+			{stitchesDialog}
+		</div>
+	);
+}
 
 function ModelDetail({
 	username,
@@ -438,13 +591,14 @@ function ModelDetail({
 
 	// Stitch hands the model a drawer and a dialog; the model places both
 	// (stitch-models.md ST12). One direction — `model → stitch`, never back.
-	const { section: linksSection, dialog: linksDialog } = useLinksSection({
-		username,
-		graphSlug,
-		versionId: active?.id ?? null,
-		selection,
-		onOpenGlobalModel,
-	});
+	const { section: stitchesSection, dialog: stitchesDialog } =
+		useStitchesSection({
+			username,
+			graphSlug,
+			versionId: active?.id ?? null,
+			selection,
+			onOpenGlobalModel,
+		});
 
 	// Four drawers, always all four (ME14). A section that vanished when its
 	// subject emptied would re-lay-out the stack under the reader and throw away
@@ -529,7 +683,7 @@ function ModelDetail({
 		   A link joins two models, so neither owns it — but *declaring* one always
 		   starts from a type you already have selected. The union the links imply
 		   is a page, not a row in this list: it belongs to no model. */
-		linksSection,
+		stitchesSection,
 		{
 			id: "staged",
 			title: <SectionTitle count={stagedSet?.count ?? 0}>Staged</SectionTitle>,
@@ -737,7 +891,7 @@ function ModelDetail({
 				</>
 			) : null}
 
-			{linksDialog}
+			{stitchesDialog}
 
 			<PanelStatusBar
 				left={<StatusCrumb active>{model.name}</StatusCrumb>}

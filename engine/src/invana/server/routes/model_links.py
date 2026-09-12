@@ -7,9 +7,11 @@ there is no row behind it (ST3).
 
 Routes
 ------
-GET    /model-links                list the Graph's declared links
-POST   /model-links                declare one
-DELETE /model-links/{link_id}      remove one
+GET    /model-links                list the Graph's declared links (?status= narrows)
+POST   /model-links                declare one — it lands **staged** (ST21)
+POST   /model-links/commit         flip every staged stitch to active, in one action
+POST   /model-links/discard        delete the staged set, or one of it
+DELETE /model-links/{link_id}      remove one — immediate, staged or active
 POST   /model-links/preview        how many resolve, *before* declaring
 GET    /global-model               the union of published models plus their links
 """
@@ -19,7 +21,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +71,8 @@ class LinkDeclare(BaseModel):
 class LinkResponse(BaseModel):
     id: str
     kind: str
+    # "staged" until somebody commits it; the union takes active rows only (ST21).
+    status: str = "active"
     source_version_id: str
     source_type: str
     source_model: str | None = None
@@ -82,6 +86,12 @@ class LinkResponse(BaseModel):
     edge_type: str | None = None
     dataset_id: str | None = None
     description: str = ""
+
+
+class DiscardRequest(BaseModel):
+    """Which staged stitches to drop. Omit ``link_id`` to drop the whole set."""
+
+    link_id: str | None = None
 
 
 class PreviewRequest(BaseModel):
@@ -121,11 +131,15 @@ def _refused(exc: LinkRefused) -> HTTPException:
 
 @model_links_router.get("/model-links", response_model=list[LinkResponse])
 async def list_model_links(
+    status_filter: Literal["staged", "active"] | None = Query(None, alias="status"),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> list[LinkResponse]:
-    links = await link_service.list_links(session, graph.id)
+    """Every stitch touching this Graph. Staged ones are listed beside the active
+    ones rather than hidden — a staged set nobody can see is a staged set nobody
+    reviews (ST21)."""
+    links = await link_service.list_links(session, graph.id, status=status_filter)
     return [await _decorate(session, link) for link in links]
 
 
@@ -169,6 +183,7 @@ async def declare_model_link(
         actor_id=user.id,
         details={
             "kind": link.kind,
+            "status": link.status,
             "source_type": link.source_type,
             "target_type": link.target_type,
             "identity_property": link.identity_property,
@@ -176,12 +191,86 @@ async def declare_model_link(
         },
     )
     await session.commit()
-    message = (
+    pair = (
         f"{payload.source_type} ≡ {payload.target_type} anchored on {payload.identity_property} — linked, not merged."
         if payload.kind == "anchor"
         else f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type} declared."
     )
+    # Say what did *not* happen: the stitch exists, and no answer changed.
+    message = f"{pair} Staged — the global model is unchanged until you commit."
     return action(message, await _decorate(session, link))
+
+
+@model_links_router.post("/model-links/commit", response_model=ActionResponse[list[LinkResponse]])
+async def commit_staged_links(
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActionResponse[list[LinkResponse]]:
+    """Flip every staged stitch to active — one action for the whole set (ST21).
+
+    Nothing is validated again here. A stitch was refused or accepted when it was
+    declared, and the resolve preview ran before that; a commit is the moment a
+    person says *yes, these belong in the union*, not a second gate.
+    """
+    committed = await link_service.commit_staged(session, graph.id)
+    if not committed:
+        raise HTTPException(
+            HTTPStatus.CONFLICT,
+            detail={"error": "nothing_staged", "message": "There are no staged stitches to commit."},
+        )
+    for link in committed:
+        await emit_event(
+            session,
+            action=event_actions.MODEL_LINK_COMMIT,
+            target_kind=event_actions.TARGET_MODEL_LINK,
+            target_id=link.id,
+            graph_id=graph.id,
+            actor_id=user.id,
+            details={"kind": link.kind, "source_type": link.source_type, "target_type": link.target_type},
+        )
+    await session.commit()
+    noun = "stitch" if len(committed) == 1 else "stitches"
+    return action(
+        f"{len(committed)} {noun} committed. The global model now spans them.",
+        [await _decorate(session, link) for link in committed],
+    )
+
+
+@model_links_router.post("/model-links/discard", response_model=ActionResponse[None])
+async def discard_staged_links(
+    payload: DiscardRequest | None = None,
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActionResponse[None]:
+    """Drop the staged set, or one stitch out of it.
+
+    A staged stitch was never in the union, so there is nothing to put back —
+    discarding deletes the row rather than reverting it.
+    """
+    link_id = payload.link_id if payload else None
+    dropped = await link_service.discard_staged(session, graph.id, link_id)
+    if not dropped:
+        raise HTTPException(
+            HTTPStatus.NOT_FOUND,
+            detail={"error": "nothing_staged", "link_id": link_id},
+        )
+    for link in dropped:
+        await emit_event(
+            session,
+            action=event_actions.MODEL_LINK_DISCARD,
+            target_kind=event_actions.TARGET_MODEL_LINK,
+            target_id=link.id,
+            graph_id=graph.id,
+            actor_id=user.id,
+            details={"kind": link.kind, "source_type": link.source_type, "target_type": link.target_type},
+        )
+    await session.commit()
+    noun = "stitch" if len(dropped) == 1 else "stitches"
+    return action(f"{len(dropped)} staged {noun} discarded. Nothing in the global model changed.", None)
 
 
 @model_links_router.delete("/model-links/{link_id}", response_model=ActionResponse[None])
@@ -205,7 +294,7 @@ async def remove_model_link(
         details={},
     )
     await session.commit()
-    return action("Link removed. The global model no longer spans that pair.", None)
+    return action("Stitch removed. The global model no longer spans that pair.", None)
 
 
 @model_links_router.post("/model-links/preview", response_model=AnchorPreview)

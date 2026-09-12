@@ -9,6 +9,7 @@
 export { ModelPanel } from "@/pages/graphs-detail/features/connect-and-model/model/ModelPanel";
 export { ModelCanvas } from "@/pages/graphs-detail/features/connect-and-model/model/ModelCanvas";
 export { GlobalModelPage } from "@/pages/graphs-detail/features/connect-and-model/stitch/GlobalModelPage";
+export { AllModelsCanvas } from "@/pages/graphs-detail/features/connect-and-model/stitch/AllModelsCanvas";
 export type {
 	ModelEditCtx,
 	ModelSelection,

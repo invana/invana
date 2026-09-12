@@ -443,6 +443,16 @@ export const useDeclareLinkMutation = (u: string, g: string) =>
 export const useRemoveLinkMutation = (u: string, g: string) =>
 	useLinkMutation(u, g, (linkId: string) => modelsApi.removeLink(u, g, linkId));
 
+/** One action for the whole staged set — committing them one at a time would
+ *  put the union in states nobody chose (ST21). */
+export const useCommitStitchesMutation = (u: string, g: string) =>
+	useLinkMutation(u, g, () => modelsApi.commitStitches(u, g));
+
+export const useDiscardStitchesMutation = (u: string, g: string) =>
+	useLinkMutation(u, g, (linkId?: string) =>
+		modelsApi.discardStitches(u, g, linkId),
+	);
+
 /**
  * The resolve preview — a mutation, not a query, because it runs a count on the
  * bound database and only when someone asks for it (stitch-models.md C3).

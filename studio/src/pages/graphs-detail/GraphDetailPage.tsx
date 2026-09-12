@@ -36,6 +36,7 @@ import {
 	DataCanvasPage,
 } from "@/pages/graphs-detail/features/canvases";
 import {
+	AllModelsCanvas,
 	GlobalModelPage,
 	ModelCanvas,
 	ModelPanel,
@@ -119,6 +120,7 @@ import {
 	History,
 	Home,
 	Layers,
+	LayoutGrid,
 	PanelRightClose,
 	PanelRightOpen,
 	Pencil,
@@ -136,6 +138,9 @@ const GRAPH_PAGE_ID = "graph";
 
 /** The derived union (stitch-models.md ST3) — a page, owned by no model. */
 const GLOBAL_MODEL_PAGE_ID = "global-model";
+
+/** Every model on one canvas (stitch-models.md ST14) — also owned by no model. */
+const ALL_MODELS_PAGE_ID = "all-models";
 
 // Fallback when the engine hasn't reported any query languages yet (e.g. the
 // connector class couldn't be loaded server-side). Studio shows both rather
@@ -527,6 +532,7 @@ export function GraphDetailPage() {
 	// The derived union, as a page. It belongs to no single model, so it is not a
 	// section in any model's panel (stitch-models.md · Surfaces).
 	const [globalModelOpen, setGlobalModelOpen] = useState(false);
+	const [allModelsOpen, setAllModelsOpen] = useState(false);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
 	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
@@ -1869,6 +1875,7 @@ export function GraphDetailPage() {
 					setWorkKind("model");
 				}}
 				onOpenGlobalModel={() => setGlobalModelOpen(true)}
+				onOpenAllModels={() => setAllModelsOpen(true)}
 			/>
 		) : settingsPanel.section === "imports" ? (
 			// The journal: every run, newest first (inspect-what-landed.md IW7).
@@ -2140,15 +2147,17 @@ export function GraphDetailPage() {
 			}`
 		: null;
 
-	const activePageId = globalModelOpen
-		? GLOBAL_MODEL_PAGE_ID
-		: workKind === "model" && modelPageId
-			? modelPageId
-			: workCanvas && workPageId
-				? workPageId
-				: activeCanvasId
-					? `canvas:${activeCanvasId}`
-					: GRAPH_PAGE_ID;
+	const activePageId = allModelsOpen
+		? ALL_MODELS_PAGE_ID
+		: globalModelOpen
+			? GLOBAL_MODEL_PAGE_ID
+			: workKind === "model" && modelPageId
+				? modelPageId
+				: workCanvas && workPageId
+					? workPageId
+					: activeCanvasId
+						? `canvas:${activeCanvasId}`
+						: GRAPH_PAGE_ID;
 
 	const pages: CanvasPageDef[] = [
 		{
@@ -2172,6 +2181,26 @@ export function GraphDetailPage() {
 			// exactly what the four-branch ternary did, minus the fighting.
 			content: activeCanvasId === tab.id ? canvasContent : null,
 		})),
+		...(allModelsOpen
+			? [
+					{
+						id: ALL_MODELS_PAGE_ID,
+						title: "All models",
+						icon: LayoutGrid,
+						content: (
+							<AllModelsCanvas
+								username={username as string}
+								graphSlug={graphSlug as string}
+								onOpenModel={(id) => {
+									setAllModelsOpen(false);
+									setSelectedModelId(id);
+									setWorkKind("model");
+								}}
+							/>
+						),
+					},
+				]
+			: []),
 		...(globalModelOpen
 			? [
 					{
@@ -2236,14 +2265,22 @@ export function GraphDetailPage() {
 		if (id === GRAPH_PAGE_ID) {
 			setWorkKind(null);
 			setGlobalModelOpen(false);
+			setAllModelsOpen(false);
 			backToList();
 			return;
 		}
+		if (id === ALL_MODELS_PAGE_ID) {
+			setGlobalModelOpen(false);
+			setAllModelsOpen(true);
+			return;
+		}
 		if (id === GLOBAL_MODEL_PAGE_ID) {
+			setAllModelsOpen(false);
 			setGlobalModelOpen(true);
 			return;
 		}
 		setGlobalModelOpen(false);
+		setAllModelsOpen(false);
 		if (id.startsWith("canvas:")) {
 			setWorkKind(null);
 			void openCanvasTab(id.slice("canvas:".length));
@@ -2266,6 +2303,10 @@ export function GraphDetailPage() {
 		}
 		if (id === GLOBAL_MODEL_PAGE_ID) {
 			setGlobalModelOpen(false);
+			return;
+		}
+		if (id === ALL_MODELS_PAGE_ID) {
+			setAllModelsOpen(false);
 			return;
 		}
 		setWorkKind(null);

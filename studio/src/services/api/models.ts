@@ -285,6 +285,14 @@ export const modelsApi = {
 			`${graphBase(u, g)}/model-links/preview`,
 			data,
 		) as Promise<AnchorPreview>,
+	/** Flip every staged stitch to active, in one action (ST21). */
+	commitStitches: (u: string, g: string) =>
+		post(`${graphBase(u, g)}/model-links/commit`, {}) as Promise<unknown>,
+	/** Drop the staged set, or one stitch out of it. */
+	discardStitches: (u: string, g: string, linkId?: string) =>
+		post(`${graphBase(u, g)}/model-links/discard`, {
+			link_id: linkId ?? null,
+		}) as Promise<unknown>,
 	globalModel: (u: string, g: string) =>
 		request<GlobalModel>(`${graphBase(u, g)}/global-model`),
 };

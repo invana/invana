@@ -12,7 +12,16 @@ import pytest_asyncio
 
 from invana.auth.models import User
 from invana.graphs.models import Graph
-from invana.modeller.links import LinkRefused, declare, derive_global_model, list_links, read_preview, remove
+from invana.modeller.links import (
+    LinkRefused,
+    commit_staged,
+    declare,
+    derive_global_model,
+    discard_staged,
+    list_links,
+    read_preview,
+    remove,
+)
 from invana.modeller.versioner import Versioner
 
 
@@ -137,6 +146,8 @@ class TestGlobalModel:
             target_type="Stock",
             identity_property="nse_symbol",
         )
+        # Declaring stages; the union only sees it once it is committed (ST21).
+        await commit_staged(session, graph_id)
 
         global_model = await derive_global_model(session, store, graph_id=graph_id)
         names = [t.name for t in global_model.node_types]
@@ -160,12 +171,70 @@ class TestGlobalModel:
             target_type="Stock",
             edge_type="MENTIONS",
         )
+        await commit_staged(session, graph_id)
         assert "MENTIONS" in [t.name for t in (await derive_global_model(session, store, graph_id=graph_id)).edge_types]
 
         assert await remove(session, graph_id, link.id) is True
         after = await derive_global_model(session, store, graph_id=graph_id)
         assert "MENTIONS" not in [t.name for t in after.edge_types]
         assert after.link_count == 0
+
+
+@pytest.mark.asyncio
+class TestStaging:
+    async def test_a_declared_stitch_is_staged_and_changes_no_answer(self, session, store, graph_id):
+        """ST21 — the row exists, and the union does not know about it yet."""
+        _, news = await _published(session, store, name="News7", graph_id=graph_id, types=["Article"])
+        _, market = await _published(session, store, name="Market7", graph_id=graph_id, types=["Stock"])
+        link = await declare(
+            session,
+            store,
+            graph_id=graph_id,
+            kind="relationship",
+            source_version_id=news.id,
+            source_type="Article",
+            target_version_id=market.id,
+            target_type="Stock",
+            edge_type="MENTIONS",
+        )
+        assert link.status == "staged"
+
+        before = await derive_global_model(session, store, graph_id=graph_id)
+        assert "MENTIONS" not in [t.name for t in before.edge_types]
+        assert before.link_count == 0
+        # Counted beside the union, never into it.
+        assert before.staged_count == 1
+
+        committed = await commit_staged(session, graph_id)
+        assert [link.id for link in committed] == [link.id]
+        after = await derive_global_model(session, store, graph_id=graph_id)
+        assert "MENTIONS" in [t.name for t in after.edge_types]
+        assert after.link_count == 1
+        assert after.staged_count == 0
+
+    async def test_discarding_deletes_the_staged_row_and_leaves_the_union_alone(self, session, store, graph_id):
+        """A staged stitch was never in the union, so there is nothing to put back."""
+        _, news = await _published(session, store, name="News8", graph_id=graph_id, types=["Article"])
+        _, market = await _published(session, store, name="Market8", graph_id=graph_id, types=["Stock"])
+        await declare(
+            session,
+            store,
+            graph_id=graph_id,
+            kind="relationship",
+            source_version_id=news.id,
+            source_type="Article",
+            target_version_id=market.id,
+            target_type="Stock",
+            edge_type="MENTIONS",
+        )
+        dropped = await discard_staged(session, graph_id)
+        assert len(dropped) == 1
+        assert await list_links(session, graph_id) == []
+
+        after = await derive_global_model(session, store, graph_id=graph_id)
+        assert after.link_count == 0
+        assert after.staged_count == 0
+        assert "MENTIONS" not in [t.name for t in after.edge_types]
 
 
 class TestPreview:

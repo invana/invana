@@ -51,18 +51,25 @@ interface Props {
 	 * dropdown is asking the user to re-answer a question they just answered.
 	 */
 	sourceKey?: string;
+	/**
+	 * The other side, when the gesture already named it — dragging a type onto
+	 * another frame answers both halves (ST19), and re-asking for one of them
+	 * from an empty dropdown is the same sin as re-asking for the source.
+	 */
+	targetKey?: string;
 	onClose: () => void;
 }
 
-export function DeclareLinkDialog({
+export function DeclareStitchDialog({
 	kind,
 	username,
 	graphSlug,
 	sourceKey: presetSource,
+	targetKey: presetTarget,
 	onClose,
 }: Props) {
 	const [sourceKey, setSourceKey] = useState(presetSource ?? "");
-	const [targetKey, setTargetKey] = useState("");
+	const [targetKey, setTargetKey] = useState(presetTarget ?? "");
 	const [identity, setIdentity] = useState("");
 	const [edgeType, setEdgeType] = useState("");
 	const [preview, setPreview] = useState<AnchorPreview | null>(null);
@@ -108,15 +115,18 @@ export function DeclareLinkDialog({
 	// Reopening from a different type must re-seed the source; the dialog is
 	// kept mounted, so state does not reset on its own.
 	useEffect(() => {
-		if (kind !== null) setSourceKey(presetSource ?? "");
-	}, [kind, presetSource]);
+		if (kind !== null) {
+			setSourceKey(presetSource ?? "");
+			setTargetKey(presetTarget ?? "");
+		}
+	}, [kind, presetSource, presetTarget]);
 
 	const declare = useDeclareLinkMutation(username, graphSlug);
 	const runPreview = usePreviewAnchorMutation(username, graphSlug);
 
 	const reset = () => {
 		setSourceKey(presetSource ?? "");
-		setTargetKey("");
+		setTargetKey(presetTarget ?? "");
 		setIdentity("");
 		setEdgeType("");
 		setPreview(null);

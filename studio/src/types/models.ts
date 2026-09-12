@@ -277,11 +277,14 @@ export interface StarterSummary {
 // ── Links and the global model (stitch-models.md) ───────────────────────────
 
 export type LinkKind = "anchor" | "relationship";
+/** A stitch is declared staged and reaches the union on a commit (ST21). */
+export type LinkStatus = "staged" | "active";
 export type IdentityMatch = "exact" | "case_insensitive";
 
 export interface ModelLink {
 	id: string;
 	kind: LinkKind;
+	status: LinkStatus;
 	source_version_id: string;
 	source_type: string;
 	source_model: string | null;
@@ -334,5 +337,7 @@ export interface GlobalModel {
 	link_count: number;
 	anchor_count: number;
 	relationship_count: number;
+	/** Declared but not committed — counted beside the union, never into it. */
+	staged_count: number;
 	collapsed: string[];
 }

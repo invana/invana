@@ -410,6 +410,19 @@ class ModelLink(Base):
     graph_id: Mapped[str] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), nullable=False, index=True)
     kind: Mapped[str] = mapped_column(Enum("anchor", "relationship", name="model_link_kind_enum"), nullable=False)
 
+    # Staged or active (stitch-models.md ST21). A declared stitch lands *staged*:
+    # the row exists, so it survives a reload and anyone opening the Graph sees
+    # it, but the derived global model unions active rows only — so nothing a
+    # question can reach changes until somebody commits. This is deliberately not
+    # the model's staged set, which is the live diff between a draft and the
+    # version it replaces and records nothing; a stitch belongs to no version, so
+    # it has no draft to diff.
+    status: Mapped[str] = mapped_column(
+        Enum("staged", "active", name="model_link_status_enum"),
+        default="staged",
+        nullable=False,
+    )
+
     # Both endpoints name a *published* version (ST7 / "links only bind published
     # versions"), so a link always points at something immutable.
     source_version_id: Mapped[str] = mapped_column(ForeignKey("graph_versions.id", ondelete="CASCADE"), nullable=False)

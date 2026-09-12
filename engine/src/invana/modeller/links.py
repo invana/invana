@@ -68,8 +68,14 @@ async def declare(
     edge_type: str | None = None,
     dataset_id: str | None = None,
     description: str = "",
+    status: str = "staged",
 ) -> ModelLink:
-    """Declare one link. Refuses anything it cannot state plainly."""
+    """Declare one link. Refuses anything it cannot state plainly.
+
+    It lands **staged** (ST21): the row exists, so it survives a reload and
+    anyone opening the Graph sees it, but ``derive_global_model`` unions active
+    rows only — nothing a question can reach changes until a commit.
+    """
     source = await _published_version(session, store, source_version_id)
     target = await _published_version(session, store, target_version_id)
 
@@ -91,6 +97,9 @@ async def declare(
     else:
         raise LinkRefused("unknown_link_kind", {"kind": kind})
 
+    # Status is deliberately not part of this check: a pair is anchored once, and
+    # staging a second rule for a pair that already has one is the same
+    # disagreement whether or not the first was committed.
     existing = await list_links(session, graph_id)
     for link in existing:
         same_pair = (
@@ -116,20 +125,53 @@ async def declare(
         edge_type=edge_type,
         dataset_id=dataset_id,
         description=description,
+        status=status,
     )
     session.add(link)
     await session.flush()
     return link
 
 
-async def list_links(session: AsyncSession, graph_id: str) -> list[ModelLink]:
-    stmt = select(ModelLink).where(ModelLink.graph_id == graph_id).order_by(ModelLink.created_at)
+async def list_links(session: AsyncSession, graph_id: str, *, status: str | None = None) -> list[ModelLink]:
+    """Every link touching this Graph, newest last. ``status`` narrows to one set."""
+    stmt = select(ModelLink).where(ModelLink.graph_id == graph_id)
+    if status is not None:
+        stmt = stmt.where(ModelLink.status == status)
+    stmt = stmt.order_by(ModelLink.created_at)
     return list((await session.execute(stmt)).scalars().all())
 
 
 async def get_link(session: AsyncSession, graph_id: str, link_id: str) -> ModelLink | None:
     stmt = select(ModelLink).where(ModelLink.graph_id == graph_id, ModelLink.id == link_id)
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def commit_staged(session: AsyncSession, graph_id: str) -> list[ModelLink]:
+    """Flip every staged stitch in the Graph to active, in one action (ST21).
+
+    One action, not one per row: staging exists so a set of stitches can be
+    reviewed together, and committing them one at a time would put the union in
+    states nobody chose.
+    """
+    staged = await list_links(session, graph_id, status="staged")
+    for link in staged:
+        link.status = "active"
+    await session.flush()
+    return staged
+
+
+async def discard_staged(session: AsyncSession, graph_id: str, link_id: str | None = None) -> list[ModelLink]:
+    """Delete staged stitches — all of them, or one named.
+
+    Discarding deletes rather than reverting: a staged stitch was never in the
+    union, so there is no earlier state to put back.
+    """
+    staged = await list_links(session, graph_id, status="staged")
+    doomed = [link for link in staged if link_id is None or link.id == link_id]
+    for link in doomed:
+        await session.delete(link)
+    await session.flush()
+    return doomed
 
 
 async def remove(session: AsyncSession, graph_id: str, link_id: str) -> bool:
@@ -163,6 +205,9 @@ class GlobalModel(BaseModel):
     link_count: int = 0
     anchor_count: int = 0
     relationship_count: int = 0
+    # Declared but not committed, so counted *beside* the union and never into
+    # it — the same rule the physical mirror's label count follows (ST7).
+    staged_count: int = 0
     # Set when two anchored types collapse into one entry — "Stock once, across 4".
     collapsed: list[str] = []
 
@@ -171,7 +216,11 @@ async def derive_global_model(session: AsyncSession, store: ModelStore, *, graph
     """Compute the union on read. There is no row behind this (ST3)."""
     models = await store.list_graph_models(session, graph_id)
     authored = [m for m in models if m.origin != "introspected"]
-    links = await list_links(session, graph_id)
+    # **Active only** (ST21). A staged stitch is a declaration somebody has not
+    # committed; unioning it would let an uncommitted rule change an answer,
+    # which is the one thing staging exists to prevent.
+    links = await list_links(session, graph_id, status="active")
+    staged_count = len(await list_links(session, graph_id, status="staged"))
 
     # Anchored types share one entry: an anchor says they are the same entity, so
     # counting them twice would overstate the domain (C5). They still both exist —
@@ -223,6 +272,7 @@ async def derive_global_model(session: AsyncSession, store: ModelStore, *, graph
         link_count=len(links),
         anchor_count=sum(1 for link in links if link.kind == "anchor"),
         relationship_count=sum(1 for link in links if link.kind == "relationship"),
+        staged_count=staged_count,
         collapsed=sorted(collapsed),
     )
 
