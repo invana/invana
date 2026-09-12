@@ -85,6 +85,13 @@ interface GraphDetailProps {
 const PAGE_OWNED_SECTIONS: SettingsSection[] = [
 	"explorer",
 	"model",
+	// Imports (the journal) and Templates are the page's own panels too. Left off
+	// this list they were unreachable: the rail lit their icon, the URL carried
+	// their key, and the shell handed the column to `SettingsPanel`, which draws
+	// nothing for a key it does not know — a blank column that looked like "no
+	// data" rather than a dead surface.
+	"imports",
+	"templates",
 	"projects",
 	"tasks",
 	"agents",
@@ -96,6 +103,8 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 	"sessions",
 	"schema",
 	"model",
+	"imports",
+	"templates",
 	"canvases",
 	"messages",
 	"projects",

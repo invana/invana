@@ -23,7 +23,7 @@ export type SettingsSection =
 	| "llms"
 	| "skills"
 	| "settings"
-	| "datasets"
+	| "imports"
 	| "events"
 	| "sessions"
 	| "schema"
@@ -63,7 +63,7 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"llms",
 	"skills",
 	"settings",
-	"datasets",
+	"imports",
 	"events",
 	"sessions",
 	"schema",
@@ -85,6 +85,10 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 // that live on the one page.
 const ALIASES: Partial<Record<string, SettingsSection>> = {
 	schema: "model",
+	// The panel is the Imports journal now: a run is the row, and a dataset is
+	// reached from the run that wrote it
+	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md IW7).
+	datasets: "imports",
 	// Stitching moved into the Model panel and the union became a page
 	// (stitch-models.md · Surfaces). A bookmark lands on the panel that now
 	// holds it rather than on nothing.

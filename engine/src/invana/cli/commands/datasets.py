@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 
 import click
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from invana.auth.models import User
+from invana.cli.principal import invocation, shell_label
 from invana.datasets.importer import DatasetImportError, import_dataset
 from invana.db import create_db_engine, create_session_factory
 from invana.graphs.models import Graph
@@ -35,19 +36,32 @@ def datasets_cmd() -> None:
     help="Dataset directory (nodes/ + edges/, and an optional model.json for identity keys).",
 )
 @click.option(
+    "--user",
+    "user_ref",
+    default=None,
+    help="Attribute the run to this user (username or email). Without it, the run is labelled with the shell.",
+)
+@click.option(
     "--max-rejected",
     "max_rejected",
     type=int,
     default=None,
     help="Exit non-zero when more than this many records are reported — for a scheduler to branch on.",
 )
-def import_cmd(graph_ref: str, name: str, model_name: str, path: str, max_rejected: int | None) -> None:
+def import_cmd(
+    graph_ref: str,
+    name: str,
+    model_name: str,
+    path: str,
+    user_ref: str | None,
+    max_rejected: int | None,
+) -> None:
     """Validate a dataset against its model, write it with provenance, and report what was not.
 
     The model is authored first and named here: `--model` is required and nothing
     is derived from the data (docs/for-developers/modules/bring-data-in/features/load-data.md LD1).
     """
-    asyncio.run(_run_import(graph_ref, name, model_name, path, max_rejected))
+    asyncio.run(_run_import(graph_ref, name, model_name, path, user_ref, max_rejected))
 
 
 async def _run_import(
@@ -55,6 +69,7 @@ async def _run_import(
     name: str,
     model_name: str,
     path: str,
+    user_ref: str | None,
     max_rejected: int | None,
 ) -> None:
     if "/" not in graph_ref:
@@ -75,6 +90,16 @@ async def _run_import(
             if graph is None:
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
 
+            actor_id: str | None = None
+            actor_label = shell_label()
+            if user_ref:
+                actor = (
+                    await session.execute(select(User).where(or_(User.username == user_ref, User.email == user_ref)))
+                ).scalar_one_or_none()
+                if actor is None:
+                    raise click.UsageError(f"No user {user_ref!r}.")
+                actor_id, actor_label = actor.id, actor.username
+
             try:
                 job = await import_dataset(
                     session,
@@ -82,6 +107,9 @@ async def _run_import(
                     name=name,
                     path=path,
                     model_name=model_name,
+                    actor_id=actor_id,
+                    actor_label=actor_label,
+                    invocation=invocation(),
                 )
             except DatasetImportError as exc:
                 raise click.ClickException(str(exc)) from exc

@@ -56,11 +56,14 @@ const SECTIONS: SectionMeta[] = [
 		settingsSection: "skills",
 	},
 	{
+		// The setup step keeps the `datasets` key — it is a persisted
+		// `setup_state` field — but it opens the Imports journal, which is where
+		// a load shows up (inspect-what-landed.md IW7).
 		key: "datasets",
-		label: "Datasets",
+		label: "Imports",
 		description: "Import data into the knowledge graph. (Optional — S6)",
 		icon: Layers,
-		settingsSection: "datasets",
+		settingsSection: "imports",
 	},
 ];
 

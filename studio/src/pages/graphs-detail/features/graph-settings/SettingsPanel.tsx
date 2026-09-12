@@ -123,7 +123,7 @@ type SingleTabSection = Exclude<
 	| "sessions"
 	| "schema"
 	| "model"
-	| "datasets"
+	| "imports"
 	| "templates"
 	| "canvases"
 	| "messages"

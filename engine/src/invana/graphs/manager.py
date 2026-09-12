@@ -220,7 +220,7 @@ class GraphConnectionManager:
     # -----------------------------------------------------------------------
 
     async def _connect_graph(self, graph: GraphConnection) -> None:
-        connector = _build_connector(graph, self._encryption_key)
+        connector = build_connector(graph, self._encryption_key)
         try:
             t0 = time.monotonic()
             await connector.connect()
@@ -417,8 +417,13 @@ class GraphConnectionManager:
 # -----------------------------------------------------------------------
 
 
-def _build_connector(graph: GraphConnection, encryption_key: str) -> BaseConnector:
-    """Instantiate the vendor connector class from the persisted Graph record."""
+def build_connector(graph: GraphConnection, encryption_key: str) -> BaseConnector:
+    """Instantiate the vendor connector class from the persisted Graph record.
+
+    The one place a stored connection becomes a live connector — the manager,
+    the importer and `invana loader --graph` all come through here, so a Graph
+    that is reachable in Studio is reachable from the CLI with no flags repeated.
+    """
     auth = decrypt_credentials(graph.auth_encrypted, encryption_key) if graph.auth_encrypted else {}
     ConnectorClass = import_class_from_dotted_path(graph.connector_class)
     return ConnectorClass(uri=graph.uri, **auth)

@@ -15,6 +15,9 @@ _CONFIG = {"from_attributes": True, "protected_namespaces": ()}
 
 class ImportJobSummary(BaseModel):
     id: str
+    dataset_id: str | None = None
+    # ``import`` (validated) or ``bulk`` (``invana loader``, no report, no provenance).
+    kind: str = "import"
     status: str
     model_version_id: str | None
     # The thinking this run ran as — its trace is the step card an answer uses
@@ -27,6 +30,10 @@ class ImportJobSummary(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     created_at: datetime
+    # Who ran it and how (BD10).
+    actor_id: str | None = None
+    actor_label: str | None = None
+    invocation: str | None = None
 
     model_config = _CONFIG
 
@@ -34,6 +41,37 @@ class ImportJobSummary(BaseModel):
 class ImportJobResponse(ImportJobSummary):
     report: dict[str, Any]
     logs: list[dict[str, Any]]
+
+
+class ImportRunSummary(ImportJobSummary):
+    """A row of the journal (IW7).
+
+    The dataset is a facet of the run here, not the other way round: a row has to
+    read on its own — *which dataset, against which model version* — because the
+    journal is one list across every dataset in the Graph.
+    """
+
+    dataset_name: str | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+
+
+class ImportRunResponse(ImportRunSummary):
+    """One run in full — its report and the lines it wrote (IW9)."""
+
+    report: dict[str, Any] = {}
+    logs: list[dict[str, Any]] = []
+
+
+class ImportRunPage(BaseModel):
+    """A page of the journal, newest first.
+
+    ``next_cursor`` is a keyset, not an offset: runs arrive while a person reads,
+    and an offset would show them a row twice or not at all.
+    """
+
+    runs: list[ImportRunSummary] = []
+    next_cursor: str | None = None
 
 
 class RejectionGroup(BaseModel):

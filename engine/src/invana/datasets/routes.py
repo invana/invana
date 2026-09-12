@@ -13,14 +13,21 @@ GET /{dataset_id}/jobs                   its runs, oldest first
 GET /{dataset_id}/jobs/{job_id}          one run in full
 GET /{dataset_id}/jobs/{job_id}/report   the run's rejections, grouped by reason
 GET /{dataset_id}/records/{record_id}    what one record wrote into the graph
+
+The journal (IW7) is the other router here, under /u/{username}/{graphSlug}/imports:
+
+GET /                                    every run in the Graph, newest first
+GET /{run_id}                            one run in full — its report and its log
+GET /{run_id}/report                     the same run's rejections, grouped
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from http import HTTPStatus
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -32,6 +39,9 @@ from invana.datasets.schemas import (
     DatasetSummary,
     ImportJobResponse,
     ImportJobSummary,
+    ImportRunPage,
+    ImportRunResponse,
+    ImportRunSummary,
     RecordProvenance,
     RejectionGroup,
     ValidationReport,
@@ -45,12 +55,28 @@ from invana.graphs.query_service import QueryExecutionError, execute_query
 from invana.modeller.store import ModelStore
 
 datasets_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/datasets", tags=["datasets"])
+imports_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/imports", tags=["imports"])
 
 _store = ModelStore()
 
 
 def _get_manager(request: Request) -> GraphConnectionManager:
     return request.app.state.graph_connection_manager
+
+
+def _report_of(job: ImportJob) -> ValidationReport:
+    """One run's rejections, grouped by reason (IW2)."""
+    report = job.report or {}
+    return ValidationReport(
+        job_id=job.id,
+        status=job.status,
+        model_version_id=job.model_version_id,
+        records_total=job.records_total,
+        records_processed=job.records_processed,
+        reported=job.error_count,
+        groups=[RejectionGroup(**group) for group in (report.get("groups") or [])],
+        fatal=report.get("fatal"),
+    )
 
 
 def _latest_status(dataset: Dataset) -> str | None:
@@ -159,17 +185,7 @@ async def get_report(
     job = (await session.execute(select(ImportJob).where(ImportJob.id == job_id))).scalar_one_or_none()
     if job is None or job.dataset_id != dataset_id:
         raise HTTPException(HTTPStatus.NOT_FOUND, detail={"error": "job_not_found", "job_id": job_id})
-    report = job.report or {}
-    return ValidationReport(
-        job_id=job.id,
-        status=job.status,
-        model_version_id=job.model_version_id,
-        records_total=job.records_total,
-        records_processed=job.records_processed,
-        reported=job.error_count,
-        groups=[RejectionGroup(**group) for group in (report.get("groups") or [])],
-        fatal=report.get("fatal"),
-    )
+    return _report_of(job)
 
 
 @datasets_router.get("/{dataset_id}/records/{record_id}", response_model=RecordProvenance)
@@ -225,3 +241,140 @@ async def get_record_provenance(
         job_id=next((row.get("job_id") for row in rows if row.get("job_id")), None),
         elements=elements,
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The journal (IW7)
+#
+# One list of runs across every dataset in the Graph, newest first. The dataset
+# stops being the way in: what a person wants after a load is *what happened*,
+# and that question is answered in time order. A dataset is reached from the run
+# that wrote it.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_PAGE_DEFAULT = 50
+_PAGE_MAX = 200
+
+
+def _encode_cursor(job: ImportJob) -> str:
+    return f"{job.created_at.isoformat()}|{job.id}"
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, str]:
+    raw_ts, _, job_id = cursor.partition("|")
+    try:
+        return datetime.fromisoformat(raw_ts), job_id
+    except ValueError as exc:
+        raise HTTPException(HTTPStatus.BAD_REQUEST, detail={"error": "bad_cursor", "cursor": cursor}) from exc
+
+
+async def _run_summaries(session: AsyncSession, rows: list[tuple[ImportJob, Dataset]]) -> list[ImportRunSummary]:
+    """Journal rows — each naming its dataset and the model version it checked against.
+
+    A row has to read on its own, so the names are resolved here rather than left
+    as ids for the client to chase. The two caches are what keep that from being
+    a lookup per run.
+    """
+    model_names: dict[str, str | None] = {}
+    version_names: dict[str, str | None] = {}
+    summaries: list[ImportRunSummary] = []
+    for job, dataset in rows:
+        summary = ImportRunSummary.model_validate(job)
+        summary.dataset_id = dataset.id
+        summary.dataset_name = dataset.name
+        if dataset.model_id:
+            if dataset.model_id not in model_names:
+                model = await _store.get_graph_model(session, dataset.model_id)
+                model_names[dataset.model_id] = model.name if model else None
+            summary.model_name = model_names[dataset.model_id]
+        if job.model_version_id:
+            if job.model_version_id not in version_names:
+                version = await _store.get_version(session, job.model_version_id)
+                version_names[job.model_version_id] = version.version if version else None
+            summary.model_version = version_names[job.model_version_id]
+        summaries.append(summary)
+    return summaries
+
+
+async def _get_run_or_404(session: AsyncSession, graph_id: str, run_id: str) -> tuple[ImportJob, Dataset]:
+    stmt = (
+        select(ImportJob, Dataset)
+        .join(Dataset, Dataset.id == ImportJob.dataset_id)
+        .where(ImportJob.id == run_id, Dataset.graph_id == graph_id)
+    )
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        raise HTTPException(HTTPStatus.NOT_FOUND, detail={"error": "run_not_found", "run_id": run_id})
+    return row[0], row[1]
+
+
+@imports_router.get("", response_model=ImportRunPage)
+async def list_runs(
+    status: str | None = Query(None, description="queued · running · succeeded · failed · cancelled"),
+    dataset_id: str | None = Query(None, description="Narrow to one dataset."),
+    since: datetime | None = Query(None, description="Only runs created at or after this instant."),
+    limit: int = Query(_PAGE_DEFAULT, ge=1, le=_PAGE_MAX),
+    cursor: str | None = Query(None, description="From a previous page's next_cursor."),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> ImportRunPage:
+    """Every import run in the Graph, newest first.
+
+    Paged by keyset rather than offset: runs arrive while a person is reading,
+    and an offset would show them a row twice or skip one entirely.
+    """
+    stmt = (
+        select(ImportJob, Dataset)
+        .join(Dataset, Dataset.id == ImportJob.dataset_id)
+        .where(Dataset.graph_id == graph.id)
+        .order_by(ImportJob.created_at.desc(), ImportJob.id.desc())
+        .limit(limit + 1)
+    )
+    if status:
+        stmt = stmt.where(ImportJob.status == status)
+    if dataset_id:
+        stmt = stmt.where(ImportJob.dataset_id == dataset_id)
+    if since:
+        stmt = stmt.where(ImportJob.created_at >= since)
+    if cursor:
+        ts, last_id = _decode_cursor(cursor)
+        stmt = stmt.where(
+            or_(
+                ImportJob.created_at < ts,
+                and_(ImportJob.created_at == ts, ImportJob.id < last_id),
+            )
+        )
+
+    rows = [(row[0], row[1]) for row in (await session.execute(stmt)).all()]
+    next_cursor = _encode_cursor(rows[limit - 1][0]) if len(rows) > limit else None
+    return ImportRunPage(runs=await _run_summaries(session, rows[:limit]), next_cursor=next_cursor)
+
+
+@imports_router.get("/{run_id}", response_model=ImportRunResponse)
+async def get_run(
+    run_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> ImportRunResponse:
+    """One run in full — its counts, who ran it, its report and its log (IW9).
+
+    The steps say what the run did; the log says what it saw. An audit journal
+    needs both, so both come back on the same read.
+    """
+    job, dataset = await _get_run_or_404(session, graph.id, run_id)
+    summary = (await _run_summaries(session, [(job, dataset)]))[0]
+    return ImportRunResponse(**summary.model_dump(), report=job.report or {}, logs=job.logs or [])
+
+
+@imports_router.get("/{run_id}/report", response_model=ValidationReport)
+async def get_run_report(
+    run_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> ValidationReport:
+    """What the run rejected, grouped by reason (IW2)."""
+    job, _dataset = await _get_run_or_404(session, graph.id, run_id)
+    return _report_of(job)

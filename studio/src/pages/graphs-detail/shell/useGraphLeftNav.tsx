@@ -9,8 +9,8 @@ import {
 	Compass,
 	type Database,
 	FolderOpen,
+	History,
 	Info,
-	Layers,
 	ListChecks,
 	ListTree,
 	Settings,
@@ -57,10 +57,10 @@ const VIEW_SECTIONS: SectionMeta[] = [
 	// starts from a type you already have selected, so it lives in the Model
 	// panel, and the union it implies is a page because it belongs to no single
 	// model (stitch-models.md · Surfaces).
-	// Datasets is a view, not a setting: what it answers — what landed, and what
-	// was reported instead of written — is work
-	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md).
-	{ key: "datasets", label: "Datasets", icon: Layers },
+	// Imports is a view, not a setting: what it answers — what ran, what landed,
+	// and what was reported instead of written — is work
+	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md IW7).
+	{ key: "imports", label: "Imports", icon: History },
 	// Projection templates decide what an answer looks like
 	// (docs/for-developers/modules/ask/features/projections.md), so they sit with
 	// the other things a person authors rather than under Settings.
@@ -74,14 +74,14 @@ const VIEW_SECTIONS: SectionMeta[] = [
 /**
  * The one left rail (icon column). Surfaces:
  *
- * - Top: the page's own panels — Explorer · Model · Datasets · Templates ·
+ * - Top: the page's own panels — Explorer · Model · Imports · Templates ·
  *   Projects · Tasks · Agents · Workflows. Every one is a `?panel` key, so
  *   the whole rail is a single-open accordion with one mechanism. Two things are
  *   not among them: Sessions, which is the assistant on the right, opened from
  *   the header; and Layers, which is a control on the page strip and a card over
  *   the canvas (graph-detail-page.md G18).
- * - Bottom: one icon per settings section (Info / Connection / LLMs / Skills /
- *   Datasets / Events / Settings).
+ * - Bottom: one icon per settings section (Info / LLMs / Skills / Events /
+ *   Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
  *
  * **There is no mode switch** (docs/for-developers/modules/explore/spec.md). The Explorer / Modeller toggle was

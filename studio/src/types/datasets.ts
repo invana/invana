@@ -1,4 +1,5 @@
-// Datasets + import jobs (docs/for-developers/modules/bring-data-in/features/load-data.md, view-only).
+// Imports — the journal, its runs, and the datasets behind them
+// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md, view-only).
 
 export type JobStatus =
 	| "queued"
@@ -12,8 +13,20 @@ export interface RecordCounts {
 	edges?: Record<string, number>;
 }
 
+/**
+ * What kind of run left this row.
+ *
+ * `import` validated every record against a model and can be audited to the
+ * record; `bulk` is `invana loader` — straight through the connector, no
+ * validation, no report, no provenance. Both are runs a person triggered, so
+ * both are in the journal; only one can be audited, and the row says which.
+ */
+export type RunKind = "import" | "bulk";
+
 export interface ImportJobSummary {
 	id: string;
+	dataset_id: string | null;
+	kind: RunKind;
 	status: JobStatus;
 	model_version_id: string | null;
 	/** The thinking this run ran as — its trace is the step card an answer uses. */
@@ -25,6 +38,46 @@ export interface ImportJobSummary {
 	started_at: string | null;
 	finished_at: string | null;
 	created_at: string;
+	/** Who ran it, and the command it came from (BD10). */
+	actor_id: string | null;
+	actor_label: string | null;
+	invocation: string | null;
+}
+
+/**
+ * A row of the journal (IW7).
+ *
+ * The dataset is a facet of the run here, not the other way round: the journal
+ * is one list across every dataset, so a row has to say which dataset and which
+ * model version without being opened.
+ */
+export interface ImportRunSummary extends ImportJobSummary {
+	dataset_name: string | null;
+	model_name: string | null;
+	model_version: string | null;
+}
+
+/** One run in full — the steps say what it did, the log says what it saw (IW9). */
+export interface ImportRunResponse extends ImportRunSummary {
+	report: {
+		errors?: ReportError[];
+		groups?: RejectionGroup[];
+		fatal?: string;
+	};
+	logs: LogLine[];
+}
+
+export interface ImportRunPage {
+	runs: ImportRunSummary[];
+	/** Keyset, not an offset: runs arrive while a person is reading. */
+	next_cursor: string | null;
+}
+
+export interface ImportRunFilters {
+	status?: JobStatus;
+	dataset_id?: string;
+	limit?: number;
+	cursor?: string;
 }
 
 export interface ReportError {

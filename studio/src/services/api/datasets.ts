@@ -4,12 +4,19 @@ import type {
 	DatasetSummary,
 	ImportJobResponse,
 	ImportJobSummary,
+	ImportRunFilters,
+	ImportRunPage,
+	ImportRunResponse,
 	RecordProvenance,
 	ValidationReport,
 } from "@/types/datasets";
 
 function base(username: string, graphSlug: string): string {
 	return `/api/v1/u/${username}/${graphSlug}/datasets`;
+}
+
+function imports(username: string, graphSlug: string): string {
+	return `/api/v1/u/${username}/${graphSlug}/imports`;
 }
 
 export const datasetsApi = {
@@ -37,5 +44,36 @@ export const datasetsApi = {
 	) =>
 		request<RecordProvenance>(
 			`${base(username, graphSlug)}/${id}/records/${encodeURIComponent(recordId)}`,
+		),
+};
+
+/**
+ * The journal (IW7) — every run in the Graph, newest first.
+ *
+ * Graph-scoped rather than dataset-scoped: what a person wants after a load is
+ * what happened, and that is one list in time order.
+ */
+export const importsApi = {
+	runs: (
+		username: string,
+		graphSlug: string,
+		filters: ImportRunFilters = {},
+	) => {
+		const q = new URLSearchParams();
+		if (filters.status) q.set("status", filters.status);
+		if (filters.dataset_id) q.set("dataset_id", filters.dataset_id);
+		if (filters.limit) q.set("limit", String(filters.limit));
+		if (filters.cursor) q.set("cursor", filters.cursor);
+		const query = q.toString();
+		return request<ImportRunPage>(
+			`${imports(username, graphSlug)}${query ? `?${query}` : ""}`,
+		);
+	},
+	/** One run in full — its counts, who ran it, its report and its log. */
+	run: (username: string, graphSlug: string, runId: string) =>
+		request<ImportRunResponse>(`${imports(username, graphSlug)}/${runId}`),
+	report: (username: string, graphSlug: string, runId: string) =>
+		request<ValidationReport>(
+			`${imports(username, graphSlug)}/${runId}/report`,
 		),
 };

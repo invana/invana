@@ -82,6 +82,19 @@ class ImportJob(Base):
     report: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     # Structured log lines: [{ts, level, stage, message}] captured during the run.
     logs: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # Who ran it, and how (BD10). The CLI holds no session, so ``actor_id`` is set
+    # only when a user is named; ``actor_label`` carries what can be said honestly
+    # either way (``ravi``, or ``ravi@laptop (cli)``) and ``invocation`` the
+    # command the run came from. A journal that cannot say who ran what is a
+    # status page.
+    # ``import`` — validated, with a report and provenance — or ``bulk``, the
+    # ``invana loader`` fast path, which has neither. Both are runs a person
+    # triggered, so both belong in the journal; only one of them can be audited,
+    # and the row says which.
+    kind: Mapped[str] = mapped_column(String(16), default="import", nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    actor_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    invocation: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

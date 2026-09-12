@@ -41,7 +41,7 @@ from invana.events import actions as event_actions
 from invana.events.models import ActorType
 from invana.events.services import emit_event
 from invana.graphs import services
-from invana.graphs.manager import _build_connector
+from invana.graphs.manager import build_connector
 from invana.modeller.store import ModelStore
 from invana.modeller.validator import SchemaValidator
 from invana.settings import settings
@@ -238,6 +238,8 @@ async def import_dataset(
     path: str | Path,
     model_name: str,
     actor_id: str | None = None,
+    actor_label: str | None = None,
+    invocation: str | None = None,
 ) -> ImportJob:
     """Load the dataset at *path* into *graph_id*, against the model *model_name*.
 
@@ -299,6 +301,11 @@ async def import_dataset(
         started_at=datetime.now(UTC),
         thinking_id=trace.thinking_id,
         model_version_id=version.id,
+        # Who ran it, and the command it came from (BD10). The journal reads both
+        # back; nothing here guesses at a user it was not given.
+        actor_id=actor_id,
+        actor_label=actor_label,
+        invocation=invocation,
     )
     session.add(job)
     await session.flush()
@@ -330,7 +337,7 @@ async def import_dataset(
 
         # 2 · write_graph -----------------------------------------------------
         trace.start("write_graph")
-        connector = _build_connector(connection, settings.encryption_key)
+        connector = build_connector(connection, settings.encryption_key)
         counts, written = await _write(
             connector,
             dataset_id=dataset.id,

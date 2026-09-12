@@ -21,7 +21,7 @@ import {
 } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
 import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/projections/TemplatesPanel";
-import { DatasetsPanel } from "@/pages/graphs-detail/features/bring-data-in/DatasetsPanel";
+import { ImportsPanel } from "@/pages/graphs-detail/features/bring-data-in/ImportsPanel";
 import {
 	CANVAS_KINDS,
 	type CanvasKind,
@@ -1839,7 +1839,7 @@ export function GraphDetailPage() {
 					datasetName={datasetName}
 					onOpenDataset={(id) => {
 						setSelectedDatasetId(id);
-						settingsPanel.setSection("datasets");
+						settingsPanel.setSection("imports");
 					}}
 				/>
 			),
@@ -1870,11 +1870,13 @@ export function GraphDetailPage() {
 				}}
 				onOpenGlobalModel={() => setGlobalModelOpen(true)}
 			/>
-		) : settingsPanel.section === "datasets" ? (
-			// Read-only: import is CLI and API (docs/for-developers/modules/bring-data-in/spec.md BD6).
-			// It sits in the top rail rather than in Settings because what it answers
-			// — what landed, and what did not — is work, not configuration.
-			<DatasetsPanel
+		) : settingsPanel.section === "imports" ? (
+			// The journal: every run, newest first (inspect-what-landed.md IW7).
+			// Read-only — import is CLI and API (docs/for-developers/modules/bring-data-in/spec.md BD6) —
+			// and it sits in the top rail rather than in Settings because what it
+			// answers — what ran, what landed, and what did not — is work, not
+			// configuration.
+			<ImportsPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
 				onClose={closeLeftPanel}
@@ -2048,8 +2050,8 @@ export function GraphDetailPage() {
 	const canvasEmptyHint =
 		settingsSection === "model"
 			? "Pick a model to draw it — its types as nodes, its edge types as the edges between them."
-			: settingsSection === "datasets"
-				? "Pick a dataset to see what it validated against, what landed, and what was reported instead of written."
+			: settingsSection === "imports"
+				? "Pick a run to see what it wrote, what it reported instead of writing, and what it printed on the way."
 				: settingsSection === "templates"
 					? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
 					: settingsSection === "projects"
