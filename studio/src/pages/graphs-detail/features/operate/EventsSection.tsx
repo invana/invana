@@ -3,11 +3,23 @@ import { useEventStream } from "@/hooks/useEventStream";
 import { EventTypeFilter } from "@/pages/graphs-detail/features/operate/EventTypeFilter";
 import { matchesEventSearch } from "@/pages/graphs-detail/features/operate/eventSearch";
 import {
+	type EventStatus,
 	StatusFilter,
+	eventStatus,
 	matchesStatusFilter,
 } from "@/pages/graphs-detail/features/operate/eventStatus";
 import type { AuditEvent } from "@/types/events";
-import { Badge, Button, SearchInput, Skeleton } from "@invana/ui";
+import {
+	Badge,
+	Button,
+	SearchInput,
+	Skeleton,
+	StatusDot,
+	type StatusDotProps,
+	TimelineEntry,
+	TimelineFooter,
+	TimelineList,
+} from "@invana/ui";
 import {
 	Activity,
 	AlertCircle,
@@ -40,6 +52,12 @@ interface Props {
  * status filter and a free-text search bar (both client-side over the loaded
  * buffer). Pagination is append-as-you-scroll via
  * `useGraphEventsQuery.fetchNextPage`.
+ *
+ * The tail reads as a timeline (audit-and-activity.md AA6): `TimelineList` in
+ * its `rail` variant, because the panel is docked and narrow — a fixed `when`
+ * column would eat a third of the width. `Load older` sits in the
+ * `TimelineFooter` so the rail runs into it, which is what says the history
+ * continues past what is loaded.
  */
 export function EventsSection({ username, graphSlug }: Props) {
 	const [actions, setActions] = useState<string[]>([]);
@@ -85,72 +103,96 @@ export function EventsSection({ username, graphSlug }: Props) {
 			) : visible.length === 0 ? (
 				<NoMatches />
 			) : (
-				<ul className="space-y-1.5">
+				<TimelineList variant="rail">
 					{visible.map((e) => (
-						<EventRow key={e.id} event={e} />
+						<EventEntry key={e.id} event={e} />
 					))}
-				</ul>
-			)}
-
-			{query.hasNextPage && (
-				<div className="pt-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						className="w-full"
-						onClick={() => query.fetchNextPage()}
-						disabled={query.isFetchingNextPage}
-					>
-						{query.isFetchingNextPage ? "Loading…" : "Load older"}
-					</Button>
-				</div>
+					{query.hasNextPage && (
+						<TimelineFooter>
+							<Button
+								variant="ghost"
+								size="sm"
+								className="w-full"
+								onClick={() => query.fetchNextPage()}
+								disabled={query.isFetchingNextPage}
+							>
+								{query.isFetchingNextPage ? "Loading…" : "Load older"}
+							</Button>
+						</TimelineFooter>
+					)}
+				</TimelineList>
 			)}
 		</div>
 	);
 }
 
-// ── Event row ─────────────────────────────────────────────────────────────────
+// ── Event entry ───────────────────────────────────────────────────────────────
 
-function EventRow({ event }: { event: AuditEvent }) {
+/** The derived outcome, as a marker tone. Most events record no outcome. */
+const STATUS_TONE: Record<EventStatus, NonNullable<StatusDotProps["tone"]>> = {
+	success: "success",
+	failed: "error",
+	none: "muted",
+};
+
+const STATUS_LABEL: Record<EventStatus, string> = {
+	success: "succeeded",
+	failed: "failed",
+	none: "no recorded outcome",
+};
+
+function EventEntry({ event }: { event: AuditEvent }) {
 	const [expanded, setExpanded] = useState(false);
 	const Icon = iconForAction(event.action);
-	const actorLabel = actorDisplay(event);
+	const status = eventStatus(event);
+	const summary = summarizeDetails(event);
 
 	return (
-		<li className="border border-border rounded-md">
-			<button
-				type="button"
-				onClick={() => setExpanded((v) => !v)}
-				className="w-full flex items-start gap-2 p-2.5 text-left hover:bg-muted/40 transition-colors"
-			>
-				{expanded ? (
-					<ChevronDown className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-				) : (
-					<ChevronRight className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-				)}
-				<Icon className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-				<div className="flex-1 min-w-0">
-					<div className="flex items-center gap-1.5 flex-wrap">
+		<TimelineEntry
+			marker={
+				<StatusDot
+					tone={STATUS_TONE[status]}
+					size="sm"
+					label={STATUS_LABEL[status]}
+				/>
+			}
+			when={
+				<span className="flex items-center gap-1.5">
+					<RelTime iso={event.created_at} />
+					<span>·</span>
+					<span className="truncate">{actorDisplay(event)}</span>
+				</span>
+			}
+			title={
+				<button
+					type="button"
+					onClick={() => setExpanded((v) => !v)}
+					aria-expanded={expanded}
+					className="flex w-full items-start gap-1.5 text-left hover:text-primary transition-colors"
+				>
+					{expanded ? (
+						<ChevronDown className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
+					) : (
+						<ChevronRight className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
+					)}
+					<Icon className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
+					<span className="min-w-0 flex-1">
 						<span className="font-mono">{event.action}</span>
-						{summarizeDetails(event) && (
-							<span className="text-muted-foreground truncate">
-								{summarizeDetails(event)}
+						{summary && (
+							<span className="ml-1.5 font-normal text-muted-foreground">
+								{summary}
 							</span>
 						)}
-					</div>
-					<div className="flex items-center gap-2 text-muted-foreground mt-0.5">
-						<span>{actorLabel}</span>
-						<span>·</span>
-						<RelTime iso={event.created_at} />
-					</div>
-				</div>
-			</button>
+					</span>
+				</button>
+			}
+		>
 			{expanded && (
-				<div className="border-t border-border px-2.5 py-2 bg-muted/20">
+				<div className="mt-1 rounded-md border border-border bg-muted/20 px-2.5 py-2">
 					<DetailsView event={event} />
 				</div>
 			)}
-		</li>
+		</TimelineEntry>
 	);
 }
 
