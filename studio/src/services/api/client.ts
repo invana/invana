@@ -231,9 +231,18 @@ apiClient.interceptors.response.use(
 			| undefined;
 		const status = error.response?.status;
 		endRequestSpan(config as TracedConfig | undefined, status);
-		const isAuthPath = config?.url?.includes("/api/v1/auth/");
+		// Only the token endpoints themselves must skip the refresh-retry —
+		// refreshing on their own 401 would loop. Every other `/auth/*` route is
+		// an ordinary authenticated request: `/auth/me` in particular has to be
+		// able to rotate an expired access token, since it is what proves a
+		// resumed session on the login page (useSessionResume).
+		const isTokenPath = [
+			"/api/v1/auth/login",
+			"/api/v1/auth/refresh",
+			"/api/v1/auth/logout",
+		].some((path) => config?.url?.includes(path));
 
-		if (status === 401 && config && !config._retried && !isAuthPath) {
+		if (status === 401 && config && !config._retried && !isTokenPath) {
 			const newToken = await attemptRefresh();
 			if (newToken) {
 				config._retried = true;
