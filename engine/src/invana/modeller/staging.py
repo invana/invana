@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel
 
 from invana.modeller.models import GraphVersion
+from invana.modeller.schemas import EdgeTypeDiff, NodeTypeDiff
 from invana.modeller.versioner import compute_diff
 
 if TYPE_CHECKING:
@@ -43,7 +44,9 @@ class StagedChange(BaseModel):
     op: StagedOp
     kind: StagedKind
     name: str
-    # For a modification: field → [was, now]. Empty for an add or a remove.
+    # For a modification: field → [was, now]. A type whose property mappings moved
+    # names them under `added_property_mappings` / `removed_property_mappings`
+    # instead — there is no "was" for a set of names. Empty for an add or a remove.
     changes: dict[str, list[Any]] = {}
     # Named dependents, when discarding or committing this would take something
     # else with it (model-editor.md — "a staged delete with dependents").
@@ -65,6 +68,26 @@ class StagedSet(BaseModel):
 
 def _change_id(kind: str, op: str, name: str) -> str:
     return f"{kind}:{op}:{name}"
+
+
+def _type_fields(item: NodeTypeDiff | EdgeTypeDiff) -> dict[str, Any]:
+    """What changed on a modified node or edge type, as `StagedChange.changes`.
+
+    A type diff carries three fields — the property mappings added, the ones
+    removed, and the metadata that moved — not one `changes` dict the way a
+    property-key diff does. Reading `.changes` off it raised `AttributeError`
+    and the whole staged set answered 500, so a model with an edited type could
+    not open its panel at all.
+
+    Metadata keeps the field → [was, now] shape. Property mappings cannot: a set
+    of names has no "was", so they are listed under their own two keys.
+    """
+    fields: dict[str, Any] = dict(item.metadata_changes)
+    if item.added_property_mappings:
+        fields["added_property_mappings"] = item.added_property_mappings
+    if item.removed_property_mappings:
+        fields["removed_property_mappings"] = item.removed_property_mappings
+    return fields
 
 
 def _dependents_of_removed_node_type(draft: GraphVersion, name: str) -> list[str]:
@@ -121,14 +144,14 @@ def collect(active: GraphVersion | None, draft: GraphVersion) -> StagedSet:
     for name in diff.removed_node_types:
         add("node_type", "removed", name)
     for item in diff.modified_node_types:
-        add("node_type", "modified", item.name, item.changes)
+        add("node_type", "modified", item.name, _type_fields(item))
 
     for name in diff.added_edge_types:
         add("edge_type", "added", name)
     for name in diff.removed_edge_types:
         add("edge_type", "removed", name)
     for item in diff.modified_edge_types:
-        add("edge_type", "modified", item.name, item.changes)
+        add("edge_type", "modified", item.name, _type_fields(item))
 
     for name in diff.added_property_keys:
         add("property_key", "added", name)

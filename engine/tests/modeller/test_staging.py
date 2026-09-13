@@ -66,6 +66,29 @@ class TestStagedSet:
         removal = next(c for c in staged.changes if c.op == "removed" and c.name == "Sector")
         assert "edge type IN_SECTOR" in removal.dependents
 
+    async def test_an_edited_type_stages_what_changed_on_it(self, session, store):
+        """A modified node or edge type is a staged row like any other.
+
+        It was not: the diff for a type carries `added_property_mappings` /
+        `removed_property_mappings` / `metadata_changes`, never a `changes`
+        dict, so collecting one raised `AttributeError` and the whole staged set
+        answered 500 — a model with an edited type could not open its panel.
+        """
+        model, active = await _published_model(session, store, name="Edits")
+        draft = await store.create_version(session, model_id=model.id, based_on=active.version)
+        loaded = await store.get_version(session, draft.id)
+        edge = next(et for et in loaded.edge_types if et.name == "IN_SECTOR")
+        await store.update_edge_type(session, edge.id, description="Where a stock trades")
+        node = next(nt for nt in loaded.node_types if nt.name == "Stock")
+        await store.update_node_type(session, node.id, description="A listed company")
+        await session.commit()
+
+        staged = collect(active, await store.get_version(session, draft.id))
+        edited = {(c.kind, c.name): c for c in staged.changes if c.op == "modified"}
+        assert ("edge_type", "IN_SECTOR") in edited
+        assert ("node_type", "Stock") in edited
+        assert edited[("edge_type", "IN_SECTOR")].changes["description"][-1] == "Where a stock trades"
+
     async def test_discarding_one_puts_that_element_back(self, session, store):
         model, active = await _published_model(session, store, name="DiscardOne")
         draft = await store.create_version(session, model_id=model.id, based_on=active.version)
