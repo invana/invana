@@ -13,6 +13,12 @@ from invana.datasets.importer import DatasetImportError, import_dataset
 from invana.db import create_db_engine, create_session_factory
 from invana.graphs.models import Graph
 
+# A run trace opens a `Thought`, whose `message_id` points at `session_messages`
+# (thinking/models.py). The server imports every model at startup, so the mapper can
+# resolve that foreign key; a CLI process imports only what it names, so without this
+# the first flush raises NoReferencedTableError and no dataset can be imported at all.
+from invana.sessions.models import SessionMessage  # noqa: F401
+
 
 @click.group("datasets")
 def datasets_cmd() -> None:
