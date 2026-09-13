@@ -312,6 +312,7 @@ class GraphConnectionView(ModelView):
         "graph_id",
         "uri",
         "connector_class",
+        "database",
         "read_only",
         StringField("status", label="Status"),
         "model_id",

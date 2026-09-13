@@ -51,6 +51,7 @@ class GraphConnectionStore:
         connection = GraphConnection(
             uri=data.uri,
             connector_class=data.connector_class,
+            database=(data.database or "").strip() or None,
             auth_encrypted=auth_encrypted,
             read_only=data.read_only,
             status="CONNECTING",

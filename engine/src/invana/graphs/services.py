@@ -231,6 +231,7 @@ async def put_graph_connection(
             details={
                 "uri": connection.uri,
                 "connector_class": connection.connector_class,
+                "database": connection.database,
                 "read_only": connection.read_only,
             },
             trace_id=current_trace_id(),
@@ -245,10 +246,14 @@ async def put_graph_connection(
         )
     before = {
         "uri": existing.uri,
+        "database": existing.database,
         "read_only": existing.read_only,
         "has_auth": existing.auth_encrypted is not None,
     }
     existing.uri = payload.uri
+    # Blank means "the connector's default" (CD8) — unlike credentials, an empty
+    # database field clears the stored name rather than keeping it.
+    existing.database = (payload.database or "").strip() or None
     existing.read_only = payload.read_only
     if payload.auth:
         existing.auth_encrypted = encrypt_credentials(payload.auth, encryption_key)
@@ -268,13 +273,14 @@ async def put_graph_connection(
     await session.flush()
     after = {
         "uri": existing.uri,
+        "database": existing.database,
         "read_only": existing.read_only,
         "has_auth": existing.auth_encrypted is not None,
     }
     changed = diff_changed_fields(
         before,
         after,
-        fields=["uri", "read_only", "has_auth"],
+        fields=["uri", "database", "read_only", "has_auth"],
     )
     if changed:
         await emit_event(
@@ -295,6 +301,7 @@ async def test_connection_credentials(
     uri: str,
     connector_class: str,
     auth: dict,
+    database: str | None = None,
     timeout_s: float = 10.0,
 ) -> dict:
     """Build a transient connector and try to connect. Returns {ok, latency_ms?, error?}.
@@ -314,8 +321,14 @@ async def test_connection_credentials(
     except Exception as exc:
         return {"ok": False, "error": f"Unknown connector '{connector_class}': {exc}"}
 
+    # Only pass the database through when one is named — a blank field means the
+    # connector's own default, and connectors that don't address databases at all
+    # (Gremlin) would otherwise be handed a keyword they ignore.
+    kwargs = dict(auth)
+    if (database or "").strip():
+        kwargs["database"] = database.strip()
     try:
-        connector = ConnectorClass(uri=uri, **auth)
+        connector = ConnectorClass(uri=uri, **kwargs)
     except Exception as exc:
         return {"ok": False, "error": f"Could not build connector: {exc}"}
 
@@ -356,6 +369,7 @@ async def delete_graph_connection(
     snapshot = {
         "uri": connection.uri,
         "connector_class": connection.connector_class,
+        "database": connection.database,
     }
     conn_id = connection.id
     await session.delete(connection)

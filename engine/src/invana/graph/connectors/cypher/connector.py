@@ -179,6 +179,12 @@ class OpenCypherConnector(BaseConnector):
     async def health_check(self) -> bool:
         try:
             await self._driver.verify_connectivity()
+            # ``verify_connectivity()`` proves the *server* is reachable; it is not
+            # bound to a database. A connection names the database it reads
+            # (connect-a-database.md CD8), so the check has to go through that
+            # database — otherwise a misspelt name passes Test, unlocks Save, and
+            # fails every query made afterwards.
+            await self._execute_raw("RETURN 1")
             return True
         except Exception:
             return False

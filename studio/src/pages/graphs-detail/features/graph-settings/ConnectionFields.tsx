@@ -1,7 +1,7 @@
 /**
  * The Connection group inside the settings form (`Graph · settings` hi-fi).
  *
- * One Graph, one graph database (CD1). Four things this surface has to say out
+ * One Graph, one graph database (CD1). Five things this surface has to say out
  * loud, because each is a rule somebody would otherwise discover the hard way:
  *
  * | Rule | How it shows |
@@ -10,6 +10,7 @@
  * | The connector is fixed after the first save (CD3) | the connector field is read-only once set |
  * | A blank credential means *unchanged* (CD4) | said under the password field, not implied |
  * | Status is a fact with a time on it (C7) | `connected · Neo4j 5.26 · 0 labels · read/write` |
+ * | Which database on the server (C8/CD8) | a row beside the URI, editable, blank reading as "Connector default" |
  *
  * `Introspect` sits beside `Test connection` because reading what the database
  * holds is the natural next question after proving you can reach it — and what
@@ -85,6 +86,7 @@ export function ConnectionFields({ username, graphSlug }: Props) {
 							? {
 									uri: connection.uri,
 									connector_class: connection.connector_class,
+									database: connection.database ?? "",
 									read_only: connection.read_only,
 									server_version: connection.server_version ?? "",
 								}
@@ -125,6 +127,13 @@ export function ConnectionFields({ username, graphSlug }: Props) {
 				</Row>
 				<Row label="URI">
 					<span className="font-mono">{connection.uri}</span>
+				</Row>
+				<Row label="Database">
+					{connection.database ? (
+						<span className="font-mono">{connection.database}</span>
+					) : (
+						<span className="text-muted-foreground">Connector default</span>
+					)}
 				</Row>
 				<Row label="Access">
 					{connection.read_only ? "Read-only" : "Read / write"}

@@ -21,6 +21,8 @@ import { useForm } from "react-hook-form";
 export interface GraphFormValues {
 	uri: string;
 	connector_class: string;
+	/** Which database on the server to read. Blank = the connector's default (docs/for-developers/modules/connect-and-model/features/connect-a-database.md CD8). */
+	database: string;
 	username: string;
 	password: string;
 	read_only: boolean;
@@ -62,6 +64,7 @@ interface GraphFormProps {
 const DEFAULT_VALUES: GraphFormValues = {
 	uri: "",
 	connector_class: "",
+	database: "",
 	username: "",
 	password: "",
 	read_only: false,
@@ -72,6 +75,7 @@ const DEFAULT_VALUES: GraphFormValues = {
  *  passing test, forcing a re-test before Save re-enables. */
 const TEST_INVALIDATING = new Set([
 	"connection.uri",
+	"connection.database",
 	"connection.username",
 	"connection.password",
 	"connection.connector_class",
@@ -136,6 +140,14 @@ export function GraphForm({
 			label: "URI",
 			placeholder: "bolt://localhost:7687",
 		},
+		{
+			name: "database",
+			type: "text",
+			label: "Database (optional)",
+			placeholder: "neo4j",
+			description:
+				"Which database on this server to read. Leave blank to use the connector's default; Gremlin backends address one graph per endpoint and ignore it.",
+		},
 		{ name: "username", type: "text", label: "Username", placeholder: "neo4j" },
 		{
 			name: "password",
@@ -162,6 +174,7 @@ export function GraphForm({
 	const rowConfig: RowConfig[] = [
 		...(isEdit ? [] : [{ id: "connector", fields: ["connector_class"] }]),
 		{ id: "uri", fields: ["uri"] },
+		{ id: "database", fields: ["database"] },
 		{ id: "auth", fields: ["username", "password"] },
 		{ id: "version", fields: ["server_version"] },
 		{ id: "read_only", fields: ["read_only"] },
@@ -192,6 +205,9 @@ export function GraphForm({
 		return {
 			uri: v.uri,
 			connector_class: v.connector_class,
+			// Blank clears the stored name back to "the connector's default" — the
+			// "blank means keep" rule belongs to credentials alone (CD8).
+			database: v.database.trim() || null,
 			auth:
 				isEdit && !credsTouched
 					? {}

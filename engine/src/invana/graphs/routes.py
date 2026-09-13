@@ -322,6 +322,7 @@ async def test_connection(
         uri=payload.uri,
         connector_class=payload.connector_class,
         auth=payload.auth,
+        database=payload.database,
     )
     await emit_event(
         session,
@@ -332,6 +333,7 @@ async def test_connection(
         details={
             "uri": payload.uri,
             "connector_class": payload.connector_class,
+            "database": payload.database,
             **result,
         },
         trace_id=current_trace_id(),

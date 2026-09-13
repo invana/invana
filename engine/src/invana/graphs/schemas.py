@@ -105,6 +105,10 @@ class GraphConnectionCreate(BaseModel):
     # the connection by the graph it belongs to, not by a separate label.
     uri: str = Field(..., min_length=1, max_length=2048)
     connector_class: str = Field(..., min_length=1, max_length=512)
+    # Which database on the server to read (connect-a-database.md CD8). Blank/None
+    # means "the connector's own default" — it is never treated as "unchanged",
+    # that rule belongs to credentials alone.
+    database: str | None = Field(default=None, max_length=255)
     auth: dict = Field(default_factory=dict)
     read_only: bool = False
     # Optional manually-declared DB version (docs/for-developers/modules/graph-connectors/features/capabilities.md) —
@@ -116,6 +120,7 @@ class GraphConnectionCreate(BaseModel):
 
 class GraphConnectionUpdate(BaseModel):
     uri: str | None = Field(default=None, min_length=1, max_length=2048)
+    database: str | None = Field(default=None, max_length=255)
     auth: dict | None = None  # if provided, re-encrypts and triggers reconnect
     read_only: bool | None = None
     # connector_class is intentionally excluded — immutable once schema is seeded
@@ -128,6 +133,7 @@ class GraphConnectionRead(BaseModel):
     graph_id: str | None
     uri: str
     connector_class: str
+    database: str | None
     read_only: bool
     status: str
     model_id: str | None

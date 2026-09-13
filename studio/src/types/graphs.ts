@@ -161,6 +161,9 @@ export interface GraphConnectionRead {
 	graph_id: string | null;
 	uri: string;
 	connector_class: string;
+	// Which database on the server this Graph reads (docs/for-developers/modules/connect-and-model/features/connect-a-database.md CD8).
+	// Null means the connector's own default — never an invented name.
+	database: string | null;
 	read_only: boolean;
 	status: GraphConnectionStatus;
 	last_health_check_at: string | null;
@@ -196,6 +199,9 @@ export type CompatibilityStatus =
 export interface GraphConnectionCreate {
 	uri: string;
 	connector_class: string;
+	// Blank/null means "the connector's default". Unlike `auth`, a blank value is
+	// never read as "unchanged" — it clears the stored name (CD8).
+	database?: string | null;
 	// Empty object means "keep existing credentials" on PUT-edit (server treats
 	// falsy auth as no-op). On create, send {username, password}.
 	auth: { username: string; password: string } | Record<string, never>;

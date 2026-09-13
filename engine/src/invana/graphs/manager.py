@@ -426,4 +426,10 @@ def build_connector(graph: GraphConnection, encryption_key: str) -> BaseConnecto
     """
     auth = decrypt_credentials(graph.auth_encrypted, encryption_key) if graph.auth_encrypted else {}
     ConnectorClass = import_class_from_dotted_path(graph.connector_class)
-    return ConnectorClass(uri=graph.uri, **auth)
+    # The database is only forwarded when one is named (connect-a-database.md CD8);
+    # blank means the connector's own default, and Gremlin connectors address one
+    # graph per endpoint and take no database at all.
+    kwargs = dict(auth)
+    if (graph.database or "").strip():
+        kwargs["database"] = graph.database.strip()
+    return ConnectorClass(uri=graph.uri, **kwargs)

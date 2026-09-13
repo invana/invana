@@ -67,6 +67,11 @@ async def _run_loader(connector, path: str, config) -> object:
     default=None,
     help="Graph DB connection URI, e.g. bolt://localhost:7687. Taken from --graph when omitted.",
 )
+@click.option(
+    "--database",
+    default=None,
+    help="Database on the server to load into. Taken from --graph when omitted; blank uses the connector's default.",
+)
 @click.option("--username", default=None, help="DB username.")
 @click.option("--password", default=None, help="DB password.")
 @click.option(
@@ -103,6 +108,7 @@ async def _run_loader(connector, path: str, config) -> object:
 def loader_cmd(
     path: str,
     uri: str | None,
+    database: str | None,
     username: str | None,
     password: str | None,
     connector_path: str | None,
@@ -136,6 +142,11 @@ def loader_cmd(
         auth["username"] = username
     if password is not None:
         auth["password"] = password
+    # The Graph names its own database (connect-a-database.md CD8), so a CLI load
+    # lands where Studio reads. Passed on only when one is named.
+    db_name = database if database is not None else (target.database if target else None)
+    if (db_name or "").strip():
+        auth["database"] = db_name.strip()
 
     try:
         connector_cls = import_class_from_dotted_path(class_path)
@@ -186,6 +197,7 @@ class _Target:
     graph_id: str
     uri: str
     connector_class: str
+    database: str | None
     auth: dict
     actor_id: str | None
     actor_label: str
@@ -245,6 +257,7 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
                 graph_id=graph.id,
                 uri=connection.uri,
                 connector_class=connection.connector_class,
+                database=connection.database,
                 auth=decrypt_credentials(connection.auth_encrypted, settings.encryption_key)
                 if connection.auth_encrypted
                 else {},

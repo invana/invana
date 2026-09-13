@@ -159,6 +159,10 @@ class GraphConnection(Base):
     # 1:1 with the Graph). Removed in migration 00000000000e.
     uri: Mapped[str] = mapped_column(String(2048), nullable=False)
     connector_class: Mapped[str] = mapped_column(String(512), nullable=False)
+    # Which database on the server this Graph reads (connect-a-database.md CD8).
+    # Not a secret, so it lives here rather than inside ``auth_encrypted`` and is
+    # returned by the API. NULL/blank means "the connector's own default".
+    database: Mapped[str | None] = mapped_column(String(255), nullable=True)
     auth_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     read_only: Mapped[bool] = mapped_column(Boolean, default=False)
 
