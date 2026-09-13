@@ -173,7 +173,7 @@ export function DeclareStitchDialog({
 				) : (
 					<div className="space-y-3">
 						<TypePicker
-							label="From"
+							label="Source"
 							value={sourceKey}
 							options={options}
 							onChange={(v) => {
@@ -182,7 +182,7 @@ export function DeclareStitchDialog({
 							}}
 						/>
 						<TypePicker
-							label="To"
+							label="Target"
 							value={targetKey}
 							options={options}
 							onChange={(v) => {
