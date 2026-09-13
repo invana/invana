@@ -6,7 +6,7 @@ stack has to be up and the Graph has to hold data before a run.
 
 ```bash
 docker compose up -d                       # engine · studio · postgres · neo4j
-cd engine && uv run invana loader ../datasets/air-routes \
+cd engine && uv run invana loader ../demos/airways/air-routes \
   --uri bolt://localhost:7687 --username neo4j --password testpassword \
   --connector invana_neo4j.Neo4jConnector
 cd studio && pnpm exec playwright install chromium   # first run only

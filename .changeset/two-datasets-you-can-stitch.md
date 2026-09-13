@@ -15,7 +15,7 @@ The keys are **read out of the neighbouring dataset at generation time, never re
 airport codes and country codes out of air-routes, article URLs and topic tags out of
 news-articles. So a declared rule resolves against rows that exist: 63/63 cities onto
 airports, 65/65 post links onto articles, 26/26 airline accounts onto carriers.
-`python datasets/verify_stitches.py` counts every rule without a database, and the six
+`invana datasets check demos/airways` counts every rule without a database, and the six
 hashtags with no topic behind them are deliberate — a fixture where everything matches
 teaches nothing about a preview.
 
@@ -29,4 +29,4 @@ Each dataset folder holds **one copy** of its records — `nodes/*.json` + `edge
 `generate_dataset.py --csv` writes the gold-standard CSV `invana loader` reads, gitignored
 rather than committed: a second copy of the same records is a copy that can disagree with
 the first, and the bulk path writes no model, so what it loads cannot be stitched at all.
-air-routes stays the CSV fixture.
+air-routes now ships the same way.

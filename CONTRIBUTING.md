@@ -148,7 +148,7 @@ Studio's API base URL defaults to `http://localhost:8200`; override with `VITE_A
 To populate the local Neo4j with the bundled **air-routes** dataset, run the loader from the `engine/` directory against the `neo4j` service started by `docker-compose.yml`:
 
 ```bash
-uv run --directory engine invana loader ../datasets/air-routes \
+uv run --directory engine invana loader ../demos/airways/air-routes \
     --uri bolt://localhost:7687 \
     --connector invana.graph.connectors.OpenCypherConnector \
     --username neo4j \
