@@ -44,7 +44,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Check, Copy, KeySquare } from "lucide-react";
+import { Check, Copy, KeySquare, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -58,6 +58,9 @@ export function AccessTokensTab() {
 		null,
 	);
 	const [revoking, setRevoking] = useState<PersonalAccessToken | null>(null);
+	// The form lives in a dialog: the section is a list, not a form with a list
+	// under it (PT10).
+	const [creating, setCreating] = useState(false);
 
 	const load = useCallback(async () => {
 		try {
@@ -104,30 +107,43 @@ export function AccessTokensTab() {
 
 	return (
 		<div className="space-y-6 p-4">
-			<div className="space-y-1">
-				<h2 className="text-lg font-semibold">Access tokens</h2>
-				<p className="text-muted-foreground text-base">
-					A token calls the API as you — every Graph you are a member of, with
-					the same access you have. Give one to a script or a CI job instead of
-					your password, and revoke it the moment it is no longer needed.
-				</p>
+			<div className="flex items-start justify-between gap-4">
+				<div className="space-y-1">
+					<h2 className="text-lg font-semibold">Access tokens</h2>
+					<p className="text-muted-foreground text-base">
+						A token calls the API as you — every Graph you are a member of, with
+						the same access you have. Give one to a script or a CI job instead
+						of your password, and revoke it the moment it is no longer needed.
+					</p>
+				</div>
+				<Button
+					className="shrink-0"
+					disabled={atCeiling}
+					onClick={() => setCreating(true)}
+				>
+					<Plus className="size-4" />
+					New token
+				</Button>
 			</div>
 
-			<NewTokenForm
-				expiryChoices={listing.expiry_day_choices}
-				atCeiling={atCeiling}
-				maxTokens={listing.max_tokens}
-				onMinted={async (name, secret) => {
-					setMinted({ name, secret });
-					await load();
-				}}
-			/>
+			{atCeiling ? (
+				<p className="text-base text-muted-foreground">
+					You hold the maximum of {listing.max_tokens} tokens. Revoke one to
+					create another.
+				</p>
+			) : null}
 
 			{listing.tokens.length === 0 ? (
 				<EmptyState
 					icon={<KeySquare className="size-6" />}
 					title="No access tokens yet"
-					description="Name one above and it appears here. The secret is shown once, at that moment, and never again."
+					description="Create one and it appears here. The secret is shown once, at that moment, and never again."
+					actions={
+						<Button disabled={atCeiling} onClick={() => setCreating(true)}>
+							<Plus className="size-4" />
+							New token
+						</Button>
+					}
 				/>
 			) : (
 				<Table>
@@ -185,7 +201,19 @@ export function AccessTokensTab() {
 				</Table>
 			)}
 
-			<SecretDialog minted={minted} onClose={() => setMinted(null)} />
+			<NewTokenDialog
+				open={creating}
+				expiryChoices={listing.expiry_day_choices}
+				minted={minted}
+				onMinted={async (name, secret) => {
+					setMinted({ name, secret });
+					await load();
+				}}
+				onClose={() => {
+					setCreating(false);
+					setMinted(null);
+				}}
+			/>
 			<RevokeDialog
 				token={revoking}
 				onClose={() => setRevoking(null)}
@@ -200,22 +228,36 @@ export function AccessTokensTab() {
 
 // ─── Minting ────────────────────────────────────────────────────────────────
 
-function NewTokenForm({
+/**
+ * One dialog, two states: the form, then the secret it produced. Chaining two
+ * dialogs would ask the person to dismiss a form they already submitted, and
+ * the secret is the only reason they opened it.
+ */
+function NewTokenDialog({
+	open,
 	expiryChoices,
-	atCeiling,
-	maxTokens,
+	minted,
 	onMinted,
+	onClose,
 }: {
+	open: boolean;
 	expiryChoices: number[];
-	atCeiling: boolean;
-	maxTokens: number;
+	minted: { name: string; secret: string } | null;
 	onMinted: (name: string, secret: string) => Promise<void>;
+	onClose: () => void;
 }) {
 	const [name, setName] = useState("");
 	const [expiry, setExpiry] = useState<string>(
 		expiryChoices.length > 0 ? String(expiryChoices[0]) : NEVER,
 	);
 	const [submitting, setSubmitting] = useState(false);
+	const [copied, setCopied] = useState(false);
+
+	function reset() {
+		setName("");
+		setExpiry(expiryChoices.length > 0 ? String(expiryChoices[0]) : NEVER);
+		setCopied(false);
+	}
 
 	async function onSubmit(e: React.FormEvent) {
 		e.preventDefault();
@@ -225,7 +267,6 @@ function NewTokenForm({
 				name.trim(),
 				expiry === NEVER ? null : Number(expiry),
 			);
-			setName("");
 			await onMinted(created.token.name, created.secret);
 		} catch (err) {
 			// The engine names what it refused — a duplicate name, or the ceiling.
@@ -236,62 +277,6 @@ function NewTokenForm({
 			setSubmitting(false);
 		}
 	}
-
-	return (
-		<form
-			className="flex flex-wrap items-end gap-3 border-t border-border pt-6"
-			onSubmit={onSubmit}
-		>
-			<div className="min-w-56 flex-1 space-y-2">
-				<Label htmlFor="tokenName">Token name</Label>
-				<Input
-					id="tokenName"
-					required
-					maxLength={64}
-					placeholder="nightly-load"
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					disabled={atCeiling}
-				/>
-			</div>
-			<div className="w-44 space-y-2">
-				<Label htmlFor="tokenExpiry">Expires</Label>
-				<Select value={expiry} onValueChange={setExpiry} disabled={atCeiling}>
-					<SelectTrigger id="tokenExpiry">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{expiryChoices.map((days) => (
-							<SelectItem key={days} value={String(days)}>
-								{days} days
-							</SelectItem>
-						))}
-						<SelectItem value={NEVER}>No expiry</SelectItem>
-					</SelectContent>
-				</Select>
-			</div>
-			<Button type="submit" disabled={!name.trim() || submitting || atCeiling}>
-				{submitting ? "Creating…" : "Create token"}
-			</Button>
-			{atCeiling ? (
-				<p className="w-full text-base text-muted-foreground">
-					You hold the maximum of {maxTokens} tokens. Revoke one to create
-					another.
-				</p>
-			) : null}
-		</form>
-	);
-}
-
-/** The secret, once. There is no way back to this dialog (PT2). */
-function SecretDialog({
-	minted,
-	onClose,
-}: {
-	minted: { name: string; secret: string } | null;
-	onClose: () => void;
-}) {
-	const [copied, setCopied] = useState(false);
 
 	async function copy() {
 		if (!minted) return;
@@ -304,41 +289,89 @@ function SecretDialog({
 		}
 	}
 
+	function close() {
+		reset();
+		onClose();
+	}
+
 	return (
-		<Dialog
-			open={minted !== null}
-			onOpenChange={(open) => {
-				if (!open) {
-					setCopied(false);
-					onClose();
-				}
-			}}
-		>
+		<Dialog open={open} onOpenChange={(next) => !next && close()}>
 			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Copy your token now</DialogTitle>
-					<DialogDescription>
-						This is the only time <strong>{minted?.name}</strong> is readable.
-						Once you close this dialog it cannot be shown again — if you lose
-						it, revoke it and create another.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="flex items-center gap-2 rounded-md border border-border bg-muted p-3">
-					<code className="flex-1 break-all font-mono text-base">
-						{minted?.secret}
-					</code>
-					<Button variant="outline" size="sm" onClick={() => void copy()}>
-						{copied ? (
-							<Check className="size-4" />
-						) : (
-							<Copy className="size-4" />
-						)}
-						{copied ? "Copied" : "Copy"}
-					</Button>
-				</div>
-				<DialogFooter>
-					<Button onClick={onClose}>Done</Button>
-				</DialogFooter>
+				{minted ? (
+					<>
+						<DialogHeader>
+							<DialogTitle>Copy your token now</DialogTitle>
+							<DialogDescription>
+								This is the only time <strong>{minted.name}</strong> is
+								readable. Once you close this dialog it cannot be shown again —
+								if you lose it, revoke it and create another.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="flex items-center gap-2 rounded-md border border-border bg-muted p-3">
+							<code className="flex-1 break-all font-mono text-base">
+								{minted.secret}
+							</code>
+							<Button variant="outline" size="sm" onClick={() => void copy()}>
+								{copied ? (
+									<Check className="size-4" />
+								) : (
+									<Copy className="size-4" />
+								)}
+								{copied ? "Copied" : "Copy"}
+							</Button>
+						</div>
+						<DialogFooter>
+							<Button onClick={close}>Done</Button>
+						</DialogFooter>
+					</>
+				) : (
+					<form onSubmit={onSubmit}>
+						<DialogHeader>
+							<DialogTitle>New access token</DialogTitle>
+							<DialogDescription>
+								It calls the API as you, for as long as you let it. Name it for
+								the thing that will hold it.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-4 py-4">
+							<div className="space-y-2">
+								<Label htmlFor="tokenName">Token name</Label>
+								<Input
+									id="tokenName"
+									required
+									maxLength={64}
+									placeholder="nightly-load"
+									value={name}
+									onChange={(e) => setName(e.target.value)}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="tokenExpiry">Expires</Label>
+								<Select value={expiry} onValueChange={setExpiry}>
+									<SelectTrigger id="tokenExpiry" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{expiryChoices.map((days) => (
+											<SelectItem key={days} value={String(days)}>
+												{days} days
+											</SelectItem>
+										))}
+										<SelectItem value={NEVER}>No expiry</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+						</div>
+						<DialogFooter>
+							<Button type="button" variant="ghost" onClick={close}>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={!name.trim() || submitting}>
+								{submitting ? "Creating…" : "Create token"}
+							</Button>
+						</DialogFooter>
+					</form>
+				)}
 			</DialogContent>
 		</Dialog>
 	);
