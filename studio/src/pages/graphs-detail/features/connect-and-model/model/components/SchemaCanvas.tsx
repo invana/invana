@@ -30,6 +30,7 @@ import {
 	PinchZoomBehaviour,
 	TextResolutionLODBehaviour,
 	WheelZoomBehaviour,
+	useCanvasEvent,
 	useFitContent,
 	useGraphCanvas,
 	useGraphCanvasUpdate,
@@ -161,6 +162,10 @@ const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 	strokeWidth: 1.5,
 	labelText: (e: GraphEdge) => (e.type ? String(e.type) : ""),
 	labelColor: 0x9199a1,
+	// Smaller than the type name it sits between: an edge type is read *after*
+	// the two types it joins, and `EMPLOYED_BY` at the node's size is the widest
+	// thing on the canvas.
+	labelFontSize: 10,
 };
 
 // Canvas colours track studio's *active* theme, read live from the CSS tokens
@@ -175,11 +180,36 @@ const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 // that is still loading. Run it to completion, fit once, then hold still.
 const FORCE_OPTS = {
 	animate: false,
-	charge: { strength: -300 },
-	link: { distance: 90 },
+	// Room, not proximity. A type carries its name *under* the circle and an edge
+	// carries its own between two of them, so the thing being laid out is much
+	// wider than the 14px node the sim sees: at the old 90px link distance every
+	// label landed on its neighbour. The distance is what separates two joined
+	// types, the charge is what pushes apart two that are not, and the collide
+	// radius is the label's footprint rather than the circle's.
+	charge: { strength: -1500 },
+	link: { distance: 260 },
 	center: { x: 0, y: 0 },
-	collide: { radius: 28 },
+	collide: { radius: 80 },
 };
+
+/**
+ * The camera never zooms past 1:1 to frame a model. A four-type model is ~600px
+ * of drawing in a 1000px viewport, and a plain fit answers that by zooming to
+ * 3× — circles the size of a fist, labels that collide, and half the model off
+ * the edge. Fitting *out* is always right; fitting *in* is not.
+ */
+const MAX_FIT_ZOOM = 1;
+/** Screen-px margin for that fit. */
+const FIT_PADDING = 80;
+
+/**
+ * Both canvases register their sim by id and run it through
+ * {@link SchemaAutoLayout}, whose promise is the one place either camera moves —
+ * `<D3ForceLayout fitPadding={null}>` everywhere, because the wrapper's own
+ * end-fit has no ceiling and runs on every solve.
+ */
+const AUTHOR_LAYOUT_ID = "d3-force-authoring";
+const AUTHOR_OPTIONS: CanvasConfig = { activeLayout: AUTHOR_LAYOUT_ID };
 
 // ── Read-only explore mode constants ────────────────────────────────────────
 // The global (introspected) + published models render a rich, Explorer-grade
@@ -485,20 +515,15 @@ function AuthoringSchemaCanvas(
 	const { onReady, schema } = props;
 	const { data, nameToNodeId, edgeTypeName } = schema;
 
-	// `<D3ForceLayout>` runs the sim once on mount; remount it whenever `data`
-	// flips reference so a new node set gets positioned (idempotent under
-	// StrictMode via the prev-ref guard). Positions are ephemeral by design.
-	const layoutKeyRef = useRef(0);
-	const prevDataRef = useRef<GraphData | null>(null);
-	if (prevDataRef.current !== data) {
-		prevDataRef.current = data;
-		layoutKeyRef.current += 1;
-	}
+	// The sim is registered by id and run by <SchemaAutoLayout> on every data
+	// change — the same config-first shape the explore canvas uses, so both
+	// canvases frame themselves through one piece of code rather than one of them
+	// remounting the layout to re-seed it.
 	const empty = data.nodes.length === 0;
 
 	return (
 		<div className="relative w-full h-full bg-background">
-			<GraphCanvas autoResize className="w-full h-full">
+			<GraphCanvas autoResize config={AUTHOR_OPTIONS} className="w-full h-full">
 				{/* Style lives on the layer props (creation options), NOT canvas
 				    `config` — see NODE_STYLE for why. */}
 				<BackgroundLayer
@@ -519,10 +544,12 @@ function AuthoringSchemaCanvas(
 
 				<DragPanBehaviour id="pan" enabled />
 				<WheelZoomBehaviour id="wheel" enabled />
+				<SchemaAutoLayout data={data} layoutId={AUTHOR_LAYOUT_ID} />
 				{!empty && (
 					<D3ForceLayout
-						key={layoutKeyRef.current}
+						id={AUTHOR_LAYOUT_ID}
 						targetLayerId={LAYER_ID}
+						fitPadding={null}
 						options={FORCE_OPTS}
 					/>
 				)}
@@ -585,14 +612,19 @@ function ExploreSchemaCanvas(
 					colorEdges={false}
 				/>
 
-				{/* Registers the active layout (config-first: no auto-apply) and wires
-				    `end → fitContent`; <ExploreAutoLayout> runs it on data change. */}
+				{/* Registers the active layout (config-first: no auto-apply);
+				    <SchemaAutoLayout> runs it on data change and frames it. */}
+				<SchemaAutoLayout
+					data={data}
+					layoutId={EXPLORE_LAYOUT_ID}
+					message="Read-only model — drag, zoom, and right-click to explore"
+				/>
 				<D3ForceLayout
 					id={EXPLORE_LAYOUT_ID}
 					targetLayerId={LAYER_ID}
+					fitPadding={null}
 					options={FORCE_OPTS}
 				/>
-				<ExploreAutoLayout data={data} />
 				<ThemeBridge />
 
 				{/* Camera + interaction (NO hover/magnet). Ids match what the reused
@@ -645,18 +677,57 @@ function ExploreSchemaCanvas(
 	);
 }
 
-// Runs the registered active layout whenever the data reference changes (the
-// config-first <D3ForceLayout id> only registers it). Mounted after <GraphLayer>
-// so the store already holds the new topology when this fires.
-function ExploreAutoLayout({ data }: { data: GraphData }) {
+/**
+ * Runs the registered layout whenever the data reference changes (the
+ * config-first `<D3ForceLayout id>` only registers it), then frames the result.
+ * Mounted after `<GraphLayer>` so the store already holds the new topology.
+ *
+ * **The camera follows the settled solve, not the promise.** A run the engine
+ * stops — a re-registration, a topology change landing mid-solve — resolves like
+ * any other with every node still on the origin, and fitting *that* framed a
+ * single point and called it a model. `layout:run:end` says which happened, and
+ * it also catches the engine's own `activeLayout` run, so there is one fitter
+ * whoever started the solve.
+ *
+ * The fit is here rather than on the layout wrapper for a second reason: it has
+ * a ceiling. `fitContent` alone scales a small model *up* until it fills the
+ * viewport, which is how a four-type model was drawn at 3× with its labels on
+ * top of each other and `Employee` off the bottom edge.
+ */
+function SchemaAutoLayout({
+	data,
+	layoutId,
+	message,
+}: {
+	data: GraphData;
+	layoutId: string;
+	message?: string;
+}) {
 	const canvas = useGraphCanvas();
 	useEffect(() => {
 		if (!canvas || data.nodes.length === 0) return;
-		canvas.showMessage(
-			"Read-only model — drag, zoom, and right-click to explore",
-		);
-		void canvas.runLayout(EXPLORE_LAYOUT_ID);
-	}, [canvas, data]);
+		if (message) canvas.showMessage(message);
+		void canvas.runLayout(layoutId);
+	}, [canvas, data, layoutId, message]);
+
+	// **Mounted before `<D3ForceLayout>`, and this is why.** Registering a layout
+	// stops whatever that id was running, and React re-registers it on every
+	// remount (StrictMode's second pass, a `key` change) — so the run kicked off
+	// beside it dies with every node still on the origin and nothing starts
+	// another. Running off the registration itself is the trigger that cannot be
+	// missed, and catching it needs this subscription to exist first.
+	useCanvasEvent("scene:layout:add", (e) => {
+		if (e.id !== layoutId || !canvas) return;
+		void canvas.runLayout(layoutId);
+	});
+
+	useCanvasEvent("layout:run:end", (e) => {
+		if (e.id !== layoutId || e.reason !== "settled" || !canvas) return;
+		const bounds = canvas.layers.get<graph.GraphLayer>(LAYER_ID)?.getBounds();
+		if (!bounds) return;
+		canvas.camera.fitContent(bounds, FIT_PADDING);
+		if (canvas.camera.scale > MAX_FIT_ZOOM) canvas.camera.setZoom(MAX_FIT_ZOOM);
+	});
 	return null;
 }
 

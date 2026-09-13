@@ -33,6 +33,14 @@ export interface AllModelsResult {
 	error: unknown;
 }
 
+/**
+ * `?? []` hands back a *new* array on every render, and the canvas keys its data
+ * build on this reference — `<GraphLayer data>` replaces the drawing when it
+ * flips, and the engine re-runs the layout when the drawing changes. One frozen
+ * empty instead, as `SchemaCanvas` does for the same reason.
+ */
+const NO_LINKS: ModelLink[] = [];
+
 export function useAllModels(
 	username?: string,
 	graphSlug?: string,
@@ -47,6 +55,15 @@ export function useAllModels(
 		[models.data],
 	);
 
+	/**
+	 * `combine` is not a convenience here, it is the fix. `useQueries` hands back
+	 * a **new results array on every render**, and the canvas keys its data build
+	 * on what this hook returns — so the drawing was rebuilt (and `<GraphLayer
+	 * data>` *replaces* rather than patches) dozens of times a second, taking
+	 * every frame's collapsed state with it each time (ST31). A combined result
+	 * is structurally shared, so it keeps its identity until a version actually
+	 * changes.
+	 */
 	const versions = useQueries({
 		queries: domains
 			.filter((m) => m.active_version)
@@ -59,6 +76,11 @@ export function useAllModels(
 						model.id,
 					),
 			})),
+		combine: (results) => ({
+			data: results.map((r) => r.data),
+			isLoading: results.some((r) => r.isLoading),
+			error: results.find((r) => r.isError)?.error,
+		}),
 	});
 
 	// `useQueries` is indexed by the *published* subset, so the two lists are
@@ -79,7 +101,7 @@ export function useAllModels(
 					edgeTypes: [],
 				};
 			}
-			const version = versions[cursor]?.data;
+			const version = versions.data[cursor];
 			cursor += 1;
 			return {
 				modelId: model.id,
@@ -92,17 +114,17 @@ export function useAllModels(
 				edgeTypes: version?.edge_types ?? [],
 			};
 		});
-	}, [domains, versions]);
+	}, [domains, versions.data]);
 
-	const versionsLoading = versions.some((v) => v.isLoading);
-	const versionsError = versions.find((v) => v.isError);
+	const versionsLoading = versions.isLoading;
+	const versionsError = versions.error;
 
 	return {
 		frames,
-		links: links.data ?? [],
+		links: links.data ?? NO_LINKS,
 		unpublished: domains.filter((m) => !m.active_version).length,
 		isLoading: models.isLoading || links.isLoading || versionsLoading,
 		isError: models.isError || links.isError || !!versionsError,
-		error: models.error ?? links.error ?? versionsError?.error,
+		error: models.error ?? links.error ?? versionsError,
 	};
 }

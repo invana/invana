@@ -200,14 +200,16 @@ export function ModelPanel({
 									icon: Upload,
 									onClick: () => setImporting(true),
 								},
-								// Every model at once. It lives on the *list* header because
-								// it belongs to no single model — the same reason the global
+								// Every model at once. The list view opens it by itself
+								// (ST24), so this is how you get the landscape *back* after
+								// closing the page. It lives on the *list* header because it
+								// belongs to no single model — the same reason the global
 								// model is a page and not a drawer (ST9).
 								...(onOpenAllModels
 									? [
 											{
 												key: "all-models",
-												name: "All models — every model on one canvas, and what stitches them",
+												name: "All models — the landscape, and what stitches it",
 												icon: LayoutGrid,
 												onClick: onOpenAllModels,
 											},
@@ -265,7 +267,6 @@ export function ModelPanel({
 								onOpenCanvas(id);
 							}}
 							onOpenGlobalModel={onOpenGlobalModel}
-							onOpenAllModels={onOpenAllModels}
 						/>
 					);
 				}}
@@ -354,7 +355,6 @@ function ModelListView({
 	selectedModelId,
 	onOpenModel,
 	onOpenGlobalModel,
-	onOpenAllModels,
 }: {
 	username: string;
 	graphSlug: string;
@@ -364,7 +364,6 @@ function ModelListView({
 	selectedModelId: string | null;
 	onOpenModel: (id: string) => void;
 	onOpenGlobalModel?: () => void;
-	onOpenAllModels?: () => void;
 }) {
 	// Graph scope: no model is selected here, and the staged set spans the Graph.
 	const { section: stitchesSection, dialog: stitchesDialog } =
@@ -383,25 +382,11 @@ function ModelListView({
 		{
 			id: "models",
 			title: <SectionTitle count={total}>Models</SectionTitle>,
+			// No "open all models" row: the list view *is* the landscape — the
+			// canvas beside it already draws every model (ST24). The header's icon
+			// is how you get it back after closing the page.
 			content: (
 				<div className="pb-2.5">
-					{/* The header carries this as an icon too, but an icon is not an
-					    affordance for something nobody knows exists yet. */}
-					{onOpenAllModels && rows.length > 0 ? (
-						<button
-							type="button"
-							onClick={onOpenAllModels}
-							className="mb-1 flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent/50"
-						>
-							<LayoutGrid className="size-3.5 shrink-0 text-primary" />
-							<span>
-								<span className="font-medium text-foreground">
-									Open all models on one canvas
-								</span>{" "}
-								— and stitch between them
-							</span>
-						</button>
-					) : null}
 					{isLoading ? (
 						<div className="p-4">
 							<Spinner />

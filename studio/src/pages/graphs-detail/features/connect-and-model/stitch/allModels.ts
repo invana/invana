@@ -56,6 +56,13 @@ export interface FrameNodeData {
 	props?: number;
 	/** Frame only — what the tab says under the name. */
 	caption?: string;
+	/**
+	 * Frame only — the model has no drawn types, so the frame is a plain sized
+	 * box rather than a group. ELK sizes a group from its members and reserves
+	 * nothing for one that has none, which is how empty frames ended up lying on
+	 * top of their neighbours (ST29).
+	 */
+	empty?: boolean;
 }
 
 export interface FrameEdgeData {
@@ -155,6 +162,7 @@ export function buildAllModelsData(
 				modelName: t.name,
 				hue: t.hue,
 				caption,
+				empty: t.nodeTypes.length === 0,
 			},
 		});
 

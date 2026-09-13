@@ -49,6 +49,19 @@ function num(varName: string, fallback: number): number {
 }
 
 /**
+ * The active theme's text colour, as a canvas colour.
+ *
+ * `readCanvasThemeConfig()` patches the *layer template*, which is enough for a
+ * node that wears it — but a node with its own `style` **replaces** that
+ * template, so a per-node label colour has to be resolved here instead. That is
+ * every frame on *All models*: their titles were hardcoded dark and vanished
+ * into the dark theme (stitch-models.md ST33).
+ */
+export function readCanvasForeground(): number {
+	return num("--color-foreground", FALLBACK.foreground);
+}
+
+/**
  * Build a canvas colour patch from the currently-applied theme's CSS tokens.
  * Call it after the theme class is on `document.documentElement` (see the
  * `requestAnimationFrame` in the canvases' `<ThemeBridge>`).

@@ -532,7 +532,27 @@ export function GraphDetailPage() {
 	// The derived union, as a page. It belongs to no single model, so it is not a
 	// section in any model's panel (stitch-models.md · Surfaces).
 	const [globalModelOpen, setGlobalModelOpen] = useState(false);
+	// Every model on one canvas. It is not opened by a button any more: the
+	// Models panel's *list* view is the landscape, so switching the `leftNav` to
+	// Models draws it (stitch-models.md ST24).
 	const [allModelsOpen, setAllModelsOpen] = useState(false);
+	/**
+	 * **Models, with nothing selected, is the landscape** (stitch-models.md ST24).
+	 *
+	 * The same rule the work panels follow — the main area belongs to the open
+	 * panel — applied to models: the list view's canvas is *All models*, and a
+	 * model's detail view's canvas is that model. So switching the `leftNav` to
+	 * Models opens the landscape, and coming back to the list from a model
+	 * returns to it.
+	 *
+	 * It fires on the two transitions that change the answer and nothing else, so
+	 * closing the page with its X while the list is open leaves it closed — a page
+	 * that reopened itself would be a page you cannot close.
+	 */
+	useEffect(() => {
+		if (settingsSection !== "model" || selectedModelId) return;
+		setAllModelsOpen(true);
+	}, [settingsSection, selectedModelId]);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
 	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
@@ -1873,6 +1893,10 @@ export function GraphDetailPage() {
 				onOpenCanvas={(id) => {
 					setSelectedModelId(id);
 					setWorkKind("model");
+					// One model replaces the landscape it was picked from — the list
+					// view's canvas is *All models*, the detail view's is this model
+					// (ST24).
+					setAllModelsOpen(false);
 				}}
 				onOpenGlobalModel={() => setGlobalModelOpen(true)}
 				onOpenAllModels={() => setAllModelsOpen(true)}
