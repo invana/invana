@@ -32,7 +32,7 @@ import {
 	hueTokenForIndex,
 	parseMemberId,
 } from "@/pages/graphs-detail/features/connect-and-model/stitch/allModels";
-import { DeclareStitchDialog } from "@/pages/graphs-detail/features/connect-and-model/stitch/components/DeclareStitchDialog";
+import { DeclareStitchPanel } from "@/pages/graphs-detail/features/connect-and-model/stitch/components/DeclareStitchPanel";
 import { useAllModels } from "@/pages/graphs-detail/features/connect-and-model/stitch/useAllModels";
 import {
 	readCanvasForeground,
@@ -249,11 +249,15 @@ const edgeStyleFor = (closed: boolean): ResolvableEdgeStyle<GraphEdge> => ({
 	strokeWidth: 1.5,
 	// Closed, a model's own edge type re-routes onto its own tab and prints its
 	// name across it — the one thing the constellation is *not* about. Only a
-	// stitch is named up here, because only a stitch still goes anywhere (ST15).
+	// stitch is named up here, because only a stitch still goes anywhere (ST15),
+	// and up there it wears its **mark** (`≡`, `FOR`): a frame is a tab a few
+	// characters wide, and a rule printed across five of them is a rule nobody
+	// reads and four names nobody can. Open, it wears the rule itself.
 	labelText: (e) => {
 		const d = e.data as FrameEdgeData | undefined;
 		if (!d) return "";
-		return closed && d.kind === "edge-type" ? "" : d.label;
+		if (closed) return d.kind === "edge-type" ? "" : d.short;
+		return d.staged ? `${d.label} · staged` : d.label;
 	},
 	labelColor: 0x9199a1,
 	labelFontSize: 10,
@@ -264,6 +268,10 @@ const edgeStyleFor = (closed: boolean): ResolvableEdgeStyle<GraphEdge> => ({
  * traversal and should not be drawn as one. It is a per-edge style rather than a
  * resolver because a resolver has to return *some* dash for every edge, and
  * "no dash" is not a value it can return.
+ *
+ * Neither sets `labelText`. A per-edge style overrides the template field by
+ * field (`GraphLayer.resolveEdgeStyle`), so leaving that one field alone keeps
+ * the template's resolver — which is the only thing that knows the altitude.
  */
 const STAGED_STYLE: EdgeStyle = {
 	strokeColor: 0x2bab5a,
@@ -586,8 +594,10 @@ interface Props {
 }
 
 export function AllModelsCanvas({ username, graphSlug, onOpenModel }: Props) {
-	const { frames, links, unpublished, isLoading, isError, error } =
-		useAllModels(username, graphSlug);
+	const { frames, links, isLoading, isError, error } = useAllModels(
+		username,
+		graphSlug,
+	);
 	const commit = useCommitStitchesMutation(username, graphSlug);
 	const discard = useDiscardStitchesMutation(username, graphSlug);
 
@@ -709,18 +719,8 @@ export function AllModelsCanvas({ username, graphSlug, onOpenModel }: Props) {
 			const d = e.data as FrameEdgeData | undefined;
 			// Staged reads differently from committed, on the canvas as in the
 			// list (ME5): what is about to land, before what already has.
-			if (d?.staged) {
-				return {
-					...e,
-					style: { ...STAGED_STYLE, labelText: `${d.label} · staged` },
-				};
-			}
-			if (e.type === STITCH_ANCHOR) {
-				return {
-					...e,
-					style: { ...ANCHOR_STYLE, labelText: d?.label ?? "" },
-				};
-			}
+			if (d?.staged) return { ...e, style: STAGED_STYLE };
+			if (e.type === STITCH_ANCHOR) return { ...e, style: ANCHOR_STYLE };
 			return e;
 		});
 		return { nodes, edges };
@@ -847,10 +847,9 @@ export function AllModelsCanvas({ username, graphSlug, onOpenModel }: Props) {
 				<div className="-translate-x-1/2 absolute bottom-3 left-1/2 z-10 flex items-center gap-2.5 rounded-sm border bg-card py-1.5 pr-2 pl-3 shadow-sm">
 					<span className="size-1.5 rounded-full bg-warning" />
 					<span className="text-meta">
-						{build.stagedCount}{" "}
-						{build.stagedCount === 1 ? "stitch" : "stitches"} staged{" "}
+						{build.stagedCount} staged{" "}
 						<span className="text-muted-foreground">
-							— the union changes nothing until you commit
+							· the union is unchanged
 						</span>
 					</span>
 					<Button
@@ -872,70 +871,65 @@ export function AllModelsCanvas({ username, graphSlug, onOpenModel }: Props) {
 				</div>
 			) : null}
 
-			<div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-				<ToolbarItems
-					items={tools}
-					orientation="horizontal"
-					className="rounded-sm border bg-card p-1 shadow-sm"
-				/>
-				<span className="rounded-sm border bg-card px-2.5 py-1.5 text-meta text-muted-foreground shadow-sm">
-					{tool === "stitch" ? (
-						<>
-							<span className="font-medium text-foreground">
-								Declare a stitch
-							</span>{" "}
-							— drag a type onto a type in another model
-						</>
-					) : (
-						<>
-							<span className="font-medium text-foreground">Select</span> — drag
-							a frame to move it
-						</>
-					)}
-				</span>
-			</div>
+			{/* A column, as the artboards draw it — the canvas's own tools stack
+			    down the left rim and leave the top of the drawing clear. */}
+			<ToolbarItems
+				items={tools}
+				orientation="vertical"
+				className="absolute top-3 left-3 z-10 rounded-sm border bg-card p-1 shadow-sm"
+			/>
 
 			{refusal ? (
 				<div className="-translate-x-1/2 absolute top-3 left-1/2 z-10 max-w-md rounded-sm border border-destructive/40 bg-card px-3 py-1.5 text-meta shadow-sm">
 					<span className="text-destructive">Not a stitch. </span>
 					<span className="text-muted-foreground">{refusal}</span>
 				</div>
+			) : build.unresolvedStitches > 0 ? (
+				<UnresolvedBanner count={build.unresolvedStitches} />
 			) : null}
 
-			<DeclareStitchDialog
-				kind={declaring?.kind ?? null}
-				username={username}
-				graphSlug={graphSlug}
-				sourceKey={declaring?.sourceKey}
-				targetKey={declaring?.targetKey}
-				onClose={() => setDeclaring(null)}
-			/>
+			{/* What a commit will open (C6), while there is something to commit.
+			    A stitch is its own Thought kind — same step card an answer or an
+			    import gets — so the shape of the run is knowable before it runs. */}
+			{build.stagedCount > 0 && !declaring ? (
+				<ThoughtOnCommit staged={build.stagedCount} />
+			) : null}
 
-			<AllModelsLegend
-				frames={frames}
-				stitchCount={build.stitchCount}
-				stagedCount={build.stagedCount}
-				unresolved={build.unresolvedStitches}
-				unpublished={unpublished}
-				onOpenModel={onOpenModel}
-			/>
+			{/* Docked, not modal. The gesture that opens it is a drag on the two
+			    frames behind it, and a scrim over those frames hides the thing the
+			    stitch is about (the *Declaring* artboard, T5). */}
+			{declaring ? (
+				<div className="absolute top-3 right-3 z-20">
+					<DeclareStitchPanel
+						key={`${declaring.sourceKey}:${declaring.targetKey}`}
+						username={username}
+						graphSlug={graphSlug}
+						initialKind={declaring.kind}
+						sourceKey={declaring.sourceKey}
+						targetKey={declaring.targetKey}
+						onClose={() => setDeclaring(null)}
+					/>
+				</div>
+			) : null}
+
+			<AllModelsLegend frames={frames} onOpenModel={onOpenModel} />
 		</div>
 	);
 }
 
+/**
+ * What each colour and each line means.
+ *
+ * The **counts** are not here. They live on the Models panel's meta line beside
+ * this canvas (the *All models* artboard, T1) — a count in two places is a count
+ * that can disagree with itself, and the panel is where a person is already
+ * reading "5 models · 6 stitches · active".
+ */
 function AllModelsLegend({
 	frames,
-	stitchCount,
-	stagedCount,
-	unresolved,
-	unpublished,
 	onOpenModel,
 }: {
 	frames: readonly ModelFrame[];
-	stitchCount: number;
-	stagedCount: number;
-	unresolved: number;
-	unpublished: number;
 	onOpenModel?: (modelId: string) => void;
 }) {
 	return (
@@ -968,44 +962,100 @@ function AllModelsLegend({
 							}
 						/>
 					))}
+					{/* What each crossing *is*, in the words the declare card uses:
+					    a key on each side (ST26), and endpoints from keys or from a
+					    dataset (ST27). */}
 					<LegendItem
 						kind="dashed"
-						label="anchor — the same entity"
+						label="anchor — a key on each side"
 						color="var(--muted-foreground)"
 					/>
 					<LegendItem
 						kind="arrow"
-						label="relationship — records from a dataset"
+						label="relationship — keys, or a dataset"
 						color="var(--muted-foreground)"
 					/>
 				</Legend>
 			</div>
-
-			<div className="absolute top-3 right-3 z-10 flex items-center gap-2">
-				<Badge variant="soft" tone="muted" size="xs">
-					{frames.length} models
-				</Badge>
-				<Badge variant="soft" tone="success" size="xs">
-					{stitchCount - stagedCount} stitches
-				</Badge>
-				{stagedCount > 0 ? (
-					<Badge variant="soft" tone="warning" size="xs">
-						{stagedCount} staged
-					</Badge>
-				) : null}
-				{unpublished > 0 ? (
-					<Badge variant="soft" tone="warning" size="xs">
-						{unpublished} not published
-					</Badge>
-				) : null}
-				{/* A stitch that binds a version this canvas is not drawing is not a
-				    stitch that vanished — it is one whose version needs reviewing (ST16). */}
-				{unresolved > 0 ? (
-					<Badge variant="soft" tone="warning" size="xs">
-						{unresolved} point at other versions
-					</Badge>
-				) : null}
-			</div>
 		</>
+	);
+}
+
+/**
+ * What a commit opens — `Thought(kind = stitch)` (C6).
+ *
+ * The same step card an answer or an import gets, with the same statuses and
+ * timings, because a stitch *is* a run: it resolves endpoints and writes edges.
+ * What it does not have is a dataset, and saying so here is what stops a person
+ * looking for one.
+ */
+function ThoughtOnCommit({ staged }: { staged: number }) {
+	const steps = [
+		{ id: "resolve", label: "resolve endpoints" },
+		{ id: "write", label: "write edges" },
+		{ id: "snapshot", label: "snapshot the union" },
+	];
+	return (
+		<div className="absolute top-3 right-3 z-10 w-[276px] border bg-card shadow-md">
+			<div className="flex items-center gap-1.5 border-b px-2.5 py-2">
+				<Badge variant="soft" tone="primary" size="xs">
+					Thought · stitch
+				</Badge>
+				<span className="flex-1" />
+				<span className="text-meta text-muted-foreground">on commit</span>
+			</div>
+			<p className="px-2.5 py-2 text-meta text-muted-foreground">
+				A commit opens <span className="font-mono">Thought(kind = stitch)</span>{" "}
+				— the same step card an answer or an import gets, with the same statuses
+				and timings. A stitch writes edges with no dataset in the picture.
+			</p>
+			<div className="border-t">
+				{steps.map((step) => (
+					<div
+						key={step.id}
+						className="flex items-center gap-2 px-2.5 py-1.5 text-meta"
+					>
+						<span className="size-1.5 rounded-full bg-muted-foreground" />
+						<span className="flex-1">{step.label}</span>
+						<span className="font-mono text-muted-foreground">queued</span>
+					</div>
+				))}
+			</div>
+			<div className="border-t px-2.5 py-1.5 text-meta text-muted-foreground">
+				{staged} staged · nothing runs until you commit
+			</div>
+		</div>
+	);
+}
+
+/**
+ * A stitch binding a version this canvas is not drawing.
+ *
+ * Not a stitch that vanished — one whose version needs reviewing (ST16). It sits
+ * across the top of the drawing rather than in a corner because it is a thing to
+ * *do*, and the models it is about are right underneath it.
+ */
+function UnresolvedBanner({
+	count,
+	onReview,
+}: {
+	count: number;
+	onReview?: () => void;
+}) {
+	return (
+		<div className="-translate-x-1/2 absolute top-3 left-1/2 z-10 flex items-center gap-2 border border-warning/35 bg-warning/10 px-3 py-1.5 text-meta shadow-sm">
+			<span className="size-1.5 rounded-full bg-warning" />
+			<span>
+				A published version moved on —{" "}
+				<span className="font-mono">
+					{count} {count === 1 ? "stitch" : "stitches"} still bind an older one
+				</span>
+			</span>
+			{onReview ? (
+				<Button size="xs" variant="outline" onClick={onReview}>
+					Review them
+				</Button>
+			) : null}
+		</div>
 	);
 }

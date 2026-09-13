@@ -455,15 +455,20 @@ export const useDiscardStitchesMutation = (u: string, g: string) =>
 
 /**
  * The resolve preview — a mutation, not a query, because it runs a count on the
- * bound database and only when someone asks for it (stitch-models.md C3).
+ * bound database (stitch-models.md C3).
+ *
+ * The panel fires it as soon as both keys are named, so the count is on screen
+ * *before* the stitch exists rather than behind a button nobody presses. One
+ * rule, one key on each side (ST26), for both kinds.
  */
-export function usePreviewAnchorMutation(u: string, g: string) {
+export function usePreviewStitchMutation(u: string, g: string) {
 	return useMutation({
 		mutationFn: (data: {
 			source_type: string;
+			source_property: string;
 			target_type: string;
-			identity_property: string;
+			target_property: string;
 			identity_match?: IdentityMatch;
-		}) => modelsApi.previewAnchor(u, g, data),
+		}) => modelsApi.previewStitch(u, g, data),
 	});
 }

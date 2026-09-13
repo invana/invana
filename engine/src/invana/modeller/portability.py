@@ -46,7 +46,8 @@ class ArtefactLink(BaseModel):
     source_type: str
     target_package_id: str
     target_type: str
-    identity_property: str | None = None
+    source_property: str | None = None
+    target_property: str | None = None
     identity_match: str = "exact"
     edge_type: str | None = None
     description: str = ""

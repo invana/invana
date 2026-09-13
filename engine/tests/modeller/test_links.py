@@ -21,6 +21,7 @@ from invana.modeller.links import (
     list_links,
     read_preview,
     remove,
+    stitch_preview_query,
 )
 from invana.modeller.versioner import Versioner
 
@@ -68,7 +69,8 @@ class TestDeclaring:
             source_type="Company",
             target_version_id=market.id,
             target_type="Stock",
-            identity_property="nse_symbol",
+            source_property="ticker",
+            target_property="nse_symbol",
         )
         assert link.kind == "anchor"
         assert [row.id for row in await list_links(session, graph_id)] == [link.id]
@@ -83,7 +85,8 @@ class TestDeclaring:
             "source_type": "Company",
             "target_version_id": market.id,
             "target_type": "Stock",
-            "identity_property": "nse_symbol",
+            "source_property": "ticker",
+            "target_property": "nse_symbol",
         }
         await declare(session, store, **common)
 
@@ -108,11 +111,13 @@ class TestDeclaring:
                 source_type="Company",
                 target_version_id=market.id,
                 target_type="Stock",
-                identity_property="nse_symbol",
+                source_property="ticker",
+                target_property="nse_symbol",
             )
         assert exc.value.error == "version_is_draft"
 
-    async def test_an_anchor_without_an_identity_property_is_refused(self, session, store, graph_id):
+    async def test_an_anchor_needs_a_key_on_each_side(self, session, store, graph_id):
+        """ST26 — one name assumed to hold on both sides is not a rule."""
         _, news = await _published(session, store, name="News4", graph_id=graph_id, types=["Company"])
         _, market = await _published(session, store, name="Market4", graph_id=graph_id, types=["Stock"])
 
@@ -126,8 +131,49 @@ class TestDeclaring:
                 source_type="Company",
                 target_version_id=market.id,
                 target_type="Stock",
+                source_property="ticker",
             )
-        assert exc.value.error == "identity_property_required"
+        assert exc.value.error == "key_required_on_each_side"
+
+    async def test_a_relationship_takes_keys_or_a_dataset_never_both(self, session, store, graph_id):
+        """ST27 — one edge type with two sources of truth has no rule for which wins."""
+        _, brokerage = await _published(session, store, name="Brokerage9", graph_id=graph_id, types=["Order"])
+        _, market = await _published(session, store, name="Market9", graph_id=graph_id, types=["Stock"])
+        common = {
+            "graph_id": graph_id,
+            "kind": "relationship",
+            "source_version_id": brokerage.id,
+            "source_type": "Order",
+            "target_version_id": market.id,
+            "target_type": "Stock",
+            "edge_type": "FOR",
+        }
+
+        with pytest.raises(LinkRefused) as exc:
+            await declare(session, store, **common)
+        assert exc.value.error == "endpoints_required"
+
+        with pytest.raises(LinkRefused) as exc:
+            await declare(
+                session,
+                store,
+                **common,
+                source_property="instrument_isin",
+                target_property="isin",
+                dataset_id="orders",
+            )
+        assert exc.value.error == "keys_and_dataset"
+
+        # W2 — the foreign key is already a property of the records.
+        link = await declare(
+            session,
+            store,
+            **common,
+            source_property="instrument_isin",
+            target_property="isin",
+        )
+        assert link.dataset_id is None
+        assert (link.source_property, link.target_property) == ("instrument_isin", "isin")
 
 
 @pytest.mark.asyncio
@@ -144,7 +190,8 @@ class TestGlobalModel:
             source_type="Company",
             target_version_id=market.id,
             target_type="Stock",
-            identity_property="nse_symbol",
+            source_property="ticker",
+            target_property="nse_symbol",
         )
         # Declaring stages; the union only sees it once it is committed (ST21).
         await commit_staged(session, graph_id)
@@ -170,6 +217,7 @@ class TestGlobalModel:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
+            dataset_id="mentions-dataset",
         )
         await commit_staged(session, graph_id)
         assert "MENTIONS" in [t.name for t in (await derive_global_model(session, store, graph_id=graph_id)).edge_types]
@@ -196,6 +244,7 @@ class TestStaging:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
+            dataset_id="mentions-dataset",
         )
         assert link.status == "staged"
 
@@ -226,6 +275,7 @@ class TestStaging:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
+            dataset_id="mentions-dataset",
         )
         dropped = await discard_staged(session, graph_id)
         assert len(dropped) == 1
@@ -237,13 +287,55 @@ class TestStaging:
         assert "MENTIONS" not in [t.name for t in after.edge_types]
 
 
+RULE = {
+    "source_type": "Theme",
+    "source_property": "theme_code",
+    "target_type": "Sector",
+    "target_property": "gics_code",
+}
+
+
 class TestPreview:
     def test_nothing_resolving_blames_the_rule_not_the_data(self):
-        preview = read_preview({"source_total": 40, "target_total": 12, "resolved": 0})
+        preview = read_preview({"source_total": 40, "target_total": 12, "resolved": 0}, **RULE)
         assert preview.resolved == 0
-        assert "the identity property is wrong" in preview.verdict
+        assert preview.countable is True
+        assert "The rule is wrong, not the data." in preview.verdict
+        # Both keys are named — that is the sentence a person has to judge.
+        assert "Theme.theme_code" in preview.verdict
+        assert "Sector.gics_code" in preview.verdict
 
-    def test_a_partial_match_states_both_sides(self):
-        preview = read_preview({"source_total": 40, "target_total": 12, "resolved": 9})
+    def test_no_rows_on_a_side_is_not_a_verdict_on_the_rule(self):
+        """A model is authored before its data lands; that is not a wrong rule."""
+        preview = read_preview({"source_total": 0, "target_total": 0, "resolved": 0}, **RULE)
+        assert preview.countable is False
+        assert "Nothing to count yet" in preview.verdict
+
+    def test_a_partial_match_counts_what_does_not_resolve_and_shows_some(self):
+        preview = read_preview(
+            {
+                "source_total": 40,
+                "target_total": 12,
+                "resolved": 9,
+                "unresolved_sample": ["INFY", "TCS"],
+            },
+            **RULE,
+        )
         assert preview.unresolved_source == 31
         assert preview.unresolved_target == 3
+        assert preview.unresolved_sample == ["INFY", "TCS"]
+        assert "31 Theme rows carry a theme_code that no Sector.gics_code equals" in preview.verdict
+
+
+class TestPreviewQuery:
+    def test_the_two_sides_read_their_own_key(self):
+        """ST26 — the commonest stitch is the one where the names differ."""
+        query = stitch_preview_query(
+            source_type="Company",
+            source_property="ticker",
+            target_type="Stock",
+            target_property="nse_symbol",
+        )
+        assert "MATCH (x:`Company`) WHERE x.`ticker` IS NOT NULL" in query
+        assert "MATCH (y:`Stock`) WHERE y.`nse_symbol` IS NOT NULL" in query
+        assert "unresolved_sample" in query

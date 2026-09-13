@@ -70,6 +70,15 @@ export class ApiError extends Error {
 	constructor(
 		public readonly status: number,
 		message: string,
+		/**
+		 * The engine's own `detail` body, unflattened.
+		 *
+		 * A refusal that names what it refused — `link_already_declared` carries
+		 * the rule the existing stitch holds — can only be *shown* if the shape
+		 * survives the trip. The string message is for a toast; this is for a
+		 * surface that has something better to draw than a toast.
+		 */
+		public readonly detail?: unknown,
 	) {
 		super(message);
 		this.name = "ApiError";
@@ -192,6 +201,14 @@ function formatErrorDetail(error: AxiosError): string {
 	const detail = (error.response?.data as { detail?: unknown } | undefined)
 		?.detail;
 	if (typeof detail === "string") return detail;
+	// A structured refusal — `{ error, ...facts }`. Its `message`, when it has
+	// one, is already written for a person; otherwise the error code is the
+	// most honest thing to say, and the surface renders the facts itself.
+	if (detail && !Array.isArray(detail) && typeof detail === "object") {
+		const body = detail as { message?: unknown; error?: unknown };
+		if (typeof body.message === "string") return body.message;
+		if (typeof body.error === "string") return body.error.replaceAll("_", " ");
+	}
 	if (Array.isArray(detail)) {
 		return detail
 			.map((d) => {
@@ -251,7 +268,11 @@ apiClient.interceptors.response.use(
 			}
 		}
 
-		throw new ApiError(status ?? 0, formatErrorDetail(error));
+		throw new ApiError(
+			status ?? 0,
+			formatErrorDetail(error),
+			(error.response?.data as { detail?: unknown } | undefined)?.detail,
+		);
 	},
 );
 

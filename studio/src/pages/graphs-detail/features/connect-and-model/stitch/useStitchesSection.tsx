@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useDatasetsQuery } from "@/hooks/queries/useDatasets";
 import {
 	useCommitStitchesMutation,
 	useDiscardStitchesMutation,
@@ -6,13 +6,38 @@ import {
 	useRemoveLinkMutation,
 } from "@/hooks/queries/useModels";
 import type { ModelSelection } from "@/pages/graphs-detail/features/connect-and-model/model/types";
+import {
+	stitchPair,
+	stitchRule,
+} from "@/pages/graphs-detail/features/connect-and-model/stitch/allModels";
 import { DeclareStitchDialog } from "@/pages/graphs-detail/features/connect-and-model/stitch/components/DeclareStitchDialog";
+import { RemoveStitchDialog } from "@/pages/graphs-detail/features/connect-and-model/stitch/components/RemoveStitchDialog";
 import { SectionTitle } from "@/pages/graphs-detail/shared/SectionTitle";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { LinkKind, ModelLink } from "@/types/models";
 import { Button, type PanelStackSection } from "@invana/ui";
 import { Check, Link2, Plus, Trash2, Undo2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+/**
+ * Scrolls its row into view the moment it becomes the marked one.
+ *
+ * A refusal that says *open the existing stitch* has to land on that stitch. The
+ * list is a scroller, and the row it names is often below the fold.
+ */
+function HighlightOnMount({
+	on,
+	children,
+}: {
+	on: boolean;
+	children: ReactNode;
+}) {
+	const ref = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (on) ref.current?.scrollIntoView({ block: "center" });
+	}, [on]);
+	return <div ref={ref}>{children}</div>;
+}
 
 /**
  * One model's stitches, as a drawer in the Model panel's stack, and the dialog
@@ -29,12 +54,11 @@ import { type ReactNode, useState } from "react";
  * a node type is selected, and the dialog opens with that type already filled in
  * as the source (ST1 — declared, never inferred, and never re-asked).
  *
- * **Both kinds are declared from here** (ST11). An anchor and a relationship
- * link start from the same selected type and differ only in what the dialog
- * then asks for — an identity property, or an edge type and its dataset — so
- * `add` names the two rather than sending one of them somewhere else. In the
- * stack that is the drawer header's own `menuItems`, which is what ST11 always
- * described and now is natively.
+ * **Both kinds are declared from here** (ST11), and from one control. `add`
+ * opens the declare card, which carries the kind as a segmented control of its
+ * own — *Anchor — same entity* or *Relationship*. A menu that asked for the kind
+ * first made a person choose between two words before seeing the two types the
+ * stitch is about; inside the card the choice can be changed after seeing them.
  *
  * Returned rather than rendered, because a `PanelStack` section is data. The
  * model places `section` in its stack and `dialog` beside it; stitch keeps the
@@ -61,12 +85,25 @@ export function useStitchesSection({
 	 * the staged set is the Graph's anyway (ST21, ST22).
 	 */
 	scope?: "model" | "graph";
-}): { section: PanelStackSection; dialog: ReactNode } {
+}): {
+	section: PanelStackSection;
+	dialog: ReactNode;
+	/** Opens the declare card from outside the drawer — the panel's own strip. */
+	declare: () => void;
+} {
 	const [declaring, setDeclaring] = useState<LinkKind | null>(null);
+	// The stitch a refusal pointed at — marked in the list and scrolled to, so
+	// "Open the existing stitch" lands somewhere rather than only closing a card.
+	const [highlighted, setHighlighted] = useState<string | null>(null);
 	// Removing is immediate once confirmed — a stitch being withdrawn has
 	// nothing to preview — so the confirm is where the consequence is stated.
 	const [removing, setRemoving] = useState<ModelLink | null>(null);
 	const links = useModelLinksQuery(username, graphSlug);
+	// A relationship whose records arrive in a dataset says *which* dataset —
+	// "records from a dataset" names nothing anybody can go and look at.
+	const datasets = useDatasetsQuery(username, graphSlug);
+	const datasetName = (link: ModelLink) =>
+		(datasets.data ?? []).find((d) => d.id === link.dataset_id)?.name;
 	const remove = useRemoveLinkMutation(username, graphSlug);
 	const commit = useCommitStitchesMutation(username, graphSlug);
 	const discard = useDiscardStitchesMutation(username, graphSlug);
@@ -108,7 +145,6 @@ export function useStitchesSection({
 		id: "stitches",
 		icon: Link2,
 		title: <SectionTitle count={mine.length}>Stitches</SectionTitle>,
-		defaultCollapsed: true,
 		headerActions: [
 			...(stagedCount > 0
 				? [
@@ -126,26 +162,18 @@ export function useStitchesSection({
 						},
 					]
 				: []),
+			// One control, one word. The kind is a segmented control *inside* the
+			// card (ST11), so a person picks between two types they can see rather
+			// than between two words in a menu.
 			...(canDeclare
 				? [
 						{
 							key: "declare",
 							name: prefilled
-								? `Stitch ${selection?.name} to a type in another model`
+								? `Declare a stitch from ${selection?.name} to a type in another model`
 								: "Declare a stitch between two published models",
 							icon: Plus,
-							menuItems: [
-								{
-									id: "anchor",
-									label: "Anchor — same entity, matched on a property",
-									onSelect: () => setDeclaring("anchor"),
-								},
-								{
-									id: "relationship",
-									label: "Relationship — an edge type, records from a dataset",
-									onSelect: () => setDeclaring("relationship"),
-								},
-							],
+							onClick: () => setDeclaring("anchor"),
 						},
 					]
 				: []),
@@ -158,7 +186,7 @@ export function useStitchesSection({
 							{!versionId && scope !== "graph"
 								? "A stitch binds published versions. Publish this model first (ST8)."
 								: prefilled
-									? `No stitches. ${selection?.name} can be anchored to a type in another published model — both nodes stay, nothing merges — or given an edge type to one.`
+									? `No stitches. ${selection?.name} can be anchored to a type in another published model — both nodes stay, nothing merges — or given an edge type to one, on a key each side.`
 									: "No stitches. Two models meet only where somebody says they meet — pick a type on each side, and the count of what resolves comes back before anything is declared."}
 						</p>
 						{canDeclare ? (
@@ -174,39 +202,39 @@ export function useStitchesSection({
 					</div>
 				) : (
 					mine.map((link: ModelLink) => (
-						<WorkRow
-							key={link.id}
-							tone={
-								link.status === "staged"
-									? "warning"
-									: link.kind === "anchor"
-										? "info"
-										: "muted"
-							}
-							title={`${link.source_model ?? "?"}.${link.source_type} ${
-								link.kind === "anchor" ? "≡" : `-[${link.edge_type}]->`
-							} ${link.target_model ?? "?"}.${link.target_type}`}
-							subtitle={
-								link.kind === "anchor"
-									? `on ${link.identity_property} · ${link.identity_match}${
-											link.status === "staged" ? " · not in the union yet" : ""
-										}`
-									: `${link.description || "records arrive in a dataset"}${
-											link.status === "staged" ? " · not in the union yet" : ""
-										}`
-							}
-							status={link.status === "staged" ? "staged" : link.kind}
-							actions={
-								<Button
-									variant="ghost"
-									size="icon-xs"
-									title="Remove this stitch — the union stops spanning that pair"
-									onClick={() => setRemoving(link)}
-								>
-									<Trash2 />
-								</Button>
-							}
-						/>
+						<HighlightOnMount key={link.id} on={link.id === highlighted}>
+							<WorkRow
+								active={link.id === highlighted}
+								tone={
+									link.status === "staged"
+										? "warning"
+										: link.kind === "anchor"
+											? "info"
+											: "muted"
+								}
+								title={stitchPair(link)}
+								// The rule, then the state — `Company.ticker =
+								// Stock.nse_symbol · exact · active`. The row says what the
+								// stitch resolves on, because that is the thing anyone
+								// reviewing it has to judge.
+								subtitle={`${stitchRule(link, datasetName(link))} · ${
+									link.status === "staged"
+										? "staged · not in the union yet"
+										: "active"
+								}`}
+								status={link.status === "staged" ? "staged" : link.kind}
+								actions={
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										title="Remove this stitch — the union stops spanning that pair"
+										onClick={() => setRemoving(link)}
+									>
+										<Trash2 />
+									</Button>
+								}
+							/>
+						</HighlightOnMount>
 					))
 				)}
 				{onOpenGlobalModel ? (
@@ -222,39 +250,13 @@ export function useStitchesSection({
 		),
 	};
 
-	const stitchLabel = (link: ModelLink) =>
-		`${link.source_model ?? "?"}.${link.source_type} ${
-			link.kind === "anchor" ? "≡" : `-[${link.edge_type}]->`
-		} ${link.target_model ?? "?"}.${link.target_type}`;
-
 	const dialog = (
 		<>
-			<ConfirmDialog
-				open={removing !== null}
-				destructive
-				title="Remove this stitch?"
-				confirmLabel="Remove the stitch"
-				description={
-					removing ? (
-						<span className="flex flex-col gap-2">
-							<span className="font-mono text-foreground text-xs">
-								{stitchLabel(removing)}
-							</span>
-							<span>
-								The union stops spanning that pair. A question that crossed it
-								will no longer resolve, and will say so rather than answering
-								from one side.
-							</span>
-							<span>
-								Both node types stay, both models stay, and every record on
-								either side stays — an anchor links, so nothing was merged and
-								nothing is lost by unlinking.
-							</span>
-						</span>
-					) : null
-				}
-				onConfirm={() => {
-					if (removing) remove.mutate(removing.id);
+			<RemoveStitchDialog
+				link={removing}
+				datasetName={removing ? datasetName(removing) : undefined}
+				onConfirm={(link) => {
+					remove.mutate(link.id);
 					setRemoving(null);
 				}}
 				onOpenChange={(open) => {
@@ -266,10 +268,14 @@ export function useStitchesSection({
 				username={username}
 				graphSlug={graphSlug}
 				sourceKey={sourceKey}
+				onOpenStitch={(linkId) => {
+					setHighlighted(linkId);
+					setDeclaring(null);
+				}}
 				onClose={() => setDeclaring(null)}
 			/>
 		</>
 	);
 
-	return { section, dialog };
+	return { section, dialog, declare: () => setDeclaring("anchor") };
 }

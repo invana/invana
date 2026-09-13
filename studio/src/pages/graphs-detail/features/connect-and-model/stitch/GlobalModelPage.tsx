@@ -96,9 +96,12 @@ export function GlobalModelPage({ username, graphSlug }: Props) {
 		<div className="flex h-full w-full flex-col overflow-y-auto">
 			<div className="flex flex-col gap-1 border-b px-4 py-3">
 				<h1 className="font-semibold text-lg">Global model</h1>
-				<p className="text-meta text-muted-foreground">
-					The union of every published model plus its links, computed on read.
-					There is no row behind it and nothing here can be edited.
+				<p className="max-w-3xl text-meta text-muted-foreground">
+					The union of every published model plus its stitches, computed on
+					read. There is no row behind it and nothing here can be edited. It is
+					stated, not drawn — a global type carries no endpoints, so there is no
+					shape to lay out. The drawing is{" "}
+					<span className="text-foreground">All models</span>, next door.
 				</p>
 			</div>
 
@@ -114,12 +117,27 @@ export function GlobalModelPage({ username, graphSlug }: Props) {
 						value={derived.edge_types.length}
 						caption={`across ${derived.model_count} ${derived.model_count === 1 ? "model" : "models"}`}
 					/>
+					{/* *Stitches*, not *links* — the surface says what a person did, and
+					    `model_links` is what the engine stores once they have (ST13). */}
 					<MetricTile
-						label="links"
+						label="stitches"
 						value={derived.link_count}
 						caption={`${derived.anchor_count} anchors · ${derived.relationship_count} relationships`}
 					/>
+					{/* Beside the derived counts, never added into them (ST7). What the
+					    database holds is a fact about the database. */}
+					<MetricTile
+						label="physical mirror"
+						value={derived.mirror_label_count}
+						caption="labels introspected · never added in"
+					/>
 				</MetricGrid>
+				{derived.staged_count > 0 ? (
+					<p className="pt-2 text-meta text-warning">
+						{derived.staged_count} staged — declared, and not in the union until
+						somebody commits.
+					</p>
+				) : null}
 			</div>
 
 			{empty ? (
@@ -135,6 +153,15 @@ export function GlobalModelPage({ username, graphSlug }: Props) {
 					<SectionHeader
 						title="Node types"
 						count={derived.node_types.length}
+						// The section's own gloss, in its trailing slot — *anchored* is
+						// the one word on this page that does not mean what it looks
+						// like, so it is explained where it is first read.
+						actions={
+							<span className="text-meta text-muted-foreground">
+								anchored means one entity across models — not a coincidence of
+								naming
+							</span>
+						}
 						bare
 					/>
 					<TypeList types={derived.node_types} />

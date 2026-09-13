@@ -1,6 +1,5 @@
 import { request } from "@/services/api/client";
 import type {
-	AnchorPreview,
 	CommitResult,
 	ConstraintCreate,
 	EdgeTypeCreate,
@@ -23,6 +22,7 @@ import type {
 	SchemaDiff,
 	StagedSet,
 	StarterSummary,
+	StitchPreview,
 	VersionActivate,
 	VersionCreate,
 	VersionSummary,
@@ -271,20 +271,22 @@ export const modelsApi = {
 		post(`${graphBase(u, g)}/model-links`, data) as Promise<ModelLink>,
 	removeLink: (u: string, g: string, linkId: string) =>
 		del(`${graphBase(u, g)}/model-links/${linkId}`),
-	previewAnchor: (
+	/** How many the rule resolves — a key on each side, counted before declaring. */
+	previewStitch: (
 		u: string,
 		g: string,
 		data: {
 			source_type: string;
+			source_property: string;
 			target_type: string;
-			identity_property: string;
+			target_property: string;
 			identity_match?: "exact" | "case_insensitive";
 		},
 	) =>
 		post(
 			`${graphBase(u, g)}/model-links/preview`,
 			data,
-		) as Promise<AnchorPreview>,
+		) as Promise<StitchPreview>,
 	/** Flip every staged stitch to active, in one action (ST21). */
 	commitStitches: (u: string, g: string) =>
 		post(`${graphBase(u, g)}/model-links/commit`, {}) as Promise<unknown>,

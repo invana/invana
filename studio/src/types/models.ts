@@ -293,9 +293,12 @@ export interface ModelLink {
 	target_type: string;
 	target_model: string | null;
 	target_version: string | null;
-	identity_property: string | null;
+	/** A key on each side (ST26) — the two models rarely spell the fact alike. */
+	source_property: string | null;
+	target_property: string | null;
 	identity_match: IdentityMatch;
 	edge_type: string | null;
+	/** Relationship only, and only when the endpoints are not on the records (ST27). */
 	dataset_id: string | null;
 	description: string;
 }
@@ -306,21 +309,45 @@ export interface ModelLinkDeclare {
 	source_type: string;
 	target_version_id: string;
 	target_type: string;
-	identity_property?: string | null;
+	source_property?: string | null;
+	target_property?: string | null;
 	identity_match?: IdentityMatch;
 	edge_type?: string | null;
 	dataset_id?: string | null;
 	description?: string;
 }
 
-/** How many the rule resolves, counted *before* the link is declared. */
-export interface AnchorPreview {
+/** Where a relationship's endpoints come from — one or the other, never both (ST27). */
+export type EndpointSource = "keys" | "dataset";
+
+/** How many the rule resolves, counted *before* the stitch is declared. */
+export interface StitchPreview {
 	source_total: number;
 	target_total: number;
 	resolved: number;
 	unresolved_source: number;
 	unresolved_target: number;
+	/** The first few source keys that match nothing — what "Show the N" opens. */
+	unresolved_sample: string[];
+	/**
+	 * Whether there was anything to judge. A side with no rows carrying the key
+	 * cannot say a rule is wrong — models are authored before data lands.
+	 */
+	countable: boolean;
 	verdict: string;
+}
+
+/** The rule a stitch already on this pair carries — what the refusal card states. */
+export interface AlreadyStitched {
+	error: "link_already_declared";
+	link_id: string;
+	kind: LinkKind;
+	source_type: string;
+	target_type: string;
+	source_property: string | null;
+	target_property: string | null;
+	identity_match: IdentityMatch;
+	edge_type: string | null;
 }
 
 export interface GlobalType {
@@ -340,4 +367,6 @@ export interface GlobalModel {
 	/** Declared but not committed — counted beside the union, never into it. */
 	staged_count: number;
 	collapsed: string[];
+	/** What the database actually holds — beside the derived counts, never in them (ST7). */
+	mirror_label_count: number;
 }

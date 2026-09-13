@@ -35,7 +35,7 @@ from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph, GraphMember
 from invana.graphs.query_service import QueryExecutionError, execute_query
 from invana.modeller import links as link_service
-from invana.modeller.links import AnchorPreview, GlobalModel, LinkRefused
+from invana.modeller.links import GlobalModel, LinkRefused, StitchPreview
 from invana.modeller.store import ModelStore
 from invana.server.schemas import ActionResponse, action
 
@@ -59,10 +59,12 @@ class LinkDeclare(BaseModel):
     source_type: str
     target_version_id: str
     target_type: str
-    # anchor only — which property, matched how. Never a score (C3).
-    identity_property: str | None = None
+    # A key on each side, and how the two compare (ST26). Never a score (C3).
+    source_property: str | None = None
+    target_property: str | None = None
     identity_match: Literal["exact", "case_insensitive"] = "exact"
-    # relationship only — the edge type, and the dataset its records arrive with.
+    # relationship only — the edge type, and, when the endpoints are not already
+    # on the records, the dataset supplying them. Keys or a dataset (ST27).
     edge_type: str | None = None
     dataset_id: str | None = None
     description: str = ""
@@ -81,7 +83,8 @@ class LinkResponse(BaseModel):
     target_type: str
     target_model: str | None = None
     target_version: str | None = None
-    identity_property: str | None = None
+    source_property: str | None = None
+    target_property: str | None = None
     identity_match: str = "exact"
     edge_type: str | None = None
     dataset_id: str | None = None
@@ -95,9 +98,17 @@ class DiscardRequest(BaseModel):
 
 
 class PreviewRequest(BaseModel):
+    """One join rule, counted before anything is declared.
+
+    The same shape for both kinds: an anchor asks *are these the same entity*
+    and a relationship asks *where does the edge attach*, and both are answered
+    by the one question — which value on this side equals which on that one.
+    """
+
     source_type: str
+    source_property: str
     target_type: str
-    identity_property: str
+    target_property: str
     identity_match: Literal["exact", "case_insensitive"] = "exact"
 
 
@@ -165,7 +176,8 @@ async def declare_model_link(
             source_type=payload.source_type,
             target_version_id=payload.target_version_id,
             target_type=payload.target_type,
-            identity_property=payload.identity_property,
+            source_property=payload.source_property,
+            target_property=payload.target_property,
             identity_match=payload.identity_match,
             edge_type=payload.edge_type,
             dataset_id=payload.dataset_id,
@@ -186,16 +198,19 @@ async def declare_model_link(
             "status": link.status,
             "source_type": link.source_type,
             "target_type": link.target_type,
-            "identity_property": link.identity_property,
+            "source_property": link.source_property,
+            "target_property": link.target_property,
             "edge_type": link.edge_type,
         },
     )
     await session.commit()
-    pair = (
-        f"{payload.source_type} ≡ {payload.target_type} anchored on {payload.identity_property} — linked, not merged."
-        if payload.kind == "anchor"
-        else f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type} declared."
-    )
+    rule = f"{payload.source_type}.{payload.source_property} = {payload.target_type}.{payload.target_property}"
+    if payload.kind == "anchor":
+        pair = f"{payload.source_type} ≡ {payload.target_type} on {rule} — linked, not merged."
+    elif payload.dataset_id:
+        pair = f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type}, records from a dataset."
+    else:
+        pair = f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type} on {rule}."
     # Say what did *not* happen: the stitch exists, and no answer changed.
     message = f"{pair} Staged — the global model is unchanged until you commit."
     return action(message, await _decorate(session, link))
@@ -297,24 +312,25 @@ async def remove_model_link(
     return action("Stitch removed. The global model no longer spans that pair.", None)
 
 
-@model_links_router.post("/model-links/preview", response_model=AnchorPreview)
-async def preview_anchor(
+@model_links_router.post("/model-links/preview", response_model=StitchPreview)
+async def preview_stitch(
     payload: PreviewRequest,
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
-) -> AnchorPreview:
+) -> StitchPreview:
     """How many the rule resolves — counted before anything is declared.
 
     A count of zero comes back as a verdict, not an error: the rule is wrong, not
     the data ("nothing resolves" in the journey).
     """
-    query = link_service.anchor_preview_query(
+    query = link_service.stitch_preview_query(
         source_type=payload.source_type,
+        source_property=payload.source_property,
         target_type=payload.target_type,
-        identity_property=payload.identity_property,
+        target_property=payload.target_property,
         case_insensitive=payload.identity_match == "case_insensitive",
     )
     try:
@@ -333,7 +349,13 @@ async def preview_anchor(
         ) from exc
     await session.commit()
     rows = result.rows or []
-    return link_service.read_preview(rows[0] if rows else {})
+    return link_service.read_preview(
+        rows[0] if rows else {},
+        source_type=payload.source_type,
+        source_property=payload.source_property,
+        target_type=payload.target_type,
+        target_property=payload.target_property,
+    )
 
 
 @model_links_router.get("/global-model", response_model=GlobalModel)

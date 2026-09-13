@@ -2,9 +2,15 @@
 
 Two domain models meet only where somebody said they meet
 (docs/for-developers/modules/connect-and-model/features/stitch-models.md). An **anchor**
-says two types are the same entity and names the property that decides it; it links
-and never merges (ST2). A **relationship link** declares a cross-model edge type
-whose records arrive in a dataset like any other data (ST4).
+says two types are the same entity; it links and never merges (ST2). A
+**relationship link** declares a cross-model edge type between them.
+
+Either way the link carries **a key on each side** (ST26) — ``source_property``
+and ``target_property``, compared as ``identity_match`` says — because the two
+models were authored apart and almost never spell the same fact the same way.
+The pair means *same entity* on an anchor and *where the edge attaches* on a
+relationship, and a relationship takes its endpoints from that pair **or** from a
+dataset, never both (ST27).
 
 The **global model** is the read-time union of the published versions plus these
 rows (ST3). Nothing here is stored: ``derive_global_model`` computes it on every
@@ -63,7 +69,8 @@ async def declare(
     source_type: str,
     target_version_id: str,
     target_type: str,
-    identity_property: str | None = None,
+    source_property: str | None = None,
+    target_property: str | None = None,
     identity_match: str = "exact",
     edge_type: str | None = None,
     dataset_id: str | None = None,
@@ -87,13 +94,38 @@ async def declare(
             )
 
     if kind == "anchor":
-        if not identity_property:
-            raise LinkRefused("identity_property_required", {"kind": kind})
+        # Both keys, always. A single name assumed to hold on both sides is a rule
+        # that only survives when the two models were authored together (ST26).
+        if not source_property or not target_property:
+            raise LinkRefused(
+                "key_required_on_each_side",
+                {"kind": kind, "source_property": source_property, "target_property": target_property},
+            )
         if edge_type:
             raise LinkRefused("edge_type_on_anchor", {"edge_type": edge_type})
+        if dataset_id:
+            raise LinkRefused("dataset_on_anchor", {"dataset_id": dataset_id})
     elif kind == "relationship":
         if not edge_type:
             raise LinkRefused("edge_type_required", {"kind": kind})
+        from_keys = bool(source_property and target_property)
+        # Keys or a dataset — one edge type with two sources of truth has no rule
+        # for which wins (ST27).
+        if from_keys and dataset_id:
+            raise LinkRefused(
+                "keys_and_dataset",
+                {"edge_type": edge_type, "dataset_id": dataset_id},
+            )
+        if not from_keys and not dataset_id:
+            raise LinkRefused(
+                "endpoints_required",
+                {"edge_type": edge_type},
+            )
+        if not from_keys and (source_property or target_property):
+            raise LinkRefused(
+                "key_required_on_each_side",
+                {"kind": kind, "source_property": source_property, "target_property": target_property},
+            )
     else:
         raise LinkRefused("unknown_link_kind", {"kind": kind})
 
@@ -111,7 +143,22 @@ async def declare(
             and link.edge_type == edge_type
         )
         if same_pair:
-            raise LinkRefused("link_already_declared", {"link_id": link.id})
+            # Named, not just refused: the card that shows this states the rule
+            # the existing stitch already carries, so the reader can change that
+            # one rather than declaring a second that disagrees with it.
+            raise LinkRefused(
+                "link_already_declared",
+                {
+                    "link_id": link.id,
+                    "kind": link.kind,
+                    "source_type": link.source_type,
+                    "target_type": link.target_type,
+                    "source_property": link.source_property,
+                    "target_property": link.target_property,
+                    "identity_match": link.identity_match,
+                    "edge_type": link.edge_type,
+                },
+            )
 
     link = ModelLink(
         graph_id=graph_id,
@@ -120,7 +167,8 @@ async def declare(
         source_type=source_type,
         target_version_id=target_version_id,
         target_type=target_type,
-        identity_property=identity_property,
+        source_property=source_property,
+        target_property=target_property,
         identity_match=identity_match,
         edge_type=edge_type,
         dataset_id=dataset_id,
@@ -210,6 +258,10 @@ class GlobalModel(BaseModel):
     staged_count: int = 0
     # Set when two anchored types collapse into one entry — "Stock once, across 4".
     collapsed: list[str] = []
+    # What the *physical* database actually holds, introspected — beside the
+    # derived counts and never added into them (ST7). A label nobody modelled is
+    # a fact about the database, not a member of the union.
+    mirror_label_count: int = 0
 
 
 async def derive_global_model(session: AsyncSession, store: ModelStore, *, graph_id: str) -> GlobalModel:
@@ -274,7 +326,22 @@ async def derive_global_model(session: AsyncSession, store: ModelStore, *, graph
         relationship_count=sum(1 for link in links if link.kind == "relationship"),
         staged_count=staged_count,
         collapsed=sorted(collapsed),
+        mirror_label_count=await _mirror_label_count(session, store, graph_id),
     )
+
+
+async def _mirror_label_count(session: AsyncSession, store: ModelStore, graph_id: str) -> int:
+    """How many labels the bound database actually carries.
+
+    The introspected model is a mirror, not a member: it is regenerated from the
+    live database and never hand-authored, so its count sits *beside* the union
+    (ST7). Zero when nobody has introspected yet — which is honest, not missing.
+    """
+    mirror = await store.get_introspected_model(session, graph_id)
+    if mirror is None:
+        return 0
+    version = await _active_or_latest(session, store, mirror)
+    return len(version.node_types) if version else 0
 
 
 async def _active_or_latest(session: AsyncSession, store: ModelStore, model: GraphModel) -> GraphVersion | None:
@@ -291,54 +358,111 @@ async def _active_or_latest(session: AsyncSession, store: ModelStore, model: Gra
 # ---------------------------------------------------------------------------
 
 
-class AnchorPreview(BaseModel):
-    """What an identity rule would actually match, counted before the link exists."""
+class StitchPreview(BaseModel):
+    """What a join rule would actually match, counted before the stitch exists.
+
+    The counts are of **distinct key values**, not of rows: a rule is right or
+    wrong about the vocabulary on each side, and a value repeated a thousand
+    times is still one thing the two models either agree about or do not.
+    """
 
     source_total: int = 0
     target_total: int = 0
     resolved: int = 0
     unresolved_source: int = 0
     unresolved_target: int = 0
+    # The first few source keys that match nothing — what "Show the N" opens.
+    # A count tells you the rule is wrong; the values tell you *how*.
+    unresolved_sample: list[str] = []
+    # Whether there was anything to judge. A side with no rows carrying the key
+    # cannot tell you a rule is wrong — it tells you the data has not arrived.
+    # Models are authored before data lands, so that is the ordinary case, and
+    # refusing the stitch there would refuse the ordinary order of work.
+    countable: bool = True
     # Stated plainly when nothing matches: the rule is wrong, not the data.
     verdict: str = ""
 
 
-def anchor_preview_query(
+#: How many unmatched keys the preview carries back. Enough to see the shape of
+#: what is missing, few enough that the payload stays a preview.
+SAMPLE_SIZE = 25
+
+
+def stitch_preview_query(
     *,
     source_type: str,
+    source_property: str,
     target_type: str,
-    identity_property: str,
+    target_property: str,
     case_insensitive: bool = False,
 ) -> str:
-    """openCypher that counts what the rule resolves, without writing anything."""
-    value = f"toLower(toString(x.`{identity_property}`))" if case_insensitive else f"x.`{identity_property}`"
+    """openCypher that counts what the rule resolves, without writing anything.
+
+    A key on each side (ST26), so the two property names are read separately —
+    the commonest stitch is exactly the one where they differ.
+    """
+
+    def key(var: str, prop: str) -> str:
+        raw = f"{var}.`{prop}`"
+        return f"toLower(toString({raw}))" if case_insensitive else raw
+
     return (
-        f"MATCH (x:`{source_type}`) WHERE x.`{identity_property}` IS NOT NULL "
-        f"WITH collect(DISTINCT {value}) AS source_keys "
-        f"MATCH (y:`{target_type}`) WHERE y.`{identity_property}` IS NOT NULL "
-        f"WITH source_keys, collect(DISTINCT "
-        f"{value.replace('x.', 'y.')}) AS target_keys "
+        f"MATCH (x:`{source_type}`) WHERE x.`{source_property}` IS NOT NULL "
+        f"WITH collect(DISTINCT {key('x', source_property)}) AS source_keys "
+        f"MATCH (y:`{target_type}`) WHERE y.`{target_property}` IS NOT NULL "
+        f"WITH source_keys, collect(DISTINCT {key('y', target_property)}) AS target_keys "
         f"RETURN size(source_keys) AS source_total, size(target_keys) AS target_total, "
-        f"size([k IN source_keys WHERE k IN target_keys]) AS resolved"
+        f"size([k IN source_keys WHERE k IN target_keys]) AS resolved, "
+        f"[k IN source_keys WHERE NOT k IN target_keys][0..{SAMPLE_SIZE}] AS unresolved_sample"
     )
 
 
-def read_preview(row: dict[str, Any]) -> AnchorPreview:
-    """Turn one result row into the preview the panel shows."""
+def read_preview(
+    row: dict[str, Any],
+    *,
+    source_type: str = "",
+    source_property: str = "",
+    target_type: str = "",
+    target_property: str = "",
+) -> StitchPreview:
+    """Turn one result row into the preview the panel shows.
+
+    The verdict names both keys because that is the sentence a person has to
+    judge: it is ``Sector.gics_code`` and ``Theme.theme_code`` that have nothing
+    in common, and saying so is the difference between *your rule is wrong* and
+    *something went wrong*.
+    """
     source_total = int(row.get("source_total") or 0)
     target_total = int(row.get("target_total") or 0)
     resolved = int(row.get("resolved") or 0)
-    if resolved == 0:
-        verdict = "Nothing resolves under this rule — the identity property is wrong, not the data."
-    elif resolved == source_total == target_total:
-        verdict = "Every value on both sides resolves."
+    sample = [str(v) for v in (row.get("unresolved_sample") or [])]
+    unresolved_source = max(0, source_total - resolved)
+    left = f"{source_type}.{source_property}" if source_type and source_property else "the source key"
+    right = f"{target_type}.{target_property}" if target_type and target_property else "the target key"
+    countable = source_total > 0 and target_total > 0
+    if not countable:
+        empty = left if source_total == 0 else right
+        verdict = (
+            f"Nothing to count yet — no records carry a {empty}. "
+            "The rule stands until data arrives to judge it against."
+        )
+    elif resolved == 0:
+        verdict = f"Nothing resolves under this rule — no {left} equals any {right}. The rule is wrong, not the data."
+    elif unresolved_source == 0:
+        verdict = f"Every {left} resolves against a {right}."
     else:
-        verdict = f"{resolved} of {source_total} resolve against {target_total} on the other side."
-    return AnchorPreview(
+        noun = "row carries" if unresolved_source == 1 else "rows carry"
+        verdict = (
+            f"{unresolved_source:,} {source_type or 'source'} {noun} a {source_property or 'key'} "
+            f"that no {right} equals. Counted before the stitch exists, never after."
+        )
+    return StitchPreview(
         source_total=source_total,
         target_total=target_total,
         resolved=resolved,
-        unresolved_source=max(0, source_total - resolved),
+        unresolved_source=unresolved_source,
         unresolved_target=max(0, target_total - resolved),
+        unresolved_sample=sample,
+        countable=countable,
         verdict=verdict,
     )

@@ -1898,7 +1898,13 @@ export function GraphDetailPage() {
 					// (ST24).
 					setAllModelsOpen(false);
 				}}
-				onOpenGlobalModel={() => setGlobalModelOpen(true)}
+				onOpenGlobalModel={() => {
+					setGlobalModelOpen(true);
+					// The union replaces the landscape, as one model does (ST24) —
+					// `allModelsOpen` outranks it in `activePageId`, so leaving it set
+					// added the tab and then never showed it.
+					setAllModelsOpen(false);
+				}}
 				onOpenAllModels={() => setAllModelsOpen(true)}
 			/>
 		) : settingsPanel.section === "imports" ? (

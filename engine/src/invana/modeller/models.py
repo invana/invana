@@ -430,16 +430,23 @@ class ModelLink(Base):
     target_version_id: Mapped[str] = mapped_column(ForeignKey("graph_versions.id", ondelete="CASCADE"), nullable=False)
     target_type: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    # anchor: the property both sides are matched on, and how. No score, ever (C3).
-    identity_property: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # A key on each side, and how the two compare (ST26). One property name
+    # assumed to hold on both sides is a rule that only survives when the two
+    # models were authored together, which is the one case stitching is not for:
+    # `Company.ticker` and `Stock.nse_symbol` are the ordinary shape. The pair
+    # reads *same entity* on an anchor and *where the edge attaches* on a
+    # relationship, because it is the same question both times. No score, ever (C3).
+    source_property: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    target_property: Mapped[str | None] = mapped_column(String(255), nullable=True)
     identity_match: Mapped[str] = mapped_column(
         Enum("exact", "case_insensitive", name="model_link_match_enum"),
         default="exact",
         nullable=False,
     )
 
-    # relationship: the edge type declared between the two, and the dataset its
-    # records arrive with.
+    # relationship: the edge type declared between the two, and — when the edge
+    # is its own fact rather than a key the records already carry — the dataset
+    # its records arrive with. Keys or a dataset, never both (ST27).
     edge_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 

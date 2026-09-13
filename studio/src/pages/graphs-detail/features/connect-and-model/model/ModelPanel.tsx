@@ -32,6 +32,7 @@ import {
 	useDiscardStagedChangeMutation,
 	useDiscardStagedSetMutation,
 	useGlobalModelQuery,
+	useModelLinksQuery,
 	useModelQuery,
 	useModelVersionQuery,
 	useModelVersionsQuery,
@@ -62,6 +63,7 @@ import type {
 } from "@/types/models";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
+	Badge,
 	Breadcrumb,
 	BreadcrumbItem,
 	BreadcrumbLink,
@@ -72,9 +74,13 @@ import {
 	CardFooter,
 	PanelStack,
 	type PanelStackSection,
-	PropertyList,
-	PropertyRow,
 	Spinner,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
 	cn,
 } from "@invana/ui";
 import {
@@ -82,6 +88,7 @@ import {
 	Check,
 	Download,
 	LayoutGrid,
+	Link2,
 	Lock,
 	Pencil,
 	Plus,
@@ -267,6 +274,7 @@ export function ModelPanel({
 								onOpenCanvas(id);
 							}}
 							onOpenGlobalModel={onOpenGlobalModel}
+							onNewModel={() => setEditingModel("new")}
 						/>
 					);
 				}}
@@ -355,6 +363,7 @@ function ModelListView({
 	selectedModelId,
 	onOpenModel,
 	onOpenGlobalModel,
+	onNewModel,
 }: {
 	username: string;
 	graphSlug: string;
@@ -364,19 +373,27 @@ function ModelListView({
 	selectedModelId: string | null;
 	onOpenModel: (id: string) => void;
 	onOpenGlobalModel?: () => void;
+	onNewModel: () => void;
 }) {
 	// Graph scope: no model is selected here, and the staged set spans the Graph.
-	const { section: stitchesSection, dialog: stitchesDialog } =
-		useStitchesSection({
-			username,
-			graphSlug,
-			versionId: null,
-			selection: null,
-			scope: "graph",
-			onOpenGlobalModel,
-		});
+	const {
+		section: stitchesSection,
+		dialog: stitchesDialog,
+		declare: onDeclareStitch,
+	} = useStitchesSection({
+		username,
+		graphSlug,
+		versionId: null,
+		selection: null,
+		scope: "graph",
+		onOpenGlobalModel,
+	});
 	const globalModel = useGlobalModelQuery(username, graphSlug);
 	const derived = globalModel.data;
+	const links = useModelLinksQuery(username, graphSlug);
+	const staged = (links.data ?? []).filter((l) => l.status === "staged").length;
+	const active = (links.data ?? []).length - staged;
+	const unpublished = rows.filter((m) => !m.active_version).length;
 
 	const sections: PanelStackSection[] = [
 		{
@@ -418,24 +435,62 @@ function ModelListView({
 			content: (
 				<div className="px-3 pb-2.5">
 					{derived ? (
-						<PropertyList labelWidth={92}>
-							<PropertyRow label="node types">
-								{derived.node_types.length}
-							</PropertyRow>
-							<PropertyRow label="edge types">
-								{derived.edge_types.length}
-							</PropertyRow>
-							<PropertyRow label="stitches">
-								{derived.link_count} — {derived.anchor_count} anchors ·{" "}
-								{derived.relationship_count} relationships
-							</PropertyRow>
-							{/* Beside the union, never inside it (ST21). */}
-							{derived.staged_count > 0 ? (
-								<PropertyRow label="staged">
-									{derived.staged_count} — not counted above
-								</PropertyRow>
-							) : null}
-						</PropertyList>
+						// Three columns, because each row answers two questions — how
+						// many, and derived from what. A count with no provenance is a
+						// count nobody can check (the *Global model* artboard, T4).
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Derived</TableHead>
+									<TableHead className="text-right">Count</TableHead>
+									<TableHead>From</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								<TableRow>
+									<TableCell>Node types</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{derived.node_types.length}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{derived.model_count}{" "}
+										{derived.model_count === 1 ? "model" : "models"}
+									</TableCell>
+								</TableRow>
+								<TableRow>
+									<TableCell>Edge types</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{derived.edge_types.length}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{derived.model_count}{" "}
+										{derived.model_count === 1 ? "model" : "models"}
+									</TableCell>
+								</TableRow>
+								<TableRow>
+									<TableCell>Stitches</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{derived.link_count}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{derived.anchor_count} anchors ·{" "}
+										{derived.relationship_count} relationships
+									</TableCell>
+								</TableRow>
+								{/* Beside the union, never inside it (ST21). */}
+								{derived.staged_count > 0 ? (
+									<TableRow>
+										<TableCell className="text-warning">Staged</TableCell>
+										<TableCell className="text-right tabular-nums text-warning">
+											{derived.staged_count}
+										</TableCell>
+										<TableCell className="text-muted-foreground">
+											not counted above
+										</TableCell>
+									</TableRow>
+								) : null}
+							</TableBody>
+						</Table>
 					) : (
 						<p className="text-sm text-muted-foreground">
 							Derived on read from every published model plus its active
@@ -458,12 +513,65 @@ function ModelListView({
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
+			{/* The landscape's meta line. Counts, the one rule that is easiest to
+			    get wrong about an anchor, and the two things you start here — as
+			    the *All models* artboard draws it (T1). This is the only place the
+			    counts are stated; the canvas beside it carries none (ST22). */}
+			<div className="flex flex-wrap items-center gap-1.5 px-4 pt-2 pb-1">
+				<Badge variant="outline" size="xs">
+					{total} {total === 1 ? "model" : "models"}
+				</Badge>
+				<Badge variant="soft" tone="success" size="xs">
+					{active} {active === 1 ? "stitch" : "stitches"} · active
+				</Badge>
+				{staged > 0 ? (
+					<Badge variant="soft" tone="warning" size="xs">
+						{staged} staged
+					</Badge>
+				) : null}
+				{unpublished > 0 ? (
+					<Badge variant="soft" tone="warning" size="xs">
+						{unpublished} unpublished
+					</Badge>
+				) : null}
+				<span className="flex-1" />
+				<span className="text-meta text-muted-foreground">
+					an anchor links, never merges
+				</span>
+				{/* The two things you start from the landscape, as words. The header
+				    icons above do the rest; these two are named because they are what
+				    a person is here to do (T1). */}
+				<Button size="xs" onClick={onDeclareStitch}>
+					<Link2 />
+					Declare a stitch
+				</Button>
+				<Button size="xs" variant="outline" onClick={onNewModel}>
+					<Plus />
+					New model
+				</Button>
+			</div>
 			<div className="min-h-0 flex-1">
 				<PanelStack sections={sections} withHandle />
 			</div>
 			<PanelStatusBar
-				left={<StatusCrumb active>Models ({total})</StatusCrumb>}
-				right="a model belongs to its domain, not to this Graph"
+				left={<StatusCrumb active>Models</StatusCrumb>}
+				middle={[
+					<StatusCount key="stitches">
+						{active + staged} {active + staged === 1 ? "stitch" : "stitches"}
+					</StatusCount>,
+					...(staged > 0
+						? [
+								<StatusCount key="staged" tone="warning">
+									{staged} staged
+								</StatusCount>,
+							]
+						: []),
+				]}
+				right={
+					derived
+						? `${derived.node_types.length} types derived`
+						: "a model belongs to its domain, not to this Graph"
+				}
 			/>
 			{stitchesDialog}
 		</div>

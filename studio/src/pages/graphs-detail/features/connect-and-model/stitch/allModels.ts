@@ -65,13 +65,81 @@ export interface FrameNodeData {
 	empty?: boolean;
 }
 
+/**
+ * What a stitch *says*, in one line — the pair, as the design writes it.
+ *
+ * `NewsArticles.Company ≡ MarketData.Stock` for an anchor, and
+ * `Brokerage.Order -[FOR]-> MarketData.Stock` for a relationship. One helper,
+ * because the same line is the list row's title, the remove dialog's subject and
+ * the refusal's — three places that must never word it differently.
+ */
+export const stitchPair = (link: ModelLink, qualified = true): string => {
+	const left = qualified
+		? `${link.source_model ?? "?"}.${link.source_type}`
+		: link.source_type;
+	const right = qualified
+		? `${link.target_model ?? "?"}.${link.target_type}`
+		: link.target_type;
+	const middle = link.kind === "anchor" ? "≡" : `-[${link.edge_type ?? "?"}]->`;
+	return `${left} ${middle} ${right}`;
+};
+
+/**
+ * Where its endpoints come from, in one line.
+ *
+ * A key on each side reads as the rule itself (ST26); a dataset reads as the
+ * dataset (ST27). An anchor adds how the two compare, because *exact* and
+ * *case insensitive* are different claims about the same pair of columns.
+ */
+export const stitchRule = (link: ModelLink, datasetName?: string): string => {
+	if (link.source_property && link.target_property) {
+		const rule = `${link.source_type}.${link.source_property} = ${link.target_type}.${link.target_property}`;
+		return link.kind === "anchor" ? `${rule} · ${link.identity_match}` : rule;
+	}
+	return `records from ${datasetName ?? "a"} dataset`;
+};
+
+/**
+ * The label the crossing carries on the canvas — two of them, one per altitude.
+ *
+ * **Types** (frames open) gets the rule: `Company.ticker ≡ Stock.nse_symbol`,
+ * `FOR · Order.instrument_isin = Stock.isin`. It says what a reader would
+ * otherwise have to open the stitch to learn, and the point of drawing the
+ * crossing is that they do not have to.
+ *
+ * **Models** (frames closed) gets the mark: `≡`, or the bare edge type. Up there
+ * a frame is a tab a few characters wide, and a rule printed across five of them
+ * is a rule nobody reads and four names nobody can (ST15, ST32).
+ */
+const stitchLabels = (link: ModelLink): { label: string; short: string } => {
+	const keyed = link.source_property && link.target_property;
+	if (link.kind === "anchor") {
+		return {
+			label: keyed
+				? `${link.source_type}.${link.source_property} ≡ ${link.target_type}.${link.target_property}`
+				: "≡",
+			short: "≡",
+		};
+	}
+	const edge = link.edge_type ?? "relationship";
+	return {
+		label: keyed
+			? `${edge} · ${link.source_type}.${link.source_property} = ${link.target_type}.${link.target_property}`
+			: edge,
+		short: edge,
+	};
+};
+
 export interface FrameEdgeData {
 	kind: "edge-type" | "stitch";
 	/** Stitch only. */
 	linkId?: string;
 	/** Stitch only — declared but not committed, so the union does not span it yet (ST21). */
 	staged?: boolean;
+	/** What it says at the types altitude — the rule. */
 	label: string;
+	/** What it says at the models altitude — the mark. */
+	short: string;
 }
 
 /**
@@ -195,7 +263,7 @@ export function buildAllModelsData(
 						source: memberIdOf(t.modelId, src),
 						target: memberIdOf(t.modelId, tgt),
 						type: e.name,
-						data: { kind: "edge-type", label: e.name },
+						data: { kind: "edge-type", label: e.name, short: e.name },
 					});
 				}
 			}
@@ -239,10 +307,7 @@ export function buildAllModelsData(
 				kind: "stitch",
 				linkId: l.id,
 				staged: isStaged,
-				label:
-					l.kind === "anchor"
-						? `≡ ${l.identity_property ?? ""}`.trim()
-						: (l.edge_type ?? "relationship"),
+				...stitchLabels(l),
 			},
 		});
 	}
