@@ -1,0 +1,29 @@
+---
+"invana": minor
+---
+
+Two datasets you can actually stitch — news-articles and twitter (stitch-models.md, Fixtures).
+
+Stitching had nothing to be tried on. `datasets/` held three unrelated graphs, and air-routes
+— the one everybody loads — carried no model at all, so there was never a second published
+version to link to. **news-articles** (aviation coverage: articles, outlets, carriers, routes,
+cities, countries) and **twitter** (posts, accounts, hashtags) now sit beside it as one story
+told from three angles, and air-routes gains an authored `graph-model.json` so it can be the
+other side of a link.
+
+The keys are **read out of the neighbouring dataset at generation time, never retyped** —
+airport codes and country codes out of air-routes, article URLs and topic tags out of
+news-articles. So a declared rule resolves against rows that exist: 63/63 cities onto
+airports, 65/65 post links onto articles, 26/26 airline accounts onto carriers.
+`python datasets/verify_stitches.py` counts every rule without a database, and the six
+hashtags with no topic behind them are deliberate — a fixture where everything matches
+teaches nothing about a preview.
+
+All five shapes are covered: an anchor on a shared property name, an anchor matched
+`case_insensitive`, W1 (a different key on each side), W2 (a foreign key already on the
+records) and W3 (endpoints arriving in their own dataset, `twitter/stitches/ABOUT.json`).
+
+Each dataset folder now carries the same graph twice, and the two paths never see each
+other's files: `nodes/*.json` + `edges/*.json` + `model.json` for `invana datasets import`,
+`nodes/*.csv` + `relationships/*.csv` for `invana loader`, and `graph-model.json` for
+`invana models import`.
