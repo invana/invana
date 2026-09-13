@@ -23,7 +23,9 @@ All five shapes are covered: an anchor on a shared property name, an anchor matc
 `case_insensitive`, W1 (a different key on each side), W2 (a foreign key already on the
 records) and W3 (endpoints arriving in their own dataset, `twitter/stitches/ABOUT.json`).
 
-Each dataset folder now carries the same graph twice, and the two paths never see each
-other's files: `nodes/*.json` + `edges/*.json` + `model.json` for `invana datasets import`,
-`nodes/*.csv` + `relationships/*.csv` for `invana loader`, and `graph-model.json` for
-`invana models import`.
+Each dataset folder holds **one copy** of its records — `nodes/*.json` + `edges/*.json` +
+`model.json` for `invana datasets import`, and `graph-model.json` for `invana models import`.
+`generate_dataset.py --csv` writes the gold-standard CSV `invana loader` reads, gitignored
+rather than committed: a second copy of the same records is a copy that can disagree with
+the first, and the bulk path writes no model, so what it loads cannot be stitched at all.
+air-routes stays the CSV fixture.
