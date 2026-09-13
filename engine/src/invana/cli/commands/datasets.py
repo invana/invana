@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 
 import click
 from sqlalchemy import or_, select
@@ -141,3 +143,112 @@ async def _run_import(
             raise SystemExit(2)
     finally:
         await engine.dispose()
+
+
+@datasets_cmd.command("check")
+@click.argument("path", type=click.Path(exists=True, file_okay=False))
+@click.option("--json", "as_json", is_flag=True, help="Emit the report as JSON.")
+def check_cmd(path: str, as_json: bool) -> None:
+    """Resolve a bundle's declared stitches against the files on disk.
+
+    A preflight (load-data.md LD12): it reads `stitches.json` and the datasets beside it,
+    and never opens a Graph, a connection or a database. Nothing is declared here —
+    declaring a stitch is Studio and the API.
+
+    Exits non-zero when a rule resolves nothing, or when a rule that did not declare
+    itself `partial` leaves values unresolved.
+    """
+    from invana.datasets.bundle import BundleError, check
+
+    try:
+        report = check(Path(path))
+    except BundleError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    manifest, results = report.manifest, report.rules
+
+    if as_json:
+        click.echo(
+            json.dumps(
+                {
+                    "name": manifest.name,
+                    "datasets": [
+                        {
+                            "name": d.name,
+                            "nodes": d.nodes,
+                            "edges": d.edges,
+                            "deferred": d.deferred,
+                            "passed": d.passed,
+                            "error": d.error,
+                            "findings": [
+                                {"check": f.check, "detail": f.detail, "count": f.count, "samples": f.samples}
+                                for f in d.findings
+                            ],
+                        }
+                        for d in report.datasets
+                    ],
+                    "passed": report.passed,
+                    "rules": [
+                        {
+                            "id": r.rule.id,
+                            "kind": r.rule.kind,
+                            "rule": r.rule.describe(),
+                            "resolved": r.resolved,
+                            "total": r.total,
+                            "rows": r.rows,
+                            "unresolved": r.unresolved[:25],
+                            "passed": r.passed,
+                            "error": r.error,
+                        }
+                        for r in results
+                    ],
+                },
+                indent=2,
+            )
+        )
+    else:
+        click.echo(f"\n{manifest.name} — {len(manifest.datasets)} datasets, {len(results)} rules\n")
+
+        # Structure first, then the joins (LD15).
+        click.echo("  datasets")
+        for d in report.datasets:
+            if d.error:
+                click.echo(f"  FAIL {d.name:<57} {d.error}")
+                continue
+            counted = f"{d.nodes} nodes, {d.edges} edges"
+            note = f"  {d.deferred} endpoints deferred" if d.deferred else ""
+            click.echo(f"  {'ok  ' if d.passed else 'FAIL'} {d.name:<57} {counted}{note}")
+            for finding in d.findings:
+                click.echo(f"       {finding.check}: {finding.count} {finding.detail}")
+                for sample in finding.samples:
+                    click.echo(f"         · {sample}")
+
+        section = None
+        for r in results:
+            heading = "anchors" if r.rule.kind == "anchor" else "relationships"
+            if heading != section:
+                section = heading
+                click.echo(f"  {heading}")
+            if r.error:
+                click.echo(f"  FAIL {r.rule.id:<4} {r.rule.describe()}")
+                click.echo(f"       {r.error}")
+                continue
+            match = "  (ci)" if r.rule.identity_match == "case_insensitive" else ""
+            mark = "ok  " if r.passed else "FAIL"
+            counted = f"{r.resolved}/{r.total} keys" if r.countable else "no records to count"
+            click.echo(f"  {mark} {r.rule.id:<4} {r.rule.describe() + match:<52} {counted:>20}  {r.rows:>5} rows")
+            if r.unresolved:
+                what = "overlap only" if r.rule.partial else "unresolved"
+                shown = ", ".join(r.unresolved[:6])
+                click.echo(f"       {what}: {shown}{' …' if len(r.unresolved) > 6 else ''}")
+
+        ok_datasets = sum(1 for d in report.datasets if d.passed)
+        ok_rules = sum(1 for r in results if r.passed)
+        click.echo(
+            f"\n{len(report.datasets)} datasets, {ok_datasets} clean · {len(results)} rules, {ok_rules} resolve."
+        )
+
+    # A structural failure counts as much as a rule that does not resolve (LD15) — an exit
+    # code that ignored half the report would pass a broken bundle through CI.
+    if not report.passed:
+        raise SystemExit(1)
