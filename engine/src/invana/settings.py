@@ -55,6 +55,15 @@ class Settings(BaseSettings):
     auth_token_bytes: int = 32  # bytes of entropy for opaque refresh tokens
     auth_access_token_ttl_minutes: int = 15
     auth_refresh_token_ttl_days: int = 7
+    # How many live personal access tokens one person may hold (PT: C9). The
+    # ceiling is named in the refusal, never enforced silently.
+    auth_max_personal_access_tokens: int = 20
+    # How often a token's `last_used_at` is written while it is in use (PT8).
+    auth_token_last_used_throttle_seconds: int = 60
+    # The expiries a person may pick when minting a token (PT7). Studio renders
+    # the picker from this list, and creation refuses anything outside it — so a
+    # deployment changes the offer in one place. "Never" is always on offer.
+    auth_token_expiry_day_choices: list[int] = [30, 90, 365]
     # Username change cooldown — docs/for-developers/modules/identity-and-access/spec.md. PATCH /auth/me with a new
     # username inside the
     # window returns 409. Set to 0 to disable the cooldown (useful in tests).

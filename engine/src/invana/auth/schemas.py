@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, field_validator
 
 from invana.settings import settings
 
@@ -153,3 +153,60 @@ class ChangePasswordRequest(BaseModel):
 
 class DeleteMeRequest(BaseModel):
     password: str
+
+
+# ---------------------------------------------------------------------------
+# Personal access tokens
+# (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md)
+# ---------------------------------------------------------------------------
+
+# The expiries offered at creation come from settings (PT7), so a deployment
+# changes the offer in one place. `None` is "never" — a deliberate choice, not
+# the absence of one, so the client sends it explicitly.
+
+
+class PersonalAccessTokenOut(BaseModel):
+    """A token as the list shows it. The secret is not here, and never can be (PT2)."""
+
+    id: str
+    name: str
+    # Display tail only — `invana_pat_…abcd`.
+    last_four: str
+    created_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime | None
+    # Derived, not stored: an expired row stays in the list so it can explain
+    # what stopped working (PT7).
+    expired: bool
+
+
+class PersonalAccessTokenCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    # Omitted or null → never expires. Any other value must be one the
+    # deployment offers.
+    expires_in_days: int | None = Field(default=None, gt=0)
+
+    @field_validator("expires_in_days")
+    @classmethod
+    def _offered(cls, value: int | None) -> int | None:
+        choices = settings.auth_token_expiry_day_choices
+        if value is not None and value not in choices:
+            offered = ", ".join(str(c) for c in choices)
+            raise ValueError(f"Expiry must be one of: {offered} days, or omitted for no expiry.")
+        return value
+
+
+class PersonalAccessTokenCreated(BaseModel):
+    """The one and only time the secret is returned (PT2)."""
+
+    token: PersonalAccessTokenOut
+    secret: str
+
+
+class PersonalAccessTokenList(BaseModel):
+    """The list, plus what the deployment allows — so the picker and the ceiling
+    are rendered from configuration rather than restated in Studio."""
+
+    tokens: list[PersonalAccessTokenOut]
+    expiry_day_choices: list[int]
+    max_tokens: int

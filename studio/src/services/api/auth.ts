@@ -2,6 +2,8 @@ import { apiClient } from "@/services/api/client";
 import type {
 	AuthResponse,
 	AuthUser,
+	PersonalAccessTokenCreated,
+	PersonalAccessTokenList,
 	ThemeSelection,
 	UsernameAvailabilityResponse,
 } from "@/types/auth";
@@ -52,5 +54,25 @@ export const authApi = {
 
 	deleteMe: async (password: string) => {
 		await apiClient.delete("/api/v1/auth/me", { data: { password } });
+	},
+
+	// Personal access tokens
+	// (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md).
+	// Every call here needs a session — a token cannot manage tokens (PT4).
+	listTokens: async () =>
+		(await apiClient.get<PersonalAccessTokenList>("/api/v1/auth/me/tokens"))
+			.data,
+
+	// `expires_in_days: null` is "never" — a choice the client states, not omits.
+	createToken: async (name: string, expires_in_days: number | null) =>
+		(
+			await apiClient.post<PersonalAccessTokenCreated>(
+				"/api/v1/auth/me/tokens",
+				{ name, expires_in_days },
+			)
+		).data,
+
+	revokeToken: async (id: string) => {
+		await apiClient.delete(`/api/v1/auth/me/tokens/${id}`);
 	},
 };

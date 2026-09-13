@@ -45,3 +45,9 @@ async def session(db_engine):
     async with factory() as sess:
         yield sess
         await sess.rollback()
+
+
+@pytest_asyncio.fixture
+async def session_factory(db_engine):
+    """A factory bound to the same isolated schema — route tests open their own sessions."""
+    return async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)

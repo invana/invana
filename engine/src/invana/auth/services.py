@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from invana.auth import jwt as jwt_codec
-from invana.auth.models import User
+from invana.auth.models import PersonalAccessToken, User
 from invana.auth.passwords import WeakPasswordError, hash_password, verify_password
 from invana.auth.schemas import (
     USERNAME_MAX,
@@ -29,12 +29,18 @@ from invana.auth.schemas import (
     GraphMembershipOut,
     LoginRequest,
     MePatchRequest,
+    PersonalAccessTokenCreated,
+    PersonalAccessTokenCreateRequest,
+    PersonalAccessTokenList,
+    PersonalAccessTokenOut,
     RegisterRequest,
     UsernameAvailabilityResponse,
     UserOut,
 )
 from invana.auth.tokens import (
     find_active_refresh_token,
+    generate_personal_access_token,
+    hash_token,
     issue_refresh_token,
     revoke_all_refresh_tokens_for_user,
     revoke_refresh_token,
@@ -544,5 +550,108 @@ async def admin_set_password(session: AsyncSession, *, user: User, new_password:
         target_id=user.id,
         actor_type=ActorType.system,
         details={"via": "cli"},
+        trace_id=current_trace_id(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Personal access tokens
+# (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md)
+# ---------------------------------------------------------------------------
+
+
+def _token_out(row: PersonalAccessToken, *, now: datetime | None = None) -> PersonalAccessTokenOut:
+    now = now or datetime.now(UTC)
+    expires_at = row.expires_at
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return PersonalAccessTokenOut(
+        id=row.id,
+        name=row.name,
+        last_four=row.last_four,
+        created_at=row.created_at,
+        last_used_at=row.last_used_at,
+        expires_at=row.expires_at,
+        expired=expires_at is not None and expires_at <= now,
+    )
+
+
+async def _live_tokens(session: AsyncSession, *, user_id: str) -> list[PersonalAccessToken]:
+    """Every token the owner still holds — revoked rows leave the list entirely."""
+    stmt = (
+        select(PersonalAccessToken)
+        .where(PersonalAccessToken.user_id == user_id, PersonalAccessToken.revoked_at.is_(None))
+        .order_by(PersonalAccessToken.created_at.desc())
+    )
+    return list((await session.execute(stmt)).scalars())
+
+
+async def list_personal_access_tokens(session: AsyncSession, *, user: User) -> PersonalAccessTokenList:
+    return PersonalAccessTokenList(
+        tokens=[_token_out(row) for row in await _live_tokens(session, user_id=user.id)],
+        expiry_day_choices=list(settings.auth_token_expiry_day_choices),
+        max_tokens=settings.auth_max_personal_access_tokens,
+    )
+
+
+async def create_personal_access_token(
+    session: AsyncSession, *, user: User, payload: PersonalAccessTokenCreateRequest
+) -> PersonalAccessTokenCreated:
+    """Mint a token and hand back its secret — the one time it is readable (PT2)."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Name a token so you can recognise it later.")
+
+    existing = await _live_tokens(session, user_id=user.id)
+    ceiling = settings.auth_max_personal_access_tokens
+    if len(existing) >= ceiling:
+        # Name the ceiling and the count — a silent failure here is a person
+        # debugging their script instead of their token list (C9).
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail=f"You already hold {len(existing)} access tokens, the maximum is {ceiling}. Revoke one first.",
+        )
+    if any(row.name == name for row in existing):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"You already have a token named '{name}'.")
+
+    secret = generate_personal_access_token()
+    expires_at = (
+        datetime.now(UTC) + timedelta(days=payload.expires_in_days) if payload.expires_in_days is not None else None
+    )
+    row = PersonalAccessToken(
+        user_id=user.id,
+        name=name,
+        token_hash=hash_token(secret),
+        last_four=secret[-4:],
+        expires_at=expires_at,
+    )
+    session.add(row)
+    await session.flush()
+    await emit_event(
+        session,
+        action=event_actions.TOKEN_CREATE,
+        target_kind=event_actions.TARGET_TOKEN,
+        target_id=row.id,
+        actor_id=user.id,
+        details={"name": row.name, "expires_at": expires_at.isoformat() if expires_at else None},
+        trace_id=current_trace_id(),
+    )
+    return PersonalAccessTokenCreated(token=_token_out(row), secret=secret)
+
+
+async def revoke_personal_access_token(session: AsyncSession, *, user: User, token_id: str) -> None:
+    """Revoke one token. The row keeps its stamp so a later call is told it was revoked,
+    rather than that it never existed."""
+    row = await session.get(PersonalAccessToken, token_id)
+    if row is None or row.user_id != user.id or row.revoked_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Token not found.")
+    row.revoked_at = datetime.now(UTC)
+    await emit_event(
+        session,
+        action=event_actions.TOKEN_REVOKE,
+        target_kind=event_actions.TARGET_TOKEN,
+        target_id=row.id,
+        actor_id=user.id,
+        details={"name": row.name},
         trace_id=current_trace_id(),
     )

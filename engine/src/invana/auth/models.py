@@ -9,6 +9,10 @@ GraphConnection per docs/for-developers/modules/identity-and-access/spec.md.
                         (login identity when present). ``is_superuser`` is the
                         platform-level flag (gates starlette-admin and DB-level ops).
 - ``refresh_tokens``  — opaque, hashed refresh-token store.
+- ``personal_access_tokens``
+                      — long-lived, hashed credentials a person mints for a script
+                        (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md).
+                        Carries identity, never a scope (PT1).
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from invana.modeller.models import Base
@@ -65,6 +69,9 @@ class User(Base):
     )
 
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    personal_access_tokens: Mapped[list[PersonalAccessToken]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
     memberships: Mapped[list[GraphMember]] = relationship(  # noqa: F821 — forward ref resolved via SQLAlchemy registry
         back_populates="user",
         cascade="all, delete-orphan",
@@ -84,3 +91,34 @@ class RefreshToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     user: Mapped[User] = relationship(back_populates="refresh_tokens")
+
+
+class PersonalAccessToken(Base):
+    """A long-lived credential carrying its owner's identity (PT1).
+
+    Only the sha256 hash is stored (PT2) — the secret is returned once, at
+    creation, and cannot be read back. ``last_four`` is display only, so a person
+    can tell two rows apart in the list.
+    """
+
+    __tablename__ = "personal_access_tokens"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_pat_user_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # What the person called it. Unique per owner so a revoke confirms by name.
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    # Display tail — `invana_pat_…abcd`. Never enough to reconstruct the secret.
+    last_four: Mapped[str] = mapped_column(String(4), nullable=False)
+    # NULL = never expires (PT7).
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Touched at most once a minute per token, so a busy script is not a write
+    # per request (PT8).
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="personal_access_tokens")

@@ -10,7 +10,7 @@ from starlette_admin import DropDown, StringField
 from starlette_admin.contrib.sqla import Admin, ModelView
 
 from invana.agents.models import Agent
-from invana.auth.models import RefreshToken, User
+from invana.auth.models import PersonalAccessToken, RefreshToken, User
 from invana.canvases.models import Canvas, CanvasState
 from invana.datasets.models import Dataset, ImportJob
 from invana.events.models import Event
@@ -269,6 +269,34 @@ class RefreshTokenView(ModelView):
     sortable_fields = ["created_at", "expires_at", "revoked_at"]
 
     # Refresh tokens are session state — view + revoke (delete) only.
+    def can_create(self, request: Request) -> bool:
+        return False
+
+    def can_edit(self, request: Request) -> bool:
+        return False
+
+
+class PersonalAccessTokenView(ModelView):
+    label = "Personal access tokens"
+    icon = "fa fa-key"
+    # `token_hash` is excluded — a hash is still a credential lookup key, and the
+    # secret itself was never stored
+    # (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md PT2).
+    fields = [
+        "id",
+        "user_id",
+        "name",
+        "last_four",
+        "expires_at",
+        "last_used_at",
+        "revoked_at",
+        "created_at",
+    ]
+    search_fields = ["name"]
+    sortable_fields = ["created_at", "last_used_at", "expires_at", "revoked_at"]
+
+    # An operator may revoke one, never mint or re-point one — a token belongs to
+    # the person whose identity it carries.
     def can_create(self, request: Request) -> bool:
         return False
 
@@ -730,6 +758,7 @@ def mount_admin(app: FastAPI) -> None:
             views=[
                 UserView(User, label="Users", icon="fa fa-user"),
                 RefreshTokenView(RefreshToken, label="Refresh tokens", icon="fa fa-key"),
+                PersonalAccessTokenView(PersonalAccessToken, label="Personal access tokens", icon="fa fa-key"),
             ],
         ),
     )

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth import services
-from invana.auth.deps import get_current_user, require_superuser
+from invana.auth.deps import get_current_user, require_session_auth, require_superuser
 from invana.auth.models import User
 from invana.auth.schemas import (
     AuthResponse,
@@ -19,6 +19,9 @@ from invana.auth.schemas import (
     LoginRequest,
     LogoutRequest,
     MePatchRequest,
+    PersonalAccessTokenCreated,
+    PersonalAccessTokenCreateRequest,
+    PersonalAccessTokenList,
     RefreshRequest,
     RegisterRequest,
     UsernameAvailabilityResponse,
@@ -47,6 +50,7 @@ async def username_available(
 async def register(
     payload: RegisterRequest,
     actor: User = Depends(require_superuser),
+    _session_only: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
     """Provision a new account. Superuser-only (docs/for-developers/modules/identity-and-access/features/membership.md)
@@ -99,7 +103,7 @@ async def patch_me(
 @auth_router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     payload: ChangePasswordRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     await services.change_password(session, user=user, payload=payload)
@@ -110,10 +114,55 @@ async def change_password(
 @auth_router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_me(
     payload: DeleteMeRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     await services.delete_me(session, user=user, payload=payload)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Personal access tokens
+# (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md)
+#
+# Every route here is session-only: a token cannot mint or revoke a token (PT4).
+# ---------------------------------------------------------------------------
+
+
+@auth_router.get("/me/tokens", response_model=PersonalAccessTokenList)
+async def list_tokens(
+    user: User = Depends(require_session_auth),
+    session: AsyncSession = Depends(get_session),
+) -> PersonalAccessTokenList:
+    """The tokens this person holds, with what the deployment allows.
+
+    Revoked rows are gone from the list; an expired one stays, marked, so it can
+    explain what stopped working (PT7).
+    """
+    return await services.list_personal_access_tokens(session, user=user)
+
+
+@auth_router.post("/me/tokens", response_model=PersonalAccessTokenCreated, status_code=status.HTTP_201_CREATED)
+async def create_token(
+    payload: PersonalAccessTokenCreateRequest,
+    user: User = Depends(require_session_auth),
+    session: AsyncSession = Depends(get_session),
+) -> PersonalAccessTokenCreated:
+    """Mint a token. The response carries the secret — the only time it exists
+    outside the caller's hands (PT2)."""
+    created = await services.create_personal_access_token(session, user=user, payload=payload)
+    await session.commit()
+    return created
+
+
+@auth_router.delete("/me/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_token(
+    token_id: str,
+    user: User = Depends(require_session_auth),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await services.revoke_personal_access_token(session, user=user, token_id=token_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

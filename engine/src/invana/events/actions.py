@@ -148,6 +148,13 @@ AUTH_LOGOUT = "auth.logout"
 AUTH_REFRESH = "auth.refresh"
 AUTH_PASSWORD_CHANGE = "auth.password_change"
 AUTH_USERNAME_CHANGE = "auth.username_change"
+# Personal access tokens
+# (docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md).
+# Use is not an event — `last_used_at` on the row carries it; a refusal is,
+# because a refusal is a signal (PT8).
+TOKEN_CREATE = "token.create"
+TOKEN_REVOKE = "token.revoke"
+TOKEN_REFUSED = "token.refused"
 
 # ── Query executions ──────────────────────────────────────────────────────────
 QUERY_EXECUTE = "query.execute"
@@ -192,3 +199,4 @@ TARGET_TASK = "task"
 TARGET_AGENT = "agent"
 TARGET_THINKING = "thinking"
 TARGET_WORKFLOW = "workflow"
+TARGET_TOKEN = "personal_access_token"

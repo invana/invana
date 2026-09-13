@@ -1,9 +1,16 @@
-"""FastAPI dependencies — user resolution and superuser gate.
+"""FastAPI dependencies — user resolution, the session gate and the superuser gate.
+
+A request arrives with one of two credentials, and both resolve to the same
+person: a short-lived access token (a JWT), or a personal access token
+(docs/for-developers/modules/identity-and-access/features/personal-access-tokens.md).
+Neither carries membership — that is looked up per request (IA2).
 
 Graph-scoped deps (membership, role gates) live in :mod:`invana.graphs.deps`.
 """
 
 from __future__ import annotations
+
+from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,7 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.jwt import InvalidTokenError, decode_access_token
 from invana.auth.models import User
+from invana.auth.tokens import (
+    PersonalAccessTokenRefusal,
+    is_personal_access_token,
+    resolve_personal_access_token,
+    should_touch_last_used,
+)
 from invana.db import get_session
+from invana.events import actions as event_actions
+from invana.events.models import ActorType
+from invana.events.services import current_trace_id, emit_event
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -59,6 +75,15 @@ async def get_current_user(
     if not raw_token:
         raise _unauthorized("Missing bearer token.")
 
+    if is_personal_access_token(raw_token):
+        # A long-lived secret is never read from the query string (PT5) — the
+        # `?token=` fallback above is an access-token path only.
+        if credentials is None:
+            raise _unauthorized("Personal access tokens are accepted in the Authorization header only.")
+        user = await _user_from_personal_access_token(request, session, raw_token=raw_token)
+        request.state.current_user = user
+        return user
+
     try:
         payload = decode_access_token(raw_token)
     except InvalidTokenError as e:
@@ -75,6 +100,57 @@ async def get_current_user(
         raise _forbidden("User is disabled.")
 
     request.state.current_user = user
+    return user
+
+
+async def _user_from_personal_access_token(request: Request, session: AsyncSession, *, raw_token: str) -> User:
+    """Resolve a personal access token to its owner, or refuse it with the reason.
+
+    Unknown, revoked and expired are told apart on purpose: they call for
+    different actions, and none of them says anything about the account.
+    """
+    try:
+        row = await resolve_personal_access_token(session, raw_token=raw_token)
+    except PersonalAccessTokenRefusal as refusal:
+        await emit_event(
+            session,
+            action=event_actions.TOKEN_REFUSED,
+            target_kind=event_actions.TARGET_TOKEN,
+            actor_type=ActorType.anonymous,
+            details={"reason": refusal.reason},
+            trace_id=current_trace_id(),
+        )
+        await session.commit()
+        raise _unauthorized(refusal.detail) from refusal
+
+    user = await session.get(User, row.user_id)
+    if user is None:
+        raise _unauthorized("User not found.")
+    if not user.is_active:
+        raise _forbidden("User is disabled.")
+
+    # The only usage record the token keeps, throttled so a busy script is not a
+    # write per request (PT8). Nothing else is pending this early in the request.
+    if should_touch_last_used(row):
+        row.last_used_at = datetime.now(UTC)
+        await session.commit()
+
+    request.state.auth_credential = "personal_access_token"
+    return user
+
+
+async def require_session_auth(
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> User:
+    """Credential management needs a session (IA9 / PT4).
+
+    A personal access token can do everything its owner can do *except* mint
+    another one, revoke one, change the password, delete the account or
+    provision a user — so a leaked token cannot entrench itself.
+    """
+    if getattr(request.state, "auth_credential", None) == "personal_access_token":
+        raise _forbidden("This action requires a signed-in session, not a personal access token.")
     return user
 
 
