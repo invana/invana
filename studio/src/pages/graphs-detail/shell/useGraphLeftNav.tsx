@@ -14,7 +14,6 @@ import {
 	ListChecks,
 	ListTree,
 	Settings,
-	Sparkles,
 	Table2,
 	Wand2,
 	Workflow,
@@ -33,9 +32,10 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 	// graph itself — name, readiness, what has been happening — not a thing you
 	// configure, and it is what a person wants on arriving (graph-detail-page.md
 	// G20). The database connection stays a *tab inside Settings* rather than an
-	// icon of its own (connect-a-database.md CD6) — settings is three tabs:
-	// Basic, Graph, Agents (G23).
-	{ key: "llms", label: "LLMs", icon: Sparkles },
+	// icon of its own (connect-a-database.md CD6), and so do the LLM providers
+	// (G29) — settings is four tabs: Basic, Graph, LLMs, Agents (G23). A provider
+	// is the graph's configuration the same way the connection is, and the rail
+	// is for things a person goes to.
 	{ key: "skills", label: "Skills", icon: Wand2 },
 	// Events (docs/for-developers/modules/operate/features/audit-and-activity.md) — the graph's audit log.
 	{ key: "events", label: "Events", icon: Activity },
@@ -84,7 +84,7 @@ const VIEW_SECTIONS: SectionMeta[] = [
  *   belongs. Two things are not in this group: Sessions, which is the assistant
  *   on the right, opened from the header; and Layers, which is a control on the
  *   page strip and a card over the canvas (graph-detail-page.md G18).
- * - Bottom: one icon per settings section (LLMs / Skills / Events / Settings).
+ * - Bottom: one icon per settings section (Skills / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
  *
  * **There is no mode switch** (docs/for-developers/modules/explore/spec.md). The Explorer / Modeller toggle was

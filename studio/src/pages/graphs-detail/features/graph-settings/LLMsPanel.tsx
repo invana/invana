@@ -43,6 +43,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import {
 	CheckCircle2,
+	ChevronRight,
 	Loader2,
 	Maximize2,
 	Minimize2,
@@ -64,6 +65,13 @@ interface Props {
 	/** Whether the panel currently fills the main column. */
 	expanded?: boolean;
 	onToggleExpanded?: () => void;
+	/**
+	 * Rendered inside the settings panel's `LLMs` tab rather than as a panel of
+	 * its own (G29). The tab strip is the header, so the chrome goes and the
+	 * trail, **Add** and the rule line move into the body — one panel has one tab
+	 * strip and no second header row under it.
+	 */
+	embedded?: boolean;
 }
 
 /** What the panel is showing: the list, the add form, or one provider. */
@@ -73,12 +81,22 @@ type View =
 	| { kind: "provider"; id: string };
 
 /**
- * Graph settings → LLM Providers.
+ * Graph settings → the `LLMs` tab (providers-and-models.md PM6 · G29).
  *
- * `ListPanelChrome`, not a one-tab `TabbedPanel` (ME18): the header is the
- * breadcrumb — `LLM Providers` on the list, `LLM Providers › Add` while adding,
- * `LLM Providers › <provider>` on one — and **Add** is a header action rather
- * than a full-size button competing with the list beneath it.
+ * A provider is the Graph's own configuration in exactly the way the connection
+ * is — one is the database it reads, the other the model it thinks with — so it
+ * is a tab of Settings rather than an icon of its own in `leftNav`, which is for
+ * things a person *goes to*.
+ *
+ * The list → detail shape survives the move: `LLM Providers` on the list,
+ * `› Add` while adding, `› <provider>` on one, with the root crumb the way back.
+ * What changes is where that trail lives — the tab strip is the panel's header
+ * now, so the trail and **Add** sit on the tab's own rule line, and search goes
+ * with the chrome: a Graph has two or three providers and the status bar already
+ * counts them.
+ *
+ * `embedded={false}` keeps the standalone `ListPanelChrome` rendering, which is
+ * what a `?panel=llms` bookmark used to land on.
  */
 export function LLMsPanel({
 	username,
@@ -86,6 +104,7 @@ export function LLMsPanel({
 	onClose,
 	expanded,
 	onToggleExpanded,
+	embedded = false,
 }: Props) {
 	const providers = useLLMProvidersQuery(username, graphSlug);
 	const [view, setView] = useState<View>({ kind: "list" });
@@ -123,6 +142,118 @@ export function LLMsPanel({
 			: []),
 	];
 
+	const body = ({ search }: { search: string }) => {
+		if (inForm) {
+			return (
+				<div className="h-full overflow-y-auto p-4">
+					<LLMProviderForm
+						username={username}
+						graphSlug={graphSlug}
+						existing={selected}
+						onDone={backToList}
+					/>
+				</div>
+			);
+		}
+
+		if (providers.isLoading) {
+			return (
+				<div className="space-y-3 p-4">
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-12 w-full" />
+				</div>
+			);
+		}
+
+		const q = search.trim().toLowerCase();
+		const shown = q
+			? items.filter((p) =>
+					`${providerLabel(p)} ${p.model_id} ${p.base_url ?? ""}`
+						.toLowerCase()
+						.includes(q),
+				)
+			: items;
+		const defaults = items.filter((p) => p.is_default).length;
+
+		return (
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="min-h-0 flex-1 overflow-y-auto">
+					{items.length === 0 ? (
+						<p className="p-4 text-muted-foreground">
+							No providers configured yet. Add one to enable agent runs — an
+							agent binds a provider, and nothing else in the product picks one.
+						</p>
+					) : shown.length === 0 ? (
+						<p className="p-4 text-muted-foreground">
+							No provider matches “{search}”.
+						</p>
+					) : (
+						shown.map((p) => (
+							<ProviderRow
+								key={p.id}
+								username={username}
+								graphSlug={graphSlug}
+								provider={p}
+								onOpen={() => setView({ kind: "provider", id: p.id })}
+							/>
+						))
+					)}
+				</div>
+				<PanelStatusBar
+					left={<StatusCrumb active>LLM Providers</StatusCrumb>}
+					middle={[
+						`${items.length} provider${items.length === 1 ? "" : "s"}`,
+						defaults === 0 ? (
+							<StatusCount key="d" tone="warning">
+								no default
+							</StatusCount>
+						) : null,
+					].filter(Boolean)}
+				/>
+			</div>
+		);
+	};
+
+	if (embedded) {
+		return (
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="flex items-start justify-between gap-3 px-4 pt-4 text-xs text-muted-foreground">
+					{inForm ? (
+						<Button
+							variant="link"
+							size="sm"
+							className="h-auto p-0"
+							onClick={backToList}
+						>
+							LLM Providers
+							<ChevronRight className="size-3.5" />
+							<span className="truncate text-foreground">
+								{selected ? providerLabel(selected) : "Add"}
+							</span>
+						</Button>
+					) : (
+						<>
+							<p className="min-w-0">
+								An agent binds a provider; nothing else in the product picks
+								one.
+							</p>
+							<Button
+								variant="outline"
+								size="sm"
+								className="shrink-0"
+								onClick={() => setView({ kind: "new" })}
+							>
+								<Plus className="size-3.5" />
+								Add
+							</Button>
+						</>
+					)}
+				</div>
+				<div className="min-h-0 flex-1">{body({ search: "" })}</div>
+			</div>
+		);
+	}
+
 	return (
 		<ListPanelChrome
 			title={
@@ -159,78 +290,7 @@ export function LLMsPanel({
 			closeIcon={X}
 			leadingActions={leadingActions}
 		>
-			{({ search }) => {
-				if (inForm) {
-					return (
-						<div className="h-full overflow-y-auto p-4">
-							<LLMProviderForm
-								username={username}
-								graphSlug={graphSlug}
-								existing={selected}
-								onDone={backToList}
-							/>
-						</div>
-					);
-				}
-
-				if (providers.isLoading) {
-					return (
-						<div className="space-y-3 p-4">
-							<Skeleton className="h-12 w-full" />
-							<Skeleton className="h-12 w-full" />
-						</div>
-					);
-				}
-
-				const q = search.trim().toLowerCase();
-				const shown = q
-					? items.filter((p) =>
-							`${providerLabel(p)} ${p.model_id} ${p.base_url ?? ""}`
-								.toLowerCase()
-								.includes(q),
-						)
-					: items;
-				const defaults = items.filter((p) => p.is_default).length;
-
-				return (
-					<div className="flex h-full min-h-0 flex-col">
-						<div className="min-h-0 flex-1 overflow-y-auto">
-							{items.length === 0 ? (
-								<p className="p-4 text-muted-foreground">
-									No providers configured yet. Add one to enable agent runs — an
-									agent binds a provider, and nothing else in the product picks
-									one.
-								</p>
-							) : shown.length === 0 ? (
-								<p className="p-4 text-muted-foreground">
-									No provider matches “{search}”.
-								</p>
-							) : (
-								shown.map((p) => (
-									<ProviderRow
-										key={p.id}
-										username={username}
-										graphSlug={graphSlug}
-										provider={p}
-										onOpen={() => setView({ kind: "provider", id: p.id })}
-									/>
-								))
-							)}
-						</div>
-						<PanelStatusBar
-							left={<StatusCrumb active>LLM Providers</StatusCrumb>}
-							middle={[
-								`${items.length} provider${items.length === 1 ? "" : "s"}`,
-								defaults === 0 ? (
-									<StatusCount key="d" tone="warning">
-										no default
-									</StatusCount>
-								) : null,
-							].filter(Boolean)}
-						/>
-					</div>
-				);
-			}}
+			{body}
 		</ListPanelChrome>
 	);
 }

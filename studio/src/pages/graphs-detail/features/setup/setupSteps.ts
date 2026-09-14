@@ -84,7 +84,8 @@ export const SETUP_STEPS: readonly SetupStepMeta[] = [
 		label: "Add an LLM provider",
 		description:
 			"Point the graph at the model you pay for, and ping it — saving stores it, the ping proves it.",
-		settingsSection: "llms",
+		settingsSection: "settings",
+		settingsTab: "llms",
 	},
 	{
 		key: "instructions",

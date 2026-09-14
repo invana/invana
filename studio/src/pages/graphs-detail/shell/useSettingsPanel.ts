@@ -20,6 +20,9 @@ export type SettingsSection =
 	| "info"
 	| "explorer"
 	| "connection"
+	// Retained as a *read* key, never written: the providers are a tab of
+	// Settings now (G29), and `SettingsPanel` resolves this onto it so every old
+	// bookmark lands on the tab that holds them.
 	| "llms"
 	| "skills"
 	| "settings"
@@ -53,7 +56,7 @@ const PANEL_PARAM = "panel";
 const LEGACY_PANEL_PARAM = "settings";
 
 // A panel whose content is itself tabbed says which tab through `?tab=`. Only
-// Settings uses it today (Basic · Graph · Agents), and it exists so a
+// Settings uses it today (Basic · Graph · LLMs · Agents), and it exists so a
 // step in the setup timeline can send someone to the tab that holds the field
 // it is asking for rather than to the panel and a second click. It is dropped
 // whenever the section changes without naming one, so a stale tab never leaks

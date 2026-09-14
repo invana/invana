@@ -1,6 +1,5 @@
 import { GraphInfoPanel } from "@/pages/graphs-detail/features/graph-settings/GraphInfoPanel";
 import { GraphSettingsSection } from "@/pages/graphs-detail/features/graph-settings/GraphSettingsSection";
-import { LLMsPanel } from "@/pages/graphs-detail/features/graph-settings/LLMsPanel";
 import { EventsSection } from "@/pages/graphs-detail/features/operate/EventsSection";
 import { SkillsSection } from "@/pages/graphs-detail/features/skills/SkillsSection";
 import {
@@ -27,10 +26,9 @@ interface Props {
 /**
  * Docked settings sidebar. Each rail-icon section renders as its own
  * `@invana/ui` `TabbedPanel` — most sections have a single tab (the section
- * itself), while Settings hosts three (Basic · Graph · Agents, keyed
- * by `?tab=`) and LLM Providers owns its chrome outright. Switching between
- * sections is driven by the rail icons via `?panel=<section>` (see
- * `useGraphLeftNav`).
+ * itself), while Settings hosts four (Basic · Graph · LLMs · Agents, keyed by
+ * `?tab=`). Switching between sections is driven by the rail icons via
+ * `?panel=<section>` (see `useGraphLeftNav`).
  *
  * The TabbedPanel's built-in chrome handles the close button (wired to
  * `useSettingsPanel().close`); the maximize button lives in `headerActions`.
@@ -53,29 +51,15 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 		},
 	];
 
-	// Settings is three tabs rather than one, so it builds its own strip and
-	// takes the chrome's actions as a prop.
-	if (section === "settings") {
+	// Settings is four tabs rather than one, so it builds its own strip and takes
+	// the chrome's actions as a prop. `llms` resolves here too: the providers are
+	// one of those tabs now (G29), and the old panel key still has to land.
+	if (section === "settings" || section === "llms") {
 		return (
 			<GraphSettingsSection
 				username={username}
 				graphSlug={graphSlug}
 				headerActions={headerActions}
-			/>
-		);
-	}
-
-	// LLM Providers owns its own chrome: it is a list with a detail and an add
-	// form, so its header is a breadcrumb rather than a tab label, and "Add"
-	// belongs in that header (providers-and-models.md PM6).
-	if (section === "llms") {
-		return (
-			<LLMsPanel
-				username={username}
-				graphSlug={graphSlug}
-				onClose={close}
-				expanded={expanded}
-				onToggleExpanded={toggleExpanded}
 			/>
 		);
 	}
