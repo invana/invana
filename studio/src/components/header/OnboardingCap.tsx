@@ -38,7 +38,7 @@ export function OnboardingCap({
 			size="icon"
 			aria-label="Open onboarding"
 			onClick={open}
-			className={cn("size-6", outstanding && "text-primary")}
+			className={cn("h-7 w-7", outstanding && "text-primary")}
 		>
 			<GraduationCap className="size-4" />
 		</ButtonWithTooltip>
