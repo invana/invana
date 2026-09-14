@@ -183,6 +183,22 @@ export function isGateOpen(graph: Graph, gate: SetupGate): boolean {
 	return !!entry?.sections.every((s) => !!graph.setup_state?.[s]?.done);
 }
 
+/**
+ * Whether setup still has anything to say — any step that is neither done nor
+ * skipped, including one that is blocked or has broken.
+ *
+ * It is the *whole* sequence, not the required half: the board holds while an
+ * optional step is outstanding, because skipping is how an offer is resolved and
+ * a skip needs somewhere to be taken back (SU15 · G26).
+ */
+export function hasOutstandingSetup(graph: Graph | undefined): boolean {
+	if (!graph) return false;
+	return SETUP_SECTIONS.some((section) => {
+		const status = setupSectionStatus(graph.setup_state?.[section]);
+		return status === "todo" || status === "blocked" || status === "broken";
+	});
+}
+
 /** The sections a gate is still waiting on — what a lock names back to the
  *  reader (SU13). */
 export function missingForGate(graph: Graph, gate: SetupGate): SetupSection[] {

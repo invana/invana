@@ -91,7 +91,11 @@ import {
 	withInteraction,
 } from "@/services/telemetry/tracer";
 import type { Canvas, CanvasStateKind, CanvasStyling } from "@/types/canvas";
-import { type QueryLanguage, isGateOpen } from "@/types/graphs";
+import {
+	type QueryLanguage,
+	hasOutstandingSetup,
+	isGateOpen,
+} from "@/types/graphs";
 import type {
 	QueryResponse,
 	QueryResultItem,
@@ -125,6 +129,7 @@ import {
 	PanelRightClose,
 	PanelRightOpen,
 	Pencil,
+	Route,
 	SlidersHorizontal,
 	Sparkles,
 	X,
@@ -240,6 +245,11 @@ export function GraphDetailPage() {
 	const { data: graphContainer } = useGraphQuery(username, graphSlug);
 	const cannotAnswer =
 		!!graphContainer && !isGateOpen(graphContainer, "answering");
+
+	// The graph page is the setup board until the Graph is ready (G26), so the
+	// page strip and the breadcrumb name what is on it rather than the graph it
+	// belongs to.
+	const setupOutstanding = hasOutstandingSetup(graphContainer);
 
 	const {
 		sessions,
@@ -2212,8 +2222,14 @@ export function GraphDetailPage() {
 	const pages: CanvasPageDef[] = [
 		{
 			id: GRAPH_PAGE_ID,
-			title: graphSlug ?? "Graph",
-			icon: Home,
+			// The page says what it is *showing*. While setup is unfinished the
+			// graph page is the setup board (G26), so the strip tab and the
+			// breadcrumb's last crumb both read `Setup` — a tab named for the slug
+			// over a board of gates names the container and not the content. The id
+			// does not change with it: it is the same page, and `?page=graph` has
+			// to keep resolving.
+			title: setupOutstanding ? "Setup" : (graphSlug ?? "Graph"),
+			icon: setupOutstanding ? Route : Home,
 			content: (
 				<GraphHomePage
 					username={username as string}

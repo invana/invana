@@ -23,7 +23,7 @@ import {
 	useGraphQuery,
 } from "@/hooks/queries/useGraphs";
 import { SetupBoard } from "@/pages/graphs-detail/features/setup/SetupBoard";
-import { SETUP_SECTIONS, setupSectionStatus } from "@/types/graphs";
+import { hasOutstandingSetup } from "@/types/graphs";
 import { Button, PropertyList, PropertyRow, StatusDot } from "@invana/ui";
 import { useState } from "react";
 
@@ -48,16 +48,10 @@ export function GraphHomePage({
 	// and it goes away on its own: the board holds while any step is outstanding,
 	// and a skipped step counts as resolved. What is left after that is the
 	// identity card below — which graph am I in, and is the connection live.
-	const outstanding = SETUP_SECTIONS.some(
-		(section) =>
-			setupSectionStatus(graph?.setup_state?.[section]) === "todo" ||
-			setupSectionStatus(graph?.setup_state?.[section]) === "blocked" ||
-			setupSectionStatus(graph?.setup_state?.[section]) === "broken",
-	);
 	// …and it stays *reachable* once it is finished, because a skip is the one
 	// thing only the board can take back: the Info panel's band hides when the
 	// graph is ready (G20), so without this a skipped step could never be undone.
-	if (graph && (outstanding || showSetup)) {
+	if (graph && (hasOutstandingSetup(graph) || showSetup)) {
 		return (
 			<SetupBoard graph={graph} username={username} graphSlug={graphSlug} />
 		);
