@@ -2,7 +2,7 @@ import {
 	useDeleteGraphMutation,
 	useGraphsQuery,
 } from "@/hooks/queries/useGraphs";
-import type { Graph } from "@/types/graphs";
+import { type Graph, setupSectionStatus } from "@/types/graphs";
 import {
 	Button,
 	Dialog,
@@ -53,10 +53,9 @@ function setupProgress(graph: Graph): { done: number; total: number } {
 		"skills",
 		"datasets",
 	] as const;
-	const done = sections.filter((s) => {
-		const entry = graph.setup_state?.[s];
-		return !!entry?.completed_at || !!entry?.skipped_at;
-	}).length;
+	const done = sections.filter(
+		(s) => setupSectionStatus(graph.setup_state?.[s]) !== "todo",
+	).length;
 	return { done, total: sections.length };
 }
 

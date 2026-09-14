@@ -42,7 +42,7 @@ export const graphsApi = {
 		username: string,
 		graphSlug: string,
 		section: SetupSection,
-		action: "complete" | "skip" | "reset",
+		action: "skip" | "reset",
 	) =>
 		request<Graph>(`/api/v1/u/${username}/${graphSlug}/setup/${section}`, {
 			method: "POST",

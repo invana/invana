@@ -70,6 +70,7 @@ import {
 import { WorkflowsPanel } from "@/pages/graphs-detail/features/workflows/WorkflowsPanel";
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
+import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
 import {
 	type RightSectionKey,
 	useRightSection,
@@ -1142,6 +1143,19 @@ export function GraphDetailPage() {
 		},
 		[openTabs, activeCanvasId, canvasList, openCanvasTab, openSession],
 	);
+
+	// A session row in the graph info panel asks for a session by id
+	// (graph-detail-page.md G22). The panel is rendered by the shell and cannot
+	// reach `handleOpenSession`, so the request travels instead of the callback;
+	// the page answers it exactly as it answers a row in the assistant's own
+	// list, then clears it so one ask opens one session.
+	const { request: openSessionRequest, clear: clearOpenSessionRequest } =
+		useOpenSessionRequest();
+	useEffect(() => {
+		if (!openSessionRequest) return;
+		handleOpenSession(openSessionRequest.sessionId);
+		clearOpenSessionRequest();
+	}, [openSessionRequest, handleOpenSession, clearOpenSessionRequest]);
 
 	// "+" — a blank canvas: create a fresh session + a canvas backed by it, clear
 	// the painted graph, open it as the active tab, and make its session active so

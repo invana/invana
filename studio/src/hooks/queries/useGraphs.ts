@@ -116,7 +116,7 @@ export function useSetupSectionMutation() {
 			username: string;
 			graphSlug: string;
 			section: SetupSection;
-			action: "complete" | "skip" | "reset";
+			action: "skip" | "reset";
 		}) => graphsApi.setSetupSection(username, graphSlug, section, action),
 		onSuccess: (_, { username, graphSlug }) => {
 			qc.invalidateQueries({ queryKey: graphKey(username, graphSlug) });

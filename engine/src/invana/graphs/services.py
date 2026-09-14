@@ -398,6 +398,10 @@ def _mark_section(graph: Graph, section: str, action: str) -> None:
 
     ``action`` is ``complete`` | ``skip`` | ``reset``. Required sections
     (``graph_info``, ``instructions``) cannot be skipped — caller must validate first.
+
+    Only a **skip** is stored (CM9). ``complete`` is kept because the instructions
+    edit path still stamps a time worth showing on the timeline; whether a section
+    is done is decided by :func:`derive_setup_state`, never by this column.
     """
     state = dict(graph.setup_state or {})
     now = datetime.now(UTC).isoformat()
@@ -408,6 +412,75 @@ def _mark_section(graph: Graph, section: str, action: str) -> None:
     elif action == "reset":
         state.pop(section, None)
     graph.setup_state = state
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+async def derive_setup_state(session: AsyncSession, graph: Graph) -> dict[str, dict]:
+    """Read setup progress off the Graph itself
+    (docs/for-developers/modules/connect-and-model/spec.md CM8).
+
+    A section is done when the thing it asks for **exists** — nothing has to tell
+    the wizard that an import ran or a skill was written. Each section reports::
+
+        {"done": bool, "completed_at": str | None, "skipped_at": str | None}
+
+    ``completed_at`` is the moment the fact came into being (the connection row,
+    the first succeeded run, the first skill) where a timestamp exists, so the
+    Studio can draw the steps as a timeline. The stored column contributes one
+    thing: ``skipped_at`` on an optional section, plus the instructions stamp,
+    which is the only completion time the schema records.
+    """
+    from invana.datasets.models import Dataset, ImportJob  # noqa: PLC0415
+    from invana.skills.models import Skill  # noqa: PLC0415
+
+    stored = graph.setup_state or {}
+
+    connected_at = (
+        await session.execute(
+            select(func.min(GraphConnection.created_at)).where(GraphConnection.graph_id == graph.id),
+        )
+    ).scalar_one_or_none()
+
+    first_skill_at = (
+        await session.execute(
+            select(func.min(Skill.created_at)).where(Skill.graph_id == graph.id),
+        )
+    ).scalar_one_or_none()
+
+    # A dataset row means files were registered; a **succeeded** run means records
+    # landed in the graph. Only the second one is "data is in"
+    # (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md).
+    first_import_at = (
+        await session.execute(
+            select(func.min(ImportJob.finished_at))
+            .join(Dataset, Dataset.id == ImportJob.dataset_id)
+            .where(Dataset.graph_id == graph.id, ImportJob.status == "succeeded"),
+        )
+    ).scalar_one_or_none()
+
+    instructions_written = bool((graph.instructions or "").strip())
+
+    facts: dict[str, tuple[bool, str | None]] = {
+        "graph_info": (connected_at is not None, _iso(connected_at)),
+        # The schema keeps no "instructions written at"; the stored stamp is it.
+        "instructions": (instructions_written, stored.get("instructions", {}).get("completed_at")),
+        "skills": (first_skill_at is not None, _iso(first_skill_at)),
+        "datasets": (first_import_at is not None, _iso(first_import_at)),
+    }
+
+    state: dict[str, dict] = {}
+    for section in SETUP_SECTIONS:
+        done, completed_at = facts[section]
+        skipped_at = stored.get(section, {}).get("skipped_at") if section in SETUP_SKIPPABLE else None
+        state[section] = {
+            "done": done,
+            "completed_at": completed_at if done else None,
+            "skipped_at": skipped_at,
+        }
+    return state
 
 
 async def update_setup_section(
@@ -449,10 +522,10 @@ async def update_setup_section(
     return await _serialize_graph(session, graph)
 
 
-def is_setup_complete(graph: Graph) -> tuple[bool, list[str]]:
-    """Return (all_required_done, missing_sections)."""
-    state = graph.setup_state or {}
-    missing = [s for s in SETUP_REQUIRED if not state.get(s, {}).get("completed_at")]
+async def is_setup_complete(session: AsyncSession, graph: Graph) -> tuple[bool, list[str]]:
+    """Return (all_required_done, missing_sections), read off the facts (CM8)."""
+    state = await derive_setup_state(session, graph)
+    missing = [s for s in SETUP_REQUIRED if not state.get(s, {}).get("done")]
     return (not missing, missing)
 
 
@@ -478,7 +551,7 @@ async def _serialize_graph(session: AsyncSession, graph: Graph) -> GraphRead:
         instructions=graph.instructions,
         objectives=graph.objectives,
         success_criteria=graph.success_criteria,
-        setup_state=graph.setup_state or {},
+        setup_state=await derive_setup_state(session, graph),
         status=graph.status,
         owner_id=graph.created_by_id,
         owner_username=owner.username if owner else "",

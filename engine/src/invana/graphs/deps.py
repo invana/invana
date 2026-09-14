@@ -82,16 +82,19 @@ async def require_graph_member(
 
 async def require_graph_setup_complete(
     graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
 ) -> Graph:
     """Gate routes that need the setup wizard's required sections finished.
 
     Required sections are ``graph_info`` + ``instructions`` (see
-    ``invana.graphs.schemas.SETUP_REQUIRED``). 409s with the list of incomplete
-    sections so the Studio can deep-link the user back to the wizard.
+    ``invana.graphs.schemas.SETUP_REQUIRED``), and both are read off the facts
+    rather than a stored checklist (connect-and-model/spec.md CM8). 409s with the
+    list of incomplete sections so the Studio can deep-link the user back to the
+    wizard.
     """
     from invana.graphs.services import is_setup_complete  # avoid import cycle  # noqa: PLC0415
 
-    ok, missing = is_setup_complete(graph)
+    ok, missing = await is_setup_complete(session, graph)
     if not ok:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

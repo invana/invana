@@ -1,5 +1,5 @@
+import { GraphInfoPanel } from "@/pages/graphs-detail/features/graph-settings/GraphInfoPanel";
 import { GraphSettingsSection } from "@/pages/graphs-detail/features/graph-settings/GraphSettingsSection";
-import { InfoSection } from "@/pages/graphs-detail/features/graph-settings/InfoSection";
 import { LLMsPanel } from "@/pages/graphs-detail/features/graph-settings/LLMsPanel";
 import { EventsSection } from "@/pages/graphs-detail/features/operate/EventsSection";
 import { SkillsSection } from "@/pages/graphs-detail/features/skills/SkillsSection";
@@ -157,7 +157,7 @@ function SectionContent({
 }) {
 	switch (section) {
 		case "info":
-			return <InfoSection username={username} graphSlug={graphSlug} />;
+			return <GraphInfoPanel username={username} graphSlug={graphSlug} />;
 		case "skills":
 			return <SkillsSection username={username} graphSlug={graphSlug} />;
 		case "settings":

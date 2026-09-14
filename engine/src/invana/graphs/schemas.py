@@ -89,9 +89,15 @@ SETUP_SKIPPABLE = ("skills", "datasets")
 
 
 class SetupSectionUpdate(BaseModel):
-    """POST /u/{username}/{graphSlug}/setup/{section} body."""
+    """POST /u/{username}/{graphSlug}/setup/{section} body.
 
-    action: str = Field(..., pattern=r"^(complete|skip|reset)$")
+    ``skip`` on an optional section, ``reset`` to take the skip back. There is no
+    ``complete``: a section is done when the thing it asks for exists
+    (docs/for-developers/modules/connect-and-model/spec.md CM8/CM9), and a person
+    cannot tick it into being.
+    """
+
+    action: str = Field(..., pattern=r"^(skip|reset)$")
 
 
 # ---------------------------------------------------------------------------

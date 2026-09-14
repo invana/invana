@@ -5,8 +5,8 @@ interface Props {
 	/**
 	 * Why the surface is gated:
 	 * - `connection` (default): no `GraphConnection` attached yet.
-	 * - `setup`: connection exists but the required setup-wizard sections
-	 *   (graph_info + instructions) aren't complete — mirrors the engine's
+	 * - `setup`: connection exists but the required setup steps (graph_info +
+	 *   instructions) aren't done — mirrors the engine's
 	 *   `graph_setup_incomplete` 409 guard.
 	 */
 	reason?: "connection" | "setup";
@@ -22,9 +22,9 @@ interface Props {
  * (graph-detail-page.md G15), so there is no screen name to put there.
  *
  * Self-contained: clicking "Open setup" calls `useSettingsPanel().setSection("info")`
- * to dock the Info panel (which hosts the Setup wizard with the "Set up →"
- * link into the Connection form). Callers just drop this component in the
- * slot they want to gate.
+ * to dock the graph info panel, whose setup timeline carries the "Set up →"
+ * link into each step. Callers just drop this component in the slot they want
+ * to gate.
  *
  * Designed for narrow panes — fits a ~260px wide leftSection without
  * scrolling. The card chrome adapts to whatever width its container offers.
@@ -34,7 +34,7 @@ export function SetupRequiredBanner({ reason = "connection" }: Props) {
 	const Icon = reason === "setup" ? ListChecks : Plug;
 	const body =
 		reason === "setup"
-			? "Finish the setup wizard (Graph Info + Instructions) before you can query this graph."
+			? "Attach a database and write the instructions before you can query this graph."
 			: "Attach a graph database connection before you can query this graph.";
 
 	return (

@@ -46,6 +46,31 @@ function toBody(payload: QueryRunPayload): SendMessageBody {
 	};
 }
 
+/**
+ * The cache key for one surface's session list.
+ *
+ * Exported because the graph info panel reads the same list to draw its recent
+ * sessions (graph-detail-page.md G20). Sharing the key rather than opening a
+ * second query means the panel and the assistant cannot disagree about what
+ * happened recently, and an invalidation from either reaches both.
+ */
+export function sessionsListKey(
+	username: string | undefined,
+	graphSlug: string | undefined,
+	surface: "explorer" | "modeller" = "explorer",
+	sort: SessionSort = "updated",
+	showArchived = false,
+) {
+	return [
+		"sessions",
+		username ?? "",
+		graphSlug ?? "",
+		surface,
+		sort,
+		showArchived,
+	] as const;
+}
+
 export interface UseSessionsOptions {
 	surface?: "explorer" | "modeller";
 	modelId?: string;
@@ -94,7 +119,7 @@ export function useSessions(
 
 	// surface scopes the list so Explorer and Modeller panels never show each
 	// other's sessions; sort + showArchived refetch the list when toggled.
-	const listKey = ["sessions", u, g, surface, sort, showArchived] as const;
+	const listKey = sessionsListKey(u, g, surface, sort, showArchived);
 	// Prefix that matches every sort/archived variant for this surface — used for
 	// invalidation so a pin/archive/send touches all cached lists for the surface.
 	const listPrefix = ["sessions", u, g, surface] as const;

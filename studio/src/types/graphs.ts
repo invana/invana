@@ -8,8 +8,16 @@
 export type GraphContainerStatus = "active" | "archived";
 
 export interface SetupSectionState {
-	completed_at?: string;
-	skipped_at?: string;
+	/** Whether the thing the section asks for exists. The engine reads this off
+	 *  the facts, not off a stored checklist
+	 *  (docs/for-developers/modules/connect-and-model/spec.md CM8). */
+	done: boolean;
+	/** When the fact came into being, where a timestamp exists — the connection
+	 *  row, the first succeeded import, the first skill. Null when the schema
+	 *  records no time for it (instructions written before the stamp existed). */
+	completed_at?: string | null;
+	/** Set only on an optional section a person chose to pass over (CM9). */
+	skipped_at?: string | null;
 }
 
 export type SetupState = Partial<
@@ -105,14 +113,26 @@ export const SETUP_SKIPPABLE: readonly SetupSection[] = [
 	"datasets",
 ] as const;
 
+/** Where one setup section stands: the thing exists, it was passed over, or
+ *  neither. Skipping only applies to an optional section (CM9). */
+export type SetupSectionStatus = "done" | "skipped" | "todo";
+
+export function setupSectionStatus(
+	state: SetupSectionState | undefined,
+): SetupSectionStatus {
+	if (state?.done) return "done";
+	if (state?.skipped_at) return "skipped";
+	return "todo";
+}
+
 /**
  * Mirror of the engine's `is_setup_complete` guard (graphs/services.py): a
- * graph is query-ready only once every REQUIRED section carries a
- * `completed_at`. Surfaces (Explorer, Modeller) use this to gate before the
- * engine 409s with `graph_setup_incomplete`.
+ * graph is query-ready only once every REQUIRED section is `done`. Surfaces
+ * (Explorer, Modeller) use this to gate before the engine 409s with
+ * `graph_setup_incomplete`.
  */
 export function isSetupComplete(graph: Graph): boolean {
-	return SETUP_REQUIRED.every((s) => !!graph.setup_state?.[s]?.completed_at);
+	return SETUP_REQUIRED.every((s) => !!graph.setup_state?.[s]?.done);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
