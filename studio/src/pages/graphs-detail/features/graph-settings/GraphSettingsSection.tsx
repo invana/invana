@@ -10,6 +10,7 @@ import {
 	type GroupState,
 	SettingsGroup,
 } from "@/pages/graphs-detail/features/graph-settings/SettingsGroup";
+import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import type { Graph, GraphUpdate } from "@/types/graphs";
 import { Form, FormField, InputField, TextareaField } from "@invana/forms";
 import {
@@ -21,35 +22,63 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	type NavHorizontalItem,
 	Skeleton,
+	TabbedPanel,
 } from "@invana/ui";
-import { Archive, ArchiveRestore } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Archive, ArchiveRestore, Bot, Database, Info } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+
+/** The tabs, in strip order. `?tab=` carries the open one. */
+export const SETTINGS_TABS = ["basic", "graph", "agents"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 interface Props {
 	username: string;
 	graphSlug: string;
+	/** The panel chrome's right-hand actions — maximize and close. */
+	headerActions?: NavHorizontalItem[];
 }
 
 /**
- * The settings form — **two groups, both fields** (`Graph · settings` hi-fi).
+ * The settings panel — **three tabs, one per question a person arrives with**
+ * (`Graph · settings` hi-fi).
  *
- * Info holds everything editable on the Graph container: name, description,
- * instructions, objectives, success criteria. Connection holds the database
- * binding, with `Test connection` and `Introspect` beside the fields, because a
- * connection that has not connected cannot be saved (connect-a-database.md CD2)
- * and that gate belongs next to the thing it gates.
+ * | Tab | What it answers | Fields |
+ * |---|---|---|
+ * | Basic | what is this graph called | name · description · archive |
+ * | Graph settings | what database does it read | the connection |
+ * | Agents | how do its agents behave here | instructions · concurrency |
  *
- * The connection is a group here rather than a page of its own (CD6). Rules,
- * Skills and Datasets have their own pages, so they are not settings.
+ * One flat form of everything was the earlier shape, and it read as a junk
+ * drawer: a name sat above a connection string sat above a ceiling on
+ * concurrent thinkings, three unrelated questions saved by two different
+ * buttons. The tab is the group now, which is why Basic and the connection drop
+ * their old `SettingsGroup` headers — the strip already says which one you are
+ * in. Agents keeps its groups, because it holds two separate things.
+ *
+ * The connection is a tab here rather than a page of its own (CD6), and it
+ * still carries its own state chip: the two never save together — a connection
+ * has to *pass a test* before it is allowed to (connect-a-database.md CD2).
+ *
+ * Gone with this split: `objectives` and `success_criteria`. Those belong to a
+ * Project, not a Graph — a Graph is a bounded domain and has no goals of its
+ * own (objectives-and-criteria.md D1) — and both columns were written by this
+ * form and read by nothing. `instructions` stays and moves to Agents, where it
+ * is honest about what it does: the runtime hands it to the LLM as this graph's
+ * standing guidance.
  */
-export function GraphSettingsSection({ username, graphSlug }: Props) {
+export function GraphSettingsSection({
+	username,
+	graphSlug,
+	headerActions,
+}: Props) {
 	const { data: graph, isLoading } = useGraphQuery(username, graphSlug);
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
+	const { tab, setSection } = useSettingsPanel();
 	const mutation = useUpdateGraphMutation();
-	const archived = graph?.status === "archived";
 
 	// A connection that never connected is not "saved" — the chip says which.
 	const connectionState: GroupState = !connection
@@ -68,74 +97,127 @@ export function GraphSettingsSection({ username, graphSlug }: Props) {
 		);
 	};
 
-	const setArchived = (next: boolean) =>
-		save({ status: next ? "archived" : "active" });
+	const body = (content: ReactNode) => (
+		<div className="space-y-4 p-5">{content}</div>
+	);
 
-	if (isLoading) {
-		return (
-			<div className="space-y-4">
-				<Skeleton className="h-10 w-3/4" />
-				<Skeleton className="h-24 w-full" />
-				<Skeleton className="h-32 w-full" />
-			</div>
+	const active: SettingsTab = SETTINGS_TABS.includes(tab as SettingsTab)
+		? (tab as SettingsTab)
+		: "basic";
+
+	const content = (render: (g: Graph) => ReactNode) =>
+		body(
+			isLoading ? (
+				<div className="space-y-4">
+					<Skeleton className="h-10 w-3/4" />
+					<Skeleton className="h-24 w-full" />
+					<Skeleton className="h-32 w-full" />
+				</div>
+			) : !graph ? (
+				<p className="text-muted-foreground">Graph not found.</p>
+			) : (
+				render(graph)
+			),
 		);
-	}
-	if (!graph) return <p className="text-muted-foreground">Graph not found.</p>;
 
 	return (
-		<div className="space-y-2">
-			<div className="flex items-center gap-2">
-				<p className="font-mono text-muted-foreground">
-					@{graph.owner_username} / {graph.slug}
-				</p>
-				{archived && <Badge variant="outline">Archived</Badge>}
-			</div>
+		<TabbedPanel
+			className="h-full"
+			activeTab={active}
+			onTabChange={(value) => setSection("settings", value)}
+			headerActions={headerActions}
+			tabs={[
+				{
+					value: "basic",
+					label: "Basic",
+					icon: Info,
+					content: content((g) => (
+						<>
+							<GraphLine graph={g} />
+							<BasicForm
+								graph={g}
+								pending={mutation.isPending}
+								error={mutation.error}
+								onSave={save}
+							/>
+							<ArchivePanel
+								archived={g.status === "archived"}
+								pending={mutation.isPending}
+								onArchive={() => save({ status: "archived" })}
+								onUnarchive={() => save({ status: "active" })}
+							/>
+						</>
+					)),
+				},
+				{
+					value: "graph",
+					label: "Graph settings",
+					icon: Database,
+					content: content(() => (
+						<SettingsGroup
+							title="Connection"
+							state={connectionState}
+							rule="Required · Test gates Save · the connector is read-only after the first save"
+						>
+							<ConnectionFields username={username} graphSlug={graphSlug} />
+						</SettingsGroup>
+					)),
+				},
+				{
+					value: "agents",
+					label: "Agents",
+					icon: Bot,
+					content: content((g) => (
+						<>
+							<SettingsGroup
+								title="Instructions"
+								fieldCount={1}
+								state="saved"
+								rule="Every agent in this graph reads these before it answers."
+							>
+								<InstructionsForm
+									graph={g}
+									pending={mutation.isPending}
+									error={mutation.error}
+									onSave={save}
+								/>
+							</SettingsGroup>
+							<SettingsGroup
+								title="Concurrency"
+								fieldCount={2}
+								rule="A budget bounds one agent. This bounds the Graph — the database it queries and the provider behind it."
+								defaultOpen={false}
+							>
+								<ConcurrencyFields username={username} graphSlug={graphSlug} />
+							</SettingsGroup>
+						</>
+					)),
+				},
+			]}
+		/>
+	);
+}
 
-			<SettingsGroup title="Info" fieldCount={5} state="saved">
-				<DetailsForm
-					graph={graph}
-					pending={mutation.isPending}
-					error={mutation.error}
-					onSave={save}
-				/>
-			</SettingsGroup>
-
-			<SettingsGroup
-				title="Connection"
-				state={connectionState}
-				rule="Required · Test gates Save · the connector is read-only after the first save"
-			>
-				<ConnectionFields username={username} graphSlug={graphSlug} />
-			</SettingsGroup>
-
-			<SettingsGroup
-				title="Concurrency"
-				fieldCount={2}
-				rule="A budget bounds one agent. This bounds the Graph — the database it queries and the provider behind it."
-				defaultOpen={false}
-			>
-				<ConcurrencyFields username={username} graphSlug={graphSlug} />
-			</SettingsGroup>
-
-			<ArchivePanel
-				archived={!!archived}
-				pending={mutation.isPending}
-				onArchive={() => setArchived(true)}
-				onUnarchive={() => setArchived(false)}
-			/>
+/** Which graph you are editing, in one line. */
+function GraphLine({ graph }: { graph: Graph }) {
+	return (
+		<div className="flex items-center gap-2">
+			<p className="font-mono text-muted-foreground">
+				@{graph.owner_username} / {graph.slug}
+			</p>
+			{graph.status === "archived" && <Badge variant="outline">Archived</Badge>}
 		</div>
 	);
 }
 
-interface DetailsShape {
+// ── Basic ────────────────────────────────────────────────────────────────────
+
+interface BasicShape {
 	name: string;
 	description: string;
-	instructions: string;
-	objectives: string;
-	success_criteria: string;
 }
 
-function DetailsForm({
+function BasicForm({
 	graph,
 	pending,
 	error,
@@ -146,26 +228,14 @@ function DetailsForm({
 	error: Error | null;
 	onSave: (data: GraphUpdate) => void;
 }) {
-	const form = useForm<DetailsShape>({
-		defaultValues: {
-			name: "",
-			description: "",
-			instructions: "",
-			objectives: "",
-			success_criteria: "",
-		},
+	const form = useForm<BasicShape>({
+		defaultValues: { name: "", description: "" },
 	});
 
 	// Sync the form to the graph's values once it loads (and after a save
 	// refetches it).
 	useEffect(() => {
-		form.reset({
-			name: graph.name,
-			description: graph.description ?? "",
-			instructions: graph.instructions ?? "",
-			objectives: graph.objectives ?? "",
-			success_criteria: graph.success_criteria ?? "",
-		});
+		form.reset({ name: graph.name, description: graph.description ?? "" });
 	}, [graph, form]);
 
 	const submitForm = form.handleSubmit((values) => {
@@ -174,13 +244,7 @@ function DetailsForm({
 			form.setError("name", { message: "Name is required." });
 			return;
 		}
-		onSave({
-			name,
-			description: values.description.trim() || null,
-			instructions: values.instructions.trim() || null,
-			objectives: values.objectives.trim() || null,
-			success_criteria: values.success_criteria.trim() || null,
-		});
+		onSave({ name, description: values.description.trim() || null });
 	});
 
 	return (
@@ -208,54 +272,6 @@ function DetailsForm({
 							label="Description"
 							description="A short summary of this graph."
 							placeholder="What does this graph contain?"
-							rows={2}
-							labelPosition="top"
-							size="md"
-							value={field.value}
-							onChange={field.onChange}
-						/>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="instructions"
-					render={({ field }) => (
-						<TextareaField
-							label="Instructions"
-							description="Standing instructions this graph's agents follow — what it's for, what questions it should answer, and how it should behave. Used to ground prompts and agents."
-							placeholder="Describe what this graph is for and how its agents should behave…"
-							rows={8}
-							labelPosition="top"
-							size="md"
-							value={field.value}
-							onChange={field.onChange}
-						/>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="objectives"
-					render={({ field }) => (
-						<TextareaField
-							label="Objectives"
-							description="What this graph is pursuing — measurable targets."
-							placeholder="What is this graph trying to achieve?"
-							rows={3}
-							labelPosition="top"
-							size="md"
-							value={field.value}
-							onChange={field.onChange}
-						/>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="success_criteria"
-					render={({ field }) => (
-						<TextareaField
-							label="Success criteria"
-							description="How we know the graph's objectives are met."
-							placeholder="What does success look like?"
 							rows={3}
 							labelPosition="top"
 							size="md"
@@ -266,15 +282,69 @@ function DetailsForm({
 				/>
 
 				<FormError error={error} />
-				<div className="flex items-center gap-2">
-					<Button type="submit" disabled={pending}>
-						{pending ? "Saving…" : "Save settings"}
-					</Button>
-				</div>
+				<Button type="submit" disabled={pending}>
+					{pending ? "Saving…" : "Save"}
+				</Button>
 			</form>
 		</Form>
 	);
 }
+
+// ── Agents ───────────────────────────────────────────────────────────────────
+
+function InstructionsForm({
+	graph,
+	pending,
+	error,
+	onSave,
+}: {
+	graph: Graph;
+	pending: boolean;
+	error: Error | null;
+	onSave: (data: GraphUpdate) => void;
+}) {
+	const form = useForm<{ instructions: string }>({
+		defaultValues: { instructions: "" },
+	});
+
+	useEffect(() => {
+		form.reset({ instructions: graph.instructions ?? "" });
+	}, [graph, form]);
+
+	const submitForm = form.handleSubmit((values) => {
+		onSave({ instructions: values.instructions.trim() || null });
+	});
+
+	return (
+		<Form {...form}>
+			<form onSubmit={submitForm} className="space-y-4" noValidate>
+				<FormField
+					control={form.control}
+					name="instructions"
+					render={({ field }) => (
+						<TextareaField
+							label="Standing instructions"
+							description="What this graph is for, what questions it should answer, and how its agents should behave. Grounds every prompt this graph runs."
+							placeholder="Describe what this graph is for and how its agents should behave…"
+							rows={10}
+							labelPosition="top"
+							size="md"
+							value={field.value}
+							onChange={field.onChange}
+						/>
+					)}
+				/>
+
+				<FormError error={error} />
+				<Button type="submit" disabled={pending}>
+					{pending ? "Saving…" : "Save instructions"}
+				</Button>
+			</form>
+		</Form>
+	);
+}
+
+// ── Archive ──────────────────────────────────────────────────────────────────
 
 function ArchivePanel({
 	archived,

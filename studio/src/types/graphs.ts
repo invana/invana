@@ -33,8 +33,6 @@ export interface Graph {
 	name: string;
 	description: string | null;
 	instructions: string | null;
-	objectives: string | null;
-	success_criteria: string | null;
 	setup_state: SetupState;
 	status: GraphContainerStatus;
 	owner_id: string;
@@ -81,8 +79,6 @@ export interface GraphUpdate {
 	name?: string;
 	description?: string | null;
 	instructions?: string | null;
-	objectives?: string | null;
-	success_criteria?: string | null;
 	status?: GraphContainerStatus;
 	max_concurrent_thinkings?: number;
 	concurrency_policy?: "queue" | "refuse";

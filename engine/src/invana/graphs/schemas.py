@@ -38,8 +38,6 @@ class GraphUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     instructions: str | None = Field(default=None, max_length=10000)
-    objectives: str | None = None
-    success_criteria: str | None = None
     status: GraphStatus | None = None
     # The outermost bound
     # (docs/for-developers/modules/agents/features/concurrency-and-contention.md):
@@ -57,8 +55,6 @@ class GraphRead(BaseModel):
     name: str
     description: str | None
     instructions: str | None
-    objectives: str | None
-    success_criteria: str | None
     setup_state: dict
     status: GraphStatus
     owner_id: str

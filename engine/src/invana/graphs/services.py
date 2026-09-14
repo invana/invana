@@ -549,8 +549,6 @@ async def _serialize_graph(session: AsyncSession, graph: Graph) -> GraphRead:
         name=graph.name,
         description=graph.description,
         instructions=graph.instructions,
-        objectives=graph.objectives,
-        success_criteria=graph.success_criteria,
         setup_state=await derive_setup_state(session, graph),
         status=graph.status,
         owner_id=graph.created_by_id,

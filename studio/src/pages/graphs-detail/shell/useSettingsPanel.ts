@@ -52,6 +52,14 @@ const DEFAULT_SECTION: SettingsSection = "info";
 const PANEL_PARAM = "panel";
 const LEGACY_PANEL_PARAM = "settings";
 
+// A panel whose content is itself tabbed says which tab through `?tab=`. Only
+// Settings uses it today (Basic · Graph settings · Agents), and it exists so a
+// step in the setup timeline can send someone to the tab that holds the field
+// it is asking for rather than to the panel and a second click. It is dropped
+// whenever the section changes without naming one, so a stale tab never leaks
+// into the next panel.
+const TAB_PARAM = "tab";
+
 // Allow-list of valid sections. The `panel` search param is user-controlled
 // (and can point at removed sections from stale links/bookmarks), so anything
 // not in this set falls back to DEFAULT_SECTION rather than crashing the render
@@ -120,9 +128,10 @@ const setExpandedState = (v: boolean) => {
  *
  * - `isOpen`    — true when the `panel` search param is present.
  * - `section`   — the selected section (defaults to "info").
+ * - `tab`       — the open tab inside a tabbed section, or null.
  * - `expanded`  — true when the panel is shown at full width (in-memory).
  * - `open(section?)`     — sets `?panel=<section>`.
- * - `setSection(s)`      — switches to a different section without closing.
+ * - `setSection(s, tab?)` — switches section (and tab) without closing.
  * - `toggleExpanded()`   — flips the in-memory expanded flag.
  * - `close()`            — removes `?panel` from URL and resets expanded.
  *
@@ -133,6 +142,7 @@ const setExpandedState = (v: boolean) => {
 export function useSettingsPanel() {
 	const [params, setParams] = useSearchParams();
 	const raw = params.get(PANEL_PARAM) ?? params.get(LEGACY_PANEL_PARAM);
+	const tab = params.get(TAB_PARAM);
 	const isOpen = raw !== null;
 	const resolved = raw ? (ALIASES[raw] ?? raw) : raw;
 	const section =
@@ -150,21 +160,26 @@ export function useSettingsPanel() {
 	);
 
 	const write = useCallback(
-		(s: SettingsSection) => {
+		(s: SettingsSection, t?: string) => {
 			const next = new URLSearchParams(params);
 			next.set(PANEL_PARAM, s);
 			next.delete(LEGACY_PANEL_PARAM);
+			if (t) next.set(TAB_PARAM, t);
+			else next.delete(TAB_PARAM);
 			setParams(next, { replace: true });
 		},
 		[params, setParams],
 	);
 
 	const open = useCallback(
-		(s: SettingsSection = DEFAULT_SECTION) => write(s),
+		(s: SettingsSection = DEFAULT_SECTION, t?: string) => write(s, t),
 		[write],
 	);
 
-	const setSection = useCallback((s: SettingsSection) => write(s), [write]);
+	const setSection = useCallback(
+		(s: SettingsSection, t?: string) => write(s, t),
+		[write],
+	);
 
 	const toggleExpanded = useCallback(() => {
 		setExpandedState(!expandedState);
@@ -175,8 +190,18 @@ export function useSettingsPanel() {
 		const next = new URLSearchParams(params);
 		next.delete(PANEL_PARAM);
 		next.delete(LEGACY_PANEL_PARAM);
+		next.delete(TAB_PARAM);
 		setParams(next, { replace: true });
 	}, [params, setParams]);
 
-	return { isOpen, section, expanded, open, setSection, toggleExpanded, close };
+	return {
+		isOpen,
+		section,
+		tab,
+		expanded,
+		open,
+		setSection,
+		toggleExpanded,
+		close,
+	};
 }

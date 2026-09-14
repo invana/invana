@@ -34,6 +34,10 @@ interface SectionMeta {
 	 * and doing it in place keeps the rest of the page mounted.
 	 */
 	settingsSection: SettingsSection;
+	/** The tab inside that panel, where it has more than one — a step sends
+	 *  someone to the field it is asking for, not to the panel and a second
+	 *  click. */
+	settingsTab?: string;
 }
 
 const SECTIONS: SectionMeta[] = [
@@ -42,12 +46,14 @@ const SECTIONS: SectionMeta[] = [
 		label: "Connect a database",
 		description: "One Graph binds to one graph database.",
 		settingsSection: "settings",
+		settingsTab: "graph",
 	},
 	{
 		key: "instructions",
 		label: "Write the instructions",
 		description: "What this graph is for, and how its agents behave.",
 		settingsSection: "settings",
+		settingsTab: "agents",
 	},
 	{
 		key: "skills",
@@ -129,7 +135,7 @@ export function SetupTimeline({ graph }: Props) {
 						meta={meta}
 						state={graph.setup_state?.[meta.key]}
 						isNext={meta.key === nextKey}
-						onOpen={() => setSection(meta.settingsSection)}
+						onOpen={() => setSection(meta.settingsSection, meta.settingsTab)}
 						onSkip={() => act(meta.key, "skip")}
 						onUndoSkip={() => act(meta.key, "reset")}
 					/>

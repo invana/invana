@@ -14,7 +14,6 @@ import {
 	Info,
 	Maximize2,
 	Minimize2,
-	Settings,
 	Wand2,
 	X,
 } from "lucide-react";
@@ -28,9 +27,10 @@ interface Props {
 /**
  * Docked settings sidebar. Each rail-icon section renders as its own
  * `@invana/ui` `TabbedPanel` — most sections have a single tab (the section
- * itself) while Connection hosts a two-tab nested panel (Connection +
- * Capabilities). Switching between sections is driven by the rail icons via
- * `?panel=<section>` (see `useGraphLeftNav`).
+ * itself), while Settings hosts three (Basic · Graph settings · Agents, keyed
+ * by `?tab=`) and LLM Providers owns its chrome outright. Switching between
+ * sections is driven by the rail icons via `?panel=<section>` (see
+ * `useGraphLeftNav`).
  *
  * The TabbedPanel's built-in chrome handles the close button (wired to
  * `useSettingsPanel().close`); the maximize button lives in `headerActions`.
@@ -52,6 +52,18 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 			onClick: close,
 		},
 	];
+
+	// Settings is three tabs rather than one, so it builds its own strip and
+	// takes the chrome's actions as a prop.
+	if (section === "settings") {
+		return (
+			<GraphSettingsSection
+				username={username}
+				graphSlug={graphSlug}
+				headerActions={headerActions}
+			/>
+		);
+	}
 
 	// LLM Providers owns its own chrome: it is a list with a detail and an add
 	// form, so its header is a breadcrumb rather than a tab label, and "Add"
@@ -119,6 +131,7 @@ type SingleTabSection = Exclude<
 	SettingsSection,
 	| "connection"
 	| "llms"
+	| "settings"
 	| "explorer"
 	| "sessions"
 	| "schema"
@@ -141,7 +154,6 @@ const SINGLE_TAB_SECTIONS: Record<
 	{ label: string; icon: typeof Database }
 > = {
 	info: { label: "Info", icon: Info },
-	settings: { label: "Settings", icon: Settings },
 	skills: { label: "Skills", icon: Wand2 },
 	events: { label: "Events", icon: Activity },
 };
@@ -160,8 +172,6 @@ function SectionContent({
 			return <GraphInfoPanel username={username} graphSlug={graphSlug} />;
 		case "skills":
 			return <SkillsSection username={username} graphSlug={graphSlug} />;
-		case "settings":
-			return <GraphSettingsSection username={username} graphSlug={graphSlug} />;
 		case "events":
 			return <EventsSection username={username} graphSlug={graphSlug} />;
 	}
