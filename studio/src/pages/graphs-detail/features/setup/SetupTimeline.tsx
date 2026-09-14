@@ -1,5 +1,6 @@
 import { useSetupSectionMutation } from "@/hooks/queries/useGraphs";
 import { formatRelativeTime } from "@/lib/time";
+import { SetupMarker } from "@/pages/graphs-detail/features/setup/SetupMarker";
 import {
 	SETUP_STEPS,
 	SETUP_STEP_BY_KEY,
@@ -14,13 +15,7 @@ import {
 	type SetupSectionState,
 	setupSectionStatus,
 } from "@/types/graphs";
-import {
-	Button,
-	SectionHeader,
-	StatusDot,
-	TimelineEntry,
-	TimelineList,
-} from "@invana/ui";
+import { Button, SectionHeader, TimelineEntry, TimelineList } from "@invana/ui";
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
@@ -141,25 +136,10 @@ function SetupStep({
 								? "optional"
 								: "required";
 
-	const tone =
-		status === "done"
-			? "success"
-			: status === "broken"
-				? "error"
-				: status === "skipped"
-					? "muted"
-					: status === "blocked"
-						? "queued"
-						: isNext
-							? "info"
-							: "queued";
-
 	return (
 		<TimelineEntry
 			when={when}
-			marker={
-				<StatusDot tone={tone} size="md" label={`${meta.label} — ${when}`} />
-			}
+			marker={<SetupMarker status={status} isNext={isNext} />}
 			title={
 				<span
 					className={status === "todo" ? undefined : "text-muted-foreground"}

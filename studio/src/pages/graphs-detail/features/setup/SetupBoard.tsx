@@ -1,4 +1,5 @@
 import { useSetupSectionMutation } from "@/hooks/queries/useGraphs";
+import { SetupMarker } from "@/pages/graphs-detail/features/setup/SetupMarker";
 import {
 	SETUP_GATE_META,
 	SETUP_STEPS,
@@ -29,7 +30,6 @@ import {
 	ItemTitle,
 	Progress,
 	SectionHeader,
-	StatusDot,
 	Terminal,
 	TerminalLine,
 } from "@invana/ui";
@@ -37,10 +37,13 @@ import { ArrowRight, Copy } from "lucide-react";
 import { toast } from "sonner";
 
 /**
- * Setup, at full width — the board a new Graph opens on
- * (docs/for-developers/modules/platform/features/setup.md SU7).
+ * Setup as one column — three gate cards, six step rows and the offers below
+ * them (docs/for-developers/modules/platform/features/setup.md §7.4).
  *
- * Three gate cards, six step rows and the offers below them. It owns **no
+ * This is what the onboarding wizard's island stacks into below `@3xl`, where
+ * a 248px stepper beside a lesson would leave neither enough room. Same rows,
+ * same derivation, one column — `variant="stacked"` drops the standing header
+ * and the outer frame, because the island already carries both. It owns **no
  * forms** (SU2): every action opens the panel that already holds that field,
  * with its tab named, so there is one form per fact in the whole product. And
  * it invents nothing — done, required, blocked and broken are all read off what
@@ -53,11 +56,15 @@ export function SetupBoard({
 	graph,
 	username,
 	graphSlug,
+	variant = "page",
 }: {
 	graph: Graph;
 	username: string;
 	graphSlug: string;
+	/** `stacked` renders inside the wizard's island, which owns the heading. */
+	variant?: "page" | "stacked";
 }) {
+	const stacked = variant === "stacked";
 	const ready = isSetupComplete(graph);
 	const doneRequired = SETUP_REQUIRED.filter(
 		(s) => graph.setup_state?.[s]?.done,
@@ -83,19 +90,28 @@ export function SetupBoard({
 	).length;
 
 	return (
-		<div className="h-full w-full overflow-auto p-6">
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-				{/* ── Where this graph stands ──────────────────────────────────── */}
-				<header className="flex flex-col gap-2">
-					<h1 className="truncate font-semibold text-lg">{graph.name}</h1>
-					<Progress value={(doneRequired / SETUP_REQUIRED.length) * 100} />
-					<p className="text-muted-foreground">
-						<span className="text-foreground">
-							{doneRequired} of {SETUP_REQUIRED.length}
-						</span>{" "}
-						· {standing(graph)}
-					</p>
-				</header>
+		<div className="h-full w-full overflow-auto p-4">
+			<div
+				className={
+					stacked
+						? "flex w-full flex-col gap-4"
+						: "mx-auto flex w-full max-w-2xl flex-col gap-5"
+				}
+			>
+				{/* ── Where this graph stands. The island says it instead when the
+				     wizard is what mounted this. ─────────────────────────────── */}
+				{!stacked && (
+					<header className="flex flex-col gap-2">
+						<h1 className="truncate font-semibold text-lg">{graph.name}</h1>
+						<Progress value={(doneRequired / SETUP_REQUIRED.length) * 100} />
+						<p className="text-muted-foreground">
+							<span className="text-foreground">
+								{doneRequired} of {SETUP_REQUIRED.length}
+							</span>{" "}
+							· {standing(graph)}
+						</p>
+					</header>
+				)}
 
 				{/* ── The three gates ──────────────────────────────────────────── */}
 				{SETUP_GATE_META.map((gate) => (
@@ -215,7 +231,7 @@ function SetupRow({
 	return (
 		<Item variant="muted" className="items-start">
 			<ItemMedia className="pt-1">
-				<StatusDot tone={toneFor(status, isNext)} size="md" />
+				<SetupMarker status={status} isNext={isNext} />
 			</ItemMedia>
 			<ItemContent>
 				<ItemTitle className={status === "done" ? "text-muted-foreground" : ""}>
@@ -322,15 +338,4 @@ function describe(
 	if (state?.blocked_by)
 		return `Waiting on ${SETUP_STEP_BY_KEY[state.blocked_by].label.toLowerCase()}.`;
 	return description;
-}
-
-function toneFor(
-	status: ReturnType<typeof setupSectionStatus>,
-	isNext: boolean,
-): "success" | "error" | "muted" | "info" | "queued" {
-	if (status === "done") return "success";
-	if (status === "broken") return "error";
-	if (status === "skipped") return "muted";
-	if (status === "blocked") return "queued";
-	return isNext ? "info" : "queued";
 }

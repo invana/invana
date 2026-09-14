@@ -22,10 +22,10 @@ import {
 	useGraphConnectionQuery,
 	useGraphQuery,
 } from "@/hooks/queries/useGraphs";
-import { SetupBoard } from "@/pages/graphs-detail/features/setup/SetupBoard";
+import { OnboardingWizard } from "@/pages/graphs-detail/features/setup/OnboardingWizard";
+import { useOnboarding } from "@/pages/graphs-detail/features/setup/useOnboarding";
 import { hasOutstandingSetup } from "@/types/graphs";
-import { Button, PropertyList, PropertyRow, StatusDot } from "@invana/ui";
-import { useState } from "react";
+import { PropertyList, PropertyRow, StatusDot } from "@invana/ui";
 
 interface GraphHomePageProps {
 	username: string;
@@ -41,19 +41,26 @@ export function GraphHomePage({
 }: GraphHomePageProps) {
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const { data: graph } = useGraphQuery(username, graphSlug);
-	const [showSetup, setShowSetup] = useState(false);
+	const { isOpen } = useOnboarding();
 
-	// Setup is what this page is *for* until the graph is ready (G26). It is the
-	// page a new Graph lands on, it is never a modal over the thing it configures,
-	// and it goes away on its own: the board holds while any step is outstanding,
-	// and a skipped step counts as resolved. What is left after that is the
-	// identity card below — which graph am I in, and is the connection live.
-	// …and it stays *reachable* once it is finished, because a skip is the one
-	// thing only the board can take back: the Info panel's band hides when the
-	// graph is ready (G20), so without this a skipped step could never be undone.
-	if (graph && (hasOutstandingSetup(graph) || showSetup)) {
+	// The wizard is what this page is *for* until the graph is ready (G26). It is
+	// the page a new Graph lands on, it is never a modal over the thing it
+	// configures, and it goes away on its own: it holds while any step is
+	// outstanding, and a skipped step counts as resolved. What is left after that
+	// is the identity card below — which graph am I in, and is the connection
+	// live.
+	//
+	// It stays *reachable* once it is finished through the graduation cap in
+	// `header.right` (SU19), which is also what re-opens it here: undoing a skip,
+	// reading why a step broke and going over a concept again are things only the
+	// wizard can do, and the Info panel's band is gone by then (G20).
+	if (graph && (hasOutstandingSetup(graph) || isOpen)) {
 		return (
-			<SetupBoard graph={graph} username={username} graphSlug={graphSlug} />
+			<OnboardingWizard
+				graph={graph}
+				username={username}
+				graphSlug={graphSlug}
+			/>
 		);
 	}
 
@@ -87,15 +94,6 @@ export function GraphHomePage({
 				</PropertyList>
 
 				<p className="text-muted-foreground text-sm">{hint}</p>
-
-				<Button
-					variant="link"
-					size="sm"
-					className="h-auto justify-start p-0 text-muted-foreground"
-					onClick={() => setShowSetup(true)}
-				>
-					Setup · nothing outstanding
-				</Button>
 			</div>
 		</div>
 	);

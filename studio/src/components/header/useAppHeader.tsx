@@ -1,6 +1,7 @@
 import { FullscreenToggle } from "@/components/FullscreenToggle";
 import { GitHubStars } from "@/components/GitHubStars";
 import { ThemeMenu } from "@/components/ThemeMenu";
+import { OnboardingCap } from "@/components/header/OnboardingCap";
 import { useAuth } from "@/hooks/useAuth";
 import { Separator } from "@invana/ui";
 import { ChevronRight } from "lucide-react";
@@ -37,7 +38,7 @@ interface AppHeaderOptions {
 /**
  * Shared AppLayoutV2 header config. Renders:
  *
- *   [Invana Studio] | breadcrumb [+ leftExtras]   [center]   [rightExtras] [GitHubStars] [ThemeMenu] [FullscreenToggle] [panelControls]
+ *   [Invana Studio] | breadcrumb [+ leftExtras]   [center]   [rightExtras] [GitHubStars] [OnboardingCap] [ThemeMenu] [FullscreenToggle] [panelControls]
  *
  * Breadcrumb behaviour (after the "Invana Studio" badge):
  * - Graph-scoped (`/u/:username/:graphSlug`): `owner › graph`, plus `› object`
@@ -57,6 +58,12 @@ export function useAppHeader(options: AppHeaderOptions = {}) {
 	} = options;
 	const { pathname } = useLocation();
 	const { user } = useAuth();
+
+	// The onboarding cap is graph-scoped (setup.md SU19): a Graph has onboarding,
+	// the Graphs list does not. The route is what says which graph, so the cap is
+	// read off the same match the breadcrumb uses rather than threaded through
+	// every caller.
+	const graphRoute = pathname.match(/^\/u\/([^/]+)\/([^/]+)(?:\/|$)/);
 
 	const segments = hideBreadcrumb
 		? []
@@ -90,6 +97,9 @@ export function useAppHeader(options: AppHeaderOptions = {}) {
 			<div className="flex items-center gap-4 px-2">
 				{rightExtras}
 				<GitHubStars />
+				{graphRoute && (
+					<OnboardingCap username={graphRoute[1]} graphSlug={graphRoute[2]} />
+				)}
 				<ThemeMenu />
 				<FullscreenToggle />
 				{panelControls}

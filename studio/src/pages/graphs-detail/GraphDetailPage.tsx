@@ -53,6 +53,7 @@ import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
 import { SetupLock } from "@/pages/graphs-detail/features/setup/SetupLock";
+import { useOnboarding } from "@/pages/graphs-detail/features/setup/useOnboarding";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
 import { ProjectsPanel } from "@/pages/graphs-detail/features/work/ProjectsPanel";
 import { TasksPanel } from "@/pages/graphs-detail/features/work/TasksPanel";
@@ -290,6 +291,7 @@ export function GraphDetailPage() {
 	// The left rail's single-open param. Sessions is no longer one of its keys —
 	// it is the `assistant` occupant of the right side (the-assistant.md
 	// AD1/AD7).
+	const { isOpen: onboardingOpen } = useOnboarding();
 	const settingsPanel = useSettingsPanel();
 	const closeLeftPanel = settingsPanel.close;
 
@@ -2207,17 +2209,23 @@ export function GraphDetailPage() {
 			}`
 		: null;
 
-	const activePageId = allModelsOpen
-		? ALL_MODELS_PAGE_ID
-		: globalModelOpen
-			? GLOBAL_MODEL_PAGE_ID
-			: workKind === "model" && modelPageId
-				? modelPageId
-				: workCanvas && workPageId
-					? workPageId
-					: activeCanvasId
-						? `canvas:${activeCanvasId}`
-						: GRAPH_PAGE_ID;
+	// The graduation cap opens the wizard from anywhere in the Graph (setup.md
+	// SU19), and the wizard is the graph page's content — so asking for it makes
+	// the graph page active, whatever else was open. Nothing is closed: the other
+	// pages keep their state and their tabs.
+	const activePageId = onboardingOpen
+		? GRAPH_PAGE_ID
+		: allModelsOpen
+			? ALL_MODELS_PAGE_ID
+			: globalModelOpen
+				? GLOBAL_MODEL_PAGE_ID
+				: workKind === "model" && modelPageId
+					? modelPageId
+					: workCanvas && workPageId
+						? workPageId
+						: activeCanvasId
+							? `canvas:${activeCanvasId}`
+							: GRAPH_PAGE_ID;
 
 	const pages: CanvasPageDef[] = [
 		{
