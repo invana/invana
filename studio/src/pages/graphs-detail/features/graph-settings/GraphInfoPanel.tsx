@@ -1,13 +1,10 @@
-import {
-	useGraphConnectionQuery,
-	useGraphQuery,
-} from "@/hooks/queries/useGraphs";
+import { useGraphQuery } from "@/hooks/queries/useGraphs";
 import { RecentSessions } from "@/pages/graphs-detail/features/graph-settings/RecentSessions";
 import { SetupTimeline } from "@/pages/graphs-detail/features/graph-settings/SetupTimeline";
 import { useRightSection } from "@/pages/graphs-detail/shell/useRightSection";
 import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import { isSetupComplete } from "@/types/graphs";
-import { Badge, Button, Skeleton, StatusDot } from "@invana/ui";
+import { Badge, Button, Skeleton } from "@invana/ui";
 import { useCallback } from "react";
 
 interface Props {
@@ -21,9 +18,12 @@ interface Props {
  *
  * Three bands and nothing else:
  *
- * 1. **Identity** — owner / slug, name, description, and one line for the
- *    connection. It is the first thing read on opening a graph, so it answers
- *    the question a person actually arrives with.
+ * 1. **Identity** — the graph's name and what it is for. Not the owner and slug:
+ *    the breadcrumb above the panel already reads `owner › graph`, and a panel
+ *    that repeats its own header twice in three lines is saying nothing twice.
+ *    Not the connection either — the URI and the latency are the footer's
+ *    `ConnectionStatusBar`, which is on screen whatever panel is open, and
+ *    whether a database is attached at all is the setup timeline's first step.
  * 2. **Setup** — only while the required steps are unfinished, drawn as a
  *    timeline off what the engine derived (connect-and-model/spec.md CM8). It
  *    disappears the moment the graph is ready.
@@ -37,7 +37,6 @@ interface Props {
  */
 export function GraphInfoPanel({ username, graphSlug }: Props) {
 	const { data: graph, isLoading } = useGraphQuery(username, graphSlug);
-	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const { setSection } = useSettingsPanel();
 	const right = useRightSection();
 
@@ -63,9 +62,6 @@ export function GraphInfoPanel({ username, graphSlug }: Props) {
 		<div className="flex flex-col gap-5">
 			{/* ── Identity ─────────────────────────────────────────────────────── */}
 			<header className="flex min-w-0 flex-col gap-1">
-				<p className="truncate font-mono text-meta text-muted-foreground">
-					@{graph.owner_username} / {graph.slug}
-				</p>
 				<h2 className="flex items-center gap-2 font-semibold text-lg">
 					<span className="min-w-0 truncate">{graph.name}</span>
 					{archived && <Badge variant="outline">Archived</Badge>}
@@ -84,7 +80,6 @@ export function GraphInfoPanel({ username, graphSlug }: Props) {
 						Add a description
 					</Button>
 				)}
-				<ConnectionLine connection={connection} />
 			</header>
 
 			{/* ── Setup, while it is unfinished ────────────────────────────────── */}
@@ -97,54 +92,5 @@ export function GraphInfoPanel({ username, graphSlug }: Props) {
 				onOpenAssistant={openAssistant}
 			/>
 		</div>
-	);
-}
-
-/**
- * The connection, as one line: state, connector, latency, URI.
- *
- * A card here would be a second copy of the Connection group in Settings. What
- * this panel owes the reader is whether the graph can answer right now — which
- * is a dot and a word, not a form.
- */
-function ConnectionLine({
-	connection,
-}: {
-	connection:
-		| { status: string; uri: string; latency_ms: number | null }
-		| null
-		| undefined;
-}) {
-	if (!connection) {
-		return (
-			<p className="flex items-center gap-2 text-meta text-muted-foreground">
-				<StatusDot tone="queued" />
-				No database attached
-			</p>
-		);
-	}
-
-	const tone =
-		connection.status === "ACTIVE"
-			? "success"
-			: connection.status === "CONNECTING"
-				? "running"
-				: connection.status === "ERROR"
-					? "error"
-					: "muted";
-
-	return (
-		<p className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
-			<StatusDot tone={tone} />
-			<span>{connection.status.toLowerCase()}</span>
-			{connection.latency_ms !== null && (
-				<>
-					<span>·</span>
-					<span className="tabular-nums">{connection.latency_ms} ms</span>
-				</>
-			)}
-			<span>·</span>
-			<span className="min-w-0 truncate font-mono">{connection.uri}</span>
-		</p>
 	);
 }

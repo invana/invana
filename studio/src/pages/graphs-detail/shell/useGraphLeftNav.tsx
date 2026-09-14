@@ -29,10 +29,12 @@ interface SectionMeta {
 // Membership is binary (docs/for-developers/modules/identity-and-access/features/membership.md) — every member sees every section; there is
 // no admin-only gating and no Members/Invitations management section.
 const SETTINGS_SECTIONS: SectionMeta[] = [
-	// "Info" is a read-only overview of the graph (status + stats). The database
-	// connection is a *group inside Settings* rather than an icon of its own
-	// (connect-a-database.md CD6) — settings is two groups, both fields.
-	{ key: "info", label: "Info", icon: Info },
+	// **Info is not here.** It is the first icon of the top group: it is the
+	// graph itself — name, readiness, what has been happening — not a thing you
+	// configure, and it is what a person wants on arriving (graph-detail-page.md
+	// G20). The database connection stays a *tab inside Settings* rather than an
+	// icon of its own (connect-a-database.md CD6) — settings is three tabs:
+	// Basic, Graph settings, Agents (G23).
 	{ key: "llms", label: "LLMs", icon: Sparkles },
 	{ key: "skills", label: "Skills", icon: Wand2 },
 	// Events (docs/for-developers/modules/operate/features/audit-and-activity.md) — the graph's audit log.
@@ -74,14 +76,15 @@ const VIEW_SECTIONS: SectionMeta[] = [
 /**
  * The one left rail (icon column). Surfaces:
  *
- * - Top: the page's own panels — Explorer · Model · Imports · Templates ·
- *   Projects · Tasks · Agents · Workflows. Every one is a `?panel` key, so
- *   the whole rail is a single-open accordion with one mechanism. Two things are
- *   not among them: Sessions, which is the assistant on the right, opened from
- *   the header; and Layers, which is a control on the page strip and a card over
- *   the canvas (graph-detail-page.md G18).
- * - Bottom: one icon per settings section (Info / LLMs / Skills / Events /
- *   Settings).
+ * - Top: Info, then the page's own panels — Explorer · Model · Imports ·
+ *   Templates · Projects · Tasks · Agents · Workflows. Every one is a `?panel`
+ *   key, so the whole rail is a single-open accordion with one mechanism. Info
+ *   is the exception that proves it: it still renders through `SettingsPanel`,
+ *   because where a panel's *code* lives says nothing about where its icon
+ *   belongs. Two things are not in this group: Sessions, which is the assistant
+ *   on the right, opened from the header; and Layers, which is a control on the
+ *   page strip and a card over the canvas (graph-detail-page.md G18).
+ * - Bottom: one icon per settings section (LLMs / Skills / Events / Settings).
  * - Very bottom (`bottom` slot, below a separator): the user profile menu.
  *
  * **There is no mode switch** (docs/for-developers/modules/explore/spec.md). The Explorer / Modeller toggle was
@@ -130,11 +133,14 @@ export function useGraphLeftNav() {
 		};
 	};
 
-	// One rail, one page. Explorer is the first icon and a `?panel` key like every other: its panel
-	// is the graph's type list, the legend for the canvas beside it
-	// (selection-and-the-panel.md), and the same click that opens it closes it.
-	// With nothing open the left column is gone and no rail icon is lit.
+	// One rail, one page. Info leads, because it is the graph and every other
+	// icon is something *in* the graph; Explorer follows, and each is a `?panel`
+	// key like every other — the Explorer's panel is the graph's type list, the
+	// legend for the canvas beside it (selection-and-the-panel.md), and the same
+	// click that opens it closes it. With nothing open the left column is gone
+	// and no rail icon is lit.
 	const topNavItems = [
+		railItem({ key: "info", label: "Info", icon: Info }),
 		railItem({ key: "explorer", label: "Explorer", icon: Compass }),
 		...VIEW_SECTIONS.map(railItem),
 	];
