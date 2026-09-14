@@ -1,6 +1,6 @@
 import { useGraphQuery } from "@/hooks/queries/useGraphs";
 import { RecentSessions } from "@/pages/graphs-detail/features/graph-settings/RecentSessions";
-import { SetupTimeline } from "@/pages/graphs-detail/features/graph-settings/SetupTimeline";
+import { SetupTimeline } from "@/pages/graphs-detail/features/setup/SetupTimeline";
 import { useRightSection } from "@/pages/graphs-detail/shell/useRightSection";
 import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import { isSetupComplete } from "@/types/graphs";

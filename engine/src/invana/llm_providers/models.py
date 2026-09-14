@@ -20,6 +20,7 @@ from sqlalchemy import (
     ForeignKey,
     LargeBinary,
     String,
+    Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -102,6 +103,16 @@ class LLMProvider(Base):
     # Only one row per graph may have is_default=true (enforced by a partial
     # unique index in the Alembic migration).
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # What the last ping came back with. Saving stores a provider; the ping proves
+    # it (providers-and-models.md C3), and setup's Answering gate waits on the
+    # proof rather than on the row
+    # (docs/for-developers/modules/platform/features/setup.md).
+    # NULL = never pinged, which is neither passing nor broken.
+    last_ping_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ping_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # The provider's own message, verbatim (C3). Cleared on a passing ping.
+    last_ping_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

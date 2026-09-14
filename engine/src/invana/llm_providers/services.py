@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 from fastapi import HTTPException
@@ -296,6 +297,14 @@ async def ping_provider(
         result = {"ok": False, "error": f"Ping timed out after {timeout_s:.0f}s."}
     except Exception as exc:
         result = {"ok": False, "error": str(exc)}
+
+    # The result is kept on the row, not only in the event: setup's Answering gate
+    # reads it, and a failed ping is what the step's ``broken`` state says back
+    # (docs/for-developers/modules/platform/features/setup.md).
+    provider.last_ping_at = datetime.now(UTC)
+    provider.last_ping_ok = bool(result["ok"])
+    provider.last_ping_error = None if result["ok"] else str(result.get("error") or "")
+    await session.flush()
 
     await emit_event(
         session,

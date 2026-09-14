@@ -26,7 +26,7 @@ from invana.explorer.schemas import (
     TypeCount,
     TypeCountsResponse,
 )
-from invana.graphs.deps import require_graph_member, require_graph_setup_complete
+from invana.graphs.deps import require_graph_connected, require_graph_member
 from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph, GraphMember
 
@@ -44,7 +44,7 @@ def _get_manager(request: Request) -> GraphConnectionManager:
 async def expand_neighbors(
     payload: ExpandNeighborsRequest,
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     manager: GraphConnectionManager = Depends(_get_manager),
@@ -58,7 +58,7 @@ async def expand_neighbors(
 async def expand_by_edge_type(
     payload: ExpandByEdgeTypeRequest,
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     manager: GraphConnectionManager = Depends(_get_manager),
@@ -72,7 +72,7 @@ async def expand_by_edge_type(
 async def expand_by_node_type(
     payload: ExpandByNodeTypeRequest,
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     manager: GraphConnectionManager = Depends(_get_manager),
@@ -86,7 +86,7 @@ async def expand_by_node_type(
 async def resolve_elements(
     payload: ResolveElementsRequest,
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_connected),
     manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
 ) -> ResolveElementsResponse:
@@ -104,7 +104,7 @@ async def resolve_elements(
 @explorer_router.get("/type-counts", response_model=TypeCountsResponse)
 async def type_counts(
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_connected),
     session: AsyncSession = Depends(get_session),
     manager: GraphConnectionManager = Depends(_get_manager),
 ) -> TypeCountsResponse:

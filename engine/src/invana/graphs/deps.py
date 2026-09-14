@@ -80,31 +80,42 @@ async def require_graph_member(
     return member
 
 
-async def require_graph_setup_complete(
-    graph: Graph = Depends(resolve_graph_by_username_slug),
-    session: AsyncSession = Depends(get_session),
-) -> Graph:
-    """Gate routes that need the setup wizard's required sections finished.
+def require_graph_gate(gate: str):
+    """Gate routes on **one** setup gate — ``connected`` · ``grounded`` ·
+    ``answering`` (docs/for-developers/modules/platform/features/setup.md §2).
 
-    Required sections are ``graph_info`` + ``instructions`` (see
-    ``invana.graphs.schemas.SETUP_REQUIRED``), and both are read off the facts
-    rather than a stored checklist (connect-and-model/spec.md CM8). 409s with the
-    list of incomplete sections so the Studio can deep-link the user back to the
-    wizard.
+    A surface waits on what it actually needs, not on the whole sequence (SU3):
+    authoring a model needs a database, and nothing about an LLM provider. 409s
+    with the sections the gate is still missing, so Studio can send the user to
+    the step that opens it rather than to "setup" in general.
     """
-    from invana.graphs.services import is_setup_complete  # avoid import cycle  # noqa: PLC0415
 
-    ok, missing = await is_setup_complete(session, graph)
-    if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "error": "graph_setup_incomplete",
-                "message": (
-                    f"Finish the setup wizard before running queries — incomplete section(s): {', '.join(missing)}."
-                ),
-                "missing_sections": missing,
-                "graph_id": graph.id,
-            },
-        )
-    return graph
+    async def dependency(
+        graph: Graph = Depends(resolve_graph_by_username_slug),
+        session: AsyncSession = Depends(get_session),
+    ) -> Graph:
+        from invana.graphs.services import is_gate_open  # avoid import cycle  # noqa: PLC0415
+
+        open_, missing = await is_gate_open(session, graph, gate)
+        if not open_:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "graph_setup_incomplete",
+                    "message": f"This graph is not {gate} yet — it still needs: {', '.join(missing)}.",
+                    "gate": gate,
+                    "missing_sections": missing,
+                    "graph_id": graph.id,
+                },
+            )
+        return graph
+
+    return dependency
+
+
+# The three gates, as dependencies. Bound once at import so a route — and a test
+# that overrides one — names the same object every time; ``require_graph_gate``
+# builds a new function on each call.
+require_graph_connected = require_graph_gate("connected")
+require_graph_grounded = require_graph_gate("grounded")
+require_graph_answering = require_graph_gate("answering")

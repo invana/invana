@@ -52,7 +52,7 @@ import {
 import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
-import { SetupRequiredBanner } from "@/pages/graphs-detail/features/graph-settings/SetupRequiredBanner";
+import { SetupLock } from "@/pages/graphs-detail/features/setup/SetupLock";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
 import { ProjectsPanel } from "@/pages/graphs-detail/features/work/ProjectsPanel";
 import { TasksPanel } from "@/pages/graphs-detail/features/work/TasksPanel";
@@ -91,7 +91,7 @@ import {
 	withInteraction,
 } from "@/services/telemetry/tracer";
 import type { Canvas, CanvasStateKind, CanvasStyling } from "@/types/canvas";
-import { type QueryLanguage, isSetupComplete } from "@/types/graphs";
+import { type QueryLanguage, isGateOpen } from "@/types/graphs";
 import type {
 	QueryResponse,
 	QueryResultItem,
@@ -232,12 +232,14 @@ export function GraphDetailPage() {
 	);
 	const connectionMissing = !graphLoading && !graph;
 
-	// The query route is gated server-side by `require_graph_setup_complete`
-	// (409 graph_setup_incomplete). Mirror that here so we never let the user
-	// fire a query that's guaranteed to bounce — fetch the Graph container for
-	// its `setup_state` and gate the panel when required sections are unfinished.
+	// Asking is gated server-side by the **answering** gate
+	// (409 graph_setup_incomplete, naming the gate). Mirror that here so we never
+	// let the user fire a question that is guaranteed to bounce — and gate on the
+	// one gate the surface needs rather than on the whole sequence
+	// (setup.md SU3), so a graph with no data can still be explored and queried.
 	const { data: graphContainer } = useGraphQuery(username, graphSlug);
-	const setupIncomplete = !!graphContainer && !isSetupComplete(graphContainer);
+	const cannotAnswer =
+		!!graphContainer && !isGateOpen(graphContainer, "answering");
 
 	const {
 		sessions,
@@ -1555,9 +1557,9 @@ export function GraphDetailPage() {
 						query: `${incoming.query}\n\n(About ${attached.kind} ${attached.label}.)`,
 					}
 				: incoming;
-		if (setupIncomplete) {
+		if (cannotAnswer && incoming.mode === "nl") {
 			toast.error(
-				"Finish the setup wizard (Graph Info + Intent) before running queries.",
+				"This graph has no LLM provider yet — add one and ping it before asking.",
 			);
 			return;
 		}
@@ -1805,9 +1807,13 @@ export function GraphDetailPage() {
 	// page's own panels, and asking never costs you the one you had open. Its
 	// close closes the region.
 	const assistantContent = connectionMissing ? (
-		<SetupRequiredBanner reason="connection" />
-	) : setupIncomplete ? (
-		<SetupRequiredBanner reason="setup" />
+		<SetupLock
+			graph={graphContainer}
+			gate="connected"
+			surface="The Assistant"
+		/>
+	) : cannotAnswer ? (
+		<SetupLock graph={graphContainer} gate="answering" surface="Ask" />
 	) : (
 		<AssistantPanel
 			availableLanguages={availableLanguages}

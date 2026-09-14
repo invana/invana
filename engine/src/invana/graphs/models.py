@@ -72,7 +72,7 @@ class Graph(Base):
     """The unit of work — a knowledge graph and everything that lives in it.
 
     1:1 with ``GraphConnection``. Carries identity (slug + owner),
-    instructions, setup-wizard state, and the analytical bindings that hang off
+    instructions, setup state, and the analytical bindings that hang off
     it (members, datasets, skills, agents…).
     """
 
@@ -87,9 +87,11 @@ class Graph(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Standing guidance the Graph's agents follow (ChatGPT-/Claude-project-style
-    # custom instructions). Authored at creation, refined via the setup wizard.
+    # custom instructions). An optional setup step, written once there is a model
+    # and a provider for it to instruct (setup.md SU5).
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Per-section completion + skipped state for the setup wizard.
+    # Skips, per section. Everything else about setup is derived at serialize
+    # time (docs/for-developers/modules/platform/features/setup.md SU1).
     # Shape: {graph_info: {completed_at?, skipped_at?}, instructions: {...}, skills: {...}, datasets: {...}}.
     setup_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     status: Mapped[GraphStatus] = mapped_column(_graph_status_enum, nullable=False, default=GraphStatus.active)

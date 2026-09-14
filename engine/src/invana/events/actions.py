@@ -135,7 +135,7 @@ WORKFLOW_PROMOTE = "workflow.promote"  # a served plan became a library entry
 # ────────────────────────────────────────────
 DATASET_IMPORT = "dataset.import"
 
-# ── Setup wizard ──────────────────────────────────────────────────────────────
+# ── Setup ─────────────────────────────────────────────────────────────────────
 SETUP_COMPLETE = "setup.complete"
 SETUP_SKIP = "setup.skip"
 SETUP_RESET = "setup.reset"

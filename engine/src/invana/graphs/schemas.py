@@ -73,15 +73,38 @@ class GraphListResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Setup wizard
+# Setup
 # ---------------------------------------------------------------------------
 
-# Sections in the order they appear in the wizard. graph_info + instructions
-# are REQUIRED (gate the modeller/explorer/query routes); skills + datasets are
-# SKIPPABLE.
-SETUP_SECTIONS = ("graph_info", "instructions", "skills", "datasets")
-SETUP_REQUIRED = ("graph_info", "instructions")
-SETUP_SKIPPABLE = ("skills", "datasets")
+# The sequence a Graph walks from created to answering
+# (docs/for-developers/modules/platform/features/setup.md). Sections in the order
+# they are drawn. The four required ones are exactly what an answer cannot do
+# without; instructions and skills are offers, and are skippable (SU5 · SU15).
+SETUP_SECTIONS = ("graph_info", "model", "datasets", "providers", "instructions", "skills")
+SETUP_REQUIRED = ("graph_info", "model", "datasets", "providers")
+SETUP_SKIPPABLE = ("instructions", "skills")
+
+# Setup is three gates, not one list (SU3). A gate is named for what it unlocks,
+# and a surface waits on its own gate rather than on the whole sequence — which
+# is why authoring a model is not blocked by having no LLM provider.
+SETUP_GATES: dict[str, tuple[str, ...]] = {
+    "connected": ("graph_info",),
+    "grounded": ("model", "datasets"),
+    "answering": ("providers",),
+}
+
+# The gate a section belongs to. An optional section belongs to none — it holds
+# nothing shut.
+SECTION_GATE: dict[str, str | None] = {
+    **{section: gate for gate, sections in SETUP_GATES.items() for section in sections},
+    "instructions": None,
+    "skills": None,
+}
+
+# A step that cannot be started until another has landed (SU12). ``--model`` is
+# required by every import path and names a published model, so bringing data in
+# waits on authoring one.
+SECTION_BLOCKED_BY: dict[str, str] = {"datasets": "model"}
 
 
 class SetupSectionUpdate(BaseModel):

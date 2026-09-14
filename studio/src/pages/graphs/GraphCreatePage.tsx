@@ -27,7 +27,7 @@ function slugify(input: string): string {
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 interface CreateGraphForm {
-	graph: { name: string; slug: string; instructions: string };
+	graph: { name: string; slug: string };
 }
 
 export function GraphCreatePage() {
@@ -35,7 +35,7 @@ export function GraphCreatePage() {
 	const mutation = useCreateGraphMutation();
 
 	const form = useForm<CreateGraphForm>({
-		defaultValues: { graph: { name: "", slug: "", instructions: "" } },
+		defaultValues: { graph: { name: "", slug: "" } },
 	});
 
 	// ObjectField owns each field's onChange, so the name→slug auto-derivation
@@ -75,13 +75,6 @@ export function GraphCreatePage() {
 			placeholder: "customer-analysis",
 			description: `Lives at /u/<you>/${slug || "…"}`,
 		},
-		{
-			name: "instructions",
-			type: "textarea",
-			rows: 4,
-			label: "Instructions (optional)",
-			placeholder: "What is this graph for? What questions should it answer?",
-		},
 	];
 
 	// One field per row so they stack full-width (ObjectField pairs fields into
@@ -89,7 +82,6 @@ export function GraphCreatePage() {
 	const rowConfig = [
 		{ id: "name", fields: ["name"] },
 		{ id: "slug", fields: ["slug"] },
-		{ id: "instructions", fields: ["instructions"] },
 	];
 
 	const canSubmit =
@@ -123,11 +115,7 @@ export function GraphCreatePage() {
 		if (invalid) return;
 
 		mutation.mutate(
-			{
-				name,
-				slug: nextSlug,
-				instructions: data.graph.instructions.trim() || null,
-			},
+			{ name, slug: nextSlug },
 			{
 				onSuccess: (graph) => {
 					toast.success(`Graph "${graph.name}" created`);
@@ -153,8 +141,8 @@ export function GraphCreatePage() {
 				<div className="mb-8">
 					<h1 className="text-2xl font-bold">New Graph</h1>
 					<p className="text-muted-foreground mt-1">
-						Name it, give it instructions. You'll attach a database connection
-						in the next step.
+						A name and a URL. Everything else — the database, the model, the
+						data, the provider — is the graph's setup page, which opens next.
 					</p>
 				</div>
 

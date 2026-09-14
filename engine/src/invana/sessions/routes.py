@@ -17,8 +17,8 @@ from invana.auth.deps import get_current_user
 from invana.auth.models import User
 from invana.db import get_session
 from invana.graphs.deps import (
+    require_graph_answering,
     require_graph_member,
-    require_graph_setup_complete,
     resolve_graph_by_username_slug,
 )
 from invana.graphs.manager import GraphConnectionManager
@@ -134,7 +134,7 @@ async def list_sessions(
 async def create_session(
     payload: SessionCreate,
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     runtime: ThinkingRuntime = Depends(get_runtime),
@@ -220,7 +220,7 @@ async def send_message(
     username: str = Path(...),
     graphSlug: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     runtime: ThinkingRuntime = Depends(get_runtime),
@@ -335,7 +335,7 @@ async def rerun_message(
     username: str = Path(...),
     graphSlug: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
-    graph: Graph = Depends(require_graph_setup_complete),
+    graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     runtime: ThinkingRuntime = Depends(get_runtime),

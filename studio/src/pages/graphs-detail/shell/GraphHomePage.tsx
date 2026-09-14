@@ -1,5 +1,7 @@
 /**
- * The graph page — what `mainSection` shows when nothing else is open.
+ * The graph page — what `mainSection` shows when nothing else is open, and the
+ * surface setup is drawn on until the Graph is ready
+ * (graph-detail-page.md G6 · G26).
  *
  * It is a **page**, not an empty state
  * (`docs/for-developers/building-studio/graph-detail-page.md` G6): it is always
@@ -20,7 +22,10 @@ import {
 	useGraphConnectionQuery,
 	useGraphQuery,
 } from "@/hooks/queries/useGraphs";
-import { PropertyList, PropertyRow, StatusDot } from "@invana/ui";
+import { SetupBoard } from "@/pages/graphs-detail/features/setup/SetupBoard";
+import { SETUP_SECTIONS, setupSectionStatus } from "@/types/graphs";
+import { Button, PropertyList, PropertyRow, StatusDot } from "@invana/ui";
+import { useState } from "react";
 
 interface GraphHomePageProps {
 	username: string;
@@ -36,6 +41,27 @@ export function GraphHomePage({
 }: GraphHomePageProps) {
 	const { data: connection } = useGraphConnectionQuery(username, graphSlug);
 	const { data: graph } = useGraphQuery(username, graphSlug);
+	const [showSetup, setShowSetup] = useState(false);
+
+	// Setup is what this page is *for* until the graph is ready (G26). It is the
+	// page a new Graph lands on, it is never a modal over the thing it configures,
+	// and it goes away on its own: the board holds while any step is outstanding,
+	// and a skipped step counts as resolved. What is left after that is the
+	// identity card below — which graph am I in, and is the connection live.
+	const outstanding = SETUP_SECTIONS.some(
+		(section) =>
+			setupSectionStatus(graph?.setup_state?.[section]) === "todo" ||
+			setupSectionStatus(graph?.setup_state?.[section]) === "blocked" ||
+			setupSectionStatus(graph?.setup_state?.[section]) === "broken",
+	);
+	// …and it stays *reachable* once it is finished, because a skip is the one
+	// thing only the board can take back: the Info panel's band hides when the
+	// graph is ready (G20), so without this a skipped step could never be undone.
+	if (graph && (outstanding || showSetup)) {
+		return (
+			<SetupBoard graph={graph} username={username} graphSlug={graphSlug} />
+		);
+	}
 
 	// Only what the engine actually reports. There are no node/edge totals on the
 	// Graph, and a page that invented them would be worse than one that omits
@@ -67,6 +93,15 @@ export function GraphHomePage({
 				</PropertyList>
 
 				<p className="text-muted-foreground text-sm">{hint}</p>
+
+				<Button
+					variant="link"
+					size="sm"
+					className="h-auto justify-start p-0 text-muted-foreground"
+					onClick={() => setShowSetup(true)}
+				>
+					Setup · nothing outstanding
+				</Button>
 			</div>
 		</div>
 	);

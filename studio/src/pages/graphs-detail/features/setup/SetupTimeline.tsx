@@ -1,9 +1,11 @@
 import { useSetupSectionMutation } from "@/hooks/queries/useGraphs";
 import { formatRelativeTime } from "@/lib/time";
 import {
-	type SettingsSection,
-	useSettingsPanel,
-} from "@/pages/graphs-detail/shell/useSettingsPanel";
+	SETUP_STEPS,
+	SETUP_STEP_BY_KEY,
+	type SetupStepMeta,
+} from "@/pages/graphs-detail/features/setup/setupSteps";
+import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
 import {
 	type Graph,
 	SETUP_REQUIRED,
@@ -22,68 +24,21 @@ import {
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
-interface SectionMeta {
-	key: SetupSection;
-	label: string;
-	/** What the step asks for — one line, in the second person. */
-	description: string;
-	/**
-	 * The docked panel this step opens. We switch in place via
-	 * `useSettingsPanel().setSection` rather than `<Link>`-ing to a URL: the
-	 * timeline lives inside the panel, so switching sections is not navigation,
-	 * and doing it in place keeps the rest of the page mounted.
-	 */
-	settingsSection: SettingsSection;
-	/** The tab inside that panel, where it has more than one — a step sends
-	 *  someone to the field it is asking for, not to the panel and a second
-	 *  click. */
-	settingsTab?: string;
-}
-
-const SECTIONS: SectionMeta[] = [
-	{
-		key: "graph_info",
-		label: "Connect a database",
-		description: "One Graph binds to one graph database.",
-		settingsSection: "settings",
-		settingsTab: "graph",
-	},
-	{
-		key: "instructions",
-		label: "Write the instructions",
-		description: "What this graph is for, and how its agents behave.",
-		settingsSection: "settings",
-		settingsTab: "basic",
-	},
-	{
-		key: "skills",
-		label: "Define skills",
-		description: "What the graph's agents can do.",
-		settingsSection: "skills",
-	},
-	{
-		// The step keeps the `datasets` key — it is a persisted `setup_state`
-		// field — but it opens the Imports journal, which is where a load shows up
-		// (inspect-what-landed.md IW7).
-		key: "datasets",
-		label: "Bring data in",
-		description: "Import records into the knowledge graph.",
-		settingsSection: "imports",
-	},
-];
-
 interface Props {
 	graph: Graph;
 }
 
 /**
- * Setup, as the sequence it actually is (graph-detail-page.md G21).
+ * Setup, as the sequence it actually is (graph-detail-page.md G21 · G27).
+ *
+ * The compact half of the pair: the board on the graph page is where a step is
+ * done, this is where it is remembered. Both read `setupSteps.ts`, so the
+ * sequence cannot say two different things in two places.
  *
  * It draws what the engine **derived** — a step is done when the thing it asks
- * for exists (connect-and-model/spec.md CM8), so importing data ticks "Bring
- * data in" without anyone telling the wizard. That is the whole reason this
- * replaced a checklist: the old one could be honestly finished and still read
- * as untouched.
+ * for exists (setup.md SU1), so importing data ticks "Bring data in" without
+ * anyone telling setup. That is the whole reason this replaced a checklist: the
+ * old one could be honestly finished and still read as untouched.
  *
  * A rail rather than a two-column log, because the panel is 420px and a step's
  * title wraps; `when` carries the moment the fact came into being where the
@@ -96,14 +51,17 @@ export function SetupTimeline({ graph }: Props) {
 	const setupMutation = useSetupSectionMutation();
 	const { setSection } = useSettingsPanel();
 
-	const done = SECTIONS.filter(
-		(s) => setupSectionStatus(graph.setup_state?.[s.key]) !== "todo",
+	const done = SETUP_REQUIRED.filter(
+		(s) => setupSectionStatus(graph.setup_state?.[s]) !== "todo",
 	).length;
 
 	// The first step still to do is the one the user is being asked for now;
-	// everything after it waits its turn. Only one step is ever "next".
-	const nextKey = SECTIONS.find(
-		(s) => setupSectionStatus(graph.setup_state?.[s.key]) === "todo",
+	// everything after it waits its turn. Only one step is ever "next", and a
+	// blocked one is never it (SU12).
+	const nextKey = SETUP_STEPS.find(
+		(s) =>
+			setupSectionStatus(graph.setup_state?.[s.key]) === "todo" &&
+			!graph.setup_state?.[s.key]?.blocked_by,
 	)?.key;
 
 	const act = (section: SetupSection, action: "skip" | "reset") => {
@@ -122,14 +80,14 @@ export function SetupTimeline({ graph }: Props) {
 		<section className="rounded-control border border-border">
 			<SectionHeader
 				title="Setup"
-				count={`${done} / ${SECTIONS.length}`}
+				count={`${done} / ${SETUP_REQUIRED.length}`}
 				className="px-3"
 			/>
 			<p className="px-3 pt-2.5 text-muted-foreground">
-				{`${SETUP_REQUIRED.length} required steps unlock the Model, the Explorer and Query. The rest are optional.`}
+				{`${SETUP_REQUIRED.length} required steps take this graph from connected to answering. The rest are optional.`}
 			</p>
 			<TimelineList variant="rail" className="px-3 py-3">
-				{SECTIONS.map((meta) => (
+				{SETUP_STEPS.map((meta) => (
 					<SetupStep
 						key={meta.key}
 						meta={meta}
@@ -153,7 +111,7 @@ function SetupStep({
 	onSkip,
 	onUndoSkip,
 }: {
-	meta: SectionMeta;
+	meta: SetupStepMeta;
 	state: SetupSectionState | undefined;
 	isNext: boolean;
 	onOpen: () => void;
@@ -171,22 +129,30 @@ function SetupStep({
 			? state?.completed_at
 				? formatRelativeTime(new Date(state.completed_at))
 				: "done"
-			: status === "skipped"
-				? "skipped"
-				: isNext
-					? "next"
-					: optional
-						? "optional"
-						: "required";
+			: status === "broken"
+				? "broken"
+				: status === "skipped"
+					? "skipped"
+					: status === "blocked"
+						? "waiting"
+						: isNext
+							? "next"
+							: optional
+								? "optional"
+								: "required";
 
 	const tone =
 		status === "done"
 			? "success"
-			: status === "skipped"
-				? "muted"
-				: isNext
-					? "info"
-					: "queued";
+			: status === "broken"
+				? "error"
+				: status === "skipped"
+					? "muted"
+					: status === "blocked"
+						? "queued"
+						: isNext
+							? "info"
+							: "queued";
 
 	return (
 		<TimelineEntry
@@ -202,18 +168,30 @@ function SetupStep({
 				</span>
 			}
 		>
+			{status === "broken" && state?.broken && (
+				<p className="text-muted-foreground">{state.broken}</p>
+			)}
+			{status === "blocked" && state?.blocked_by && (
+				<p className="text-muted-foreground">
+					{`Waiting on ${SETUP_STEP_BY_KEY[state.blocked_by].label.toLowerCase()}.`}
+				</p>
+			)}
 			{status === "todo" && (
 				<p className="text-muted-foreground">{meta.description}</p>
 			)}
 			<div className="flex items-center gap-1 pt-0.5">
-				{status !== "done" && (
+				{status !== "done" && status !== "blocked" && (
 					<Button
 						variant="link"
 						size="sm"
 						className="h-auto p-0"
 						onClick={onOpen}
 					>
-						{status === "skipped" ? "Set it up anyway" : "Set up"}
+						{status === "skipped"
+							? "Set it up anyway"
+							: status === "broken"
+								? "Fix it"
+								: "Set up"}
 						<ArrowRight className="size-3.5" />
 					</Button>
 				)}

@@ -1,7 +1,8 @@
 """Setup progress is read off the facts, not off a stored checklist.
 
-docs/for-developers/modules/connect-and-model/spec.md CM8 / CM9. Real Postgres,
-no mocks — the whole point of the change is which rows exist.
+docs/for-developers/modules/platform/features/setup.md (SU1 · SU11 · SU12) and
+connect-and-model/spec.md CM8 / CM9. Real Postgres, no mocks — the whole point of
+the feature is which rows exist.
 """
 
 from __future__ import annotations
@@ -16,7 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.auth.models import User
 from invana.datasets.models import Dataset, ImportJob
 from invana.graphs.models import Graph, GraphConnection
-from invana.graphs.services import derive_setup_state, is_setup_complete, update_setup_section
+from invana.graphs.services import (
+    derive_setup_state,
+    is_gate_open,
+    is_setup_complete,
+    update_setup_section,
+)
+from invana.llm_providers.models import LLMProvider, LLMProviderKind
+from invana.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition
 from invana.skills.models import Skill
 
 CONNECTOR = "invana.graph.connectors.neo4j.connector.Neo4jConnector"
@@ -32,6 +40,25 @@ async def _graph(session: AsyncSession, **kwargs) -> Graph:
     return row
 
 
+async def _publish_model(session: AsyncSession, graph: Graph, *, origin: str = "studio") -> GraphVersion:
+    model = GraphModel(graph_id=graph.id, name=f"{origin}-model", origin=origin)
+    session.add(model)
+    await session.flush()
+    version = GraphVersion(model_id=model.id, version="1", status="active", activated_at=datetime.now(UTC))
+    session.add(version)
+    await session.flush()
+    return version
+
+
+async def _import_run(session: AsyncSession, graph: Graph, *, status: str) -> None:
+    dataset = Dataset(graph_id=graph.id, name="flights", storage_uri="file:///tmp/flights")
+    session.add(dataset)
+    await session.flush()
+    finished = datetime.now(UTC) if status == "succeeded" else None
+    session.add(ImportJob(dataset_id=dataset.id, status=status, finished_at=finished))
+    await session.flush()
+
+
 @pytest.mark.asyncio
 async def test_a_bare_graph_has_nothing_done(session: AsyncSession):
     graph = await _graph(session)
@@ -41,46 +68,108 @@ async def test_a_bare_graph_has_nothing_done(session: AsyncSession):
     assert [s for s, v in state.items() if v["done"]] == []
     ok, missing = await is_setup_complete(session, graph)
     assert not ok
-    assert missing == ["graph_info", "instructions"]
+    assert missing == ["graph_info", "model", "datasets", "providers"]
 
 
 @pytest.mark.asyncio
 async def test_the_facts_tick_the_steps(session: AsyncSession):
-    """A connection, instructions, a skill and a succeeded run — nothing told
-    the wizard about any of them."""
+    """A connection, a published model, a succeeded run, a pinged default
+    provider — nothing told setup about any of them."""
     graph = await _graph(session, instructions="Answer only from the graph.")
     session.add(GraphConnection(graph_id=graph.id, uri="bolt://localhost:7687", connector_class=CONNECTOR))
     session.add(Skill(graph_id=graph.id, name="reconcile"))
-    dataset = Dataset(graph_id=graph.id, name="flights", storage_uri="file:///tmp/flights")
-    session.add(dataset)
-    await session.flush()
-    session.add(ImportJob(dataset_id=dataset.id, status="succeeded", finished_at=datetime.now(UTC)))
-    await session.flush()
+    session.add(
+        LLMProvider(
+            graph_id=graph.id,
+            provider=LLMProviderKind.anthropic,
+            model_id="claude-opus-5",
+            is_default=True,
+            last_ping_at=datetime.now(UTC),
+            last_ping_ok=True,
+        )
+    )
+    await _publish_model(session, graph)
+    await _import_run(session, graph, status="succeeded")
 
     state = await derive_setup_state(session, graph)
 
-    assert all(state[s]["done"] for s in ("graph_info", "instructions", "skills", "datasets"))
+    assert all(state[s]["done"] for s in state), state
     # The timeline needs a moment to draw against, taken from the row itself.
     assert state["graph_info"]["completed_at"] is not None
     assert state["datasets"]["completed_at"] is not None
+    assert state["datasets"]["blocked_by"] is None
     ok, missing = await is_setup_complete(session, graph)
     assert ok
     assert missing == []
 
 
 @pytest.mark.asyncio
-async def test_a_run_that_did_not_succeed_does_not_count(session: AsyncSession):
-    """Registering files is not bringing data in — only a succeeded run is."""
+async def test_records_already_in_the_database_count(session: AsyncSession):
+    """A Graph pointed at a populated database is grounded on arrival (SU11) —
+    the introspected mirror's labels are the evidence, and no import runs."""
     graph = await _graph(session)
-    dataset = Dataset(graph_id=graph.id, name="flights", storage_uri="file:///tmp/flights")
-    session.add(dataset)
-    await session.flush()
-    session.add(ImportJob(dataset_id=dataset.id, status="failed"))
+    version = await _publish_model(session, graph, origin="introspected")
+    session.add(NodeTypeDefinition(version_id=version.id, name="Company"))
     await session.flush()
 
     state = await derive_setup_state(session, graph)
 
+    assert state["datasets"]["done"] is True
+    # The mirror is not authorship (CM6) — it never ticks "author a model".
+    assert state["model"]["done"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_did_not_succeed_does_not_count_and_data_waits_on_a_model(session: AsyncSession):
+    """Registering files is not bringing data in — and until a model is
+    published the step is blocked rather than merely undone (SU12)."""
+    graph = await _graph(session)
+    await _import_run(session, graph, status="failed")
+
+    state = await derive_setup_state(session, graph)
+
     assert state["datasets"]["done"] is False
+    assert state["datasets"]["blocked_by"] == "model"
+
+
+@pytest.mark.asyncio
+async def test_a_provider_is_not_done_until_it_has_pinged(session: AsyncSession):
+    """Saving stores it, the ping proves it (providers-and-models.md C3); a
+    rejected key is broken, in the provider's own words."""
+    graph = await _graph(session)
+    provider = LLMProvider(
+        graph_id=graph.id,
+        provider=LLMProviderKind.openai,
+        model_id="gpt-4o",
+        is_default=True,
+    )
+    session.add(provider)
+    await session.flush()
+
+    state = await derive_setup_state(session, graph)
+    assert state["providers"]["done"] is False
+    assert state["providers"]["broken"] is None
+
+    provider.last_ping_at = datetime.now(UTC)
+    provider.last_ping_ok = False
+    provider.last_ping_error = "Incorrect API key provided."
+    await session.flush()
+
+    state = await derive_setup_state(session, graph)
+    assert state["providers"]["done"] is False
+    assert state["providers"]["broken"] is None  # broken is a *done* step gone wrong
+
+
+@pytest.mark.asyncio
+async def test_a_gate_opens_on_its_own_steps(session: AsyncSession):
+    """Authoring a model waits on the database, not on an LLM provider (SU3)."""
+    graph = await _graph(session)
+    session.add(GraphConnection(graph_id=graph.id, uri="bolt://localhost:7687", connector_class=CONNECTOR))
+    await session.flush()
+
+    assert await is_gate_open(session, graph, "connected") == (True, [])
+    assert await is_gate_open(session, graph, "answering") == (False, ["providers"])
+    assert await is_gate_open(session, graph, "grounded") == (False, ["model", "datasets"])
 
 
 @pytest.mark.asyncio
@@ -102,5 +191,5 @@ async def test_a_required_section_cannot_be_skipped(session: AsyncSession):
     graph = await _graph(session)
 
     with pytest.raises(HTTPException) as excinfo:
-        await update_setup_section(session, graph=graph, section="instructions", action="skip", actor_id=None)
+        await update_setup_section(session, graph=graph, section="model", action="skip", actor_id=None)
     assert excinfo.value.status_code == 409

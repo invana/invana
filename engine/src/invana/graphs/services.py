@@ -21,6 +21,9 @@ from invana.graphs.models import (
     GraphStatus,
 )
 from invana.graphs.schemas import (
+    SECTION_BLOCKED_BY,
+    SECTION_GATE,
+    SETUP_GATES,
     SETUP_REQUIRED,
     SETUP_SECTIONS,
     SETUP_SKIPPABLE,
@@ -389,15 +392,15 @@ async def delete_graph_connection(
 
 
 # ---------------------------------------------------------------------------
-# Setup wizard
+# Setup (docs/for-developers/modules/platform/features/setup.md)
 # ---------------------------------------------------------------------------
 
 
 def _mark_section(graph: Graph, section: str, action: str) -> None:
     """Mutate graph.setup_state to record a section action.
 
-    ``action`` is ``complete`` | ``skip`` | ``reset``. Required sections
-    (``graph_info``, ``instructions``) cannot be skipped — caller must validate first.
+    ``action`` is ``complete`` | ``skip`` | ``reset``. A required section cannot be
+    skipped (``SETUP_REQUIRED``) — the caller must validate first.
 
     Only a **skip** is stored (CM9). ``complete`` is kept because the instructions
     edit path still stamps a time worth showing on the timeline; whether a section
@@ -420,35 +423,64 @@ def _iso(value: datetime | None) -> str | None:
 
 async def derive_setup_state(session: AsyncSession, graph: Graph) -> dict[str, dict]:
     """Read setup progress off the Graph itself
-    (docs/for-developers/modules/connect-and-model/spec.md CM8).
+    (docs/for-developers/modules/platform/features/setup.md · CM8).
 
     A section is done when the thing it asks for **exists** — nothing has to tell
-    the wizard that an import ran or a skill was written. Each section reports::
+    setup that an import ran, a model published or a skill was written, so a step
+    finished from the CLI or by another member is done without a second path
+    (SU1). Each section reports::
 
-        {"done": bool, "completed_at": str | None, "skipped_at": str | None}
+        {"done": bool, "completed_at": str | None, "skipped_at": str | None,
+         "required": bool, "gate": str | None, "blocked_by": str | None,
+         "broken": str | None}
 
     ``completed_at`` is the moment the fact came into being (the connection row,
-    the first succeeded run, the first skill) where a timestamp exists, so the
-    Studio can draw the steps as a timeline. The stored column contributes one
-    thing: ``skipped_at`` on an optional section, plus the instructions stamp,
-    which is the only completion time the schema records.
+    the first published version, the first succeeded run) where a timestamp
+    exists, so Studio can draw the steps as a timeline. ``broken`` is a step that
+    was done and stopped being true — an unreachable database, a rejected key —
+    and it carries what was stored about the failure, never an invented reason.
+
+    The stored column contributes exactly one thing: ``skipped_at`` on an optional
+    section, plus the instructions stamp, which is the only completion time the
+    schema records.
     """
     from invana.datasets.models import Dataset, ImportJob  # noqa: PLC0415
+    from invana.llm_providers.models import LLMProvider  # noqa: PLC0415
+    from invana.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition  # noqa: PLC0415
     from invana.skills.models import Skill  # noqa: PLC0415
 
     stored = graph.setup_state or {}
 
-    connected_at = (
-        await session.execute(
-            select(func.min(GraphConnection.created_at)).where(GraphConnection.graph_id == graph.id),
+    # A connection cannot be saved without a passing test (connect-a-database.md
+    # CD2), so the row existing *is* the test. A later health check that errored
+    # does not un-attach it — it breaks it.
+    connection = (
+        (
+            await session.execute(
+                select(GraphConnection).where(GraphConnection.graph_id == graph.id),
+            )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
 
-    first_skill_at = (
+    # A published version on a model this Graph authored. The introspected mirror
+    # is not authorship (CM6) — it is regenerated from the database and nobody
+    # decided any of it.
+    authored_versions, first_publish_at = (
         await session.execute(
-            select(func.min(Skill.created_at)).where(Skill.graph_id == graph.id),
+            select(
+                func.count(GraphVersion.id),
+                func.min(func.coalesce(GraphVersion.activated_at, GraphVersion.created_at)),
+            )
+            .join(GraphModel, GraphModel.id == GraphVersion.model_id)
+            .where(
+                GraphModel.graph_id == graph.id,
+                GraphModel.origin != "introspected",
+                GraphVersion.status == "active",
+            ),
         )
-    ).scalar_one_or_none()
+    ).one()
 
     # A dataset row means files were registered; a **succeeded** run means records
     # landed in the graph. Only the second one is "data is in"
@@ -461,24 +493,87 @@ async def derive_setup_state(session: AsyncSession, graph: Graph) -> dict[str, d
         )
     ).scalar_one_or_none()
 
-    instructions_written = bool((graph.instructions or "").strip())
+    # Records already in the database count (SU11). Introspection writes the
+    # mirror; a node type in it means the database holds that label, so a Graph
+    # pointed at a populated database is grounded on arrival and is never asked to
+    # import its own data to satisfy a checklist.
+    introspected_labels, introspected_at = (
+        await session.execute(
+            select(
+                func.count(NodeTypeDefinition.id),
+                func.min(func.coalesce(GraphVersion.activated_at, GraphVersion.created_at)),
+            )
+            .join(GraphVersion, GraphVersion.id == NodeTypeDefinition.version_id)
+            .join(GraphModel, GraphModel.id == GraphVersion.model_id)
+            .where(
+                GraphModel.graph_id == graph.id,
+                GraphModel.origin == "introspected",
+                GraphVersion.status == "active",
+            ),
+        )
+    ).one()
 
-    facts: dict[str, tuple[bool, str | None]] = {
-        "graph_info": (connected_at is not None, _iso(connected_at)),
+    # The Graph's default provider is what an agent without one of its own uses
+    # (providers-and-models.md C5), so it is the one that has to work. Save stores
+    # it; the ping proves it (C3), and until it has been proved the step is not
+    # done — the whole point is that the first question does not fail on
+    # configuration.
+    default_provider = (
+        (
+            await session.execute(
+                select(LLMProvider).where(LLMProvider.graph_id == graph.id, LLMProvider.is_default.is_(True)),
+            )
+        )
+        .scalars()
+        .first()
+    )
+
+    first_skill_at = (
+        await session.execute(
+            select(func.min(Skill.created_at)).where(Skill.graph_id == graph.id),
+        )
+    ).scalar_one_or_none()
+
+    instructions_written = bool((graph.instructions or "").strip())
+    data_landed_at = first_import_at or (introspected_at if introspected_labels else None)
+
+    facts: dict[str, tuple[bool, str | None, str | None]] = {
+        "graph_info": (
+            connection is not None,
+            _iso(connection.created_at) if connection is not None else None,
+            "The database was unreachable at the last health check."
+            if connection is not None and connection.status == "ERROR"
+            else None,
+        ),
+        "model": (authored_versions > 0, _iso(first_publish_at), None),
+        "datasets": (data_landed_at is not None, _iso(data_landed_at), None),
+        "providers": (
+            default_provider is not None and default_provider.last_ping_ok is True,
+            _iso(default_provider.last_ping_at) if default_provider is not None else None,
+            default_provider.last_ping_error
+            if default_provider is not None and default_provider.last_ping_ok is False
+            else None,
+        ),
         # The schema keeps no "instructions written at"; the stored stamp is it.
-        "instructions": (instructions_written, stored.get("instructions", {}).get("completed_at")),
-        "skills": (first_skill_at is not None, _iso(first_skill_at)),
-        "datasets": (first_import_at is not None, _iso(first_import_at)),
+        "instructions": (instructions_written, stored.get("instructions", {}).get("completed_at"), None),
+        "skills": (first_skill_at is not None, _iso(first_skill_at), None),
     }
 
     state: dict[str, dict] = {}
     for section in SETUP_SECTIONS:
-        done, completed_at = facts[section]
+        done, completed_at, broken = facts[section]
         skipped_at = stored.get(section, {}).get("skipped_at") if section in SETUP_SKIPPABLE else None
+        blocks = SECTION_BLOCKED_BY.get(section)
         state[section] = {
             "done": done,
             "completed_at": completed_at if done else None,
             "skipped_at": skipped_at,
+            "required": section in SETUP_REQUIRED,
+            "gate": SECTION_GATE.get(section),
+            # A blocked step names what unblocks it rather than offering a form
+            # that would refuse it (SU12).
+            "blocked_by": blocks if (blocks is not None and not done and not facts[blocks][0]) else None,
+            "broken": broken if done else None,
         }
     return state
 
@@ -494,7 +589,7 @@ async def update_setup_section(
     if section not in SETUP_SECTIONS:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            detail=f"Unknown wizard section '{section}'. Expected one of: {', '.join(SETUP_SECTIONS)}.",
+            detail=f"Unknown setup section '{section}'. Expected one of: {', '.join(SETUP_SECTIONS)}.",
         )
     if action == "skip" and section not in SETUP_SKIPPABLE:
         raise HTTPException(
@@ -523,9 +618,24 @@ async def update_setup_section(
 
 
 async def is_setup_complete(session: AsyncSession, graph: Graph) -> tuple[bool, list[str]]:
-    """Return (all_required_done, missing_sections), read off the facts (CM8)."""
+    """Return (all_required_done, missing_sections), read off the facts (CM8).
+
+    "Ready" — the Graph can be asked a question. Use :func:`is_gate_open` to ask
+    the narrower question a single surface actually has: authoring a model waits
+    on the connection, not on an LLM provider (SU3).
+    """
     state = await derive_setup_state(session, graph)
     missing = [s for s in SETUP_REQUIRED if not state.get(s, {}).get("done")]
+    return (not missing, missing)
+
+
+async def is_gate_open(session: AsyncSession, graph: Graph, gate: str) -> tuple[bool, list[str]]:
+    """Return (gate_open, missing_sections) for one gate — ``connected`` ·
+    ``grounded`` · ``answering`` (setup.md §2)."""
+    if gate not in SETUP_GATES:
+        raise ValueError(f"Unknown setup gate '{gate}'. Expected one of: {', '.join(SETUP_GATES)}.")
+    state = await derive_setup_state(session, graph)
+    missing = [s for s in SETUP_GATES[gate] if not state.get(s, {}).get("done")]
     return (not missing, missing)
 
 

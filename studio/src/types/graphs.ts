@@ -8,24 +8,31 @@
 export type GraphContainerStatus = "active" | "archived";
 
 export interface SetupSectionState {
-	/** Whether the thing the section asks for exists. The engine reads this off
-	 *  the facts, not off a stored checklist
-	 *  (docs/for-developers/modules/connect-and-model/spec.md CM8). */
+	/** Whether the thing the step asks for exists. The engine reads this off the
+	 *  facts, not off a stored checklist
+	 *  (docs/for-developers/modules/platform/features/setup.md SU1). */
 	done: boolean;
 	/** When the fact came into being, where a timestamp exists — the connection
-	 *  row, the first succeeded import, the first skill. Null when the schema
-	 *  records no time for it (instructions written before the stamp existed). */
+	 *  row, the first published version, the first succeeded import. Null when
+	 *  the schema records no time for it (instructions written before the stamp
+	 *  existed). */
 	completed_at?: string | null;
-	/** Set only on an optional section a person chose to pass over (CM9). */
+	/** Set only on an optional step a person chose to pass over (CM9). */
 	skipped_at?: string | null;
+	/** Whether the Graph is unready without it. The engine owns the answer;
+	 *  Studio never re-decides which steps are required. */
+	required?: boolean;
+	/** Which gate this step holds shut — `null` on an optional one (SU3). */
+	gate?: SetupGate | null;
+	/** The step that has to land first, when this one cannot be started (SU12).
+	 *  `datasets` waits on `model`, because every import path names one. */
+	blocked_by?: SetupSection | null;
+	/** A step that was done and stopped being true — an unreachable database, a
+	 *  rejected key. Carries what the engine stored about the failure. */
+	broken?: string | null;
 }
 
-export type SetupState = Partial<
-	Record<
-		"graph_info" | "instructions" | "skills" | "datasets",
-		SetupSectionState
-	>
->;
+export type SetupState = Partial<Record<SetupSection, SetupSectionState>>;
 
 export interface Graph {
 	id: string;
@@ -89,46 +96,98 @@ export interface GraphListResponse {
 	total: number;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Setup — created to answering
+// (docs/for-developers/modules/platform/features/setup.md)
+//
+// Mirrors `invana.graphs.schemas`. The engine decides what is required and what
+// each step waits on; this file only names the shapes, and the labels live with
+// the surface that draws them (`features/setup/setupSteps.ts`).
+// ─────────────────────────────────────────────────────────────────────────────
+
 export type SetupSection =
 	| "graph_info"
+	| "model"
+	| "datasets"
+	| "providers"
 	| "instructions"
-	| "skills"
-	| "datasets";
+	| "skills";
+
+/** In the order they are drawn. */
 export const SETUP_SECTIONS: readonly SetupSection[] = [
 	"graph_info",
+	"model",
+	"datasets",
+	"providers",
 	"instructions",
 	"skills",
-	"datasets",
 ] as const;
 export const SETUP_REQUIRED: readonly SetupSection[] = [
 	"graph_info",
-	"instructions",
+	"model",
+	"datasets",
+	"providers",
 ] as const;
 export const SETUP_SKIPPABLE: readonly SetupSection[] = [
+	"instructions",
 	"skills",
-	"datasets",
 ] as const;
 
-/** Where one setup section stands: the thing exists, it was passed over, or
- *  neither. Skipping only applies to an optional section (CM9). */
-export type SetupSectionStatus = "done" | "skipped" | "todo";
+/** Setup is three gates, not one list (SU3). A gate is named for what it
+ *  unlocks, so a surface waits on the one it needs rather than on all of them. */
+export type SetupGate = "connected" | "grounded" | "answering";
+
+export const SETUP_GATES: readonly {
+	gate: SetupGate;
+	sections: readonly SetupSection[];
+}[] = [
+	{ gate: "connected", sections: ["graph_info"] },
+	{ gate: "grounded", sections: ["model", "datasets"] },
+	{ gate: "answering", sections: ["providers"] },
+] as const;
+
+/** Where one setup step stands. `blocked` and `broken` are the two the engine
+ *  now distinguishes: one has not been started because something else has to
+ *  land first (SU12), the other was done and stopped being true. */
+export type SetupSectionStatus =
+	| "done"
+	| "broken"
+	| "skipped"
+	| "blocked"
+	| "todo";
 
 export function setupSectionStatus(
 	state: SetupSectionState | undefined,
 ): SetupSectionStatus {
-	if (state?.done) return "done";
+	if (state?.done) return state.broken ? "broken" : "done";
 	if (state?.skipped_at) return "skipped";
+	if (state?.blocked_by) return "blocked";
 	return "todo";
 }
 
 /**
- * Mirror of the engine's `is_setup_complete` guard (graphs/services.py): a
- * graph is query-ready only once every REQUIRED section is `done`. Surfaces
- * (Explorer, Modeller) use this to gate before the engine 409s with
- * `graph_setup_incomplete`.
+ * Mirror of the engine's `is_setup_complete` (graphs/services.py): a graph is
+ * **ready** — it can be asked a question — once every required step is done.
  */
 export function isSetupComplete(graph: Graph): boolean {
 	return SETUP_REQUIRED.every((s) => !!graph.setup_state?.[s]?.done);
+}
+
+/**
+ * Mirror of the engine's `is_gate_open`. Ask this, not `isSetupComplete`, when
+ * gating one surface: the Model panel needs `connected`, the Assistant needs
+ * `answering`, and neither needs the other's steps.
+ */
+export function isGateOpen(graph: Graph, gate: SetupGate): boolean {
+	const entry = SETUP_GATES.find((g) => g.gate === gate);
+	return !!entry?.sections.every((s) => !!graph.setup_state?.[s]?.done);
+}
+
+/** The sections a gate is still waiting on — what a lock names back to the
+ *  reader (SU13). */
+export function missingForGate(graph: Graph, gate: SetupGate): SetupSection[] {
+	const entry = SETUP_GATES.find((g) => g.gate === gate);
+	return (entry?.sections ?? []).filter((s) => !graph.setup_state?.[s]?.done);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

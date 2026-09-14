@@ -341,6 +341,9 @@ class LLMProviderView(ModelView):
         "base_url",
         "guardrails",
         "is_default",
+        "last_ping_at",
+        "last_ping_ok",
+        "last_ping_error",
         "created_at",
         "updated_at",
     ]

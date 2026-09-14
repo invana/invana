@@ -2,7 +2,7 @@ import {
 	useDeleteGraphMutation,
 	useGraphsQuery,
 } from "@/hooks/queries/useGraphs";
-import { type Graph, setupSectionStatus } from "@/types/graphs";
+import { type Graph, SETUP_REQUIRED, setupSectionStatus } from "@/types/graphs";
 import {
 	Button,
 	Dialog,
@@ -46,17 +46,14 @@ function formatRelative(iso: string): string {
 	return new Date(iso).toLocaleDateString();
 }
 
+/** How far along a graph is, counted over the **required** steps only
+ *  (setup.md SU15): an optional step that drags the number down turns an offer
+ *  into a debt. */
 function setupProgress(graph: Graph): { done: number; total: number } {
-	const sections = [
-		"graph_info",
-		"instructions",
-		"skills",
-		"datasets",
-	] as const;
-	const done = sections.filter(
+	const done = SETUP_REQUIRED.filter(
 		(s) => setupSectionStatus(graph.setup_state?.[s]) !== "todo",
 	).length;
-	return { done, total: sections.length };
+	return { done, total: SETUP_REQUIRED.length };
 }
 
 function ViewToggle({

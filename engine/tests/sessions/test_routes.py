@@ -2,7 +2,7 @@
 
 These exercise routing, dependency wiring, serialization, and status codes for
 the non-execution behaviors (CRUD + the natural-language path, which doesn't
-touch a graph DB). The auth / membership / setup-complete gates are overridden
+touch a graph DB). The auth / membership / setup-gate dependencies are overridden
 here — they're covered by their own tests — so this isolates the session
 routes. The `ql` execution path (`POST /messages` running real Cypher/Gremlin)
 needs a live graph DB and is covered by the integration suite.
@@ -20,8 +20,8 @@ from invana.auth.deps import get_current_user
 from invana.auth.models import User
 from invana.db import get_session
 from invana.graphs.deps import (
+    require_graph_answering,
     require_graph_member,
-    require_graph_setup_complete,
     resolve_graph_by_username_slug,
 )
 from invana.graphs.models import Graph
@@ -74,7 +74,7 @@ async def client(session_factory):
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[require_graph_member] = lambda: None
     app.dependency_overrides[resolve_graph_by_username_slug] = lambda: graph
-    app.dependency_overrides[require_graph_setup_complete] = lambda: graph
+    app.dependency_overrides[require_graph_answering] = lambda: graph
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
