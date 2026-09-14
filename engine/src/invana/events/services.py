@@ -15,7 +15,6 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.events.models import ActorKind, Event
-from invana.events.store import EventStore
 
 # ── Sensitive-field redaction ────────────────────────────────────────────────
 #
@@ -122,6 +121,11 @@ async def emit_event(
         details=safe_details,
         trace_id=trace_id,
     )
+    # Imported here, not at module scope: the store reaches `invana.auth`, whose
+    # package imports the deps that emit events, and a CLI that imports `graphs`
+    # first walked that circle before this module had finished defining itself.
+    from invana.events.store import EventStore
+
     return await EventStore().add(session, event)
 
 

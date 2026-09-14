@@ -300,7 +300,10 @@ export interface ModelLink {
 	edge_type: string | null;
 	/** Relationship only, and only when the endpoints are not on the records (ST27). */
 	dataset_id: string | null;
+	/** Where it came from — a bundle applied by the CLI says so here (ST50). */
 	description: string;
+	/** What committing this stitch wrote. Present on a commit's reply only (ST44). */
+	edges_written?: number | null;
 }
 
 export interface ModelLinkDeclare {

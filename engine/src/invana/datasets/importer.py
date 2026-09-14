@@ -27,8 +27,10 @@ is what makes a re-run of the same file update rather than duplicate (C8).
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,11 +39,14 @@ from sqlalchemy import select
 
 from invana.datasets.models import Dataset, ImportJob
 from invana.datasets.run import open_run_trace
+from invana.datasets.stitch_records import load_stitch_rows
 from invana.events import actions as event_actions
 from invana.events.models import ActorType
 from invana.events.services import emit_event
 from invana.graphs import services
 from invana.graphs.manager import build_connector
+from invana.modeller.links import list_links
+from invana.modeller.solve import solvable, solve_links
 from invana.modeller.store import ModelStore
 from invana.modeller.validator import SchemaValidator
 from invana.settings import settings
@@ -108,6 +113,16 @@ def _provenance(dataset_id: str, record_id: str, job_id: str, file: str) -> dict
 
 def _log(logs: list[dict], level: str, stage: str, message: str) -> None:
     logs.append({"ts": datetime.now(UTC).isoformat(), "level": level, "stage": stage, "message": message})
+
+
+# A run streams the journal it is already writing (LD17): every entry a caller sees
+# live is the same `stage`/`message` that lands in `job.logs`, so a load read as it
+# happens and a load read afterwards tell the same story.
+ProgressFn = Callable[[dict], None]
+
+# Records between ticks while writing. Small enough that a slow connection still
+# moves on screen, large enough that the callback is not the cost of the load.
+TICK_EVERY = 500
 
 
 # ---------------------------------------------------------------------------
@@ -240,10 +255,16 @@ async def import_dataset(
     actor_id: str | None = None,
     actor_label: str | None = None,
     invocation: str | None = None,
+    on_progress: ProgressFn | None = None,
 ) -> ImportJob:
     """Load the dataset at *path* into *graph_id*, against the model *model_name*.
 
     The model is authored first and named here (LD1). This never creates one.
+
+    *on_progress* receives the run's journal as it happens (LD17) — one dict per
+    stage transition and one every ``TICK_EVERY`` records written, shaped
+    ``{"stage", "message", "done", "total"}``. It is advisory: a raising callback
+    must not fail a load, so every call is guarded.
     """
     root = Path(path)
     model_json_path = root / "model.json"
@@ -314,7 +335,28 @@ async def import_dataset(
     logs: list[dict] = []
     n_nodes = sum(len(r) for r in node_records.values())
     n_edges = sum(len(r) for r in edge_records.values())
-    _log(logs, "info", "register", f"Importing {name!r}: {n_nodes} node + {n_edges} edge record(s)")
+    n_total = n_nodes + n_edges
+
+    def note(level: str, stage: str, message: str, done: int = 0) -> None:
+        """Record a journal entry and hand the same one to *on_progress* (LD17)."""
+        _log(logs, level, stage, message)
+        if on_progress is None:
+            return
+        with contextlib.suppress(Exception):  # a display must never fail a load
+            on_progress({"stage": stage, "message": message, "done": done, "total": n_total})
+
+    def tick(stage: str) -> Callable[[int], None]:
+        """A per-record counter for the stages that take minutes rather than seconds."""
+        if on_progress is None:
+            return lambda _done: None
+
+        def _tick(done: int) -> None:
+            with contextlib.suppress(Exception):
+                on_progress({"stage": stage, "message": "", "done": done, "total": n_total})
+
+        return _tick
+
+    note("info", "register", f"Importing {name!r}: {n_nodes} node + {n_edges} edge record(s)")
 
     try:
         # 1 · validate_records ------------------------------------------------
@@ -333,7 +375,7 @@ async def import_dataset(
             detail=f"against {model.name}@v{version.version} · {len(report)} reported",
             output={"model": model.name, "version": version.version, "reported": len(report)},
         )
-        _log(logs, "info", "validate", f"Validated {n_nodes + n_edges} record(s) — {len(report)} reported")
+        note("info", "validate", f"Validated {n_total} record(s) — {len(report)} reported")
 
         # 2 · write_graph -----------------------------------------------------
         trace.start("write_graph")
@@ -345,11 +387,12 @@ async def import_dataset(
             model_json=model_json,
             node_records=valid_nodes,
             edge_records=valid_edges,
+            on_tick=tick("write"),
         )
         node_n = sum(counts["nodes"].values())
         edge_n = sum(counts["edges"].values())
-        trace.finish("write_graph", detail=f"{written} of {n_nodes + n_edges} written", output=counts)
-        _log(logs, "info", "write", f"Wrote {node_n} node(s) / {edge_n} edge(s)")
+        trace.finish("write_graph", detail=f"{written} of {n_total} written", output=counts)
+        note("info", "write", f"Wrote {node_n} node(s) / {edge_n} edge(s)", done=node_n + edge_n)
 
         # 3 · stitch ----------------------------------------------------------
         trace.start("stitch")
@@ -359,14 +402,36 @@ async def import_dataset(
             job_id=job.id,
             deferred=deferred,
             report=report,
+            on_tick=tick("stitch"),
         )
         counts["edges"] = {**counts["edges"], **resolved}
+        # A stitch is a standing rule, so the records this load just wrote are run
+        # through every **active** stitch in the Graph (stitch-models.md ST47). Scoped
+        # by this job's provenance stamp, and a MERGE either way (ST49).
+        stitched = await _solve_active_stitches(
+            session,
+            connector,
+            graph_id=graph_id,
+            dataset_id=dataset.id,
+            job_id=job.id,
+            root=root,
+            connection=connection,
+            report=report,
+        )
+        stitched_n = sum(stitched.values())
+        for edge_type, n in stitched.items():
+            counts["edges"][edge_type] = counts["edges"].get(edge_type, 0) + n
         trace.finish(
             "stitch",
-            detail=f"{sum(resolved.values())} resolved · {unresolved} unresolved",
-            output={"resolved": resolved, "unresolved": unresolved},
+            detail=f"{sum(resolved.values())} resolved · {unresolved} unresolved · {stitched_n} stitched",
+            output={"resolved": resolved, "unresolved": unresolved, "stitched": stitched},
         )
-        _log(logs, "info", "stitch", f"{sum(resolved.values())} edge(s) resolved, {unresolved} unresolved")
+        note(
+            "info",
+            "stitch",
+            f"{sum(resolved.values())} edge(s) resolved, {unresolved} unresolved, "
+            f"{stitched_n} written by {len(stitched)} active stitch(es)",
+        )
 
         # 4 · snapshot_model --------------------------------------------------
         trace.start("snapshot_model")
@@ -377,20 +442,20 @@ async def import_dataset(
         )
 
         dataset.record_counts = counts
-        job.records_total = n_nodes + n_edges
+        job.records_total = n_total
         job.records_processed = node_n + edge_n
         job.error_count = sum(e.get("count", 1) for e in report)
         job.report = {"errors": report, "groups": group_report(report)}
         job.status = "succeeded"
         trace.succeeded()
-        _log(logs, "info", "done", "Import succeeded")
+        note("info", "done", "Import succeeded")
     except Exception as exc:  # the run records its own failure rather than raising
         job.status = "failed"
         job.report = {"errors": report, "groups": group_report(report), "fatal": str(exc)}
         trace.fail(trace.running_task() or "validate_records", str(exc))
         trace.stop_remaining()
         trace.failed(str(exc))
-        _log(logs, "error", "failed", str(exc))
+        note("error", "failed", str(exc))
     finally:
         job.finished_at = datetime.now(UTC)
         job.logs = logs
@@ -431,8 +496,14 @@ async def _write(
     model_json: dict,
     node_records: dict[str, list[dict]],
     edge_records: dict[str, list[dict]],
+    on_tick: Callable[[int], None] | None = None,
 ) -> tuple[dict[str, dict[str, int]], int]:
-    """MERGE nodes by identity, then edges between them. Everything stamped (LD4)."""
+    """MERGE nodes by identity, then edges between them. Everything stamped (LD4).
+
+    One `MERGE` per record is what makes a re-run update rather than duplicate, and
+    it is also why a large dataset takes minutes — so *on_tick* reports the running
+    count every ``TICK_EVERY`` records (LD17).
+    """
     counts: dict[str, dict[str, int]] = {"nodes": {}, "edges": {}}
     written = 0
     await connector.connect()
@@ -452,6 +523,8 @@ async def _write(
                 params.update({f"key_{k}": props.get(k) for k in identity})
                 await connector.execute(query, params)
                 n += 1
+                if on_tick and (written + n) % TICK_EVERY == 0:
+                    on_tick(written + n)
             counts["nodes"][type_name] = n
             written += n
 
@@ -471,11 +544,56 @@ async def _write(
                 }
                 await connector.execute(query, params)
                 n += 1
+                if on_tick and (written + n) % TICK_EVERY == 0:
+                    on_tick(written + n)
             counts["edges"][type_name] = n
             written += n
     finally:
         await connector.disconnect()
     return counts, written
+
+
+async def _solve_active_stitches(
+    session: AsyncSession,
+    connector: BaseConnector,
+    *,
+    graph_id: str,
+    dataset_id: str,
+    job_id: str,
+    root: Path,
+    connection,
+    report: list[dict],
+) -> dict[str, int]:
+    """Run the Graph's active stitches against this load (ST47, ST51).
+
+    Two halves, both scoped to this dataset: every keyed stitch is solved over the
+    records this import just wrote, and any stitch whose rows *this* dataset ships
+    is loaded from `stitches/<EDGE_TYPE>.json` (LD19). Staged stitches are left
+    alone — nothing outside the union may write to the graph — and a read-only
+    connection writes nothing at all, here as everywhere.
+    """
+    if connection.read_only:
+        return {}
+    active = await list_links(session, graph_id, status="active")
+    joined = [link for link in active if solvable(link)]
+    supplied = [link for link in active if link.dataset_id == dataset_id and link.edge_type]
+    if not joined and not supplied:
+        return {}
+
+    written: dict[str, int] = {}
+    await connector.connect()
+    try:
+        for solved in await solve_links(connector, joined, job_id=job_id):
+            if solved.written:
+                written[solved.edge_type] = written.get(solved.edge_type, 0) + solved.written
+        for link in supplied:
+            loaded = await load_stitch_rows(connector, link, root=root, dataset_id=dataset_id)
+            if loaded.written:
+                written[loaded.edge_type] = written.get(loaded.edge_type, 0) + loaded.written
+            report.extend(loaded.report)
+    finally:
+        await connector.disconnect()
+    return written
 
 
 async def _stitch(
@@ -485,6 +603,7 @@ async def _stitch(
     job_id: str,
     deferred: list[dict],
     report: list[dict],
+    on_tick: Callable[[int], None] | None = None,
 ) -> tuple[dict[str, int], int]:
     """Resolve edges whose endpoints were not in this dataset.
 
@@ -498,7 +617,9 @@ async def _stitch(
 
     await connector.connect()
     try:
-        for item in deferred:
+        for seen, item in enumerate(deferred, start=1):
+            if on_tick and seen % TICK_EVERY == 0:
+                on_tick(seen)
             rec = item["record"]
             type_name = item["type"]
             query = (

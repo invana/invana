@@ -10,6 +10,7 @@ from invana.cli.commands.loader import loader_cmd
 from invana.cli.commands.migrate import migrate_cmd
 from invana.cli.commands.models import models_cmd
 from invana.cli.commands.start import start_cmd
+from invana.cli.commands.stitches import stitches_cmd
 from invana.cli.commands.users import users_cmd
 from invana.logging import configure_logging
 
@@ -35,3 +36,4 @@ app.add_command(init_cmd)
 app.add_command(users_cmd)
 app.add_command(datasets_cmd)
 app.add_command(models_cmd)
+app.add_command(stitches_cmd)

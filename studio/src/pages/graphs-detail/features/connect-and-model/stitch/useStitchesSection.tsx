@@ -217,11 +217,15 @@ export function useStitchesSection({
 								// Stock.nse_symbol · exact · active`. The row says what the
 								// stitch resolves on, because that is the thing anyone
 								// reviewing it has to judge.
+								// The rule, the state, and — when something other than
+								// this drawer declared it — where it came from, so a
+								// stitch applied from a bundle on the command line is
+								// not an anonymous row nobody remembers making (ST50).
 								subtitle={`${stitchRule(link, datasetName(link))} · ${
 									link.status === "staged"
 										? "staged · not in the union yet"
 										: "active"
-								}`}
+								}${link.description ? ` · ${link.description}` : ""}`}
 								status={link.status === "staged" ? "staged" : link.kind}
 								actions={
 									<Button

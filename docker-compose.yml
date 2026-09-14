@@ -88,6 +88,16 @@ services:
       # the sibling integrations/invana-* packages (editable).
       - .:/app
       - engine-venv:/app/engine/.venv
+    # A Graph's connection URI is stored once and read by two callers: this
+    # container, and an `invana` CLI you run on your host. A compose service
+    # name (`neo4j_5`) only resolves here; `localhost` only resolves there.
+    # `host.docker.internal` can resolve in both — Docker Desktop injects it
+    # into containers, and this line does the same on plain Linux Docker — so
+    # `bolt://host.docker.internal:7687` reaches Neo4j through its published
+    # port either way. Add `127.0.0.1 host.docker.internal` to your host's
+    # /etc/hosts to complete the other half (see demos/airways/README.md).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

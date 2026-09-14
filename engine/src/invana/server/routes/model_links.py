@@ -27,15 +27,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
+from invana.datasets.stitches import commit_stitches
 from invana.db import get_session
 from invana.events import actions as event_actions
 from invana.events.services import emit_event
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
-from invana.graphs.manager import GraphConnectionManager
+from invana.graphs.manager import GraphConnectionManager, GraphUnavailableError
 from invana.graphs.models import Graph, GraphMember
 from invana.graphs.query_service import QueryExecutionError, execute_query
+from invana.graphs.services import get_graph_connection
 from invana.modeller import links as link_service
 from invana.modeller.links import GlobalModel, LinkRefused, StitchPreview
+from invana.modeller.solve import withdraw_link
 from invana.modeller.store import ModelStore
 from invana.server.schemas import ActionResponse, action
 
@@ -89,6 +92,9 @@ class LinkResponse(BaseModel):
     edge_type: str | None = None
     dataset_id: str | None = None
     description: str = ""
+    # What solving this stitch wrote, when the commit that ran it is what is being
+    # answered (ST44). Absent on a list: the number belongs to a run, not to the row.
+    edges_written: int | None = None
 
 
 class DiscardRequest(BaseModel):
@@ -128,6 +134,35 @@ async def _decorate(session: AsyncSession, link) -> LinkResponse:
         setattr(resp, f"{side}_model", model.name if model else None)
         setattr(resp, f"{side}_version", version.version)
     return resp
+
+
+async def _writable_connector(session: AsyncSession, graph: Graph, manager: GraphConnectionManager):
+    """The Graph's live connector, refused up front when it cannot be written to.
+
+    Resolved **before** anything is flipped: a commit that marked rows active and
+    then found no database would leave a union the graph does not reflect (ST44).
+    """
+    connection = await get_graph_connection(session, graph_id=graph.id)
+    if connection is None:
+        raise HTTPException(
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            detail={"error": "no_connection", "graph_id": graph.id},
+        )
+    if connection.read_only:
+        raise HTTPException(
+            HTTPStatus.FORBIDDEN,
+            detail={
+                "error": "read_only_graph",
+                "message": "This connection is marked read-only, and solving a stitch writes edges.",
+            },
+        )
+    try:
+        return manager.get_connector(connection.id)
+    except GraphUnavailableError:
+        raise HTTPException(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            detail={"error": "graph_not_active", "connection_id": connection.id},
+        ) from None
 
 
 def _refused(exc: LinkRefused) -> HTTPException:
@@ -221,6 +256,7 @@ async def commit_staged_links(
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
+    manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse[list[LinkResponse]]:
     """Flip every staged stitch to active — one action for the whole set (ST21).
@@ -229,12 +265,18 @@ async def commit_staged_links(
     declared, and the resolve preview ran before that; a commit is the moment a
     person says *yes, these belong in the union*, not a second gate.
     """
-    committed = await link_service.commit_staged(session, graph.id)
-    if not committed:
+    staged = await link_service.list_links(session, graph.id, status="staged")
+    if not staged:
         raise HTTPException(
             HTTPStatus.CONFLICT,
             detail={"error": "nothing_staged", "message": "There are no staged stitches to commit."},
         )
+    connector = await _writable_connector(session, graph, manager)
+    # Committing is what runs the stitch (ST44): a union the graph does not reflect
+    # is a claim nothing can traverse.
+    run = await commit_stitches(session, graph_id=graph.id, connector=connector)
+    committed = run.links
+    solved = {result.link_id: result for result in (*run.solved, *run.loaded)}
     for link in committed:
         await emit_event(
             session,
@@ -243,13 +285,27 @@ async def commit_staged_links(
             target_id=link.id,
             graph_id=graph.id,
             actor_id=user.id,
-            details={"kind": link.kind, "source_type": link.source_type, "target_type": link.target_type},
+            details={
+                "kind": link.kind,
+                "source_type": link.source_type,
+                "target_type": link.target_type,
+                "edges_written": solved[link.id].written if link.id in solved else 0,
+            },
         )
     await session.commit()
     noun = "stitch" if len(committed) == 1 else "stitches"
+    written = run.written
+    responses = []
+    for link in committed:
+        resp = await _decorate(session, link)
+        resp.edges_written = solved[link.id].written if link.id in solved else None
+        responses.append(resp)
+    edges = "edge" if written == 1 else "edges"
+    rejected = f" {run.rejected:,} row(s) had an endpoint that resolved nowhere." if run.rejected else ""
     return action(
-        f"{len(committed)} {noun} committed. The global model now spans them.",
-        [await _decorate(session, link) for link in committed],
+        f"{len(committed)} {noun} committed. The global model now spans them, "
+        f"and {written:,} {edges} were written.{rejected}",
+        responses,
     )
 
 
@@ -294,10 +350,30 @@ async def remove_model_link(
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
+    manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse[None]:
+    link = await link_service.get_link(session, graph.id, link_id)
+    if link is None:
+        raise HTTPException(HTTPStatus.NOT_FOUND, detail={"error": "link_not_found", "link_id": link_id})
+
+    # Withdrawing the rule withdraws the edges derived from it (ST48). A staged
+    # stitch never wrote any, and a database nobody can reach is not a reason to
+    # keep a rule somebody asked to remove — the edges name the stitch either way.
+    withdrawn = 0
+    if link.status == "active":
+        try:
+            connector = await _writable_connector(session, graph, manager)
+            await connector.connect()
+            try:
+                withdrawn = await withdraw_link(connector, link)
+            finally:
+                await connector.disconnect()
+        except HTTPException:
+            withdrawn = -1
+
     removed = await link_service.remove(session, graph.id, link_id)
-    if not removed:
+    if not removed:  # pragma: no cover — it was read a line ago
         raise HTTPException(HTTPStatus.NOT_FOUND, detail={"error": "link_not_found", "link_id": link_id})
     await emit_event(
         session,
@@ -306,10 +382,16 @@ async def remove_model_link(
         target_id=link_id,
         graph_id=graph.id,
         actor_id=user.id,
-        details={},
+        details={"edges_withdrawn": withdrawn},
     )
     await session.commit()
-    return action("Stitch removed. The global model no longer spans that pair.", None)
+    if withdrawn > 0:
+        tail = f" {withdrawn:,} edge(s) it wrote went with it."
+    elif withdrawn < 0:
+        tail = " Its edges are still in the database — the connection was unreachable; they carry `_inv_stitch_id`."
+    else:
+        tail = ""
+    return action(f"Stitch removed. The global model no longer spans that pair.{tail}", None)
 
 
 @model_links_router.post("/model-links/preview", response_model=StitchPreview)

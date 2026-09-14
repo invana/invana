@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+import time
 from pathlib import Path
 
 import click
@@ -25,6 +27,49 @@ from invana.sessions.models import SessionMessage  # noqa: F401
 @click.group("datasets")
 def datasets_cmd() -> None:
     """Dataset ingestion."""
+
+
+def _progress_renderer():
+    """Render a run's journal as it arrives (LD17).
+
+    Everything goes to **stderr**, so `stdout` stays the summary a pipe parses.
+    On a tty that is one rewriting counter; redirected, it is one line per stage —
+    a log file should not collect ten thousand carriage returns.
+    """
+    tty = sys.stderr.isatty()
+    last = 0.0
+    width = 0
+
+    def render(event: dict) -> None:
+        nonlocal last, width
+        stage, message, done, total = (
+            event["stage"],
+            event["message"],
+            event["done"],
+            event["total"],
+        )
+        if not tty:
+            # A tick carries no message; only stage transitions are worth a line here.
+            if message:
+                click.echo(f"  {stage:<9} {message}", err=True)
+            return
+
+        now = time.monotonic()
+        # Redraw at most ~8 times a second: past that the terminal is the bottleneck, not the load.
+        if not message and now - last < 0.12:
+            return
+        last = now
+        counted = f"{done}/{total}" if total else ""
+        pct = f" {100 * done // total:>3}%" if total and done else ""
+        line = f"  {stage:<9} {message or counted}{'' if message else pct}"
+        # Pad over whatever the previous, longer line left behind.
+        click.echo(line.ljust(width) + "\r", nl=False, err=True)
+        width = max(width, len(line))
+        if message:
+            click.echo("", err=True)  # a stage transition keeps its line
+            width = 0
+
+    return render
 
 
 @datasets_cmd.command("import")
@@ -118,6 +163,7 @@ async def _run_import(
                     actor_id=actor_id,
                     actor_label=actor_label,
                     invocation=invocation(),
+                    on_progress=_progress_renderer(),
                 )
             except DatasetImportError as exc:
                 raise click.ClickException(str(exc)) from exc
