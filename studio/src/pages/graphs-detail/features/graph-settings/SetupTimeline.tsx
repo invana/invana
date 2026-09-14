@@ -53,7 +53,7 @@ const SECTIONS: SectionMeta[] = [
 		label: "Write the instructions",
 		description: "What this graph is for, and how its agents behave.",
 		settingsSection: "settings",
-		settingsTab: "agents",
+		settingsTab: "basic",
 	},
 	{
 		key: "skills",

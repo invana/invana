@@ -34,7 +34,7 @@ const SETTINGS_SECTIONS: SectionMeta[] = [
 	// configure, and it is what a person wants on arriving (graph-detail-page.md
 	// G20). The database connection stays a *tab inside Settings* rather than an
 	// icon of its own (connect-a-database.md CD6) — settings is three tabs:
-	// Basic, Graph settings, Agents (G23).
+	// Basic, Graph, Agents (G23).
 	{ key: "llms", label: "LLMs", icon: Sparkles },
 	{ key: "skills", label: "Skills", icon: Wand2 },
 	// Events (docs/for-developers/modules/operate/features/audit-and-activity.md) — the graph's audit log.

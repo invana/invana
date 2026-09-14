@@ -27,7 +27,7 @@ interface Props {
 /**
  * Docked settings sidebar. Each rail-icon section renders as its own
  * `@invana/ui` `TabbedPanel` — most sections have a single tab (the section
- * itself), while Settings hosts three (Basic · Graph settings · Agents, keyed
+ * itself), while Settings hosts three (Basic · Graph · Agents, keyed
  * by `?tab=`) and LLM Providers owns its chrome outright. Switching between
  * sections is driven by the rail icons via `?panel=<section>` (see
  * `useGraphLeftNav`).
@@ -89,7 +89,9 @@ export function SettingsPanel({ username, graphSlug }: Props) {
 	// (tab strip + close + maximize) matches Members visually.
 	const meta = SINGLE_TAB_SECTIONS[section];
 	const Icon = meta.icon;
-	const inPad = (c: ReactNode) => <div className="p-5">{c}</div>;
+	// `p-4` — the one panel-body padding, shared with LLMs, Settings and the
+	// Model panel, so the content does not shift when the rail icon changes.
+	const inPad = (c: ReactNode) => <div className="p-4">{c}</div>;
 
 	return (
 		<TabbedPanel

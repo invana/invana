@@ -53,7 +53,7 @@ const PANEL_PARAM = "panel";
 const LEGACY_PANEL_PARAM = "settings";
 
 // A panel whose content is itself tabbed says which tab through `?tab=`. Only
-// Settings uses it today (Basic · Graph settings · Agents), and it exists so a
+// Settings uses it today (Basic · Graph · Agents), and it exists so a
 // step in the setup timeline can send someone to the tab that holds the field
 // it is asking for rather than to the panel and a second click. It is dropped
 // whenever the section changes without naming one, so a stale tab never leaks
