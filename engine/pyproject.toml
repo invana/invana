@@ -69,6 +69,7 @@ dev = [
     "invana-janusgraph",
     "invana-tinkergraph",
     "claude-agent-sdk>=0.2.152",
+    "import-linter>=2.0",
 ]
 
 [tool.uv.sources]
@@ -159,3 +160,140 @@ ignore = [
 # Test idioms: in-function imports (fixtures/locality) and partially-unpacked
 # tuples (`schema, _ = ...`) are fine and intentional in tests.
 "tests/**" = ["PLC0415", "RUF059"]
+
+# ---------------------------------------------------------------------------
+# import-linter — the band rule (docs/for-developers/building-engine/code-shape.md §4.2)
+#
+# Three contracts. Every allowance below is one of today's measured cycles or
+# upward edges, named, with the refactor step that closes it. Removing an
+# allowance is how a step is finished. A new allowance means the band map is
+# wrong — change code-shape.md first.
+#
+# 32 two-package cycles today (code-shape §2): 19 are in runtime code and named
+# here. The other 13 are `modeller ↔ {agents, auth, canvases, datasets, events,
+# graphs, llm_providers, projects, sessions, skills, thinking, work, workflows}`,
+# all from `modeller/migrations/env.py` importing every model. `migrations/` is
+# not a package, so the linter cannot see it; refactor-plan step 1.2 moves it.
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_package = "invana"
+
+# 1 · core imports nothing from invana that is not core.
+[[tool.importlinter.contracts]]
+name = "core is independent"
+type = "forbidden"
+source_modules = [
+    "invana.settings", "invana.db", "invana.utils",
+    "invana.logging", "invana.telemetry", "invana.auth", "invana.events",
+]
+forbidden_modules = [
+    "invana.graph",
+    "invana.graphs", "invana.modeller", "invana.canvases", "invana.explorer", "invana.datasets",
+    "invana.sessions", "invana.skills", "invana.agents", "invana.workflows", "invana.work",
+    "invana.llm", "invana.llm_providers", "invana.projects",
+    "invana.thinking", "invana.server", "invana.cli",
+]
+ignore_imports = [
+    # auth ↔ modeller · events ↔ modeller — Base lives in modeller. Closes at 1.2.
+    "invana.auth.models -> invana.modeller.models",
+    "invana.events.models -> invana.modeller.models",
+    # auth ↔ graphs — the membership check is in auth/services.py. Closes at 1.4.
+    "invana.auth.services -> invana.graphs.models",
+    # events ↔ agents — store.py resolves an agent's name at read time. Closes at 1.5.
+    "invana.events.store -> invana.agents.models",
+    # events ↔ graphs — events/routes.py lives in core. Closes at 1.6.
+    "invana.events.routes -> invana.graphs.deps",
+    "invana.events.routes -> invana.graphs.models",
+]
+
+# 2 · the bands: edge → runtime → apps → graph engine → core. Downward only.
+[[tool.importlinter.contracts]]
+name = "bands"
+type = "layers"
+layers = [
+    "invana.cli : invana.server",
+    "invana.thinking",
+    "invana.graphs : invana.modeller : invana.canvases : invana.explorer : invana.datasets : invana.sessions : invana.skills : invana.agents : invana.workflows : invana.work : invana.llm : invana.llm_providers : invana.projects",
+    "invana.graph",
+    "invana.settings : invana.db : invana.utils : invana.logging : invana.telemetry : invana.auth : invana.events",
+]
+ignore_imports = [
+    # core → apps: the same six edges as contract 1.
+    "invana.auth.models -> invana.modeller.models",
+    "invana.events.models -> invana.modeller.models",
+    "invana.auth.services -> invana.graphs.models",
+    "invana.events.store -> invana.agents.models",
+    "invana.events.routes -> invana.graphs.deps",
+    "invana.events.routes -> invana.graphs.models",
+    # agents ↔ thinking · sessions ↔ thinking · skills ↔ thinking · work ↔ thinking ·
+    # workflows ↔ thinking — the five genuine cycles: the runtime needs the envelope
+    # and the plan; they need to open a run. RunOpener / EnvelopeCheck, refactor-plan §7.
+    "invana.agents.services -> invana.thinking.models",
+    "invana.sessions.routes -> invana.thinking.routes",
+    "invana.sessions.routes -> invana.thinking.runtime",
+    "invana.sessions.routes -> invana.thinking.services",
+    "invana.sessions.schemas -> invana.thinking.schemas",
+    "invana.skills.routes -> invana.thinking.models",
+    "invana.work.activity -> invana.thinking.models",
+    "invana.work.routes -> invana.thinking.models",
+    "invana.work.services -> invana.thinking.services",
+    "invana.workflows.routes -> invana.thinking.models",
+    "invana.workflows.services -> invana.thinking.models",
+    # datasets → thinking — one-way upward: an import run is a thinking.
+    "invana.datasets.run -> invana.thinking.models",
+    # graphs ↔ server · server ↔ thinking — the edge layer imported by domain
+    # packages, for ActionResponse. code-shape §7 step 5.
+    "invana.graphs.routes -> invana.server.schemas",
+    "invana.thinking.template_routes -> invana.server.schemas",
+]
+
+# 3 · apps are acyclic. Edges between apps are allowed; a cycle is not. Stated as
+# an order, bottom to top; every upward edge is a named allowance.
+[[tool.importlinter.contracts]]
+name = "apps are acyclic"
+type = "layers"
+layers = [
+    "invana.work",
+    "invana.projects",
+    "invana.workflows",
+    "invana.explorer",
+    "invana.canvases",
+    "invana.sessions",
+    "invana.datasets",
+    "invana.agents",
+    "invana.skills",
+    "invana.llm",
+    "invana.llm_providers",
+    "invana.graphs",
+    "invana.modeller",
+]
+ignore_imports = [
+    # graphs ↔ agents · graphs ↔ datasets · graphs ↔ llm_providers · graphs ↔ skills —
+    # graphs/services.py reaches up into four apps for the setup state.
+    "invana.graphs.services -> invana.agents.services",
+    "invana.graphs.services -> invana.datasets.models",
+    "invana.graphs.services -> invana.llm_providers.models",
+    "invana.graphs.services -> invana.skills.models",
+    # llm ↔ llm_providers — split along the wrong seam. Folded at 2.2.
+    "invana.llm_providers.services -> invana.llm.providers.claude_agent_sdk",
+    # projects ↔ work — same. Folded at 2.3.
+    "invana.projects.routes -> invana.work.models",
+    "invana.projects.routes -> invana.work.plan",
+    "invana.projects.services -> invana.work.models",
+    # agents ↔ sessions · agents ↔ work — agents/services.py reads sessions and tasks
+    # to retire an agent safely.
+    "invana.agents.services -> invana.sessions.models",
+    "invana.agents.services -> invana.work.models",
+    # llm → skills · skills → agents — one-way upward, no cycle: grounding offers
+    # skills; the skills routes look up the agent that carries them.
+    "invana.llm.grounding -> invana.skills.models",
+    "invana.skills.routes -> invana.agents.schemas",
+    "invana.skills.routes -> invana.agents.store",
+    # Chains that leave the apps and come back. The same allowances as contract 2:
+    # events ↔ agents (1.5), and sessions ↔ thinking, through which work and
+    # workflows are reached.
+    "invana.events.store -> invana.agents.models",
+    "invana.sessions.routes -> invana.thinking.routes",
+    "invana.sessions.routes -> invana.thinking.runtime",
+    "invana.sessions.routes -> invana.thinking.services",
+]
