@@ -11,11 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from invana.agents.models import Agent
 from invana.auth.models import User
 from invana.canvases.models import Canvas  # noqa: F401
+from invana.core.models import Base
 from invana.core.settings import settings
 from invana.events.models import Event  # noqa: F401
 from invana.graphs.models import Graph, GraphMember
 from invana.llm_providers.models import LLMProvider  # noqa: F401
-from invana.modeller.models import Base
 from invana.projects.models import Project  # noqa: F401
 from invana.sessions.models import Session, SessionMessage  # noqa: F401
 from invana.skills.models import Skill  # noqa: F401

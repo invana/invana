@@ -32,7 +32,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from invana.core.models import Base
 
 
 def _utcnow() -> datetime:
@@ -41,15 +43,6 @@ def _utcnow() -> datetime:
 
 def _new_id() -> str:
     return str(uuid.uuid4())
-
-
-# ---------------------------------------------------------------------------
-# Base
-# ---------------------------------------------------------------------------
-
-
-class Base(DeclarativeBase):
-    """Shared declarative base for all schema models."""
 
 
 # ---------------------------------------------------------------------------

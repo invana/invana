@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.modeller.models import Base
+from invana.core.models import Base
 
 # ``agents.llm_config_id`` FKs this table — see the note in ``work/models.py``.
 from invana.llm_providers.models import LLMProvider  # noqa: F401  isort: skip

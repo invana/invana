@@ -30,7 +30,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.modeller.models import Base
+from invana.core.models import Base
 
 
 def _utcnow() -> datetime:

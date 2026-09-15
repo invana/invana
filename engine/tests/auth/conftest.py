@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import invana.auth.models
 import invana.events.models
 import invana.graphs.models  # noqa: F401
+from invana.core.models import Base
 from invana.core.settings import settings
-from invana.modeller.models import Base
 
 
 @pytest_asyncio.fixture

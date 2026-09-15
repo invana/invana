@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.modeller.models import Base
+from invana.core.models import Base
 
 
 def _utcnow() -> datetime:

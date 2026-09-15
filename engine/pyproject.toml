@@ -153,7 +153,7 @@ ignore = [
 "src/invana/thinking/tasks.py" = ["PLC0415"]
 # Alembic revisions import the registry lazily so the seed and the runtime
 # cannot drift; a top-level import would run at Alembic discovery time.
-"src/invana/modeller/migrations/versions/*" = ["PLC0415"]
+"src/invana/core/migrations/versions/*" = ["PLC0415"]
 # starlette-admin ModelViews declare `fields`/`exclude_*` as plain class lists —
 # the framework's documented API. RUF012 (ClassVar) doesn't apply.
 "src/invana/server/admin/views.py" = ["RUF012"]
@@ -169,11 +169,15 @@ ignore = [
 # allowance is how a step is finished. A new allowance means the band map is
 # wrong — change code-shape.md first.
 #
-# 32 two-package cycles today (code-shape §2): 19 are in runtime code and named
-# here. The other 13 are `modeller ↔ {agents, auth, canvases, datasets, events,
-# graphs, llm_providers, projects, sessions, skills, thinking, work, workflows}`,
-# all from `modeller/migrations/env.py` importing every model. `migrations/` is
-# not a package, so the linter cannot see it; refactor-plan step 1.2 moves it.
+# 32 two-package cycles were measured (code-shape §2). 13 of them — `modeller ↔
+# {agents, auth, canvases, datasets, events, graphs, llm_providers, projects,
+# sessions, skills, thinking, work, workflows}` — closed at 1.2, when `Base` and
+# the migrations moved into `core`. The remaining 19 are named below.
+#
+# `core/migrations/env.py` imports every model, because that is how alembic
+# populates the metadata it autogenerates against. It is a script, not a module
+# in the import graph — `migrations/` has no `__init__.py` — so the band rule
+# neither sees it nor needs to.
 # ---------------------------------------------------------------------------
 [tool.importlinter]
 root_package = "invana"
@@ -194,9 +198,6 @@ forbidden_modules = [
     "invana.thinking", "invana.server", "invana.cli",
 ]
 ignore_imports = [
-    # auth ↔ modeller · events ↔ modeller — Base lives in modeller. Closes at 1.2.
-    "invana.auth.models -> invana.modeller.models",
-    "invana.events.models -> invana.modeller.models",
     # auth ↔ graphs — the membership check is in auth/services.py. Closes at 1.4.
     "invana.auth.services -> invana.graphs.models",
     # events ↔ agents — store.py resolves an agent's name at read time. Closes at 1.5.
@@ -218,9 +219,7 @@ layers = [
     "invana.core : invana.logging : invana.telemetry : invana.auth : invana.events",
 ]
 ignore_imports = [
-    # core → apps: the same six edges as contract 1.
-    "invana.auth.models -> invana.modeller.models",
-    "invana.events.models -> invana.modeller.models",
+    # core → apps: the same four edges as contract 1.
     "invana.auth.services -> invana.graphs.models",
     "invana.events.store -> invana.agents.models",
     "invana.events.routes -> invana.graphs.deps",

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.modeller.models import Base
+from invana.core.models import Base
 
 # ``tasks.project_id`` FKs this table, and a conftest that imports only
 # ``work.models`` would otherwise register the FK against metadata that has no
