@@ -8,6 +8,7 @@ when appropriate.
 from __future__ import annotations
 
 import copy
+from functools import cache
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -32,23 +33,46 @@ if TYPE_CHECKING:
 
 # ---------------------------------------------------------------------------
 # Eager-loading helpers
+#
+# Built on first use, not at import. ``selectinload(SomeModel.attr)`` inspects
+# the mapper, and inspecting one mapper configures *every* mapper registered so
+# far — including models whose related classes have not been defined yet.
+# Evaluated at import time, that makes the whole engine's import order
+# load-bearing: whichever model module happens to import this package first
+# decides whether configuration succeeds. Deferring to first call means mappers
+# are configured when a query is issued, by which point every model is defined.
+#
+# ``cache`` keeps them single instances, exactly as the module-level tuples were.
 # ---------------------------------------------------------------------------
 
-_MAPPING_EAGER = (
-    selectinload(TypePropertyMapping.property_key).selectinload(PropertyKeyDefinition.validation_rules),
-    selectinload(TypePropertyMapping.validation_rules),
-)
 
-_VERSION_EAGER = (
-    selectinload(GraphVersion.property_keys).selectinload(PropertyKeyDefinition.validation_rules),
-    selectinload(GraphVersion.node_types).selectinload(NodeTypeDefinition.property_mappings).options(*_MAPPING_EAGER),
-    selectinload(GraphVersion.edge_types).selectinload(EdgeTypeDefinition.property_mappings).options(*_MAPPING_EAGER),
-    selectinload(GraphVersion.constraints),
-    selectinload(GraphVersion.indexes),
-    selectinload(GraphVersion.projections),
-)
+@cache
+def _mapping_eager() -> tuple:
+    return (
+        selectinload(TypePropertyMapping.property_key).selectinload(PropertyKeyDefinition.validation_rules),
+        selectinload(TypePropertyMapping.validation_rules),
+    )
 
-_MODEL_EAGER = (selectinload(GraphModel.versions),)
+
+@cache
+def _version_eager() -> tuple:
+    return (
+        selectinload(GraphVersion.property_keys).selectinload(PropertyKeyDefinition.validation_rules),
+        selectinload(GraphVersion.node_types)
+        .selectinload(NodeTypeDefinition.property_mappings)
+        .options(*_mapping_eager()),
+        selectinload(GraphVersion.edge_types)
+        .selectinload(EdgeTypeDefinition.property_mappings)
+        .options(*_mapping_eager()),
+        selectinload(GraphVersion.constraints),
+        selectinload(GraphVersion.indexes),
+        selectinload(GraphVersion.projections),
+    )
+
+
+@cache
+def _model_eager() -> tuple:
+    return (selectinload(GraphModel.versions),)
 
 
 class ModelStore:
@@ -84,7 +108,7 @@ class ModelStore:
         stmt = (
             select(GraphModel)
             .where(GraphModel.graph_id == graph_id, GraphModel.origin == "introspected")
-            .options(*_MODEL_EAGER)
+            .options(*_model_eager())
             .order_by(GraphModel.created_at)
             .limit(1)
         )
@@ -92,12 +116,12 @@ class ModelStore:
         return result.scalar_one_or_none()
 
     async def get_graph_model(self, session: AsyncSession, model_id: str) -> GraphModel | None:
-        stmt = select(GraphModel).where(GraphModel.id == model_id).options(*_MODEL_EAGER)
+        stmt = select(GraphModel).where(GraphModel.id == model_id).options(*_model_eager())
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
     async def list_graph_models(self, session: AsyncSession, graph_id: str | None = None) -> list[GraphModel]:
-        stmt = select(GraphModel).options(*_MODEL_EAGER).order_by(GraphModel.created_at)
+        stmt = select(GraphModel).options(*_model_eager()).order_by(GraphModel.created_at)
         if graph_id is not None:
             stmt = stmt.where(GraphModel.graph_id == graph_id)
         result = await session.execute(stmt)
@@ -187,7 +211,7 @@ class ModelStore:
         stmt = (
             select(GraphVersion)
             .where(GraphVersion.id == version_id)
-            .options(*_VERSION_EAGER)
+            .options(*_version_eager())
             .execution_options(populate_existing=True)
         )
         result = await session.execute(stmt)
@@ -197,7 +221,7 @@ class ModelStore:
         stmt = (
             select(GraphVersion)
             .where(GraphVersion.model_id == model_id, GraphVersion.version == semver)
-            .options(*_VERSION_EAGER)
+            .options(*_version_eager())
         )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
@@ -206,7 +230,7 @@ class ModelStore:
         stmt = (
             select(GraphVersion)
             .where(GraphVersion.model_id == model_id, GraphVersion.status == "active")
-            .options(*_VERSION_EAGER)
+            .options(*_version_eager())
         )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
@@ -379,7 +403,7 @@ class ModelStore:
         stmt = (
             select(NodeTypeDefinition)
             .where(NodeTypeDefinition.id == node_type_id)
-            .options(selectinload(NodeTypeDefinition.property_mappings).options(*_MAPPING_EAGER))
+            .options(selectinload(NodeTypeDefinition.property_mappings).options(*_mapping_eager()))
         )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
@@ -388,7 +412,7 @@ class ModelStore:
         stmt = (
             select(NodeTypeDefinition)
             .where(NodeTypeDefinition.version_id == version_id)
-            .options(selectinload(NodeTypeDefinition.property_mappings).options(*_MAPPING_EAGER))
+            .options(selectinload(NodeTypeDefinition.property_mappings).options(*_mapping_eager()))
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())
@@ -472,7 +496,7 @@ class ModelStore:
         stmt = (
             select(EdgeTypeDefinition)
             .where(EdgeTypeDefinition.id == edge_type_id)
-            .options(selectinload(EdgeTypeDefinition.property_mappings).options(*_MAPPING_EAGER))
+            .options(selectinload(EdgeTypeDefinition.property_mappings).options(*_mapping_eager()))
         )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
@@ -481,7 +505,7 @@ class ModelStore:
         stmt = (
             select(EdgeTypeDefinition)
             .where(EdgeTypeDefinition.version_id == version_id)
-            .options(selectinload(EdgeTypeDefinition.property_mappings).options(*_MAPPING_EAGER))
+            .options(selectinload(EdgeTypeDefinition.property_mappings).options(*_mapping_eager()))
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())

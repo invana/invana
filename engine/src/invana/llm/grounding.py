@@ -5,7 +5,7 @@ The active ``GraphVersion`` (node types, edge types, property keys) becomes a
 short text block the translator puts in the system prompt — this is what keeps
 the model from inventing labels, and what makes every NL answer traceable to
 the ontology. The version is loaded with its type tree eager-loaded
-(``ModelStore`` ``_VERSION_EAGER``), so the relationship access here is safe.
+(``ModelStore`` ``_version_eager()``), so the relationship access here is safe.
 """
 
 from __future__ import annotations
