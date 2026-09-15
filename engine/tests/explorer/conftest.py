@@ -16,9 +16,9 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from invana.core.auth.models import User
+from invana.core.events.models import Event  # noqa: F401 — table needed for emit_event
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.events.models import Event  # noqa: F401 — table needed for emit_event
 from invana.graph.connectors.cypher.connector import OpenCypherConnector
 from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph, GraphConnection

@@ -15,10 +15,10 @@ from invana.canvases.models import Canvas, CanvasState  # noqa: F401
 
 # Import all models so metadata is fully populated for autogenerate.
 from invana.core.auth.models import RefreshToken, User  # noqa: F401
+from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
 from invana.datasets.models import Dataset, ImportJob  # noqa: F401
-from invana.events.models import Event  # noqa: F401
 from invana.graphs.models import (  # noqa: F401
     Graph,
     GraphConnection,

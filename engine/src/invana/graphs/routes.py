@@ -22,9 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
+from invana.core.events import actions as event_actions
+from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
-from invana.events import actions as event_actions
-from invana.events.services import current_trace_id, emit_event
 from invana.graph.types.capabilities import CompatibilityStatus, Version
 from invana.graph.types.constants import Capability
 from invana.graphs import services

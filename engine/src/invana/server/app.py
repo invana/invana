@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
     # tail. Started
     # here so its lifecycle tracks the app's; subscribers (SSE handlers) hold
     # references into this broadcaster's queues.
-    from invana.events.notify import broadcaster as event_broadcaster
+    from invana.core.events.notify import broadcaster as event_broadcaster
 
     app.state.event_broadcaster = event_broadcaster
     await event_broadcaster.start()

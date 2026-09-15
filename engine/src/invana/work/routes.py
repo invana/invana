@@ -21,7 +21,7 @@ from invana.agents.models import Agent
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.events.models import ActorKind
+from invana.core.events.models import ActorKind
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.graphs.models import Graph, GraphMember
 from invana.projects.models import Project

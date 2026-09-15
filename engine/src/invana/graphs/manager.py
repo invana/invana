@@ -19,11 +19,11 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from invana.core.events import actions as event_actions
+from invana.core.events.models import ActorType
+from invana.core.events.services import emit_event
 from invana.core.settings import settings
 from invana.core.utils import import_class_from_dotted_path
-from invana.events import actions as event_actions
-from invana.events.models import ActorType
-from invana.events.services import emit_event
 from invana.graph.types.capabilities import CompatibilityStatus, Version
 from invana.graphs.encryption import decrypt_credentials
 from invana.graphs.store import GraphModelStore

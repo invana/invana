@@ -8,8 +8,8 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.events import actions
-from invana.events.services import current_trace_id, diff_changed_fields, emit_event
+from invana.core.events import actions
+from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.skills.models import Skill
 from invana.skills.schemas import SkillCreate, SkillUpdate
 from invana.skills.store import SkillStore

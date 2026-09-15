@@ -70,6 +70,8 @@ class EventBroadcaster:
         async with self._lock:
             if self._task is not None and not self._task.done():
                 return
+            # The task name is a debugging label, not a module path — literal on
+            # purpose, so it survives a package move (refactor-plan.md §2).
             self._task = asyncio.create_task(self._run(), name="invana.events.listen")
             log.info("EventBroadcaster: LISTEN daemon started")
 

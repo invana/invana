@@ -23,9 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.agents import services as agent_services
 from invana.agents.models import Agent
 from invana.core.auth.models import User
-from invana.events import actions
-from invana.events.models import ActorKind, Event
-from invana.events.services import current_trace_id, diff_changed_fields, emit_event
+from invana.core.events import actions
+from invana.core.events.models import ActorKind, Event
+from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.graphs.models import Graph, GraphMember
 from invana.projects import services as project_services
 from invana.projects.models import Project

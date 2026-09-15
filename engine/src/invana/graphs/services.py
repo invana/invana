@@ -12,8 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.core.auth.models import User
-from invana.events import actions
-from invana.events.services import current_trace_id, diff_changed_fields, emit_event
+from invana.core.events import actions
+from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.graphs.models import (
     Graph,
     GraphConnection,

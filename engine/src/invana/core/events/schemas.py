@@ -7,7 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from invana.events.models import ActorKind
+from invana.core.events.models import ActorKind
 
 
 class ActorRef(BaseModel):

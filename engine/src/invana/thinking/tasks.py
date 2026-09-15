@@ -26,9 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents.envelope import PlanRejected
 from invana.agents.models import Agent
-from invana.events import actions
-from invana.events.models import ActorKind
-from invana.events.services import current_trace_id, emit_event
+from invana.core.events import actions
+from invana.core.events.models import ActorKind
+from invana.core.events.services import current_trace_id, emit_event
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
 from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph

@@ -132,10 +132,10 @@ ignore = [
 "src/invana/cli/*" = ["PLC0415"]
 "src/invana/server/app.py" = ["PLC0415"]
 # Optional/heavy SDKs imported lazily so they're only required when actually used:
-#   events/services.py     — opentelemetry (telemetry extra)
+#   core/events/services.py — opentelemetry (telemetry extra)
 #   llm_providers/services — anthropic / openai SDKs + urllib, per-provider
 #   llm/providers/*        — anthropic / claude-agent-sdk lazy-imported per provider (docs/for-developers/modules/agents/features/providers-and-models.md · docs/for-developers/modules/agents/features/providers-and-models.md)
-"src/invana/events/services.py" = ["PLC0415"]
+"src/invana/core/events/services.py" = ["PLC0415"]
 "src/invana/llm_providers/services.py" = ["PLC0415"]
 "src/invana/llm/providers/*" = ["PLC0415"]
 # The S12 nouns are mutually recursive by design (docs/for-developers/modules/work/spec.md): a Task is worked
@@ -188,7 +188,6 @@ name = "core is independent"
 type = "forbidden"
 source_modules = [
     "invana.core",
-    "invana.events",
 ]
 forbidden_modules = [
     "invana.graph",
@@ -203,8 +202,12 @@ ignore_imports = [
     # with the `MembershipReader` protocol at code-shape §7 step 7, not by moving
     # a function. refactor-plan.md "Why the membership check does not come out here".
     "invana.core.auth.services -> invana.graphs.models",
-    # events ↔ agents — store.py resolves an agent's name at read time. Closes at 1.5.
-    "invana.events.store -> invana.agents.models",
+    # events → agents — `EventStore.list_page` joins `Agent` to resolve an actor's
+    # display name while paginating the audit list. It closes when the name is
+    # captured at write (10.2), which is a behaviour change plus a backfill and is
+    # deferred by code-shape §7. refactor-plan.md "Why the event reader does not
+    # come out here".
+    "invana.core.events.store -> invana.agents.models",
 ]
 
 # 2 · the bands: edge → runtime → apps → graph engine → core. Downward only.
@@ -216,12 +219,12 @@ layers = [
     "invana.thinking",
     "invana.graphs : invana.modeller : invana.canvases : invana.explorer : invana.datasets : invana.sessions : invana.skills : invana.agents : invana.workflows : invana.work : invana.llm : invana.llm_providers : invana.projects",
     "invana.graph",
-    "invana.core : invana.events",
+    "invana.core",
 ]
 ignore_imports = [
     # core → apps: the same two edges as contract 1.
     "invana.core.auth.services -> invana.graphs.models",
-    "invana.events.store -> invana.agents.models",
+    "invana.core.events.store -> invana.agents.models",
     # agents ↔ thinking · sessions ↔ thinking · skills ↔ thinking · work ↔ thinking ·
     # workflows ↔ thinking — the five genuine cycles: the runtime needs the envelope
     # and the plan; they need to open a run. RunOpener / EnvelopeCheck, refactor-plan §7.
@@ -289,7 +292,7 @@ ignore_imports = [
     # Chains that leave the apps and come back. The same allowances as contract 2:
     # events ↔ agents (1.5), and sessions ↔ thinking, through which work and
     # workflows are reached.
-    "invana.events.store -> invana.agents.models",
+    "invana.core.events.store -> invana.agents.models",
     "invana.sessions.routes -> invana.thinking.routes",
     "invana.sessions.routes -> invana.thinking.runtime",
     "invana.sessions.routes -> invana.thinking.services",

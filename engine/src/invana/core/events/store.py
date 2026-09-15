@@ -13,8 +13,8 @@ from sqlalchemy.orm import aliased
 
 from invana.agents.models import Agent
 from invana.core.auth.models import User
-from invana.events.models import Event
-from invana.events.schemas import ActorRef, EventListResponse, EventRead, OnBehalfOfRef
+from invana.core.events.models import Event
+from invana.core.events.schemas import ActorRef, EventListResponse, EventRead, OnBehalfOfRef
 
 # Hard ceiling on page size to keep the read endpoint cheap and predictable.
 _MAX_PAGE_SIZE = 200

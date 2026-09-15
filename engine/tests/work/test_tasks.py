@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from invana.agents.models import AgentStatus
-from invana.events.models import ActorKind, Event
+from invana.core.events.models import ActorKind, Event
 from invana.work import services
 from invana.work.models import Task, TaskStatus
 from invana.work.schemas import DependencyCreate, TaskCreate, TaskResultRequest, TaskUpdate

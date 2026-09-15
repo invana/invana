@@ -31,9 +31,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
-from invana.events import actions
-from invana.events.models import ActorKind
-from invana.events.services import current_trace_id, emit_event
+from invana.core.events import actions
+from invana.core.events.models import ActorKind
+from invana.core.events.services import current_trace_id, emit_event
 from invana.thinking.models import Thinking, ThinkingStatus, ThinkingStep, ThoughtStream
 
 # How long a parent waits on one child before failing its own `delegate` step.

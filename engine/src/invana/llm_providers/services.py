@@ -14,8 +14,8 @@ from http import HTTPStatus
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.events import actions
-from invana.events.services import current_trace_id, diff_changed_fields, emit_event
+from invana.core.events import actions
+from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.graphs.encryption import decrypt_credentials, encrypt_credentials
 from invana.llm_providers.models import LLMCredentialKind, LLMProvider, LLMProviderKind
 from invana.llm_providers.schemas import LLMProviderCreate, LLMProviderUpdate

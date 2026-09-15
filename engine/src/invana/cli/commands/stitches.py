@@ -28,12 +28,12 @@ from sqlalchemy import or_, select
 
 from invana.core.auth.models import User
 from invana.core.db import create_db_engine, create_session_factory
+from invana.core.events import actions as event_actions
+from invana.core.events.models import ActorKind
+from invana.core.events.services import emit_event
 from invana.core.settings import settings
 from invana.datasets.bundle import MANIFEST, BundleError
 from invana.datasets.stitches import Applied, apply_bundle, commit_stitches
-from invana.events import actions as event_actions
-from invana.events.models import ActorKind
-from invana.events.services import emit_event
 from invana.graphs.manager import build_connector
 from invana.graphs.models import Graph
 from invana.graphs.services import get_graph_connection

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents.models import Agent
 from invana.core.auth.models import User
-from invana.events.models import ActorKind, Event
+from invana.core.events.models import ActorKind, Event
 from invana.skills.models import Skill
 from invana.thinking.models import Thinking, ThinkingStep
 from invana.work.schemas import ActivityNode, TaskActivityResponse

@@ -25,9 +25,9 @@ from invana.core.auth.tokens import (
     should_touch_last_used,
 )
 from invana.core.db import get_session
-from invana.events import actions as event_actions
-from invana.events.models import ActorType
-from invana.events.services import current_trace_id, emit_event
+from invana.core.events import actions as event_actions
+from invana.core.events.models import ActorType
+from invana.core.events.services import current_trace_id, emit_event
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 

@@ -12,8 +12,8 @@ from starlette_admin.contrib.sqla import Admin, ModelView
 from invana.agents.models import Agent
 from invana.canvases.models import Canvas, CanvasState
 from invana.core.auth.models import PersonalAccessToken, RefreshToken, User
+from invana.core.events.models import Event
 from invana.datasets.models import Dataset, ImportJob
-from invana.events.models import Event
 from invana.graphs.models import Graph, GraphConnection, GraphMember
 from invana.llm_providers.models import LLMProvider
 from invana.modeller.models import (

@@ -36,8 +36,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.events import actions as event_actions
-from invana.events.services import emit_event
+from invana.core.events import actions as event_actions
+from invana.core.events.services import emit_event
 from invana.graphs import services as graph_services
 from invana.graphs.compatibility import supported_property_type_values
 from invana.graphs.deps import (

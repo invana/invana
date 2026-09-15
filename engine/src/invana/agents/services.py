@@ -15,9 +15,9 @@ from invana.agents.registry import SEEDED_AGENTS, SURFACE_DEFAULT_AGENT
 from invana.agents.schemas import AgentCreate, AgentEdge, AgentLineageResponse, AgentNode, AgentUpdate, RetirePreview
 from invana.agents.store import AgentStore
 from invana.core.auth.models import User
-from invana.events import actions
-from invana.events.models import ActorKind
-from invana.events.services import current_trace_id, diff_changed_fields, emit_event
+from invana.core.events import actions
+from invana.core.events.models import ActorKind
+from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.graphs.models import Graph
 from invana.llm_providers.models import LLMProvider
 from invana.work.models import OPEN_TASK_STATUSES, Task, TaskStatus

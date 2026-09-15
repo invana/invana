@@ -24,8 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.events import actions
-from invana.events.services import current_trace_id, emit_event
+from invana.core.events import actions
+from invana.core.events.services import current_trace_id, emit_event
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.graphs.models import Graph, GraphMember
 from invana.thinking.models import Thinking

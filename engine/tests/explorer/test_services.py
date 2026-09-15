@@ -7,8 +7,8 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from invana.events import actions as event_actions
-from invana.events.models import Event
+from invana.core.events import actions as event_actions
+from invana.core.events.models import Event
 from invana.explorer import services
 from invana.explorer.schemas import (
     ExpandByEdgeTypeRequest,

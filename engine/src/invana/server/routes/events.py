@@ -20,9 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.core.auth.deps import require_superuser
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.events.notify import EventBroadcaster, iter_frames
-from invana.events.schemas import EventListResponse
-from invana.events.store import EventFilter, EventStore
+from invana.core.events.notify import EventBroadcaster, iter_frames
+from invana.core.events.schemas import EventListResponse
+from invana.core.events.store import EventFilter, EventStore
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.graphs.models import Graph, GraphMember
 
