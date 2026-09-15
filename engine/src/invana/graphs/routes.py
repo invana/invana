@@ -21,7 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
-from invana.db import get_session
+from invana.core.db import get_session
+from invana.core.settings import settings
 from invana.events import actions as event_actions
 from invana.events.services import current_trace_id, emit_event
 from invana.graph.types.capabilities import CompatibilityStatus, Version
@@ -50,7 +51,6 @@ from invana.graphs.schemas import (
 )
 from invana.graphs.store import GraphConnectionStore
 from invana.server.schemas import ActionResponse, action
-from invana.settings import settings
 
 
 def _get_manager(request: Request) -> GraphConnectionManager:

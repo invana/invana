@@ -22,7 +22,7 @@ import click
 from sqlalchemy import select
 
 from invana.auth.models import User
-from invana.db import create_db_engine, create_session_factory
+from invana.core.db import create_db_engine, create_session_factory
 from invana.graphs.models import Graph
 from invana.modeller import starters as starter_models
 from invana.modeller.portability import (

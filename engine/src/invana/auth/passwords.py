@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from passlib.context import CryptContext
 
-from invana.settings import settings
+from invana.core.settings import settings
 
 
 class WeakPasswordError(ValueError):

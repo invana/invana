@@ -14,9 +14,9 @@ import invana.datasets.models
 import invana.graphs.models
 import invana.sessions.models
 import invana.thinking.models  # noqa: F401 — thoughts, thinkings and their steps
+from invana.core.settings import settings
 from invana.modeller.models import Base
 from invana.modeller.store import ModelStore
-from invana.settings import settings
 
 
 @pytest_asyncio.fixture

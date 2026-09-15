@@ -317,7 +317,7 @@ async def test_connection_credentials(
     import contextlib  # noqa: PLC0415
     import time  # noqa: PLC0415
 
-    from invana.utils import import_class_from_dotted_path  # noqa: PLC0415
+    from invana.core.utils import import_class_from_dotted_path  # noqa: PLC0415
 
     try:
         ConnectorClass = import_class_from_dotted_path(connector_class)

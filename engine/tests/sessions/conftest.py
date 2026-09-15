@@ -9,11 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 # Import every model whose table the FKs touch so `create_all` builds them.
 from invana.auth.models import User
+from invana.core.settings import settings
 from invana.events.models import Event  # noqa: F401
 from invana.graphs.models import Graph
 from invana.modeller.models import Base
 from invana.sessions.models import Session, SessionMessage  # noqa: F401
-from invana.settings import settings
 from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
 
 

@@ -27,7 +27,7 @@ from invana.auth.schemas import (
     UsernameAvailabilityResponse,
     UserOut,
 )
-from invana.db import get_session
+from invana.core.db import get_session
 
 auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 

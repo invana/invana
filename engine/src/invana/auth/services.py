@@ -45,11 +45,11 @@ from invana.auth.tokens import (
     revoke_all_refresh_tokens_for_user,
     revoke_refresh_token,
 )
+from invana.core.settings import settings
 from invana.events import actions as event_actions
 from invana.events.models import ActorType
 from invana.events.services import current_trace_id, emit_event
 from invana.graphs.models import Graph, GraphMember
-from invana.settings import settings
 
 _GENERIC_AUTH_FAILURE = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,

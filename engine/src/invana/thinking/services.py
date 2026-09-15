@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents import services as agent_services
 from invana.agents.models import Agent
+from invana.core.settings import settings
 from invana.events import actions
 from invana.events.models import ActorKind
 from invana.events.services import current_trace_id, emit_event
@@ -25,7 +26,6 @@ from invana.sessions.models import Session, SessionMessage, SessionMessageRole, 
 from invana.sessions.schemas import SendMessage
 from invana.sessions.services import _resolve_provider, _title_from_text
 from invana.sessions.store import SessionStore
-from invana.settings import settings
 from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
 from invana.thinking.planning import opening_for
 from invana.thinking.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow

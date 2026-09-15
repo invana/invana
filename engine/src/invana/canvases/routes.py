@@ -26,7 +26,7 @@ from invana.canvases.schemas import (
     CanvasSummary,
     CanvasUpdate,
 )
-from invana.db import get_session
+from invana.core.db import get_session
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.graphs.models import Graph, GraphMember
 

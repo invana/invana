@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from invana.core.utils import import_class_from_dotted_path
 from invana.graph.connectors.base.connector import BaseConnector
 from invana.graph.types.capabilities import (
     CapabilityProfile,
@@ -21,7 +22,6 @@ from invana.graph.types.capabilities import (
     ResolvedCapabilities,
     Version,
 )
-from invana.utils import import_class_from_dotted_path
 
 if TYPE_CHECKING:
     from invana.graphs.models import GraphConnection

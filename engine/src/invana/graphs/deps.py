@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
-from invana.db import get_session
+from invana.core.db import get_session
 from invana.graphs.models import Graph, GraphMember
 
 

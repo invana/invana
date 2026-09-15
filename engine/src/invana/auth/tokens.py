@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.models import PersonalAccessToken, RefreshToken
-from invana.settings import settings
+from invana.core.settings import settings
 
 
 def generate_token() -> str:

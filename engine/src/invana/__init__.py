@@ -17,8 +17,8 @@ by importing invana.
 
 from __future__ import annotations
 
+from invana.core.settings import settings
 from invana.logging import configure_logging
-from invana.settings import settings
 
 configure_logging(level=settings.log_level)
 

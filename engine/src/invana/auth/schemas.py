@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, EmailStr, Field, field_validator
 
-from invana.settings import settings
+from invana.core.settings import settings
 
 # ---------------------------------------------------------------------------
 # Username

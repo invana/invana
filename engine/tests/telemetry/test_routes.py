@@ -12,8 +12,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from invana.core.settings import settings
 from invana.server.app import create_app
-from invana.settings import settings
 from invana.telemetry.routes import telemetry_router
 
 TRACES_URL = "/api/v1/telemetry/traces"

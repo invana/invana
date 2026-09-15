@@ -18,8 +18,8 @@ from fastapi import HTTPException
 
 from invana.auth.passwords import WeakPasswordError
 from invana.auth.services import any_superuser_exists, bootstrap_root
-from invana.db import create_db_engine, create_session_factory
-from invana.settings import settings
+from invana.core.db import create_db_engine, create_session_factory
+from invana.core.settings import settings
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 

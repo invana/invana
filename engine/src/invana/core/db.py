@@ -15,9 +15,9 @@ from fastapi import Request
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from invana.settings import settings
+from invana.core.settings import settings
 
-_ALEMBIC_INI = str(Path(__file__).resolve().parents[2] / "alembic.ini")
+_ALEMBIC_INI = str(Path(__file__).resolve().parents[3] / "alembic.ini")
 
 
 def run_migrations(url: str = settings.database_url) -> None:

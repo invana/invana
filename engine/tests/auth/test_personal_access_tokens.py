@@ -24,9 +24,9 @@ from invana.auth.services import (
     revoke_personal_access_token,
 )
 from invana.auth.tokens import PAT_PREFIX, hash_token
-from invana.db import get_session
+from invana.core.db import get_session
+from invana.core.settings import settings
 from invana.server.app import create_app
-from invana.settings import settings
 
 pytestmark = pytest.mark.asyncio
 

@@ -18,7 +18,7 @@ from httpx import ASGITransport, AsyncClient
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
-from invana.db import get_session
+from invana.core.db import get_session
 from invana.server.app import create_app
 from tests.graphs.conftest import TEST_CONNECTOR_CLASS
 

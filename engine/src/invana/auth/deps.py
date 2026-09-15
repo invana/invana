@@ -24,7 +24,7 @@ from invana.auth.tokens import (
     resolve_personal_access_token,
     should_touch_last_used,
 )
-from invana.db import get_session
+from invana.core.db import get_session
 from invana.events import actions as event_actions
 from invana.events.models import ActorType
 from invana.events.services import current_trace_id, emit_event

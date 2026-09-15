@@ -8,9 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from invana.db import create_db_engine, create_session_factory, create_sync_engine
+from invana.core.db import create_db_engine, create_session_factory, create_sync_engine
+from invana.core.settings import settings
 from invana.server.middleware import CatchAllExceptionMiddleware
-from invana.settings import settings
 
 
 @asynccontextmanager

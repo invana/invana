@@ -27,8 +27,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
+from invana.core.db import get_session
 from invana.datasets.stitches import commit_stitches
-from invana.db import get_session
 from invana.events import actions as event_actions
 from invana.events.services import emit_event
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug

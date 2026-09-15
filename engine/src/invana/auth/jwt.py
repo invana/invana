@@ -14,7 +14,7 @@ from typing import Any
 
 import jwt
 
-from invana.settings import settings
+from invana.core.settings import settings
 
 
 class InvalidTokenError(Exception):

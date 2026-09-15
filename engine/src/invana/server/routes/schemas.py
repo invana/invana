@@ -17,7 +17,7 @@ from http import HTTPStatus
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.db import get_session
+from invana.core.db import get_session
 from invana.graphs import services
 from invana.graphs.deps import require_graph_connected, require_graph_member
 from invana.graphs.models import Graph, GraphMember

@@ -19,6 +19,8 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from invana.core.settings import settings
+from invana.core.utils import import_class_from_dotted_path
 from invana.events import actions as event_actions
 from invana.events.models import ActorType
 from invana.events.services import emit_event
@@ -27,8 +29,6 @@ from invana.graphs.encryption import decrypt_credentials
 from invana.graphs.store import GraphModelStore
 from invana.modeller.introspector import Introspector
 from invana.modeller.store import ModelStore
-from invana.settings import settings
-from invana.utils import import_class_from_dotted_path
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine

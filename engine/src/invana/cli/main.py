@@ -24,7 +24,7 @@ def app() -> None:
 @app.command("version")
 def version_cmd() -> None:
     """Print the Invana version."""
-    from invana.settings import settings
+    from invana.core.settings import settings
 
     click.echo(f"Invana {settings.app_version}")
 

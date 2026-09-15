@@ -23,7 +23,7 @@ from http import HTTPStatus
 import httpx
 from fastapi import APIRouter, Request, Response
 
-from invana.settings import settings
+from invana.core.settings import settings
 
 logger = logging.getLogger("invana.telemetry")
 

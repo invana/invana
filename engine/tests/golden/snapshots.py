@@ -29,9 +29,9 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+from invana.core.settings import settings
 from invana.modeller.models import Base
 from invana.server.app import create_app
-from invana.settings import settings
 
 GOLDEN_DIR = Path(__file__).resolve().parent
 ENGINE_DIR = GOLDEN_DIR.parents[1]

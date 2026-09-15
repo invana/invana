@@ -33,6 +33,7 @@ from sqlalchemy.orm import selectinload
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
+from invana.core.db import get_session
 from invana.datasets.models import Dataset, ImportJob
 from invana.datasets.schemas import (
     DatasetResponse,
@@ -47,7 +48,6 @@ from invana.datasets.schemas import (
     ValidationReport,
     WrittenElement,
 )
-from invana.db import get_session
 from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.graphs.manager import GraphConnectionManager
 from invana.graphs.models import Graph, GraphMember

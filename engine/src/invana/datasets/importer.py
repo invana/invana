@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from invana.core.settings import settings
 from invana.datasets.models import Dataset, ImportJob
 from invana.datasets.run import open_run_trace
 from invana.datasets.stitch_records import load_stitch_rows
@@ -49,7 +50,6 @@ from invana.modeller.links import list_links
 from invana.modeller.solve import solvable, solve_links
 from invana.modeller.store import ModelStore
 from invana.modeller.validator import SchemaValidator
-from invana.settings import settings
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

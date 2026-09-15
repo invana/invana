@@ -120,8 +120,8 @@ def loader_cmd(
     user_ref: str | None,
 ) -> None:
     """Load CSV datasets from PATH into a graph database."""
+    from invana.core.utils import import_class_from_dotted_path
     from invana.graph.loaders import LoaderConfig
-    from invana.utils import import_class_from_dotted_path
 
     if dry_run:
         click.echo(f"DRY RUN — parsing {path} (no DB writes)")
@@ -213,11 +213,11 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
 
     from invana.auth.models import User
     from invana.cli.principal import shell_label
-    from invana.db import create_db_engine, create_session_factory
+    from invana.core.db import create_db_engine, create_session_factory
+    from invana.core.settings import settings
     from invana.graphs import services
     from invana.graphs.encryption import decrypt_credentials
     from invana.graphs.models import Graph
-    from invana.settings import settings
 
     if "/" not in graph_ref:
         raise click.UsageError("--graph must be <username>/<slug>.")
@@ -273,8 +273,8 @@ async def _journal(target: _Target, path: str, stats):
     from pathlib import Path
 
     from invana.cli.principal import invocation
+    from invana.core.db import create_db_engine, create_session_factory
     from invana.datasets.bulk import record_bulk_load
-    from invana.db import create_db_engine, create_session_factory
 
     engine = await create_db_engine()
     session_factory = create_session_factory(engine)

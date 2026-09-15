@@ -19,7 +19,7 @@ from invana.auth.services import (
     find_user_by_email_or_username,
     provision_user,
 )
-from invana.db import create_db_engine, create_session_factory
+from invana.core.db import create_db_engine, create_session_factory
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 

@@ -19,11 +19,11 @@ from invana.canvases.schemas import (
     CanvasUpdate,
 )
 from invana.canvases.store import CanvasStateStore, CanvasStore
+from invana.core.settings import settings
 from invana.events import actions
 from invana.events.services import current_trace_id, emit_event
 from invana.sessions import services as session_services
 from invana.sessions.store import SessionStore
-from invana.settings import settings
 
 
 async def list_canvases(

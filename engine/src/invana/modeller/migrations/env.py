@@ -15,6 +15,7 @@ from invana.agents.models import Agent  # noqa: F401
 # Import all models so metadata is fully populated for autogenerate.
 from invana.auth.models import RefreshToken, User  # noqa: F401
 from invana.canvases.models import Canvas, CanvasState  # noqa: F401
+from invana.core.settings import settings
 from invana.datasets.models import Dataset, ImportJob  # noqa: F401
 from invana.events.models import Event  # noqa: F401
 from invana.graphs.models import (  # noqa: F401
@@ -26,7 +27,6 @@ from invana.llm_providers.models import LLMProvider  # noqa: F401
 from invana.modeller.models import Base
 from invana.projects.models import Project, ProjectAssignment  # noqa: F401
 from invana.sessions.models import Session, SessionMessage  # noqa: F401
-from invana.settings import settings
 from invana.skills.models import Skill  # noqa: F401
 from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
 from invana.work.models import Task, TaskDependency  # noqa: F401

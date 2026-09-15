@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 import asyncpg
 
-from invana.settings import settings
+from invana.core.settings import settings
 
 log = logging.getLogger(__name__)
 

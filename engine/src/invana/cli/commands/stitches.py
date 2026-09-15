@@ -27,9 +27,10 @@ import click
 from sqlalchemy import or_, select
 
 from invana.auth.models import User
+from invana.core.db import create_db_engine, create_session_factory
+from invana.core.settings import settings
 from invana.datasets.bundle import MANIFEST, BundleError
 from invana.datasets.stitches import Applied, apply_bundle, commit_stitches
-from invana.db import create_db_engine, create_session_factory
 from invana.events import actions as event_actions
 from invana.events.models import ActorKind
 from invana.events.services import emit_event
@@ -39,7 +40,6 @@ from invana.graphs.services import get_graph_connection
 from invana.modeller import links as link_service
 from invana.modeller.solve import count_written, solvable
 from invana.modeller.store import ModelStore
-from invana.settings import settings
 
 _store = ModelStore()
 

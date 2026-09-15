@@ -183,7 +183,7 @@ root_package = "invana"
 name = "core is independent"
 type = "forbidden"
 source_modules = [
-    "invana.settings", "invana.db", "invana.utils",
+    "invana.core",
     "invana.logging", "invana.telemetry", "invana.auth", "invana.events",
 ]
 forbidden_modules = [
@@ -215,7 +215,7 @@ layers = [
     "invana.thinking",
     "invana.graphs : invana.modeller : invana.canvases : invana.explorer : invana.datasets : invana.sessions : invana.skills : invana.agents : invana.workflows : invana.work : invana.llm : invana.llm_providers : invana.projects",
     "invana.graph",
-    "invana.settings : invana.db : invana.utils : invana.logging : invana.telemetry : invana.auth : invana.events",
+    "invana.core : invana.logging : invana.telemetry : invana.auth : invana.events",
 ]
 ignore_imports = [
     # core → apps: the same six edges as contract 1.

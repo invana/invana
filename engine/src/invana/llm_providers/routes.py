@@ -18,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.auth.deps import get_current_user
 from invana.auth.models import User
-from invana.db import get_session
+from invana.core.db import get_session
+from invana.core.settings import settings
 from invana.graphs.deps import (
     require_graph_member,
     resolve_graph_by_username_slug,
@@ -32,7 +33,6 @@ from invana.llm_providers.schemas import (
     LLMProviderRead,
     LLMProviderUpdate,
 )
-from invana.settings import settings
 
 llm_providers_router = APIRouter(
     prefix="/api/v1/u/{username}/{graphSlug}/llm",
