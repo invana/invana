@@ -116,6 +116,13 @@ services:
       # also on (and the telemetry profile is running), so flipping only this
       # one to true just spams the browser console with 404s.
       VITE_TELEMETRY_ENABLED: ${VITE_TELEMETRY_ENABLED:-false}
+      # `pnpm dev` re-checks deps on start and re-installs when the mounted
+      # node_modules has drifted from the bind-mounted lockfile. That install
+      # sometimes needs to purge node_modules first, which pnpm asks to confirm
+      # — and with no TTY here it aborts instead (ERR_PNPM_ABORTED_REMOVE_
+      # MODULES_DIR_NO_TTY), crash-looping the container. CI=true is pnpm's own
+      # remedy: it answers every such prompt non-interactively.
+      CI: "true"
     volumes:
       - ./studio:/app
       - studio-node-modules:/app/node_modules
