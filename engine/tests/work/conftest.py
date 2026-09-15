@@ -12,10 +12,12 @@ from invana.apps.agents.models import Agent
 from invana.apps.canvases.models import Canvas  # noqa: F401
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
-from invana.apps.projects.models import Project  # noqa: F401
 from invana.apps.sessions.models import Session, SessionMessage  # noqa: F401
 from invana.apps.skills.models import Skill  # noqa: F401
-from invana.apps.work.models import Task  # noqa: F401
+from invana.apps.work.models import (
+    Project,  # noqa: F401
+    Task,  # noqa: F401
+)
 from invana.apps.workflows.models import Workflow  # noqa: F401
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
@@ -82,9 +84,9 @@ async def graph(session: AsyncSession, user: User) -> Graph:
 @pytest_asyncio.fixture
 async def agent(session: AsyncSession, graph: Graph) -> Agent:
     """The Atlas's seeded roster, and the Explorer out of it."""
-    from invana.apps.agents.services import seed_agents
-    from invana.apps.agents.store import AgentStore
+    from invana.apps.agents.managers import AgentManager
+    from invana.apps.agents.querysets import AgentQuerySet
 
-    await seed_agents(session, graph=graph)
+    await AgentManager().seed_agents(session, graph=graph)
     await session.flush()
-    return await AgentStore().get_by_key(session, graph_id=graph.id, key="explorer")
+    return await AgentQuerySet().get_by_key(session, graph_id=graph.id, key="explorer")

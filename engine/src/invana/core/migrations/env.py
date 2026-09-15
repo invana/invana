@@ -19,10 +19,14 @@ from invana.apps.graphs.models import (  # noqa: F401
     GraphMember,
 )
 from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
-from invana.apps.projects.models import Project, ProjectAssignment  # noqa: F401
 from invana.apps.sessions.models import Session, SessionMessage  # noqa: F401
 from invana.apps.skills.models import Skill  # noqa: F401
-from invana.apps.work.models import Task, TaskDependency  # noqa: F401
+from invana.apps.work.models import (  # noqa: F401
+    Project,
+    ProjectAssignment,
+    Task,
+    TaskDependency,
+)
 from invana.apps.workflows.models import Workflow  # noqa: F401
 
 # Import all models so metadata is fully populated for autogenerate.

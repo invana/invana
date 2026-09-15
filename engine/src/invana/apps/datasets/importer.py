@@ -40,8 +40,8 @@ from sqlalchemy import select
 from invana.apps.datasets.models import Dataset, ImportJob
 from invana.apps.datasets.run import open_run_trace
 from invana.apps.datasets.stitch_records import load_stitch_rows
-from invana.apps.graphs import services
-from invana.apps.graphs.manager import build_connector
+from invana.apps.graphs.managers import GraphManager
+from invana.apps.graphs.pool import build_connector
 from invana.apps.modeller.links import list_links
 from invana.apps.modeller.solve import solvable, solve_links
 from invana.apps.modeller.store import ModelStore
@@ -288,7 +288,7 @@ async def import_dataset(
             f"{model.name} has no published version. Author and commit the model before importing against it."
         )
 
-    connection = await services.get_graph_connection(session, graph_id=graph_id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph_id)
     if connection is None:
         raise DatasetImportError("Graph has no connection — attach one before importing.")
     if connection.read_only:

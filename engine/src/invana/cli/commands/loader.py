@@ -209,13 +209,12 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
     One lookup for both, because they answer one question: *whose database, and
     on whose behalf*.
     """
-    from sqlalchemy import or_, select
 
-    from invana.apps.graphs import services
     from invana.apps.graphs.encryption import decrypt_credentials
-    from invana.apps.graphs.models import Graph
+    from invana.apps.graphs.managers import GraphManager
+    from invana.apps.graphs.querysets import GraphQuerySet
     from invana.cli.principal import shell_label
-    from invana.core.auth.models import User
+    from invana.core.auth.querysets import UserQuerySet
     from invana.core.db import create_db_engine, create_session_factory
     from invana.core.settings import settings
 
@@ -227,17 +226,11 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
     session_factory = create_session_factory(engine)
     try:
         async with session_factory() as session:
-            graph = (
-                await session.execute(
-                    select(Graph)
-                    .join(User, User.id == Graph.created_by_id)
-                    .where(User.username == owner, Graph.slug == slug)
-                )
-            ).scalar_one_or_none()
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=owner, slug=slug)
             if graph is None:
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
 
-            connection = await services.get_graph_connection(session, graph_id=graph.id)
+            connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
             if connection is None:
                 raise click.UsageError(f"Graph {graph_ref!r} has no connection — attach one, or pass --uri.")
             if connection.read_only:
@@ -246,9 +239,7 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
             actor_id: str | None = None
             actor_label = shell_label()
             if user_ref:
-                actor = (
-                    await session.execute(select(User).where(or_(User.username == user_ref, User.email == user_ref)))
-                ).scalar_one_or_none()
+                actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
                 if actor is None:
                     raise click.UsageError(f"No user {user_ref!r}.")
                 actor_id, actor_label = actor.id, actor.username

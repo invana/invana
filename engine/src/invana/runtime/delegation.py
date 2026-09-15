@@ -35,6 +35,7 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.runtime.models import Thinking, ThinkingStatus, ThinkingStep, ThoughtStream
+from invana.runtime.querysets import ThinkingQuerySet
 
 # How long a parent waits on one child before failing its own `delegate` step.
 DEFAULT_CHILD_TIMEOUT_S = 300.0
@@ -205,7 +206,7 @@ async def await_children(
             # Expire the identity map: the child runs on its own DB session, so
             # the parent has to re-read rather than trust what it cached.
             db.expire_all()
-            child = await db.get(Thinking, thinking_id)
+            child = await ThinkingQuerySet().get(db, thinking_id)
             if child is None:
                 outcomes[thinking_id] = ChildOutcome(thinking_id, "missing", [])
                 pending.discard(thinking_id)

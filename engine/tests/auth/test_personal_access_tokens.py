@@ -15,14 +15,9 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 
+from invana.core.auth.managers import AuthManager
 from invana.core.auth.models import PersonalAccessToken
 from invana.core.auth.schemas import PersonalAccessTokenCreateRequest
-from invana.core.auth.services import (
-    create_personal_access_token,
-    list_personal_access_tokens,
-    provision_user,
-    revoke_personal_access_token,
-)
 from invana.core.auth.tokens import PAT_PREFIX, hash_token
 from invana.core.db import get_session
 from invana.core.settings import settings
@@ -32,7 +27,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _user(session, *, username: str = "scripter"):
-    user = await provision_user(
+    user = await AuthManager().provision_user(
         session,
         email=f"{username}@example.com",
         password="Sup3rSecret!pw",
@@ -64,7 +59,7 @@ class TestMinting:
     async def test_secret_is_returned_once_and_stored_only_as_a_hash(self, session):
         user = await _user(session)
 
-        created = await create_personal_access_token(
+        created = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="nightly-load", expires_in_days=30)
         )
         await session.commit()
@@ -77,7 +72,7 @@ class TestMinting:
         # The secret itself is nowhere on the row.
         assert created.secret not in (row.token_hash, row.last_four, row.name)
 
-        listing = await list_personal_access_tokens(session, user=user)
+        listing = await AuthManager().list_personal_access_tokens(session, user=user)
         assert [t.name for t in listing.tokens] == ["nightly-load"]
         assert listing.tokens[0].expired is False
         # The picker and the ceiling are rendered from configuration, not restated in Studio.
@@ -87,11 +82,11 @@ class TestMinting:
     async def test_a_duplicate_name_is_refused(self, session):
         user = await _user(session, username="dupe")
         payload = PersonalAccessTokenCreateRequest(name="ci")
-        await create_personal_access_token(session, user=user, payload=payload)
+        await AuthManager().create_personal_access_token(session, user=user, payload=payload)
         await session.commit()
 
         with pytest.raises(Exception) as excinfo:
-            await create_personal_access_token(session, user=user, payload=payload)
+            await AuthManager().create_personal_access_token(session, user=user, payload=payload)
         assert "already have a token named" in str(excinfo.value)
 
     async def test_an_expiry_outside_the_offered_choices_is_refused(self):
@@ -103,7 +98,7 @@ class TestMinting:
 class TestTheCredential:
     async def test_a_token_authenticates_as_its_owner_and_stamps_last_used(self, session, client):
         user = await _user(session, username="caller")
-        created = await create_personal_access_token(
+        created = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="cron")
         )
         await session.commit()
@@ -118,15 +113,15 @@ class TestTheCredential:
 
     async def test_revoked_and_expired_tokens_are_refused_by_name(self, session, client):
         user = await _user(session, username="revoker")
-        revoked = await create_personal_access_token(
+        revoked = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="old")
         )
-        expired = await create_personal_access_token(
+        expired = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="stale")
         )
         await session.commit()
 
-        await revoke_personal_access_token(session, user=user, token_id=revoked.token.id)
+        await AuthManager().revoke_personal_access_token(session, user=user, token_id=revoked.token.id)
         row = await session.get(PersonalAccessToken, expired.token.id)
         row.expires_at = datetime.now(UTC) - timedelta(days=1)
         await session.commit()
@@ -144,12 +139,12 @@ class TestTheCredential:
         assert resp.json()["detail"] == "Unknown access token."
 
         # Revoked rows leave the list; the expired one stays, marked.
-        listing = await list_personal_access_tokens(session, user=user)
+        listing = await AuthManager().list_personal_access_tokens(session, user=user)
         assert [(t.name, t.expired) for t in listing.tokens] == [("stale", True)]
 
     async def test_a_token_cannot_manage_credentials(self, session, client):
         user = await _user(session, username="nomint")
-        created = await create_personal_access_token(
+        created = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="ci")
         )
         await session.commit()
@@ -169,7 +164,7 @@ class TestTheCredential:
     async def test_a_token_is_not_accepted_from_the_query_string(self, session, client):
         # The `?token=` SSE fallback is an access-token path only (PT5).
         user = await _user(session, username="nourl")
-        created = await create_personal_access_token(
+        created = await AuthManager().create_personal_access_token(
             session, user=user, payload=PersonalAccessTokenCreateRequest(name="sse")
         )
         await session.commit()

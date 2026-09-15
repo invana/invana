@@ -17,12 +17,12 @@ from http import HTTPStatus
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.graphs import services
-from invana.apps.graphs.deps import require_graph_connected, require_graph_member
+from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.modeller.schemas import VersionResponse
 from invana.apps.modeller.store import ModelStore
 from invana.core.db import get_session
+from invana.server.graphs.deps import require_graph_connected, require_graph_member
 
 schemas_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/schema", tags=["schemas"])
 
@@ -33,7 +33,7 @@ async def get_active_version(
     graph: Graph = Depends(require_graph_connected),
     session: AsyncSession = Depends(get_session),
 ) -> VersionResponse:
-    connection = await services.get_graph_connection(session, graph_id=graph.id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
     if connection is None or connection.model_id is None:
         raise HTTPException(
             status_code=HTTPStatus.NOT_FOUND,

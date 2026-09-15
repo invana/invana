@@ -9,10 +9,9 @@ import time
 from pathlib import Path
 
 import click
-from sqlalchemy import or_, select
 
 from invana.apps.datasets.importer import DatasetImportError, import_dataset
-from invana.apps.graphs.models import Graph
+from invana.apps.graphs.querysets import GraphQuerySet
 
 # A run trace opens a `Thought`, whose `message_id` points at `session_messages`
 # (thinking/models.py). The server imports every model at startup, so the mapper can
@@ -20,7 +19,7 @@ from invana.apps.graphs.models import Graph
 # the first flush raises NoReferencedTableError and no dataset can be imported at all.
 from invana.apps.sessions.models import SessionMessage  # noqa: F401
 from invana.cli.principal import invocation, shell_label
-from invana.core.auth.models import User
+from invana.core.auth.querysets import UserQuerySet
 from invana.core.db import create_db_engine, create_session_factory
 
 
@@ -133,22 +132,14 @@ async def _run_import(
     session_factory = create_session_factory(engine)
     try:
         async with session_factory() as session:
-            graph = (
-                await session.execute(
-                    select(Graph)
-                    .join(User, User.id == Graph.created_by_id)
-                    .where(User.username == username, Graph.slug == slug)
-                )
-            ).scalar_one_or_none()
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
             if graph is None:
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
 
             actor_id: str | None = None
             actor_label = shell_label()
             if user_ref:
-                actor = (
-                    await session.execute(select(User).where(or_(User.username == user_ref, User.email == user_ref)))
-                ).scalar_one_or_none()
+                actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
                 if actor is None:
                     raise click.UsageError(f"No user {user_ref!r}.")
                 actor_id, actor_label = actor.id, actor.username

@@ -33,12 +33,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.graphs import services as graph_services
 from invana.apps.graphs.compatibility import supported_property_type_values
-from invana.apps.graphs.deps import (
-    require_graph_member,
-    resolve_graph_by_username_slug,
-)
+from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.modeller import starters as starter_models
 from invana.apps.modeller.json_io import SchemaExporter
@@ -84,6 +80,10 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions as event_actions
 from invana.core.events.services import emit_event
+from invana.server.graphs.deps import (
+    require_graph_member,
+    resolve_graph_by_username_slug,
+)
 from invana.server.schemas import ActionResponse, action
 
 models_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/models", tags=["models"])
@@ -157,7 +157,7 @@ def _resolve_import_payload(payload: ModelImportRequest) -> tuple[ModelArtefact,
 
 async def _unsupported_for_graph(session: AsyncSession, graph: Graph, artefact: ModelArtefact) -> list[dict[str, str]]:
     """Property types the bound database cannot hold, named rather than dropped (SM4)."""
-    connection = await graph_services.get_graph_connection(session, graph_id=graph.id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         return []
     return unsupported_property_types(artefact.model, supported_property_type_values(connection))
@@ -225,7 +225,7 @@ async def _enforce_supported_type(session: AsyncSession, graph: Graph, type_str:
     No-ops when no connection is bound or the connector reports no profile (unknown
     backend) — the modeller falls back to its full vocabulary in those cases.
     """
-    connection = await graph_services.get_graph_connection(session, graph_id=graph.id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         return
     supported = supported_property_type_values(connection)

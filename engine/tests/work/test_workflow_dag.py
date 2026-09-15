@@ -9,8 +9,8 @@ the first is true is the bug these tests exist to keep out.
 from __future__ import annotations
 
 from invana.apps.agents.registry import NL_COMPARE, NL_SINGLE
+from invana.apps.workflows.dag import dag_for
 from invana.apps.workflows.models import Workflow
-from invana.apps.workflows.services import dag_for
 
 
 def _workflow(template) -> Workflow:

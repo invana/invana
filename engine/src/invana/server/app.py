@@ -4,13 +4,32 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from invana.core.db import create_db_engine, create_session_factory, create_sync_engine
+from invana.core.errors import (
+    AuthenticationError,
+    ConflictError,
+    InvanaError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from invana.core.settings import settings
 from invana.server.middleware import CatchAllExceptionMiddleware
+
+
+def _domain_error_handler(status_code: int):
+    """Render a `core.errors` type exactly as `HTTPException` would have."""
+
+    async def handler(_: Request, exc: Exception) -> JSONResponse:
+        detail = getattr(exc, "detail", None) or str(exc)
+        return JSONResponse(status_code=status_code, content={"detail": detail})
+
+    return handler
 
 
 @asynccontextmanager
@@ -26,7 +45,7 @@ async def lifespan(app: FastAPI):
 
         instrument_app(app, engine)
 
-    from invana.apps.graphs.manager import GraphConnectionManager
+    from invana.apps.graphs.pool import GraphConnectionManager
 
     manager = GraphConnectionManager(
         session_factory=session_factory,
@@ -76,26 +95,25 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """Build and return the Invana FastAPI application."""
-    from invana.apps.agents.routes import agents_router, atlas_agent_router
-    from invana.apps.canvases.routes import canvases_router
-    from invana.apps.datasets.routes import datasets_router, imports_router
-    from invana.apps.explorer.routes import explorer_router
-    from invana.apps.graphs.routes import graph_router, graphs_collection_router
-    from invana.apps.llm_providers.routes import llm_providers_router
-    from invana.apps.projects.routes import projects_router
-    from invana.apps.sessions.routes import sessions_router
-    from invana.apps.skills.routes import skills_router
-    from invana.apps.work.routes import tasks_router
-    from invana.apps.workflows.routes import workflows_router
-    from invana.runtime.routes import thinkings_router
-    from invana.runtime.template_routes import templates_router
     from invana.server.admin.views import mount_admin
+    from invana.server.agents.routes import agents_router, atlas_agent_router
+    from invana.server.canvases.routes import canvases_router
+    from invana.server.datasets.routes import datasets_router, imports_router
+    from invana.server.explorer.routes import explorer_router
+    from invana.server.graphs.routes import graph_router, graphs_collection_router
     from invana.server.health import health_router
+    from invana.server.llm_providers.routes import llm_providers_router
     from invana.server.routes.auth import auth_router
     from invana.server.routes.events import events_router, graph_events_router
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
+    from invana.server.runtime.templates import templates_router
+    from invana.server.runtime.thinkings import thinkings_router
+    from invana.server.sessions.routes import sessions_router
+    from invana.server.skills.routes import skills_router
+    from invana.server.work.routes import projects_router, tasks_router
+    from invana.server.workflows.routes import workflows_router
 
     app = FastAPI(
         title=settings.app_name,
@@ -134,6 +152,21 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # ── Domain errors → status codes ─────────────────────────────────────────
+    # A manager may not import `fastapi` (migration-plan §4.1), so it raises a
+    # `core.errors` type and the edge maps it here. The mapping is the API
+    # contract: changing a row changes a status code.
+    for exc_type, code in (
+        (AuthenticationError, status.HTTP_401_UNAUTHORIZED),
+        (NotFoundError, status.HTTP_404_NOT_FOUND),
+        (ConflictError, status.HTTP_409_CONFLICT),
+        (PermissionDeniedError, status.HTTP_403_FORBIDDEN),
+        (ValidationError, status.HTTP_422_UNPROCESSABLE_CONTENT),
+        # Anything else deliberate is an internal fault; keep the body shape.
+        (InvanaError, status.HTTP_500_INTERNAL_SERVER_ERROR),
+    ):
+        app.add_exception_handler(exc_type, _domain_error_handler(code))
 
     app.include_router(health_router)
     app.include_router(auth_router)

@@ -58,7 +58,24 @@ def create_session_factory(engine) -> async_sessionmaker[AsyncSession]:
 
 
 async def get_session(request: Request):
-    """FastAPI dependency that yields a single ``AsyncSession`` from the app's session factory."""
+    """Yield one ``AsyncSession``, and **own the transaction boundary**.
+
+    The request is the unit of work: commit when the handler returns cleanly,
+    roll back when it raises. Views, CLI commands and managers therefore contain
+    no ``session.commit()`` at all — which is what lets a manager call another
+    manager without either of them nesting or double-committing
+    (migration-plan §18.1).
+
+    A handler that has already committed is unaffected: the second commit finds
+    nothing pending and is a no-op. ``expire_on_commit=False`` on the factory
+    means objects serialised before the commit stay readable after it.
+    """
     session_factory = request.app.state.db_session_factory
     async with session_factory() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
+        else:
+            await session.commit()

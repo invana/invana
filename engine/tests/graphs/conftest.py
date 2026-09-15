@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # Import every model whose table the FKs touch so `create_all` builds them.
 from invana.apps.agents.models import Agent  # noqa: F401
 from invana.apps.graphs.models import Graph
+from invana.apps.graphs.querysets import GraphConnectionQuerySet
 from invana.apps.graphs.schemas import GraphConnectionCreate
-from invana.apps.graphs.store import GraphConnectionStore
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
@@ -78,7 +78,7 @@ async def graph(session: AsyncSession, user: User) -> Graph:
 
 @pytest.fixture
 def store():
-    return GraphConnectionStore()
+    return GraphConnectionQuerySet()
 
 
 @pytest.fixture

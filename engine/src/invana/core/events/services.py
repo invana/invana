@@ -12,10 +12,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from invana.core.events.models import ActorKind, Event
-
 # ── Sensitive-field redaction ────────────────────────────────────────────────
 #
 # Defence in depth — call sites shouldn't pass these in the first place, but
@@ -54,79 +50,16 @@ class AttributionError(ValueError):
     """An agent event was emitted without the human at the root of the chain."""
 
 
-async def emit_event(
-    session: AsyncSession,
-    *,
-    action: str,
-    target_kind: str | None = None,
-    target_id: str | None = None,
-    graph_id: str | None = None,
-    actor_id: str | None = None,
-    actor_kind: ActorKind = ActorKind.user,
-    actor_type: ActorKind | None = None,
-    on_behalf_of_user_id: str | None = None,
-    parent_event_id: str | None = None,
-    project_id: str | None = None,
-    task_id: str | None = None,
-    thinking_id: str | None = None,
-    thinking_step_id: str | None = None,
-    skill_ids: list[str] | None = None,
-    details: dict | None = None,
-    trace_id: str | None = None,
-) -> Event:
-    """Append an audit event to the current SQLAlchemy session.
+async def emit_event(session, **kwargs):
+    """Append an audit event. A thin forward to ``EventManager.emit``.
 
-    The event row commits with the surrounding state change (the caller is
-    responsible for ``session.commit()`` after the rest of its work). On
-    rollback the event row goes with it — no orphans either way.
-
-    ``actor_kind`` defaults to ``user``; callers running background work should
-    pass ``ActorKind.system`` and leave ``actor_id=None``. ``actor_type`` is the
-    pre-docs/for-developers/modules/work/spec.md spelling, accepted so call sites migrate without a flag day.
-
-    **An ``agent`` row must name the human it acted for.** ``on_behalf_of_user_id``
-    is set by the engine from the root thinking, never from anything an agent
-    can influence, and this helper refuses the row when it is missing — the
-    attribution chain is only worth reading if it cannot be skipped
-    (docs/for-developers/modules/work/spec.md, *attribution laundering*).
-
-    Sensitive fields in ``details`` (keys matching ``*_hash``, ``*_encrypted``,
-    ``password``, ``api_key``, ``secret``, ``token``) are stripped before
-    storage. Callers don't need to pre-filter, but they should avoid
-    constructing those values in the first place where possible.
+    Kept because 106 call sites say ``emit_event(...)``, and E1's per-app
+    subclasses replace them one package at a time rather than in one commit
+    (migration-plan §14.7).
     """
+    from invana.core.events.managers import EventManager
 
-    kind = actor_type if actor_type is not None else actor_kind
-    if kind == ActorKind.agent and not on_behalf_of_user_id:
-        raise AttributionError(
-            f"'{action}' was emitted by an agent with no on_behalf_of_user_id. Pass the human at the root of the chain."
-        )
-
-    safe_details = _redact(details or {})
-
-    event = Event(
-        graph_id=graph_id,
-        actor_id=actor_id,
-        actor_kind=kind,
-        on_behalf_of_user_id=on_behalf_of_user_id,
-        parent_event_id=parent_event_id,
-        project_id=project_id,
-        task_id=task_id,
-        thinking_id=thinking_id,
-        thinking_step_id=thinking_step_id,
-        skill_ids=list(skill_ids or []),
-        action=action,
-        target_kind=target_kind,
-        target_id=target_id,
-        details=safe_details,
-        trace_id=trace_id,
-    )
-    # Imported here, not at module scope: the store reaches `invana.core.auth`, whose
-    # package imports the deps that emit events, and a CLI that imports `graphs`
-    # first walked that circle before this module had finished defining itself.
-    from invana.core.events.store import EventStore
-
-    return await EventStore().add(session, event)
+    return await EventManager().emit(session, **kwargs)
 
 
 # ── Changed-keys diff helper ─────────────────────────────────────────────────

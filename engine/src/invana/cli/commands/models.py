@@ -19,9 +19,8 @@ import json
 from pathlib import Path
 
 import click
-from sqlalchemy import select
 
-from invana.apps.graphs.models import Graph
+from invana.apps.graphs.querysets import GraphQuerySet
 from invana.apps.modeller import starters as starter_models
 from invana.apps.modeller.portability import (
     ImportRefused,
@@ -32,7 +31,6 @@ from invana.apps.modeller.portability import (
 )
 from invana.apps.modeller.store import ModelStore
 from invana.apps.modeller.versioner import compute_diff
-from invana.core.auth.models import User
 from invana.core.db import create_db_engine, create_session_factory
 
 _store = ModelStore()
@@ -62,13 +60,7 @@ async def _with_graph(graph_ref: str, work):
     session_factory = create_session_factory(engine)
     try:
         async with session_factory() as session:
-            graph = (
-                await session.execute(
-                    select(Graph)
-                    .join(User, User.id == Graph.created_by_id)
-                    .where(User.username == username, Graph.slug == slug)
-                )
-            ).scalar_one_or_none()
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
             if graph is None:
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
             return await work(session, graph)

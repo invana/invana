@@ -26,12 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from invana.apps.agents.envelope import Envelope
 from invana.apps.agents.models import Agent
-from invana.apps.graphs.manager import GraphConnectionManager
 from invana.apps.graphs.models import Graph
-from invana.apps.llm_providers.store import LLMProviderStore
+from invana.apps.graphs.pool import GraphConnectionManager
+from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
-from invana.apps.sessions.services import _friendly_query_error, _model_summary, _title_from_text
-from invana.apps.sessions.store import SessionStore
+from invana.apps.sessions.querysets import SessionMessageQuerySet
+from invana.apps.sessions.transcript import _friendly_query_error, _model_summary, _title_from_text
 from invana.apps.skills.models import Skill
 from invana.core.events import actions
 from invana.core.events.models import ActorKind, ActorType
@@ -62,6 +62,7 @@ from invana.runtime.interpreter.payloads import (
 )
 from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
 from invana.runtime.planning import plan_payload, queue_plan_steps
+from invana.runtime.querysets import ThinkingQuerySet
 from invana.runtime.stream import Emitter, broadcaster
 from invana.runtime.workflows import WORKFLOWS, Step
 
@@ -220,7 +221,7 @@ class ThinkingRuntime:
                 children = await descendants(db, thinking_id)
             # A queued run leaves the line; the others move up on their own
             # (concurrency-and-contention.md — "a queued task cancelled").
-            th = await db.get(Thinking, thinking_id)
+            th = await ThinkingQuerySet().get(db, thinking_id)
             if th is not None:
                 self._slots.withdraw(graph_id=th.graph_id, thinking_id=thinking_id)
         stopped = False
@@ -256,7 +257,7 @@ class ThinkingRuntime:
     async def _release_slot(self, thinking_id: str) -> None:
         """Hand this run's slot to whoever is next in the Graph's queue."""
         async with self._factory() as db:
-            th = await db.get(Thinking, thinking_id)
+            th = await ThinkingQuerySet().get(db, thinking_id)
             if th is None:
                 return
             self._slots.release(graph_id=th.graph_id, thinking_id=thinking_id)
@@ -265,7 +266,7 @@ class ThinkingRuntime:
         emitter = Emitter(self._factory, thinking_id)
         started = time.perf_counter()
         async with self._factory() as db:
-            th = await db.get(Thinking, thinking_id)
+            th = await ThinkingQuerySet().get(db, thinking_id)
             if th is None or th.status not in {ThinkingStatus.queued.value, ThinkingStatus.thinking.value}:
                 return
             # The Graph's ceiling, before anything else runs: a slot, a place in
@@ -312,7 +313,7 @@ class ThinkingRuntime:
             skills = await self._skills_for(db, agent=agent, graph_id=graph.id)
             history = (
                 assemble_history(
-                    await SessionStore().list_recent_messages(
+                    await SessionMessageQuerySet().list_recent_messages(
                         db, session_id=sess.id, before_seq=user_msg.seq, limit=_HISTORY_TURNS * 2
                     )
                 )
@@ -377,11 +378,11 @@ class ThinkingRuntime:
     async def _provider_for(self, db: AsyncSession, *, agent: Agent | None, params: dict):
         """The agent's provider, with the thought's own as the pre-agent fallback."""
         if agent is not None and agent.llm_config_id:
-            provider = await LLMProviderStore().get(db, agent.llm_config_id)
+            provider = await LLMProviderQuerySet().get(db, agent.llm_config_id)
             if provider is not None:
                 return provider
         if params.get("llm_provider_id"):
-            return await LLMProviderStore().get(db, params["llm_provider_id"])
+            return await LLMProviderQuerySet().get(db, params["llm_provider_id"])
         return None
 
     async def _skills_for(self, db: AsyncSession, *, agent: Agent | None, graph_id: str) -> list[Skill]:
@@ -842,7 +843,7 @@ class ThinkingRuntime:
     async def _on_cancelled(self, thinking_id: str) -> None:
         emitter = Emitter(self._factory, thinking_id)
         async with self._factory() as db:
-            th = await db.get(Thinking, thinking_id)
+            th = await ThinkingQuerySet().get(db, thinking_id)
             if th is None:
                 return
             m = await db.get(SessionMessage, th.assistant_message_id) if th.assistant_message_id else None
@@ -882,7 +883,7 @@ class ThinkingRuntime:
         emitter = Emitter(self._factory, thinking_id)
         failure = internal_failure(exc)
         async with self._factory() as db:
-            th = await db.get(Thinking, thinking_id)
+            th = await ThinkingQuerySet().get(db, thinking_id)
             if th is None:
                 return
             for row in await self._open_rows(db, th):

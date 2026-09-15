@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from invana.apps.graphs.schemas import QueryResponse
-from invana.apps.sessions import services as session_services
+from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import SessionMessage
 from invana.apps.sessions.schemas import SendMessage
 from invana.runtime import catalogue as task_registry
@@ -116,7 +116,7 @@ def stub_tasks(monkeypatch):
 
 
 async def _open(session, graph, user, workflow_key: str):
-    sess = await session_services.create_session(session, graph=graph, user_id=user.id, title="t")
+    sess = await SessionManager().create_session(session, graph=graph, user_id=user.id, title="t")
     _, assistant, th = await thinking_services.open_turn(
         session, sess=sess, graph=graph, payload=SendMessage(content="hello", mode="ql"), actor_id=user.id
     )

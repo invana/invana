@@ -1,0 +1,210 @@
+"""How library entries actually ran, and promoting a plan that served.
+
+Band 3 rather than `apps/workflows`, because both read `thinkings` and
+`thinking_steps` — an app may not import the runtime, but the runtime may import
+an app (migration-plan §18.1.1 S1).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.apps.graphs.models import Graph
+from invana.apps.workflows.dag import dag_for, pinned_by
+from invana.apps.workflows.managers import WorkflowManager
+from invana.apps.workflows.models import Workflow, WorkflowSource
+from invana.apps.workflows.querysets import WorkflowQuerySet
+from invana.apps.workflows.schemas import (
+    AgentChip,
+    DagEdge,
+    DagNode,
+    RunRow,
+    WorkflowDetail,
+    WorkflowRead,
+)
+from invana.core.auth.models import User
+from invana.core.errors import NotFoundError, ValidationError
+from invana.runtime.models import Thinking, ThinkingStep
+from invana.runtime.querysets import ThinkingQuerySet
+
+
+class WorkflowRunsManager:
+    workflows = WorkflowQuerySet()
+    library = WorkflowManager()
+
+    async def get(self, session: AsyncSession, *, graph_id: str, key: str, version: int | None) -> Workflow:
+        """Seeding first: a graph that has never listed its library still
+        resolves a seeded key."""
+        await self.library.ensure_seeded(session, graph_id=graph_id)
+        workflow = await self.workflows.find_by_key(session, graph_id=graph_id, key=key, version=version)
+        if workflow is None:
+            raise NotFoundError(f"No workflow keyed '{key}'.")
+        return workflow
+
+    async def list_reads(self, session: AsyncSession, *, graph_id: str) -> list[WorkflowRead]:
+        await self.library.ensure_seeded(session, graph_id=graph_id)
+        rows = await self.workflows.list_for_graph(session, graph_id=graph_id)
+        stats = await self.run_stats(session, graph_id=graph_id, refs=[row.ref for row in rows])
+        items: list[WorkflowRead] = []
+        for row in rows:
+            read = WorkflowRead.model_validate(row)
+            read.step_count = len((row.spec or {}).get("steps") or [])
+            read.used_by = [
+                AgentChip(id=a.id, name=a.name, status=a.status) for a in await self.library.used_by(session, row)
+            ]
+            _apply_stats(read, stats.get(row.ref))
+            items.append(read)
+        return items
+
+    async def detail(self, session: AsyncSession, *, workflow: Workflow) -> WorkflowDetail:
+        agents = await self.library.used_by(session, workflow)
+        detail = WorkflowDetail.model_validate(workflow)
+        detail.step_count = len((workflow.spec or {}).get("steps") or [])
+        detail.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in agents]
+        stats = await self.run_stats(session, graph_id=workflow.graph_id, refs=[workflow.ref])
+        _apply_stats(detail, stats.get(workflow.ref))
+
+        nodes, edges = dag_for(workflow)
+        pins = pinned_by(workflow, agents)
+        detail.nodes = [
+            DagNode(
+                id=n["id"],
+                task=n["task"],
+                label=n["label"],
+                args=n["args"],
+                depth=n["depth"],
+                pinned=sorted(pins.get(n["task"], {}).get("args", [])),
+                pinned_by_count=len(pins.get(n["task"], {}).get("agents", [])),
+                pinned_by=[
+                    AgentChip(id=a.id, name=a.name, status=a.status) for a in pins.get(n["task"], {}).get("agents", [])
+                ],
+            )
+            for n in nodes
+        ]
+        detail.edges = [DagEdge(**e) for e in edges]
+        return detail
+
+    async def recent_runs(self, session: AsyncSession, *, workflow: Workflow, limit: int) -> list[RunRow]:
+        ref = f"template:{workflow.ref}"
+        stmt = (
+            select(Thinking)
+            .where(Thinking.graph_id == workflow.graph_id, Thinking.plan_source == ref)
+            .order_by(Thinking.queued_at.desc())
+            .limit(limit)
+        )
+        rows = list((await session.execute(stmt)).scalars().all())
+        return [
+            RunRow(
+                thinking_id=t.id,
+                status=t.status,
+                served=((t.plan or {}).get("served")),
+                started_at=t.started_at.isoformat() if t.started_at else None,
+            )
+            for t in rows
+        ]
+
+    async def run_stats(self, session: AsyncSession, *, graph_id: str, refs: list[str]) -> dict[str, dict]:
+        """How often each library entry ran, and how often it **served**.
+
+        The verdict is not on the thinking — it is the *Verify* step's output
+        (``{"served": "yes" | "partial" | "no"}``, docs/for-developers/modules/agents/spec.md), which is the
+        only place a deterministic check wrote it. Reading it from there keeps one
+        definition of *served*: the same one the card's badge shows.
+        """
+        if not refs:
+            return {}
+        plan_refs = [f"template:{ref}" for ref in refs]
+        thinkings = list(
+            (
+                await session.execute(
+                    select(Thinking.id, Thinking.plan_source, Thinking.queued_at).where(
+                        Thinking.graph_id == graph_id, Thinking.plan_source.in_(plan_refs)
+                    )
+                )
+            ).all()
+        )
+        verdicts: dict[str, str] = {}
+        if thinkings:
+            rows = list(
+                (
+                    await session.execute(
+                        select(ThinkingStep.thinking_id, ThinkingStep.output).where(
+                            ThinkingStep.thinking_id.in_([t.id for t in thinkings]),
+                            ThinkingStep.task_key == "verify_result",
+                        )
+                    )
+                ).all()
+            )
+            for thinking_id, output in rows:
+                served = (output or {}).get("served")
+                if isinstance(served, str):
+                    verdicts[thinking_id] = served
+
+        stats: dict[str, dict] = {ref: {"runs": 0, "served": 0, "verified": 0, "last_run_at": None} for ref in refs}
+        for thinking in thinkings:
+            ref = str(thinking.plan_source).removeprefix("template:")
+            entry = stats.get(ref)
+            if entry is None:
+                continue
+            entry["runs"] += 1
+            verdict = verdicts.get(thinking.id)
+            if verdict is not None:
+                entry["verified"] += 1
+                if verdict == "yes":
+                    entry["served"] += 1
+            at = thinking.queued_at
+            if at is not None and (entry["last_run_at"] is None or at > entry["last_run_at"]):
+                entry["last_run_at"] = at
+        for entry in stats.values():
+            # A rate over *verified* runs, not over every run: a thinking that
+            # failed before Verify has no verdict, and counting it as "not served"
+            # would report a translation error as a bad workflow.
+            entry["served_rate"] = (entry["served"] / entry["verified"]) if entry["verified"] else None
+            entry["last_run_at"] = entry["last_run_at"].isoformat() if entry["last_run_at"] else None
+        return stats
+
+    async def promote_plan(
+        self,
+        session: AsyncSession,
+        *,
+        graph: Graph,
+        thinking_id: str,
+        key: str,
+        description: str,
+        intents: list[str],
+        actor: User,
+    ) -> Workflow:
+        """A plan that served becomes a library entry, at the next free version."""
+        thinking = await ThinkingQuerySet().get(session, thinking_id)
+        if thinking is None or thinking.graph_id != graph.id:
+            raise NotFoundError("Thinking not found.")
+        plan = thinking.plan or {}
+        steps = plan.get("steps") or []
+        if not steps:
+            raise ValidationError("That thinking has no plan to promote.")
+
+        latest = await self.workflows.latest_version(session, graph_id=graph.id, key=key)
+
+        workflow = Workflow(
+            graph_id=graph.id,
+            key=key,
+            version=(latest or 0) + 1,
+            description=description or f"Promoted from a plan that served on {thinking.queued_at:%Y-%m-%d}.",
+            spec={"steps": steps},
+            intents=intents,
+            source=WorkflowSource.promoted.value,
+            promoted_from_thinking_id=thinking.id,
+            created_by_kind="user",
+            created_by_id=actor.id,
+        )
+        await self.workflows.add(session, workflow)
+        return workflow
+
+
+def _apply_stats(read: WorkflowRead, stats: dict | None) -> None:
+    if not stats:
+        return
+    read.runs = int(stats["runs"])
+    read.served_rate = stats["served_rate"]
+    read.last_run_at = stats["last_run_at"]

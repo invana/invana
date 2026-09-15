@@ -15,9 +15,9 @@ from fastapi import HTTPException
 
 from invana.apps.datasets.bulk import record_bulk_load
 from invana.apps.datasets.models import Dataset, ImportJob
-from invana.apps.datasets.routes import get_run, list_runs
 from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
+from invana.server.datasets.views import get_run, list_runs
 
 
 async def _graph(session, name: str) -> Graph:

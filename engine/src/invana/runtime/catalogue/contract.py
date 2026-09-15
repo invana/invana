@@ -22,18 +22,18 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.graphs.manager import GraphConnectionManager
 from invana.apps.graphs.models import Graph
+from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.graphs.query_service import QueryExecutionError
 from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.llm.intent import Intent
 from invana.apps.llm.propose import ModelProposal
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import GraphModel, GraphVersion
+from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import Session
-from invana.apps.sessions.services import (
+from invana.apps.sessions.transcript import (
     _assemble_history,
-    _grounding_version,
 )
 from invana.apps.skills.models import Skill
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
@@ -306,7 +306,7 @@ def _sha(text: str) -> str:
 
 
 async def load_grounding(db: AsyncSession, graph_id: str) -> GraphVersion | None:
-    return await _grounding_version(db, graph_id)
+    return await SessionManager()._grounding_version(db, graph_id)
 
 
 def assemble_history(rows) -> list[dict]:

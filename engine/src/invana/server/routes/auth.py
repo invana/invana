@@ -9,8 +9,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.core.auth import services
 from invana.core.auth.deps import get_current_user, require_session_auth, require_superuser
+from invana.core.auth.managers import AuthManager
 from invana.core.auth.models import User
 from invana.core.auth.schemas import (
     AuthResponse,
@@ -43,7 +43,7 @@ async def username_available(
     clients must not treat ``available=true`` as a reservation. The endpoint
     is rate-limited per IP at the gateway layer (see settings).
     """
-    return await services.check_username_availability(session, raw=username)
+    return await AuthManager().check_username_availability(session, raw=username)
 
 
 @auth_router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -55,28 +55,28 @@ async def register(
 ) -> UserOut:
     """Provision a new account. Superuser-only (docs/for-developers/modules/identity-and-access/features/membership.md)
     — self-service signup removed."""
-    out = await services.register(session, payload=payload, actor_id=actor.id)
+    out = await AuthManager().register(session, payload=payload, actor_id=actor.id)
     await session.commit()
     return out
 
 
 @auth_router.post("/login", response_model=AuthResponse)
 async def login(payload: LoginRequest, session: AsyncSession = Depends(get_session)) -> AuthResponse:
-    response = await services.login(session, payload=payload)
+    response = await AuthManager().login(session, payload=payload)
     await session.commit()
     return response
 
 
 @auth_router.post("/refresh", response_model=AuthResponse)
 async def refresh(payload: RefreshRequest, session: AsyncSession = Depends(get_session)) -> AuthResponse:
-    response = await services.refresh(session, raw_refresh=payload.refresh_token)
+    response = await AuthManager().refresh(session, raw_refresh=payload.refresh_token)
     await session.commit()
     return response
 
 
 @auth_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(payload: LogoutRequest, session: AsyncSession = Depends(get_session)) -> Response:
-    await services.logout(session, raw_refresh=payload.refresh_token)
+    await AuthManager().logout(session, raw_refresh=payload.refresh_token)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -86,7 +86,7 @@ async def get_me(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
-    return await services.me_payload(session, user=user)
+    return await AuthManager().me_payload(session, user=user)
 
 
 @auth_router.patch("/me", response_model=UserOut)
@@ -95,7 +95,7 @@ async def patch_me(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
-    out = await services.patch_me(session, user=user, payload=payload)
+    out = await AuthManager().patch_me(session, user=user, payload=payload)
     await session.commit()
     return out
 
@@ -106,7 +106,7 @@ async def change_password(
     user: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    await services.change_password(session, user=user, payload=payload)
+    await AuthManager().change_password(session, user=user, payload=payload)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -117,7 +117,7 @@ async def delete_me(
     user: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    await services.delete_me(session, user=user, payload=payload)
+    await AuthManager().delete_me(session, user=user, payload=payload)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -140,7 +140,7 @@ async def list_tokens(
     Revoked rows are gone from the list; an expired one stays, marked, so it can
     explain what stopped working (PT7).
     """
-    return await services.list_personal_access_tokens(session, user=user)
+    return await AuthManager().list_personal_access_tokens(session, user=user)
 
 
 @auth_router.post("/me/tokens", response_model=PersonalAccessTokenCreated, status_code=status.HTTP_201_CREATED)
@@ -151,7 +151,7 @@ async def create_token(
 ) -> PersonalAccessTokenCreated:
     """Mint a token. The response carries the secret — the only time it exists
     outside the caller's hands (PT2)."""
-    created = await services.create_personal_access_token(session, user=user, payload=payload)
+    created = await AuthManager().create_personal_access_token(session, user=user, payload=payload)
     await session.commit()
     return created
 
@@ -162,7 +162,7 @@ async def revoke_token(
     user: User = Depends(require_session_auth),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    await services.revoke_personal_access_token(session, user=user, token_id=token_id)
+    await AuthManager().revoke_personal_access_token(session, user=user, token_id=token_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

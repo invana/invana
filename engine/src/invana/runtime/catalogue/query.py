@@ -14,7 +14,7 @@ from invana.apps.graphs.query_service import QueryExecutionError, execute_query,
 from invana.apps.llm import LLMError
 from invana.apps.llm.grounding import render_skills
 from invana.apps.llm.translate import Clarification, _looks_read_only, nl_to_query
-from invana.apps.sessions.services import (
+from invana.apps.sessions.transcript import (
     _values_from_result,
 )
 from invana.core.events import actions

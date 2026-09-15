@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from invana.apps.sessions import services as session_services
+from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.schemas import SendMessage
 from invana.runtime import services as thinking_services
 from invana.runtime.stream import Emitter, replay, subscribe
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _open(session, graph, user):
-    sess = await session_services.create_session(session, graph=graph, user_id=user.id, title="t")
+    sess = await SessionManager().create_session(session, graph=graph, user_id=user.id, title="t")
     _, _, th = await thinking_services.open_turn(
         session, sess=sess, graph=graph, payload=SendMessage(content="MATCH (n) RETURN n", mode="ql"), actor_id=user.id
     )

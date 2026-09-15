@@ -22,26 +22,60 @@ Python service powering Invana. FastAPI + SQLAlchemy async + Alembic + uv + Ruff
 
 ## Module layout
 
-See [`docs/system-design.md`](../docs/system-design.md) for platform vocabulary and flow. Quick engine orientation:
+**[`docs/for-developers/building-engine/migration-plan.md`](../docs/for-developers/building-engine/migration-plan.md)
+is authoritative** — the bands, the import rule, and how it is enforced. See
+[`docs/system-design.md`](../docs/system-design.md) for platform vocabulary and flow.
+
+The tree is **banded**, and the band is in the import path. A package may import from a lower band and
+never upward:
 
 ```
 src/invana/
-  auth/          JWT, User (with username), get_current_user, RefreshToken (Layer 1)
-  graphs/        Graph (container) + GraphConnection (1:1) + GraphMember + Invitation
-                 + the connection manager + graph-scoped deps/services/routes
-  modeller/      GraphSchema and all schema/version/projection tables
-  graph/         Connector protocol code (BaseConnector, OpenCypherConnector, GremlinConnector)
-  server/        FastAPI app + routers + starlette-admin
-  cli/           `invana start`, `invana migrate`, `invana init`, `invana version`
-  telemetry/     OpenTelemetry
-  logging/       structured logging
-  db.py          async engine, session factory, get_session dep, run_migrations
-  settings.py    pydantic-settings, env prefix INVANA_
+  core/        0  settings · db · models (Base) · migrations · utils
+               │  logging/ · telemetry/ · auth/ · events/
+  graph/       1  the graph engine — connectors/ (cypher · gremlin) · types/ · loaders/
+  apps/        2  one product idea each — graphs · modeller · canvases · explorer · datasets
+               │  sessions · skills · agents · workflows · work · projects · llm · llm_providers
+  runtime/     3  the workhorse — catalogue/ · interpreter/ + the planner and state files
+  server/      4  FastAPI app · routes/ · admin/ · middleware        ─┐ two front-ends
+  cli/         4  invana start · migrate · init · version · users …  ─┘ over the same code
 ```
 
-Graph-scoped modules already shipped beyond `graphs/` itself: `llm_providers/` (S4), `skills/` (S5).
+`import-linter` enforces this in pre-commit and CI — three contracts in `pyproject.toml`
+(`core is independent` · `bands` · `apps are acyclic`). A new violation means the map is wrong: change
+`migration-plan.md` first.
 
-Future modules (per `docs/for-developers/README.md`): `datasets/`, `stitcher/`, `agents/` — all graph-scoped.
+> **`invana.graph` is the graph engine; `invana.apps.graphs` is the Graph a user creates.** Different
+> bands, different depths. `invana.graph.connectors.*` is a **published API** — five pip packages
+> import it and `connections.connector_class` stores the dotted path, so it does not move.
+
+### Where new code goes
+
+**Four roles inside a package, two at the edge** — see
+[migration-plan §4](../docs/for-developers/building-engine/migration-plan.md#4-inside-a-package):
+
+```
+apps/<app>/
+  models.py  schemas.py
+  querysets/<model>.py      every select() · update() · delete()
+  managers/<capability>.py  the rules, as classes — this is the Python API
+server/<module>/
+  routes.py   paths → views, no function bodies
+  views.py    parse · call one manager · serialise
+  admin.py    that module's starlette-admin ModelViews
+```
+
+`server/` and `cli/` are **peers**: two front-ends over the same managers, and calling a manager *is*
+calling the Python API. Neither may hold a rule, run a query, emit an event, or commit — **the request
+owns the transaction** (`get_session` commits on clean return).
+
+Six greppable checks enforce this in `tests/golden/test_code_shape.py`, each with a named allow-list.
+**Deleting an entry is how a conversion is finished**; adding one means the map is wrong, and
+`migration-plan.md` changes first.
+
+Still old-shape, and knowingly so: `apps/datasets`' importer/bundle/stitches, parts of `runtime/`, and
+`server/routes/{models,model_links,schemas}.py`. Follow whichever shape the package you are editing
+already has, and do not half-convert one in passing.
 
 ## Rules that apply here
 
@@ -82,7 +116,10 @@ uv run pytest -k "missions and create"
 
 ## Rules
 
-- **Every new SQLAlchemy model gets a starlette-admin view.** When you add a new model (in any module — `graphs/`, `llm_providers/`, `skills/`, `instructions/`, future `datasets/` / `agents/` / etc.), also add a `ModelView` for it in `src/invana/server/admin/views.py` and register it under the appropriate `DropDown` section (Identity / Graphs / Agent bindings / Modeller / new section if none fit). Exclude sensitive columns from `fields` (anything ending in `_encrypted`, `_hash`, or a raw token) so they aren't displayed or editable. Mirror the existing patterns: `User.password_hash`, `Invitation.token_hash`, `GraphConnection.auth_encrypted`, `LLMProvider.api_key_encrypted` are all excluded.
+- **Every new SQLAlchemy model gets a starlette-admin view.** Add a `ModelView` for it and register it under the appropriate `DropDown` section (Identity / Graphs / Agent bindings / Modeller / a new section if none fit). **Exclude sensitive columns from `fields`** — anything ending in `_encrypted`, `_hash`, or a raw token — so they are neither displayed nor editable. Mirror the existing patterns: `User.password_hash`, `GraphConnection.auth_encrypted`, `LLMProvider.api_key_encrypted` are all excluded.
+  - They live in **`server/<module>/admin.py`**, beside the code they describe. `server/admin/` keeps only the `Admin()` mount, the `DropDown` sections, the auth provider and the templates — so *views* means one thing, an HTTP handler, rather than two.
+- **Queries belong in a queryset; rules belong in a manager.** No `select()`/`update()`/`delete()` outside a `querysets` module, and no rule outside a `managers` one. Three exemptions, named in [migration-plan §4.1](../docs/for-developers/building-engine/migration-plan.md#41-the-two-guarantees): `graph/connectors/*/querysets/`, `core/migrations/versions/`, and a queryset's own body.
+- **Managers raise `core.errors`, never `HTTPException`.** `NotFoundError` → 404, `ConflictError` → 409, `AuthenticationError` → 401, `PermissionDeniedError` → 403, `ValidationError` → 422, mapped once in `server/app.py`. A scoping refusal reads as **absent**, not forbidden — the caller must not learn an id exists.
 
 ## Don't
 

@@ -127,3 +127,7 @@ class SkillUsageResponse(BaseModel):
     skill_id: str
     used_by: list[AgentRead]
     recent_steps: list[SkillUsageStep]
+
+
+class DefaultAgentRequest(BaseModel):
+    agent_id: str

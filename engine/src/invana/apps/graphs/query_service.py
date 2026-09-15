@@ -25,10 +25,10 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.graphs.manager import GraphConnectionManager, GraphUnavailableError
+from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph
+from invana.apps.graphs.pool import GraphConnectionManager, GraphUnavailableError
 from invana.apps.graphs.schemas import QueryResponse
-from invana.apps.graphs.services import get_graph_connection
 from invana.core.events import actions as event_actions
 from invana.core.events.services import current_trace_id, emit_event
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
@@ -153,7 +153,7 @@ async def _resolve_connector(session: AsyncSession, *, graph: Graph, manager: Gr
     not active). Shared by ``execute_query`` and the sessions NL path so they
     can never drift on how the connector is found.
     """
-    connection = await get_graph_connection(session, graph_id=graph.id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         raise HTTPException(
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY,

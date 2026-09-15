@@ -16,17 +16,17 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from invana.apps.graphs.deps import (
-    require_graph_answering,
-    require_graph_member,
-    resolve_graph_by_username_slug,
-)
 from invana.apps.graphs.models import Graph
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime.interpreter import ThinkingRuntime
 from invana.server.app import create_app
+from invana.server.graphs.deps import (
+    require_graph_answering,
+    require_graph_member,
+    resolve_graph_by_username_slug,
+)
 
 pytestmark = pytest.mark.asyncio
 

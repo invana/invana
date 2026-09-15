@@ -1,31 +1,35 @@
-"""graphs package — re-exports for convenient imports.
+"""The Graph domain — the container a person creates, and its one connection.
 
-The package houses the Graph domain per docs/for-developers/modules/identity-and-access/spec.md:
+Per docs/for-developers/modules/identity-and-access/spec.md:
 
-- ``Graph`` — the container entity (unit of work).
-- ``GraphConnection`` — 1:1 child of ``Graph``; the DB binding (renamed from
-  the previous ``Graph`` model). Live connector instances are managed by
-  ``GraphConnectionManager``.
+- ``Graph`` — the container entity (the unit of work).
+- ``GraphConnection`` — 1:1 child of ``Graph``; the database binding. Live
+  connector instances are held by ``ConnectionPool`` in ``pool.py``.
 - ``GraphMember`` — graph-scoped membership (binary; roles removed in
-docs/for-developers/modules/identity-and-access/features/membership.md).
+  docs/for-developers/modules/identity-and-access/features/membership.md).
+
+Whether a Graph is *ready* is not decided here — deriving that reads datasets,
+models, providers and skills, so it lives in ``apps/setup`` (migration-plan §14.1).
 """
 
-from invana.apps.graphs.manager import GraphConnectionManager, GraphUnavailableError
 from invana.apps.graphs.models import (
     Graph,
     GraphConnection,
     GraphMember,
     GraphStatus,
 )
-from invana.apps.graphs.store import GraphConnectionStore, GraphModelStore
+from invana.apps.graphs.pool import ConnectionPool, GraphConnectionManager, GraphUnavailableError
+from invana.apps.graphs.querysets import GraphConnectionQuerySet, GraphMemberQuerySet, GraphQuerySet
 
 __all__ = [
+    "ConnectionPool",
     "Graph",
     "GraphConnection",
-    "GraphConnectionManager",
-    "GraphConnectionStore",
+    "GraphConnectionManager",  # pre-rename alias for ConnectionPool
+    "GraphConnectionQuerySet",
     "GraphMember",
-    "GraphModelStore",  # back-compat alias
+    "GraphMemberQuerySet",
+    "GraphQuerySet",
     "GraphStatus",
     "GraphUnavailableError",
 ]

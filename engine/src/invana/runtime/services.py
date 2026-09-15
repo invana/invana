@@ -14,10 +14,11 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.agents import services as agent_services
+from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent
 from invana.apps.graphs.models import Graph
-from invana.apps.llm_providers.store import LLMProviderStore
+from invana.apps.llm_providers.querysets import LLMProviderQuerySet
+from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import (
     Session,
     SessionMessage,
@@ -25,9 +26,9 @@ from invana.apps.sessions.models import (
     SessionMessageStatus,
     SessionSurface,
 )
+from invana.apps.sessions.querysets import SessionMessageQuerySet
 from invana.apps.sessions.schemas import SendMessage
-from invana.apps.sessions.services import _resolve_provider, _title_from_text
-from invana.apps.sessions.store import SessionStore
+from invana.apps.sessions.transcript import _title_from_text
 from invana.apps.work.models import Task
 from invana.apps.workflows.models import Workflow as LibraryWorkflow
 from invana.core.events import actions
@@ -36,6 +37,7 @@ from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
 from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
 from invana.runtime.planning import opening_for
+from invana.runtime.querysets import ThinkingQuerySet
 from invana.runtime.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
 
 
@@ -141,7 +143,7 @@ async def open_turn(
     opening = opening_for(agent, ask_kind=payload.mode) if agent is not None else None
     wf = MODELLER_GENERATE if is_modeller else (NL_QUERY if payload.mode == "nl" else QL_QUERY)
 
-    store = SessionStore()
+    store = SessionMessageQuerySet()
     user_seq = await store.next_seq(db, session_id=sess.id)
     user_msg = SessionMessage(session_id=sess.id, seq=user_seq, role=SessionMessageRole.user, content=payload.content)
     assistant_msg = SessionMessage(
@@ -208,8 +210,8 @@ async def _session_agent(db: AsyncSession, *, sess: Session, graph: Graph) -> Ag
     """
     surface = sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface)
     if sess.agent_id:
-        return await agent_services.require_available(db, agent_id=sess.agent_id, graph_id=graph.id)
-    agent = await agent_services.default_agent_for_surface(db, graph=graph, surface=surface)
+        return await AgentManager().require_available(db, agent_id=sess.agent_id, graph_id=graph.id)
+    agent = await AgentManager().default_agent_for_surface(db, graph=graph, surface=surface)
     if agent is not None:
         # Bind it now, so the header and the next ask agree.
         sess.agent_id = agent.id
@@ -224,10 +226,10 @@ async def _agent_provider(db: AsyncSession, *, agent: Agent | None, graph_id: st
     Settings → LLMs.
     """
     if agent is not None and agent.llm_config_id:
-        provider = await LLMProviderStore().get(db, agent.llm_config_id)
+        provider = await LLMProviderQuerySet().get(db, agent.llm_config_id)
         if provider is not None and provider.graph_id == graph_id:
             return provider
-    return await _resolve_provider(db, graph_id=graph_id, llm_provider_id=fallback_id)
+    return await SessionManager()._resolve_provider(db, graph_id=graph_id, llm_provider_id=fallback_id)
 
 
 async def open_task_thinking(
@@ -315,7 +317,7 @@ async def resume_turn(
         )
     wf = _workflow(thinking)
     start = int((thinking.cursor or {}).get("step", 0))
-    store = SessionStore()
+    store = SessionMessageQuerySet()
     user_seq = await store.next_seq(db, session_id=sess.id)
     user_msg = SessionMessage(session_id=sess.id, seq=user_seq, role=SessionMessageRole.user, content=answer)
     prev = await db.get(SessionMessage, thinking.assistant_message_id) if thinking.assistant_message_id else None
@@ -369,7 +371,7 @@ async def rerun_turn(
         )
     thought_id: str | None = None
     if message.thinking_id:
-        prev = await db.get(Thinking, message.thinking_id)
+        prev = await ThinkingQuerySet().get(db, message.thinking_id)
         thought_id = prev.thought_id if prev else None
     if thought_id is None:
         # A reply from before the runtime existed — give it a thought so the rerun is on the record.
@@ -420,14 +422,14 @@ async def awaiting_thinking(db: AsyncSession, *, sess: Session) -> Thinking | No
     ).scalar_one_or_none()
     if last is None or not last.thinking_id:
         return None
-    th = await db.get(Thinking, last.thinking_id)
+    th = await ThinkingQuerySet().get(db, last.thinking_id)
     if th is not None and th.status == ThinkingStatus.awaiting_input.value:
         return th
     return None
 
 
 async def get_thinking_or_404(db: AsyncSession, *, thinking_id: str, graph_id: str, user_id: str) -> Thinking:
-    th = await db.get(Thinking, thinking_id)
+    th = await ThinkingQuerySet().get(db, thinking_id)
     if th is None or th.graph_id != graph_id:
         raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Thinking not found.")
     thought = await db.get(Thought, th.thought_id)

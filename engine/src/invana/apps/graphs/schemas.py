@@ -209,3 +209,20 @@ class QueryResponse(BaseModel):
     rows: list[dict] | None = None  # raw rows when result_type="tabular"
     execution_time_ms: int
     row_count: int
+
+
+class ContentionRead(BaseModel):
+    """What is running in this Graph and what is waiting behind it.
+
+    Contention has to be **visible**
+    (docs/for-developers/modules/agents/features/concurrency-and-contention.md C8):
+    what is running, what is queued, and why. Without it, one agent starving the
+    Graph looks exactly like the Graph being slow.
+    """
+
+    ceiling: int
+    policy: str
+    running: list[str] = []
+    queued: list[dict] = []
+    running_count: int = 0
+    queued_count: int = 0

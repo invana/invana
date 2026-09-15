@@ -8,10 +8,8 @@ from invana.apps.llm import LLMError
 from invana.apps.llm.propose import propose_model, validate_proposal
 from invana.apps.llm.translate import Clarification
 from invana.apps.modeller.store import ModelStore
+from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.reconcile import reconcile_proposal
-from invana.apps.sessions.services import (
-    _ensure_model_and_draft,
-)
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
 
@@ -30,7 +28,9 @@ from invana.runtime.catalogue.contract import (
 async def understand_ask(ctx: TaskContext, v: RunVars) -> Out:
     """Resolve the modeller draft and the turns to replay (docs/for-developers/modules/ask/spec.md)."""
     assert v.provider is not None
-    v.model, v.draft = await _ensure_model_and_draft(ctx.db, sess=v.sess, graph=v.graph, prompt=v.prompt)
+    v.model, v.draft = await SessionManager()._ensure_model_and_draft(
+        ctx.db, sess=v.sess, graph=v.graph, prompt=v.prompt
+    )
     turns = len(v.history) // 2
     return Out(
         detail=f"{_provider_label(v.provider)} · draft of {v.model.name} · {_plural(turns, 'prior turn')}",

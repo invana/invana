@@ -17,7 +17,7 @@ from invana.apps.llm.grounding import render_skills
 from invana.apps.llm.intent import OutOfScope, understand
 from invana.apps.llm.planner import generate_plan
 from invana.apps.llm.translate import Clarification
-from invana.apps.sessions.services import _values_from_result
+from invana.apps.sessions.transcript import _values_from_result
 
 # ── Contract ──────────────────────────────────────────────────────────────────
 from invana.runtime.catalogue.contract import (

@@ -24,17 +24,16 @@ import asyncio
 from pathlib import Path
 
 import click
-from sqlalchemy import or_, select
 
 from invana.apps.datasets.bundle import MANIFEST, BundleError
 from invana.apps.datasets.stitches import Applied, apply_bundle, commit_stitches
-from invana.apps.graphs.manager import build_connector
-from invana.apps.graphs.models import Graph
-from invana.apps.graphs.services import get_graph_connection
+from invana.apps.graphs.managers import GraphManager
+from invana.apps.graphs.pool import build_connector
+from invana.apps.graphs.querysets import GraphQuerySet
 from invana.apps.modeller import links as link_service
 from invana.apps.modeller.solve import count_written, solvable
 from invana.apps.modeller.store import ModelStore
-from invana.core.auth.models import User
+from invana.core.auth.querysets import UserQuerySet
 from invana.core.db import create_db_engine, create_session_factory
 from invana.core.events import actions as event_actions
 from invana.core.events.models import ActorKind
@@ -64,21 +63,13 @@ async def _with_graph(graph_ref: str, user_ref: str | None, work):
     session_factory = create_session_factory(engine)
     try:
         async with session_factory() as session:
-            graph = (
-                await session.execute(
-                    select(Graph)
-                    .join(User, User.id == Graph.created_by_id)
-                    .where(User.username == username, Graph.slug == slug)
-                )
-            ).scalar_one_or_none()
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
             if graph is None:
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
 
             actor_id: str | None = None
             if user_ref:
-                actor = (
-                    await session.execute(select(User).where(or_(User.username == user_ref, User.email == user_ref)))
-                ).scalar_one_or_none()
+                actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
                 if actor is None:
                     raise click.UsageError(f"No user {user_ref!r}.")
                 actor_id = actor.id
@@ -101,7 +92,7 @@ async def _connector(session, graph, *, writing: bool):
     Solving writes, so a read-only connection is refused before anything is
     flipped — Invana never writes to one.
     """
-    connection = await get_graph_connection(session, graph_id=graph.id)
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
     if connection is None:
         raise click.ClickException("This Graph has no connection. Attach one in Studio first.")
     if writing and connection.read_only:
