@@ -1,4 +1,4 @@
-"""Shared fixtures for graphs tests."""
+"""Shared fixtures for graphs tests — isolated Postgres schema, real DB (no mocks)."""
 
 import uuid
 
@@ -6,8 +6,13 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from invana.graphs.schemas import GraphCreate
-from invana.graphs.store import GraphModelStore
+# Import every model whose table the FKs touch so `create_all` builds them.
+from invana.agents.models import Agent  # noqa: F401
+from invana.auth.models import User
+from invana.events.models import Event  # noqa: F401
+from invana.graphs.models import Graph
+from invana.graphs.schemas import GraphConnectionCreate
+from invana.graphs.store import GraphConnectionStore
 from invana.modeller.models import Base
 from invana.settings import settings
 
@@ -54,16 +59,31 @@ async def session(session_factory):
         await sess.rollback()
 
 
+@pytest_asyncio.fixture
+async def user(session: AsyncSession) -> User:
+    suffix = uuid.uuid4().hex[:8]
+    u = User(email=f"{suffix}@example.com", username=f"u_{suffix}", password_hash="x", first_name="T")
+    session.add(u)
+    await session.flush()
+    return u
+
+
+@pytest_asyncio.fixture
+async def graph(session: AsyncSession, user: User) -> Graph:
+    g = Graph(slug=f"g-{uuid.uuid4().hex[:6]}", name="Test Graph", created_by_id=user.id)
+    session.add(g)
+    await session.flush()
+    return g
+
+
 @pytest.fixture
 def store():
-    return GraphModelStore()
+    return GraphConnectionStore()
 
 
 @pytest.fixture
-def graph_create_data() -> GraphCreate:
-    return GraphCreate(
-        name="Test Graph",
-        description="A test graph connection",
+def connection_create_data() -> GraphConnectionCreate:
+    return GraphConnectionCreate(
         uri="bolt://localhost:7687",
         connector_class=TEST_CONNECTOR_CLASS,
         auth={"username": "neo4j", "password": "password"},
