@@ -8,7 +8,7 @@ UpDownCounters  → live gauges (concurrency, connections)
 Domains
 -------
   api        invana.api.*                  HTTP requests via TelemetryMiddleware
-  llm invana.llm.* LLM provider calls (docs/for-developers/modules/operate/features/observability.md)
+  llm invana.apps.llm.* LLM provider calls (docs/for-developers/modules/operate/features/observability.md)
   graph invana.query.graph.* Graph query execution, both languages
   (docs/for-developers/modules/operate/features/observability.md)
   message invana.session.message.* Session message round-trips
@@ -93,7 +93,7 @@ api_status_5xx = meter.create_counter(
 # ── LLM (docs/for-developers/modules/operate/features/observability.md) — provider-call latency & token throughput
 # ──────────────────
 # Labels: provider, model_id, operation (translate/propose), status, error_type.
-# Emitted inline from invana.llm.client (module-level functions can't take the
+# Emitted inline from invana.apps.llm.client (module-level functions can't take the
 # @capture_metrics decorator, which assumes a bound ``self``).
 
 llm_request_duration = meter.create_histogram(

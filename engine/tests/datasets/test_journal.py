@@ -13,11 +13,11 @@ import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 
+from invana.apps.datasets.bulk import record_bulk_load
+from invana.apps.datasets.models import Dataset, ImportJob
+from invana.apps.datasets.routes import get_run, list_runs
+from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.datasets.bulk import record_bulk_load
-from invana.datasets.models import Dataset, ImportJob
-from invana.datasets.routes import get_run, list_runs
-from invana.graphs.models import Graph
 
 
 async def _graph(session, name: str) -> Graph:

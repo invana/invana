@@ -141,7 +141,7 @@ def _seed_agents() -> None:
     drift: adding a seeded agent is one entry there, not an entry plus a
     migration edit.
     """
-    from invana.agents.registry import SEEDED_AGENTS
+    from invana.apps.agents.registry import SEEDED_AGENTS
 
     bind = op.get_bind()
     graphs = bind.execute(sa.text("SELECT id FROM graphs")).fetchall()

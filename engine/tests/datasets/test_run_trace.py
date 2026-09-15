@@ -10,9 +10,9 @@ import uuid
 import pytest
 import pytest_asyncio
 
+from invana.apps.datasets.run import STEPS, WORKFLOW_KEY, open_run_trace
+from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.datasets.run import STEPS, WORKFLOW_KEY, open_run_trace
-from invana.graphs.models import Graph
 from invana.thinking.models import StepStatus, ThinkingStatus
 
 

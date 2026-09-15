@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from invana.graphs.schemas import GraphConnectionCreate, GraphConnectionUpdate
+from invana.apps.graphs.schemas import GraphConnectionCreate, GraphConnectionUpdate
 from tests.graphs.conftest import TEST_CONNECTOR_CLASS, TEST_ENCRYPTION_KEY
 
 

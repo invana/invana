@@ -12,20 +12,21 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Imported for their side effect on Base.metadata: the conftest's `create_all`
-# only builds the tables whose models have been imported by collection time.
-from invana.core.auth.models import User
-from invana.datasets.models import Dataset, ImportJob
-from invana.graphs.models import Graph, GraphConnection
-from invana.graphs.services import (
+from invana.apps.datasets.models import Dataset, ImportJob
+from invana.apps.graphs.models import Graph, GraphConnection
+from invana.apps.graphs.services import (
     derive_setup_state,
     is_gate_open,
     is_setup_complete,
     update_setup_section,
 )
-from invana.llm_providers.models import LLMProvider, LLMProviderKind
-from invana.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition
-from invana.skills.models import Skill
+from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
+from invana.apps.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition
+from invana.apps.skills.models import Skill
+
+# Imported for their side effect on Base.metadata: the conftest's `create_all`
+# only builds the tables whose models have been imported by collection time.
+from invana.core.auth.models import User
 
 CONNECTOR = "invana.graph.connectors.neo4j.connector.Neo4jConnector"
 

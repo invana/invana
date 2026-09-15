@@ -8,20 +8,20 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Import every model whose table the FKs touch so `create_all` builds them.
-from invana.agents.models import Agent
-from invana.canvases.models import Canvas  # noqa: F401
+from invana.apps.agents.models import Agent
+from invana.apps.canvases.models import Canvas  # noqa: F401
+from invana.apps.graphs.models import Graph, GraphMember
+from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
+from invana.apps.projects.models import Project  # noqa: F401
+from invana.apps.sessions.models import Session, SessionMessage  # noqa: F401
+from invana.apps.skills.models import Skill  # noqa: F401
+from invana.apps.work.models import Task  # noqa: F401
+from invana.apps.workflows.models import Workflow  # noqa: F401
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.graphs.models import Graph, GraphMember
-from invana.llm_providers.models import LLMProvider  # noqa: F401
-from invana.projects.models import Project  # noqa: F401
-from invana.sessions.models import Session, SessionMessage  # noqa: F401
-from invana.skills.models import Skill  # noqa: F401
 from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
-from invana.work.models import Task  # noqa: F401
-from invana.workflows.models import Workflow  # noqa: F401
 
 
 @pytest_asyncio.fixture
@@ -82,8 +82,8 @@ async def graph(session: AsyncSession, user: User) -> Graph:
 @pytest_asyncio.fixture
 async def agent(session: AsyncSession, graph: Graph) -> Agent:
     """The Atlas's seeded roster, and the Explorer out of it."""
-    from invana.agents.services import seed_agents
-    from invana.agents.store import AgentStore
+    from invana.apps.agents.services import seed_agents
+    from invana.apps.agents.store import AgentStore
 
     await seed_agents(session, graph=graph)
     await session.flush()

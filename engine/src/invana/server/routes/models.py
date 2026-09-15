@@ -33,22 +33,17 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.core.auth.deps import get_current_user
-from invana.core.auth.models import User
-from invana.core.db import get_session
-from invana.core.events import actions as event_actions
-from invana.core.events.services import emit_event
-from invana.graphs import services as graph_services
-from invana.graphs.compatibility import supported_property_type_values
-from invana.graphs.deps import (
+from invana.apps.graphs import services as graph_services
+from invana.apps.graphs.compatibility import supported_property_type_values
+from invana.apps.graphs.deps import (
     require_graph_member,
     resolve_graph_by_username_slug,
 )
-from invana.graphs.models import Graph, GraphMember
-from invana.modeller import starters as starter_models
-from invana.modeller.json_io import SchemaExporter
-from invana.modeller.models import GraphModel, GraphVersion
-from invana.modeller.portability import (
+from invana.apps.graphs.models import Graph, GraphMember
+from invana.apps.modeller import starters as starter_models
+from invana.apps.modeller.json_io import SchemaExporter
+from invana.apps.modeller.models import GraphModel, GraphVersion
+from invana.apps.modeller.portability import (
     ImportRefused,
     ModelArtefact,
     build_artefact,
@@ -57,7 +52,7 @@ from invana.modeller.portability import (
     unsupported_property_types,
     upgrade_model,
 )
-from invana.modeller.schemas import (
+from invana.apps.modeller.schemas import (
     ConstraintCreate,
     ConstraintResponse,
     EdgeTypeCreate,
@@ -81,9 +76,14 @@ from invana.modeller.schemas import (
     VersionResponse,
     VersionSummary,
 )
-from invana.modeller.staging import StagedSet, UnknownChange, collect, discard_all, discard_one
-from invana.modeller.store import ModelStore
-from invana.modeller.versioner import Versioner, compute_diff
+from invana.apps.modeller.staging import StagedSet, UnknownChange, collect, discard_all, discard_one
+from invana.apps.modeller.store import ModelStore
+from invana.apps.modeller.versioner import Versioner, compute_diff
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
+from invana.core.db import get_session
+from invana.core.events import actions as event_actions
+from invana.core.events.services import emit_event
 from invana.server.schemas import ActionResponse, action
 
 models_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/models", tags=["models"])

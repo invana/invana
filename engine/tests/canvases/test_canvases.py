@@ -14,9 +14,9 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from invana.canvases import services
-from invana.canvases.models import Canvas
-from invana.canvases.schemas import CanvasCreate, CanvasUpdate
+from invana.apps.canvases import services
+from invana.apps.canvases.models import Canvas
+from invana.apps.canvases.schemas import CanvasCreate, CanvasUpdate
 
 pytestmark = pytest.mark.asyncio
 

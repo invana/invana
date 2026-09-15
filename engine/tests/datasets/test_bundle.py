@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from invana.datasets.bundle import BundleError, check, check_dataset, read_manifest
+from invana.apps.datasets.bundle import BundleError, check, check_dataset, read_manifest
 
 
 def write_bundle(root, manifest, datasets):

@@ -7,8 +7,8 @@ that matches its published version says so instead of offering a commit.
 
 import pytest
 
-from invana.modeller.staging import UnknownChange, collect, discard_all, discard_one
-from invana.modeller.versioner import Versioner
+from invana.apps.modeller.staging import UnknownChange, collect, discard_all, discard_one
+from invana.apps.modeller.versioner import Versioner
 
 
 async def _published_model(session, store, *, name: str):

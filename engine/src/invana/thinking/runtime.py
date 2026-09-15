@@ -26,19 +26,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from invana.agents.envelope import Envelope
-from invana.agents.models import Agent
+from invana.apps.agents.envelope import Envelope
+from invana.apps.agents.models import Agent
+from invana.apps.graphs.manager import GraphConnectionManager
+from invana.apps.graphs.models import Graph
+from invana.apps.llm_providers.store import LLMProviderStore
+from invana.apps.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
+from invana.apps.sessions.services import _friendly_query_error, _model_summary, _title_from_text
+from invana.apps.sessions.store import SessionStore
+from invana.apps.skills.models import Skill
 from invana.core.events import actions
 from invana.core.events.models import ActorKind, ActorType
 from invana.core.events.services import emit_event
 from invana.core.telemetry.recorders import add_message_in_flight, record_session_message
-from invana.graphs.manager import GraphConnectionManager
-from invana.graphs.models import Graph
-from invana.llm_providers.store import LLMProviderStore
-from invana.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
-from invana.sessions.services import _friendly_query_error, _model_summary, _title_from_text
-from invana.sessions.store import SessionStore
-from invana.skills.models import Skill
 from invana.thinking.contention import GraphSlots, Refused
 from invana.thinking.delegation import cost_rollup, descendants
 from invana.thinking.diagnosis import diagnose, internal_failure
@@ -886,7 +886,7 @@ class ThinkingRuntime:
         """
         if not th.task_id:
             return
-        from invana.work.models import Task, TaskStatus
+        from invana.apps.work.models import Task, TaskStatus
 
         task = await db.get(Task, th.task_id)
         if task is None or not task.is_open:
@@ -915,9 +915,9 @@ class ThinkingRuntime:
         This is the governance seam: the agent states what it found, a human
         accepts. Nothing here can move the task past ``review``.
         """
-        from invana.work.models import Task
-        from invana.work.schemas import TaskResultRequest
-        from invana.work.services import post_result
+        from invana.apps.work.models import Task
+        from invana.apps.work.schemas import TaskResultRequest
+        from invana.apps.work.services import post_result
 
         task = await db.get(Task, th.task_id)
         if task is None or not task.is_open:

@@ -17,14 +17,14 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from invana.sessions import services
-from invana.sessions.models import (
+from invana.apps.sessions import services
+from invana.apps.sessions.models import (
     SessionMessage,
     SessionMessageRole,
     SessionMessageStatus,
 )
-from invana.sessions.schemas import RecordOperation, SendMessage, SessionMessageRead
-from invana.sessions.store import SessionStore
+from invana.apps.sessions.schemas import RecordOperation, SendMessage, SessionMessageRead
+from invana.apps.sessions.store import SessionStore
 from invana.thinking import services as thinking_services
 
 pytestmark = pytest.mark.asyncio

@@ -10,9 +10,8 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from invana.core.auth.models import User
-from invana.graphs.models import Graph
-from invana.modeller.links import (
+from invana.apps.graphs.models import Graph
+from invana.apps.modeller.links import (
     LinkRefused,
     commit_staged,
     declare,
@@ -23,7 +22,8 @@ from invana.modeller.links import (
     remove,
     stitch_preview_query,
 )
-from invana.modeller.versioner import Versioner
+from invana.apps.modeller.versioner import Versioner
+from invana.core.auth.models import User
 
 
 @pytest_asyncio.fixture

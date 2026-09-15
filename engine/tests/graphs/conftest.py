@@ -7,14 +7,14 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Import every model whose table the FKs touch so `create_all` builds them.
-from invana.agents.models import Agent  # noqa: F401
+from invana.apps.agents.models import Agent  # noqa: F401
+from invana.apps.graphs.models import Graph
+from invana.apps.graphs.schemas import GraphConnectionCreate
+from invana.apps.graphs.store import GraphConnectionStore
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.graphs.models import Graph
-from invana.graphs.schemas import GraphConnectionCreate
-from invana.graphs.store import GraphConnectionStore
 
 TEST_ENCRYPTION_KEY = "Ry3OxpZmI9Rv1gv3T2kD1n0jY4EeKaLZwH-cFCG9hMA="
 TEST_CONNECTOR_CLASS = "invana.graph.connectors.neo4j.connector.Neo4jConnector"

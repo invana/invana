@@ -11,11 +11,11 @@ import os
 import httpx
 import pytest
 
-from invana.llm import LLMError
-from invana.llm.grounding import render_model_context
-from invana.llm.translate import nl_to_query
-from invana.llm_providers.models import LLMProvider, LLMProviderKind
-from invana.modeller.models import (
+from invana.apps.llm import LLMError
+from invana.apps.llm.grounding import render_model_context
+from invana.apps.llm.translate import nl_to_query
+from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
+from invana.apps.modeller.models import (
     EdgeTypeDefinition,
     GraphVersion,
     NodeTypeDefinition,

@@ -7,9 +7,9 @@ provenance says both.
 
 import json
 
-from invana.datasets.stitch_records import dataset_root, rows_path, write_query
-from invana.modeller.models import ModelLink
-from invana.modeller.solve import ORIGIN, ORIGIN_KEY, STITCH_ID_KEY
+from invana.apps.datasets.stitch_records import dataset_root, rows_path, write_query
+from invana.apps.modeller.models import ModelLink
+from invana.apps.modeller.solve import ORIGIN, ORIGIN_KEY, STITCH_ID_KEY
 
 
 def link(**kwargs) -> ModelLink:
@@ -48,7 +48,7 @@ class TestWhatTheWriteCarries:
         assert "MERGE (a)-[r:`ABOUT`]->(b)" in query
 
     def test_it_is_both_a_record_and_a_stitch_edge(self):
-        from invana.datasets.stitch_records import _provenance
+        from invana.apps.datasets.stitch_records import _provenance
 
         prov = _provenance(link(), dataset_id="ds-twitter", record_id="ABOUT_1", file="stitches/ABOUT.json")
         assert prov[ORIGIN_KEY] == ORIGIN

@@ -7,14 +7,14 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from invana.core.events import actions as event_actions
-from invana.core.events.models import Event
-from invana.explorer import services
-from invana.explorer.schemas import (
+from invana.apps.explorer import services
+from invana.apps.explorer.schemas import (
     ExpandByEdgeTypeRequest,
     ExpandByNodeTypeRequest,
     ExpandNeighborsRequest,
 )
+from invana.core.events import actions as event_actions
+from invana.core.events.models import Event
 from invana.graph.types.sort import SortDirection, SortSpec
 
 pytestmark = pytest.mark.asyncio

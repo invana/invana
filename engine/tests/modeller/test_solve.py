@@ -5,8 +5,8 @@ No database here: what is under test is the shape of the write. An anchor writes
 nothing, and every edge carries the marks that say a rule derived it.
 """
 
-from invana.modeller.models import ModelLink
-from invana.modeller.solve import (
+from invana.apps.modeller.models import ModelLink
+from invana.apps.modeller.solve import (
     ANCHOR_EDGE,
     ORIGIN,
     ORIGIN_KEY,

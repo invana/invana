@@ -4,7 +4,7 @@
 The decorator assumes a bound ``self`` and a fixed 4-instrument shape
 (duration/count/errors/in_flight). Three domains don't fit that:
 
-  - **LLM** (``invana.llm.*``) — ``llm.client.complete_tool`` is a module-level
+  - **LLM** (``invana.apps.llm.*``) — ``llm.client.complete_tool`` is a module-level
     function, and LLM adds token counters.
   - **Graph query** (``invana.query.graph.*``) — emitted from the connector
     round-trip, unified across Cypher + Gremlin, with a result-size histogram.

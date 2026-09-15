@@ -10,14 +10,14 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from invana.agents import services as agent_services
-from invana.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
-from invana.agents.schemas import AgentCreate
+from invana.apps.agents import services as agent_services
+from invana.apps.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
+from invana.apps.agents.schemas import AgentCreate
+from invana.apps.work import services as work_services
+from invana.apps.work.models import TaskStatus
+from invana.apps.work.schemas import TaskCreate
 from invana.thinking.delegation import BoundExceeded, narrow, spawn
 from invana.thinking.models import Thinking
-from invana.work import services as work_services
-from invana.work.models import TaskStatus
-from invana.work.schemas import TaskCreate
 
 pytestmark = pytest.mark.asyncio
 

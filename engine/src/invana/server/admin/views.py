@@ -9,14 +9,12 @@ from starlette.requests import Request
 from starlette_admin import DropDown, StringField
 from starlette_admin.contrib.sqla import Admin, ModelView
 
-from invana.agents.models import Agent
-from invana.canvases.models import Canvas, CanvasState
-from invana.core.auth.models import PersonalAccessToken, RefreshToken, User
-from invana.core.events.models import Event
-from invana.datasets.models import Dataset, ImportJob
-from invana.graphs.models import Graph, GraphConnection, GraphMember
-from invana.llm_providers.models import LLMProvider
-from invana.modeller.models import (
+from invana.apps.agents.models import Agent
+from invana.apps.canvases.models import Canvas, CanvasState
+from invana.apps.datasets.models import Dataset, ImportJob
+from invana.apps.graphs.models import Graph, GraphConnection, GraphMember
+from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.modeller.models import (
     ConstraintDefinition,
     EdgeTypeDefinition,
     GraphModel,
@@ -29,10 +27,14 @@ from invana.modeller.models import (
     TypePropertyMapping,
     ValidationRule,
 )
-from invana.projects.models import Project, ProjectAssignment
+from invana.apps.projects.models import Project, ProjectAssignment
+from invana.apps.sessions.models import Session, SessionMessage
+from invana.apps.skills.models import Skill
+from invana.apps.work.models import Task, TaskDependency
+from invana.apps.workflows.models import Workflow
+from invana.core.auth.models import PersonalAccessToken, RefreshToken, User
+from invana.core.events.models import Event
 from invana.server.admin.auth import SuperuserAuthProvider
-from invana.sessions.models import Session, SessionMessage
-from invana.skills.models import Skill
 from invana.thinking.models import (
     Emission,
     ProjectionTemplate,
@@ -42,8 +44,6 @@ from invana.thinking.models import (
     Thought,
     ThoughtStream,
 )
-from invana.work.models import Task, TaskDependency
-from invana.workflows.models import Workflow
 
 # Custom templates (currently: base.html with theme switcher) live alongside
 # this module. starlette-admin's Jinja loader checks templates_dir first and

@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from invana.sessions import services as session_services
-from invana.sessions.schemas import SendMessage
+from invana.apps.sessions import services as session_services
+from invana.apps.sessions.schemas import SendMessage
 from invana.thinking import services as thinking_services
 from invana.thinking.stream import Emitter, replay, subscribe
 

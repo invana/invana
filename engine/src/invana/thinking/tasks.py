@@ -24,39 +24,39 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.agents.envelope import PlanRejected
-from invana.agents.models import Agent
-from invana.core.events import actions
-from invana.core.events.models import ActorKind
-from invana.core.events.services import current_trace_id, emit_event
-from invana.graph.connectors.base.exceptions import QueryErrorCategory
-from invana.graphs.manager import GraphConnectionManager
-from invana.graphs.models import Graph
-from invana.graphs.query_service import QueryExecutionError, execute_query, resolve_query_language
-from invana.graphs.schemas import QueryResponse
-from invana.llm import LLMError
-from invana.llm.grounding import render_skills
-from invana.llm.intent import Intent, OutOfScope, understand
-from invana.llm.planner import generate_plan
-from invana.llm.propose import ModelProposal, propose_model, validate_proposal
-from invana.llm.translate import Clarification, _looks_read_only, nl_to_query
-from invana.llm_providers.models import LLMProvider
-from invana.modeller.models import GraphModel, GraphVersion
-from invana.modeller.store import ModelStore
-from invana.sessions.models import Session
-from invana.sessions.reconcile import reconcile_proposal
-from invana.sessions.services import (
+from invana.apps.agents.envelope import PlanRejected
+from invana.apps.agents.models import Agent
+from invana.apps.graphs.manager import GraphConnectionManager
+from invana.apps.graphs.models import Graph
+from invana.apps.graphs.query_service import QueryExecutionError, execute_query, resolve_query_language
+from invana.apps.graphs.schemas import QueryResponse
+from invana.apps.llm import LLMError
+from invana.apps.llm.grounding import render_skills
+from invana.apps.llm.intent import Intent, OutOfScope, understand
+from invana.apps.llm.planner import generate_plan
+from invana.apps.llm.propose import ModelProposal, propose_model, validate_proposal
+from invana.apps.llm.translate import Clarification, _looks_read_only, nl_to_query
+from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.modeller.models import GraphModel, GraphVersion
+from invana.apps.modeller.store import ModelStore
+from invana.apps.sessions.models import Session
+from invana.apps.sessions.reconcile import reconcile_proposal
+from invana.apps.sessions.services import (
     _assemble_history,
     _ensure_model_and_draft,
     _grounding_version,
     _values_from_result,
 )
-from invana.skills.models import Skill
+from invana.apps.skills.models import Skill
+from invana.apps.work.models import Task as WorkTask
+from invana.core.events import actions
+from invana.core.events.models import ActorKind
+from invana.core.events.services import current_trace_id, emit_event
+from invana.graph.connectors.base.exceptions import QueryErrorCategory
 from invana.thinking.emissions import produce as produce_emission
 from invana.thinking.emissions import to_dict as emission_to_dict
 from invana.thinking.models import Thinking, ThinkingStep
 from invana.thinking.stream import Emitter
-from invana.work.models import Task as WorkTask
 
 # ── Contract ──────────────────────────────────────────────────────────────────
 
@@ -1093,7 +1093,7 @@ async def create_task(ctx: TaskContext, v: RunVars) -> Out:
     current one — an agent that could create top-level tasks anywhere would be
     a way around the assignment seam.
     """
-    from invana.work.models import Task as WorkTaskModel
+    from invana.apps.work.models import Task as WorkTaskModel
 
     if v.thinking is None or not v.thinking.task_id:
         raise TaskFailure(

@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
 
         instrument_app(app, engine)
 
-    from invana.graphs.manager import GraphConnectionManager
+    from invana.apps.graphs.manager import GraphConnectionManager
 
     manager = GraphConnectionManager(
         session_factory=session_factory,
@@ -76,13 +76,17 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """Build and return the Invana FastAPI application."""
-    from invana.agents.routes import agents_router, atlas_agent_router
-    from invana.canvases.routes import canvases_router
-    from invana.datasets.routes import datasets_router, imports_router
-    from invana.explorer.routes import explorer_router
-    from invana.graphs.routes import graph_router, graphs_collection_router
-    from invana.llm_providers.routes import llm_providers_router
-    from invana.projects.routes import projects_router
+    from invana.apps.agents.routes import agents_router, atlas_agent_router
+    from invana.apps.canvases.routes import canvases_router
+    from invana.apps.datasets.routes import datasets_router, imports_router
+    from invana.apps.explorer.routes import explorer_router
+    from invana.apps.graphs.routes import graph_router, graphs_collection_router
+    from invana.apps.llm_providers.routes import llm_providers_router
+    from invana.apps.projects.routes import projects_router
+    from invana.apps.sessions.routes import sessions_router
+    from invana.apps.skills.routes import skills_router
+    from invana.apps.work.routes import tasks_router
+    from invana.apps.workflows.routes import workflows_router
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
     from invana.server.routes.auth import auth_router
@@ -90,12 +94,8 @@ def create_app() -> FastAPI:
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
-    from invana.sessions.routes import sessions_router
-    from invana.skills.routes import skills_router
     from invana.thinking.routes import thinkings_router
     from invana.thinking.template_routes import templates_router
-    from invana.work.routes import tasks_router
-    from invana.workflows.routes import workflows_router
 
     app = FastAPI(
         title=settings.app_name,

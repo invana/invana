@@ -11,8 +11,8 @@ from dataclasses import dataclass
 import pytest
 import pytest_asyncio
 
+from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.graphs.models import Graph
 from invana.thinking.emissions import list_for_thinking, produce
 from invana.thinking.models import Thinking, Thought
 from invana.thinking.projections import ensure_builtins

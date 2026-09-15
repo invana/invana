@@ -1,7 +1,7 @@
 """HTTP routes for /api/v1/auth/*.
 
 Graph-scoped routes (members, connection) live in
-:mod:`invana.graphs.routes`.
+:mod:`invana.apps.graphs.routes`.
 """
 
 from __future__ import annotations

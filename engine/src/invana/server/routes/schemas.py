@@ -17,12 +17,12 @@ from http import HTTPStatus
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.graphs import services
+from invana.apps.graphs.deps import require_graph_connected, require_graph_member
+from invana.apps.graphs.models import Graph, GraphMember
+from invana.apps.modeller.schemas import VersionResponse
+from invana.apps.modeller.store import ModelStore
 from invana.core.db import get_session
-from invana.graphs import services
-from invana.graphs.deps import require_graph_connected, require_graph_member
-from invana.graphs.models import Graph, GraphMember
-from invana.modeller.schemas import VersionResponse
-from invana.modeller.store import ModelStore
 
 schemas_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/schema", tags=["schemas"])
 

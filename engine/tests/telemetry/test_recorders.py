@@ -1,6 +1,6 @@
 """Metric-recorder tests (docs/for-developers/modules/operate/features/observability.md).
 
-Verifies the ``invana.llm.*``, ``invana.query.graph.*``, and
+Verifies the ``invana.apps.llm.*``, ``invana.query.graph.*``, and
 ``invana.session.message.*`` families emit with the right labels and the right
 success/failure branching. Uses a real in-memory OTLP metric reader — no mocks,
 no graph DB (the recorders are pure metric-emit, so no live infra is needed).

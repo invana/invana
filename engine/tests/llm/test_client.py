@@ -13,9 +13,9 @@ import os
 import httpx
 import pytest
 
-from invana.llm import LLMError, complete_tool
-from invana.llm.providers.claude_agent_sdk import flatten_messages
-from invana.llm_providers.models import LLMProvider, LLMProviderKind
+from invana.apps.llm import LLMError, complete_tool
+from invana.apps.llm.providers.claude_agent_sdk import flatten_messages
+from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
 
 _OLLAMA_URL = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://localhost:11434")
 _DEV_MODEL = os.environ.get("INVANA_TEST_OLLAMA_MODEL", "qwen3-coder:30b")

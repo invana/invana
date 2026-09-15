@@ -21,19 +21,19 @@ from pathlib import Path
 import click
 from sqlalchemy import select
 
-from invana.core.auth.models import User
-from invana.core.db import create_db_engine, create_session_factory
-from invana.graphs.models import Graph
-from invana.modeller import starters as starter_models
-from invana.modeller.portability import (
+from invana.apps.graphs.models import Graph
+from invana.apps.modeller import starters as starter_models
+from invana.apps.modeller.portability import (
     ImportRefused,
     ModelArtefact,
     build_artefact,
     import_artefact,
     upgrade_model,
 )
-from invana.modeller.store import ModelStore
-from invana.modeller.versioner import compute_diff
+from invana.apps.modeller.store import ModelStore
+from invana.apps.modeller.versioner import compute_diff
+from invana.core.auth.models import User
+from invana.core.db import create_db_engine, create_session_factory
 
 _store = ModelStore()
 

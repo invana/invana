@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from invana.agents.envelope import Envelope, PlanRejected, apply_pins, validate_plan
-from invana.agents.registry import EXPLORER, NL_SINGLE
+from invana.apps.agents.envelope import Envelope, PlanRejected, apply_pins, validate_plan
+from invana.apps.agents.registry import EXPLORER, NL_SINGLE
 
 ENVELOPE = Envelope.from_spec(EXPLORER.workflow_spec)
 

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pytest
 
-from invana.agents.models import AgentStatus
+from invana.apps.agents.models import AgentStatus
+from invana.apps.work import services
+from invana.apps.work.models import Task, TaskStatus
+from invana.apps.work.schemas import DependencyCreate, TaskCreate, TaskResultRequest, TaskUpdate
 from invana.core.events.models import ActorKind, Event
-from invana.work import services
-from invana.work.models import Task, TaskStatus
-from invana.work.schemas import DependencyCreate, TaskCreate, TaskResultRequest, TaskUpdate
 
 pytestmark = pytest.mark.asyncio
 
@@ -201,8 +201,8 @@ class TestArchivedProject:
     async def test_an_archived_project_freezes_its_tasks(self, session, graph, user):
         from fastapi import HTTPException
 
-        from invana.projects import services as project_services
-        from invana.projects.schemas import ProjectCreate, ProjectUpdate
+        from invana.apps.projects import services as project_services
+        from invana.apps.projects.schemas import ProjectCreate, ProjectUpdate
 
         project = await project_services.create_project(
             session, graph_id=graph.id, payload=ProjectCreate(name="Supply chain"), actor=user

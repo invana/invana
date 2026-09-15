@@ -10,27 +10,27 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from invana.agents.models import Agent  # noqa: F401
-from invana.canvases.models import Canvas, CanvasState  # noqa: F401
+from invana.apps.agents.models import Agent  # noqa: F401
+from invana.apps.canvases.models import Canvas, CanvasState  # noqa: F401
+from invana.apps.datasets.models import Dataset, ImportJob  # noqa: F401
+from invana.apps.graphs.models import (  # noqa: F401
+    Graph,
+    GraphConnection,
+    GraphMember,
+)
+from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
+from invana.apps.projects.models import Project, ProjectAssignment  # noqa: F401
+from invana.apps.sessions.models import Session, SessionMessage  # noqa: F401
+from invana.apps.skills.models import Skill  # noqa: F401
+from invana.apps.work.models import Task, TaskDependency  # noqa: F401
+from invana.apps.workflows.models import Workflow  # noqa: F401
 
 # Import all models so metadata is fully populated for autogenerate.
 from invana.core.auth.models import RefreshToken, User  # noqa: F401
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.datasets.models import Dataset, ImportJob  # noqa: F401
-from invana.graphs.models import (  # noqa: F401
-    Graph,
-    GraphConnection,
-    GraphMember,
-)
-from invana.llm_providers.models import LLMProvider  # noqa: F401
-from invana.projects.models import Project, ProjectAssignment  # noqa: F401
-from invana.sessions.models import Session, SessionMessage  # noqa: F401
-from invana.skills.models import Skill  # noqa: F401
 from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
-from invana.work.models import Task, TaskDependency  # noqa: F401
-from invana.workflows.models import Workflow  # noqa: F401
 
 config = context.config
 

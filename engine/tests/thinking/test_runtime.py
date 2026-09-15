@@ -11,10 +11,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from invana.graphs.schemas import QueryResponse
-from invana.sessions import services as session_services
-from invana.sessions.models import SessionMessage
-from invana.sessions.schemas import SendMessage
+from invana.apps.graphs.schemas import QueryResponse
+from invana.apps.sessions import services as session_services
+from invana.apps.sessions.models import SessionMessage
+from invana.apps.sessions.schemas import SendMessage
 from invana.thinking import services as thinking_services
 from invana.thinking import tasks as task_registry
 from invana.thinking import workflows

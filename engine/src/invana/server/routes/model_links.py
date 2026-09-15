@@ -25,21 +25,21 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, sta
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.datasets.stitches import commit_stitches
+from invana.apps.graphs.deps import require_graph_member, resolve_graph_by_username_slug
+from invana.apps.graphs.manager import GraphConnectionManager, GraphUnavailableError
+from invana.apps.graphs.models import Graph, GraphMember
+from invana.apps.graphs.query_service import QueryExecutionError, execute_query
+from invana.apps.graphs.services import get_graph_connection
+from invana.apps.modeller import links as link_service
+from invana.apps.modeller.links import GlobalModel, LinkRefused, StitchPreview
+from invana.apps.modeller.solve import withdraw_link
+from invana.apps.modeller.store import ModelStore
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions as event_actions
 from invana.core.events.services import emit_event
-from invana.datasets.stitches import commit_stitches
-from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
-from invana.graphs.manager import GraphConnectionManager, GraphUnavailableError
-from invana.graphs.models import Graph, GraphMember
-from invana.graphs.query_service import QueryExecutionError, execute_query
-from invana.graphs.services import get_graph_connection
-from invana.modeller import links as link_service
-from invana.modeller.links import GlobalModel, LinkRefused, StitchPreview
-from invana.modeller.solve import withdraw_link
-from invana.modeller.store import ModelStore
 from invana.server.schemas import ActionResponse, action
 
 model_links_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}", tags=["model-links"])

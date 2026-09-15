@@ -14,12 +14,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.graphs.deps import require_graph_member, resolve_graph_by_username_slug
+from invana.apps.graphs.models import Graph, GraphMember
+from invana.apps.sessions.schemas import SendMessageResponse, SessionMessageRead
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.graphs.deps import require_graph_member, resolve_graph_by_username_slug
-from invana.graphs.models import Graph, GraphMember
-from invana.sessions.schemas import SendMessageResponse, SessionMessageRead
 from invana.thinking import emissions, services
 from invana.thinking.models import PromptAnswer, ThinkingStatus, Thought
 from invana.thinking.projections import (
@@ -146,7 +146,7 @@ async def resume_thinking(
     runtime: ThinkingRuntime = Depends(get_runtime),
 ) -> SendMessageResponse:
     """Answer a clarification — the same thinking continues (UC7)."""
-    from invana.sessions import services as session_services  # noqa: PLC0415 — sessions ↔ thinking import cycle
+    from invana.apps.sessions import services as session_services  # noqa: PLC0415 — sessions ↔ thinking import cycle
 
     th = await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
     thought = await session.get(Thought, th.thought_id)

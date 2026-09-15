@@ -1,7 +1,7 @@
 """SQLAlchemy async models for Layer 1 — Identity & Access.
 
 Identity (User + RefreshToken) lives here. Graph-scoped membership lives
-in :mod:`invana.graphs.models` alongside the Graph container and
+in :mod:`invana.apps.graphs.models` alongside the Graph container and
 GraphConnection per docs/for-developers/modules/identity-and-access/spec.md.
 
 - ``users``           — authenticated principal. Carries ``username`` (URL

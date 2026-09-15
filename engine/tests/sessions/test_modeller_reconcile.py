@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from invana.llm import LLMError
-from invana.llm.propose import ModelProposal, validate_proposal
-from invana.llm.schemas import TokenUsage
-from invana.modeller.store import ModelStore
-from invana.sessions.reconcile import reconcile_proposal
+from invana.apps.llm import LLMError
+from invana.apps.llm.propose import ModelProposal, validate_proposal
+from invana.apps.llm.schemas import TokenUsage
+from invana.apps.modeller.store import ModelStore
+from invana.apps.sessions.reconcile import reconcile_proposal
 
 
 def _proposal(node_types, edge_types, summary="m") -> ModelProposal:

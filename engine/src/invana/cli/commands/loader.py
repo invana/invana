@@ -211,13 +211,13 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
     """
     from sqlalchemy import or_, select
 
+    from invana.apps.graphs import services
+    from invana.apps.graphs.encryption import decrypt_credentials
+    from invana.apps.graphs.models import Graph
     from invana.cli.principal import shell_label
     from invana.core.auth.models import User
     from invana.core.db import create_db_engine, create_session_factory
     from invana.core.settings import settings
-    from invana.graphs import services
-    from invana.graphs.encryption import decrypt_credentials
-    from invana.graphs.models import Graph
 
     if "/" not in graph_ref:
         raise click.UsageError("--graph must be <username>/<slug>.")
@@ -272,9 +272,9 @@ async def _journal(target: _Target, path: str, stats):
     """Write the load into the Graph's journal (IW11)."""
     from pathlib import Path
 
+    from invana.apps.datasets.bulk import record_bulk_load
     from invana.cli.principal import invocation
     from invana.core.db import create_db_engine, create_session_factory
-    from invana.datasets.bulk import record_bulk_load
 
     engine = await create_db_engine()
     session_factory = create_session_factory(engine)

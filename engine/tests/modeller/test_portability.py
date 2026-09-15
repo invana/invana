@@ -7,7 +7,7 @@ content hash, not the name (SM2); a name already in use is named, never merged
 
 import pytest
 
-from invana.modeller.portability import (
+from invana.apps.modeller.portability import (
     ImportRefused,
     build_artefact,
     compute_content_hash,
@@ -15,7 +15,7 @@ from invana.modeller.portability import (
     unsupported_property_types,
     upgrade_model,
 )
-from invana.modeller.versioner import Versioner
+from invana.apps.modeller.versioner import Versioner
 
 
 async def _published(session, store, *, name: str, graph_id=None, extra_type: str | None = None):

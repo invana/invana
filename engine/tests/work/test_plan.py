@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from invana.work.plan import DependencyCycle, assert_acyclic, derive, find_cycle
+from invana.apps.work.plan import DependencyCycle, assert_acyclic, derive, find_cycle
 
 BASE = datetime(2026, 9, 1, tzinfo=UTC)
 

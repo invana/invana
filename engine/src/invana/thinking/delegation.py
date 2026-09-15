@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
+from invana.apps.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event

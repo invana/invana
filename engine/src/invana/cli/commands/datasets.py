@@ -11,17 +11,17 @@ from pathlib import Path
 import click
 from sqlalchemy import or_, select
 
-from invana.cli.principal import invocation, shell_label
-from invana.core.auth.models import User
-from invana.core.db import create_db_engine, create_session_factory
-from invana.datasets.importer import DatasetImportError, import_dataset
-from invana.graphs.models import Graph
+from invana.apps.datasets.importer import DatasetImportError, import_dataset
+from invana.apps.graphs.models import Graph
 
 # A run trace opens a `Thought`, whose `message_id` points at `session_messages`
 # (thinking/models.py). The server imports every model at startup, so the mapper can
 # resolve that foreign key; a CLI process imports only what it names, so without this
 # the first flush raises NoReferencedTableError and no dataset can be imported at all.
-from invana.sessions.models import SessionMessage  # noqa: F401
+from invana.apps.sessions.models import SessionMessage  # noqa: F401
+from invana.cli.principal import invocation, shell_label
+from invana.core.auth.models import User
+from invana.core.db import create_db_engine, create_session_factory
 
 
 @click.group("datasets")
@@ -204,7 +204,7 @@ def check_cmd(path: str, as_json: bool) -> None:
     Exits non-zero when a rule resolves nothing, or when a rule that did not declare
     itself `partial` leaves values unresolved.
     """
-    from invana.datasets.bundle import BundleError, check
+    from invana.apps.datasets.bundle import BundleError, check
 
     try:
         report = check(Path(path))

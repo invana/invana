@@ -4,7 +4,7 @@ Functions return raw DTOs or raise ``HTTPException``. They flush but do not
 commit — the route handler commits once at the end of the request.
 
 Graph-scoped business logic (membership) lives in
-:mod:`invana.graphs.services`.
+:mod:`invana.apps.graphs.services`.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from invana.apps.graphs.models import Graph, GraphMember
 from invana.core.auth import jwt as jwt_codec
 from invana.core.auth.models import PersonalAccessToken, User
 from invana.core.auth.passwords import WeakPasswordError, hash_password, verify_password
@@ -49,7 +50,6 @@ from invana.core.events import actions as event_actions
 from invana.core.events.models import ActorType
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
-from invana.graphs.models import Graph, GraphMember
 
 _GENERIC_AUTH_FAILURE = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,

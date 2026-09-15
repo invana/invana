@@ -11,7 +11,7 @@ from sqlalchemy import Text, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from invana.agents.models import Agent
+from invana.apps.agents.models import Agent
 from invana.core.auth.models import User
 from invana.core.events.models import Event
 from invana.core.events.schemas import ActorRef, EventListResponse, EventRead, OnBehalfOfRef

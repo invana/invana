@@ -14,23 +14,29 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.agents import services as agent_services
-from invana.agents.models import Agent
+from invana.apps.agents import services as agent_services
+from invana.apps.agents.models import Agent
+from invana.apps.graphs.models import Graph
+from invana.apps.llm_providers.store import LLMProviderStore
+from invana.apps.sessions.models import (
+    Session,
+    SessionMessage,
+    SessionMessageRole,
+    SessionMessageStatus,
+    SessionSurface,
+)
+from invana.apps.sessions.schemas import SendMessage
+from invana.apps.sessions.services import _resolve_provider, _title_from_text
+from invana.apps.sessions.store import SessionStore
+from invana.apps.work.models import Task
+from invana.apps.workflows.models import Workflow as LibraryWorkflow
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
-from invana.graphs.models import Graph
-from invana.llm_providers.store import LLMProviderStore
-from invana.sessions.models import Session, SessionMessage, SessionMessageRole, SessionMessageStatus, SessionSurface
-from invana.sessions.schemas import SendMessage
-from invana.sessions.services import _resolve_provider, _title_from_text
-from invana.sessions.store import SessionStore
 from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
 from invana.thinking.planning import opening_for
 from invana.thinking.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
-from invana.work.models import Task
-from invana.workflows.models import Workflow as LibraryWorkflow
 
 
 def stream_url(username: str, graph_slug: str, thinking_id: str) -> str:

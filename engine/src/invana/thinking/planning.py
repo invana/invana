@@ -22,9 +22,9 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.agents.envelope import Envelope, PlanRejected, PlanStep, apply_pins, validate_plan
-from invana.agents.models import Agent
-from invana.agents.registry import LABELS, Template, template_for
+from invana.apps.agents.envelope import Envelope, PlanRejected, PlanStep, apply_pins, validate_plan
+from invana.apps.agents.models import Agent
+from invana.apps.agents.registry import LABELS, Template, template_for
 from invana.thinking.models import StepStatus, Thinking, ThinkingStep
 
 # The two rows a planning agent always starts with. `understand_intent` is
@@ -74,7 +74,7 @@ def resolve_plan(
 ) -> tuple[list[PlanStep], str]:
     """Validate a proposed plan and overlay the envelope's pins.
 
-    Raises :class:`~invana.agents.envelope.PlanRejected`, which the runtime
+    Raises :class:`~invana.apps.agents.envelope.PlanRejected`, which the runtime
     turns into a failure of the *planning* step — so a bad plan fails at step 2
     with a reason, never at step 6 with a surprise.
     """
