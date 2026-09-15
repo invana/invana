@@ -21,6 +21,7 @@ from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime import emissions, services
+from invana.runtime.interpreter import ThinkingRuntime
 from invana.runtime.models import PromptAnswer, ThinkingStatus, Thought
 from invana.runtime.projections import (
     Shape,
@@ -28,7 +29,6 @@ from invana.runtime.projections import (
     available_templates,
     select_template,
 )
-from invana.runtime.runtime import ThinkingRuntime
 from invana.runtime.schemas import (
     AnswerPrompt,
     CancelResponse,

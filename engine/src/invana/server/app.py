@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline thinking runtime: one asyncio
     # task per session ask.
     # Startup fails whatever a previous process left mid-flight.
-    from invana.runtime.runtime import ThinkingRuntime
+    from invana.runtime.interpreter import ThinkingRuntime
 
     thinking_runtime = ThinkingRuntime(
         session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key

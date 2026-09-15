@@ -25,7 +25,7 @@ from invana.apps.graphs.models import Graph
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.runtime.runtime import ThinkingRuntime
+from invana.runtime.interpreter import ThinkingRuntime
 from invana.server.app import create_app
 
 pytestmark = pytest.mark.asyncio

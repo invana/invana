@@ -149,7 +149,7 @@ ignore = [
 "src/invana/apps/work/routes.py" = ["PLC0415"]
 "src/invana/apps/sessions/services.py" = ["PLC0415"]
 "src/invana/apps/skills/routes.py" = ["PLC0415"]
-"src/invana/runtime/runtime.py" = ["PLC0415"]
+"src/invana/runtime/interpreter/loop.py" = ["PLC0415"]
 "src/invana/runtime/catalogue/intent.py" = ["PLC0415"]
 "src/invana/runtime/catalogue/work.py" = ["PLC0415"]
 # Alembic revisions import the registry lazily so the seed and the runtime
@@ -231,7 +231,7 @@ ignore_imports = [
     # and the plan; they need to open a run. RunOpener / EnvelopeCheck, refactor-plan §7.
     "invana.apps.agents.services -> invana.runtime.models",
     "invana.apps.sessions.routes -> invana.runtime.routes",
-    "invana.apps.sessions.routes -> invana.runtime.runtime",
+    "invana.apps.sessions.routes -> invana.runtime.interpreter",
     "invana.apps.sessions.routes -> invana.runtime.services",
     "invana.apps.sessions.schemas -> invana.runtime.schemas",
     "invana.apps.skills.routes -> invana.runtime.models",
@@ -295,6 +295,6 @@ ignore_imports = [
     # workflows are reached.
     "invana.core.events.store -> invana.apps.agents.models",
     "invana.apps.sessions.routes -> invana.runtime.routes",
-    "invana.apps.sessions.routes -> invana.runtime.runtime",
+    "invana.apps.sessions.routes -> invana.runtime.interpreter",
     "invana.apps.sessions.routes -> invana.runtime.services",
 ]
