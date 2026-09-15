@@ -23,7 +23,7 @@ from invana.apps.graphs.schemas import (
     SETUP_SKIPPABLE,
     GraphRead,
 )
-from invana.apps.setup.sections import _mark_section
+from invana.apps.setup.sections import _iso, _mark_section
 from invana.core.errors import ConflictError, ValidationError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
@@ -166,23 +166,23 @@ class SetupManager:
         facts: dict[str, tuple[bool, str | None, str | None]] = {
             "graph_info": (
                 connection is not None,
-                self._iso(connection.created_at) if connection is not None else None,
+                _iso(connection.created_at) if connection is not None else None,
                 "The database was unreachable at the last health check."
                 if connection is not None and connection.status == "ERROR"
                 else None,
             ),
-            "model": (authored_versions > 0, self._iso(first_publish_at), None),
-            "datasets": (data_landed_at is not None, self._iso(data_landed_at), None),
+            "model": (authored_versions > 0, _iso(first_publish_at), None),
+            "datasets": (data_landed_at is not None, _iso(data_landed_at), None),
             "providers": (
                 default_provider is not None and default_provider.last_ping_ok is True,
-                self._iso(default_provider.last_ping_at) if default_provider is not None else None,
+                _iso(default_provider.last_ping_at) if default_provider is not None else None,
                 default_provider.last_ping_error
                 if default_provider is not None and default_provider.last_ping_ok is False
                 else None,
             ),
             # The schema keeps no "instructions written at"; the stored stamp is it.
             "instructions": (instructions_written, stored.get("instructions", {}).get("completed_at"), None),
-            "skills": (first_skill_at is not None, self._iso(first_skill_at), None),
+            "skills": (first_skill_at is not None, _iso(first_skill_at), None),
         }
 
         state: dict[str, dict] = {}

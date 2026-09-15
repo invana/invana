@@ -22,6 +22,7 @@ from invana.apps.skills.models import Skill
 # Imported for their side effect on Base.metadata: the conftest's `create_all`
 # only builds the tables whose models have been imported by collection time.
 from invana.core.auth.models import User
+from invana.core.errors import ConflictError
 
 CONNECTOR = "invana.graph.connectors.neo4j.connector.Neo4jConnector"
 
@@ -186,10 +187,9 @@ async def test_a_skip_is_stored_and_reset_takes_it_back(session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_a_required_section_cannot_be_skipped(session: AsyncSession):
-    from fastapi import HTTPException
-
     graph = await _graph(session)
 
-    with pytest.raises(HTTPException) as excinfo:
+    # A manager raises core.errors; ConflictError is what server/app.py turns
+    # into the 409 the API still returns.
+    with pytest.raises(ConflictError):
         await SetupManager().update_setup_section(session, graph=graph, section="model", action="skip", actor_id=None)
-    assert excinfo.value.status_code == 409

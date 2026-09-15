@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from fastapi import HTTPException
 
 from invana.apps.graphs.schemas import GraphConnectionCreate, GraphConnectionUpdate
+from invana.core.errors import NotFoundError
 from tests.graphs.conftest import TEST_CONNECTOR_CLASS, TEST_ENCRYPTION_KEY
 
 
@@ -33,9 +33,10 @@ class TestGraphConnectionStoreCRUD:
         assert result is None
 
     async def test_get_or_404_raises_for_missing(self, session, store):
-        with pytest.raises(HTTPException) as exc_info:
+        # A queryset answers "there is no such row" with a domain error, never an
+        # HTTP one — server/app.py maps NotFoundError to 404 (migration-plan §4.1).
+        with pytest.raises(NotFoundError):
             await store.get_or_404(session, "missing-id")
-        assert exc_info.value.status_code == 404
 
     async def test_list_all(self, session, store, connection_create_data):
         await store.create(session, data=connection_create_data, encryption_key=TEST_ENCRYPTION_KEY)
