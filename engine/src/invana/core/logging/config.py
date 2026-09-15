@@ -15,7 +15,7 @@ DEFAULT_LOGGING_CONFIG: dict = {
         # propagate to root, so the OTel OTLP handler (when enabled) ships them to
         # the telemetry backend for analysis.
         "suppress_noisy": {
-            "()": "invana.logging.filters.SuppressNoisyFilter",
+            "()": "invana.core.logging.filters.SuppressNoisyFilter",
         },
     },
     "formatters": {
@@ -24,7 +24,7 @@ DEFAULT_LOGGING_CONFIG: dict = {
             "style": "{",
         },
         "json": {
-            "()": "invana.logging.formatters.JSONFormatter",
+            "()": "invana.core.logging.formatters.JSONFormatter",
         },
     },
     "handlers": {

@@ -154,7 +154,7 @@ def _setup_logs(resource: Resource, endpoint: str) -> None:
     provider.add_log_record_processor(BatchLogRecordProcessor(exporter))
     set_logger_provider(provider)
 
-    from invana.logging.filters import OtlpThirdPartyFilter
+    from invana.core.logging.filters import OtlpThirdPartyFilter
 
     otlp_handler = LoggingHandler(level=logging.NOTSET, logger_provider=provider)
     otlp_handler.addFilter(OtlpThirdPartyFilter())

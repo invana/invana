@@ -12,7 +12,7 @@ Features
 
 Usage
 -----
-    from invana.telemetry.decorators.track import track
+    from invana.core.telemetry.decorators.track import track
 
     class DomainManager:
 
@@ -40,7 +40,7 @@ from typing import Any
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
-from invana.telemetry.metrics import method_duration, method_error_count
+from invana.core.telemetry.metrics import method_duration, method_error_count
 
 tracer = trace.get_tracer("invana.core")
 

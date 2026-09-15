@@ -128,7 +128,7 @@ ignore = [
 #   telemetry/* — gated behind the optional `telemetry` extra
 #   cli/*       — deferred to keep `invana` CLI startup fast
 #   server/app.py — lazy router + optional-server wiring at app build time
-"src/invana/telemetry/*" = ["PLC0415", "PLW0603"]  # PLW0603: idempotent one-time provider init
+"src/invana/core/telemetry/*" = ["PLC0415", "PLW0603"]  # PLW0603: idempotent one-time provider init
 "src/invana/cli/*" = ["PLC0415"]
 "src/invana/server/app.py" = ["PLC0415"]
 # Optional/heavy SDKs imported lazily so they're only required when actually used:
@@ -188,7 +188,7 @@ name = "core is independent"
 type = "forbidden"
 source_modules = [
     "invana.core",
-    "invana.logging", "invana.telemetry", "invana.auth", "invana.events",
+    "invana.auth", "invana.events",
 ]
 forbidden_modules = [
     "invana.graph",
@@ -216,7 +216,7 @@ layers = [
     "invana.thinking",
     "invana.graphs : invana.modeller : invana.canvases : invana.explorer : invana.datasets : invana.sessions : invana.skills : invana.agents : invana.workflows : invana.work : invana.llm : invana.llm_providers : invana.projects",
     "invana.graph",
-    "invana.core : invana.logging : invana.telemetry : invana.auth : invana.events",
+    "invana.core : invana.auth : invana.events",
 ]
 ignore_imports = [
     # core → apps: the same four edges as contract 1.

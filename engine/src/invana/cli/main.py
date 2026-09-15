@@ -12,7 +12,7 @@ from invana.cli.commands.models import models_cmd
 from invana.cli.commands.start import start_cmd
 from invana.cli.commands.stitches import stitches_cmd
 from invana.cli.commands.users import users_cmd
-from invana.logging import configure_logging
+from invana.core.logging import configure_logging
 
 
 @click.group()

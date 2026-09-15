@@ -16,7 +16,7 @@ Supported domains
 
 Usage
 -----
-    from invana.telemetry.decorators.capture_metrics import capture_metrics
+    from invana.core.telemetry.decorators.capture_metrics import capture_metrics
 
     # Standalone
     @capture_metrics(domain="ontology", operation="create", resource="domain")
@@ -41,7 +41,7 @@ MetricDomain = Literal["gremlin", "ontology", "postgres", "method"]
 
 def _get_domain_instruments(domain: MetricDomain) -> dict:
     """Return the metric instruments for the given domain (lazy import avoids circulars)."""
-    from invana.telemetry.metrics import (
+    from invana.core.telemetry.metrics import (
         gremlin_error_count,
         gremlin_queries_in_flight,
         gremlin_query_count,

@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
     app.state.db_session_factory = session_factory
 
     if settings.telemetry_enabled:
-        from invana.telemetry import instrument_app
+        from invana.core.telemetry import instrument_app
 
         instrument_app(app, engine)
 
@@ -108,7 +108,7 @@ def create_app() -> FastAPI:
     app.state.sync_engine = create_sync_engine()
 
     if settings.telemetry_enabled:
-        from invana.telemetry import TelemetryMiddleware
+        from invana.core.telemetry import TelemetryMiddleware
 
         app.add_middleware(TelemetryMiddleware)
 
@@ -166,7 +166,7 @@ def create_app() -> FastAPI:
     # 404 the browser console reports as an error. With telemetry off the route
     # accepts the batch and drops it. Excluded from auto-instrumentation in
     # telemetry/setup.py so the proxy never traces itself.
-    from invana.telemetry.routes import telemetry_router
+    from invana.core.telemetry.routes import telemetry_router
 
     app.include_router(telemetry_router)
 

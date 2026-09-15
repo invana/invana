@@ -18,6 +18,7 @@ from gremlin_python.driver.driver_remote_connection import DriverRemoteConnectio
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversalSource
 
+from invana.core.telemetry.recorders import add_graph_query_in_flight, record_graph_query
 from invana.graph.connectors.base.connector import (
     BaseConnector,
     _query_span,
@@ -44,7 +45,6 @@ from invana.graph.types.capabilities import (
     overlay,
 )
 from invana.graph.types.constants import Capability, PropertyType, QueryLanguage
-from invana.telemetry.recorders import add_graph_query_in_flight, record_graph_query
 
 # TinkerPop/Gremlin baseline capability profile (docs/for-developers/modules/graph-connectors/features/capabilities.md).
 # Gremlin has no native

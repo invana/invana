@@ -6,7 +6,7 @@ setup_telemetry()       Register OTel providers (traces/metrics/logs). Idempoten
 instrument_app()        Add FastAPI + SQLAlchemy auto-instrumentation. Call in lifespan.
 TelemetryMiddleware     Pure-ASGI middleware that spans every HTTP request.
 
-Decorators (import from invana.telemetry.decorators):
+Decorators (import from invana.core.telemetry.decorators):
   @track()              Wrap any async/sync method in an OTel span.
   @capture_metrics()    Record domain-specific metrics per method call.
 
@@ -21,11 +21,11 @@ __all__ = ["TelemetryMiddleware", "instrument_app", "setup_telemetry"]
 
 def __getattr__(name: str):
     if name == "TelemetryMiddleware":
-        from invana.telemetry.middleware import TelemetryMiddleware
+        from invana.core.telemetry.middleware import TelemetryMiddleware
 
         return TelemetryMiddleware
     if name in ("instrument_app", "setup_telemetry"):
-        from invana.telemetry import setup
+        from invana.core.telemetry import setup
 
         return getattr(setup, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

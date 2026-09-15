@@ -19,7 +19,7 @@ mirroring the lazy-tracer pattern in those modules.
 from __future__ import annotations
 
 try:
-    from invana.telemetry import metrics as _m
+    from invana.core.telemetry import metrics as _m
 
     _ENABLED = True
 except ImportError:  # telemetry extra not installed

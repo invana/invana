@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from invana.agents.envelope import Envelope
 from invana.agents.models import Agent
+from invana.core.telemetry.recorders import add_message_in_flight, record_session_message
 from invana.events import actions
 from invana.events.models import ActorKind, ActorType
 from invana.events.services import emit_event
@@ -38,7 +39,6 @@ from invana.sessions.models import Session, SessionMessage, SessionMessageStatus
 from invana.sessions.services import _friendly_query_error, _model_summary, _title_from_text
 from invana.sessions.store import SessionStore
 from invana.skills.models import Skill
-from invana.telemetry.recorders import add_message_in_flight, record_session_message
 from invana.thinking.contention import GraphSlots, Refused
 from invana.thinking.delegation import cost_rollup, descendants
 from invana.thinking.diagnosis import diagnose, internal_failure

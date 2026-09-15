@@ -20,6 +20,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
 
+from invana.core.telemetry.recorders import add_llm_in_flight, record_llm_request
 from invana.graphs.encryption import decrypt_credentials
 from invana.llm.defaults import DEFAULT_MODEL_ID
 from invana.llm.errors import LLMError
@@ -29,7 +30,6 @@ from invana.llm.providers import ollama as ollama_provider
 from invana.llm.providers import openai as openai_provider
 from invana.llm.schemas import TokenUsage, ToolResult
 from invana.llm_providers.models import LLMProvider, LLMProviderKind
-from invana.telemetry.recorders import add_llm_in_flight, record_llm_request
 
 # OpenTelemetry lives in the optional ``telemetry`` extra (docs/for-developers/modules/platform/features/telemetry.md ·
 # docs/for-developers/modules/platform/features/telemetry.md); the LLM

@@ -43,7 +43,7 @@ from opentelemetry.trace import SpanKind, Status, StatusCode
 from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from invana.telemetry.metrics import (
+from invana.core.telemetry.metrics import (
     api_error_count,
     api_request_count,
     api_request_duration,

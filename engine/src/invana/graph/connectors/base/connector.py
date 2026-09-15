@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from contextlib import nullcontext
 from typing import Any, ClassVar
 
+from invana.core.telemetry.recorders import add_graph_query_in_flight, record_graph_query
 from invana.graph.connectors.base.exceptions import ConnectionError
 from invana.graph.connectors.base.querysets.algorithms import BaseAlgorithmsQuerySet
 from invana.graph.connectors.base.querysets.bulk import BaseBulkQuerySet
@@ -23,7 +24,6 @@ from invana.graph.types.capabilities import (
 )
 from invana.graph.types.constants import Capability, PropertyType
 from invana.graph.types.data_elements import GraphResponse
-from invana.telemetry.recorders import add_graph_query_in_flight, record_graph_query
 
 # OpenTelemetry lives in the optional ``telemetry`` extra (docs/for-developers/modules/platform/features/telemetry.md ·
 # docs/for-developers/modules/platform/features/telemetry.md). Core
