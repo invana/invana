@@ -205,9 +205,6 @@ ignore_imports = [
     "invana.core.auth.services -> invana.graphs.models",
     # events ↔ agents — store.py resolves an agent's name at read time. Closes at 1.5.
     "invana.events.store -> invana.agents.models",
-    # events ↔ graphs — events/routes.py lives in core. Closes at 1.6.
-    "invana.events.routes -> invana.graphs.deps",
-    "invana.events.routes -> invana.graphs.models",
 ]
 
 # 2 · the bands: edge → runtime → apps → graph engine → core. Downward only.
@@ -222,11 +219,9 @@ layers = [
     "invana.core : invana.events",
 ]
 ignore_imports = [
-    # core → apps: the same four edges as contract 1.
+    # core → apps: the same two edges as contract 1.
     "invana.core.auth.services -> invana.graphs.models",
     "invana.events.store -> invana.agents.models",
-    "invana.events.routes -> invana.graphs.deps",
-    "invana.events.routes -> invana.graphs.models",
     # agents ↔ thinking · sessions ↔ thinking · skills ↔ thinking · work ↔ thinking ·
     # workflows ↔ thinking — the five genuine cycles: the runtime needs the envelope
     # and the plan; they need to open a run. RunOpener / EnvelopeCheck, refactor-plan §7.

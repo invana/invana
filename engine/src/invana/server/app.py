@@ -79,7 +79,6 @@ def create_app() -> FastAPI:
     from invana.agents.routes import agents_router, atlas_agent_router
     from invana.canvases.routes import canvases_router
     from invana.datasets.routes import datasets_router, imports_router
-    from invana.events.routes import events_router, graph_events_router
     from invana.explorer.routes import explorer_router
     from invana.graphs.routes import graph_router, graphs_collection_router
     from invana.llm_providers.routes import llm_providers_router
@@ -87,6 +86,7 @@ def create_app() -> FastAPI:
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
     from invana.server.routes.auth import auth_router
+    from invana.server.routes.events import events_router, graph_events_router
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
