@@ -120,7 +120,7 @@ async def skill_usage(
     """
     from sqlalchemy import select
 
-    from invana.thinking.models import Thinking, ThinkingStep
+    from invana.runtime.models import Thinking, ThinkingStep
 
     skill = await services.get_or_404(session, skill_id=skill_id, graph_id=graph.id)
     agents = await AgentStore().bound_to_skill(session, graph_id=graph.id, skill_id=skill.id)

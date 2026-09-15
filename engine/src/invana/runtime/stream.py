@@ -27,7 +27,7 @@ from datetime import datetime
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from invana.thinking.models import Thinking, ThoughtStream
+from invana.runtime.models import Thinking, ThoughtStream
 
 log = logging.getLogger(__name__)
 

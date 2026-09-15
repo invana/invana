@@ -7,7 +7,7 @@ per run, a person ahead of a schedule (CC3), a queue with a readable position
 
 import pytest
 
-from invana.thinking.contention import GraphSlots, Refused
+from invana.runtime.contention import GraphSlots, Refused
 
 GRAPH = "g1"
 

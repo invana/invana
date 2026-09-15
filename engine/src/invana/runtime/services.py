@@ -34,9 +34,9 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
-from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
-from invana.thinking.planning import opening_for
-from invana.thinking.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
+from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
+from invana.runtime.planning import opening_for
+from invana.runtime.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
 
 
 def stream_url(username: str, graph_slug: str, thinking_id: str) -> str:

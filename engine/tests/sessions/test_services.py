@@ -25,7 +25,7 @@ from invana.apps.sessions.models import (
 )
 from invana.apps.sessions.schemas import RecordOperation, SendMessage, SessionMessageRead
 from invana.apps.sessions.store import SessionStore
-from invana.thinking import services as thinking_services
+from invana.runtime import services as thinking_services
 
 pytestmark = pytest.mark.asyncio
 

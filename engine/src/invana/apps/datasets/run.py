@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
+from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

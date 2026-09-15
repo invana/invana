@@ -53,10 +53,10 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
-from invana.thinking.emissions import produce as produce_emission
-from invana.thinking.emissions import to_dict as emission_to_dict
-from invana.thinking.models import Thinking, ThinkingStep
-from invana.thinking.stream import Emitter
+from invana.runtime.emissions import produce as produce_emission
+from invana.runtime.emissions import to_dict as emission_to_dict
+from invana.runtime.models import Thinking, ThinkingStep
+from invana.runtime.stream import Emitter
 
 # ── Contract ──────────────────────────────────────────────────────────────────
 
@@ -764,7 +764,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
     only when the intent's shape has no library entry, and whatever it proposes
     is validated against the envelope before a single step is queued.
     """
-    from invana.thinking.planning import resolve_plan, select_template
+    from invana.runtime.planning import resolve_plan, select_template
 
     envelope = v.envelope
     assert envelope is not None
@@ -932,7 +932,7 @@ async def spawn_agent(ctx: TaskContext, v: RunVars) -> Out:
     the plan, and every limit that matters — depth, fan-out, allow-list,
     skills, budget, LLM — is computed from the parent's row.
     """
-    from invana.thinking.delegation import BoundExceeded, spawn
+    from invana.runtime.delegation import BoundExceeded, spawn
 
     if v.agent is None or v.thinking is None:
         raise TaskFailure(cls="defect", cause="internal", message="No agent is bound to this run.", short="no agent")
@@ -971,8 +971,8 @@ async def delegate(ctx: TaskContext, v: RunVars) -> Out:
     nest under it on the card — which is the whole reason a delegation is a
     child *thinking* rather than a hidden sub-call.
     """
-    from invana.thinking.delegation import await_children
-    from invana.thinking.services import open_task_thinking
+    from invana.runtime.delegation import await_children
+    from invana.runtime.services import open_task_thinking
 
     if v.thinking is None:
         raise TaskFailure(cls="defect", cause="internal", message="No thinking is bound.", short="internal")
@@ -1049,7 +1049,7 @@ async def delegate(ctx: TaskContext, v: RunVars) -> Out:
 
 async def await_delegations(ctx: TaskContext, v: RunVars) -> Out:
     """Fan-in for a plan that delegated more than once before waiting."""
-    from invana.thinking.delegation import await_children
+    from invana.runtime.delegation import await_children
 
     ids = [str(i) for i in ((ctx.step.args or {}).get("thinking_ids") or [])]
     if not ids and v.thinking is not None:
@@ -1136,7 +1136,7 @@ async def create_task(ctx: TaskContext, v: RunVars) -> Out:
 
 
 async def _depth(db: AsyncSession, agent) -> int:
-    from invana.thinking.delegation import depth_of
+    from invana.runtime.delegation import depth_of
 
     return await depth_of(db, agent)
 

@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.envelope import Envelope, PlanRejected, PlanStep, apply_pins, validate_plan
 from invana.apps.agents.models import Agent
 from invana.apps.agents.registry import LABELS, Template, template_for
-from invana.thinking.models import StepStatus, Thinking, ThinkingStep
+from invana.runtime.models import StepStatus, Thinking, ThinkingStep
 
 # The two rows a planning agent always starts with. `understand_intent` is
 # skipped for a QL ask — there is nothing to understand about a query the user

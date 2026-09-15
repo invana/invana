@@ -39,8 +39,8 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions as event_actions
 from invana.core.events.services import emit_event
+from invana.runtime.models import Emission, ProjectionTemplate
 from invana.server.schemas import ActionResponse, action
-from invana.thinking.models import Emission, ProjectionTemplate
 
 templates_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}", tags=["projection-templates"])
 

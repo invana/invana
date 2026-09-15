@@ -47,7 +47,7 @@ async def lifespan(app: FastAPI):
     # docs/for-developers/modules/ask/features/projections.md — the result templates
     # shipped with the distribution. Ordinary rows with `graph_id = NULL`, seeded
     # once, so a Graph's own template competes with them on the same terms.
-    from invana.thinking.projections import ensure_builtins
+    from invana.runtime.projections import ensure_builtins
 
     async with session_factory() as db:
         created = await ensure_builtins(db)
@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline thinking runtime: one asyncio
     # task per session ask.
     # Startup fails whatever a previous process left mid-flight.
-    from invana.thinking.runtime import ThinkingRuntime
+    from invana.runtime.runtime import ThinkingRuntime
 
     thinking_runtime = ThinkingRuntime(
         session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key
@@ -87,6 +87,8 @@ def create_app() -> FastAPI:
     from invana.apps.skills.routes import skills_router
     from invana.apps.work.routes import tasks_router
     from invana.apps.workflows.routes import workflows_router
+    from invana.runtime.routes import thinkings_router
+    from invana.runtime.template_routes import templates_router
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
     from invana.server.routes.auth import auth_router
@@ -94,8 +96,6 @@ def create_app() -> FastAPI:
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
-    from invana.thinking.routes import thinkings_router
-    from invana.thinking.template_routes import templates_router
 
     app = FastAPI(
         title=settings.app_name,

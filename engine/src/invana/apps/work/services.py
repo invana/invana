@@ -291,7 +291,7 @@ async def start_agent_work(
     result, and the cycle is real rather than accidental — the two halves of
     "a task is worked through as thoughts".
     """
-    from invana.thinking.services import open_task_thinking
+    from invana.runtime.services import open_task_thinking
 
     if not agent.is_available:
         task.status = TaskStatus.blocked.value
@@ -422,7 +422,7 @@ async def reject(session: AsyncSession, *, graph: Graph, task: Task, note: str, 
     if task.assignee_kind == "agent" and task.assignee_id:
         agent = await session.get(Agent, task.assignee_id)
         if agent is not None:
-            from invana.thinking.services import open_task_thinking
+            from invana.runtime.services import open_task_thinking
 
             thinking = await open_task_thinking(
                 session,

@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
-from invana.thinking.models import Emission
-from invana.thinking.projections import Shape, available_templates, render, select_template, shape_of
+from invana.runtime.models import Emission
+from invana.runtime.projections import Shape, available_templates, render, select_template, shape_of
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

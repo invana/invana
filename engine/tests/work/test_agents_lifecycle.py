@@ -16,8 +16,8 @@ from invana.apps.agents.schemas import AgentCreate
 from invana.apps.work import services as work_services
 from invana.apps.work.models import TaskStatus
 from invana.apps.work.schemas import TaskCreate
-from invana.thinking.delegation import BoundExceeded, narrow, spawn
-from invana.thinking.models import Thinking
+from invana.runtime.delegation import BoundExceeded, narrow, spawn
+from invana.runtime.models import Thinking
 
 pytestmark = pytest.mark.asyncio
 

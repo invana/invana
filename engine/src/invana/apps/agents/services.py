@@ -301,7 +301,7 @@ async def delete_agent(session: AsyncSession, *, agent: Agent, actor: User) -> N
     Anything else would leave the trace pointing at nothing, so it retires
     instead and the caller is told which.
     """
-    from invana.thinking.models import Thinking
+    from invana.runtime.models import Thinking
 
     if agent.kind == AgentKind.seeded.value:
         raise HTTPException(status_code=HTTPStatus.CONFLICT, detail="A seeded agent cannot be deleted. Retire it.")
@@ -354,7 +354,7 @@ async def retire_ephemeral_for_task(session: AsyncSession, *, task_id: str, grap
     closes it is retired automatically, hidden from the roster, and still fully
     present in lineage and the trace.
     """
-    from invana.thinking.models import Thinking
+    from invana.runtime.models import Thinking
 
     thinking_ids = (await session.execute(select(Thinking.id).where(Thinking.task_id == task_id))).scalars().all()
     if not thinking_ids:

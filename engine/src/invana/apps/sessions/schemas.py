@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.sessions.models import SessionMessageRole, SessionMessageStatus
 from invana.graph.types.constants import QueryLanguage
-from invana.thinking.schemas import ThinkingStepRead
+from invana.runtime.schemas import ThinkingStepRead
 
 # ── Requests ──────────────────────────────────────────────────────────────────
 

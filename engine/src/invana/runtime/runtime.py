@@ -39,13 +39,13 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind, ActorType
 from invana.core.events.services import emit_event
 from invana.core.telemetry.recorders import add_message_in_flight, record_session_message
-from invana.thinking.contention import GraphSlots, Refused
-from invana.thinking.delegation import cost_rollup, descendants
-from invana.thinking.diagnosis import diagnose, internal_failure
-from invana.thinking.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
-from invana.thinking.planning import plan_payload, queue_plan_steps
-from invana.thinking.stream import Emitter, broadcaster
-from invana.thinking.tasks import (
+from invana.runtime.contention import GraphSlots, Refused
+from invana.runtime.delegation import cost_rollup, descendants
+from invana.runtime.diagnosis import diagnose, internal_failure
+from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
+from invana.runtime.planning import plan_payload, queue_plan_steps
+from invana.runtime.stream import Emitter, broadcaster
+from invana.runtime.tasks import (
     TASKS,
     CannotAnswer,
     NeedsInput,
@@ -56,7 +56,7 @@ from invana.thinking.tasks import (
     http_failure,
     load_grounding,
 )
-from invana.thinking.workflows import WORKFLOWS, Retry, Step
+from invana.runtime.workflows import WORKFLOWS, Retry, Step
 
 log = logging.getLogger(__name__)
 
@@ -246,6 +246,8 @@ class ThinkingRuntime:
         **queued** thinking with a position, not as a caller blocked on a lock
         (CC5).
         """
+        # The task name is a debugging label, not a module path — literal on
+        # purpose, so it survives the package rename (refactor-plan.md §2).
         task = asyncio.create_task(self._run(thinking_id), name=f"invana.thinking.{thinking_id}")
         self._tasks[thinking_id] = task
         task.add_done_callback(lambda t: self._tasks.pop(thinking_id, None))

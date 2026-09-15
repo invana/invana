@@ -20,16 +20,16 @@ from invana.apps.sessions.schemas import SendMessageResponse, SessionMessageRead
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.thinking import emissions, services
-from invana.thinking.models import PromptAnswer, ThinkingStatus, Thought
-from invana.thinking.projections import (
+from invana.runtime import emissions, services
+from invana.runtime.models import PromptAnswer, ThinkingStatus, Thought
+from invana.runtime.projections import (
     Shape,
     accepts_reason,
     available_templates,
     select_template,
 )
-from invana.thinking.runtime import ThinkingRuntime
-from invana.thinking.schemas import (
+from invana.runtime.runtime import ThinkingRuntime
+from invana.runtime.schemas import (
     AnswerPrompt,
     CancelResponse,
     EmissionRead,
@@ -43,7 +43,7 @@ from invana.thinking.schemas import (
     TraceRead,
     TraceStep,
 )
-from invana.thinking.stream import subscribe
+from invana.runtime.stream import subscribe
 
 thinkings_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/thinkings", tags=["thinkings"])
 

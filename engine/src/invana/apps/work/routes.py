@@ -38,7 +38,7 @@ from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events.models import ActorKind
-from invana.thinking.models import Thinking
+from invana.runtime.models import Thinking
 
 tasks_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/tasks", tags=["tasks"])
 

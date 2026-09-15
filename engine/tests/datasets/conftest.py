@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import invana.apps.datasets.models
 import invana.apps.graphs.models
 import invana.apps.sessions.models
-import invana.thinking.models  # noqa: F401 — thoughts, thinkings and their steps
+import invana.runtime.models  # noqa: F401 — thoughts, thinkings and their steps
 from invana.apps.modeller.store import ModelStore
 from invana.core.models import Base
 from invana.core.settings import settings

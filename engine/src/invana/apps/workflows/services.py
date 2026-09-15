@@ -16,7 +16,7 @@ from invana.apps.agents.registry import TEMPLATES
 from invana.apps.graphs.models import Graph
 from invana.apps.workflows.models import Workflow, WorkflowSource
 from invana.core.auth.models import User
-from invana.thinking.models import Thinking, ThinkingStep
+from invana.runtime.models import Thinking, ThinkingStep
 
 _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")
 

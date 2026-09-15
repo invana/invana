@@ -13,9 +13,9 @@ import pytest_asyncio
 
 from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.thinking.emissions import list_for_thinking, produce
-from invana.thinking.models import Thinking, Thought
-from invana.thinking.projections import ensure_builtins
+from invana.runtime.emissions import list_for_thinking, produce
+from invana.runtime.models import Thinking, Thought
+from invana.runtime.projections import ensure_builtins
 
 
 @dataclass

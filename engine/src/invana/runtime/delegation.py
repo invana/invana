@@ -34,7 +34,7 @@ from invana.apps.agents.models import Agent, AgentKind, AgentLifetime, AgentStat
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
-from invana.thinking.models import Thinking, ThinkingStatus, ThinkingStep, ThoughtStream
+from invana.runtime.models import Thinking, ThinkingStatus, ThinkingStep, ThoughtStream
 
 # How long a parent waits on one child before failing its own `delegate` step.
 DEFAULT_CHILD_TIMEOUT_S = 300.0

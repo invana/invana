@@ -38,7 +38,7 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
-from invana.thinking.models import Thinking
+from invana.runtime.models import Thinking
 
 workflows_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/workflows", tags=["workflows"])
 

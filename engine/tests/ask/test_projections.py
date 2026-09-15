@@ -8,7 +8,7 @@ rather than hidden (P10), and falling back to a default is explicit (C9).
 
 from dataclasses import dataclass
 
-from invana.thinking.projections import (
+from invana.runtime.projections import (
     BUILTIN_RESULT_TEMPLATES,
     accepts_reason,
     render,

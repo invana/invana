@@ -224,7 +224,7 @@ class TestArchivedProject:
 def _select_thinkings(task_id: str):
     from sqlalchemy import select
 
-    from invana.thinking.models import Thinking
+    from invana.runtime.models import Thinking
 
     return select(Thinking).where(Thinking.task_id == task_id)
 

@@ -30,7 +30,7 @@ from invana.core.auth.models import RefreshToken, User  # noqa: F401
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.thinking.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
+from invana.runtime.models import Thinking, ThinkingStep, Thought, ThoughtStream  # noqa: F401
 
 config = context.config
 

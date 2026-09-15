@@ -20,7 +20,7 @@ from invana.apps.skills.models import Skill
 from invana.apps.work.schemas import ActivityNode, TaskActivityResponse
 from invana.core.auth.models import User
 from invana.core.events.models import ActorKind, Event
-from invana.thinking.models import Thinking, ThinkingStep
+from invana.runtime.models import Thinking, ThinkingStep
 
 # What a step's payload can no longer show once the stream has aged out
 # (docs/for-developers/modules/ask/spec.md). The step row itself survives — only the emission detail goes.

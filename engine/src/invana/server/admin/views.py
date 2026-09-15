@@ -34,8 +34,7 @@ from invana.apps.work.models import Task, TaskDependency
 from invana.apps.workflows.models import Workflow
 from invana.core.auth.models import PersonalAccessToken, RefreshToken, User
 from invana.core.events.models import Event
-from invana.server.admin.auth import SuperuserAuthProvider
-from invana.thinking.models import (
+from invana.runtime.models import (
     Emission,
     ProjectionTemplate,
     PromptAnswer,
@@ -44,6 +43,7 @@ from invana.thinking.models import (
     Thought,
     ThoughtStream,
 )
+from invana.server.admin.auth import SuperuserAuthProvider
 
 # Custom templates (currently: base.html with theme switcher) live alongside
 # this module. starlette-admin's Jinja loader checks templates_dir first and

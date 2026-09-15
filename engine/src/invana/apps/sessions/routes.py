@@ -41,9 +41,9 @@ from invana.apps.sessions.schemas import (
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.thinking import services as thinking_services
-from invana.thinking.routes import get_runtime
-from invana.thinking.runtime import ThinkingRuntime
+from invana.runtime import services as thinking_services
+from invana.runtime.routes import get_runtime
+from invana.runtime.runtime import ThinkingRuntime
 
 sessions_router = APIRouter(
     prefix="/api/v1/u/{username}/{graphSlug}/sessions",

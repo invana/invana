@@ -149,8 +149,8 @@ ignore = [
 "src/invana/apps/work/routes.py" = ["PLC0415"]
 "src/invana/apps/sessions/services.py" = ["PLC0415"]
 "src/invana/apps/skills/routes.py" = ["PLC0415"]
-"src/invana/thinking/runtime.py" = ["PLC0415"]
-"src/invana/thinking/tasks.py" = ["PLC0415"]
+"src/invana/runtime/runtime.py" = ["PLC0415"]
+"src/invana/runtime/tasks.py" = ["PLC0415"]
 # Alembic revisions import the registry lazily so the seed and the runtime
 # cannot drift; a top-level import would run at Alembic discovery time.
 "src/invana/core/migrations/versions/*" = ["PLC0415"]
@@ -192,7 +192,7 @@ source_modules = [
 forbidden_modules = [
     "invana.graph",
     "invana.apps",
-    "invana.thinking",
+    "invana.runtime",
     "invana.server",
     "invana.cli",
 ]
@@ -216,7 +216,7 @@ name = "bands"
 type = "layers"
 layers = [
     "invana.cli : invana.server",
-    "invana.thinking",
+    "invana.runtime",
     "invana.apps",
     "invana.graph",
     "invana.core",
@@ -228,23 +228,23 @@ ignore_imports = [
     # agents ↔ thinking · sessions ↔ thinking · skills ↔ thinking · work ↔ thinking ·
     # workflows ↔ thinking — the five genuine cycles: the runtime needs the envelope
     # and the plan; they need to open a run. RunOpener / EnvelopeCheck, refactor-plan §7.
-    "invana.apps.agents.services -> invana.thinking.models",
-    "invana.apps.sessions.routes -> invana.thinking.routes",
-    "invana.apps.sessions.routes -> invana.thinking.runtime",
-    "invana.apps.sessions.routes -> invana.thinking.services",
-    "invana.apps.sessions.schemas -> invana.thinking.schemas",
-    "invana.apps.skills.routes -> invana.thinking.models",
-    "invana.apps.work.activity -> invana.thinking.models",
-    "invana.apps.work.routes -> invana.thinking.models",
-    "invana.apps.work.services -> invana.thinking.services",
-    "invana.apps.workflows.routes -> invana.thinking.models",
-    "invana.apps.workflows.services -> invana.thinking.models",
+    "invana.apps.agents.services -> invana.runtime.models",
+    "invana.apps.sessions.routes -> invana.runtime.routes",
+    "invana.apps.sessions.routes -> invana.runtime.runtime",
+    "invana.apps.sessions.routes -> invana.runtime.services",
+    "invana.apps.sessions.schemas -> invana.runtime.schemas",
+    "invana.apps.skills.routes -> invana.runtime.models",
+    "invana.apps.work.activity -> invana.runtime.models",
+    "invana.apps.work.routes -> invana.runtime.models",
+    "invana.apps.work.services -> invana.runtime.services",
+    "invana.apps.workflows.routes -> invana.runtime.models",
+    "invana.apps.workflows.services -> invana.runtime.models",
     # datasets → thinking — one-way upward: an import run is a thinking.
-    "invana.apps.datasets.run -> invana.thinking.models",
+    "invana.apps.datasets.run -> invana.runtime.models",
     # graphs ↔ server · server ↔ thinking — the edge layer imported by domain
     # packages, for ActionResponse. code-shape §7 step 5.
     "invana.apps.graphs.routes -> invana.server.schemas",
-    "invana.thinking.template_routes -> invana.server.schemas",
+    "invana.runtime.template_routes -> invana.server.schemas",
 ]
 
 # 3 · apps are acyclic. Edges between apps are allowed; a cycle is not. Stated as
@@ -293,7 +293,7 @@ ignore_imports = [
     # events ↔ agents (1.5), and sessions ↔ thinking, through which work and
     # workflows are reached.
     "invana.core.events.store -> invana.apps.agents.models",
-    "invana.apps.sessions.routes -> invana.thinking.routes",
-    "invana.apps.sessions.routes -> invana.thinking.runtime",
-    "invana.apps.sessions.routes -> invana.thinking.services",
+    "invana.apps.sessions.routes -> invana.runtime.routes",
+    "invana.apps.sessions.routes -> invana.runtime.runtime",
+    "invana.apps.sessions.routes -> invana.runtime.services",
 ]
