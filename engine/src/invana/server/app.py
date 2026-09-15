@@ -166,7 +166,7 @@ def create_app() -> FastAPI:
     # 404 the browser console reports as an error. With telemetry off the route
     # accepts the batch and drops it. Excluded from auto-instrumentation in
     # telemetry/setup.py so the proxy never traces itself.
-    from invana.core.telemetry.routes import telemetry_router
+    from invana.server.routes.telemetry import telemetry_router
 
     app.include_router(telemetry_router)
 

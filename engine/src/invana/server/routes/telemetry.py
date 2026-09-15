@@ -8,7 +8,7 @@ JSON). Export failures are swallowed: telemetry must never surface as a
 user-visible error.
 
 Always mounted (see server/app.py) and excluded from FastAPI
-auto-instrumentation (see telemetry/setup.py) so the proxy never traces itself.
+auto-instrumentation (see core/telemetry/setup.py) so the proxy never traces itself.
 With ``settings.telemetry_enabled`` off there is nothing to forward to, so the
 batch is accepted and dropped — the studio runs on its own gate, and a missing
 route would answer every batch with a 404 the browser console reports as an
