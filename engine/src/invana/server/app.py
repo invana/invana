@@ -77,7 +77,6 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Build and return the Invana FastAPI application."""
     from invana.agents.routes import agents_router, atlas_agent_router
-    from invana.auth.routes import auth_router
     from invana.canvases.routes import canvases_router
     from invana.datasets.routes import datasets_router, imports_router
     from invana.events.routes import events_router, graph_events_router
@@ -87,6 +86,7 @@ def create_app() -> FastAPI:
     from invana.projects.routes import projects_router
     from invana.server.admin.views import mount_admin
     from invana.server.health import health_router
+    from invana.server.routes.auth import auth_router
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
