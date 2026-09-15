@@ -39,13 +39,7 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind, ActorType
 from invana.core.events.services import emit_event
 from invana.core.telemetry.recorders import add_message_in_flight, record_session_message
-from invana.runtime.contention import GraphSlots, Refused
-from invana.runtime.delegation import cost_rollup, descendants
-from invana.runtime.diagnosis import diagnose, internal_failure
-from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
-from invana.runtime.planning import plan_payload, queue_plan_steps
-from invana.runtime.stream import Emitter, broadcaster
-from invana.runtime.tasks import (
+from invana.runtime.catalogue import (
     TASKS,
     CannotAnswer,
     NeedsInput,
@@ -56,6 +50,12 @@ from invana.runtime.tasks import (
     http_failure,
     load_grounding,
 )
+from invana.runtime.contention import GraphSlots, Refused
+from invana.runtime.delegation import cost_rollup, descendants
+from invana.runtime.diagnosis import diagnose, internal_failure
+from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
+from invana.runtime.planning import plan_payload, queue_plan_steps
+from invana.runtime.stream import Emitter, broadcaster
 from invana.runtime.workflows import WORKFLOWS, Retry, Step
 
 log = logging.getLogger(__name__)

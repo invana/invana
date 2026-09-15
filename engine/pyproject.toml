@@ -150,7 +150,8 @@ ignore = [
 "src/invana/apps/sessions/services.py" = ["PLC0415"]
 "src/invana/apps/skills/routes.py" = ["PLC0415"]
 "src/invana/runtime/runtime.py" = ["PLC0415"]
-"src/invana/runtime/tasks.py" = ["PLC0415"]
+"src/invana/runtime/catalogue/intent.py" = ["PLC0415"]
+"src/invana/runtime/catalogue/work.py" = ["PLC0415"]
 # Alembic revisions import the registry lazily so the seed and the runtime
 # cannot drift; a top-level import would run at Alembic discovery time.
 "src/invana/core/migrations/versions/*" = ["PLC0415"]

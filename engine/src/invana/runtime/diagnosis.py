@@ -6,7 +6,7 @@ drawn from what the failure allows — never invented. The LLM is not consulted.
 
 from __future__ import annotations
 
-from invana.runtime.tasks import TaskFailure
+from invana.runtime.catalogue import TaskFailure
 
 _SUMMARY = {
     "timeout": "The graph did not answer in time.",

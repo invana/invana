@@ -15,13 +15,13 @@ from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.sessions import services as session_services
 from invana.apps.sessions.models import SessionMessage
 from invana.apps.sessions.schemas import SendMessage
+from invana.runtime import catalogue as task_registry
 from invana.runtime import services as thinking_services
-from invana.runtime import tasks as task_registry
 from invana.runtime import workflows
+from invana.runtime.catalogue import NeedsInput, Out, TaskFailure
 from invana.runtime.models import Thinking, ThinkingStep
 from invana.runtime.runtime import ThinkingRuntime
 from invana.runtime.stream import replay
-from invana.runtime.tasks import NeedsInput, Out, TaskFailure
 from invana.runtime.workflows import Retry, Step, Workflow
 
 pytestmark = pytest.mark.asyncio
