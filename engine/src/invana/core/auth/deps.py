@@ -16,9 +16,9 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth.jwt import InvalidTokenError, decode_access_token
-from invana.auth.models import User
-from invana.auth.tokens import (
+from invana.core.auth.jwt import InvalidTokenError, decode_access_token
+from invana.core.auth.models import User
+from invana.core.auth.tokens import (
     PersonalAccessTokenRefusal,
     is_personal_access_token,
     resolve_personal_access_token,

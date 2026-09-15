@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Imported for their side effect on Base.metadata: the conftest's `create_all`
 # only builds the tables whose models have been imported by collection time.
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.datasets.models import Dataset, ImportJob
 from invana.graphs.models import Graph, GraphConnection
 from invana.graphs.services import (

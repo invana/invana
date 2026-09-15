@@ -17,8 +17,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth.deps import require_superuser
-from invana.auth.models import User
+from invana.core.auth.deps import require_superuser
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.events.notify import EventBroadcaster, iter_frames
 from invana.events.schemas import EventListResponse

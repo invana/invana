@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents.schemas import AgentRead, SkillUsageResponse, SkillUsageStep
 from invana.agents.store import AgentStore
-from invana.auth.deps import get_current_user
-from invana.auth.models import User
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.graphs.deps import (
     require_graph_member,

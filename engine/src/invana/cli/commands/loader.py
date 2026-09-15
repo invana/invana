@@ -211,8 +211,8 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
     """
     from sqlalchemy import or_, select
 
-    from invana.auth.models import User
     from invana.cli.principal import shell_label
+    from invana.core.auth.models import User
     from invana.core.db import create_db_engine, create_session_factory
     from invana.core.settings import settings
     from invana.graphs import services

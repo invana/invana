@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from invana.agents.models import Agent
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.events.models import Event
 from invana.events.schemas import ActorRef, EventListResponse, EventRead, OnBehalfOfRef
 

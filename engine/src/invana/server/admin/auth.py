@@ -22,8 +22,8 @@ from starlette.responses import Response
 from starlette_admin.auth import AdminUser, AuthProvider
 from starlette_admin.exceptions import LoginFailed
 
-from invana.auth.models import User
-from invana.auth.passwords import verify_password
+from invana.core.auth.models import User
+from invana.core.auth.passwords import verify_password
 
 if TYPE_CHECKING:
     from fastapi import FastAPI

@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from invana.auth.passwords import verify_password
-from invana.auth.services import (
+from invana.core.auth.passwords import verify_password
+from invana.core.auth.services import (
     admin_set_password,
     find_user_by_email_or_username,
     provision_user,

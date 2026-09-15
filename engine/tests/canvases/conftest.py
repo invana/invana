@@ -10,9 +10,10 @@ import uuid
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-# Import every model whose table the FKs touch so `create_all` builds them.
-from invana.auth.models import User
 from invana.canvases.models import Canvas  # noqa: F401
+
+# Import every model whose table the FKs touch so `create_all` builds them.
+from invana.core.auth.models import User
 from invana.core.models import Base
 from invana.core.settings import settings
 from invana.events.models import Event  # noqa: F401

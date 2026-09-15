@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth.models import PersonalAccessToken, RefreshToken
+from invana.core.auth.models import PersonalAccessToken, RefreshToken
 from invana.core.settings import settings
 
 

@@ -6,6 +6,6 @@ User-level deps live here; graph-scoped deps live in
 :mod:`invana.graphs.deps`.
 """
 
-from invana.auth.deps import get_current_user, require_superuser
+from invana.core.auth.deps import get_current_user, require_superuser
 
 __all__ = ["get_current_user", "require_superuser"]

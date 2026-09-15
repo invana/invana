@@ -9,10 +9,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth import services
-from invana.auth.deps import get_current_user, require_session_auth, require_superuser
-from invana.auth.models import User
-from invana.auth.schemas import (
+from invana.core.auth import services
+from invana.core.auth.deps import get_current_user, require_session_auth, require_superuser
+from invana.core.auth.models import User
+from invana.core.auth.schemas import (
     AuthResponse,
     ChangePasswordRequest,
     DeleteMeRequest,

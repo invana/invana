@@ -33,8 +33,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth.deps import get_current_user
-from invana.auth.models import User
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.events import actions as event_actions
 from invana.events.services import emit_event

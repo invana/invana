@@ -31,8 +31,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from invana.auth.deps import get_current_user
-from invana.auth.models import User
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.datasets.models import Dataset, ImportJob
 from invana.datasets.schemas import (

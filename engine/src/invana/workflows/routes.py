@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.auth.deps import get_current_user
-from invana.auth.models import User
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.events import actions
 from invana.events.services import current_trace_id, emit_event

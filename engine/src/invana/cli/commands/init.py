@@ -16,8 +16,8 @@ import re
 import click
 from fastapi import HTTPException
 
-from invana.auth.passwords import WeakPasswordError
-from invana.auth.services import any_superuser_exists, bootstrap_root
+from invana.core.auth.passwords import WeakPasswordError
+from invana.core.auth.services import any_superuser_exists, bootstrap_root
 from invana.core.db import create_db_engine, create_session_factory
 from invana.core.settings import settings
 

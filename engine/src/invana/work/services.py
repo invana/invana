@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents import services as agent_services
 from invana.agents.models import Agent
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.events import actions
 from invana.events.models import ActorKind, Event
 from invana.events.services import current_trace_id, diff_changed_fields, emit_event

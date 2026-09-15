@@ -188,7 +188,7 @@ name = "core is independent"
 type = "forbidden"
 source_modules = [
     "invana.core",
-    "invana.auth", "invana.events",
+    "invana.events",
 ]
 forbidden_modules = [
     "invana.graph",
@@ -198,8 +198,11 @@ forbidden_modules = [
     "invana.thinking", "invana.server", "invana.cli",
 ]
 ignore_imports = [
-    # auth ↔ graphs — the membership check is in auth/services.py. Closes at 1.4.
-    "invana.auth.services -> invana.graphs.models",
+    # auth → graphs — `UserOut.graphs` embeds the caller's memberships in every
+    # auth response, so the edge is a composition, not a stray import. It closes
+    # with the `MembershipReader` protocol at code-shape §7 step 7, not by moving
+    # a function. refactor-plan.md "Why the membership check does not come out here".
+    "invana.core.auth.services -> invana.graphs.models",
     # events ↔ agents — store.py resolves an agent's name at read time. Closes at 1.5.
     "invana.events.store -> invana.agents.models",
     # events ↔ graphs — events/routes.py lives in core. Closes at 1.6.
@@ -216,11 +219,11 @@ layers = [
     "invana.thinking",
     "invana.graphs : invana.modeller : invana.canvases : invana.explorer : invana.datasets : invana.sessions : invana.skills : invana.agents : invana.workflows : invana.work : invana.llm : invana.llm_providers : invana.projects",
     "invana.graph",
-    "invana.core : invana.auth : invana.events",
+    "invana.core : invana.events",
 ]
 ignore_imports = [
     # core → apps: the same four edges as contract 1.
-    "invana.auth.services -> invana.graphs.models",
+    "invana.core.auth.services -> invana.graphs.models",
     "invana.events.store -> invana.agents.models",
     "invana.events.routes -> invana.graphs.deps",
     "invana.events.routes -> invana.graphs.models",

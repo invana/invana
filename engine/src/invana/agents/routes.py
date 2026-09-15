@@ -34,8 +34,8 @@ from invana.agents.schemas import (
     RetirePreview,
     RetireRequest,
 )
-from invana.auth.deps import get_current_user
-from invana.auth.models import User
+from invana.core.auth.deps import get_current_user
+from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.events.schemas import EventListResponse
 from invana.events.store import EventFilter, EventStore

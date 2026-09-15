@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.agents.models import Agent
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.events import actions
 from invana.events.services import current_trace_id, diff_changed_fields, emit_event
 from invana.projects.models import Project, ProjectAssignment, ProjectStatus

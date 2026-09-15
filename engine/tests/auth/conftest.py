@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 # Import every model module so they register on the shared Base.metadata before
 # create_all — provision_user/admin_set_password touch users + events tables.
-import invana.auth.models
+import invana.core.auth.models
 import invana.events.models
 import invana.graphs.models  # noqa: F401
 from invana.core.models import Base

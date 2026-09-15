@@ -10,7 +10,7 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.graphs.models import Graph
 from invana.modeller.links import (
     LinkRefused,

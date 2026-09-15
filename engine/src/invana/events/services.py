@@ -121,7 +121,7 @@ async def emit_event(
         details=safe_details,
         trace_id=trace_id,
     )
-    # Imported here, not at module scope: the store reaches `invana.auth`, whose
+    # Imported here, not at module scope: the store reaches `invana.core.auth`, whose
     # package imports the deps that emit events, and a CLI that imports `graphs`
     # first walked that circle before this module had finished defining itself.
     from invana.events.store import EventStore

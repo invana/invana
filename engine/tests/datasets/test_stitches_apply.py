@@ -11,7 +11,7 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.datasets.models import Dataset
 from invana.datasets.stitches import apply_bundle
 from invana.graphs.models import Graph

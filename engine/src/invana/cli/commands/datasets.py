@@ -11,8 +11,8 @@ from pathlib import Path
 import click
 from sqlalchemy import or_, select
 
-from invana.auth.models import User
 from invana.cli.principal import invocation, shell_label
+from invana.core.auth.models import User
 from invana.core.db import create_db_engine, create_session_factory
 from invana.datasets.importer import DatasetImportError, import_dataset
 from invana.graphs.models import Graph

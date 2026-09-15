@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from invana.auth.schemas import MePatchRequest
-from invana.auth.services import patch_me, provision_user
+from invana.core.auth.schemas import MePatchRequest
+from invana.core.auth.services import patch_me, provision_user
 
 
 @pytest.mark.asyncio

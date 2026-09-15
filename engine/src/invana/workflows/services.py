@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.agents.envelope import DEFAULT_REQUIRE
 from invana.agents.models import Agent, AgentStatus
 from invana.agents.registry import TEMPLATES
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.graphs.models import Graph
 from invana.thinking.models import Thinking, ThinkingStep
 from invana.workflows.models import Workflow, WorkflowSource

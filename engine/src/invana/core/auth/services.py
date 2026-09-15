@@ -17,10 +17,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from invana.auth import jwt as jwt_codec
-from invana.auth.models import PersonalAccessToken, User
-from invana.auth.passwords import WeakPasswordError, hash_password, verify_password
-from invana.auth.schemas import (
+from invana.core.auth import jwt as jwt_codec
+from invana.core.auth.models import PersonalAccessToken, User
+from invana.core.auth.passwords import WeakPasswordError, hash_password, verify_password
+from invana.core.auth.schemas import (
     USERNAME_MAX,
     USERNAME_MIN,
     AuthResponse,
@@ -37,7 +37,7 @@ from invana.auth.schemas import (
     UsernameAvailabilityResponse,
     UserOut,
 )
-from invana.auth.tokens import (
+from invana.core.auth.tokens import (
     find_active_refresh_token,
     generate_personal_access_token,
     hash_token,

@@ -31,7 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.core.models import Base
 from invana.modeller.models import GraphModel
 

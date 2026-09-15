@@ -11,10 +11,10 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from invana.agents.models import Agent  # noqa: F401
+from invana.canvases.models import Canvas, CanvasState  # noqa: F401
 
 # Import all models so metadata is fully populated for autogenerate.
-from invana.auth.models import RefreshToken, User  # noqa: F401
-from invana.canvases.models import Canvas, CanvasState  # noqa: F401
+from invana.core.auth.models import RefreshToken, User  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
 from invana.datasets.models import Dataset, ImportJob  # noqa: F401

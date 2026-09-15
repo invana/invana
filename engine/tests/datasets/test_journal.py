@@ -13,7 +13,7 @@ import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 
-from invana.auth.models import User
+from invana.core.auth.models import User
 from invana.datasets.bulk import record_bulk_load
 from invana.datasets.models import Dataset, ImportJob
 from invana.datasets.routes import get_run, list_runs

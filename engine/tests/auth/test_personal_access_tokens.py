@@ -15,15 +15,15 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 
-from invana.auth.models import PersonalAccessToken
-from invana.auth.schemas import PersonalAccessTokenCreateRequest
-from invana.auth.services import (
+from invana.core.auth.models import PersonalAccessToken
+from invana.core.auth.schemas import PersonalAccessTokenCreateRequest
+from invana.core.auth.services import (
     create_personal_access_token,
     list_personal_access_tokens,
     provision_user,
     revoke_personal_access_token,
 )
-from invana.auth.tokens import PAT_PREFIX, hash_token
+from invana.core.auth.tokens import PAT_PREFIX, hash_token
 from invana.core.db import get_session
 from invana.core.settings import settings
 from invana.server.app import create_app
