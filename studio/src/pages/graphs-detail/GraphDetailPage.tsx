@@ -1988,7 +1988,7 @@ export function GraphDetailPage() {
 					setWorkKind("lineage");
 					openWorkPanel("agents");
 				}}
-				// The Plan tab and the `plan` canvas are one view; the other three
+				// The Plan tab and the `plan` canvas are one view; the other four
 				// tabs read the project, so they leave whatever is drawn alone.
 				onTabChange={(tab) => {
 					if (tab === "plan" && selectedProjectKey) setWorkKind("plan");

@@ -106,6 +106,8 @@ export interface Project {
 	status: "active" | "archived";
 	created_by_kind: string;
 	created_by_id: string | null;
+	/** Resolved by the engine — the heading says a name, never an id. */
+	created_by_name: string | null;
 	created_at: string;
 	updated_at: string;
 	task_count: number;

@@ -10,10 +10,16 @@
  * dependency graph is the one the agents obey. What the row shows instead is
  * the *reason* for its position: `after #1`, `waits on #4, #5`.
  *
- * The project detail is four tabs, and each answers a different question about
+ * The project detail is five tabs, and each answers a different question about
  * the same six tasks: **Tasks** what is there, **Plan** what order it goes in,
- * **Agents** who is on it, **Activity** what has happened. They are tabs rather
- * than four panels because switching between them is how a project is read.
+ * **Agents** who is on it, **Activity** what has happened, **Details** what the
+ * project *is*. They are tabs rather than five panels because switching between
+ * them is how a project is read.
+ *
+ * Above the tabs sits the heading — the name, who wrote it and when, and the
+ * purpose clamped to three lines. There is no second `← Projects` row: the
+ * panel breadcrumb is the only way back, and the row it replaced cost the
+ * project its title (PT8 · PT9, docs/for-developers/modules/work/features/projects-and-tasks.md).
  */
 
 import {
@@ -35,10 +41,18 @@ import {
 } from "@/pages/graphs-detail/shared/ListPanel";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
-import type { PlanTask, Project, Task, ThinkingSummary } from "@/types/work";
+import type {
+	PlanTask,
+	Project,
+	ProjectUpdate,
+	Task,
+	ThinkingSummary,
+} from "@/types/work";
+import { ClampedText } from "@/ui/ClampedText";
 import { FilterSelect } from "@/ui/FilterSelect";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PrincipalChip } from "@/ui/PrincipalChip";
+import { Input, Label, Textarea } from "@invana/forms";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -49,6 +63,7 @@ import {
 	Button,
 	CardFooter,
 	FilterBar,
+	PropertyList,
 	PropertyRow,
 	Spinner,
 	Tabs,
@@ -57,7 +72,15 @@ import {
 	TabsTrigger,
 	cn,
 } from "@invana/ui";
-import { Archive, FolderOpen, Plus, Spline, UserPlus } from "lucide-react";
+import {
+	Archive,
+	ArchiveRestore,
+	FolderOpen,
+	Pencil,
+	Plus,
+	Spline,
+	UserPlus,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 /**
@@ -100,7 +123,7 @@ interface Props {
 	onTabChange?: (tab: ProjectTab) => void;
 }
 
-export type ProjectTab = "tasks" | "plan" | "agents" | "activity";
+export type ProjectTab = "tasks" | "plan" | "agents" | "activity" | "details";
 
 export function ProjectsPanel({
 	username,
@@ -237,12 +260,18 @@ export function ProjectsPanel({
 					{selected ? (
 						<ProjectDetail
 							project={selected}
+							onUpdate={(data, onDone) =>
+								mutations.update.mutate(
+									{ key: selected.key, data },
+									{ onSuccess: () => onDone?.() },
+								)
+							}
+							isSaving={mutations.update.isPending}
 							plan={plan.data}
 							tasks={tasks.data?.items ?? []}
 							isLoading={plan.isLoading}
 							selectedTaskId={selectedTaskId}
 							onSelectTask={onSelectTask}
-							onBack={() => onSelectProject(null)}
 							onOpenPlanCanvas={onOpenPlanCanvas}
 							onOpenTask={onOpenTask}
 							onOpenAgent={onOpenAgent}
@@ -254,6 +283,12 @@ export function ProjectsPanel({
 								mutations.update.mutate({
 									key: selected.key,
 									data: { status: "archived" },
+								})
+							}
+							onUnarchive={() =>
+								mutations.update.mutate({
+									key: selected.key,
+									data: { status: "active" },
 								})
 							}
 						/>
@@ -279,13 +314,26 @@ export function ProjectsPanel({
 												key={project.id}
 												active={project.key === selectedProjectKey}
 												onClick={() => onSelectProject(project.key)}
-												title={project.name}
+												// Archived rides on the name, not in the counts (PT12):
+												// it is the fact that changes what the row means, and a
+												// state folded into a sentence of counts is read last.
+												title={
+													project.status === "archived" ? (
+														<span className="flex min-w-0 items-center gap-1.5">
+															<span className="truncate">{project.name}</span>
+															<DetailStatus className="shrink-0">
+																archived
+															</DetailStatus>
+														</span>
+													) : (
+														project.name
+													)
+												}
 												subtitle={
 													<span>
 														{project.open_task_count} open of{" "}
 														{project.task_count} task
 														{project.task_count === 1 ? "" : "s"}
-														{project.status === "archived" ? " · archived" : ""}
 													</span>
 												}
 											/>
@@ -316,12 +364,14 @@ function ProjectDetail({
 	planTask,
 	runByTask,
 	onSelectTask,
-	onBack,
 	onOpenPlanCanvas,
 	onOpenTask,
 	onOpenAgent,
 	onNewTask,
 	onArchive,
+	onUnarchive,
+	onUpdate,
+	isSaving,
 	onTabChange,
 }: {
 	project: Project;
@@ -338,12 +388,14 @@ function ProjectDetail({
 	planTask: PlanTask | null;
 	runByTask: Map<string, ThinkingSummary>;
 	onSelectTask: (id: string | null) => void;
-	onBack: () => void;
 	onOpenPlanCanvas?: (key: string) => void;
 	onOpenTask?: (id: string) => void;
 	onOpenAgent?: (id: string) => void;
 	onNewTask: () => void;
 	onArchive: () => void;
+	onUnarchive: () => void;
+	onUpdate: (data: ProjectUpdate, onDone?: () => void) => void;
+	isSaving: boolean;
 	onTabChange?: (tab: ProjectTab) => void;
 }) {
 	const [tab, setTab] = useState<ProjectTab>("tasks");
@@ -412,26 +464,47 @@ function ProjectDetail({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex items-center gap-2 border-b px-3 py-1.5">
-				<button
-					type="button"
-					onClick={onBack}
-					className="shrink-0 text-sm text-muted-foreground hover:text-foreground"
-				>
-					← Projects
-				</button>
-				{project.status === "archived" ? (
-					<DetailStatus>archived</DetailStatus>
-				) : null}
+			{/*
+			 * The heading: the project, not the way back (PT8). The panel
+			 * breadcrumb above already says `Projects › hey` and is clickable, so a
+			 * second `← Projects` row spent the one line the title wanted.
+			 */}
+			<div className="shrink-0 border-b px-3 pb-2 pt-2">
+				<div className="flex items-start gap-2">
+					<h2 className="min-w-0 flex-1 text-base font-semibold leading-tight text-foreground">
+						{project.name}
+					</h2>
+					{project.status === "archived" ? (
+						<DetailStatus>archived</DetailStatus>
+					) : null}
+				</div>
+				<div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+					<span>created by</span>
+					<PrincipalChip
+						name={project.created_by_name ?? "unknown"}
+						kind={project.created_by_kind === "agent" ? "agent" : "user"}
+					/>
+					<span title={new Date(project.created_at).toLocaleString()}>
+						· {new Date(project.created_at).toLocaleDateString()}
+					</span>
+				</div>
+				{/* The goal, in the author's words — the thing every agent on this
+				    project plans from, so it sits above the tabs rather than inside
+				    one, and clamped so the Todos under it survive (PT9). */}
+				{project.description ? (
+					<ClampedText className="mt-1.5 text-sm text-foreground">
+						{project.description}
+					</ClampedText>
+				) : (
+					<button
+						type="button"
+						onClick={() => setTabAndNotify("details")}
+						className="mt-1.5 text-sm text-muted-foreground underline-offset-2 hover:underline"
+					>
+						No purpose written yet — add one
+					</button>
+				)}
 			</div>
-
-			{/* The goal, in the author's words. It is the thing every agent on this
-			    project plans from, so it sits above the tabs rather than inside one. */}
-			{project.description ? (
-				<p className="shrink-0 px-4 pb-1 pt-2 text-sm text-foreground">
-					{project.description}
-				</p>
-			) : null}
 
 			<Tabs
 				size="sm"
@@ -439,13 +512,14 @@ function ProjectDetail({
 				onValueChange={(v) => setTabAndNotify(v as ProjectTab)}
 				className="flex min-h-0 flex-1 flex-col"
 			>
-				<TabsList className="w-full justify-start gap-1 px-3">
+				<TabsList className="w-full justify-start gap-1 overflow-x-auto px-3">
 					<TabsTrigger value="tasks">Tasks ({planTasks.length})</TabsTrigger>
 					<TabsTrigger value="plan">Plan</TabsTrigger>
 					<TabsTrigger value="agents">
 						Agents ({staff.filter((s) => s.kind === "agent").length})
 					</TabsTrigger>
 					<TabsTrigger value="activity">Activity</TabsTrigger>
+					<TabsTrigger value="details">Details</TabsTrigger>
 				</TabsList>
 
 				{/* ── Tasks ─────────────────────────────────────────────────────── */}
@@ -700,6 +774,15 @@ function ProjectDetail({
 							))
 					)}
 				</TabsContent>
+
+				{/* ── Details ───────────────────────────────────────────────────── */}
+				<TabsContent value="details" className="min-h-0 flex-1 overflow-y-auto">
+					<ProjectDetailsTab
+						project={project}
+						onUpdate={onUpdate}
+						isSaving={isSaving}
+					/>
+				</TabsContent>
 			</Tabs>
 
 			{planTask ? (
@@ -731,14 +814,23 @@ function ProjectDetail({
 						<UserPlus /> Staff…
 					</Button>
 				)}
-				{project.status === "active" ? (
-					<>
-						<span className="flex-1" />
-						<Button size="sm" variant="ghost" onClick={onArchive}>
-							<Archive /> Archive
-						</Button>
-					</>
-				) : null}
+				<span className="flex-1" />
+				{/* One slot, both directions (PT11) — the control that froze the
+				    project is the control that thaws it. */}
+				{project.status === "archived" ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						title="Move it back to active — its tasks become writable again"
+						onClick={onUnarchive}
+					>
+						<ArchiveRestore /> Unarchive
+					</Button>
+				) : (
+					<Button size="sm" variant="ghost" onClick={onArchive}>
+						<Archive /> Archive
+					</Button>
+				)}
 			</CardFooter>
 
 			<PanelStatusBar
@@ -790,6 +882,147 @@ function ProjectDetail({
 				]}
 				right={tab === "plan" ? "drag to link" : "⌘N new task"}
 			/>
+		</div>
+	);
+}
+
+/**
+ * **Details** — what the project *is*, and the only place it is edited (PT10).
+ *
+ * Read mode is the detail grammar: labelled rows of fact, no containers, so
+ * nothing reads as a disabled form. `Edit` swaps the two fields that are
+ * *authored* — name and purpose — for real inputs; key, creator and the
+ * timestamps stay rows, because they are records of what happened and there is
+ * nothing to type into them.
+ *
+ * In place rather than in a dialog: a modal over a 400px panel covers the thing
+ * being edited, and the purpose is written while looking at the Todos it is
+ * meant to explain.
+ */
+function ProjectDetailsTab({
+	project,
+	onUpdate,
+	isSaving,
+}: {
+	project: Project;
+	onUpdate: (data: ProjectUpdate, onDone?: () => void) => void;
+	isSaving: boolean;
+}) {
+	const [editing, setEditing] = useState(false);
+	const [name, setName] = useState(project.name);
+	const [description, setDescription] = useState(project.description);
+
+	const start = () => {
+		setName(project.name);
+		setDescription(project.description);
+		setEditing(true);
+	};
+
+	if (editing) {
+		return (
+			<form
+				className="flex flex-col gap-3 p-3"
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (!name.trim()) return;
+					onUpdate({ name: name.trim(), description: description.trim() }, () =>
+						setEditing(false),
+					);
+				}}
+			>
+				<div className="flex flex-col gap-1.5">
+					<Label htmlFor="project-name">Name</Label>
+					<Input
+						id="project-name"
+						ref={focusOnMount}
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+						placeholder="Project name"
+					/>
+				</div>
+				<div className="flex flex-col gap-1.5">
+					<Label htmlFor="project-purpose">Purpose</Label>
+					<Textarea
+						id="project-purpose"
+						rows={6}
+						value={description}
+						onChange={(e) => setDescription(e.target.value)}
+						placeholder="What this project is for — the goal every agent on it plans from."
+					/>
+				</div>
+				<div className="flex items-center gap-2">
+					<Button type="submit" size="sm" disabled={isSaving || !name.trim()}>
+						{isSaving ? "Saving…" : "Save"}
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						onClick={() => setEditing(false)}
+					>
+						Cancel
+					</Button>
+				</div>
+			</form>
+		);
+	}
+
+	return (
+		<div className="flex flex-col gap-2.5 p-3">
+			<PropertyList labelWidth={92}>
+				<PropertyRow label="key" mono>
+					{project.key}
+				</PropertyRow>
+				<PropertyRow label="purpose">
+					{project.description ? (
+						<span className="whitespace-pre-line">{project.description}</span>
+					) : (
+						<span className="text-muted-foreground">
+							No purpose written yet
+						</span>
+					)}
+				</PropertyRow>
+				<PropertyRow label="status">
+					<DetailStatus tone={project.status === "archived" ? "muted" : "info"}>
+						{project.status}
+					</DetailStatus>
+					{project.status === "archived" ? (
+						<DetailProse>
+							its tasks are read-only until it is unarchived
+						</DetailProse>
+					) : null}
+				</PropertyRow>
+				<PropertyRow label="created by">
+					<PrincipalChip
+						name={project.created_by_name ?? "unknown"}
+						kind={project.created_by_kind === "agent" ? "agent" : "user"}
+					/>
+				</PropertyRow>
+				<PropertyRow label="created">
+					{new Date(project.created_at).toLocaleString()}
+				</PropertyRow>
+				<PropertyRow label="updated">
+					{new Date(project.updated_at).toLocaleString()}
+				</PropertyRow>
+				<PropertyRow label="tasks">
+					{project.open_task_count} open of {project.task_count}
+				</PropertyRow>
+			</PropertyList>
+			<div>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={project.status === "archived"}
+					title={
+						project.status === "archived"
+							? "An archived project is frozen — unarchive it to edit its name and purpose"
+							: "Edit the name and purpose"
+					}
+					onClick={start}
+				>
+					<Pencil /> Edit
+				</Button>
+			</div>
 		</div>
 	);
 }
