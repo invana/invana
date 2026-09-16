@@ -120,7 +120,7 @@ class AgentManager:
         include_ephemeral: bool = False,
         include_retired: bool = False,
     ) -> list[Agent]:
-        await self.self.seed_agents(session, graph=graph)
+        await self.seed_agents(session, graph=graph)
         return await self.querysets.list_for_graph(
             session, graph.id, include_ephemeral=include_ephemeral, include_retired=include_retired
         )
