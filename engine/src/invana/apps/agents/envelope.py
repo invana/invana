@@ -74,6 +74,11 @@ class PlanStep:
     task: str
     label: str
     args: dict[str, Any] = field(default_factory=dict)
+    #: The plan node's own retry policy, when it declares one. ``tasks.retry``
+    #: has existed since M2 and ``steps_of`` has always exported it, but nothing
+    #: read it — a plan could state a retry policy, render it to YAML, and have
+    #: it silently ignored at dispatch (task-model-migration § 6.5).
+    retry: dict[str, Any] | None = None
     #: The ``tasks`` row this step came from, when it came from the library.
     #: Null on a generated plan, which has no rows yet. It is carried through
     #: validation and pinning so ``TaskRun.task_id`` can name the node that ran
@@ -96,17 +101,21 @@ class PlanStep:
         if not isinstance(args, dict):
             raise PlanRejected([f"step {index} ({task}): 'args' is not an object"])
         task_id = raw.get("task_id")
+        retry = raw.get("retry")
         return cls(
             id=str(raw.get("id") or f"{task}_{index}"),
             task=task,
             label=label,
             args=args,
+            retry=retry if isinstance(retry, dict) and retry else None,
             task_id=task_id if isinstance(task_id, str) and task_id else None,
         )
 
     def as_dict(self) -> dict:
         out = {"id": self.id, "task": self.task, "label": self.label, "args": self.args}
         # Only when set, so a generated plan's snapshot keeps the shape it had.
+        if self.retry:
+            out["retry"] = self.retry
         if self.task_id:
             out["task_id"] = self.task_id
         return out
@@ -268,6 +277,7 @@ def apply_pins(steps: list[PlanStep], envelope: Envelope) -> list[PlanStep]:
             task=s.task,
             label=s.label,
             args={**s.args, **envelope.pinned_args(s.task)},
+            retry=s.retry,
             task_id=s.task_id,
         )
         for s in steps

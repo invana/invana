@@ -293,7 +293,14 @@ class TaskRuntime:
                     )
                 ).scalar_one_or_none()
 
-            wf = WORKFLOWS[th.workflow_key]
+            # **Lenient, because a library plan is the normal case now**
+            # (task-model-migration § 6.5). `workflow_key` on an import run is
+            # `dataset-import@1`, which `WORKFLOWS` does not hold and is not
+            # meant to: the three keys left in it are what a session opens
+            # against, and they retire in M12. Subscripting here is what kept
+            # ingestion running inline — the run raised `KeyError` before a
+            # single node was dispatched.
+            wf = WORKFLOWS.get(th.workflow_key)
             # A cursor exists only after a pause for input, so it is also how a
             # run knows it is *resuming*: this pass answers `question`, and
             # `prompt` below is the answer the user gave.
@@ -336,7 +343,7 @@ class TaskRuntime:
                 parameters=params.get("parameters"),
                 provider=provider,
                 history=history,
-                grounding=await load_grounding(db, graph.id) if wf.key != "modeller-generate" else None,
+                grounding=await load_grounding(db, graph.id) if th.workflow_key != "modeller-generate" else None,
                 skills=skills,
                 instructions=graph.instructions or "",
                 agent=agent,
@@ -354,7 +361,7 @@ class TaskRuntime:
                 {
                     "run_id": th.id,
                     "message_id": assistant.id if assistant else None,
-                    "workflow": wf.key,
+                    "workflow": th.workflow_key,
                     "agent_id": th.agent_id,
                     "agent": agent.name if agent else None,
                     "task_id": th.todo_id,
@@ -422,11 +429,11 @@ class TaskRuntime:
             if i >= len(queued):
                 break
             row = queued[i]
-            step = Step(task_key=row.task_key, label=row.label, retry=_retry_for(wf, row))
+            step = Step(task_key=row.task_key, label=row.label, retry=_retry_for(wf, row, th.plan_snapshot))
             attempt = row.attempt
             # `${steps.x.y}` becomes the value it names, before anything reads
             # the args. The row is rewritten so the trace shows the query that
-            # actually ran; the authored binding survives in `runs.plan`,
+            # actually ran; the authored binding survives in `plan_snapshot`,
             # which is what a replay reads.
             row.args = resolve_bindings(row.args, {r.step_key: r.output or {} for r in queued[:i] if r.step_key})
             while True:
@@ -572,7 +579,7 @@ class TaskRuntime:
     ) -> None:
         th.plan_revision += 1
         payload = plan_payload(steps, source=v.plan_origin or "generated", version=th.plan_revision)
-        th.plan = payload
+        th.plan_snapshot = payload
         th.plan_origin = v.plan_origin
         if v.task_plan_id:
             th.task_plan_id = v.task_plan_id

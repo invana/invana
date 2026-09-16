@@ -173,7 +173,7 @@ async def queue_plan_steps(
 
 def plan_payload(steps: list[PlanStep], *, source: str, version: int) -> dict:
     """The ``plan.proposed`` / ``plan.revised`` emission, and what lands in
-    ``runs.plan`` — the same document, so the trace replays what ran."""
+    ``task_runs.plan_snapshot`` — the same document, so the trace replays what ran."""
     return {
         "version": version,
         "source": source,

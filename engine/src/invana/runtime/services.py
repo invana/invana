@@ -503,7 +503,7 @@ async def list_runs(
         # And it must *have* a plan — promotion copies that document into the
         # entry, so a run whose plan was never recorded is not promotable, and
         # offering it would hand a person a button that always fails.
-        stmt = stmt.where(TaskRun.plan_origin == "generated", TaskRun.plan.isnot(None))
+        stmt = stmt.where(TaskRun.plan_origin == "generated", TaskRun.plan_snapshot.isnot(None))
     rows = list((await db.execute(stmt.order_by(TaskRun.queued_at.desc()).limit(limit))).scalars())
     if not rows:
         return [], 0

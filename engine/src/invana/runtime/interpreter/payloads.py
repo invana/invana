@@ -7,6 +7,7 @@ so the loop module is the control flow and nothing else.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from datetime import UTC, datetime
 
@@ -39,7 +40,43 @@ _TRANSIENT_RETRY = Retry(max_attempts=3, on=frozenset({"transient"}))
 _RETRY_BY_TASK: dict[str, Retry] = {"execute_graph_query": _TRANSIENT_RETRY}
 
 
-def _retry_for(wf, row: TaskRun) -> Retry:
+def _retry_from_plan(plan: dict | None, row: TaskRun) -> Retry | None:
+    """The retry policy the plan node declares, read out of the frozen plan.
+
+    Shaping, not IO: the snapshot is already in memory on the run, and it is
+    what a replay reads — so a node's policy is read from the same document that
+    records what ran. ``tasks.retry`` has existed since M2 and nothing honoured
+    it (task-model-migration § 6.5).
+    """
+    for step in (plan or {}).get("steps") or ():
+        if isinstance(step, dict) and step.get("id") == row.step_key:
+            declared = step.get("retry")
+            if not isinstance(declared, dict) or not declared:
+                return None
+            fields = {f.name for f in dataclasses.fields(Retry)}
+            kwargs = {k: v for k, v in declared.items() if k in fields}
+            if "on" in kwargs:
+                kwargs["on"] = frozenset(kwargs["on"] or ())
+            try:
+                return Retry(**kwargs)
+            except TypeError:
+                # A policy the grammar does not describe is not a reason to
+                # refuse the step — it falls through to the default below.
+                log.warning("run %s: unreadable retry policy on step %s", row.parent_run_id, row.step_key)
+                return None
+    return None
+
+
+def _retry_for(wf, row: TaskRun, plan: dict | None = None) -> Retry:
+    """**The plan declares, the runtime executes.**
+
+    Three sources, most specific first: the plan node's own policy, the static
+    workflow's declaration for this task, then the per-task default. A planned
+    step used to have no way to state one, which is why the fallback existed.
+    """
+    from_plan = _retry_from_plan(plan, row)
+    if from_plan is not None:
+        return from_plan
     declared = next((s for s in getattr(wf, "steps", ()) if s.task_key == row.task_key), None)
     if declared is not None:
         return declared.retry
