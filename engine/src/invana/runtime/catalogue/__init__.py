@@ -1,27 +1,33 @@
-"""The catalogue — the closed set of steps a plan may name
-(docs/for-developers/modules/platform/features/runtime.md §2).
+"""The catalogue — the **closed** set of steps a plan may name
+(docs/for-developers/orchestration.md §0.6).
 
-``TASKS`` is the registry: a plan step names a key, and the interpreter
-dispatches the callable behind it. Nothing outside this package may add one,
-which is what makes the set closed and a plan checkable before it runs.
+``CATALOGUE`` is the declaration: every entry carries the bound it spends, the
+args it parses, the outputs it promises and what must run before it. ``TASKS``
+is the dispatch table derived from it. Nothing outside this package adds an
+entry, which is what makes the set closed and a plan checkable before it runs —
+an app that could register one would close an import cycle *and* make the
+envelope advisory (building-engine/the-runtime-package.md §1).
 
-One module per step group:
+**One module per bound**, because the group is what the envelope ceilings:
 
-| Module | Steps |
-|---|---|
-| `contract` | what a step is handed and may raise — no steps of its own |
-| `intent` | `understand_intent` · `plan_workflow` |
-| `query` | `translate_thought` · `validate_query` · `execute_graph_query` · `shape_for_canvas` · `verify_result` |
-| `modelling` | `understand_ask` · `propose_model` · `validate_proposal` |
-| `work` | `spawn_agent` · `delegate` · `await_delegations` · `create_task` |
+| Module | Bound | Entries |
+|---|---|---|
+| `contract` | — | what a step is handed and may raise; declares no entry |
+| `registry` | — | the shape of a declaration |
+| `pure` | *none* | `validate_query` · `shape_for_canvas` · `verify_result` · `await_delegations` |
+| `graph_read` | `graph_read` | `execute_graph_query` |
+| `schema_write` | `schema_write` | `understand_ask` · `validate_proposal` |
+| `llm` | `llm` | `understand_intent` · `plan_workflow` · `translate_thought` · `propose_model` |
+| `work_write` | `work_write` | `spawn_agent` · `delegate` · `create_task` |
 
-The registry keys are the plan vocabulary and are **not** module paths: they
-are stored in `thinking_steps.task_key` and read by Studio, so they never
-change when a step moves between modules here.
+The keys are the plan vocabulary and are **not** module paths: they are stored
+in `thinking_steps.task_key` and read by Studio, so they do not change when a
+step moves between modules here.
 """
 
 from __future__ import annotations
 
+from invana.runtime.catalogue import graph_read, llm, pure, schema_write, work_write
 from invana.runtime.catalogue.contract import (
     CannotAnswer,
     NeedsInput,
@@ -34,43 +40,50 @@ from invana.runtime.catalogue.contract import (
     labels_in,
     load_grounding,
     offered_skill_ids,
+    query_language_for,
 )
-from invana.runtime.catalogue.intent import plan_workflow, understand_intent
-from invana.runtime.catalogue.modelling import propose_model_task, understand_ask, validate_proposal_task
-from invana.runtime.catalogue.query import (
-    execute_graph_query,
-    shape_for_canvas,
+from invana.runtime.catalogue.graph_read import execute_graph_query
+from invana.runtime.catalogue.llm import (
+    plan_workflow,
+    propose_model_task,
     translate_thought,
+    understand_intent,
+)
+from invana.runtime.catalogue.pure import (
+    await_delegations,
+    shape_for_canvas,
     validate_query,
     verify_result,
 )
-from invana.runtime.catalogue.work import await_delegations, create_task, delegate, spawn_agent
+from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
+from invana.runtime.catalogue.schema_write import understand_ask, validate_proposal_task
+from invana.runtime.catalogue.work_write import create_task, delegate, spawn_agent
 
-TASKS = {
-    "understand_intent": understand_intent,
-    "spawn_agent": spawn_agent,
-    "delegate": delegate,
-    "await_delegations": await_delegations,
-    "create_task": create_task,
-    "plan_workflow": plan_workflow,
-    "verify_result": verify_result,
-    "translate_thought": translate_thought,
-    "validate_query": validate_query,
-    "execute_graph_query": execute_graph_query,
-    "shape_for_canvas": shape_for_canvas,
-    "understand_ask": understand_ask,
-    "propose_model": propose_model_task,
-    "validate_proposal": validate_proposal_task,
-}
+#: Every declared entry, by key. The closed set.
+CATALOGUE: dict[str, Entry] = build(
+    *pure.ENTRIES.values(),
+    *graph_read.ENTRIES.values(),
+    *schema_write.ENTRIES.values(),
+    *llm.ENTRIES.values(),
+    *work_write.ENTRIES.values(),
+)
+
+#: What the interpreter dispatches — derived, never authored beside CATALOGUE.
+TASKS = {key: entry.run for key, entry in CATALOGUE.items()}
 
 __all__ = [
+    "CATALOGUE",
     "TASKS",
+    "Arg",
+    "Bound",
     "CannotAnswer",
+    "Entry",
     "NeedsInput",
     "Out",
     "RunVars",
     "TaskContext",
     "TaskFailure",
+    "Type",
     "assemble_history",
     "await_delegations",
     "create_task",
@@ -82,6 +95,7 @@ __all__ = [
     "offered_skill_ids",
     "plan_workflow",
     "propose_model_task",
+    "query_language_for",
     "shape_for_canvas",
     "spawn_agent",
     "translate_thought",

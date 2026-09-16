@@ -25,6 +25,7 @@ from invana.apps.workflows.schemas import (
 )
 from invana.core.auth.models import User
 from invana.core.errors import NotFoundError, ValidationError
+from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.models import Thinking, ThinkingStep
 from invana.runtime.querysets import ThinkingQuerySet
 
@@ -65,7 +66,10 @@ class WorkflowRunsManager:
         stats = await self.run_stats(session, graph_id=workflow.graph_id, refs=[workflow.ref])
         _apply_stats(detail, stats.get(workflow.ref))
 
-        nodes, edges = dag_for(workflow)
+        # The `requires` edges are the catalogue's, handed down from band 3 —
+        # the same line the validator enforces, so the picture cannot drift
+        # from what the plan is actually checked against.
+        nodes, edges = dag_for(workflow, requires={k: e.requires for k, e in CATALOGUE.items()})
         pins = pinned_by(workflow, agents)
         detail.nodes = [
             DagNode(

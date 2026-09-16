@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.envelope import Envelope, PlanRejected, PlanStep, apply_pins, validate_plan
 from invana.apps.agents.models import Agent
 from invana.apps.agents.registry import LABELS, Template, template_for
+from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.models import StepStatus, Thinking, ThinkingStep
 
 # The two rows a planning agent always starts with. `understand_intent` is
@@ -77,8 +78,12 @@ def resolve_plan(
     Raises :class:`~invana.apps.agents.envelope.PlanRejected`, which the runtime
     turns into a failure of the *planning* step — so a bad plan fails at step 2
     with a reason, never at step 6 with a surprise.
+
+    **This is where the catalogue crosses the band.** The validator is band 2
+    and the declaration is band 3, so the runtime hands its own catalogue down
+    rather than the envelope reaching up for it.
     """
-    validated = validate_plan(raw_steps, envelope)
+    validated = validate_plan(raw_steps, envelope, catalogue=CATALOGUE)
     return apply_pins(validated, envelope), source
 
 

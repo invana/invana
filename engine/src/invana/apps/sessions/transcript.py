@@ -6,7 +6,6 @@ The history window is what NL translation reads back as conversation context.
 
 from __future__ import annotations
 
-from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.sessions.models import SessionMessage, SessionMessageRole, SessionMessageStatus
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
 
@@ -55,23 +54,6 @@ def _title_from_text(text: str) -> str:
 
 def _plural(n: int, noun: str) -> str:
     return f"{n} {noun}{'' if n == 1 else 's'}"
-
-
-def _values_from_result(result: QueryResponse, limit: int = 10) -> list[str]:
-    """First-column values of a tabular result — the picks for a clarification.
-
-    Used to turn a clarification's ``options_query`` (e.g. DISTINCT countries)
-    into concrete options. De-duplicated, capped, order preserved.
-    """
-    out: list[str] = []
-    for row in result.rows or []:
-        value = next(iter(row.values()), None) if row else None
-        text = str(value).strip() if value is not None else ""
-        if text and text not in out:
-            out.append(text)
-        if len(out) >= limit:
-            break
-    return out
 
 
 def _context_turns(rows: list[SessionMessage]) -> list[dict]:

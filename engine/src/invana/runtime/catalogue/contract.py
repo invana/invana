@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
-from invana.apps.graphs.query_service import QueryExecutionError
+from invana.apps.graphs.query_service import QueryExecutionError, resolve_query_language
 from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.llm.intent import Intent
 from invana.apps.llm.propose import ModelProposal
@@ -201,6 +201,34 @@ def _line_count(text: str) -> int:
 
 _CYPHER_LABEL = re.compile(r":\s*`?([A-Za-z_][A-Za-z0-9_]*)`?")
 _GREMLIN_LABEL = re.compile(r"hasLabel\(\s*['\"]([^'\"]+)['\"]")
+
+
+async def query_language_for(ctx: TaskContext, v: RunVars, *, strict: bool) -> str:
+    """The dialect this run speaks, resolved once and remembered on ``RunVars``.
+
+    Reading the connector's dialect is **connection metadata, not a graph
+    read** — no query is sent — which is why it lives here, in the shared
+    contract, rather than pulling ``apps/graphs`` into a bound module that
+    would then span two bounds.
+
+    ``strict`` is the difference between the two callers. *Translate* needs a
+    real dialect to ground the prompt, so an unavailable connection is its
+    failure to report. *Validate*'s check is textual: when the connection
+    cannot say, Cypher's markers are the fallback and *Execute* reports the
+    connection.
+    """
+    if v.query_language:
+        return v.query_language
+    if v.language:
+        v.query_language = v.language
+        return v.query_language
+    try:
+        v.query_language = (await resolve_query_language(ctx.db, graph=v.graph, manager=ctx.manager)).value
+    except HTTPException as exc:
+        if strict:
+            raise http_failure(exc) from exc
+        v.query_language = "cypher"
+    return v.query_language
 
 
 def labels_in(query: str, language: str | None) -> list[str]:

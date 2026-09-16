@@ -10,8 +10,11 @@ Two documents, one grammar:
 ``Envelope``
     ``agents.workflow_spec`` — set by the agent's author. Names the tasks any
     plan may contain (``allow``), the args no plan may rebind (``pins``), the
-    preconditions a plan must honour (``require``), the library workflows a
-    *Plan* step may select (``templates``), and the budget ceilings.
+    library workflows a *Plan* step may select (``templates``), and the budget
+    ceilings. **It does not name preconditions**: a step's ``requires`` is
+    declared on its catalogue entry, so the planner reads it while drafting
+    instead of being refused and redrafting
+    (docs/for-developers/orchestration.md §0.6).
 
 ``Plan``
     ``thinkings.plan`` — written per ask by the *Plan* step, either by matching
@@ -25,15 +28,28 @@ expression, so there is nowhere for a model to put code (docs/for-developers/mod
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 # ``${steps.<step_id>.<path.to.value>}`` — the whole binding grammar.
 _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")
 
-# Steps whose task is `execute_graph_query` must be preceded by a validation.
-# Expressed as data so an envelope can add its own without touching this file.
-DEFAULT_REQUIRE: tuple[dict[str, str], ...] = ({"task": "execute_graph_query", "after": "validate_query"},)
+
+class CatalogueEntry(Protocol):
+    """The slice of a catalogue declaration the validator reads.
+
+    Structural, so this module imports nothing from ``invana.runtime`` — the
+    catalogue is band 3 and the envelope is band 2. The runtime hands its own
+    declaration down; nothing here reaches up for it.
+    """
+
+    @property
+    def requires(self) -> tuple[str, ...]:
+        """Step keys a plan naming this one must already order before it."""
+
+    def declares(self, output: str) -> bool:
+        """Whether ``${steps.<this>.<output>}`` has anything to bind to."""
 
 
 class PlanRejected(Exception):
@@ -89,7 +105,6 @@ class Envelope:
     # on ``execute_graph_query`` is the one that matters, and it is why a data
     # canvas can never be written from Studio.
     pins: dict[str, dict[str, Any]]
-    require: tuple[dict[str, str], ...]
     templates: frozenset[str]
     # Where the agent starts. ``understand`` / ``plan`` mean it plans (M3);
     # anything else means the envelope's own ``steps`` are the plan (M1).
@@ -106,9 +121,6 @@ class Envelope:
         raw_steps = spec.get("steps") or []
         steps = tuple(PlanStep.parse(s, index=i) for i, s in enumerate(raw_steps))
         pins = {k: v for k, v in (spec.get("pins") or {}).items() if isinstance(v, dict)}
-        require = tuple(
-            r for r in (spec.get("require") or DEFAULT_REQUIRE) if isinstance(r, dict) and "task" in r and "after" in r
-        )
         # An envelope with static steps but no explicit allow-list allows
         # exactly what it declares — the degenerate case named in docs/for-developers/modules/agents/spec.md.
         allow = spec.get("allow")
@@ -116,7 +128,6 @@ class Envelope:
         return cls(
             allow=allow_set,
             pins=pins,
-            require=require,
             templates=frozenset(spec.get("templates") or []),
             entry=spec.get("entry"),
             steps=steps,
@@ -134,13 +145,24 @@ class Envelope:
         return dict(self.pins.get(task) or {})
 
 
-def validate_plan(plan_steps: list[Any], envelope: Envelope) -> list[PlanStep]:
-    """Check a proposed plan against the envelope. Raises :class:`PlanRejected`.
+def validate_plan(
+    plan_steps: list[Any],
+    envelope: Envelope,
+    *,
+    catalogue: Mapping[str, CatalogueEntry],
+) -> list[PlanStep]:
+    """Check a proposed plan against the envelope and the catalogue. Raises
+    :class:`PlanRejected`.
 
     Every check tabulated in docs/for-developers/modules/agents/spec.md, run at dispatch rather than at save
     time — the validator is the same one because the grammar is the same.
     Errors accumulate so the model gets the whole list back on its one repair,
     not the first problem over and over.
+
+    ``catalogue`` is passed in rather than imported: it lives in band 3 and this
+    module is band 2 (building-engine/the-runtime-package.md §1). It answers the
+    two questions the envelope cannot — **what must precede this step**, and
+    **what may be bound out of it**.
     """
     errors: list[str] = []
 
@@ -152,13 +174,28 @@ def validate_plan(plan_steps: list[Any], envelope: Envelope) -> list[PlanStep]:
 
     steps = [PlanStep.parse(s, index=i) for i, s in enumerate(plan_steps)]
 
+    # Task by step id, filled as we walk — so a binding resolves against the
+    # entry of the step it actually names, not against the name of a step.
+    task_of: dict[str, str] = {}
     seen: set[str] = set()
+    ran: set[str] = set()
     for i, step in enumerate(steps):
         if step.task not in envelope.allow:
             errors.append(f"step {i} '{step.id}': task '{step.task}' is not in the envelope's allow-list")
         if step.id in seen:
             errors.append(f"step {i}: duplicate step id '{step.id}'")
-        seen.add(step.id)
+
+        entry = catalogue.get(step.task)
+        if entry is None and step.task in envelope.allow:
+            # Allowed by the envelope but absent from the closed set: the plan
+            # names something nothing can dispatch.
+            errors.append(f"step {i} '{step.id}': task '{step.task}' is not in the catalogue")
+
+        # `requires` is the catalogue's, not the envelope's — one source, and
+        # the planner read the same line while drafting.
+        for required in entry.requires if entry else ():
+            if required not in ran:
+                errors.append(f"step {i} '{step.id}': '{step.task}' requires '{required}' to run before it")
 
         pinned = envelope.pinned_args(step.task)
         for key, value in pinned.items():
@@ -175,23 +212,27 @@ def validate_plan(plan_steps: list[Any], envelope: Envelope) -> list[PlanStep]:
                 if value.startswith("${"):
                     errors.append(f"step {i} '{step.id}': '{key}' is not a valid ${{steps.X.y}} binding")
                 continue
-            ref = match.group(1)
+            ref, path = match.group(1), match.group(2)
             if ref == step.id:
                 errors.append(f"step {i} '{step.id}': '{key}' binds to itself")
-            elif ref not in seen:
+                continue
+            if ref not in seen:
                 # `seen` holds only the steps *before* this one, so this catches
                 # both forward references and references to nothing.
                 errors.append(f"step {i} '{step.id}': '{key}' binds to '{ref}', which does not run before it")
+                continue
+            source = catalogue.get(task_of.get(ref, ""))
+            if source is not None and not source.declares(path):
+                # An undeclared output is an undocumented API. Refusing here is
+                # what makes the declaration the contract rather than a comment.
+                errors.append(
+                    f"step {i} '{step.id}': '{key}' binds to '{ref}.{path}', "
+                    f"which '{task_of[ref]}' does not declare as an output"
+                )
 
-    for rule in envelope.require:
-        task, after = rule["task"], rule["after"]
-        satisfied_at: int | None = None
-        for i, step in enumerate(steps):
-            if step.task == after:
-                satisfied_at = i
-            elif step.task == task and satisfied_at is None:
-                errors.append(f"step {i} '{step.id}': '{task}' requires '{after}' to run before it")
-                break
+        seen.add(step.id)
+        task_of[step.id] = step.task
+        ran.add(step.task)
 
     if errors:
         raise PlanRejected(errors)

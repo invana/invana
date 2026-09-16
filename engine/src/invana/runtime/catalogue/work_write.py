@@ -1,13 +1,18 @@
-"""Steps that create or hand off work
-(docs/for-developers/modules/agents/spec.md · docs/for-developers/modules/work/spec.md).
+"""Bound: ``work_write`` — the entries that create work
+(docs/for-developers/orchestration.md §0.6).
 
-Spawning an agent, delegating to one, waiting on the delegations, and opening a
-Task for a human.
+Making a child agent, opening a run under it, and filing a Task for a person
+are the three acts that create work nobody has yet paid for — which is why they
+share a bound the budget ceiling can see.
+
+**This module reaches two apps** (`agents` · `work`). The span is named in
+`tests/golden/test_catalogue.py`'s ``SPANS_ALLOWED`` and closes when
+``delegate`` and ``create_task`` merge into one entry
+(docs/for-developers/building-engine/the-runtime-package.md § 6.2).
 """
 
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.models import Agent
@@ -15,8 +20,6 @@ from invana.apps.work.models import Task as WorkTask
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
-
-# ── Contract ──────────────────────────────────────────────────────────────────
 from invana.runtime.catalogue.contract import (
     Out,
     RunVars,
@@ -24,7 +27,7 @@ from invana.runtime.catalogue.contract import (
     TaskFailure,
     _plural,
 )
-from invana.runtime.models import ThinkingStep
+from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
 
 
 async def spawn_agent(ctx: TaskContext, v: RunVars) -> Out:
@@ -149,45 +152,6 @@ async def delegate(ctx: TaskContext, v: RunVars) -> Out:
     )
 
 
-async def await_delegations(ctx: TaskContext, v: RunVars) -> Out:
-    """Fan-in for a plan that delegated more than once before waiting."""
-    from invana.runtime.delegation import await_children
-
-    ids = [str(i) for i in ((ctx.step.args or {}).get("thinking_ids") or [])]
-    if not ids and v.thinking is not None:
-        rows = (
-            (
-                await ctx.db.execute(
-                    select(ThinkingStep.child_thinking_id).where(
-                        ThinkingStep.thinking_id == v.thinking.id,
-                        ThinkingStep.child_thinking_id.is_not(None),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        ids = [r for r in rows if r]
-    if not ids:
-        return Out(detail="nothing to wait for")
-    outcomes = await await_children(ctx.db, thinking_ids=ids)
-    for outcome in outcomes:
-        v.delegated.extend(outcome.emitted)
-    failed = [o for o in outcomes if o.status != "succeeded"]
-    if failed:
-        raise TaskFailure(
-            cls="blocked",
-            cause="delegation_failed",
-            message=f"{len(failed)} of {len(outcomes)} delegations did not finish.",
-            short="child failed",
-            evidence={"children": [o.thinking_id for o in failed]},
-        )
-    return Out(
-        detail=f"{_plural(len(outcomes), 'child')} finished",
-        output={"children": [{"thinking_id": o.thinking_id, "status": o.status} for o in outcomes]},
-    )
-
-
 async def create_task(ctx: TaskContext, v: RunVars) -> Out:
     """An agent writing down work for a child or for a human.
 
@@ -195,8 +159,6 @@ async def create_task(ctx: TaskContext, v: RunVars) -> Out:
     current one — an agent that could create top-level tasks anywhere would be
     a way around the assignment seam.
     """
-    from invana.apps.work.models import Task as WorkTaskModel
-
     if v.thinking is None or not v.thinking.task_id:
         raise TaskFailure(
             cls="blocked",
@@ -204,11 +166,11 @@ async def create_task(ctx: TaskContext, v: RunVars) -> Out:
             message="An agent may only create a sub-task of a task it is working.",
             short="no parent task",
         )
-    parent = await ctx.db.get(WorkTaskModel, v.thinking.task_id)
+    parent = await ctx.db.get(WorkTask, v.thinking.task_id)
     if parent is None:
         raise TaskFailure(cls="blocked", cause="no_task", message="The parent task is gone.", short="no parent task")
     args = ctx.step.args or {}
-    child = WorkTaskModel(
+    child = WorkTask(
         graph_id=v.graph.id,
         project_id=parent.project_id,
         parent_id=parent.id,
@@ -243,4 +205,34 @@ async def _depth(db: AsyncSession, agent) -> int:
     return await depth_of(db, agent)
 
 
-# ── Registry + small helpers ─────────────────────────────────────────────────
+ENTRIES = build(
+    Entry(
+        key="spawn_agent",
+        bound=Bound.work_write,
+        run=spawn_agent,
+        args={
+            "name": Arg(Type.str_),
+            "instructions": Arg(Type.str_),
+            "allow": Arg(Type.list_),
+            "skill_ids": Arg(Type.list_),
+            "budget": Arg(Type.obj),
+            "llm_config_id": Arg(Type.str_),
+            "lifetime": Arg(Type.str_, default="ephemeral"),
+        },
+        outputs={"agent_id": Type.str_, "name": Type.str_, "depth": Type.int_},
+    ),
+    Entry(
+        key="delegate",
+        bound=Bound.work_write,
+        run=delegate,
+        args={"agent_id": Arg(Type.str_), "body": Arg(Type.str_)},
+        outputs={"child_thinking_id": Type.str_, "status": Type.str_},
+    ),
+    Entry(
+        key="create_task",
+        bound=Bound.work_write,
+        run=create_task,
+        args={"title": Arg(Type.str_), "body": Arg(Type.str_)},
+        outputs={"task_id": Type.str_},
+    ),
+)

@@ -50,6 +50,7 @@ from invana.runtime.contention import GraphSlots, Refused
 from invana.runtime.delegation import cost_rollup, descendants
 from invana.runtime.diagnosis import diagnose, internal_failure
 from invana.runtime.executor import _dispatch
+from invana.runtime.interpreter.bindings import resolve as resolve_bindings
 from invana.runtime.interpreter.payloads import (
     _HISTORY_TURNS,
     _OUTCOME_BY_STATUS,
@@ -424,6 +425,11 @@ class ThinkingRuntime:
             row = queued[i]
             step = Step(task_key=row.task_key, label=row.label, retry=_retry_for(wf, row))
             attempt = row.attempt
+            # `${steps.x.y}` becomes the value it names, before anything reads
+            # the args. The row is rewritten so the trace shows the query that
+            # actually ran; the authored binding survives in `thinkings.plan`,
+            # which is what a replay reads.
+            row.args = resolve_bindings(row.args, {r.step_id: r.output or {} for r in queued[:i] if r.step_id})
             while True:
                 row.status = StepStatus.running.value
                 row.started_at = _now()

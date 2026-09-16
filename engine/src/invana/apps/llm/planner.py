@@ -15,7 +15,9 @@ the workflow" never means "the model wrote an expression we then evaluate".
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.schemas import TokenUsage
@@ -59,19 +61,40 @@ class ProposedPlan:
     duration_ms: float = 0.0
 
 
-def _system_prompt(*, allowed: list[str], max_steps: int, pins: dict) -> str:
+def _vocabulary_lines(vocabulary: Sequence[Mapping[str, Any]]) -> str:
+    """The allowed tasks, each with what must precede it and what it produces.
+
+    **This is the catalogue's own declaration, not a second copy of it**
+    (docs/for-developers/orchestration.md § 0.6). The planner reads `requires`
+    while drafting rather than being refused and redrafting, and it can only
+    write a `${steps.x.y}` that exists because the outputs are on the page.
+    """
+    lines = []
+    for entry in sorted(vocabulary, key=lambda e: str(e.get("key"))):
+        parts = [f"  {entry.get('key')}"]
+        if entry.get("requires"):
+            parts.append(f"after: {', '.join(entry['requires'])}")
+        if entry.get("outputs"):
+            parts.append("outputs: " + ", ".join(f"{k}:{v}" for k, v in sorted(entry["outputs"].items())))
+        lines.append(" · ".join(parts))
+    return "\n".join(lines) or "  (none)"
+
+
+def _system_prompt(*, vocabulary: Sequence[Mapping[str, Any]], max_steps: int, pins: dict) -> str:
     pin_lines = "\n".join(f"  {task}: {args}" for task, args in sorted(pins.items())) if pins else "  (none)"
     return (
         "You compose a workflow that answers ONE question. You do not answer it — you decide the "
         "ordered steps a runtime will execute.\n\n"
-        f"Allowed tasks (use nothing else): {', '.join(sorted(allowed))}\n"
+        f"Allowed tasks (use nothing else), with what each needs before it and what it "
+        f"produces:\n{_vocabulary_lines(vocabulary)}\n"
         f"Maximum steps: {max_steps}\n"
         f"Arguments already fixed by policy (do not set these):\n{pin_lines}\n\n"
         "Rules:\n"
         "- Every step needs a unique short id and a human label; the label is what the user watches.\n"
-        "- execute_graph_query must be preceded by validate_query for the same query.\n"
+        "- A task listed with 'after' must have those tasks earlier in the plan; a plan that "
+        "breaks this is rejected before anything runs.\n"
         "- A step may reference an EARLIER step's output as ${steps.<id>.<field>} in 'binds' — never a "
-        "later one, and never itself.\n"
+        "later one, never itself, and only a field listed under that task's outputs.\n"
         "- Keep it as short as the ask allows. A workflow with steps nobody needs is a worse answer.\n"
         "- The last step should verify the result served the ask when verify_result is allowed."
     )
@@ -82,7 +105,7 @@ async def generate_plan(
     provider: LLMProvider,
     intent: dict,
     prompt: str,
-    allowed: list[str],
+    vocabulary: Sequence[Mapping[str, Any]],
     max_steps: int,
     pins: dict,
     encryption_key: str,
@@ -117,7 +140,7 @@ async def generate_plan(
 
     result = await complete_tool(
         provider=provider,
-        system=_system_prompt(allowed=allowed, max_steps=max_steps, pins=pins),
+        system=_system_prompt(vocabulary=vocabulary, max_steps=max_steps, pins=pins),
         messages=messages,
         tool_schema=PLAN_TOOL,
         tool_name="submit_plan",

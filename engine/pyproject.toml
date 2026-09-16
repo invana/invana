@@ -148,8 +148,11 @@ ignore = [
 "src/invana/apps/work/managers/task.py" = ["PLC0415"]
 "src/invana/apps/sessions/managers/session.py" = ["PLC0415"]
 "src/invana/runtime/interpreter/loop.py" = ["PLC0415"]
-"src/invana/runtime/catalogue/intent.py" = ["PLC0415"]
-"src/invana/runtime/catalogue/work.py" = ["PLC0415"]
+# The catalogue is band 3 and `delegation` / `planning` / `services` sit beside it:
+# a top-level import would close the cycle the closed set exists to prevent.
+"src/invana/runtime/catalogue/llm.py" = ["PLC0415"]
+"src/invana/runtime/catalogue/pure.py" = ["PLC0415"]
+"src/invana/runtime/catalogue/work_write.py" = ["PLC0415"]
 # Alembic revisions import the registry lazily so the seed and the runtime
 # cannot drift; a top-level import would run at Alembic discovery time.
 "src/invana/core/migrations/versions/*" = ["PLC0415"]

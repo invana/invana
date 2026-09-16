@@ -7,9 +7,9 @@ its own name rather than a role's (migration-plan §4.1).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
-from invana.apps.agents.envelope import DEFAULT_REQUIRE
 from invana.apps.agents.models import Agent
 from invana.apps.workflows.models import Workflow
 
@@ -17,7 +17,9 @@ from invana.apps.workflows.models import Workflow
 _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")
 
 
-def dag_for(workflow: Workflow) -> tuple[list[dict], list[dict]]:
+def dag_for(
+    workflow: Workflow, *, requires: Mapping[str, tuple[str, ...]] | None = None
+) -> tuple[list[dict], list[dict]]:
     """Nodes and edges for the ``workflow`` canvas kind.
 
     **The picture is the partial order, not the list.** A spec is stored as an
@@ -34,10 +36,12 @@ def dag_for(workflow: Workflow) -> tuple[list[dict], list[dict]]:
         X's output feeds this step — the strongest possible dependency, and the
         one a reader is usually looking for. Drawn dashed, labelled with the
         field it carries.
-    ``require`` rules
-        `execute_graph_query` after `validate_query` (:data:`DEFAULT_REQUIRE`),
-        resolved to the **nearest preceding** step of that task so branch A's
-        execute requires branch A's validate. Drawn solid.
+    ``requires`` on the catalogue entry
+        `execute_graph_query` after `validate_query`, resolved to the **nearest
+        preceding** step of that task so branch A's execute requires branch A's
+        validate. Drawn solid. Passed in as ``{task: (required, …)}`` because
+        the declaration is band 3 and this module is band 2
+        (docs/for-developers/orchestration.md §0.6).
     the sequence, as a fallback
         A step that binds nothing and requires nothing still has to come after
         the work it summarises — *Project* and *Verify* are the cases. It is
@@ -87,15 +91,22 @@ def dag_for(workflow: Workflow) -> tuple[list[dict], list[dict]]:
                     "label": field if field == arg else f"{field} → {arg}",
                 }
 
-        for rule in DEFAULT_REQUIRE:
-            if rule.get("task") != node["task"]:
-                continue
-            prior = _nearest_before(nodes, index, task=str(rule.get("after")))
-            if prior and prior not in deps:
-                deps[prior] = {"source": prior, "target": node["id"], "kind": "order", "label": "require"}
+        sinks = [p for p in placed if p not in has_successor]
+        for required in (requires or {}).get(node["task"], ()):
+            # Every open branch running the required task, not just the nearest:
+            # branch A's execute takes branch A's validate, but *Project* — which
+            # summarises both readings — takes both executes. Falling back to the
+            # nearest when nothing is open keeps a required step that something
+            # else already consumed from dangling.
+            priors = [p for p in sinks if _task_of(nodes, p) == required] or [
+                _nearest_before(nodes, index, task=required)
+            ]
+            for prior in priors:
+                if prior and prior not in deps:
+                    deps[prior] = {"source": prior, "target": node["id"], "kind": "order", "label": "require"}
 
         if not deps and index and node["task"] not in seen_tasks:
-            for sink in [p for p in placed if p not in has_successor]:
+            for sink in sinks:
                 deps[sink] = {"source": sink, "target": node["id"], "kind": "order", "label": ""}
 
         for source, edge in deps.items():
@@ -115,6 +126,13 @@ def _nearest_before(nodes: list[dict], index: int, *, task: str) -> str | None:
         if node["task"] == task:
             return str(node["id"])
     return None
+
+
+def _task_of(nodes: list[dict], node_id: str) -> str:
+    for node in nodes:
+        if node["id"] == node_id:
+            return str(node["task"])
+    return ""
 
 
 def _depth_of(nodes: list[dict], node_id: str) -> int:

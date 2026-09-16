@@ -66,7 +66,7 @@ QUERIES_ALLOWED = {
     "runtime/emissions.py",
     "runtime/projections.py",
     "runtime/delegation.py",
-    "runtime/catalogue/work.py",
+    "runtime/catalogue/pure.py",
     "runtime/interpreter/loop.py",
     "runtime/managers/agent_lifecycle.py",
     "runtime/managers/workflow_runs.py",
@@ -216,14 +216,14 @@ EMIT_ALLOWED = {
     "runtime/services.py",
     "runtime/delegation.py",
     "runtime/interpreter/loop.py",
-    "runtime/catalogue/work.py",
+    "runtime/catalogue/work_write.py",
     "runtime/managers/agent_lifecycle.py",
     # a failed credential check is recorded where it is detected
     "core/auth/deps.py",
     "apps/graphs/query_service.py",
     # catalogue steps emit their own trace as they run
-    "runtime/catalogue/modelling.py",
-    "runtime/catalogue/query.py",
+    "runtime/catalogue/llm.py",
+    "runtime/catalogue/schema_write.py",
 }
 
 

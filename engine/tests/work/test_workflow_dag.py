@@ -11,6 +11,11 @@ from __future__ import annotations
 from invana.apps.agents.registry import NL_COMPARE, NL_SINGLE
 from invana.apps.workflows.dag import dag_for
 from invana.apps.workflows.models import Workflow
+from invana.runtime.catalogue import CATALOGUE
+
+#: `requires` is the catalogue's, handed down the way the manager hands it —
+#: the picture is drawn against the same line the validator enforces.
+REQUIRES = {key: entry.requires for key, entry in CATALOGUE.items()}
 
 
 def _workflow(template) -> Workflow:
@@ -24,7 +29,7 @@ def _workflow(template) -> Workflow:
 
 def test_independent_branches_share_a_depth_and_converge() -> None:
     """`nl-compare` reads the graph twice; neither reading waits on the other."""
-    nodes, edges = dag_for(_workflow(NL_COMPARE))
+    nodes, edges = dag_for(_workflow(NL_COMPARE), requires=REQUIRES)
     depth = {n["id"]: n["depth"] for n in nodes}
 
     # The two translations are roots — the list puts `translate_b` fourth, and
@@ -46,7 +51,7 @@ def test_independent_branches_share_a_depth_and_converge() -> None:
 
 def test_bindings_and_require_are_different_edges() -> None:
     """A binding says *this feeds that*; a require says *this comes first*."""
-    _, edges = dag_for(_workflow(NL_COMPARE))
+    _, edges = dag_for(_workflow(NL_COMPARE), requires=REQUIRES)
     bindings = {(e["source"], e["target"]): e["label"] for e in edges if e["kind"] == "binding"}
 
     # `${steps.translate_a.query}` → `query`: the field keeps its name, so the
@@ -63,6 +68,6 @@ def test_bindings_and_require_are_different_edges() -> None:
 
 def test_a_linear_template_stays_linear() -> None:
     """Nothing is invented: a chain with no branches draws as a chain."""
-    nodes, edges = dag_for(_workflow(NL_SINGLE))
+    nodes, edges = dag_for(_workflow(NL_SINGLE), requires=REQUIRES)
     assert [n["depth"] for n in nodes] == [0, 1, 2, 3, 4]
     assert len(edges) == len(nodes) - 1
