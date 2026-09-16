@@ -24,8 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.envelope import Envelope, PlanRejected, PlanStep, apply_pins, validate_plan
 from invana.apps.agents.models import Agent
-from invana.apps.agents.registry import LABELS, Template, template_for
+from invana.apps.agents.registry import LABELS, template_key_for
+from invana.apps.task_plans.querysets import TaskPlanQuerySet
+from invana.apps.task_plans.yaml_export import steps_of
+from invana.core.errors import NotFoundError
 from invana.runtime.catalogue import CATALOGUE
+from invana.runtime.managers.task_plan_runs import TaskPlanRunsManager
 from invana.runtime.models import RunStatus, TaskRun
 
 # The two rows a planning agent always starts with. `understand_intent` is
@@ -52,19 +56,62 @@ def opening_for(agent: Agent, *, ask_kind: str) -> Opening:
     return Opening(steps=head, envelope=envelope, plans=True)
 
 
-def select_template(*, envelope: Envelope, ask_kind: str, intent_kind: str) -> Template | None:
-    """The template a Plan step picks — **no LLM call in the common case**.
+@dataclass(frozen=True, slots=True)
+class SelectedPlan:
+    """A library plan, read as rows, ready to be validated."""
 
-    A template the envelope does not list is not selected even if the intent map
+    plan_id: str
+    key: str
+    version: int
+    #: The authored step list rebuilt from the rows, each carrying its
+    #: ``task_id`` so the run it opens can name the node it came from.
+    steps: tuple[dict, ...]
+
+    @property
+    def ref(self) -> str:
+        return f"{self.key}@{self.version}"
+
+
+async def select_plan(
+    db: AsyncSession, *, envelope: Envelope, graph_id: str, ask_kind: str, intent_kind: str
+) -> SelectedPlan | None:
+    """The plan a Plan step picks — **no LLM call in the common case**.
+
+    **The rows are the plan.** This reads ``task_plans`` + ``tasks`` for the
+    Graph; it never reads a step list out of the registry
+    (docs/for-developers/modules/workflows/features/the-library.md **LB12**).
+    Before this, ``plan_workflow`` resolved against a dict, so the library was
+    something only Studio read, ``TaskRun.task_id`` could not be populated from
+    the runtime, and ``plan_snapshot`` froze a copy of code rather than a copy
+    of the plan a person can open.
+
+    A plan the envelope does not list is not selected even if the intent map
     points at it: the envelope permits, the map suggests, the Plan step selects
     (docs/for-developers/modules/agents/spec.md).
+
+    Returns ``None`` — *plan it with the model* — in three cases, and they are
+    deliberately the same answer: no intent match, the envelope forbids the key,
+    or the library has no populated version of it. The third is why a graph
+    whose library is missing an entry degrades to planning rather than failing.
     """
-    template = template_for(ask_kind=ask_kind, intent_kind=intent_kind)
-    if template is None:
+    key = template_key_for(ask_kind=ask_kind, intent_kind=intent_kind)
+    if key is None:
         return None
-    if envelope.templates and template.key not in envelope.templates:
+    if envelope.templates and key not in envelope.templates:
         return None
-    return template
+    try:
+        # Seeds the graph's library if it has never been listed, then takes the
+        # newest version of the key.
+        plan = await TaskPlanRunsManager().get(db, graph_id=graph_id, key=key, version=None)
+    except NotFoundError:
+        return None
+    tasks = await TaskPlanQuerySet().tasks_for(db, plan_id=plan.id)
+    if not tasks:
+        # LB11: present is not populated, and an empty plan is not a plan.
+        return None
+    task_ids = {task.key: task.id for task in tasks}
+    steps = tuple({**step, "task_id": task_ids.get(step["id"])} for step in steps_of(tasks))
+    return SelectedPlan(plan_id=plan.id, key=plan.key, version=plan.version, steps=steps)
 
 
 def resolve_plan(
@@ -110,6 +157,9 @@ async def queue_plan_steps(
             seq=start_seq + offset,
             step_key=step.id,
             task_key=step.task,
+            # The library node this run executes. Null on a generated plan,
+            # which has no rows until it is promoted (LB12).
+            task_id=step.task_id,
             label=step.label,
             args=step.args or None,
             attempt=1,
@@ -136,9 +186,10 @@ __all__ = [
     "UNDERSTAND_STEP",
     "Opening",
     "PlanRejected",
+    "SelectedPlan",
     "opening_for",
     "plan_payload",
     "queue_plan_steps",
     "resolve_plan",
-    "select_template",
+    "select_plan",
 ]

@@ -173,10 +173,21 @@ INTENT_TEMPLATES: dict[tuple[str, str], str] = {
 }
 
 
-def template_for(*, ask_kind: str, intent_kind: str) -> Template | None:
-    """The template that serves this intent, or None when the model must plan."""
-    key = INTENT_TEMPLATES.get((ask_kind, intent_kind))
-    return TEMPLATES.get(key) if key else None
+def template_key_for(*, ask_kind: str, intent_kind: str) -> str | None:
+    """The **key** of the plan that serves this intent, or None when the model must plan.
+
+    A key, not a step list. The rows in ``task_plans`` + ``tasks`` are what the
+    runtime executes, and ``TEMPLATES`` above is the *seed source* those rows are
+    exploded from — nothing else reads it
+    (docs/for-developers/modules/workflows/features/the-library.md **LB12**).
+    Returning a `Template` here is what made *a plan is its rows* true for the
+    library and false for execution.
+
+    This map is **selection, not the plan**, which is why it stays a dict: M12
+    moves matching onto the plan row's own ``intent``, and that is the slice
+    where the last dict in the run path goes.
+    """
+    return INTENT_TEMPLATES.get((ask_kind, intent_kind))
 
 
 # ── Seeded agents ────────────────────────────────────────────────────────────

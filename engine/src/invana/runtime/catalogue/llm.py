@@ -100,25 +100,31 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
     only when the intent's shape has no library entry, and whatever it proposes
     is validated against the envelope before a single step is queued.
     """
-    from invana.runtime.planning import PlanRejected, resolve_plan, select_template
+    from invana.runtime.planning import PlanRejected, resolve_plan, select_plan
 
     envelope = v.envelope
     assert envelope is not None
     intent_kind = v.intent.kind if v.intent else ("typed_query" if v.mode == "ql" else "single_query")
 
-    template = select_template(envelope=envelope, ask_kind=v.mode, intent_kind=intent_kind)
-    if template is not None:
+    selected = await select_plan(
+        ctx.db, envelope=envelope, graph_id=ctx.step.graph_id, ask_kind=v.mode, intent_kind=intent_kind
+    )
+    if selected is not None:
         steps, source = resolve_plan(
             envelope=envelope,
-            raw_steps=[dict(s) for s in template.steps],
-            source=f"template:{template.ref}",
+            raw_steps=[dict(s) for s in selected.steps],
+            source=f"template:{selected.ref}",
         )
         v.plan_steps, v.plan_origin = steps, source
+        # The run records *which plan*, not only which flavour of provenance —
+        # `plan_origin` says `template:nl-single@1` and `task_plan_id` names the
+        # row, so the trace opens the plan a person can read (LB12).
+        v.task_plan_id = selected.plan_id
         ctx.planned = steps
         return Out(
-            detail=f"template {template.key}@{template.version} · {_plural(len(steps), 'step')} · no LLM",
+            detail=f"plan {selected.key}@{selected.version} · {_plural(len(steps), 'step')} · no LLM",
             input={"intent": intent_kind, "ask_kind": v.mode},
-            output={"source": source, "steps": [s.as_dict() for s in steps]},
+            output={"source": source, "plan_id": selected.plan_id, "steps": [s.as_dict() for s in steps]},
         )
 
     # No template fits — the model plans, inside the envelope.

@@ -574,6 +574,8 @@ class TaskRuntime:
         payload = plan_payload(steps, source=v.plan_origin or "generated", version=th.plan_revision)
         th.plan = payload
         th.plan_origin = v.plan_origin
+        if v.task_plan_id:
+            th.task_plan_id = v.task_plan_id
         await queue_plan_steps(db, run=th, message_id=message_id, steps=steps, start_seq=after + 1)
         await db.commit()
         await emitter.emit("plan.proposed" if th.plan_revision == 1 else "plan.revised", payload)

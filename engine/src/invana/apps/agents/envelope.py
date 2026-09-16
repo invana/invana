@@ -74,6 +74,11 @@ class PlanStep:
     task: str
     label: str
     args: dict[str, Any] = field(default_factory=dict)
+    #: The ``tasks`` row this step came from, when it came from the library.
+    #: Null on a generated plan, which has no rows yet. It is carried through
+    #: validation and pinning so ``TaskRun.task_id`` can name the node that ran
+    #: (docs/for-developers/modules/workflows/features/the-library.md **LB12**).
+    task_id: str | None = None
 
     @classmethod
     def parse(cls, raw: Any, *, index: int) -> PlanStep:
@@ -90,10 +95,21 @@ class PlanStep:
         args = raw.get("args") or {}
         if not isinstance(args, dict):
             raise PlanRejected([f"step {index} ({task}): 'args' is not an object"])
-        return cls(id=str(raw.get("id") or f"{task}_{index}"), task=task, label=label, args=args)
+        task_id = raw.get("task_id")
+        return cls(
+            id=str(raw.get("id") or f"{task}_{index}"),
+            task=task,
+            label=label,
+            args=args,
+            task_id=task_id if isinstance(task_id, str) and task_id else None,
+        )
 
     def as_dict(self) -> dict:
-        return {"id": self.id, "task": self.task, "label": self.label, "args": self.args}
+        out = {"id": self.id, "task": self.task, "label": self.label, "args": self.args}
+        # Only when set, so a generated plan's snapshot keeps the shape it had.
+        if self.task_id:
+            out["task_id"] = self.task_id
+        return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,5 +263,12 @@ def apply_pins(steps: list[PlanStep], envelope: Envelope) -> list[PlanStep]:
     never mentioned it.
     """
     return [
-        PlanStep(id=s.id, task=s.task, label=s.label, args={**s.args, **envelope.pinned_args(s.task)}) for s in steps
+        PlanStep(
+            id=s.id,
+            task=s.task,
+            label=s.label,
+            args={**s.args, **envelope.pinned_args(s.task)},
+            task_id=s.task_id,
+        )
+        for s in steps
     ]
