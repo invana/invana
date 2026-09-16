@@ -14,6 +14,7 @@ from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.workflows.schemas import (
     PromoteRequest,
     RunRow,
+    TasksResponse,
     WorkflowDetail,
     WorkflowListResponse,
     WorkflowRead,
@@ -50,6 +51,19 @@ async def get_workflow(
     return await library.detail(session, workflow=workflow)
 
 
+async def get_plan_tasks(
+    key: str = Path(...),
+    version: int | None = Query(default=None),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> TasksResponse:
+    """The plan's nodes and the order between them — nothing else about it."""
+    workflow = await library.get(session, graph_id=graph.id, key=key, version=version)
+    detail = await library.detail(session, workflow=workflow)
+    return TasksResponse(nodes=detail.nodes, edges=detail.edges)
+
+
 async def workflow_runs(
     key: str = Path(...),
     version: int | None = Query(default=None),
@@ -72,7 +86,7 @@ async def export_workflow(
     """The surface form (docs/for-developers/modules/agents/spec.md, *one schema, two encodings*)."""
     workflow = await library.get(session, graph_id=graph.id, key=key, version=version)
     return Response(
-        content=to_yaml(workflow),
+        content=to_yaml(workflow, await library.workflows.tasks_for(session, plan_id=workflow.id)),
         media_type="application/yaml",
         headers={"Content-Disposition": f'attachment; filename="{workflow.key}@{workflow.version}.yaml"'},
     )
@@ -113,5 +127,5 @@ async def promote(
         trace_id=current_trace_id(),
     )
     read = WorkflowRead.model_validate(workflow)
-    read.step_count = len((workflow.spec or {}).get("steps") or [])
+    read.step_count = len(await library.workflows.tasks_for(session, plan_id=workflow.id))
     return read

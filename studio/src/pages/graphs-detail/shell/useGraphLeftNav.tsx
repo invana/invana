@@ -9,14 +9,12 @@ import {
 	Compass,
 	type Database,
 	FolderOpen,
-	History,
 	Info,
 	ListChecks,
 	ListTree,
 	Settings,
 	Table2,
 	Wand2,
-	Workflow,
 } from "lucide-react";
 
 interface SectionMeta {
@@ -59,26 +57,32 @@ const VIEW_SECTIONS: SectionMeta[] = [
 	// starts from a type you already have selected, so it lives in the Model
 	// panel, and the union it implies is a page because it belongs to no single
 	// model (stitch-models.md · Surfaces).
-	// Imports is a view, not a setting: what it answers — what ran, what landed,
-	// and what was reported instead of written — is work
-	// (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md IW7).
-	{ key: "imports", label: "Imports", icon: History },
 	// Projection templates decide what an answer looks like
 	// (docs/for-developers/modules/ask/features/projections.md), so they sit with
 	// the other things a person authors rather than under Settings.
 	{ key: "templates", label: "Templates", icon: Table2 },
+	// **The work group is two icons: Projects and Tasks** (G30). Projects owns
+	// **Todos** — what a person wrote, under a project or the *No project*
+	// bucket (PT7). Tasks owns **execution**, and it is three drawers: Runs ·
+	// Plans · Catalogue — what ran, what can be run, and the closed vocabulary
+	// those plans are written in (G33).
 	{ key: "projects", label: "Projects", icon: FolderOpen },
 	{ key: "tasks", label: "Tasks", icon: ListChecks },
 	{ key: "agents", label: "Agents", icon: Bot },
-	{ key: "workflows", label: "Workflows", icon: Workflow },
 ];
 
 /**
  * The one left rail (icon column). Surfaces:
  *
- * - Top: Info, then the page's own panels — Explorer · Model · Imports ·
- *   Templates · Projects · Tasks · Agents · Workflows. Every one is a `?panel`
- *   key, so the whole rail is a single-open accordion with one mechanism. Info
+ * - Top: Info, then the page's own panels — Explorer · Model · Templates ·
+ *   Projects · Tasks · Agents. **Seven, not nine** (G30): Imports and Workflows
+ *   lost their icons, because an import is a `kind` of TaskRun and a workflow is
+ *   a reusable TaskPlan, so each was an icon onto a *filter* of a list that
+ *   already exists — and an icon per filter is how one journal became four
+ *   panels. Both are reached inside **Tasks**, which is three drawers: Runs ·
+ *   Plans · Catalogue (G33).
+ *   Every one is a `?panel` key, so the whole rail is a single-open accordion
+ *   with one mechanism. Info
  *   is the exception that proves it: it still renders through `SettingsPanel`,
  *   because where a panel's *code* lives says nothing about where its icon
  *   belongs. Two things are not in this group: Sessions, which is the assistant

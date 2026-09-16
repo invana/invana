@@ -122,14 +122,12 @@ type SingleTabSection = Exclude<
 	| "sessions"
 	| "schema"
 	| "model"
-	| "imports"
 	| "templates"
 	| "canvases"
 	| "messages"
 	| "projects"
 	| "tasks"
 	| "agents"
-	| "workflows"
 >;
 function isSingleTabSection(s: SettingsSection): s is SingleTabSection {
 	return s in SINGLE_TAB_SECTIONS;

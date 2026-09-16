@@ -1,5 +1,5 @@
-"""Workflow library rules, as classes (migration-plan §6)."""
+"""Plan library rules, as classes (migration-plan §6)."""
 
-from invana.apps.workflows.managers.workflow import WorkflowManager
+from invana.apps.workflows.managers.workflow import TaskPlanManager
 
-__all__ = ["WorkflowManager"]
+__all__ = ["TaskPlanManager"]

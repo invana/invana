@@ -39,7 +39,6 @@ import {
 	DetailProse,
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
-import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
 import type { ThinkingStep } from "@/types/thinking";
@@ -48,11 +47,6 @@ import { FilterSelect } from "@/ui/FilterSelect";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PrincipalChip } from "@/ui/PrincipalChip";
 import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
 	Button,
 	CardFooter,
 	FilterBar,
@@ -64,7 +58,7 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { Check, ListChecks, Plus, Undo2, UserCog } from "lucide-react";
+import { Check, Undo2, UserCog } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 /**
@@ -93,7 +87,11 @@ type TaskTab = "work" | "activity" | "thoughts";
 interface Props {
 	username: string;
 	graphSlug: string;
-	onClose?: () => void;
+	/** The drawer header's live search string (G33) — this body owns no chrome. */
+	search: string;
+	/** Opens the new-Todo form, which the drawer header's `+` toggles. */
+	creating: boolean;
+	onCreating: (v: boolean) => void;
 	selectedTaskId: string | null;
 	onSelectTask: (id: string | null) => void;
 	/** Prefill a new task into this project. */
@@ -110,17 +108,18 @@ interface Props {
 	onProjectContext?: (projectKey: string | null) => void;
 }
 
-export function TasksPanel({
+export function TodosDrawerBody({
 	username,
 	graphSlug,
-	onClose,
+	search,
+	creating,
+	onCreating,
 	selectedTaskId,
 	onSelectTask,
 	projectKey,
 	onOpenAgent,
 	onProjectContext,
 }: Props) {
-	const [creating, setCreating] = useState(false);
 	const [title, setTitle] = useState("");
 	const [body, setBody] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
@@ -158,205 +157,163 @@ export function TasksPanel({
 		if (selectedTaskId) onProjectContext?.(detailProjectKey);
 	}, [selectedTaskId, detailProjectKey, onProjectContext]);
 
-	return (
-		<ListPanelChrome
-			title={
-				detail.data ? (
-					<Breadcrumb>
-						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
-							<BreadcrumbItem>Tasks</BreadcrumbItem>
-							<BreadcrumbSeparator />
-							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate font-semibold">
-									{detail.data.title}
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
+	return (() => {
+		const visible = tasks.filter(
+			(t) =>
+				t.title.toLowerCase().includes(search.toLowerCase()) &&
+				(!statusFilter || t.status === statusFilter) &&
+				(!assigneeFilter || t.assignee_id === assigneeFilter),
+		);
+		return (
+			<div className="flex h-full min-h-0 flex-col">
+				{creating && !selectedTaskId ? (
+					<form
+						className="space-y-1.5 border-b p-2"
+						onSubmit={(e) => {
+							e.preventDefault();
+							if (!title.trim()) return;
+							mutations.create.mutate(
+								{
+									title: title.trim(),
+									body: body.trim(),
+									project_key: projectKey ?? null,
+								},
+								{
+									onSuccess: (task) => {
+										setTitle("");
+										setBody("");
+										onCreating(false);
+										onSelectTask(task.id);
+									},
+								},
+							);
+						}}
+					>
+						<input
+							ref={focusOnMount}
+							value={title}
+							onChange={(e) => setTitle(e.target.value)}
+							placeholder="What needs doing?"
+							className="w-full rounded-sm border bg-background px-2 py-1.5 text-sm"
+						/>
+						<textarea
+							value={body}
+							onChange={(e) => setBody(e.target.value)}
+							placeholder="The goal, in prose — this is what an agent plans from."
+							rows={3}
+							className="w-full resize-none rounded-sm border bg-background px-2 py-1.5 text-sm"
+						/>
+						<Button type="submit" size="sm" className="h-7 w-full text-sm">
+							Create
+						</Button>
+					</form>
+				) : null}
+
+				{selectedTaskId && detail.data ? (
+					<TaskDetail
+						username={username}
+						graphSlug={graphSlug}
+						task={detail.data}
+						agents={agents.data?.items ?? []}
+						onBack={() => onSelectTask(null)}
+						onOpenAgent={onOpenAgent}
+						mutations={mutations}
+					/>
 				) : (
-					"Tasks"
-				)
-			}
-			icon={ListChecks}
-			onRefresh={() => {
-				list.refetch();
-				detail.refetch();
-			}}
-			isRefreshing={list.isFetching}
-			searchable
-			searchLabel="Search tasks"
-			listControls={selectedTaskId === null}
-			onClose={onClose}
-			leadingActions={[
-				{
-					key: "new",
-					name: "New task",
-					icon: Plus,
-					onClick: () => setCreating((v) => !v),
-				},
-			]}
-		>
-			{({ search }) => {
-				const visible = tasks.filter(
-					(t) =>
-						t.title.toLowerCase().includes(search.toLowerCase()) &&
-						(!statusFilter || t.status === statusFilter) &&
-						(!assigneeFilter || t.assignee_id === assigneeFilter),
-				);
-				return (
-					<div className="flex h-full min-h-0 flex-col">
-						{creating && !selectedTaskId ? (
-							<form
-								className="space-y-1.5 border-b p-2"
-								onSubmit={(e) => {
-									e.preventDefault();
-									if (!title.trim()) return;
-									mutations.create.mutate(
-										{
-											title: title.trim(),
-											body: body.trim(),
-											project_key: projectKey ?? null,
-										},
-										{
-											onSuccess: (task) => {
-												setTitle("");
-												setBody("");
-												setCreating(false);
-												onSelectTask(task.id);
-											},
-										},
-									);
-								}}
-							>
-								<input
-									ref={focusOnMount}
-									value={title}
-									onChange={(e) => setTitle(e.target.value)}
-									placeholder="What needs doing?"
-									className="w-full rounded-sm border bg-background px-2 py-1.5 text-sm"
-								/>
-								<textarea
-									value={body}
-									onChange={(e) => setBody(e.target.value)}
-									placeholder="The goal, in prose — this is what an agent plans from."
-									rows={3}
-									className="w-full resize-none rounded-sm border bg-background px-2 py-1.5 text-sm"
-								/>
-								<Button type="submit" size="sm" className="h-7 w-full text-sm">
-									Create
-								</Button>
-							</form>
-						) : null}
-
-						{selectedTaskId && detail.data ? (
-							<TaskDetail
-								username={username}
-								graphSlug={graphSlug}
-								task={detail.data}
-								agents={agents.data?.items ?? []}
-								onBack={() => onSelectTask(null)}
-								onOpenAgent={onOpenAgent}
-								mutations={mutations}
+					<>
+						<FilterBar
+							summary={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
+						>
+							<FilterSelect
+								label="status"
+								value={statusFilter}
+								options={STATUS_OPTIONS}
+								onChange={setStatusFilter}
 							/>
-						) : (
-							<>
-								<FilterBar
-									summary={`${visible.length} task${visible.length === 1 ? "" : "s"}`}
-								>
-									<FilterSelect
-										label="status"
-										value={statusFilter}
-										options={STATUS_OPTIONS}
-										onChange={setStatusFilter}
-									/>
-									<FilterSelect
-										label="assignee"
-										value={assigneeFilter}
-										options={assigneeOptions}
-										onChange={setAssigneeFilter}
-									/>
-								</FilterBar>
+							<FilterSelect
+								label="assignee"
+								value={assigneeFilter}
+								options={assigneeOptions}
+								onChange={setAssigneeFilter}
+							/>
+						</FilterBar>
 
-								<div className="flex-1 overflow-y-auto">
-									{list.isLoading ? (
-										<div className="p-4">
-											<Spinner />
-										</div>
-									) : visible.length === 0 ? (
-										<p className="p-4 text-sm text-muted-foreground">
-											{tasks.length
-												? "No task matches those filters."
-												: "No tasks yet. Write one down and hand it to an agent."}
-										</p>
-									) : (
-										visible.map((task) => (
-											<WorkRow
-												key={task.id}
-												active={task.id === selectedTaskId}
-												onClick={() => onSelectTask(task.id)}
-												tone={taskTone(task.status)}
-												live={task.status === "in_progress"}
-												indent={task.parent_id ? 1 : 0}
-												title={task.title}
-												status={humanStatus(task.status)}
-												statusTone={taskTone(task.status)}
-												subtitle={
-													<>
-														{task.assignee_name ? (
-															<PrincipalChip
-																name={task.assignee_name}
-																kind={task.assignee_kind}
-															/>
-														) : (
-															<span>unassigned</span>
-														)}
-														{task.project_key ? (
-															<span className="truncate">
-																· {task.project_key}
-															</span>
-														) : null}
-														{runByTask.get(task.id)?.step_label &&
-														runByTask.get(task.id)?.steps_total ? (
-															<span className="truncate">
-																· {runByTask.get(task.id)?.step_label}{" "}
-																{runByTask.get(task.id)?.steps_done}/
-																{runByTask.get(task.id)?.steps_total}
-															</span>
-														) : null}
-													</>
-												}
-											/>
-										))
-									)}
+						<div className="flex-1 overflow-y-auto">
+							{list.isLoading ? (
+								<div className="p-4">
+									<Spinner />
 								</div>
+							) : visible.length === 0 ? (
+								<p className="p-4 text-sm text-muted-foreground">
+									{tasks.length
+										? "No task matches those filters."
+										: "No tasks yet. Write one down and hand it to an agent."}
+								</p>
+							) : (
+								visible.map((task) => (
+									<WorkRow
+										key={task.id}
+										active={task.id === selectedTaskId}
+										onClick={() => onSelectTask(task.id)}
+										tone={taskTone(task.status)}
+										live={task.status === "in_progress"}
+										indent={task.parent_id ? 1 : 0}
+										title={task.title}
+										status={humanStatus(task.status)}
+										statusTone={taskTone(task.status)}
+										subtitle={
+											<>
+												{task.assignee_name ? (
+													<PrincipalChip
+														name={task.assignee_name}
+														kind={task.assignee_kind}
+													/>
+												) : (
+													<span>unassigned</span>
+												)}
+												{task.project_key ? (
+													<span className="truncate">· {task.project_key}</span>
+												) : null}
+												{runByTask.get(task.id)?.step_label &&
+												runByTask.get(task.id)?.steps_total ? (
+													<span className="truncate">
+														· {runByTask.get(task.id)?.step_label}{" "}
+														{runByTask.get(task.id)?.steps_done}/
+														{runByTask.get(task.id)?.steps_total}
+													</span>
+												) : null}
+											</>
+										}
+									/>
+								))
+							)}
+						</div>
 
-								<PanelStatusBar
-									left={<StatusCrumb active>Tasks</StatusCrumb>}
-									middle={[
-										...(running
-											? [
-													<StatusCount key="r" tone="info">
-														{running} running
-													</StatusCount>,
-												]
-											: []),
-										...(reviewing
-											? [
-													<StatusCount key="v" tone="info">
-														{reviewing} in review
-													</StatusCount>,
-												]
-											: []),
-									]}
-									right="⌘N new task"
-								/>
-							</>
-						)}
-					</div>
-				);
-			}}
-		</ListPanelChrome>
-	);
+						<PanelStatusBar
+							left={<StatusCrumb active>Tasks</StatusCrumb>}
+							middle={[
+								...(running
+									? [
+											<StatusCount key="r" tone="info">
+												{running} running
+											</StatusCount>,
+										]
+									: []),
+								...(reviewing
+									? [
+											<StatusCount key="v" tone="info">
+												{reviewing} in review
+											</StatusCount>,
+										]
+									: []),
+							]}
+							right="⌘N new task"
+						/>
+					</>
+				)}
+			</div>
+		);
+	})();
 }
 
 function TaskDetail({

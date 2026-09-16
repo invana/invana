@@ -257,15 +257,16 @@ export const tasksApi = {
 		request<TaskActivity>(`${base(username, graphSlug)}/tasks/${id}/activity`),
 };
 
+/** The plan library — `task_plans` where `reusable` (SR5 · LB5). */
 export const workflowsApi = {
 	list: (username: string, graphSlug: string) =>
-		request<WorkflowListResponse>(`${base(username, graphSlug)}/workflows`),
+		request<WorkflowListResponse>(`${base(username, graphSlug)}/task-plans`),
 
 	get: (username: string, graphSlug: string, key: string) =>
-		request<WorkflowDetail>(`${base(username, graphSlug)}/workflows/${key}`),
+		request<WorkflowDetail>(`${base(username, graphSlug)}/task-plans/${key}`),
 
 	exportUrl: (username: string, graphSlug: string, key: string) =>
-		`${base(username, graphSlug)}/workflows/${key}/export`,
+		`${base(username, graphSlug)}/task-plans/${key}/export`,
 
 	/** The one write in MVP — authoring a workflow stays post-1.0. */
 	promote: (
@@ -278,7 +279,7 @@ export const workflowsApi = {
 			intents?: string[];
 		},
 	) =>
-		request<WorkflowDetail>(`${base(username, graphSlug)}/workflows/promote`, {
+		request<WorkflowDetail>(`${base(username, graphSlug)}/task-plans/promote`, {
 			method: "POST",
 			...json(data),
 		}),

@@ -9842,6 +9842,29 @@
         "title": "TaskUpdate",
         "type": "object"
       },
+      "TasksResponse": {
+        "description": "What ``/{key}/tasks`` answers \u2014 the plan *is* its tasks (\u00a74).",
+        "properties": {
+          "edges": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DagEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DagNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "title": "TasksResponse",
+        "type": "object"
+      },
       "TemplateCreate": {
         "properties": {
           "accepts": {
@@ -11484,15 +11507,26 @@
             "title": "Id",
             "type": "string"
           },
-          "intents": {
+          "intent": {
             "items": {
               "type": "string"
             },
-            "title": "Intents",
+            "title": "Intent",
             "type": "array"
           },
           "key": {
-            "title": "Key",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
             "type": "string"
           },
           "last_run_at": {
@@ -11506,6 +11540,10 @@
             ],
             "title": "Last Run At"
           },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
           "nodes": {
             "default": [],
             "items": {
@@ -11514,7 +11552,11 @@
             "title": "Nodes",
             "type": "array"
           },
-          "promoted_from_thinking_id": {
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "promoted_from_run_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -11523,7 +11565,11 @@
                 "type": "null"
               }
             ],
-            "title": "Promoted From Thinking Id"
+            "title": "Promoted From Run Id"
+          },
+          "reusable": {
+            "title": "Reusable",
+            "type": "boolean"
           },
           "runs": {
             "default": 0,
@@ -11541,19 +11587,21 @@
             ],
             "title": "Served Rate"
           },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "spec": {
-            "additionalProperties": true,
-            "title": "Spec",
-            "type": "object"
-          },
           "step_count": {
             "default": 0,
             "title": "Step Count",
             "type": "integer"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           },
           "used_by": {
             "default": [],
@@ -11572,11 +11620,14 @@
           "id",
           "key",
           "version",
+          "name",
           "description",
-          "intents",
-          "source",
-          "promoted_from_thinking_id",
-          "spec"
+          "kind",
+          "origin",
+          "intent",
+          "reusable",
+          "todo_id",
+          "promoted_from_run_id"
         ],
         "title": "WorkflowDetail",
         "type": "object"
@@ -11617,15 +11668,26 @@
             "title": "Id",
             "type": "string"
           },
-          "intents": {
+          "intent": {
             "items": {
               "type": "string"
             },
-            "title": "Intents",
+            "title": "Intent",
             "type": "array"
           },
           "key": {
-            "title": "Key",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
             "type": "string"
           },
           "last_run_at": {
@@ -11639,7 +11701,15 @@
             ],
             "title": "Last Run At"
           },
-          "promoted_from_thinking_id": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "promoted_from_run_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -11648,7 +11718,11 @@
                 "type": "null"
               }
             ],
-            "title": "Promoted From Thinking Id"
+            "title": "Promoted From Run Id"
+          },
+          "reusable": {
+            "title": "Reusable",
+            "type": "boolean"
           },
           "runs": {
             "default": 0,
@@ -11666,19 +11740,21 @@
             ],
             "title": "Served Rate"
           },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "spec": {
-            "additionalProperties": true,
-            "title": "Spec",
-            "type": "object"
-          },
           "step_count": {
             "default": 0,
             "title": "Step Count",
             "type": "integer"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           },
           "used_by": {
             "default": [],
@@ -11697,11 +11773,14 @@
           "id",
           "key",
           "version",
+          "name",
           "description",
-          "intents",
-          "source",
-          "promoted_from_thinking_id",
-          "spec"
+          "kind",
+          "origin",
+          "intent",
+          "reusable",
+          "todo_id",
+          "promoted_from_run_id"
         ],
         "title": "WorkflowRead",
         "type": "object"
@@ -22141,6 +22220,493 @@
         ]
       }
     },
+    "/api/v1/u/{username}/{graphSlug}/task-plans": {
+      "get": {
+        "operationId": "list_workflows_api_v1_u__username___graphSlug__task_plans_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Workflows",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/task-plans/promote": {
+      "post": {
+        "description": "Turn a plan that served into a library entry \u2014 the one write in MVP.\n\nThis is the *review* stage of docs/for-developers/modules/workflows/features/promote-a-plan.md, applied to plans: a\nhuman decides that a\ngenerated shape is worth keeping, and it gets a key and a version so the\nnext promotion is diffable against it.",
+        "operationId": "promote_api_v1_u__username___graphSlug__task_plans_promote_post",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Promote",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/task-plans/{key}": {
+      "get": {
+        "operationId": "get_workflow_api_v1_u__username___graphSlug__task_plans__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Workflow",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/task-plans/{key}/export": {
+      "get": {
+        "description": "The surface form (docs/for-developers/modules/agents/spec.md, *one schema, two encodings*).",
+        "operationId": "export_workflow_api_v1_u__username___graphSlug__task_plans__key__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Workflow",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/task-plans/{key}/runs": {
+      "get": {
+        "operationId": "workflow_runs_api_v1_u__username___graphSlug__task_plans__key__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunRow"
+                  },
+                  "title": "Response Workflow Runs Api V1 U  Username   Graphslug  Task Plans  Key  Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Workflow Runs",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/task-plans/{key}/tasks": {
+      "get": {
+        "description": "The plan's nodes and the order between them \u2014 nothing else about it.",
+        "operationId": "get_plan_tasks_api_v1_u__username___graphSlug__task_plans__key__tasks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plan Tasks",
+        "tags": [
+          "task-plans"
+        ]
+      }
+    },
     "/api/v1/u/{username}/{graphSlug}/tasks": {
       "get": {
         "operationId": "list_tasks_api_v1_u__username___graphSlug__tasks_get",
@@ -23955,407 +24521,6 @@
         "summary": "Get Trace",
         "tags": [
           "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/workflows": {
-      "get": {
-        "operationId": "list_workflows_api_v1_u__username___graphSlug__workflows_get",
-        "parameters": [
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Workflows",
-        "tags": [
-          "workflows"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/workflows/promote": {
-      "post": {
-        "description": "Turn a plan that served into a library entry \u2014 the one write in MVP.\n\nThis is the *review* stage of docs/for-developers/modules/workflows/features/promote-a-plan.md, applied to plans: a\nhuman decides that a\ngenerated shape is worth keeping, and it gets a key and a version so the\nnext promotion is diffable against it.",
-        "operationId": "promote_api_v1_u__username___graphSlug__workflows_promote_post",
-        "parameters": [
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PromoteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Promote",
-        "tags": [
-          "workflows"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/workflows/{key}": {
-      "get": {
-        "operationId": "get_workflow_api_v1_u__username___graphSlug__workflows__key__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "title": "Key",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Workflow",
-        "tags": [
-          "workflows"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/workflows/{key}/export": {
-      "get": {
-        "description": "The surface form (docs/for-developers/modules/agents/spec.md, *one schema, two encodings*).",
-        "operationId": "export_workflow_api_v1_u__username___graphSlug__workflows__key__export_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "title": "Key",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Export Workflow",
-        "tags": [
-          "workflows"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/workflows/{key}/runs": {
-      "get": {
-        "operationId": "workflow_runs_api_v1_u__username___graphSlug__workflows__key__runs_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "title": "Key",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunRow"
-                  },
-                  "title": "Response Workflow Runs Api V1 U  Username   Graphslug  Workflows  Key  Runs Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Workflow Runs",
-        "tags": [
-          "workflows"
         ]
       }
     },

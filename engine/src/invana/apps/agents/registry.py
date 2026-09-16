@@ -76,10 +76,18 @@ class Template:
 
 # ── The library ──────────────────────────────────────────────────────────────
 
+# The query bindings are **declared**, not left to the sequence.
+#
+# `validate_query` and `execute_graph_query` both read whatever `translate`
+# produced. `nl-compare` says so with `${steps.translate_a.query}`; this tail
+# used to leave it implicit and rely on `RunVars`, so materialising the plan
+# recorded *validate after translate* as a `sequence` guess rather than the
+# data-flow it actually is (task-model-migration M2). The value is identical —
+# `args.query` resolves to what translate left — and now the edge states why.
 _QUERY_TAIL = (
     step("translate_thought"),
-    step("validate_query"),
-    step("execute_graph_query", read_only=True),
+    step("validate_query", query="${steps.translate_thought.query}"),
+    step("execute_graph_query", query="${steps.translate_thought.query}", read_only=True),
     step("shape_for_canvas"),
     step("verify_result"),
 )

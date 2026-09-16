@@ -40,10 +40,7 @@ import {
 	DetailProse,
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
-import {
-	ListPanelChrome,
-	ListRow,
-} from "@/pages/graphs-detail/shared/ListPanel";
+import { ListRow } from "@/pages/graphs-detail/shared/ListPanel";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
 import type {
@@ -59,12 +56,6 @@ import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PrincipalChip } from "@/ui/PrincipalChip";
 import { Input, Label, Textarea } from "@invana/forms";
 import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
 	Button,
 	FilterBar,
 	PropertyList,
@@ -76,13 +67,7 @@ import {
 	TabsTrigger,
 	cn,
 } from "@invana/ui";
-import {
-	Archive,
-	ArchiveRestore,
-	FolderOpen,
-	Pencil,
-	Plus,
-} from "lucide-react";
+import { Archive, ArchiveRestore, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 
 /**
@@ -109,7 +94,11 @@ const STATUS_OPTIONS = [
 interface Props {
 	username: string;
 	graphSlug: string;
-	onClose?: () => void;
+	/** The drawer header's live search string (G33) — this body owns no chrome. */
+	search: string;
+	/** Opens the new-project form, which the drawer header's `+` toggles. */
+	creating: boolean;
+	onCreating: (v: boolean) => void;
 	selectedProjectKey: string | null;
 	onSelectProject: (key: string | null) => void;
 	/** The task selected on the Plan canvas, or in the list. */
@@ -124,10 +113,12 @@ interface Props {
 
 export type ProjectTab = "tasks" | "plan" | "activity" | "details";
 
-export function ProjectsPanel({
+export function ProjectsDrawerBody({
 	username,
 	graphSlug,
-	onClose,
+	search,
+	creating,
+	onCreating,
 	selectedProjectKey,
 	onSelectProject,
 	selectedTaskId,
@@ -136,7 +127,6 @@ export function ProjectsPanel({
 	onOpenAgent,
 	onTabChange,
 }: Props) {
-	const [creating, setCreating] = useState(false);
 	const [name, setName] = useState("");
 
 	const projects = useProjectsQuery(username, graphSlug);
@@ -175,178 +165,127 @@ export function ProjectsPanel({
 		plan.data?.tasks.find((t) => t.id === selectedTaskId) ?? null;
 
 	return (
-		<ListPanelChrome
-			// The title names what is *open*, not just the panel, so the header
-			// answers "where am I?" — and `Projects` is the way back out of it.
-			title={
-				selected ? (
-					<Breadcrumb>
-						<BreadcrumbList className="gap-1 font-semibold sm:gap-1">
-							<BreadcrumbItem>
-								<BreadcrumbLink asChild>
-									<button type="button" onClick={() => onSelectProject(null)}>
-										Projects
-									</button>
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator />
-							<BreadcrumbItem className="min-w-0">
-								<BreadcrumbPage className="truncate font-semibold">
-									{selected.name}
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				) : (
-					"Projects"
-				)
-			}
-			icon={FolderOpen}
-			onRefresh={() => {
-				projects.refetch();
-				plan.refetch();
-				tasks.refetch();
-			}}
-			isRefreshing={projects.isFetching}
-			searchable
-			searchLabel="Search projects"
-			listControls={selected === null}
-			onClose={onClose}
-			leadingActions={[
-				{
-					key: "new",
-					name: "New project",
-					icon: Plus,
-					onClick: () => setCreating((v) => !v),
-				},
-			]}
-		>
-			{({ search }) => (
-				<div className="flex h-full min-h-0 flex-col">
-					{creating && !selected ? (
-						<form
-							className="flex gap-1.5 border-b p-2"
-							onSubmit={(e) => {
-								e.preventDefault();
-								if (!name.trim()) return;
-								mutations.create.mutate(
-									{ name: name.trim() },
-									{
-										onSuccess: (project) => {
-											setName("");
-											setCreating(false);
-											onSelectProject(project.key);
-										},
-									},
-								);
-							}}
-						>
-							<input
-								ref={focusOnMount}
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder="Project name"
-								className="min-w-0 flex-1 rounded-sm border bg-background px-2 py-1.5 text-sm"
-							/>
-							<Button type="submit" size="sm" className="h-7 text-sm">
-								Create
-							</Button>
-						</form>
-					) : null}
+		<div className="flex h-full min-h-0 flex-col">
+			{creating && !selected ? (
+				<form
+					className="flex gap-1.5 border-b p-2"
+					onSubmit={(e) => {
+						e.preventDefault();
+						if (!name.trim()) return;
+						mutations.create.mutate(
+							{ name: name.trim() },
+							{
+								onSuccess: (project) => {
+									setName("");
+									onCreating(false);
+									onSelectProject(project.key);
+								},
+							},
+						);
+					}}
+				>
+					<input
+						ref={focusOnMount}
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+						placeholder="Project name"
+						className="min-w-0 flex-1 rounded-sm border bg-background px-2 py-1.5 text-sm"
+					/>
+					<Button type="submit" size="sm" className="h-7 text-sm">
+						Create
+					</Button>
+				</form>
+			) : null}
 
-					{selected ? (
-						<ProjectDetail
-							project={selected}
-							onUpdate={(data, onDone) =>
-								mutations.update.mutate(
-									{ key: selected.key, data },
-									{ onSuccess: () => onDone?.() },
-								)
-							}
-							isSaving={mutations.update.isPending}
-							plan={plan.data}
-							tasks={tasks.data?.items ?? []}
-							isLoading={plan.isLoading}
-							selectedTaskId={selectedTaskId}
-							onSelectTask={onSelectTask}
-							onOpenTask={onOpenTask}
-							onOpenAgent={onOpenAgent}
-							runByTask={runByTask}
-							onTabChange={onTabChange}
-							planTask={planTask}
-							onArchive={() =>
-								mutations.update.mutate({
-									key: selected.key,
-									data: { status: "archived" },
-								})
-							}
-							onUnarchive={() =>
-								mutations.update.mutate({
-									key: selected.key,
-									data: { status: "active" },
-								})
-							}
-						/>
-					) : (
-						<>
-							<div className="flex-1 overflow-y-auto">
-								{projects.isLoading ? (
-									<div className="p-4">
-										<Spinner />
-									</div>
-								) : items.length === 0 ? (
-									<p className="p-4 text-sm text-muted-foreground">
-										No projects yet. A task can live without one — a project is
-										how related work is organised, not a requirement.
-									</p>
-								) : (
-									items
-										.filter((p) =>
-											p.name.toLowerCase().includes(search.toLowerCase()),
-										)
-										.map((project) => (
-											<ListRow
-												key={project.id}
-												active={project.key === selectedProjectKey}
-												onClick={() => onSelectProject(project.key)}
-												// Archived rides on the name, not in the counts (PT12):
-												// it is the fact that changes what the row means, and a
-												// state folded into a sentence of counts is read last.
-												title={
-													project.status === "archived" ? (
-														<span className="flex min-w-0 items-center gap-1.5">
-															<span className="truncate">{project.name}</span>
-															<DetailStatus className="shrink-0">
-																archived
-															</DetailStatus>
-														</span>
-													) : (
-														project.name
-													)
-												}
-												subtitle={
-													<span>
-														{project.open_task_count} open of{" "}
-														{project.task_count} task
-														{project.task_count === 1 ? "" : "s"}
-													</span>
-												}
-											/>
-										))
-								)}
+			{selected ? (
+				<ProjectDetail
+					project={selected}
+					onUpdate={(data, onDone) =>
+						mutations.update.mutate(
+							{ key: selected.key, data },
+							{ onSuccess: () => onDone?.() },
+						)
+					}
+					isSaving={mutations.update.isPending}
+					plan={plan.data}
+					tasks={tasks.data?.items ?? []}
+					isLoading={plan.isLoading}
+					selectedTaskId={selectedTaskId}
+					onSelectTask={onSelectTask}
+					onOpenTask={onOpenTask}
+					onOpenAgent={onOpenAgent}
+					runByTask={runByTask}
+					onTabChange={onTabChange}
+					planTask={planTask}
+					onArchive={() =>
+						mutations.update.mutate({
+							key: selected.key,
+							data: { status: "archived" },
+						})
+					}
+					onUnarchive={() =>
+						mutations.update.mutate({
+							key: selected.key,
+							data: { status: "active" },
+						})
+					}
+				/>
+			) : (
+				<>
+					<div className="flex-1 overflow-y-auto">
+						{projects.isLoading ? (
+							<div className="p-4">
+								<Spinner />
 							</div>
-							<PanelStatusBar
-								left={<StatusCrumb active>Projects</StatusCrumb>}
-								middle={[
-									`${items.length} project${items.length === 1 ? "" : "s"}`,
-								]}
-								right="⌘N new project"
-							/>
-						</>
-					)}
-				</div>
+						) : items.length === 0 ? (
+							<p className="p-4 text-sm text-muted-foreground">
+								No projects yet. A task can live without one — a project is how
+								related work is organised, not a requirement.
+							</p>
+						) : (
+							items
+								.filter((p) =>
+									p.name.toLowerCase().includes(search.toLowerCase()),
+								)
+								.map((project) => (
+									<ListRow
+										key={project.id}
+										active={project.key === selectedProjectKey}
+										onClick={() => onSelectProject(project.key)}
+										// Archived rides on the name, not in the counts (PT12):
+										// it is the fact that changes what the row means, and a
+										// state folded into a sentence of counts is read last.
+										title={
+											project.status === "archived" ? (
+												<span className="flex min-w-0 items-center gap-1.5">
+													<span className="truncate">{project.name}</span>
+													<DetailStatus className="shrink-0">
+														archived
+													</DetailStatus>
+												</span>
+											) : (
+												project.name
+											)
+										}
+										subtitle={
+											<span>
+												{project.open_task_count} open of {project.task_count}{" "}
+												task
+												{project.task_count === 1 ? "" : "s"}
+											</span>
+										}
+									/>
+								))
+						)}
+					</div>
+					<PanelStatusBar
+						left={<StatusCrumb active>Projects</StatusCrumb>}
+						middle={[`${items.length} project${items.length === 1 ? "" : "s"}`]}
+						right="⌘N new project"
+					/>
+				</>
 			)}
-		</ListPanelChrome>
+		</div>
 	);
 }
 

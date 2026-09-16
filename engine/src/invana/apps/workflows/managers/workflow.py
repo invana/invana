@@ -1,59 +1,104 @@
-"""Workflow library rules — seeding, and who carries each entry.
+"""Plan library rules — seeding, exploding a spec into rows, and who carries each entry.
 
-Seeded YAML still lives in the repo; the table exists so a **promoted** plan has
-somewhere to go, and *used by* is a query rather than a scan of every envelope.
+The registry's templates still live in the repo as authored step lists; this is
+what turns one into **rows**, which is the form everything downstream reads.
 """
 
 from __future__ import annotations
+
+from collections.abc import Mapping
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.models import Agent
 from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.agents.registry import TEMPLATES
-from invana.apps.workflows.models import Workflow, WorkflowSource
-from invana.apps.workflows.querysets import WorkflowQuerySet
+from invana.apps.workflows.dag import materialise
+from invana.apps.workflows.models import PlanKind, PlanOrigin, Task, TaskForm, TaskPlan
+from invana.apps.workflows.querysets import TaskPlanQuerySet
 
 
-class WorkflowManager:
-    querysets = WorkflowQuerySet()
+def explode(plan_id: str, steps, *, requires: Mapping[str, tuple[str, ...]] | None = None) -> list[Task]:
+    """An authored step list, as :class:`Task` rows with materialised ``depends_on``.
+
+    The materialisation happens **here, once**, rather than on every read: an
+    order derived at read time is an order nobody reviewed
+    (:func:`invana.apps.workflows.dag.materialise`).
+
+    ``requires`` is **passed in**, not read: the catalogue is band 3 and this
+    module is band 2, so an import of it would be the wrong direction — the
+    same reason ``dag_for`` took it as an argument before M2
+    (migration-plan §4.1, enforced by ``import-linter``).
+    """
+    return [
+        Task(
+            task_plan_id=plan_id,
+            key=row["key"],
+            step_key=row["step_key"] or None,
+            # Every seeded node names a catalogue entry. `composite` and
+            # `human` arrive with authoring; a row without a step key would be
+            # one of those, and there are none yet.
+            form=TaskForm.callable.value,
+            title=row["title"],
+            args=row["args"],
+            ordinal=row["ordinal"],
+            depends_on=row["depends_on"],
+        )
+        for row in materialise(steps, requires=requires)
+    ]
+
+
+class TaskPlanManager:
+    querysets = TaskPlanQuerySet()
     agents = AgentQuerySet()
 
-    async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[Workflow]:
+    async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[TaskPlan]:
         return await self.querysets.list_for_graph(session, graph_id=graph_id)
 
-    async def get(self, session: AsyncSession, workflow_id: str) -> Workflow | None:
-        return await self.querysets.get(session, workflow_id)
+    async def get(self, session: AsyncSession, plan_id: str) -> TaskPlan | None:
+        return await self.querysets.get(session, plan_id)
 
-    async def ensure_seeded(self, session: AsyncSession, *, graph_id: str) -> None:
-        """Load the registry's templates into this graph's library, idempotently."""
+    async def tasks_for(self, session: AsyncSession, *, plan_id: str) -> list[Task]:
+        return await self.querysets.tasks_for(session, plan_id=plan_id)
+
+    async def ensure_seeded(
+        self, session: AsyncSession, *, graph_id: str, requires: Mapping[str, tuple[str, ...]] | None = None
+    ) -> None:
+        """Load the registry's templates into this graph's library, idempotently.
+
+        ``requires`` comes from the caller for the band reason in
+        :func:`explode` — the runtime knows the catalogue; an app may not.
+        """
         existing = await self.querysets.key_versions(session, graph_id=graph_id)
         for template in TEMPLATES.values():
             if (template.key, template.version) in existing:
                 continue
-            await self.querysets.add(
+            plan = await self.querysets.add(
                 session,
-                Workflow(
+                TaskPlan(
                     graph_id=graph_id,
                     key=template.key,
                     version=template.version,
+                    name=template.key,
                     description=template.description,
-                    spec={"steps": [dict(s) for s in template.steps]},
-                    intents=list(template.intents),
-                    source=WorkflowSource.seeded.value,
+                    kind=PlanKind.ask.value,
+                    origin=PlanOrigin.builtin.value,
+                    intent=list(template.intents),
+                    reusable=True,
                     created_by_kind="system",
                 ),
             )
+            await self.querysets.add_tasks(session, explode(plan.id, template.steps, requires=requires))
 
-    async def used_by(self, session: AsyncSession, workflow: Workflow) -> list[Agent]:
-        """The agents whose envelope lists this workflow.
+    async def used_by(self, session: AsyncSession, plan: TaskPlan) -> list[Agent]:
+        """The agents whose envelope lists this plan.
 
         An envelope with **no** ``templates`` list permits every template, which
         is what the seeded Explorer relies on — so those agents count too.
         """
-        agents = await self.agents.list_active_for_graph(session, graph_id=workflow.graph_id)
+        agents = await self.agents.list_active_for_graph(session, graph_id=plan.graph_id)
         return [
             agent
             for agent in agents
-            if (templates := (agent.workflow_spec or {}).get("templates")) is None or workflow.key in templates
+            if (templates := (agent.workflow_spec or {}).get("templates")) is None or plan.key in templates
         ]

@@ -136,7 +136,9 @@ export const SETUP_STEPS: readonly SetupStepMeta[] = [
 			title: "Answers are grounded, or they are refused",
 			body: "Every answer traces back LLM \u2192 query \u2192 record \u2192 dataset. Nothing is invented to fill a gap — when the graph cannot answer, Invana says so.",
 		},
-		settingsSection: "imports",
+		// A load is a TaskRun, so the step lands on the journal that lists them —
+		// the Runs drawer of the Tasks stack, not an Imports panel (SR7 · G30).
+		settingsSection: "tasks",
 		command: "invana datasets import --graph {graph} --model <Model> <path>",
 	},
 	{
@@ -229,10 +231,11 @@ export const WHAT_NEXT: readonly {
 		settingsSection: "agents",
 	},
 	{
-		label: "Build a workflow",
+		label: "Build a plan",
 		description:
-			"Name the steps a good answer takes, so the next one takes them too.",
-		settingsSection: "workflows",
+			"Name the tasks a good answer takes, so the next one takes them too.",
+		// A workflow is a reusable TaskPlan, listed in the Plans drawer (SR5 · G30).
+		settingsSection: "tasks",
 	},
 	{
 		label: "Start a project",

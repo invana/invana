@@ -595,59 +595,76 @@ CREATE TABLE skills (
 
 CREATE INDEX ix_skills_graph_id ON skills (graph_id);
 
-CREATE TABLE task_dependencies (
+CREATE TABLE task_plans (
 	id VARCHAR(36) NOT NULL, 
-	task_id VARCHAR(36) NOT NULL, 
-	depends_on_id VARCHAR(36) NOT NULL, 
-	kind VARCHAR(24) NOT NULL, 
-	binds JSON, 
+	graph_id VARCHAR(36) NOT NULL, 
+	key VARCHAR(64), 
+	version INTEGER NOT NULL, 
+	name VARCHAR(255) NOT NULL, 
+	description TEXT NOT NULL, 
+	kind VARCHAR(16) NOT NULL, 
+	origin VARCHAR(16) NOT NULL, 
+	intent JSON NOT NULL, 
+	todo_id VARCHAR(36), 
+	args_schema JSON NOT NULL, 
+	source_skill_version_ids JSON NOT NULL, 
+	reusable BOOLEAN NOT NULL, 
+	promoted_from_run_id VARCHAR(36), 
 	created_by_kind VARCHAR(16) NOT NULL, 
 	created_by_id VARCHAR(36), 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	CONSTRAINT uq_task_dependency UNIQUE (task_id, depends_on_id), 
-	FOREIGN KEY(task_id) REFERENCES tasks (id) ON DELETE CASCADE, 
-	FOREIGN KEY(depends_on_id) REFERENCES tasks (id) ON DELETE CASCADE
+	CONSTRAINT uq_task_plan_graph_key_version UNIQUE (graph_id, key, version), 
+	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(todo_id) REFERENCES todos (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_task_dependencies_depends_on_id ON task_dependencies (depends_on_id);
+CREATE INDEX ix_task_plans_graph_id ON task_plans (graph_id);
 
-CREATE INDEX ix_task_dependencies_task_id ON task_dependencies (task_id);
+CREATE INDEX ix_task_plans_kind ON task_plans (kind);
+
+CREATE INDEX ix_task_plans_origin ON task_plans (origin);
+
+CREATE INDEX ix_task_plans_reusable ON task_plans (reusable);
+
+CREATE INDEX ix_task_plans_todo_id ON task_plans (todo_id);
 
 CREATE TABLE tasks (
 	id VARCHAR(36) NOT NULL, 
-	graph_id VARCHAR(36) NOT NULL, 
-	project_id VARCHAR(36), 
+	task_plan_id VARCHAR(36) NOT NULL, 
 	parent_id VARCHAR(36), 
+	ordinal INTEGER NOT NULL, 
+	key VARCHAR(64) NOT NULL, 
+	form VARCHAR(16) NOT NULL, 
+	step_key VARCHAR(64), 
 	title VARCHAR(255) NOT NULL, 
 	body TEXT NOT NULL, 
-	acceptance TEXT NOT NULL, 
-	status VARCHAR(16) NOT NULL, 
+	args JSON NOT NULL, 
 	assignee_kind VARCHAR(16), 
 	assignee_id VARCHAR(36), 
-	created_by_kind VARCHAR(16) NOT NULL, 
-	created_by_id VARCHAR(36), 
-	result JSON, 
-	blocked_reason VARCHAR(255), 
-	due_at TIMESTAMP WITH TIME ZONE, 
-	closed_at TIMESTAMP WITH TIME ZONE, 
+	depends_on JSON NOT NULL, 
+	"when" TEXT, 
+	map_over TEXT, 
+	loop JSON, 
+	approval JSON, 
+	timeout_s INTEGER, 
+	retry JSON, 
+	pool VARCHAR(64), 
+	max_parallel INTEGER, 
+	on_lane_failure VARCHAR(24), 
+	source_span TEXT, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
+	CONSTRAINT uq_task_plan_sibling_key UNIQUE (task_plan_id, parent_id, key), 
+	FOREIGN KEY(task_plan_id) REFERENCES task_plans (id) ON DELETE CASCADE, 
 	FOREIGN KEY(parent_id) REFERENCES tasks (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_tasks_assignee_id ON tasks (assignee_id);
-
-CREATE INDEX ix_tasks_graph_id ON tasks (graph_id);
-
 CREATE INDEX ix_tasks_parent_id ON tasks (parent_id);
 
-CREATE INDEX ix_tasks_project_id ON tasks (project_id);
+CREATE INDEX ix_tasks_step_key ON tasks (step_key);
 
-CREATE INDEX ix_tasks_status ON tasks (status);
+CREATE INDEX ix_tasks_task_plan_id ON tasks (task_plan_id);
 
 CREATE TABLE thinking_steps (
 	id VARCHAR(36) NOT NULL, 
@@ -763,6 +780,60 @@ CREATE INDEX ix_thoughts_session_id ON thoughts (session_id);
 
 CREATE INDEX ix_thoughts_work_item_id ON thoughts (work_item_id);
 
+CREATE TABLE todo_dependencies (
+	id VARCHAR(36) NOT NULL, 
+	task_id VARCHAR(36) NOT NULL, 
+	depends_on_id VARCHAR(36) NOT NULL, 
+	kind VARCHAR(24) NOT NULL, 
+	binds JSON, 
+	created_by_kind VARCHAR(16) NOT NULL, 
+	created_by_id VARCHAR(36), 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_todo_dependency UNIQUE (task_id, depends_on_id), 
+	FOREIGN KEY(task_id) REFERENCES todos (id) ON DELETE CASCADE, 
+	FOREIGN KEY(depends_on_id) REFERENCES todos (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_todo_dependencies_depends_on_id ON todo_dependencies (depends_on_id);
+
+CREATE INDEX ix_todo_dependencies_task_id ON todo_dependencies (task_id);
+
+CREATE TABLE todos (
+	id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	project_id VARCHAR(36), 
+	parent_id VARCHAR(36), 
+	title VARCHAR(255) NOT NULL, 
+	body TEXT NOT NULL, 
+	acceptance TEXT NOT NULL, 
+	status VARCHAR(16) NOT NULL, 
+	assignee_kind VARCHAR(16), 
+	assignee_id VARCHAR(36), 
+	created_by_kind VARCHAR(16) NOT NULL, 
+	created_by_id VARCHAR(36), 
+	result JSON, 
+	blocked_reason VARCHAR(255), 
+	due_at TIMESTAMP WITH TIME ZONE, 
+	closed_at TIMESTAMP WITH TIME ZONE, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE SET NULL, 
+	FOREIGN KEY(parent_id) REFERENCES todos (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_todos_assignee_id ON todos (assignee_id);
+
+CREATE INDEX ix_todos_graph_id ON todos (graph_id);
+
+CREATE INDEX ix_todos_parent_id ON todos (parent_id);
+
+CREATE INDEX ix_todos_project_id ON todos (project_id);
+
+CREATE INDEX ix_todos_status ON todos (status);
+
 CREATE TABLE type_property_mappings (
 	id VARCHAR(36) NOT NULL, 
 	property_key_id VARCHAR(36) NOT NULL, 
@@ -806,23 +877,3 @@ CREATE TABLE validation_rules (
 	FOREIGN KEY(property_key_id) REFERENCES property_key_definitions (id) ON DELETE CASCADE, 
 	FOREIGN KEY(type_property_mapping_id) REFERENCES type_property_mappings (id) ON DELETE CASCADE
 );
-
-CREATE TABLE workflows (
-	id VARCHAR(36) NOT NULL, 
-	graph_id VARCHAR(36) NOT NULL, 
-	key VARCHAR(64) NOT NULL, 
-	version INTEGER NOT NULL, 
-	description TEXT NOT NULL, 
-	spec JSON NOT NULL, 
-	intents JSON NOT NULL, 
-	source VARCHAR(16) NOT NULL, 
-	promoted_from_thinking_id VARCHAR(36), 
-	created_by_kind VARCHAR(16) NOT NULL, 
-	created_by_id VARCHAR(36), 
-	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	CONSTRAINT uq_workflow_graph_key_version UNIQUE (graph_id, key, version), 
-	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE
-);
-
-CREATE INDEX ix_workflows_graph_id ON workflows (graph_id);

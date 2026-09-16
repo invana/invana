@@ -1,5 +1,5 @@
-"""Every SQLAlchemy query against the workflow library (migration-plan §4.1)."""
+"""Every SQLAlchemy query against the plan library (migration-plan §4.1)."""
 
-from invana.apps.workflows.querysets.workflow import WorkflowQuerySet
+from invana.apps.workflows.querysets.workflow import TaskPlanQuerySet
 
-__all__ = ["WorkflowQuerySet"]
+__all__ = ["TaskPlanQuerySet"]

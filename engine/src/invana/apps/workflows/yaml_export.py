@@ -1,26 +1,62 @@
-"""Render a workflow spec as YAML.
+"""Render a plan as YAML.
 
-A tiny emitter rather than a dependency: the spec grammar is dicts, lists,
-strings, numbers and booleans, and nothing else can appear in it — the
-validator sees to that. Reading YAML back is not needed anywhere, so a parser
-would be a dependency for one direction of one endpoint.
+A tiny emitter rather than a dependency: the plan grammar is dicts, lists,
+strings, numbers and booleans, and nothing else can appear in it — the validator
+sees to that.
+
+**YAML is the authoring format, never a second source of truth**
+(task-model-migration §2.2). The rows are the plan; this renders them back. That
+is why :func:`steps_of` exists and is tested against the step list a plan was
+seeded from: exploding a spec into rows has to be lossless, or the export is a
+different document from the one that was authored.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
-from invana.apps.workflows.models import Workflow
+from invana.apps.workflows.models import Task, TaskPlan
 
 
-def to_yaml(workflow: Workflow) -> str:
+def steps_of(tasks: Sequence[Task]) -> list[dict]:
+    """The authored step list, rebuilt from rows.
+
+    The inverse of :func:`invana.apps.workflows.dag.materialise` as far as the
+    *document* is concerned: ``depends_on`` is not emitted, because it was
+    derived from the args and the catalogue in the first place and writing it
+    back would make the export say twice what it once said once.
+    """
+    out: list[dict] = []
+    for task in sorted(tasks, key=lambda t: (t.ordinal, t.key)):
+        step: dict[str, Any] = {"id": task.key, "task": task.step_key or "", "label": task.title or task.key}
+        step["args"] = dict(task.args or {})
+        for name, value in (
+            ("when", task.when),
+            ("map_over", task.map_over),
+            ("loop", task.loop),
+            ("approval", task.approval),
+            ("timeout_s", task.timeout_s),
+            ("retry", task.retry),
+            ("pool", task.pool),
+            ("max_parallel", task.max_parallel),
+            ("on_lane_failure", task.on_lane_failure),
+        ):
+            if value is not None:
+                step[name] = value
+        out.append(step)
+    return out
+
+
+def to_yaml(plan: TaskPlan, tasks: Sequence[Task]) -> str:
     doc = {
-        "key": workflow.key,
-        "version": workflow.version,
-        "description": workflow.description,
-        "source": workflow.source,
-        "intents": list(workflow.intents or []),
-        **(workflow.spec or {}),
+        "key": plan.key,
+        "version": plan.version,
+        "description": plan.description,
+        "kind": plan.kind,
+        "origin": plan.origin,
+        "intent": list(plan.intent or []),
+        "steps": steps_of(tasks),
     }
     return _emit(doc, 0).rstrip() + "\n"
 

@@ -67,7 +67,13 @@ class DependencyKind(enum.StrEnum):
 
 
 class Task(Base):
-    __tablename__ = "tasks"
+    # The table is ``todos`` (task-model-migration §2.1). **M2 takes the name
+    # ``tasks`` for the plan node** — the thing the runtime dispatches — and a
+    # Todo is what a person writes down, so the two nouns stop sharing a table
+    # name here rather than one slice later. Only the name moves in M2: the
+    # class, its columns and ``TaskStatus`` are M4's, and nothing derives state
+    # yet.
+    __tablename__ = "todos"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     graph_id: Mapped[str] = mapped_column(
@@ -78,9 +84,9 @@ class Task(Base):
         String(36), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # *Part of* — the parent cannot go `review` while a child is open. Distinct
-    # from `task_dependencies`, which is *after* (§ 6.2a keeps them apart).
+    # from `todo_dependencies`, which is *after* (§ 6.2a keeps them apart).
     parent_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True
+        String(36), ForeignKey("todos.id", ondelete="CASCADE"), nullable=True, index=True
     )
 
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -119,15 +125,15 @@ class Task(Base):
 class TaskDependency(Base):
     """*After* — this task may not start until that one is ``done``."""
 
-    __tablename__ = "task_dependencies"
-    __table_args__ = (UniqueConstraint("task_id", "depends_on_id", name="uq_task_dependency"),)
+    __tablename__ = "todo_dependencies"
+    __table_args__ = (UniqueConstraint("task_id", "depends_on_id", name="uq_todo_dependency"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     task_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+        String(36), ForeignKey("todos.id", ondelete="CASCADE"), nullable=False, index=True
     )
     depends_on_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+        String(36), ForeignKey("todos.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(String(24), default=DependencyKind.finish_to_start.value, nullable=False)
     # Reserved (docs/for-developers/modules/work/spec.mda): a dependency that also *feeds* its result —

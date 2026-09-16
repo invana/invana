@@ -43,7 +43,17 @@ class LoadStats(Protocol):
 
 
 def _log(lines: list[dict], level: str, stage: str, message: str) -> None:
-    lines.append({"ts": datetime.now(UTC).isoformat(), "level": level, "stage": stage, "message": message})
+    # `invana loader` walks no plan, so it has no Tasks and no Gantt to narrow:
+    # every line is run level, and `task_key` is null for all of them (BD11).
+    lines.append(
+        {
+            "ts": datetime.now(UTC).isoformat(),
+            "level": level,
+            "stage": stage,
+            "task_key": None,
+            "message": message,
+        }
+    )
 
 
 async def record_bulk_load(

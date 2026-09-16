@@ -93,6 +93,15 @@ export interface LogLine {
 	ts: string;
 	level: string;
 	stage: string;
+	/**
+	 * The Task this line belongs to — the same `task_key` the run's trace gives
+	 * its steps, so a Gantt row and a log line say the same word for the same
+	 * Task and picking the bar narrows the log to it ([SR15](../../docs/for-developers/modules/operate/features/see-what-ran.md)).
+	 *
+	 * `null` is a line that belongs to the run rather than to any one Task —
+	 * `register`, `done`, and every line of a `bulk` load, which walks no plan.
+	 */
+	task_key: string | null;
 	message: string;
 }
 

@@ -68,9 +68,9 @@ function useSubject({ username, graphSlug, target }: Scope): {
 
 	if (target.kind === "workflow") {
 		const detail = workflow.data;
-		const params = Object.keys(
-			(detail?.spec as { params?: Record<string, unknown> })?.params ?? {},
-		);
+		// A plan has no `spec`: it is its `tasks` rows. Declared parameters come
+		// from `args_schema` when the parameter form lands (7.7).
+		const params: string[] = [];
 		return {
 			title: detail ? `${detail.key}@${detail.version}` : target.workflowKey,
 			metrics: detail

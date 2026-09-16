@@ -275,13 +275,23 @@ export interface AgentChip {
 
 export interface WorkflowSummary {
 	id: string;
-	key: string;
+	/** Null unless reusable — a one-off plan is named by the Todo it serves. */
+	key: string | null;
 	version: number;
+	name: string;
 	description: string;
-	intents: string[];
-	source: "seeded" | "promoted" | "candidate";
-	promoted_from_thinking_id: string | null;
-	spec: { steps?: WorkflowStepSpec[] };
+	/** The plan's subject: `ask · import · bulk · stitch · model · enrich`. */
+	kind: string;
+	/**
+	 * How the plan got here. `builtin · authored · promoted` are the library's
+	 * badge; `generated` is never listed — a one-off belongs to its Todo
+	 * (the-library.md LB5 · LB6).
+	 */
+	origin: "builtin" | "authored" | "generated" | "promoted";
+	intent: string[];
+	reusable: boolean;
+	todo_id: string | null;
+	promoted_from_run_id: string | null;
 	used_by: AgentChip[];
 	step_count: number;
 	/** Runs of this entry, and of the verified ones the share that served. */

@@ -115,7 +115,9 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
 		// Authoring a workflow is out of MVP; a canvas is not a loophole in a
 		// threat model (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
 		writesFromGesture: false,
-		panel: "workflows",
+		// The library is the **Plans** drawer of the Tasks stack; a workflow is a
+		// reusable TaskPlan, not a panel of its own (G30 · G33).
+		panel: "tasks",
 		hasLayers: false,
 		footer: "LIBRARY",
 	},

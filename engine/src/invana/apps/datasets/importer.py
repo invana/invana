@@ -111,8 +111,24 @@ def _provenance(dataset_id: str, record_id: str, job_id: str, file: str) -> dict
     }
 
 
-def _log(logs: list[dict], level: str, stage: str, message: str) -> None:
-    logs.append({"ts": datetime.now(UTC).isoformat(), "level": level, "stage": stage, "message": message})
+def _log(logs: list[dict], level: str, stage: str, message: str, task_key: str | None = None) -> None:
+    """One journal entry.
+
+    `task_key` is the Task the line belongs to — the same key the run's trace
+    gives its steps, so a Gantt row and a log line say the same word for the
+    same Task and picking the bar can narrow the log to it (SR15 · SR21). A
+    line that belongs to the run rather than to any one Task (`register`,
+    `done`) carries `None`, and reads at run level.
+    """
+    logs.append(
+        {
+            "ts": datetime.now(UTC).isoformat(),
+            "level": level,
+            "stage": stage,
+            "task_key": task_key,
+            "message": message,
+        }
+    )
 
 
 # A run streams the journal it is already writing (LD17): every entry a caller sees
@@ -337,9 +353,14 @@ async def import_dataset(
     n_edges = sum(len(r) for r in edge_records.values())
     n_total = n_nodes + n_edges
 
-    def note(level: str, stage: str, message: str, done: int = 0) -> None:
-        """Record a journal entry and hand the same one to *on_progress* (LD17)."""
-        _log(logs, level, stage, message)
+    def note(level: str, stage: str, message: str, done: int = 0, task_key: str | None = None) -> None:
+        """Record a journal entry and hand the same one to *on_progress* (LD17).
+
+        `task_key` is passed rather than read from `trace.running_task()`: a
+        Task's line is written *after* `trace.finish`, when nothing is running
+        any more, so the trace could only ever answer `None` here.
+        """
+        _log(logs, level, stage, message, task_key)
         if on_progress is None:
             return
         with contextlib.suppress(Exception):  # a display must never fail a load
@@ -375,7 +396,12 @@ async def import_dataset(
             detail=f"against {model.name}@v{version.version} · {len(report)} reported",
             output={"model": model.name, "version": version.version, "reported": len(report)},
         )
-        note("info", "validate", f"Validated {n_total} record(s) — {len(report)} reported")
+        note(
+            "info",
+            "validate",
+            f"Validated {n_total} record(s) — {len(report)} reported",
+            task_key="validate_records",
+        )
 
         # 2 · write_graph -----------------------------------------------------
         trace.start("write_graph")
@@ -392,7 +418,13 @@ async def import_dataset(
         node_n = sum(counts["nodes"].values())
         edge_n = sum(counts["edges"].values())
         trace.finish("write_graph", detail=f"{written} of {n_total} written", output=counts)
-        note("info", "write", f"Wrote {node_n} node(s) / {edge_n} edge(s)", done=node_n + edge_n)
+        note(
+            "info",
+            "write",
+            f"Wrote {node_n} node(s) / {edge_n} edge(s)",
+            done=node_n + edge_n,
+            task_key="write_graph",
+        )
 
         # 3 · stitch ----------------------------------------------------------
         trace.start("stitch")
@@ -431,6 +463,7 @@ async def import_dataset(
             "stitch",
             f"{sum(resolved.values())} edge(s) resolved, {unresolved} unresolved, "
             f"{stitched_n} written by {len(stitched)} active stitch(es)",
+            task_key="stitch",
         )
 
         # 4 · snapshot_model --------------------------------------------------
@@ -452,10 +485,13 @@ async def import_dataset(
     except Exception as exc:  # the run records its own failure rather than raising
         job.status = "failed"
         job.report = {"errors": report, "groups": group_report(report), "fatal": str(exc)}
-        trace.fail(trace.running_task() or "validate_records", str(exc))
+        # Read before `fail` clears it: the failure belongs to the Task that was
+        # in flight, and that is the Gantt row a reader will click.
+        failed_task = trace.running_task() or "validate_records"
+        trace.fail(failed_task, str(exc))
         trace.stop_remaining()
         trace.failed(str(exc))
-        note("error", "failed", str(exc))
+        note("error", "failed", str(exc), task_key=failed_task)
     finally:
         job.finished_at = datetime.now(UTC)
         job.logs = logs

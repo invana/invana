@@ -65,7 +65,7 @@ interface GraphDetailProps {
 // whole rail stays one single-open accordion.
 //
 // There is one page (docs/for-developers/modules/explore/spec.md), so there is one list: Model
-// plus the five work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
+// plus the work surfaces (docs/for-developers/modules/work/spec.md). The Modeller's `schema` and
 // `messages` keys are aliased onto `model` / `sessions` by `useSettingsPanel`
 // and never reach here.
 //
@@ -85,17 +85,19 @@ interface GraphDetailProps {
 const PAGE_OWNED_SECTIONS: SettingsSection[] = [
 	"explorer",
 	"model",
-	// Imports (the journal) and Templates are the page's own panels too. Left off
-	// this list they were unreachable: the rail lit their icon, the URL carried
-	// their key, and the shell handed the column to `SettingsPanel`, which draws
-	// nothing for a key it does not know — a blank column that looked like "no
-	// data" rather than a dead surface.
-	"imports",
+	// Templates is one of the page's own panels too. Left off this list it was
+	// unreachable: the rail lit its icon, the URL carried its key, and the shell
+	// handed the column to `SettingsPanel`, which draws nothing for a key it does
+	// not know — a blank column that looked like "no data" rather than a dead
+	// surface.
 	"templates",
 	"projects",
+	// Tasks is the three-drawer stack — Runs · Plans · Catalogue (G33). `imports`
+	// and `workflows` are gone from this list because they are gone from the
+	// product: an import is a `kind` of TaskRun and a workflow is a reusable
+	// TaskPlan, each reached inside this panel (G30).
 	"tasks",
 	"agents",
-	"workflows",
 	"skills",
 ];
 const ALL_NATIVE_SECTIONS: SettingsSection[] = [
@@ -103,14 +105,12 @@ const ALL_NATIVE_SECTIONS: SettingsSection[] = [
 	"sessions",
 	"schema",
 	"model",
-	"imports",
 	"templates",
 	"canvases",
 	"messages",
 	"projects",
 	"tasks",
 	"agents",
-	"workflows",
 ];
 
 /**

@@ -30,7 +30,7 @@ from invana.apps.sessions.querysets import SessionMessageQuerySet
 from invana.apps.sessions.schemas import SendMessage
 from invana.apps.sessions.transcript import _title_from_text
 from invana.apps.work.models import Task
-from invana.apps.workflows.models import Workflow as LibraryWorkflow
+from invana.apps.workflows.models import TaskPlan
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
@@ -565,11 +565,7 @@ async def list_thinkings(
     promoted = {
         row
         for (row,) in (
-            await db.execute(
-                select(LibraryWorkflow.promoted_from_thinking_id).where(
-                    LibraryWorkflow.promoted_from_thinking_id.in_(ids)
-                )
-            )
+            await db.execute(select(TaskPlan.promoted_from_run_id).where(TaskPlan.promoted_from_run_id.in_(ids)))
         ).all()
         if row
     }

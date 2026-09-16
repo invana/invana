@@ -196,7 +196,7 @@ export function PromoteDialog({
 									onSuccess: (workflow) => {
 										reset();
 										onOpenChange(false);
-										onPromoted?.(workflow.key);
+										onPromoted?.(workflow.key ?? "");
 									},
 									onError: (err) =>
 										setError(

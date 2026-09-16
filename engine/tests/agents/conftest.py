@@ -20,7 +20,8 @@ from invana.apps.work.models import (
     Project,  # noqa: F401
     Task,  # noqa: F401
 )
-from invana.apps.workflows.models import Workflow  # noqa: F401
+from invana.apps.workflows.models import Task as PlanTask  # noqa: F401
+from invana.apps.workflows.models import TaskPlan  # noqa: F401
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base

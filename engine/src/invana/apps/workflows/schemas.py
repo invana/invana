@@ -15,13 +15,18 @@ class WorkflowRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    key: str
+    key: str | None
     version: int
+    name: str
     description: str
-    intents: list[str]
-    source: str
-    promoted_from_thinking_id: str | None
-    spec: dict
+    kind: str
+    # `builtin · authored · promoted` are the library's badge; `generated` is
+    # the fourth and is never listed ([LB5](docs/for-developers/modules/workflows/features/the-library.md) · LB6).
+    origin: str
+    intent: list[str]
+    reusable: bool
+    todo_id: str | None
+    promoted_from_run_id: str | None
     used_by: list[AgentChip] = []
     step_count: int = 0
     # Runs, and of those the ones a *Verify* step called served. A rate with no
@@ -66,6 +71,13 @@ class DagEdge(BaseModel):
 
 
 class WorkflowDetail(WorkflowRead):
+    nodes: list[DagNode] = []
+    edges: list[DagEdge] = []
+
+
+class TasksResponse(BaseModel):
+    """What ``/{key}/tasks`` answers — the plan *is* its tasks (§4)."""
+
     nodes: list[DagNode] = []
     edges: list[DagEdge] = []
 

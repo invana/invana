@@ -21,7 +21,6 @@ import {
 } from "@/pages/graphs-detail/features/ask/assistant/SessionTutorialModal";
 import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/projections/TemplatesPanel";
-import { ImportsPanel } from "@/pages/graphs-detail/features/bring-data-in/ImportsPanel";
 import {
 	CANVAS_KINDS,
 	type CanvasKind,
@@ -52,11 +51,11 @@ import {
 import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
+import { TasksStackPanel } from "@/pages/graphs-detail/features/operate/TasksStackPanel";
 import { SetupLock } from "@/pages/graphs-detail/features/setup/SetupLock";
 import { useOnboarding } from "@/pages/graphs-detail/features/setup/useOnboarding";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
-import { ProjectsPanel } from "@/pages/graphs-detail/features/work/ProjectsPanel";
-import { TasksPanel } from "@/pages/graphs-detail/features/work/TasksPanel";
+import { ProjectsStackPanel } from "@/pages/graphs-detail/features/work/ProjectsStackPanel";
 import {
 	EnvelopeCanvas,
 	LineageCanvas,
@@ -68,7 +67,6 @@ import {
 	WorkCanvasStatus,
 	type WorkCanvasTarget,
 } from "@/pages/graphs-detail/features/work/WorkCanvasChrome";
-import { WorkflowsPanel } from "@/pages/graphs-detail/features/workflows/WorkflowsPanel";
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
 import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
@@ -364,7 +362,7 @@ export function GraphDetailPage() {
 	const taskMutations = useTaskMutations(username ?? "", graphSlug ?? "");
 
 	const openWorkPanel = useCallback(
-		(section: "projects" | "tasks" | "agents" | "workflows" | "skills") => {
+		(section: "projects" | "tasks" | "agents" | "skills") => {
 			settingsPanel.setSection(section);
 		},
 		[settingsPanel],
@@ -399,38 +397,29 @@ export function GraphDetailPage() {
 	useEffect(() => {
 		// The kind this panel would draw, given what is selected in it.
 		const own: CanvasKind | null =
+			// Projects owns both drawers, so it owns the `plan` canvas whether the
+			// project or one of its Todos is what was picked (PT7).
 			settingsSection === "projects" && selectedProjectKey
 				? "plan"
-				: settingsSection === "workflows" && selectedWorkflowKey
+				: // Tasks owns the Plans drawer, so the plan flow is its canvas (G33).
+					settingsSection === "tasks" && selectedWorkflowKey
 					? "workflow"
 					: settingsSection === "agents" && selectedAgentId
 						? "lineage"
-						: settingsSection === "tasks" &&
-								selectedTaskId &&
-								selectedProjectKey
-							? // A task has no graph of its own until its run emits one, so
-								// its project's plan is the honest picture of where it sits.
-								"plan"
-							: null;
+						: null;
 		if (!own) return;
 		setWorkKind((current) => {
 			if (!current) return own;
 			// Already showing something this panel owns — leave the panel's own
 			// choice (envelope vs lineage) alone.
 			const owner = CANVAS_KINDS[current].panel;
-			// Tasks borrows the Projects panel's `plan` kind, so treat the two as
-			// one owner rather than swapping the canvas out from under a task.
-			const shared =
-				owner === settingsSection ||
-				(owner === "projects" && settingsSection === "tasks");
-			return shared ? current : own;
+			return owner === settingsSection ? current : own;
 		});
 	}, [
 		settingsSection,
 		selectedProjectKey,
 		selectedWorkflowKey,
 		selectedAgentId,
-		selectedTaskId,
 	]);
 	// The inspector is an occupant of the right side, not a flag on it: showing
 	// it *is* `?right=inspector`, and hiding it closes the region.
@@ -1896,8 +1885,10 @@ export function GraphDetailPage() {
 					onClose={closeInspector}
 					datasetName={datasetName}
 					onOpenDataset={(id) => {
+						// A node's provenance line opens the run that wrote it — the
+						// Runs drawer of the Tasks stack, not an Imports panel (SR7).
 						setSelectedDatasetId(id);
-						settingsPanel.setSection("imports");
+						settingsPanel.setSection("tasks");
 					}}
 				/>
 			),
@@ -1939,19 +1930,6 @@ export function GraphDetailPage() {
 				}}
 				onOpenAllModels={() => setAllModelsOpen(true)}
 			/>
-		) : settingsPanel.section === "imports" ? (
-			// The journal: every run, newest first (inspect-what-landed.md IW7).
-			// Read-only — import is CLI and API (docs/for-developers/modules/bring-data-in/spec.md BD6) —
-			// and it sits in the top rail rather than in Settings because what it
-			// answers — what ran, what landed, and what did not — is work, not
-			// configuration.
-			<ImportsPanel
-				username={username as string}
-				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
-				selectedDatasetId={selectedDatasetId}
-				onSelectDataset={setSelectedDatasetId}
-			/>
 		) : settingsPanel.section === "templates" ? (
 			<TemplatesPanel
 				username={username as string}
@@ -1959,51 +1937,45 @@ export function GraphDetailPage() {
 				onClose={closeLeftPanel}
 			/>
 		) : settingsPanel.section === "projects" ? (
-			<ProjectsPanel
+			// **Projects owns Todos** (PT7) — two drawers, `Projects` over `Todos`,
+			// the same stack shape Tasks takes. With no project drilled into, the
+			// Todos drawer is every Todo in the Graph: the *No project* bucket.
+			<ProjectsStackPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
-				selectedProjectKey={selectedProjectKey}
-				onSelectProject={(key) => {
+				onProjectChange={(key) => {
 					setSelectedProjectKey(key);
-					setSelectedTaskId(null);
 					if (!key) setWorkKind(null);
 				}}
-				selectedTaskId={selectedTaskId}
-				onSelectTask={setSelectedTaskId}
-				onOpenTask={(id) => {
-					setSelectedTaskId(id);
-					openWorkPanel("tasks");
-				}}
+				onOpenPlanCanvas={() => setWorkKind("plan")}
 				onOpenAgent={(id) => {
 					setSelectedAgentId(id);
 					setWorkKind("lineage");
 					openWorkPanel("agents");
 				}}
-				// The Plan tab and the `plan` canvas are one view — opening the tab
-				// is what draws it, now that the footer's button is gone (PT13).
-				// The other three tabs read the project, so they leave whatever is
-				// drawn alone.
-				onTabChange={(tab) => {
-					if (tab === "plan" && selectedProjectKey) setWorkKind("plan");
-				}}
 			/>
 		) : settingsPanel.section === "tasks" ? (
-			<TasksPanel
+			// **Tasks is execution** — Runs · Plans · Catalogue, stacked, with no
+			// panel header above them (G33). Todos are not here: they live under
+			// Projects, because a Todo without its project is a to-do list (PT7).
+			<TasksStackPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
-				selectedTaskId={selectedTaskId}
-				onSelectTask={setSelectedTaskId}
-				projectKey={selectedProjectKey}
-				// A task's canvas is the plan it sits inside, until its own run emits
-				// a graph — so the page learns the project from the open task.
-				onProjectContext={setSelectedProjectKey}
+				selectedDatasetId={selectedDatasetId}
+				onSelectDataset={setSelectedDatasetId}
+				selectedStepId={selectedStepId}
+				onOpenPlanCanvas={(key) => {
+					setSelectedWorkflowKey(key);
+					setWorkKind("workflow");
+				}}
 				onOpenAgent={(id) => {
 					setSelectedAgentId(id);
 					setWorkKind("envelope");
 					openWorkPanel("agents");
 				}}
+				planExportUrl={(key) =>
+					workflowsApi.exportUrl(username as string, graphSlug as string, key)
+				}
 			/>
 		) : settingsPanel.section === "skills" ? (
 			// A skill is a setting that hangs over the work, so its panel opens
@@ -2041,34 +2013,11 @@ export function GraphDetailPage() {
 					setWorkKind("envelope");
 				}}
 				onOpenTask={(id) => {
+					// A Todo lives under Projects (PT7); the rail's Tasks icon is
+					// execution only.
 					setSelectedTaskId(id);
-					openWorkPanel("tasks");
+					openWorkPanel("projects");
 				}}
-			/>
-		) : settingsPanel.section === "workflows" ? (
-			<WorkflowsPanel
-				username={username as string}
-				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
-				selectedKey={selectedWorkflowKey}
-				onSelectKey={(key) => {
-					setSelectedWorkflowKey(key);
-					setSelectedStepId(null);
-					if (key) setWorkKind("workflow");
-				}}
-				selectedStepId={selectedStepId}
-				onOpenCanvas={(key) => {
-					setSelectedWorkflowKey(key);
-					setWorkKind("workflow");
-				}}
-				onOpenAgent={(id) => {
-					setSelectedAgentId(id);
-					setWorkKind("envelope");
-					openWorkPanel("agents");
-				}}
-				exportUrl={(key) =>
-					workflowsApi.exportUrl(username as string, graphSlug as string, key)
-				}
 			/>
 		) : settingsPanel.section === "explorer" ? (
 			// Sessions is not a left panel (AD1); the Explorer's own is the graph's
@@ -2113,21 +2062,17 @@ export function GraphDetailPage() {
 	const canvasEmptyHint =
 		settingsSection === "model"
 			? "Pick a model to draw it — its types as nodes, its edge types as the edges between them."
-			: settingsSection === "imports"
-				? "Pick a run to see what it wrote, what it reported instead of writing, and what it printed on the way."
-				: settingsSection === "templates"
-					? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
-					: settingsSection === "projects"
-						? "Pick a project to draw its plan — tasks as cards, dependencies left to right."
-						: settingsSection === "tasks"
-							? "Pick a task to see the graph behind its result."
-							: settingsSection === "agents"
-								? "Pick an agent to draw who created it and what it has worked on."
-								: settingsSection === "workflows"
-									? "Pick a workflow to draw its steps and the bindings between them."
-									: settingsSection === "skills"
-										? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
-										: "Open a session or start a new one to see its canvas.";
+			: settingsSection === "templates"
+				? "A template decides what an answer looks like. Switching one is a control on the emission's own header — this is where they are authored."
+				: settingsSection === "projects"
+					? "Pick a project to draw its plan — todos as cards, dependencies left to right."
+					: settingsSection === "tasks"
+						? "Pick a plan to draw the flow it will run. A run reads in the drawer itself — stats, where the time went, and the log."
+						: settingsSection === "agents"
+							? "Pick an agent to draw who created it and what it has worked on."
+							: settingsSection === "skills"
+								? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
+								: "Open a session or start a new one to see its canvas.";
 
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (
@@ -2179,8 +2124,10 @@ export function GraphDetailPage() {
 				onSelectAgent={setSelectedAgentId}
 				onSelectEdge={setSelectedLineageEdge}
 				onOpenTask={(id) => {
+					// A Todo lives under Projects (PT7); the rail's Tasks icon is
+					// execution only.
 					setSelectedTaskId(id);
-					openWorkPanel("tasks");
+					openWorkPanel("projects");
 				}}
 			/>
 		) : null;

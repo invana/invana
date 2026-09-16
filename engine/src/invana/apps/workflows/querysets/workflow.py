@@ -1,44 +1,78 @@
-"""Queries against ``workflows``."""
+"""Queries against ``task_plans`` and ``tasks``."""
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.workflows.models import Workflow
+from invana.apps.workflows.models import Task, TaskPlan
 
 
-class WorkflowQuerySet:
-    async def get(self, session: AsyncSession, workflow_id: str) -> Workflow | None:
-        return await session.get(Workflow, workflow_id)
+class TaskPlanQuerySet:
+    async def get(self, session: AsyncSession, plan_id: str) -> TaskPlan | None:
+        return await session.get(TaskPlan, plan_id)
 
-    async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[Workflow]:
-        stmt = select(Workflow).where(Workflow.graph_id == graph_id).order_by(Workflow.key, Workflow.version.desc())
+    async def list_for_graph(
+        self, session: AsyncSession, *, graph_id: str, reusable_only: bool = True
+    ) -> list[TaskPlan]:
+        """The library.
+
+        ``reusable_only`` is the default because a generated one-off plan
+        belongs to its Todo and is read from the run that ran it — listing it
+        would make the library a log ([LB6](docs/for-developers/modules/workflows/features/the-library.md)).
+        """
+        stmt = select(TaskPlan).where(TaskPlan.graph_id == graph_id)
+        if reusable_only:
+            stmt = stmt.where(TaskPlan.reusable.is_(True))
+        stmt = stmt.order_by(TaskPlan.key, TaskPlan.version.desc())
         return list((await session.execute(stmt)).scalars().all())
 
     async def find_by_key(
         self, session: AsyncSession, *, graph_id: str, key: str, version: int | None
-    ) -> Workflow | None:
+    ) -> TaskPlan | None:
         """The named version, or the newest when ``version`` is ``None``."""
-        stmt = select(Workflow).where(Workflow.graph_id == graph_id, Workflow.key == key)
+        stmt = select(TaskPlan).where(TaskPlan.graph_id == graph_id, TaskPlan.key == key)
         if version is not None:
-            stmt = stmt.where(Workflow.version == version)
-        return (await session.execute(stmt.order_by(Workflow.version.desc()))).scalars().first()
+            stmt = stmt.where(TaskPlan.version == version)
+        return (await session.execute(stmt.order_by(TaskPlan.version.desc()))).scalars().first()
 
     async def key_versions(self, session: AsyncSession, *, graph_id: str) -> set[tuple[str, int]]:
-        stmt = select(Workflow.key, Workflow.version).where(Workflow.graph_id == graph_id)
-        return {(key, version) for key, version in (await session.execute(stmt)).all()}
+        stmt = select(TaskPlan.key, TaskPlan.version).where(TaskPlan.graph_id == graph_id)
+        return {(key, version) for key, version in (await session.execute(stmt)).all() if key}
 
     async def latest_version(self, session: AsyncSession, *, graph_id: str, key: str) -> int | None:
         stmt = (
-            select(Workflow.version)
-            .where(Workflow.graph_id == graph_id, Workflow.key == key)
-            .order_by(Workflow.version.desc())
+            select(TaskPlan.version)
+            .where(TaskPlan.graph_id == graph_id, TaskPlan.key == key)
+            .order_by(TaskPlan.version.desc())
             .limit(1)
         )
         return (await session.execute(stmt)).scalar_one_or_none()
 
-    async def add(self, session: AsyncSession, workflow: Workflow) -> Workflow:
-        session.add(workflow)
+    async def add(self, session: AsyncSession, plan: TaskPlan) -> TaskPlan:
+        session.add(plan)
         await session.flush()
-        return workflow
+        return plan
+
+    # ── The nodes ──────────────────────────────────────────────────────────
+    async def tasks_for(self, session: AsyncSession, *, plan_id: str) -> list[Task]:
+        stmt = select(Task).where(Task.task_plan_id == plan_id).order_by(Task.ordinal, Task.key)
+        return list((await session.execute(stmt)).scalars().all())
+
+    async def tasks_for_plans(self, session: AsyncSession, *, plan_ids: list[str]) -> dict[str, list[Task]]:
+        """Every plan's nodes in one query — the list view needs a count per row."""
+        if not plan_ids:
+            return {}
+        stmt = select(Task).where(Task.task_plan_id.in_(plan_ids)).order_by(Task.ordinal, Task.key)
+        out: dict[str, list[Task]] = {}
+        for task in (await session.execute(stmt)).scalars().all():
+            out.setdefault(task.task_plan_id, []).append(task)
+        return out
+
+    async def add_tasks(self, session: AsyncSession, tasks: list[Task]) -> list[Task]:
+        session.add_all(tasks)
+        await session.flush()
+        return tasks
+
+    async def clear_tasks(self, session: AsyncSession, *, plan_id: str) -> None:
+        await session.execute(delete(Task).where(Task.task_plan_id == plan_id))

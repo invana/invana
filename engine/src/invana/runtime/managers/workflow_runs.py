@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph
 from invana.apps.workflows.dag import dag_for, pinned_by
-from invana.apps.workflows.managers import WorkflowManager
-from invana.apps.workflows.models import Workflow, WorkflowSource
-from invana.apps.workflows.querysets import WorkflowQuerySet
+from invana.apps.workflows.managers import TaskPlanManager
+from invana.apps.workflows.managers.workflow import explode
+from invana.apps.workflows.models import PlanKind, PlanOrigin, TaskPlan
+from invana.apps.workflows.querysets import TaskPlanQuerySet
 from invana.apps.workflows.schemas import (
     AgentChip,
     DagEdge,
@@ -30,27 +31,40 @@ from invana.runtime.models import Thinking, ThinkingStep
 from invana.runtime.querysets import ThinkingQuerySet
 
 
-class WorkflowRunsManager:
-    workflows = WorkflowQuerySet()
-    library = WorkflowManager()
+def _requires() -> dict[str, tuple[str, ...]]:
+    """What the catalogue declares must precede each entry — one source (§6).
 
-    async def get(self, session: AsyncSession, *, graph_id: str, key: str, version: int | None) -> Workflow:
+    It lives here rather than in ``apps/workflows`` because the catalogue is
+    band 3: the runtime hands the declaration down, and the app takes it as an
+    argument (migration-plan §4.1).
+    """
+    return {key: entry.requires for key, entry in CATALOGUE.items()}
+
+
+class WorkflowRunsManager:
+    workflows = TaskPlanQuerySet()
+    library = TaskPlanManager()
+
+    async def get(self, session: AsyncSession, *, graph_id: str, key: str, version: int | None) -> TaskPlan:
         """Seeding first: a graph that has never listed its library still
         resolves a seeded key."""
-        await self.library.ensure_seeded(session, graph_id=graph_id)
+        await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
         workflow = await self.workflows.find_by_key(session, graph_id=graph_id, key=key, version=version)
         if workflow is None:
             raise NotFoundError(f"No workflow keyed '{key}'.")
         return workflow
 
     async def list_reads(self, session: AsyncSession, *, graph_id: str) -> list[WorkflowRead]:
-        await self.library.ensure_seeded(session, graph_id=graph_id)
+        await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
         rows = await self.workflows.list_for_graph(session, graph_id=graph_id)
         stats = await self.run_stats(session, graph_id=graph_id, refs=[row.ref for row in rows])
+        # One query for every plan's nodes: the list row carries a count, and a
+        # count per row is a query per row unless it is asked for all at once.
+        tasks_by_plan = await self.workflows.tasks_for_plans(session, plan_ids=[row.id for row in rows])
         items: list[WorkflowRead] = []
         for row in rows:
             read = WorkflowRead.model_validate(row)
-            read.step_count = len((row.spec or {}).get("steps") or [])
+            read.step_count = len(tasks_by_plan.get(row.id, []))
             read.used_by = [
                 AgentChip(id=a.id, name=a.name, status=a.status) for a in await self.library.used_by(session, row)
             ]
@@ -58,18 +72,19 @@ class WorkflowRunsManager:
             items.append(read)
         return items
 
-    async def detail(self, session: AsyncSession, *, workflow: Workflow) -> WorkflowDetail:
+    async def detail(self, session: AsyncSession, *, workflow: TaskPlan) -> WorkflowDetail:
         agents = await self.library.used_by(session, workflow)
+        tasks = await self.workflows.tasks_for(session, plan_id=workflow.id)
         detail = WorkflowDetail.model_validate(workflow)
-        detail.step_count = len((workflow.spec or {}).get("steps") or [])
+        detail.step_count = len(tasks)
         detail.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in agents]
         stats = await self.run_stats(session, graph_id=workflow.graph_id, refs=[workflow.ref])
         _apply_stats(detail, stats.get(workflow.ref))
 
-        # The `requires` edges are the catalogue's, handed down from band 3 —
-        # the same line the validator enforces, so the picture cannot drift
-        # from what the plan is actually checked against.
-        nodes, edges = dag_for(workflow, requires={k: e.requires for k, e in CATALOGUE.items()})
+        # The edges are **read**, not re-derived: `depends_on` was materialised
+        # when the plan was written, so the picture cannot drift from the order
+        # the interpreter actually walks (task-model-migration M2).
+        nodes, edges = dag_for(tasks)
         pins = pinned_by(workflow, agents)
         detail.nodes = [
             DagNode(
@@ -89,7 +104,7 @@ class WorkflowRunsManager:
         detail.edges = [DagEdge(**e) for e in edges]
         return detail
 
-    async def recent_runs(self, session: AsyncSession, *, workflow: Workflow, limit: int) -> list[RunRow]:
+    async def recent_runs(self, session: AsyncSession, *, workflow: TaskPlan, limit: int) -> list[RunRow]:
         ref = f"template:{workflow.ref}"
         stmt = (
             select(Thinking)
@@ -178,7 +193,7 @@ class WorkflowRunsManager:
         description: str,
         intents: list[str],
         actor: User,
-    ) -> Workflow:
+    ) -> TaskPlan:
         """A plan that served becomes a library entry, at the next free version."""
         thinking = await ThinkingQuerySet().get(session, thinking_id)
         if thinking is None or thinking.graph_id != graph.id:
@@ -186,23 +201,28 @@ class WorkflowRunsManager:
         plan = thinking.plan or {}
         steps = plan.get("steps") or []
         if not steps:
-            raise ValidationError("That thinking has no plan to promote.")
+            raise ValidationError("That run has no plan to promote.")
 
         latest = await self.workflows.latest_version(session, graph_id=graph.id, key=key)
 
-        workflow = Workflow(
+        workflow = TaskPlan(
             graph_id=graph.id,
             key=key,
             version=(latest or 0) + 1,
+            name=key,
             description=description or f"Promoted from a plan that served on {thinking.queued_at:%Y-%m-%d}.",
-            spec={"steps": steps},
-            intents=intents,
-            source=WorkflowSource.promoted.value,
-            promoted_from_thinking_id=thinking.id,
+            kind=PlanKind.ask.value,
+            origin=PlanOrigin.promoted.value,
+            intent=intents,
+            reusable=True,
+            promoted_from_run_id=thinking.id,
             created_by_kind="user",
             created_by_id=actor.id,
         )
         await self.workflows.add(session, workflow)
+        # The promoted plan is rows like any other — the snapshot it came from
+        # is a step list, and it is exploded once, here.
+        await self.workflows.add_tasks(session, explode(workflow.id, steps, requires=_requires()))
         return workflow
 
 
