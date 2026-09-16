@@ -70,12 +70,12 @@ class TestTheMarksItLeaves:
         assert "DELETE r" in withdraw_query()
 
 
-class TestScopingToOneImport:
-    def test_an_import_solves_over_what_it_just_wrote(self):
+class TestScopingToOneLoad:
+    def test_a_load_solves_over_what_it_just_wrote(self):
         # Either side being new is enough — the standing rule has to reach records
         # that were already here (ST47).
         query = solve_query(link(), scoped=True)
-        assert "a.`_inv_job_id` = $job_id OR b.`_inv_job_id` = $job_id" in query
+        assert "a.`_inv_run_id` = $run_id OR b.`_inv_run_id` = $run_id" in query
 
     def test_a_commit_runs_over_everything(self):
-        assert "_inv_job_id" not in solve_query(link())
+        assert "_inv_run_id" not in solve_query(link())

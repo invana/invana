@@ -289,3 +289,106 @@ def check_cmd(path: str, as_json: bool) -> None:
     # code that ignored half the report would pass a broken bundle through CI.
     if not report.passed:
         raise SystemExit(1)
+
+
+# ---------------------------------------------------------------------------
+# Restamping provenance
+# ---------------------------------------------------------------------------
+
+#: What the importer used to stamp, and what it stamps now (§ 6.6). The value is
+#: not the same value — a job id is not a run id — so this remaps through
+#: ``import_jobs.run_id`` rather than renaming the key in place.
+_OLD_STAMP = "_inv_job_id"
+_NEW_STAMP = "_inv_run_id"
+
+_RESTAMP = (
+    f"MATCH (n) WHERE n.`{_OLD_STAMP}` = $old_id "
+    f"SET n.`{_NEW_STAMP}` = $new_id REMOVE n.`{_OLD_STAMP}` RETURN count(n) AS c"
+)
+
+_RESTAMP_EDGES = (
+    f"MATCH ()-[r]->() WHERE r.`{_OLD_STAMP}` = $old_id "
+    f"SET r.`{_NEW_STAMP}` = $new_id REMOVE r.`{_OLD_STAMP}` RETURN count(r) AS c"
+)
+
+_STRANDED = f"MATCH (n) WHERE n.`{_OLD_STAMP}` IS NOT NULL RETURN count(n) AS c"
+_STRANDED_EDGES = f"MATCH ()-[r]->() WHERE r.`{_OLD_STAMP}` IS NOT NULL RETURN count(r) AS c"
+
+
+def _count(result) -> int:
+    records = getattr(result, "records", None) or []
+    return int(records[0]["c"]) if records else 0
+
+
+@datasets_cmd.command("restamp")
+@click.option("--graph", "graph_ref", required=True, help="Target graph as <username>/<slug>.")
+@click.option("--apply", "apply_", is_flag=True, help="Write the changes. Without it, this only reports.")
+def restamp_cmd(graph_ref: str, apply_: bool) -> None:
+    """Point every loaded element at the run that wrote it.
+
+    Everything a load writes carries provenance (LD4), and the id in it used to
+    be an `import_jobs` row. That table goes; the TaskRun stays. **The value
+    changes with the name** — a job id is not a run id — so this remaps each
+    element through `import_jobs.run_id` rather than renaming the key in place.
+
+    Idempotent: an element carrying the new stamp is not matched again. Run it
+    once per Graph after upgrading; until it runs, a load-scoped stitch solve
+    matches nothing on data loaded before the upgrade, and the inspector reports
+    no run for a record it can otherwise resolve.
+    """
+    from invana.apps.datasets.querysets import ImportJobQuerySet
+    from invana.apps.graphs.managers import GraphManager
+    from invana.apps.graphs.pool import build_connector
+    from invana.core.settings import settings
+
+    async def work() -> None:
+        if "/" not in graph_ref:
+            raise click.UsageError("--graph must be <username>/<slug>.")
+        username, slug = graph_ref.split("/", 1)
+        engine = await create_db_engine()
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as session:
+                graph = await GraphQuerySet().get_by_owner_username_and_slug(
+                    session, owner_username=username, slug=slug
+                )
+                if graph is None:
+                    raise click.UsageError(f"Graph {graph_ref!r} not found.")
+                connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
+                if connection is None:
+                    raise click.ClickException("This Graph has no connection.")
+                if apply_ and connection.read_only:
+                    raise click.ClickException("This connection is read-only, and restamping writes properties.")
+
+                pairs = await ImportJobQuerySet().run_ids_for_graph(session, graph_id=graph.id)
+                if not pairs:
+                    click.echo("No loads to restamp.")
+                    return
+
+                connector = build_connector(connection, settings.encryption_key)
+                await connector.connect()
+                try:
+                    nodes = edges = 0
+                    for job_id, run_id in pairs:
+                        if not apply_:
+                            continue
+                        nodes += _count(await connector.execute(_RESTAMP, {"old_id": job_id, "new_id": run_id}))
+                        edges += _count(await connector.execute(_RESTAMP_EDGES, {"old_id": job_id, "new_id": run_id}))
+                    left = _count(await connector.execute(_STRANDED))
+                    left_edges = _count(await connector.execute(_STRANDED_EDGES))
+                finally:
+                    await connector.disconnect()
+
+                if not apply_:
+                    click.echo(f"{len(pairs)} load(s) mappable · {left} node(s) and {left_edges} edge(s) still stamped")
+                    click.echo("Nothing written. Re-run with --apply.")
+                    return
+                click.echo(f"Restamped {nodes} node(s) and {edges} edge(s) across {len(pairs)} load(s).")
+                # A remainder is an element written by a load whose row is gone:
+                # nothing maps it, and saying so is better than leaving it quiet.
+                if left or left_edges:
+                    click.echo(f"{left} node(s) and {left_edges} edge(s) carry a stamp no load claims.")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(work())

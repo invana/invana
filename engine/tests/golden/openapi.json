@@ -7370,7 +7370,7 @@
         "type": "object"
       },
       "RecordProvenance": {
-        "description": "From a record, everything it wrote \u2014 the other direction of IW1.",
+        "description": "From a record, everything it wrote \u2014 the other direction of IW1.\n\n``run_id`` names the TaskRun that wrote the element, read off the element's\nown `_inv_run_id` stamp. It was `job_id` while an import's record of itself\nwas an `import_jobs` row (task-model-migration \u00a7 6.6).",
         "properties": {
           "dataset_id": {
             "title": "Dataset Id",
@@ -7384,7 +7384,11 @@
             "title": "Elements",
             "type": "array"
           },
-          "job_id": {
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "run_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -7393,11 +7397,7 @@
                 "type": "null"
               }
             ],
-            "title": "Job Id"
-          },
-          "record_id": {
-            "title": "Record Id",
-            "type": "string"
+            "title": "Run Id"
           }
         },
         "required": [
@@ -15252,7 +15252,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/datasets/{dataset_id}/records/{record_id}": {
       "get": {
-        "description": "Everything one dataset record wrote into the graph (IW1).\n\nThe other direction needs no route: a node carries `_inv_dataset_id`,\n`_inv_record_id`, `_inv_file` and `_inv_job_id` on itself, so the inspector\nreads them off the node it already has.",
+        "description": "Everything one dataset record wrote into the graph (IW1).\n\nThe other direction needs no route: a node carries `_inv_dataset_id`,\n`_inv_record_id`, `_inv_file` and `_inv_run_id` on itself, so the inspector\nreads them off the node it already has.",
         "operationId": "get_record_provenance_api_v1_u__username___graphSlug__datasets__dataset_id__records__record_id__get",
         "parameters": [
           {

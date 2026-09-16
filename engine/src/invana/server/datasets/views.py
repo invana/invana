@@ -178,13 +178,13 @@ async def get_record_provenance(
     """Everything one dataset record wrote into the graph (IW1).
 
     The other direction needs no route: a node carries `_inv_dataset_id`,
-    `_inv_record_id`, `_inv_file` and `_inv_job_id` on itself, so the inspector
+    `_inv_record_id`, `_inv_file` and `_inv_run_id` on itself, so the inspector
     reads them off the node it already has.
     """
     dataset = await _get_dataset_or_404(session, graph.id, dataset_id)
     query = (
         "MATCH (n) WHERE n._inv_dataset_id = $dataset_id AND n._inv_record_id = $record_id "
-        "RETURN labels(n) AS labels, properties(n) AS properties, n._inv_job_id AS job_id"
+        "RETURN labels(n) AS labels, properties(n) AS properties, n._inv_run_id AS run_id"
     )
     try:
         result = await execute_query(
@@ -215,7 +215,7 @@ async def get_record_provenance(
     return RecordProvenance(
         dataset_id=dataset.id,
         record_id=record_id,
-        job_id=next((row.get("job_id") for row in rows if row.get("job_id")), None),
+        run_id=next((row.get("run_id") for row in rows if row.get("run_id")), None),
         elements=elements,
     )
 

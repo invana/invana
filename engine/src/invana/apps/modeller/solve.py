@@ -36,8 +36,13 @@ RULE_KEY = "_inv_rule"
 SOLVED_AT_KEY = "_inv_at"
 
 #: The provenance the importer stamps on everything it writes (load-data.md LD4), used
-#: to scope an import-time solve to the records that import just wrote (ST47).
-JOB_KEY = "_inv_job_id"
+#: to scope an import-time solve to the records that load just wrote (ST47).
+#:
+#: **Named for the run, because the run is what survives.** This was
+#: `_inv_job_id` while an import's record of itself was an `import_jobs` row;
+#: that table goes, the TaskRun stays, and the element points at the record a
+#: reader can still open (task-model-migration § 6.6).
+RUN_KEY = "_inv_run_id"
 
 
 @dataclass
@@ -73,7 +78,7 @@ def _label(name: str) -> str:
 def solve_query(link: ModelLink, *, scoped: bool = False) -> str:
     """The MERGE that writes what the rule implies.
 
-    ``scoped`` narrows the join to records carrying one job's provenance — an
+    ``scoped`` narrows the join to records carrying one run's provenance — an
     import solving the Graph's standing stitches over what it has just written
     (ST47), rather than over the whole database again.
     """
@@ -88,7 +93,7 @@ def solve_query(link: ModelLink, *, scoped: bool = False) -> str:
         # Either side being new is enough: a tweet landing today has to reach an
         # airport loaded last month, and an airport landing today has to be
         # reachable from every tweet already here.
-        where.append(f"(a.{_label(JOB_KEY)} = $job_id OR b.{_label(JOB_KEY)} = $job_id)")
+        where.append(f"(a.{_label(RUN_KEY)} = $run_id OR b.{_label(RUN_KEY)} = $run_id)")
 
     return (
         f"MATCH (a:{_label(link.source_type)}) WHERE {where[0]} "
@@ -138,11 +143,11 @@ async def solve_link(
     connector: BaseConnector,
     link: ModelLink,
     *,
-    job_id: str | None = None,
+    run_id: str | None = None,
 ) -> Solved:
     """Run one stitch against the bound database. The connector is already open.
 
-    ``job_id`` scopes the join to one import's records (ST47); without it the rule
+    ``run_id`` scopes the join to one load's records (ST47); without it the rule
     runs over everything the graph holds, which is what a commit wants.
     """
     solved = Solved(link_id=link.id, edge_type=edge_of(link), rule=rule_of(link))
@@ -151,9 +156,9 @@ async def solve_link(
         return solved
 
     params: dict[str, Any] = {"prov": stamp(link)}
-    if job_id:
-        params["job_id"] = job_id
-    result = await connector.execute(solve_query(link, scoped=bool(job_id)), params)
+    if run_id:
+        params["run_id"] = run_id
+    result = await connector.execute(solve_query(link, scoped=bool(run_id)), params)
     solved.written = _count(result, "written")
     return solved
 
@@ -162,10 +167,10 @@ async def solve_links(
     connector: BaseConnector,
     links: list[ModelLink],
     *,
-    job_id: str | None = None,
+    run_id: str | None = None,
 ) -> list[Solved]:
     """Run a set of stitches in the order they were declared."""
-    return [await solve_link(connector, link, job_id=job_id) for link in links]
+    return [await solve_link(connector, link, run_id=run_id) for link in links]
 
 
 async def count_written(connector: BaseConnector, link: ModelLink) -> int:

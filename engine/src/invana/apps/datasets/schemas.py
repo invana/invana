@@ -108,11 +108,16 @@ class WrittenElement(BaseModel):
 
 
 class RecordProvenance(BaseModel):
-    """From a record, everything it wrote — the other direction of IW1."""
+    """From a record, everything it wrote — the other direction of IW1.
+
+    ``run_id`` names the TaskRun that wrote the element, read off the element's
+    own `_inv_run_id` stamp. It was `job_id` while an import's record of itself
+    was an `import_jobs` row (task-model-migration § 6.6).
+    """
 
     dataset_id: str
     record_id: str
-    job_id: str | None = None
+    run_id: str | None = None
     elements: list[WrittenElement] = []
 
 
