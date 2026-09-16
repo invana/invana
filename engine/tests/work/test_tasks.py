@@ -200,6 +200,67 @@ class TestArchivedProject:
             await tasks.update(session, graph=graph, task=task, payload=TaskUpdate(title="new title"), actor=user)
 
 
+class TestProjectCreator:
+    """`created by` is a name on the detail, so the read resolves it (PT8)."""
+
+    async def test_a_project_read_names_its_creator(self, session, graph, user):
+        from invana.apps.work.schemas import ProjectCreate
+
+        project = await projects.create(
+            session, graph_id=graph.id, payload=ProjectCreate(name="Supply chain"), actor=user
+        )
+        await session.flush()
+
+        read = await projects.read(session, project=project)
+        assert read.created_by_name == user.username
+        listed = await projects.list_for_graph(session, graph_id=graph.id)
+        assert [p.created_by_name for p in listed] == [user.username]
+
+    async def test_a_creator_who_is_gone_reads_as_no_name(self, session, graph, user):
+        """Never a bare id in the heading — the row survives its author."""
+        from invana.apps.work.schemas import ProjectCreate
+
+        project = await projects.create(session, graph_id=graph.id, payload=ProjectCreate(name="Orphaned"), actor=user)
+        project.created_by_id = None
+        await session.flush()
+
+        read = await projects.read(session, project=project)
+        assert read.created_by_name is None
+
+
+class TestUnarchive:
+    """Archiving is reversible, and each direction is its own event (PT11)."""
+
+    async def test_unarchiving_reopens_the_project_and_its_tasks(self, session, graph, user):
+        from invana.apps.work.schemas import ProjectCreate, ProjectUpdate
+
+        project = await projects.create(
+            session, graph_id=graph.id, payload=ProjectCreate(name="Supply chain"), actor=user
+        )
+        await session.flush()
+        task = await _task(session, graph, user, project_key=project.key)
+        await projects.update(session, project=project, payload=ProjectUpdate(status="archived"), actor=user)
+        await session.flush()
+
+        await projects.update(session, project=project, payload=ProjectUpdate(status="active"), actor=user)
+        await session.flush()
+
+        assert project.status == "active"
+        # The freeze lifts with it — the whole point of archiving being reversible.
+        await tasks.update(session, graph=graph, task=task, payload=TaskUpdate(title="new title"), actor=user)
+        await session.flush()
+        assert task.title == "new title"
+
+        actions_logged = [e.action for e in (await session.execute(_select_project_events(project.id))).scalars().all()]
+        assert actions_logged == ["project.create", "project.archive", "project.unarchive"]
+
+
+def _select_project_events(project_id: str):
+    from sqlalchemy import select
+
+    return select(Event).where(Event.target_id == project_id).order_by(Event.created_at, Event.id)
+
+
 def _select_thinkings(task_id: str):
     from sqlalchemy import select
 

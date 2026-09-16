@@ -97,6 +97,7 @@ THINKING_RESUME = "thinking.resume"  # a clarification was answered
 PROJECT_CREATE = "project.create"
 PROJECT_UPDATE = "project.update"
 PROJECT_ARCHIVE = "project.archive"
+PROJECT_UNARCHIVE = "project.unarchive"  # archiving is reversible, and the way back is its own fact
 PROJECT_STAFF = "project.staff"
 PROJECT_UNSTAFF = "project.unstaff"
 PROJECT_DELETE = "project.delete"

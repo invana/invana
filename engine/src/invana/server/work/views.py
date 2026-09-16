@@ -261,7 +261,7 @@ async def create_project(
     session: AsyncSession = Depends(get_session),
 ) -> ProjectRead:
     project = await projects.create(session, graph_id=graph.id, payload=payload, actor=user)
-    return ProjectRead.model_validate(project)
+    return await projects.read(session, project=project)
 
 
 async def get_project(
@@ -271,7 +271,7 @@ async def get_project(
     session: AsyncSession = Depends(get_session),
 ) -> ProjectRead:
     project = await projects.get_by_key(session, key=key, graph_id=graph.id)
-    return ProjectRead.model_validate(project)
+    return await projects.read(session, project=project)
 
 
 async def update_project(
@@ -284,7 +284,7 @@ async def update_project(
 ) -> ProjectRead:
     project = await projects.get_by_key(session, key=key, graph_id=graph.id)
     project = await projects.update(session, project=project, payload=payload, actor=user)
-    return ProjectRead.model_validate(project)
+    return await projects.read(session, project=project)
 
 
 async def delete_project(

@@ -149,6 +149,9 @@ class ProjectRead(BaseModel):
     status: str
     created_by_kind: str
     created_by_id: str | None
+    # Who wrote it, resolved for display — the detail's heading says a name, never
+    # an id, and falls back to null when that person is gone.
+    created_by_name: str | None = None
     created_at: datetime
     updated_at: datetime
     # Counts for the list row's meta line, so the panel needs one call.

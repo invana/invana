@@ -16,6 +16,7 @@ from invana.apps.work.models import Project, ProjectStatus
 from invana.apps.work.querysets import ProjectQuerySet, TaskQuerySet
 from invana.apps.work.schemas import ProjectCreate, ProjectRead, ProjectUpdate
 from invana.core.auth.models import User
+from invana.core.auth.querysets import UserQuerySet
 from invana.core.errors import ConflictError, NotFoundError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
@@ -33,18 +34,34 @@ def slugify(name: str) -> str:
 class ProjectManager:
     querysets = ProjectQuerySet()
     tasks = TaskQuerySet()
+    users = UserQuerySet()
 
     async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[ProjectRead]:
         projects = await self.querysets.list_for_graph(session, graph_id=graph_id)
         counts = await self.tasks.count_by_project(session, graph_id=graph_id)
         open_counts = await self.tasks.count_by_project(session, graph_id=graph_id, open_only=True)
+        # One lookup for the whole list. The detail reads its creator off the row
+        # it was already given, so opening a project asks nothing extra.
+        names = await self._creator_names(session, projects)
         out: list[ProjectRead] = []
         for project in projects:
             read = ProjectRead.model_validate(project)
+            read.created_by_name = names.get(project.created_by_id or "")
             read.task_count = counts.get(project.id, 0)
             read.open_task_count = open_counts.get(project.id, 0)
             out.append(read)
         return out
+
+    async def read(self, session: AsyncSession, *, project: Project) -> ProjectRead:
+        """One project, with its creator resolved — what create, get and update return."""
+        read = ProjectRead.model_validate(project)
+        names = await self._creator_names(session, [project])
+        read.created_by_name = names.get(project.created_by_id or "")
+        return read
+
+    async def _creator_names(self, session: AsyncSession, projects: list[Project]) -> dict[str, str]:
+        ids = {p.created_by_id for p in projects if p.created_by_kind == "user" and p.created_by_id}
+        return await self.users.usernames_by_ids(session, list(ids))
 
     async def get_by_key(self, session: AsyncSession, *, key: str, graph_id: str) -> Project:
         project = await self.querysets.get_by_key(session, key=key, graph_id=graph_id)
@@ -91,10 +108,18 @@ class ProjectManager:
                 setattr(project, field, value)
         changed = diff_changed_fields(before, {f: getattr(project, f) for f in _FIELDS}, fields=_FIELDS)
         if changed:
-            archiving = changed.get("status", {}).get("after") == ProjectStatus.archived.value
+            # Freezing a folder of work and reopening it are each their own fact.
+            # A bare `project.update` would bury the one somebody comes looking
+            # for — "when did this start again, and who said so?"
+            status_after = changed.get("status", {}).get("after")
+            action = actions.PROJECT_UPDATE
+            if status_after == ProjectStatus.archived.value:
+                action = actions.PROJECT_ARCHIVE
+            elif status_after == ProjectStatus.active.value:
+                action = actions.PROJECT_UNARCHIVE
             await emit_event(
                 session,
-                action=actions.PROJECT_ARCHIVE if archiving else actions.PROJECT_UPDATE,
+                action=action,
                 target_kind=actions.TARGET_PROJECT,
                 target_id=project.id,
                 graph_id=project.graph_id,

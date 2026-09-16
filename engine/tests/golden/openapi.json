@@ -6918,6 +6918,17 @@
             "title": "Created By Kind",
             "type": "string"
           },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
           "description": {
             "title": "Description",
             "type": "string"
