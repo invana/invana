@@ -35,7 +35,7 @@ src/invana/
                │  logging/ · telemetry/ · auth/ · events/
   graph/       1  the graph engine — connectors/ (cypher · gremlin) · types/ · loaders/
   apps/        2  one product idea each — graphs · modeller · canvases · explorer · datasets
-               │  sessions · skills · agents · workflows · work · projects · llm · llm_providers
+               │  sessions · skills · agents · task_plans · work · projects · llm · llm_providers
   runtime/     3  the workhorse — catalogue/ · interpreter/ + the planner and state files
   server/      4  FastAPI app · routes/ · admin/ · middleware        ─┐ two front-ends
   cli/         4  invana start · migrate · init · version · users …  ─┘ over the same code

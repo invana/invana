@@ -1,7 +1,7 @@
 """HTTP views for the workflow library.
 
 Parse, call one manager, serialise (migration-plan §4.1). The read-models come
-from ``runtime.managers.WorkflowRunsManager`` because they carry run statistics,
+from ``runtime.managers.TaskPlanRunsManager`` because they carry run statistics,
 which live in ``thinkings`` — a band an app may not reach.
 """
 
@@ -11,33 +11,33 @@ from fastapi import Depends, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph, GraphMember
-from invana.apps.workflows.schemas import (
+from invana.apps.task_plans.schemas import (
     PromoteRequest,
     RunRow,
+    TaskPlanDetail,
+    TaskPlanListResponse,
+    TaskPlanRead,
     TasksResponse,
-    WorkflowDetail,
-    WorkflowListResponse,
-    WorkflowRead,
 )
-from invana.apps.workflows.yaml_export import to_yaml
+from invana.apps.task_plans.yaml_export import to_yaml
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
-from invana.runtime.managers import WorkflowRunsManager
+from invana.runtime.managers import TaskPlanRunsManager
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
-library = WorkflowRunsManager()
+library = TaskPlanRunsManager()
 
 
 async def list_workflows(
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
-) -> WorkflowListResponse:
+) -> TaskPlanListResponse:
     items = await library.list_reads(session, graph_id=graph.id)
-    return WorkflowListResponse(items=items, total=len(items))
+    return TaskPlanListResponse(items=items, total=len(items))
 
 
 async def get_workflow(
@@ -46,7 +46,7 @@ async def get_workflow(
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
-) -> WorkflowDetail:
+) -> TaskPlanDetail:
     workflow = await library.get(session, graph_id=graph.id, key=key, version=version)
     return await library.detail(session, workflow=workflow)
 
@@ -98,7 +98,7 @@ async def promote(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> WorkflowRead:
+) -> TaskPlanRead:
     """Turn a plan that served into a library entry — the one write in MVP.
 
     This is the *review* stage of docs/for-developers/modules/workflows/features/promote-a-plan.md, applied to plans: a
@@ -126,6 +126,6 @@ async def promote(
         details={"key": workflow.key, "version": workflow.version},
         trace_id=current_trace_id(),
     )
-    read = WorkflowRead.model_validate(workflow)
+    read = TaskPlanRead.model_validate(workflow)
     read.step_count = len(await library.workflows.tasks_for(session, plan_id=workflow.id))
     return read

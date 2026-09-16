@@ -28,9 +28,9 @@ from invana.apps.modeller.models import (
 )
 from invana.apps.sessions.models import Session, SessionMessage
 from invana.apps.skills.models import Skill
+from invana.apps.task_plans.models import Task as PlanTask
+from invana.apps.task_plans.models import TaskPlan
 from invana.apps.work.models import Project, ProjectAssignment, Task, TaskDependency
-from invana.apps.workflows.models import Task as PlanTask
-from invana.apps.workflows.models import TaskPlan
 from invana.core.auth.models import PersonalAccessToken, RefreshToken, User
 from invana.core.events.models import Event
 from invana.runtime.models import (
@@ -88,13 +88,13 @@ from invana.server.sessions.admin import (
     SessionView,
 )
 from invana.server.skills.admin import SkillView
+from invana.server.task_plans.admin import PlanTaskView, TaskPlanView
 from invana.server.work.admin import (
     ProjectAssignmentView,
     ProjectView,
     TaskDependencyView,
     TaskView,
 )
-from invana.server.workflows.admin import PlanTaskView, WorkflowView
 
 # Custom templates (currently: base.html with theme switcher) live alongside
 # this module. starlette-admin's Jinja loader checks templates_dir first and
@@ -251,7 +251,7 @@ def mount_admin(app: FastAPI) -> None:
             icon="fa fa-robot",
             views=[
                 AgentView(Agent, label="Agents", icon="fa fa-robot"),
-                WorkflowView(TaskPlan, label="Plan library", icon="fa fa-diagram-next"),
+                TaskPlanView(TaskPlan, label="Plan library", icon="fa fa-diagram-next"),
                 PlanTaskView(PlanTask, label="Plan tasks", icon="fa fa-diagram-project"),
                 ProjectView(Project, label="Projects", icon="fa fa-folder-open"),
                 ProjectAssignmentView(ProjectAssignment, label="Project staffing", icon="fa fa-user-plus"),

@@ -25,7 +25,7 @@ import {
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
-import type { WorkflowDagNode, WorkflowDetail } from "@/types/work";
+import type { TaskPlanDagNode, TaskPlanDetail } from "@/types/work";
 import { PanelStatusBar, StatusCrumb } from "@/ui/PanelStatusBar";
 import { Button, CardFooter, PropertyRow, Spinner } from "@invana/ui";
 import { ArrowUpFromLine, Download } from "lucide-react";
@@ -170,7 +170,7 @@ export function PlansDrawerBody({
 								onOpenAgent={onOpenAgent}
 							/>
 						) : detail.data ? (
-							<WorkflowDetailBlock
+							<TaskPlanDetailBlock
 								workflow={detail.data}
 								onOpenCanvas={onOpenCanvas}
 								onOpenAgent={onOpenAgent}
@@ -242,12 +242,12 @@ export function PlansDrawerBody({
 	);
 }
 
-function WorkflowDetailBlock({
+function TaskPlanDetailBlock({
 	workflow,
 	onOpenCanvas,
 	onOpenAgent,
 }: {
-	workflow: WorkflowDetail;
+	workflow: TaskPlanDetail;
 	onOpenCanvas?: (key: string) => void;
 	onOpenAgent?: (id: string) => void;
 }) {
@@ -374,8 +374,8 @@ function StepDetail({
 	workflow,
 	onOpenAgent,
 }: {
-	step: WorkflowDagNode;
-	workflow: WorkflowDetail;
+	step: TaskPlanDagNode;
+	workflow: TaskPlanDetail;
 	onOpenAgent?: (id: string) => void;
 }) {
 	const requiredBy = workflow.edges.filter(

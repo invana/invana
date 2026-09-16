@@ -112,8 +112,8 @@ def create_app() -> FastAPI:
     from invana.server.runtime.thinkings import thinkings_router
     from invana.server.sessions.routes import sessions_router
     from invana.server.skills.routes import skills_router
+    from invana.server.task_plans.routes import task_plans_router
     from invana.server.work.routes import projects_router, tasks_router
-    from invana.server.workflows.routes import workflows_router
 
     app = FastAPI(
         title=settings.app_name,
@@ -178,7 +178,7 @@ def create_app() -> FastAPI:
     app.include_router(atlas_agent_router)
     app.include_router(projects_router)
     app.include_router(tasks_router)
-    app.include_router(workflows_router)
+    app.include_router(task_plans_router)
     app.include_router(datasets_router)
     app.include_router(imports_router)
     app.include_router(models_router)

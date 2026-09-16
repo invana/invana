@@ -11,7 +11,7 @@ class AgentChip(BaseModel):
     status: str
 
 
-class WorkflowRead(BaseModel):
+class TaskPlanRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
@@ -37,8 +37,8 @@ class WorkflowRead(BaseModel):
     last_run_at: str | None = None
 
 
-class WorkflowListResponse(BaseModel):
-    items: list[WorkflowRead]
+class TaskPlanListResponse(BaseModel):
+    items: list[TaskPlanRead]
     total: int
     # Studio renders this verbatim in the panel's status bar. Stating the
     # deferral is the design (docs/for-developers/modules/explore/features/selection-and-the-panel.md, *not a gap*).
@@ -70,7 +70,7 @@ class DagEdge(BaseModel):
     label: str = ""
 
 
-class WorkflowDetail(WorkflowRead):
+class TaskPlanDetail(TaskPlanRead):
     nodes: list[DagNode] = []
     edges: list[DagEdge] = []
 

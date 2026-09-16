@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.models import Agent
 from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.agents.registry import TEMPLATES
-from invana.apps.workflows.dag import materialise
-from invana.apps.workflows.models import PlanKind, PlanOrigin, Task, TaskForm, TaskPlan
-from invana.apps.workflows.querysets import TaskPlanQuerySet
+from invana.apps.task_plans.dag import materialise
+from invana.apps.task_plans.models import PlanKind, PlanOrigin, Task, TaskForm, TaskPlan
+from invana.apps.task_plans.querysets import TaskPlanQuerySet
 
 
 def explode(plan_id: str, steps, *, requires: Mapping[str, tuple[str, ...]] | None = None) -> list[Task]:
@@ -23,7 +23,7 @@ def explode(plan_id: str, steps, *, requires: Mapping[str, tuple[str, ...]] | No
 
     The materialisation happens **here, once**, rather than on every read: an
     order derived at read time is an order nobody reviewed
-    (:func:`invana.apps.workflows.dag.materialise`).
+    (:func:`invana.apps.task_plans.dag.materialise`).
 
     ``requires`` is **passed in**, not read: the catalogue is band 3 and this
     module is band 2, so an import of it would be the wrong direction — the
@@ -70,8 +70,16 @@ class TaskPlanManager:
         :func:`explode` — the runtime knows the catalogue; an app may not.
         """
         existing = await self.querysets.key_versions(session, graph_id=graph_id)
+        # A plan **is** its rows, so "already seeded" has to mean *populated*,
+        # not merely *present*. Migration 000000000038 carries the library
+        # across and drops `spec`, leaving a builtin row with its key, its
+        # version and no nodes; matching on identity alone would skip it here
+        # and the entry would stay empty for the life of the graph.
+        empty = await self.querysets.plans_without_nodes(session, graph_id=graph_id)
         for template in TEMPLATES.values():
             if (template.key, template.version) in existing:
+                if (plan_id := empty.get((template.key, template.version))) is not None:
+                    await self.querysets.add_tasks(session, explode(plan_id, template.steps, requires=requires))
                 continue
             plan = await self.querysets.add(
                 session,

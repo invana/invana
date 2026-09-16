@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from invana.apps.agents.models import Agent
-from invana.apps.workflows.models import Task, TaskPlan
+from invana.apps.task_plans.models import Task, TaskPlan
 
 # `${steps.<step>.<field>}` — a step arg that reads an earlier step's output.
 _BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\}$")

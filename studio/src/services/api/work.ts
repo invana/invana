@@ -17,9 +17,9 @@ import type {
 	TaskActivity,
 	TaskCreate,
 	TaskListResponse,
+	TaskPlanDetail,
+	TaskPlanListResponse,
 	TaskUpdate,
-	WorkflowDetail,
-	WorkflowListResponse,
 } from "@/types/work";
 
 function base(username: string, graphSlug: string): string {
@@ -260,10 +260,10 @@ export const tasksApi = {
 /** The plan library — `task_plans` where `reusable` (SR5 · LB5). */
 export const workflowsApi = {
 	list: (username: string, graphSlug: string) =>
-		request<WorkflowListResponse>(`${base(username, graphSlug)}/task-plans`),
+		request<TaskPlanListResponse>(`${base(username, graphSlug)}/task-plans`),
 
 	get: (username: string, graphSlug: string, key: string) =>
-		request<WorkflowDetail>(`${base(username, graphSlug)}/task-plans/${key}`),
+		request<TaskPlanDetail>(`${base(username, graphSlug)}/task-plans/${key}`),
 
 	exportUrl: (username: string, graphSlug: string, key: string) =>
 		`${base(username, graphSlug)}/task-plans/${key}/export`,
@@ -279,7 +279,7 @@ export const workflowsApi = {
 			intents?: string[];
 		},
 	) =>
-		request<WorkflowDetail>(`${base(username, graphSlug)}/task-plans/promote`, {
+		request<TaskPlanDetail>(`${base(username, graphSlug)}/task-plans/promote`, {
 			method: "POST",
 			...json(data),
 		}),

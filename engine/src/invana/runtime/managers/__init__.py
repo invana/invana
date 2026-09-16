@@ -2,6 +2,6 @@
 
 from invana.runtime.managers.agent_lifecycle import AgentLifecycleManager
 from invana.runtime.managers.skill_usage import SkillUsageManager
-from invana.runtime.managers.workflow_runs import WorkflowRunsManager
+from invana.runtime.managers.task_plan_runs import TaskPlanRunsManager
 
-__all__ = ["AgentLifecycleManager", "SkillUsageManager", "WorkflowRunsManager"]
+__all__ = ["AgentLifecycleManager", "SkillUsageManager", "TaskPlanRunsManager"]

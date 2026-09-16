@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.workflows.models import Task, TaskPlan
+from invana.apps.task_plans.models import Task, TaskPlan
 
 
 class TaskPlanQuerySet:
@@ -39,6 +39,25 @@ class TaskPlanQuerySet:
     async def key_versions(self, session: AsyncSession, *, graph_id: str) -> set[tuple[str, int]]:
         stmt = select(TaskPlan.key, TaskPlan.version).where(TaskPlan.graph_id == graph_id)
         return {(key, version) for key, version in (await session.execute(stmt)).all() if key}
+
+    async def plans_without_nodes(self, session: AsyncSession, *, graph_id: str) -> dict[tuple[str, int], str]:
+        """``(key, version) → plan_id`` for library rows that have no nodes.
+
+        A plan **is** its rows, so a row with none is not a plan anybody can
+        read or run. Migration ``000000000038`` carries the library across and
+        drops ``spec``, trusting a seeded entry to rebuild itself from the
+        registry — which it can only do if the rebuild can tell *exists* from
+        *exists and is populated*. Identity alone cannot, because the carried
+        row keeps its key and version.
+        """
+        stmt = (
+            select(TaskPlan.key, TaskPlan.version, TaskPlan.id)
+            .outerjoin(Task, Task.task_plan_id == TaskPlan.id)
+            .where(TaskPlan.graph_id == graph_id)
+            .group_by(TaskPlan.key, TaskPlan.version, TaskPlan.id)
+            .having(func.count(Task.id) == 0)
+        )
+        return {(key, version): plan_id for key, version, plan_id in (await session.execute(stmt)).all() if key}
 
     async def latest_version(self, session: AsyncSession, *, graph_id: str, key: str) -> int | None:
         stmt = (

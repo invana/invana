@@ -16,13 +16,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from invana.apps.workflows.models import Task, TaskPlan
+from invana.apps.task_plans.models import Task, TaskPlan
 
 
 def steps_of(tasks: Sequence[Task]) -> list[dict]:
     """The authored step list, rebuilt from rows.
 
-    The inverse of :func:`invana.apps.workflows.dag.materialise` as far as the
+    The inverse of :func:`invana.apps.task_plans.dag.materialise` as far as the
     *document* is concerned: ``depends_on`` is not emitted, because it was
     derived from the args and the catalogue in the first place and writing it
     back would make the export say twice what it once said once.

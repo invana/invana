@@ -10,7 +10,7 @@ from __future__ import annotations
 from starlette_admin.contrib.sqla import ModelView
 
 
-class WorkflowView(ModelView):
+class TaskPlanView(ModelView):
     label = "Plans"
     icon = "fa fa-diagram-next"
     # No `spec`: the plan is its `tasks` rows now, and a jsonb column echoing

@@ -29,8 +29,8 @@ from invana.apps.sessions.models import (
 from invana.apps.sessions.querysets import SessionMessageQuerySet
 from invana.apps.sessions.schemas import SendMessage
 from invana.apps.sessions.transcript import _title_from_text
+from invana.apps.task_plans.models import TaskPlan
 from invana.apps.work.models import Task
-from invana.apps.workflows.models import TaskPlan
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event

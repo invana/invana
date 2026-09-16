@@ -250,7 +250,7 @@ name = "apps are acyclic"
 type = "layers"
 layers = [
     "invana.apps.work",
-    "invana.apps.workflows",
+    "invana.apps.task_plans",
     "invana.apps.explorer",
     "invana.apps.canvases",
     "invana.apps.sessions",

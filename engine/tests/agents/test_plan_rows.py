@@ -10,10 +10,10 @@ from __future__ import annotations
 import pytest
 
 from invana.apps.agents.registry import TEMPLATES
-from invana.apps.workflows.dag import dag_for, materialise
-from invana.apps.workflows.managers.workflow import explode
-from invana.apps.workflows.models import PlanKind, PlanOrigin, TaskPlan
-from invana.apps.workflows.yaml_export import steps_of, to_yaml
+from invana.apps.task_plans.dag import dag_for, materialise
+from invana.apps.task_plans.managers.task_plan import explode
+from invana.apps.task_plans.models import PlanKind, PlanOrigin, TaskPlan
+from invana.apps.task_plans.yaml_export import steps_of, to_yaml
 from invana.runtime.catalogue import CATALOGUE
 
 REQUIRES = {key: entry.requires for key, entry in CATALOGUE.items()}

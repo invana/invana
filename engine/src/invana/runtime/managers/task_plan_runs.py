@@ -1,6 +1,6 @@
 """How library entries actually ran, and promoting a plan that served.
 
-Band 3 rather than `apps/workflows`, because both read `thinkings` and
+Band 3 rather than `apps/task_plans`, because both read `thinkings` and
 `thinking_steps` — an app may not import the runtime, but the runtime may import
 an app (migration-plan §18.1.1 S1).
 """
@@ -11,18 +11,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph
-from invana.apps.workflows.dag import dag_for, pinned_by
-from invana.apps.workflows.managers import TaskPlanManager
-from invana.apps.workflows.managers.workflow import explode
-from invana.apps.workflows.models import PlanKind, PlanOrigin, TaskPlan
-from invana.apps.workflows.querysets import TaskPlanQuerySet
-from invana.apps.workflows.schemas import (
+from invana.apps.task_plans.dag import dag_for, pinned_by
+from invana.apps.task_plans.managers import TaskPlanManager
+from invana.apps.task_plans.managers.task_plan import explode
+from invana.apps.task_plans.models import PlanKind, PlanOrigin, TaskPlan
+from invana.apps.task_plans.querysets import TaskPlanQuerySet
+from invana.apps.task_plans.schemas import (
     AgentChip,
     DagEdge,
     DagNode,
     RunRow,
-    WorkflowDetail,
-    WorkflowRead,
+    TaskPlanDetail,
+    TaskPlanRead,
 )
 from invana.core.auth.models import User
 from invana.core.errors import NotFoundError, ValidationError
@@ -34,14 +34,14 @@ from invana.runtime.querysets import ThinkingQuerySet
 def _requires() -> dict[str, tuple[str, ...]]:
     """What the catalogue declares must precede each entry — one source (§6).
 
-    It lives here rather than in ``apps/workflows`` because the catalogue is
+    It lives here rather than in ``apps/task_plans`` because the catalogue is
     band 3: the runtime hands the declaration down, and the app takes it as an
     argument (migration-plan §4.1).
     """
     return {key: entry.requires for key, entry in CATALOGUE.items()}
 
 
-class WorkflowRunsManager:
+class TaskPlanRunsManager:
     workflows = TaskPlanQuerySet()
     library = TaskPlanManager()
 
@@ -54,16 +54,16 @@ class WorkflowRunsManager:
             raise NotFoundError(f"No workflow keyed '{key}'.")
         return workflow
 
-    async def list_reads(self, session: AsyncSession, *, graph_id: str) -> list[WorkflowRead]:
+    async def list_reads(self, session: AsyncSession, *, graph_id: str) -> list[TaskPlanRead]:
         await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
         rows = await self.workflows.list_for_graph(session, graph_id=graph_id)
         stats = await self.run_stats(session, graph_id=graph_id, refs=[row.ref for row in rows])
         # One query for every plan's nodes: the list row carries a count, and a
         # count per row is a query per row unless it is asked for all at once.
         tasks_by_plan = await self.workflows.tasks_for_plans(session, plan_ids=[row.id for row in rows])
-        items: list[WorkflowRead] = []
+        items: list[TaskPlanRead] = []
         for row in rows:
-            read = WorkflowRead.model_validate(row)
+            read = TaskPlanRead.model_validate(row)
             read.step_count = len(tasks_by_plan.get(row.id, []))
             read.used_by = [
                 AgentChip(id=a.id, name=a.name, status=a.status) for a in await self.library.used_by(session, row)
@@ -72,10 +72,10 @@ class WorkflowRunsManager:
             items.append(read)
         return items
 
-    async def detail(self, session: AsyncSession, *, workflow: TaskPlan) -> WorkflowDetail:
+    async def detail(self, session: AsyncSession, *, workflow: TaskPlan) -> TaskPlanDetail:
         agents = await self.library.used_by(session, workflow)
         tasks = await self.workflows.tasks_for(session, plan_id=workflow.id)
-        detail = WorkflowDetail.model_validate(workflow)
+        detail = TaskPlanDetail.model_validate(workflow)
         detail.step_count = len(tasks)
         detail.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in agents]
         stats = await self.run_stats(session, graph_id=workflow.graph_id, refs=[workflow.ref])
@@ -226,7 +226,7 @@ class WorkflowRunsManager:
         return workflow
 
 
-def _apply_stats(read: WorkflowRead, stats: dict | None) -> None:
+def _apply_stats(read: TaskPlanRead, stats: dict | None) -> None:
     if not stats:
         return
     read.runs = int(stats["runs"])

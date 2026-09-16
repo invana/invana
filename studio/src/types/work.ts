@@ -273,7 +273,7 @@ export interface AgentChip {
 	status: AgentStatus;
 }
 
-export interface WorkflowSummary {
+export interface TaskPlanSummary {
 	id: string;
 	/** Null unless reusable — a one-off plan is named by the Todo it serves. */
 	key: string | null;
@@ -302,14 +302,14 @@ export interface WorkflowSummary {
 	last_run_at: string | null;
 }
 
-export interface WorkflowStepSpec {
+export interface TaskPlanStepSpec {
 	id: string;
 	task: string;
 	label: string;
 	args: Record<string, unknown>;
 }
 
-export interface WorkflowDagNode extends WorkflowStepSpec {
+export interface TaskPlanDagNode extends TaskPlanStepSpec {
 	/**
 	 * Longest path from a root — the canvas column. Two steps at the same
 	 * depth wait on the same thing, not on each other; the stored list order
@@ -326,7 +326,7 @@ export interface WorkflowDagNode extends WorkflowStepSpec {
 	pinned_by: AgentChip[];
 }
 
-export interface WorkflowDagEdge {
+export interface TaskPlanDagEdge {
 	source: string;
 	target: string;
 	/** `order` = required sequence; `binding` = this step consumes that output. */
@@ -334,13 +334,13 @@ export interface WorkflowDagEdge {
 	label: string;
 }
 
-export interface WorkflowDetail extends WorkflowSummary {
-	nodes: WorkflowDagNode[];
-	edges: WorkflowDagEdge[];
+export interface TaskPlanDetail extends TaskPlanSummary {
+	nodes: TaskPlanDagNode[];
+	edges: TaskPlanDagEdge[];
 }
 
-export interface WorkflowListResponse {
-	items: WorkflowSummary[];
+export interface TaskPlanListResponse {
+	items: TaskPlanSummary[];
 	total: number;
 	/** Rendered verbatim in the panel's status bar. Stating the deferral is the design. */
 	authoring: string;

@@ -9498,6 +9498,302 @@
         "title": "TaskListResponse",
         "type": "object"
       },
+      "TaskPlanDetail": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "edges": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DagEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Intent",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DagNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "promoted_from_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promoted From Run Id"
+          },
+          "reusable": {
+            "title": "Reusable",
+            "type": "boolean"
+          },
+          "runs": {
+            "default": 0,
+            "title": "Runs",
+            "type": "integer"
+          },
+          "served_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Rate"
+          },
+          "step_count": {
+            "default": 0,
+            "title": "Step Count",
+            "type": "integer"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          },
+          "used_by": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AgentChip"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "version",
+          "name",
+          "description",
+          "kind",
+          "origin",
+          "intent",
+          "reusable",
+          "todo_id",
+          "promoted_from_run_id"
+        ],
+        "title": "TaskPlanDetail",
+        "type": "object"
+      },
+      "TaskPlanListResponse": {
+        "properties": {
+          "authoring": {
+            "default": "post-MVP",
+            "title": "Authoring",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskPlanRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "TaskPlanListResponse",
+        "type": "object"
+      },
+      "TaskPlanRead": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Intent",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "promoted_from_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promoted From Run Id"
+          },
+          "reusable": {
+            "title": "Reusable",
+            "type": "boolean"
+          },
+          "runs": {
+            "default": 0,
+            "title": "Runs",
+            "type": "integer"
+          },
+          "served_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Rate"
+          },
+          "step_count": {
+            "default": 0,
+            "title": "Step Count",
+            "type": "integer"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          },
+          "used_by": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AgentChip"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "version",
+          "name",
+          "description",
+          "kind",
+          "origin",
+          "intent",
+          "reusable",
+          "todo_id",
+          "promoted_from_run_id"
+        ],
+        "title": "TaskPlanRead",
+        "type": "object"
+      },
       "TaskRead": {
         "properties": {
           "acceptance": {
@@ -11487,302 +11783,6 @@
           "label"
         ],
         "title": "Vertex",
-        "type": "object"
-      },
-      "WorkflowDetail": {
-        "properties": {
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "edges": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/DagEdge"
-            },
-            "title": "Edges",
-            "type": "array"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "intent": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Intent",
-            "type": "array"
-          },
-          "key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Key"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "last_run_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Run At"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "nodes": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/DagNode"
-            },
-            "title": "Nodes",
-            "type": "array"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "promoted_from_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Promoted From Run Id"
-          },
-          "reusable": {
-            "title": "Reusable",
-            "type": "boolean"
-          },
-          "runs": {
-            "default": 0,
-            "title": "Runs",
-            "type": "integer"
-          },
-          "served_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Served Rate"
-          },
-          "step_count": {
-            "default": 0,
-            "title": "Step Count",
-            "type": "integer"
-          },
-          "todo_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Todo Id"
-          },
-          "used_by": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/AgentChip"
-            },
-            "title": "Used By",
-            "type": "array"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "key",
-          "version",
-          "name",
-          "description",
-          "kind",
-          "origin",
-          "intent",
-          "reusable",
-          "todo_id",
-          "promoted_from_run_id"
-        ],
-        "title": "WorkflowDetail",
-        "type": "object"
-      },
-      "WorkflowListResponse": {
-        "properties": {
-          "authoring": {
-            "default": "post-MVP",
-            "title": "Authoring",
-            "type": "string"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowRead"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "title": "WorkflowListResponse",
-        "type": "object"
-      },
-      "WorkflowRead": {
-        "properties": {
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "intent": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Intent",
-            "type": "array"
-          },
-          "key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Key"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "last_run_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Run At"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "promoted_from_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Promoted From Run Id"
-          },
-          "reusable": {
-            "title": "Reusable",
-            "type": "boolean"
-          },
-          "runs": {
-            "default": 0,
-            "title": "Runs",
-            "type": "integer"
-          },
-          "served_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Served Rate"
-          },
-          "step_count": {
-            "default": 0,
-            "title": "Step Count",
-            "type": "integer"
-          },
-          "todo_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Todo Id"
-          },
-          "used_by": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/AgentChip"
-            },
-            "title": "Used By",
-            "type": "array"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "key",
-          "version",
-          "name",
-          "description",
-          "kind",
-          "origin",
-          "intent",
-          "reusable",
-          "todo_id",
-          "promoted_from_run_id"
-        ],
-        "title": "WorkflowRead",
         "type": "object"
       },
       "WrittenElement": {
@@ -22252,7 +22252,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkflowListResponse"
+                  "$ref": "#/components/schemas/TaskPlanListResponse"
                 }
               }
             },
@@ -22323,7 +22323,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkflowRead"
+                  "$ref": "#/components/schemas/TaskPlanRead"
                 }
               }
             },
@@ -22408,7 +22408,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkflowDetail"
+                  "$ref": "#/components/schemas/TaskPlanDetail"
                 }
               }
             },

@@ -9,11 +9,11 @@
 // (SR5), so there is no Workflows icon any more (G30).
 
 import { useWorkflowsQuery } from "@/hooks/queries/useWork";
-import { PlansDrawerBody } from "@/pages/graphs-detail/features/workflows/WorkflowsPanel";
+import { PlansDrawerBody } from "@/pages/graphs-detail/features/workflows/TaskPlansPanel";
 import {
 	PLAN_KINDS,
 	PLAN_SOURCES,
-} from "@/pages/graphs-detail/features/workflows/WorkflowsPanel";
+} from "@/pages/graphs-detail/features/workflows/TaskPlansPanel";
 import {
 	type TaskDrawerUi,
 	taskDrawerSection,

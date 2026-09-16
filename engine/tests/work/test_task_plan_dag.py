@@ -13,8 +13,8 @@ run the real path — explode, then draw — rather than deriving on read.
 from __future__ import annotations
 
 from invana.apps.agents.registry import NL_COMPARE, NL_SINGLE
-from invana.apps.workflows.dag import dag_for
-from invana.apps.workflows.managers.workflow import explode
+from invana.apps.task_plans.dag import dag_for
+from invana.apps.task_plans.managers.task_plan import explode
 from invana.runtime.catalogue import CATALOGUE
 
 #: `requires` is the catalogue's, handed down the way the runtime hands it —
