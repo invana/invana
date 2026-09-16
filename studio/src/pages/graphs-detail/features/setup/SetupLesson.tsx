@@ -76,8 +76,13 @@ export function SetupLesson({
 		? SETUP_STEP_BY_KEY[state.blocked_by]
 		: undefined;
 
+	// `@container` on the root is load-bearing: the width queries inside this
+	// pane have to measure *the pane*, not the island. Without it they read the
+	// island — 248px of stepper wider — and the Why/How split fired at a pane
+	// still under 450px, which is what squeezed "Why it matters" down to three
+	// words a line whenever a side panel was open.
 	return (
-		<div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-5">
+		<div className="@container flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-5">
 			{/* ── Which step, and what it opens ──────────────────────────────── */}
 			<header className="flex items-start justify-between gap-4 pt-4">
 				<div className="flex min-w-0 flex-col gap-1">
@@ -121,10 +126,16 @@ export function SetupLesson({
 				</p>
 			)}
 
-			{/* ── Why · How on the left, what proves it on the right. The pane is
-			     ~700px at the island's full width, so one column leaves the right
-			     half empty and pushes the terminal line below the fold. ────── */}
-			<div className="flex gap-6 @max-2xl:flex-col @2xl:flex-row">
+			{/* ── Why · How on the left, what proves it on the right — but only
+			     once *this pane* is past 600px, which it is only near the island's
+			     full width. Below that, a 240px side column would leave the prose
+			     under 340px, so the two stack instead. The threshold is in px, not
+			     `@2xl`: the root font dial is 13px, so a rem breakpoint here reads
+			     ~19% narrower than it looks. Neither direction carries a **base**
+			     `flex-col` — the kit's stylesheet is concatenated after ours, so a
+			     base utility re-declared there wins on source order and the column
+			     rule could never fire. Both directions are variants. ───────── */}
+			<div className="flex gap-6 @max-[600px]:flex-col @min-[600px]:flex-row">
 				<div className="flex min-w-0 flex-1 flex-col gap-4">
 					<section className="flex flex-col gap-1.5">
 						<Eyebrow>Why it matters</Eyebrow>
@@ -146,7 +157,7 @@ export function SetupLesson({
 					</section>
 				</div>
 
-				<section className="flex shrink-0 flex-col gap-1.5 @max-2xl:w-full @2xl:w-[260px]">
+				<section className="flex flex-col gap-1.5 @max-[600px]:w-full @min-[600px]:w-[240px] @min-[600px]:shrink-0">
 					<Eyebrow>You'll know it worked</Eyebrow>
 					<p className="text-muted-foreground">{meta.looksRight}</p>
 				</section>

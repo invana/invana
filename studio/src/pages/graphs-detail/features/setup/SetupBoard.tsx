@@ -38,11 +38,11 @@ import { toast } from "sonner";
 
 /**
  * Setup as one column — three gate cards, six step rows and the offers below
- * them (docs/for-developers/modules/platform/features/setup.md §7.4).
+ * them (docs/for-developers/modules/platform/features/setup.md §5).
  *
- * This is what the onboarding wizard's island stacks into below `@3xl`, where
- * a 248px stepper beside a lesson would leave neither enough room. Same rows,
- * same derivation, one column — `variant="stacked"` drops the standing header
+ * This is what the onboarding wizard's island stacks into below 640px of its
+ * own width, where a 248px stepper beside a lesson would leave neither enough
+ * room. Same rows, same derivation, one column — `variant="stacked"` drops the standing header
  * and the outer frame, because the island already carries both. It owns **no
  * forms** (SU2): every action opens the panel that already holds that field,
  * with its tab named, so there is one form per fact in the whole product. And

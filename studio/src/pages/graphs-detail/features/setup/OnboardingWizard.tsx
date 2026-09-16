@@ -26,8 +26,8 @@ import { X } from "lucide-react";
  * it (SU16). The margin is what says the graph page is still underneath — a
  * region filled edge to edge would read as a takeover, and this is not a modal
  * (SU7). Inside it, the stepper says what is left and the lesson teaches the
- * step you are on; below the container's `@3xl` the two stack into the
- * gate-card board, which is the same rows in one column.
+ * step you are on; below 640px of island the two stack into the gate-card
+ * board, which is the same rows in one column.
  *
  * It invents nothing. Done, required, blocked and broken are read off what the
  * engine derived (SU1), so a step finished at a terminal or by another member
@@ -62,7 +62,7 @@ export function OnboardingWizard({
 
 	return (
 		<div className="flex h-full w-full items-center justify-center overflow-auto bg-background p-6">
-			<div className="@container flex h-full max-h-[720px] w-full max-w-5xl flex-col overflow-hidden rounded-control border border-border bg-card shadow-lg">
+			<div className="@container flex h-full max-h-[720px] w-full max-w-[1060px] flex-col overflow-hidden rounded-control border border-border bg-card shadow-lg">
 				{/* ── Where this graph stands ──────────────────────────────────── */}
 				<header className="flex shrink-0 flex-col gap-2 border-border border-b px-6 py-4">
 					<div className="flex items-baseline justify-between gap-4">
@@ -102,10 +102,11 @@ export function OnboardingWizard({
 				{/* ── Wide: the stepper and the lesson ─────────────────────────── */}
 				{/* Both branches take their `display` from a container query and
 				    neither carries a base one. A plain `hidden` here would be emitted
-				    after the `@container` block and win over `@3xl:flex`, which blanks
-				    the island: the two queries are mutually exclusive, so nothing can
-				    out-order them. */}
-				<div className="min-h-0 flex-1 @max-3xl:hidden @3xl:flex">
+				    after the `@container` block and win over the min-width rule, which
+				    blanks the island: the two queries are mutually exclusive, so
+				    nothing can out-order them. The widths are px because the root font
+				    dial is 13px — `@3xl` would stack ~150px earlier than it reads. */}
+				<div className="min-h-0 flex-1 @max-[640px]:hidden @min-[640px]:flex">
 					<SetupStepper
 						graph={graph}
 						selected={step}
@@ -128,8 +129,8 @@ export function OnboardingWizard({
 					)}
 				</div>
 
-				{/* ── Narrow: the same rows, stacked (7.4) ─────────────────────── */}
-				<div className="min-h-0 flex-1 @max-3xl:block @3xl:hidden">
+				{/* ── Narrow: the same rows, stacked ──────────────────────────── */}
+				<div className="min-h-0 flex-1 @max-[640px]:block @min-[640px]:hidden">
 					<SetupBoard
 						graph={graph}
 						username={username}
