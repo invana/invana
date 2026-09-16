@@ -83,7 +83,8 @@ async def create_graph(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GraphRead:
-    out = await GraphManager().create_graph(session, owner=user, payload=payload)
+    graph = await GraphManager().create_graph(session, owner=user, payload=payload)
+    out = await SetupManager().graph_read(session, graph)
     await session.commit()
     return out
 
@@ -96,7 +97,8 @@ async def list_graphs(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GraphListResponse:
-    items = await GraphManager().list_graphs_for_user(session, user_id=user.id, include_archived=include_archived)
+    rows = await GraphManager().list_graphs_for_user(session, user_id=user.id, include_archived=include_archived)
+    items = await SetupManager().graph_reads(session, rows)
     return GraphListResponse(items=items, total=len(items))
 
 
@@ -108,7 +110,7 @@ async def get_graph(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> GraphRead:
-    return await GraphManager().get_graph_detail(session, graph=graph)
+    return await SetupManager().graph_read(session, graph)
 
 
 async def patch_graph(
@@ -118,7 +120,8 @@ async def patch_graph(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse[GraphRead]:
-    out = await GraphManager().update_graph(session, graph=graph, payload=payload, actor_id=user.id)
+    await GraphManager().update_graph(session, graph=graph, payload=payload, actor_id=user.id)
+    out = await SetupManager().graph_read(session, graph)
     await session.commit()
     # Backend owns the toast copy. Archiving toggles status on its own,
     # so distinguish it from a details save for a message that matches the intent.

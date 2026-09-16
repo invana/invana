@@ -40,6 +40,12 @@ class SetupManager:
         state = await self.derive_setup_state(session, graph)
         return await self._graphs.serialize(session, graph, setup_state=state)
 
+    async def graph_reads(self, session: AsyncSession, graphs: list[Graph]) -> list[GraphRead]:
+        """The same composition for a list. Every surface that reads a Graph goes
+        through here, so setup state is derived on every read and never the stored
+        column."""
+        return [await self.graph_read(session, graph) for graph in graphs]
+
     @property
     def _graphs(self):
         """Deferred: `graphs` does not import `setup`, and this keeps it that way."""

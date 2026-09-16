@@ -37,9 +37,14 @@ class GraphManager:
     connections = GraphConnectionQuerySet()
     members = GraphMemberQuerySet()
 
-    async def create_graph(self, session: AsyncSession, *, owner: User, payload: GraphCreate) -> GraphRead:
+    async def create_graph(self, session: AsyncSession, *, owner: User, payload: GraphCreate) -> Graph:
         """Create a Graph and attach the creator as its member (binary access,
-        docs/for-developers/modules/identity-and-access/features/membership.md)."""
+        docs/for-developers/modules/identity-and-access/features/membership.md).
+
+        Returns the row. Serialising it is `SetupManager.graph_read`, because a
+        Graph read carries **derived** setup state and deriving it is a cross-app
+        read this package cannot make.
+        """
         slug = payload.slug.lower()
         existing_graph = await self.querysets.get_by_slug(session, owner_id=owner.id, slug=slug)
         if existing_graph is not None:
@@ -89,7 +94,7 @@ class GraphManager:
             trace_id=current_trace_id(),
         )
 
-        return await self.serialize(session, graph)
+        return graph
 
     async def list_graphs_for_user(
         self,
@@ -97,7 +102,7 @@ class GraphManager:
         *,
         user_id: str,
         include_archived: bool = False,
-    ) -> list[GraphRead]:
+    ) -> list[Graph]:
         """Return Graphs the user is a member of, most recently updated first.
 
         Archived graphs are hidden by default — they drop out of the main list into
@@ -105,11 +110,7 @@ class GraphManager:
         Archiving never blocks access: an archived graph is still reachable by URL
         and still queryable.
         """
-        rows = await self.querysets.member_of(session, user_id=user_id, include_archived=include_archived)
-        return [await self.serialize(session, g) for g in rows]
-
-    async def get_graph_detail(self, session: AsyncSession, *, graph: Graph) -> GraphRead:
-        return await self.serialize(session, graph)
+        return await self.querysets.member_of(session, user_id=user_id, include_archived=include_archived)
 
     async def update_graph(
         self,
@@ -118,7 +119,7 @@ class GraphManager:
         graph: Graph,
         payload: GraphUpdate,
         actor_id: str,
-    ) -> GraphRead:
+    ) -> Graph:
         data = payload.model_dump(exclude_unset=True)
         before = {f: getattr(graph, f) for f in data}
         for field, value in data.items():
@@ -153,7 +154,7 @@ class GraphManager:
                 details={"section": "instructions", "via": "graph.update"},
                 trace_id=current_trace_id(),
             )
-        return await self.serialize(session, graph)
+        return graph
 
     async def delete_graph(
         self,
@@ -306,8 +307,15 @@ class GraphManager:
         )
         return connection
 
-    async def serialize(self, session: AsyncSession, graph: Graph, *, setup_state: dict | None = None) -> GraphRead:
-        """Hydrate a Graph row into the GraphRead payload (owner_username, member_count, has_connection)."""
+    async def serialize(self, session: AsyncSession, graph: Graph, *, setup_state: dict) -> GraphRead:
+        """Hydrate a Graph row into the GraphRead payload (owner_username, member_count, has_connection).
+
+        ``setup_state`` is **required** and is the derived state
+        (`SetupManager.derive_setup_state`), never `graph.setup_state`. The stored
+        column holds only skips and the instructions stamp, so serialising it
+        leaves every derived section absent — which Studio reads as not done, and
+        a graph with a pinged provider keeps being asked for one.
+        """
         owner = await session.get(User, graph.created_by_id)
         member_count = await self.querysets.member_count(session, graph_id=graph.id)
         has_connection = await self.connections.count_for_graph(session, graph.id) > 0
@@ -318,7 +326,7 @@ class GraphManager:
             name=graph.name,
             description=graph.description,
             instructions=graph.instructions,
-            setup_state=setup_state if setup_state is not None else (graph.setup_state or {}),
+            setup_state=setup_state,
             status=graph.status,
             owner_id=graph.created_by_id,
             owner_username=owner.username if owner else "",

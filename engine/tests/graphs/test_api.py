@@ -10,12 +10,14 @@ graph database is covered by the integration suite.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
+from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
@@ -97,6 +99,54 @@ class TestGraphsAPI:
         body = resp.json()
         assert body["total"] >= 1
         assert "listed" in [g["slug"] for g in body["items"]]
+
+    async def test_every_graph_read_derives_setup_state(self, client, owner, session_factory):
+        """A read serves the **derived** state, not the stored column.
+
+        The stored column only ever holds skips and the instructions stamp, so a
+        read that served it left `providers` absent — and Studio kept asking for a
+        provider that was already configured and pinged.
+        """
+        graph = await _create_graph(client, "derived")
+        async with session_factory() as s:
+            s.add(
+                LLMProvider(
+                    graph_id=graph["id"],
+                    provider=LLMProviderKind.anthropic,
+                    model_id="claude-opus-5",
+                    api_key_encrypted=b"x",
+                    is_default=True,
+                    last_ping_at=datetime.now(UTC),
+                    last_ping_ok=True,
+                )
+            )
+            await s.commit()
+
+        detail = (await client.get(f"/api/v1/u/{owner.username}/derived")).json()
+        assert detail["setup_state"]["providers"]["done"] is True
+
+        listed = (await client.get("/api/v1/graphs")).json()["items"]
+        row = next(g for g in listed if g["slug"] == "derived")
+        assert row["setup_state"]["providers"]["done"] is True
+
+        patched = (await client.patch(f"/api/v1/u/{owner.username}/derived", json={"description": "d"})).json()["data"]
+        assert patched["setup_state"]["providers"]["done"] is True
+
+    async def test_a_graph_without_a_provider_still_reports_the_section(self, client, owner):
+        """The negative half: `done` is False, and the section is *present* — a
+        missing key and a false one read the same to a client, which is how the
+        bug hid."""
+        await _create_graph(client, "bare")
+        state = (await client.get(f"/api/v1/u/{owner.username}/bare")).json()["setup_state"]
+        assert state["providers"] == {
+            "done": False,
+            "completed_at": None,
+            "skipped_at": None,
+            "required": True,
+            "gate": "answering",
+            "blocked_by": None,
+            "broken": None,
+        }
 
     async def test_get_graph_not_found(self, client, owner):
         resp = await client.get(f"/api/v1/u/{owner.username}/nonexistent")

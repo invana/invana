@@ -6,11 +6,17 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-# Import every model whose table the FKs touch so `create_all` builds them.
+# Import every model whose table the FKs touch so `create_all` builds them —
+# plus the four apps `SetupManager.derive_setup_state` reads, since every Graph
+# read now derives its setup state.
 from invana.apps.agents.models import Agent  # noqa: F401
+from invana.apps.datasets.models import Dataset, ImportJob  # noqa: F401
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.querysets import GraphConnectionQuerySet
 from invana.apps.graphs.schemas import GraphConnectionCreate
+from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
+from invana.apps.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition  # noqa: F401
+from invana.apps.skills.models import Skill  # noqa: F401
 from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
