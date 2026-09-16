@@ -89,18 +89,22 @@ def _label(name: str) -> str:
     return f"`{name}`"
 
 
-def _provenance(dataset_id: str, record_id: str, run_id: str, file: str) -> dict:
+def _provenance(model_id: str, record_id: str, run_id: str, file: str) -> dict:
     """What every written element carries back to (LD4).
 
-    **The stamp names the run, not a job.** It was `_inv_job_id` while the run of
-    an import was an `import_jobs` row; the record that survives is the TaskRun,
-    so the element points at that. Writing a run id under the old key would be a
-    value whose meaning moved under a name that still said the old thing — the
-    one rename this migration refuses to make quietly
-    (task-model-migration § 6.6).
+    Four ids, and each names a record that outlives the load: **the model** the
+    element conforms to, **the record** it was, **the file** it arrived in and
+    **the run** that wrote it. `_inv_model_id` is the namespace `_inv_record_id`
+    lives in — record ids are whatever the source chose, so a pair is what makes
+    the identity mean anything (BD17).
+
+    Neither of the two renames here was a rename in place: a job id is not a run
+    id and a dataset id is not a model id, so each was remapped through the
+    table that knew the pairing before that table was dropped
+    (task-model-migration § 6.6 · § 6.7).
     """
     return {
-        "_inv_dataset_id": dataset_id,
+        "_inv_model_id": model_id,
         "_inv_record_id": record_id,
         "_inv_run_id": run_id,
         "_inv_file": file,
@@ -265,7 +269,7 @@ def _validate_edges(
 async def _write(
     connector: BaseConnector,
     *,
-    dataset_id: str,
+    model_id: str,
     run_id: str,
     model_json: dict,
     node_records: dict[str, list[dict]],
@@ -292,7 +296,7 @@ async def _write(
                 query = f"MERGE (n:{_label(type_name)} {{{key_frag}}}) SET n += $props, n += $prov"
                 params: dict[str, Any] = {
                     "props": props,
-                    "prov": _provenance(dataset_id, str(rec["id"]), run_id, file),
+                    "prov": _provenance(model_id, str(rec["id"]), run_id, file),
                 }
                 params.update({f"key_{k}": props.get(k) for k in identity})
                 await connector.execute(query, params)
@@ -314,7 +318,7 @@ async def _write(
                     "from_id": rec["from"],
                     "to_id": rec["to"],
                     "props": {**(rec.get("properties", {}) or {})},
-                    "prov": _provenance(dataset_id, str(rec.get("id", "")), run_id, file),
+                    "prov": _provenance(model_id, str(rec.get("id", "")), run_id, file),
                 }
                 await connector.execute(query, params)
                 n += 1
@@ -332,7 +336,12 @@ async def _solve_active_stitches(
     connector: BaseConnector,
     *,
     graph_id: str,
+    # The source whose records ship a supplied stitch's rows. Still the dataset
+    # row's id: `ModelLink.dataset_id` becomes `source_model_id` with the rest
+    # of the collapse (task-model-migration § 6.7), and renaming it here first
+    # would have this match on one id and the link store on another.
     dataset_id: str,
+    model_id: str,
     run_id: str,
     root: Path,
     connection,
@@ -361,7 +370,7 @@ async def _solve_active_stitches(
             if solved.written:
                 written[solved.edge_type] = written.get(solved.edge_type, 0) + solved.written
         for link in supplied:
-            loaded = await load_stitch_rows(connector, link, root=root, dataset_id=dataset_id)
+            loaded = await load_stitch_rows(connector, link, root=root, model_id=model_id)
             if loaded.written:
                 written[loaded.edge_type] = written.get(loaded.edge_type, 0) + loaded.written
             report.extend(loaded.report)
@@ -373,7 +382,7 @@ async def _solve_active_stitches(
 async def _stitch(
     connector: BaseConnector,
     *,
-    dataset_id: str,
+    model_id: str,
     run_id: str,
     deferred: list[dict],
     report: list[dict],
@@ -405,7 +414,7 @@ async def _stitch(
                 "from_id": rec.get("from"),
                 "to_id": rec.get("to"),
                 "props": {**(rec.get("properties", {}) or {})},
-                "prov": _provenance(dataset_id, str(rec.get("id", "")), run_id, f"edges/{type_name}.json"),
+                "prov": _provenance(model_id, str(rec.get("id", "")), run_id, f"edges/{type_name}.json"),
             }
             result = await connector.execute(query, params)
             rows = getattr(result, "records", None) or getattr(result, "rows", None) or []

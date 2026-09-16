@@ -73,11 +73,16 @@ def write_query(edge_type: str) -> str:
     )
 
 
-def _provenance(link: ModelLink, *, dataset_id: str | None, record_id: str, file: str) -> dict[str, Any]:
-    """Both marks at once (ST52): a record somebody loaded, and a stitch's edge."""
+def _provenance(link: ModelLink, *, model_id: str | None, record_id: str, file: str) -> dict[str, Any]:
+    """Both marks at once (ST52): a record somebody loaded, and a stitch's edge.
+
+    The loaded half names the **model** the rows conform to, like every other
+    written element (BD17) — an edge shipped as data is a record, and a record
+    belongs to a model.
+    """
     return {
         **stamp(link),
-        "_inv_dataset_id": dataset_id or "",
+        "_inv_model_id": model_id or "",
         "_inv_record_id": record_id,
         "_inv_file": file,
     }
@@ -88,7 +93,7 @@ async def load_stitch_rows(
     link: ModelLink,
     *,
     root: Path,
-    dataset_id: str | None = None,
+    model_id: str | None = None,
 ) -> Loaded:
     """Write the rows *root* ships for *link*. The connector is already open.
 
@@ -119,7 +124,7 @@ async def load_stitch_rows(
             "from_id": source,
             "to_id": target,
             "props": dict(record.get("properties") or {}),
-            "prov": _provenance(link, dataset_id=dataset_id, record_id=str(record.get("id", "")), file=file),
+            "prov": _provenance(link, model_id=model_id, record_id=str(record.get("id", "")), file=file),
         }
         response = await connector.execute(query, params)
         rows = getattr(response, "records", None) or getattr(response, "rows", None) or []

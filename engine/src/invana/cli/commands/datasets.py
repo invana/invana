@@ -340,21 +340,30 @@ def check_cmd(path: str, as_json: bool) -> None:
 #: What the importer used to stamp, and what it stamps now (§ 6.6). The value is
 #: not the same value — a job id is not a run id — so this remaps through
 #: ``import_jobs.run_id`` rather than renaming the key in place.
-_OLD_STAMP = "_inv_job_id"
-_NEW_STAMP = "_inv_run_id"
-
-_RESTAMP = (
-    f"MATCH (n) WHERE n.`{_OLD_STAMP}` = $old_id "
-    f"SET n.`{_NEW_STAMP}` = $new_id REMOVE n.`{_OLD_STAMP}` RETURN count(n) AS c"
+#: The provenance stamps, old → new, and the mapping each remap resolves through.
+#: The **value changes with the name** every time: a job id is not a run id and a
+#: dataset id is not a model id, so neither of these is a rename in place
+#: (task-model-migration § 6.6 · § 6.7).
+_REMAPS = (
+    ("_inv_job_id", "_inv_run_id", "loads"),
+    ("_inv_dataset_id", "_inv_model_id", "sources"),
 )
 
-_RESTAMP_EDGES = (
-    f"MATCH ()-[r]->() WHERE r.`{_OLD_STAMP}` = $old_id "
-    f"SET r.`{_NEW_STAMP}` = $new_id REMOVE r.`{_OLD_STAMP}` RETURN count(r) AS c"
-)
 
-_STRANDED = f"MATCH (n) WHERE n.`{_OLD_STAMP}` IS NOT NULL RETURN count(n) AS c"
-_STRANDED_EDGES = f"MATCH ()-[r]->() WHERE r.`{_OLD_STAMP}` IS NOT NULL RETURN count(r) AS c"
+def _restamp_nodes(old: str, new: str) -> str:
+    return f"MATCH (n) WHERE n.`{old}` = $old_id SET n.`{new}` = $new_id REMOVE n.`{old}` RETURN count(n) AS c"
+
+
+def _restamp_edges(old: str, new: str) -> str:
+    return f"MATCH ()-[r]->() WHERE r.`{old}` = $old_id SET r.`{new}` = $new_id REMOVE r.`{old}` RETURN count(r) AS c"
+
+
+def _stranded_nodes(old: str) -> str:
+    return f"MATCH (n) WHERE n.`{old}` IS NOT NULL RETURN count(n) AS c"
+
+
+def _stranded_edges(old: str) -> str:
+    return f"MATCH ()-[r]->() WHERE r.`{old}` IS NOT NULL RETURN count(r) AS c"
 
 
 def _count(result) -> int:
@@ -366,19 +375,21 @@ def _count(result) -> int:
 @click.option("--graph", "graph_ref", required=True, help="Target graph as <username>/<slug>.")
 @click.option("--apply", "apply_", is_flag=True, help="Write the changes. Without it, this only reports.")
 def restamp_cmd(graph_ref: str, apply_: bool) -> None:
-    """Point every loaded element at the run that wrote it.
+    """Point every loaded element at the records that outlive its load.
 
-    Everything a load writes carries provenance (LD4), and the id in it used to
-    be an `import_jobs` row. That table goes; the TaskRun stays. **The value
-    changes with the name** — a job id is not a run id — so this remaps each
-    element through `import_jobs.run_id` rather than renaming the key in place.
+    Everything a load writes carries provenance (LD4), and two of the four ids
+    in it named rows that are being deleted: an `import_jobs` row and a
+    `datasets` row. The run and the model replace them.
 
-    Idempotent: an element carrying the new stamp is not matched again. Run it
-    once per Graph after upgrading; until it runs, a load-scoped stitch solve
-    matches nothing on data loaded before the upgrade, and the inspector reports
-    no run for a record it can otherwise resolve.
+    **Both are remaps, not renames.** A job id is not a run id and a dataset id
+    is not a model id, so each element is resolved through the table that knows
+    the pairing — which is why this runs **before** those tables are dropped,
+    and why dropping them first strands every element written before the
+    upgrade.
+
+    Idempotent: an element already carrying the new stamp is not matched again.
     """
-    from invana.apps.datasets.querysets import ImportJobQuerySet
+    from invana.apps.datasets.querysets import DatasetQuerySet, ImportJobQuerySet
     from invana.apps.graphs.managers import GraphManager
     from invana.apps.graphs.pool import build_connector
     from invana.core.settings import settings
@@ -402,34 +413,41 @@ def restamp_cmd(graph_ref: str, apply_: bool) -> None:
                 if apply_ and connection.read_only:
                     raise click.ClickException("This connection is read-only, and restamping writes properties.")
 
-                pairs = await ImportJobQuerySet().run_ids_for_graph(session, graph_id=graph.id)
-                if not pairs:
-                    click.echo("No loads to restamp.")
-                    return
+                mappings = {
+                    "_inv_job_id": await ImportJobQuerySet().run_ids_for_graph(session, graph_id=graph.id),
+                    "_inv_dataset_id": await DatasetQuerySet().model_ids_for_graph(session, graph_id=graph.id),
+                }
 
                 connector = build_connector(connection, settings.encryption_key)
                 await connector.connect()
                 try:
-                    nodes = edges = 0
-                    for job_id, run_id in pairs:
+                    for old, new, noun in _REMAPS:
+                        pairs = mappings[old]
+                        nodes = edges = 0
+                        if apply_:
+                            for old_id, new_id in pairs:
+                                params = {"old_id": old_id, "new_id": new_id}
+                                nodes += _count(await connector.execute(_restamp_nodes(old, new), params))
+                                edges += _count(await connector.execute(_restamp_edges(old, new), params))
+                        left = _count(await connector.execute(_stranded_nodes(old)))
+                        left_edges = _count(await connector.execute(_stranded_edges(old)))
+
                         if not apply_:
+                            click.echo(
+                                f"{old} → {new}: {len(pairs)} {noun} mappable · "
+                                f"{left} node(s) and {left_edges} edge(s) still stamped"
+                            )
                             continue
-                        nodes += _count(await connector.execute(_RESTAMP, {"old_id": job_id, "new_id": run_id}))
-                        edges += _count(await connector.execute(_RESTAMP_EDGES, {"old_id": job_id, "new_id": run_id}))
-                    left = _count(await connector.execute(_STRANDED))
-                    left_edges = _count(await connector.execute(_STRANDED_EDGES))
+                        click.echo(f"{old} → {new}: restamped {nodes} node(s) and {edges} edge(s).")
+                        # A remainder is an element whose source row is gone, or
+                        # never named a model (BD19). Saying so beats silence.
+                        if left or left_edges:
+                            click.echo(f"  {left} node(s) and {left_edges} edge(s) carry a stamp nothing claims.")
                 finally:
                     await connector.disconnect()
 
                 if not apply_:
-                    click.echo(f"{len(pairs)} load(s) mappable · {left} node(s) and {left_edges} edge(s) still stamped")
                     click.echo("Nothing written. Re-run with --apply.")
-                    return
-                click.echo(f"Restamped {nodes} node(s) and {edges} edge(s) across {len(pairs)} load(s).")
-                # A remainder is an element written by a load whose row is gone:
-                # nothing maps it, and saying so is better than leaving it quiet.
-                if left or left_edges:
-                    click.echo(f"{left} node(s) and {left_edges} edge(s) carry a stamp no load claims.")
         finally:
             await engine.dispose()
 

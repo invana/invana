@@ -50,8 +50,8 @@ class TestWhatTheWriteCarries:
     def test_it_is_both_a_record_and_a_stitch_edge(self):
         from invana.apps.datasets.stitch_records import _provenance
 
-        prov = _provenance(link(), dataset_id="ds-twitter", record_id="ABOUT_1", file="stitches/ABOUT.json")
+        prov = _provenance(link(), model_id="m-twitter", record_id="ABOUT_1", file="stitches/ABOUT.json")
         assert prov[ORIGIN_KEY] == ORIGIN
         assert prov[STITCH_ID_KEY] == "link-9"
-        assert prov["_inv_dataset_id"] == "ds-twitter"
+        assert prov["_inv_model_id"] == "m-twitter"
         assert prov["_inv_record_id"] == "ABOUT_1"

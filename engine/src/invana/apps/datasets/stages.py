@@ -186,7 +186,7 @@ async def write_graph(session: AsyncSession, *, graph_id: str, load: LoadVars, r
     connector = await _connector(session, graph_id)
     load.counts, load.written = await _write(
         connector,
-        dataset_id=load.dataset_id,
+        model_id=load.model_id,
         run_id=run_id,
         model_json=load.model_json,
         node_records=load.valid_nodes,
@@ -212,7 +212,7 @@ async def stitch(session: AsyncSession, *, graph_id: str, load: LoadVars, run_id
     connector = await _connector(session, graph_id)
     resolved, unresolved = await _stitch(
         connector,
-        dataset_id=load.dataset_id,
+        model_id=load.model_id,
         run_id=run_id,
         deferred=load.deferred,
         report=load.report,
@@ -226,6 +226,7 @@ async def stitch(session: AsyncSession, *, graph_id: str, load: LoadVars, run_id
         connector,
         graph_id=graph_id,
         dataset_id=load.dataset_id,
+        model_id=load.model_id,
         run_id=run_id,
         root=Path(load.root),
         connection=connection,

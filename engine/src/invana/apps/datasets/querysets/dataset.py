@@ -27,3 +27,14 @@ class DatasetQuerySet:
         session.add(dataset)
         await session.flush()
         return dataset
+
+    async def model_ids_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[tuple[str, str]]:
+        """``(dataset_id, model_id)`` for every source of this Graph that names a model.
+
+        The mapping the provenance restamp is built on (task-model-migration
+        § 6.7). A source with no model cannot be remapped — the fast path used
+        to make those (BD19) — so it is left out here and counted as a stranded
+        element by the caller rather than silently paired with nothing.
+        """
+        stmt = select(Dataset.id, Dataset.model_id).where(Dataset.graph_id == graph_id, Dataset.model_id.isnot(None))
+        return [(d, m) for d, m in (await session.execute(stmt)).all()]
