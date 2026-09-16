@@ -27,6 +27,7 @@ import {
 	useDatasetsQuery,
 	useImportRunsQuery,
 } from "@/hooks/queries/useDatasets";
+import { type RunRow, useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import { formatRelativeTime } from "@/lib/time";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { Tone } from "@/pages/graphs-detail/shared/statusTone";
@@ -90,12 +91,16 @@ export function ImportsJournalBody({
 		if (selectedDatasetId) onOpenRun(null);
 	}, [selectedDatasetId, onOpenRun]);
 
-	const journal = useImportRunsQuery(username, graphSlug, {
+	// The dataset facet is an import question, so it keeps reading the import
+	// journal alone; with no dataset asked for, the drawer is the whole journal
+	// — every run, whatever executed it (SR23).
+	const faceted = useImportRunsQuery(username, graphSlug, {
 		...(status ? { status } : {}),
 		...(selectedDatasetId && !runId ? { dataset_id: selectedDatasetId } : {}),
 	});
+	const journal = useRunsJournalQuery(username, graphSlug, { status });
 	const datasets = useDatasetsQuery(username, graphSlug);
-	const runs = journal.data?.runs ?? [];
+	const runs = faceted.data?.runs ?? [];
 	const openDataset = datasets.data?.find((d) => d.id === selectedDatasetId);
 
 	if (openDataset) {
@@ -110,7 +115,7 @@ export function ImportsJournalBody({
 	}
 	return (
 		<Journal
-			runs={runs}
+			rows={journal.rows}
 			isLoading={journal.isLoading}
 			status={status}
 			onOpenRun={onOpenRun}
@@ -130,20 +135,44 @@ export const IMPORT_STATUSES = STATUSES;
  * when — so the list can be read without opening anything, which is the whole
  * point of an audit journal.
  */
+/**
+ * The line under an ask row: what the plan did, in the same grammar `rowLine`
+ * uses for a load — *what happened*, then *when*.
+ *
+ * `Execute 5/7` is the furthest step that is not merely queued, which is the
+ * one fact a reader scanning a journal wants from a run still in flight.
+ */
+function askLine(row: RunRow): string {
+	const t = row.thinking;
+	if (!t) return "";
+	const progress =
+		t.steps_total > 0
+			? `${t.step_label ?? "Queued"} ${t.steps_done}/${t.steps_total}`
+			: (t.step_label ?? "Queued");
+	const when = row.startedAt ? formatRelativeTime(new Date(row.startedAt)) : "";
+	const served = t.served && t.served !== "yes" ? ` · served ${t.served}` : "";
+	return [progress + served, when].filter(Boolean).join(" · ");
+}
+
 function Journal({
-	runs,
+	rows,
 	isLoading,
 	status,
 	onOpenRun,
 }: {
-	runs: ImportRunSummary[];
+	rows: RunRow[];
 	isLoading: boolean;
 	/** Only to word the empty state — the control itself is the drawer's funnel (G33). */
 	status: JobStatus | null;
 	onOpenRun: (id: string) => void;
 }) {
-	const reported = runs.reduce((n, run) => n + run.error_count, 0);
-	const live = runs.filter((run) => isLive(run.status)).length;
+	// Reported records are an import's fact; an ask has none, so the count is
+	// over the import rows rather than over the journal.
+	const reported = rows.reduce(
+		(n, row) => n + (row.importRun?.error_count ?? 0),
+		0,
+	);
+	const live = rows.filter((row) => isLive(row.status)).length;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -152,12 +181,12 @@ function Journal({
 					<div className="p-4">
 						<Spinner />
 					</div>
-				) : runs.length === 0 ? (
+				) : rows.length === 0 ? (
 					// Empty because nothing has been loaded, not because something
 					// is broken — so the empty state is the command, not an apology.
 					<EmptyState
 						className="p-4"
-						title={status ? `No ${status} runs` : "No imports yet"}
+						title={status ? `No ${status} runs` : "Nothing has run yet"}
 						description={
 							status ? (
 								"Nothing in this Graph finished that way."
@@ -183,23 +212,27 @@ function Journal({
 						}
 					/>
 				) : (
-					runs.map((run) => (
+					rows.map((row) => (
 						<WorkRow
-							key={run.id}
-							onClick={() => onOpenRun(run.id)}
-							tone={toneFor(run.status)}
-							live={isLive(run.status)}
-							title={run.dataset_name ?? "dataset removed"}
-							subtitle={<span className="truncate">{rowLine(run)}</span>}
-							status={run.status}
-							statusTone={toneFor(run.status)}
+							key={row.id}
+							onClick={() => onOpenRun(row.id)}
+							tone={toneFor(row.status)}
+							live={isLive(row.status)}
+							title={row.title}
+							subtitle={
+								<span className="truncate">
+									{row.importRun ? rowLine(row.importRun) : askLine(row)}
+								</span>
+							}
+							status={row.status}
+							statusTone={toneFor(row.status)}
 						/>
 					))
 				)}
 			</div>
 
 			<PanelStatusBar
-				left={<StatusCrumb active>Imports</StatusCrumb>}
+				left={<StatusCrumb active>Runs</StatusCrumb>}
 				middle={[
 					...(live
 						? [
@@ -383,7 +416,7 @@ function typeSummary(counts: RecordCounts): string {
 		.join(" · ");
 }
 
-const isLive = (status: JobStatus): boolean =>
+const isLive = (status: string): boolean =>
 	status === "queued" || status === "running";
 
 function statusClass(status: JobStatus | string): string {

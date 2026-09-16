@@ -25,6 +25,7 @@ import {
 	useImportRunQuery,
 	useImportRunReportQuery,
 } from "@/hooks/queries/useDatasets";
+import { useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import { formatDuration, formatRelativeTime } from "@/lib/time";
 import { thinkingsApi } from "@/services/api/thinkings";
 import type { ImportRunResponse, LogLine } from "@/types/datasets";
@@ -58,6 +59,145 @@ export function RunDetailDrawer({
 	graphSlug,
 	runId,
 }: RunDetailDrawerProps) {
+	// Which journal row this is. The list is already in cache, so asking it what
+	// kind of run was opened costs nothing — and it is the only thing that knows:
+	// `?run=` carries an id, and an import job id and a thinking id look alike
+	// (SR23). Until M3 gives both one table, the row is the discriminator.
+	const journal = useRunsJournalQuery(username, graphSlug);
+	const kind = journal.rows.find((r) => r.id === runId)?.kind;
+	if (kind === "ask") {
+		return (
+			<AskRunDetail username={username} graphSlug={graphSlug} id={runId} />
+		);
+	}
+	return (
+		<ImportRunDetail username={username} graphSlug={graphSlug} runId={runId} />
+	);
+}
+
+/**
+ * A run that answered a question — the same three bands as a load, minus the
+ * two a load owns.
+ *
+ * There is no `Written`/`Reported` tile because an ask writes no records, and
+ * no Log band because a thinking's lines go to the stream rather than to a
+ * stored log — SR17's `result.json` is what fills that gap, and it arrives with
+ * S4. What a reader comes here for now is *which Tasks ran and where the time
+ * went*, and that is the Gantt, reading the same trace a load's does (SR21).
+ */
+function AskRunDetail({
+	username,
+	graphSlug,
+	id,
+}: {
+	username: string;
+	graphSlug: string;
+	id: string;
+}) {
+	const trace = useQuery({
+		queryKey: ["thinkings", username, graphSlug, id] as const,
+		queryFn: () => thinkingsApi.get(username, graphSlug, id),
+	});
+	const [task, setTask] = useState<string | null>(null);
+	const steps = trace.data?.steps ?? [];
+	const live = LIVE_STATUSES.has(trace.data?.status ?? "");
+
+	const tasks: TaskGanttTask[] = useMemo(
+		() =>
+			steps.map((s) => ({
+				key: s.taskKey,
+				label: s.label || s.taskKey,
+				status: s.status as TaskGanttStatus,
+				startedAt: s.startedAt,
+				finishedAt: s.finishedAt,
+				log: s.detail || undefined,
+				result: s.output,
+				error: s.error
+					? {
+							code: s.error.cls,
+							message: s.error.message,
+							detail: s.error.cause,
+						}
+					: undefined,
+			})),
+		[steps],
+	);
+
+	if (trace.isLoading) {
+		return (
+			<div className="p-4">
+				<Spinner />
+			</div>
+		);
+	}
+	if (!trace.data) {
+		return (
+			<p className="p-4 text-sm text-muted-foreground">
+				This run's trace has been pruned.
+			</p>
+		);
+	}
+
+	const done = steps.filter((s) => s.finishedAt).length;
+	const retried = steps.filter((s) => s.attempt > 1);
+	const first = steps.find((s) => s.startedAt)?.startedAt ?? null;
+	const last =
+		[...steps].reverse().find((s) => s.finishedAt)?.finishedAt ?? null;
+	const ms = durationMs(first, last);
+
+	return (
+		<div className="flex h-full min-h-0 flex-col">
+			<div className="shrink-0 border-b p-3">
+				<Eyebrow>Stats</Eyebrow>
+				<MetricGrid minTileWidth={110} className="mt-1.5">
+					<MetricTile
+						label="Tasks"
+						value={steps.length}
+						caption={`${done} finished`}
+					/>
+					<MetricTile
+						label="Duration"
+						value={ms == null ? "—" : formatDuration(ms)}
+						caption={trace.data.status}
+					/>
+					<MetricTile
+						label="Retries"
+						value={retried.length}
+						caption={retried.length ? retried[0].taskKey : "none"}
+					/>
+					<MetricTile
+						label="Cost"
+						value={tokensOf(steps) ? "—" : "$0.00"}
+						caption={tokensOf(steps) ? "tokens only" : "no llm"}
+					/>
+				</MetricGrid>
+			</div>
+
+			<div className="min-h-0 flex-1 overflow-y-auto p-3">
+				<Eyebrow aside={performanceAside(steps, task)}>Performance</Eyebrow>
+				{tasks.length ? (
+					<TaskGantt
+						className="mt-1.5"
+						tasks={tasks}
+						origin={first ?? undefined}
+						density="compact"
+						labelWidth={112}
+						nowMs={live ? Date.now() : undefined}
+						openEnded={live}
+						selectedKey={task}
+						onSelectTask={(key) => setTask((c) => (c === key ? null : key))}
+					/>
+				) : (
+					<p className="mt-1.5 text-sm text-muted-foreground">
+						No Tasks recorded for this run.
+					</p>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function ImportRunDetail({ username, graphSlug, runId }: RunDetailDrawerProps) {
 	const run = useImportRunQuery(username, graphSlug, runId);
 	const report = useImportRunReportQuery(username, graphSlug, runId);
 	const data = run.data;

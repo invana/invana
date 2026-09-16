@@ -9,10 +9,7 @@
 // replaces this body and turns the header into `‹ RUNS / orders.csv`, leaving
 // Plans and Catalogue where they were (G32 · G33).
 
-import {
-	useImportRunQuery,
-	useImportRunsQuery,
-} from "@/hooks/queries/useDatasets";
+import { useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import {
 	IMPORT_STATUSES,
 	ImportsJournalBody,
@@ -122,11 +119,10 @@ function RunsCount({
 	username: string;
 	graphSlug: string;
 }) {
-	const journal = useImportRunsQuery(username, graphSlug, {});
-	const runs = journal.data?.runs ?? [];
-	if (runs.length === 0) return null;
-	const live = runs.filter((r) => r.status === "running").length;
-	return <>{live ? `${runs.length} · ${live} running` : `${runs.length}`}</>;
+	const journal = useRunsJournalQuery(username, graphSlug);
+	const n = journal.rows.length;
+	if (n === 0) return null;
+	return <>{journal.live ? `${n} · ${journal.live} running` : `${n}`}</>;
 }
 
 /**
@@ -143,6 +139,8 @@ function RunTrail({
 	graphSlug: string;
 	runId: string;
 }) {
-	const run = useImportRunQuery(username, graphSlug, runId);
-	return <>{run.data?.dataset_name ?? "…"}</>;
+	// A run is named by what it acted on — which for an ask is the plan that
+	// answered, not the dataset it never touched.
+	const journal = useRunsJournalQuery(username, graphSlug);
+	return <>{journal.rows.find((r) => r.id === runId)?.title ?? "…"}</>;
 }
