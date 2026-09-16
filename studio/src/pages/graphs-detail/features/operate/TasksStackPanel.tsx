@@ -28,8 +28,8 @@ import {
 	useTasksPanel,
 } from "@/pages/graphs-detail/shell/useTasksPanel";
 import type { JobStatus } from "@/types/datasets";
-import { PanelStack } from "@invana/ui";
-import { useState } from "react";
+import { PanelStack, type PanelStackHandle } from "@invana/ui";
+import { useEffect, useRef, useState } from "react";
 
 export interface TasksStackPanelProps {
 	username: string;
@@ -66,13 +66,35 @@ export function TasksStackPanel({
 	// The drawer named by `?drawer=` opens with the height; the other two sit
 	// with a little of their list showing, which is what makes the stack read as
 	// three lists rather than as an accordion. `PanelStack` reads `defaultSize`
-	// at **mount**, so this is the opening split — a deep link lands on the right
-	// drawer, and the reader owns the drag after that (G35).
+	// at **mount**, so this is the opening split only (G35).
 	const size = (d: TasksDrawer) => (tasks.drawer === d ? "60%" : "20%");
+
+	// After mount the split is the reader's — they dragged it, so nothing here
+	// re-asserts it. The one thing that overrides them is a **drill-in**: the URL
+	// now names something to look at, and the drawer holding it may be collapsed,
+	// in which case the detail renders into a section that was shut ten minutes
+	// ago and the click appears to have done nothing. So the focused drawer is
+	// expanded whenever the focus moves *or* what it is drilled into changes —
+	// the second half matters because arriving at a run from the canvas leaves
+	// `?drawer=runs` untouched and only `&run=` moves (G35).
+	const stackRef = useRef<PanelStackHandle>(null);
+	const focused =
+		tasks.drawer === "runs"
+			? tasks.runId
+			: tasks.drawer === "plans"
+				? tasks.planKey
+				: tasks.entryKey;
+	// `focused` is a trigger, not a value: the effect re-runs when the drill-in
+	// moves but never reads it. Dropping it is the bug this wiring exists to fix.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+	useEffect(() => {
+		stackRef.current?.expand(tasks.drawer);
+	}, [tasks.drawer, focused]);
 
 	return (
 		<PanelStack
 			withHandle
+			stackRef={stackRef}
 			className="h-full"
 			headerHeight={30}
 			sections={[

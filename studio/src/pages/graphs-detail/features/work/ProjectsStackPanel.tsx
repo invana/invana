@@ -20,9 +20,9 @@ import {
 	useTaskDrawerUi,
 } from "@/pages/graphs-detail/shared/TaskDrawer";
 import { useProjectsPanel } from "@/pages/graphs-detail/shell/useProjectsPanel";
-import { PanelStack } from "@invana/ui";
+import { PanelStack, type PanelStackHandle } from "@invana/ui";
 import { FolderOpen, ListTodo, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface ProjectsStackPanelProps {
 	username: string;
@@ -45,12 +45,31 @@ export function ProjectsStackPanel({
 	const [creatingProject, setCreatingProject] = useState(false);
 	const [creatingTodo, setCreatingTodo] = useState(false);
 
+	// `PanelStack` reads `defaultSize` at **mount**, so this is the opening split
+	// only — after that the column's shape belongs to whoever dragged it (G35).
 	const size = (d: "projects" | "todos") =>
 		projects.drawer === d ? "60%" : "40%";
+
+	// A drill-in is the one thing allowed to override that drag: opening a Todo
+	// from a run's trace, or a project from a breadcrumb, has to bring its drawer
+	// back if the reader had collapsed it — otherwise the row lands in a shut
+	// section and nothing appears to happen. Watching the drilled-into id as well
+	// as the focus is what catches the case where `?drawer=` never moves and only
+	// `&todo=` does (G35).
+	const stackRef = useRef<PanelStackHandle>(null);
+	const focused =
+		projects.drawer === "projects" ? projects.projectKey : projects.todoId;
+	// `focused` is a trigger, not a value: the effect re-runs when the drill-in
+	// moves but never reads it. Dropping it is the bug this wiring exists to fix.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+	useEffect(() => {
+		stackRef.current?.expand(projects.drawer);
+	}, [projects.drawer, focused]);
 
 	return (
 		<PanelStack
 			withHandle
+			stackRef={stackRef}
 			className="h-full"
 			headerHeight={30}
 			sections={[
