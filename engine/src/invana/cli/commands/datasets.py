@@ -10,7 +10,7 @@ from pathlib import Path
 
 import click
 
-from invana.apps.datasets.importer import DatasetImportError, import_dataset
+from invana.apps.datasets.importer import DatasetImportError
 from invana.apps.graphs.querysets import GraphQuerySet
 
 # A run trace opens a `Thought`, whose `message_id` points at `session_messages`
@@ -18,7 +18,6 @@ from invana.apps.graphs.querysets import GraphQuerySet
 # resolve that foreign key; a CLI process imports only what it names, so without this
 # the first flush raises NoReferencedTableError and no dataset can be imported at all.
 from invana.apps.sessions.models import SessionMessage  # noqa: F401
-from invana.cli.principal import invocation, shell_label
 from invana.core.auth.querysets import UserQuerySet
 from invana.core.db import create_db_engine, create_session_factory
 
@@ -124,12 +123,31 @@ async def _run_import(
     user_ref: str | None,
     max_rejected: int | None,
 ) -> None:
+    """Open the run, hand it to the runtime, and report what it did.
+
+    **Nothing here knows the stages.** `model-import@1` does. The command's job
+    is to resolve the Graph, open the run against that plan, tail it so a load
+    that takes minutes still moves on screen (LD17), and turn the outcome into
+    an exit code a scheduler can branch on.
+    """
+    from invana.apps.graphs.pool import GraphConnectionManager
+    from invana.apps.task_plans.models import Task as PlanTask  # noqa: F401
+    from invana.core.settings import settings
+    from invana.runtime import services as run_services
+    from invana.runtime.interpreter import TaskRuntime
+    from invana.runtime.models import RunStatus, TaskRun
+    from invana.runtime.querysets import TaskRunQuerySet
+    from invana.runtime.stream import broadcaster
+
     if "/" not in graph_ref:
         raise click.UsageError("--graph must be <username>/<slug>.")
     username, slug = graph_ref.split("/", 1)
 
     engine = await create_db_engine()
     session_factory = create_session_factory(engine)
+    manager = GraphConnectionManager(session_factory=session_factory, encryption_key=settings.encryption_key)
+    await manager.startup()
+    runtime = TaskRuntime(session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key)
     try:
         async with session_factory() as session:
             graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
@@ -137,49 +155,73 @@ async def _run_import(
                 raise click.UsageError(f"Graph {graph_ref!r} not found.")
 
             actor_id: str | None = None
-            actor_label = shell_label()
             if user_ref:
                 actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
                 if actor is None:
                     raise click.UsageError(f"No user {user_ref!r}.")
-                actor_id, actor_label = actor.id, actor.username
+                actor_id = actor.id
 
             try:
-                job = await import_dataset(
-                    session,
-                    graph_id=graph.id,
-                    name=name,
-                    path=path,
-                    model_name=model_name,
-                    actor_id=actor_id,
-                    actor_label=actor_label,
-                    invocation=invocation(),
-                    on_progress=_progress_renderer(),
+                run = await run_services.open_load_run(
+                    session, graph=graph, name=name, path=path, model_name=model_name, actor_id=actor_id
                 )
             except DatasetImportError as exc:
                 raise click.ClickException(str(exc)) from exc
+            run_id = run.id
+            await session.commit()
 
-            status = job.status
-            processed, total, errors = job.records_processed, job.records_total, job.error_count
-            report = job.report or {}
-            run_id = job.run_id
+        click.echo(f"run {run_id}")
+        # Attach **before** dispatching, so nothing emitted between the two is
+        # missed — the same ordering the SSE tail relies on.
+        with broadcaster.attach(run_id) as frames:
+            tail = asyncio.create_task(_render_frames(frames))
+            try:
+                await runtime._run(run_id)
+            finally:
+                broadcaster.close(run_id)
+                await tail
 
-        click.echo(f"Import {status}: {processed}/{total} records written, {errors} reported.")
-        if run_id:
-            click.echo(f"  run {run_id}")
+        async with session_factory() as session:
+            root = await session.get(TaskRun, run_id)
+            nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
+            outcome = next((n.output or {} for n in nodes if n.task_key == "snapshot_model"), {})
+            written = next((n.output or {} for n in nodes if n.task_key == "write_graph"), {})
+            status = root.status
+            errors = int(outcome.get("reported") or 0)
+            groups = outcome.get("groups") or []
+            fatal = (root.error or {}).get("message")
+
+        total = int(written.get("written") or 0)
+        click.echo(f"Import {status}: {total} record(s) written, {errors} reported.")
         # Grouped by reason: one bad column is one line, not four thousand.
-        for group in (report.get("groups") or [])[:10]:
+        for group in groups[:10]:
             files = ", ".join(f"{f} x{n}" for f, n in (group.get("files") or {}).items())
             click.echo(f"  {group['count']:>6}  {group['reason']}  ({files})")
             for sample in group.get("samples", [])[:2]:
                 click.echo(f"          {sample.get('message')}")
-        if report.get("fatal"):
-            raise click.ClickException(report["fatal"])
+        if status != RunStatus.succeeded.value:
+            raise click.ClickException(fatal or f"The load {status}. Open the run for the trace.")
         # An exit code a DAG can branch on (C1).
         if max_rejected is not None and errors > max_rejected:
             raise SystemExit(2)
     finally:
+        await manager.shutdown()
         await engine.dispose()
+
+
+async def _render_frames(frames) -> None:
+    """Print each step as it settles — the run's own stream, not a second one."""
+    while True:
+        frame = await frames.get()
+        if frame is None:
+            return
+        if frame.kind == "step.started":
+            click.echo(f"  … {frame.payload.get('label') or frame.payload.get('task_key')}")
+        elif frame.kind == "step.progress" and frame.payload.get("detail"):
+            click.echo(f"    {frame.payload['detail']}")
+        elif frame.kind == "step.finished":
+            label = frame.payload.get("label") or frame.payload.get("task_key")
+            click.echo(f"  ✓ {label} — {frame.payload.get('detail') or ''}")
 
 
 @datasets_cmd.command("check")

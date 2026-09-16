@@ -35,6 +35,7 @@ from invana.apps.datasets.importer import (
     _validate_edges,
     _validate_nodes,
     _write,
+    group_report,
 )
 from invana.apps.datasets.load import LoadVars
 from invana.apps.datasets.models import Dataset
@@ -256,7 +257,18 @@ async def snapshot_model(session: AsyncSession, *, load: LoadVars) -> dict:
         raise DatasetImportError("The dataset this load was opened against is gone.")
     dataset.record_counts = load.counts
     await session.flush()
-    return {"model_id": load.model_id, "version_id": load.version_id, "version": version.version}
+    # **What landed includes what did not.** The rejections accumulate across
+    # every stage — a bad property is found while validating, an endpoint that
+    # resolves nowhere while stitching — so the grouped report is assembled by
+    # the step that records the outcome, not by the one that found the first of
+    # them. Grouped, because one bad column is one line and not four thousand.
+    return {
+        "model_id": load.model_id,
+        "version_id": load.version_id,
+        "version": version.version,
+        "reported": len(load.report),
+        "groups": group_report(load.report),
+    }
 
 
 async def apply_stitches(session: AsyncSession, *, graph_id: str, root: str) -> dict:

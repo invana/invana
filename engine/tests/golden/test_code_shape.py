@@ -57,9 +57,7 @@ QUERIES_ALLOWED = {
     # moved for the band, not yet converted.
     "server/datasets/views.py",
     "apps/datasets/bulk.py",
-    "apps/datasets/importer.py",
     "apps/datasets/stitches.py",
-    "apps/datasets/run.py",
     # the runtime's own split (planner · state · stream) is its own change
     "runtime/services.py",
     "runtime/stream.py",
@@ -132,10 +130,10 @@ COMMIT_ALLOWED = {
     "server/graphs/views.py",
     "server/sessions/views.py",
     "server/admin/auth.py",
-    "apps/datasets/run.py",
     "apps/datasets/importer.py",
     # A CLI command is not serving a request: it opens its own session and owns
     # the transaction itself. §18.1 binds the *request*, and there isn't one.
+    "cli/commands/datasets.py",
     "cli/commands/init.py",
     "cli/commands/models.py",
     "cli/commands/stitches.py",
@@ -209,7 +207,6 @@ EMIT_ALLOWED = {
     "server/datasets/views.py",
     "cli/commands/stitches.py",
     "apps/datasets/importer.py",
-    "apps/datasets/run.py",
     "apps/datasets/stitches.py",
     "apps/graphs/pool.py",
     "apps/explorer/managers/explore.py",

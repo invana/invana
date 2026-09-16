@@ -128,7 +128,17 @@ ENTRIES = build(
         bound=Bound.ingest,
         run=snapshot_model,
         args={"model": Arg(Type.str_)},
-        outputs={"model_id": Type.str_, "version_id": Type.str_, "version": Type.int_},
+        outputs={
+            "model_id": Type.str_,
+            "version_id": Type.str_,
+            "version": Type.int_,
+            "reported": Type.int_,
+            # Declared because a reader consumes it — the same reason
+            # `question` and `options` are declared (§ 6.1). It is the grouped
+            # report, never the raw rejections: a plan binds what a person can
+            # see in the trace.
+            "groups": Type.list_,
+        },
         requires=("write_graph",),
     ),
     Entry(

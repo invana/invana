@@ -237,8 +237,6 @@ ignore_imports = [
     "invana.apps.sessions.schemas -> invana.runtime.schemas",
     "invana.apps.work.managers.task -> invana.runtime.services",
     "invana.apps.work.managers.task -> invana.runtime.managers",
-    # datasets → thinking — one-way upward: an import run is a thinking.
-    "invana.apps.datasets.run -> invana.runtime.models",
     # graphs ↔ server · server ↔ thinking — the edge layer imported by domain
     # packages, for ActionResponse. migration-plan §17 step 5.
 ]
