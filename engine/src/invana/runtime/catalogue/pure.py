@@ -23,7 +23,7 @@ from invana.runtime.catalogue.contract import (
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
 from invana.runtime.emissions import produce as produce_emission
 from invana.runtime.emissions import to_dict as emission_to_dict
-from invana.runtime.models import ThinkingStep
+from invana.runtime.models import TaskRun
 
 
 async def validate_query(ctx: TaskContext, v: RunVars) -> Out:
@@ -72,7 +72,7 @@ async def shape_for_canvas(ctx: TaskContext, v: RunVars) -> Out:
 
     emission, offers, shape = await produce_emission(
         ctx.db,
-        thinking_id=ctx.step.thinking_id,
+        run_id=ctx.step.parent_run_id,
         graph_id=v.graph.id,
         result=r,
         query=v.query,
@@ -170,24 +170,18 @@ async def await_delegations(ctx: TaskContext, v: RunVars) -> Out:
     """
     from invana.runtime.delegation import await_children
 
-    ids = [str(i) for i in ((ctx.step.args or {}).get("thinking_ids") or [])]
-    if not ids and v.thinking is not None:
-        rows = (
-            (
-                await ctx.db.execute(
-                    select(ThinkingStep.child_thinking_id).where(
-                        ThinkingStep.thinking_id == v.thinking.id,
-                        ThinkingStep.child_thinking_id.is_not(None),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
+    ids = [str(i) for i in ((ctx.step.args or {}).get("run_ids") or [])]
+    if not ids and v.run is not None:
+        # The children of this run's nodes. A delegated run names the node that
+        # delegated it, and that node names this run — so the edge is already
+        # written, and a `child_run_id` column would be a third copy of it that
+        # can disagree with the other two.
+        nodes = select(TaskRun.id).where(TaskRun.parent_run_id == v.run.id)
+        rows = (await ctx.db.execute(select(TaskRun.id).where(TaskRun.parent_run_id.in_(nodes)))).scalars().all()
         ids = [r for r in rows if r]
     if not ids:
         return Out(detail="nothing to wait for", output={"children": []})
-    outcomes = await await_children(ctx.db, thinking_ids=ids)
+    outcomes = await await_children(ctx.db, run_ids=ids)
     for outcome in outcomes:
         v.delegated.extend(outcome.emitted)
     failed = [o for o in outcomes if o.status != "succeeded"]
@@ -197,11 +191,11 @@ async def await_delegations(ctx: TaskContext, v: RunVars) -> Out:
             cause="delegation_failed",
             message=f"{len(failed)} of {len(outcomes)} delegations did not finish.",
             short="child failed",
-            evidence={"children": [o.thinking_id for o in failed]},
+            evidence={"children": [o.run_id for o in failed]},
         )
     return Out(
         detail=f"{_plural(len(outcomes), 'child')} finished",
-        output={"children": [{"thinking_id": o.thinking_id, "status": o.status} for o in outcomes]},
+        output={"children": [{"run_id": o.run_id, "status": o.status} for o in outcomes]},
     )
 
 
@@ -238,7 +232,7 @@ ENTRIES = build(
         key="await_delegations",
         bound=Bound.none,
         run=await_delegations,
-        args={"thinking_ids": Arg(Type.list_)},
+        args={"run_ids": Arg(Type.list_)},
         outputs={"children": Type.list_},
     ),
 )

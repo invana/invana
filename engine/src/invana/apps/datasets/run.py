@@ -1,6 +1,6 @@
-"""An import run, as a thinking (docs/for-developers/modules/bring-data-in/spec.md BD7).
+"""An import run, as a run (docs/for-developers/modules/bring-data-in/spec.md BD7).
 
-A load gets a `Thought(kind = "import")` and a `Thinking(workflow_key =
+A load opens a `TaskRun(ask_kind = "import")` (plan_origin =
 "dataset-import@1")` with four steps written directly:
 
     validate_records → write_graph → stitch → snapshot_model
@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
+from invana.runtime.models import RunStatus, TaskRun, TriggeredBy
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,53 +38,53 @@ def _utcnow() -> datetime:
 
 
 class RunTrace:
-    """The thinking behind one import, and the four steps it moves through."""
+    """The run behind one import, and the four steps it moves through."""
 
-    def __init__(self, thinking: Thinking, steps: dict[str, ThinkingStep]) -> None:
-        self.thinking = thinking
+    def __init__(self, run: TaskRun, steps: dict[str, TaskRun]) -> None:
+        self.run = run
         self._steps = steps
 
     @property
-    def thinking_id(self) -> str:
-        return self.thinking.id
+    def run_id(self) -> str:
+        return self.run.id
 
     def start(self, task_key: str) -> None:
         step = self._steps[task_key]
-        step.status = StepStatus.running.value
+        step.status = RunStatus.running.value
         step.started_at = _utcnow()
 
     def finish(self, task_key: str, *, detail: str = "", output: dict | None = None) -> None:
         step = self._steps[task_key]
-        step.status = StepStatus.succeeded.value
+        step.status = RunStatus.succeeded.value
         step.finished_at = _utcnow()
         step.detail = detail[:255]
         step.output = output
 
     def fail(self, task_key: str, message: str) -> None:
         step = self._steps[task_key]
-        step.status = StepStatus.failed.value
+        step.status = RunStatus.failed.value
         step.finished_at = _utcnow()
         step.detail = message[:255]
         step.error = {"message": message}
 
     def running_task(self) -> str | None:
         """Which step was in flight — the one a failure should be attributed to."""
-        return next((key for key, step in self._steps.items() if step.status == StepStatus.running.value), None)
+        return next((key for key, step in self._steps.items() if step.status == RunStatus.running.value), None)
 
     def stop_remaining(self) -> None:
         """A failure stops what never ran — queued steps are not left pretending."""
         for step in self._steps.values():
-            if step.status == StepStatus.queued.value:
-                step.status = StepStatus.stopped.value
+            if step.status == RunStatus.queued.value:
+                step.status = RunStatus.stopped.value
 
     def succeeded(self) -> None:
-        self.thinking.status = ThinkingStatus.succeeded.value
-        self.thinking.finished_at = _utcnow()
+        self.run.status = RunStatus.succeeded.value
+        self.run.finished_at = _utcnow()
 
     def failed(self, message: str) -> None:
-        self.thinking.status = ThinkingStatus.failed.value
-        self.thinking.finished_at = _utcnow()
-        self.thinking.error = {"message": message}
+        self.run.status = RunStatus.failed.value
+        self.run.finished_at = _utcnow()
+        self.run.error = {"message": message}
 
 
 async def open_run_trace(
@@ -96,41 +96,35 @@ async def open_run_trace(
     source: str,
     actor_id: str | None,
 ) -> RunTrace:
-    """Open the thought and the thinking a load runs as, with its steps queued."""
-    thought = Thought(
+    """Open the run a load runs as, with its nodes queued."""
+    run = TaskRun(
         graph_id=graph_id,
         author_id=actor_id,
         author_kind="user" if actor_id else "system",
-        kind="import",
+        ask_kind="import",
         body=f"Import {dataset_name}",
         params={"model": model_name, "source": source},
-    )
-    session.add(thought)
-    await session.flush()
-
-    thinking = Thinking(
-        thought_id=thought.id,
-        graph_id=graph_id,
         workflow_key=WORKFLOW_KEY,
         triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
         on_behalf_of_user_id=actor_id,
-        status=ThinkingStatus.thinking.value,
+        status=RunStatus.running.value,
         started_at=_utcnow(),
     )
-    session.add(thinking)
+    session.add(run)
     await session.flush()
 
-    steps: dict[str, ThinkingStep] = {}
+    steps: dict[str, TaskRun] = {}
     for seq, (task_key, label) in enumerate(STEPS):
-        step = ThinkingStep(
-            thinking_id=thinking.id,
+        step = TaskRun(
+            graph_id=graph_id,
+            parent_run_id=run.id,
             seq=seq,
             task_key=task_key,
-            step_id=task_key,
+            step_key=task_key,
             label=label,
-            status=StepStatus.queued.value,
+            status=RunStatus.queued.value,
         )
         session.add(step)
         steps[task_key] = step
     await session.flush()
-    return RunTrace(thinking, steps)
+    return RunTrace(run, steps)

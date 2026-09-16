@@ -2,7 +2,7 @@
 
 Parse, call one manager, serialise (migration-plan §4.1). The read-models come
 from ``runtime.managers.TaskPlanRunsManager`` because they carry run statistics,
-which live in ``thinkings`` — a band an app may not reach.
+which live in ``runs`` — a band an app may not reach.
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ async def promote(
     workflow = await library.promote_plan(
         session,
         graph=graph,
-        thinking_id=payload.thinking_id,
+        run_id=payload.run_id,
         key=payload.key,
         description=payload.description,
         intents=payload.intents,
@@ -121,7 +121,7 @@ async def promote(
         target_kind=actions.TARGET_WORKFLOW,
         target_id=workflow.id,
         graph_id=graph.id,
-        thinking_id=payload.thinking_id,
+        run_id=payload.run_id,
         actor_id=user.id,
         details={"key": workflow.key, "version": workflow.version},
         trace_id=current_trace_id(),

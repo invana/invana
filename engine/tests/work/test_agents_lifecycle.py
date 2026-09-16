@@ -18,7 +18,7 @@ from invana.apps.work.schemas import TaskCreate
 from invana.core.errors import ConflictError
 from invana.runtime.delegation import BoundExceeded, narrow, spawn
 from invana.runtime.managers import AgentLifecycleManager
-from invana.runtime.models import Thinking
+from invana.runtime.models import TaskRun
 
 tasks = TaskManager()
 
@@ -134,12 +134,12 @@ class TestDelegationBounds:
         task = await tasks.create(session, graph=graph, payload=TaskCreate(title="t", body="b"), actor=user)
         await tasks.assign(session, graph=graph, task=task, assignee_kind="agent", assignee_id=agent.id, actor=user)
         await session.flush()
-        thinking = (await session.execute(_thinkings_for(task.id))).scalars().first()
+        run = (await session.execute(_thinkings_for(task.id))).scalars().first()
         with pytest.raises(BoundExceeded):
             await spawn(
                 session,
                 parent=agent,
-                thinking=thinking,
+                run=run,
                 name="Checker",
                 instructions="check",
                 requested={},
@@ -150,10 +150,10 @@ class TestDelegationBounds:
         task = await tasks.create(session, graph=graph, payload=TaskCreate(title="t", body="b"), actor=user)
         await tasks.assign(session, graph=graph, task=task, assignee_kind="agent", assignee_id=agent.id, actor=user)
         await session.flush()
-        thinking = (await session.execute(_thinkings_for(task.id))).scalars().first()
+        run = (await session.execute(_thinkings_for(task.id))).scalars().first()
 
         child = await spawn(
-            session, parent=agent, thinking=thinking, name="Sole-source checker", instructions="check", requested={}
+            session, parent=agent, run=run, name="Sole-source checker", instructions="check", requested={}
         )
         await session.flush()
         assert child.kind == AgentKind.spawned.value
@@ -167,8 +167,8 @@ class TestDelegationBounds:
         task = await tasks.create(session, graph=graph, payload=TaskCreate(title="t", body="b"), actor=user)
         await tasks.assign(session, graph=graph, task=task, assignee_kind="agent", assignee_id=agent.id, actor=user)
         await session.flush()
-        thinking = (await session.execute(_thinkings_for(task.id))).scalars().first()
-        child = await spawn(session, parent=agent, thinking=thinking, name="Helper", instructions="", requested={})
+        run = (await session.execute(_thinkings_for(task.id))).scalars().first()
+        child = await spawn(session, parent=agent, run=run, name="Helper", instructions="", requested={})
         await session.flush()
 
         await tasks.cancel(session, graph=graph, task=task, actor=user)
@@ -182,8 +182,8 @@ class TestLineage:
         task = await tasks.create(session, graph=graph, payload=TaskCreate(title="Trace me", body="b"), actor=user)
         await tasks.assign(session, graph=graph, task=task, assignee_kind="agent", assignee_id=agent.id, actor=user)
         await session.flush()
-        thinking = (await session.execute(_thinkings_for(task.id))).scalars().first()
-        await spawn(session, parent=agent, thinking=thinking, name="Checker", instructions="", requested={})
+        run = (await session.execute(_thinkings_for(task.id))).scalars().first()
+        await spawn(session, parent=agent, run=run, name="Checker", instructions="", requested={})
         await session.flush()
 
         lineage = await AgentLifecycleManager().lineage(session, agent=agent)
@@ -197,4 +197,4 @@ class TestLineage:
 def _thinkings_for(task_id: str):
     from sqlalchemy import select
 
-    return select(Thinking).where(Thinking.task_id == task_id)
+    return select(TaskRun).where(TaskRun.todo_id == task_id)

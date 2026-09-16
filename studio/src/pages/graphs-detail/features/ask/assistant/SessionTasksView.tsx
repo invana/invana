@@ -3,13 +3,13 @@ import {
 	StepList,
 	totalDuration,
 } from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
-import { useThinkingStore } from "@/stores/thinking.store";
+import { useRunStore } from "@/stores/run.store";
+import type { RunNode, RunView } from "@/types/run";
 import {
 	type Session,
 	type SessionMessage,
 	isClarification,
 } from "@/types/session";
-import type { ThinkingStep, ThinkingView } from "@/types/thinking";
 import { ChatSession, ChatSessionTaskGroup } from "@invana/ui";
 import { useMemo } from "react";
 
@@ -22,26 +22,26 @@ export interface SessionTasksViewProps {
 interface Turn {
 	message: SessionMessage;
 	prompt: string;
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	/** A step can be asked back more than once, so the value is the rounds —
 	 *  same shape `Timeline` produces and `StepList` consumes. */
 	clarifications: Map<string, StepClarification[]>;
-	view?: ThinkingView;
+	view?: RunView;
 }
 
 /**
  * Steps for a reply: the live view while it runs, the record afterwards.
  *
- * A thinking that pauses for a clarification resumes under a **new** reply
+ * A run that pauses for a clarification resumes under a **new** reply
  * (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md), so one live view spans two replies — the question and the
  * answered run. A reply shows only the attempts that ran under it (the record
- * is already scoped that way by `ThinkingStep.message_id`); without the filter
+ * is already scoped that way by `RunNode.message_id`); without the filter
  * both replies would list the whole run and one turn would read as two.
  */
 export function stepsFor(
 	message: SessionMessage,
-	view: ThinkingView | undefined,
-): ThinkingStep[] {
+	view: RunView | undefined,
+): RunNode[] {
 	if (view && view.steps.length > 0) {
 		const mine = view.steps.filter((s) => s.messageId === message.id);
 		if (mine.length > 0) return mine;
@@ -53,7 +53,7 @@ export function stepsFor(
 }
 
 export interface Timeline {
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	/** Clarifying rounds to nest under their step, keyed by step id — see
 	 *  `StepList`'s `clarifications` prop. */
 	clarifications: Map<string, StepClarification[]>;
@@ -69,7 +69,7 @@ export interface Timeline {
  *
  * A run may pause **several times** (the model asking one thing after another
  * to pin the question down). Each round is one ask-reply + the user message
- * that answered it, all on the same thinking, so they read as one step that
+ * that answered it, all on the same run, so they read as one step that
  * asked repeatedly: every round hangs under the surviving attempt of the step
  * that asked, in the order asked, rather than stacking up a fresh step row per
  * round.
@@ -77,15 +77,15 @@ export interface Timeline {
 export function timelineFor(
 	messages: SessionMessage[],
 	message: SessionMessage,
-	view: ThinkingView | undefined,
+	view: RunView | undefined,
 ): Timeline {
-	const chain = message.thinkingId
+	const chain = message.runId
 		? messages.filter(
-				(m) => m.role === "assistant" && m.thinkingId === message.thinkingId,
+				(m) => m.role === "assistant" && m.runId === message.runId,
 			)
 		: [message];
 
-	const steps: ThinkingStep[] = [];
+	const steps: RunNode[] = [];
 	const asked: StepClarification[] = [];
 	const last = chain[chain.length - 1];
 	const awaiting = !!last && isClarification(last);
@@ -125,7 +125,7 @@ export function timelineFor(
 
 function turnState(turn: Turn): string {
 	const s = turn.view?.status;
-	if (s === "queued" || s === "thinking") return "running";
+	if (s === "queued" || s === "run") return "running";
 	if (s === "awaiting_input" || isClarification(turn.message))
 		return "waiting on you";
 	if (turn.message.status === "error") return "failed";
@@ -142,7 +142,7 @@ function turnState(turn: Turn): string {
  * view is parked; a row click jumps to the reply in the chat.
  */
 export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
-	const views = useThinkingStore((s) => s.views);
+	const views = useRunStore((s) => s.views);
 
 	const turns = useMemo<Turn[]>(() => {
 		const out: Turn[] = [];
@@ -153,20 +153,18 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 		const seenThinking = new Set<string>();
 		session.messages.forEach((m, i) => {
 			if (m.role !== "assistant") return;
-			if (m.thinkingId) {
-				if (seenThinking.has(m.thinkingId)) return;
-				seenThinking.add(m.thinkingId);
+			if (m.runId) {
+				if (seenThinking.has(m.runId)) return;
+				seenThinking.add(m.runId);
 			}
-			const view = m.thinkingId ? views[m.thinkingId] : undefined;
+			const view = m.runId ? views[m.runId] : undefined;
 			const { steps, clarifications } = timelineFor(session.messages, m, view);
 			if (steps.length === 0) return;
 			// The run's latest reply drives status and the jump target.
-			const latest = m.thinkingId
+			const latest = m.runId
 				? [...session.messages]
 						.reverse()
-						.find(
-							(x) => x.role === "assistant" && x.thinkingId === m.thinkingId,
-						)
+						.find((x) => x.role === "assistant" && x.runId === m.runId)
 				: m;
 			const prev = session.messages[i - 1];
 			out.push({
@@ -180,7 +178,7 @@ export function SessionTasksView({ session, onJump }: SessionTasksViewProps) {
 		// Settled turns first, then the ones still needing you, then the ones
 		// still running — so live work sits at the bottom edge the view follows.
 		const weight = (t: Turn) =>
-			t.view?.status === "queued" || t.view?.status === "thinking"
+			t.view?.status === "queued" || t.view?.status === "run"
 				? 2
 				: t.view?.status === "awaiting_input"
 					? 1

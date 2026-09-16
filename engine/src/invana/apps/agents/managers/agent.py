@@ -3,7 +3,7 @@
 A **seeded** agent cannot be renamed or deleted; it is retired instead. That is
 what keeps a Graph's starting roster recognisable across upgrades.
 
-Retirement, deletion and lineage read `thinkings` and live in
+Retirement, deletion and lineage read `runs` and live in
 `runtime/managers/agent_lifecycle.py` — an app may not import the runtime
 (migration-plan §18.1.1 S1).
 """
@@ -132,7 +132,7 @@ class AgentManager:
         return agent
 
     async def require_available(self, session: AsyncSession, *, agent_id: str, graph_id: str) -> Agent:
-        """The guard every path that opens a thinking runs first.
+        """The guard every path that opens a run runs first.
 
         A paused or retired agent is not an error in the abstract — it is a state
         the user can fix — so the 409 says which one it is and the composer offers
@@ -197,7 +197,7 @@ class AgentManager:
         after = {f: getattr(agent, f) for f in _UPDATABLE}
         changed = diff_changed_fields(before, after, fields=_UPDATABLE)
         if changed:
-            # The version is what a thinking records, so it has to move whenever
+            # The version is what a run records, so it has to move whenever
             # anything about *how this agent thinks* moves.
             agent.version += 1
             try:

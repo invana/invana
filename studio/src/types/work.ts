@@ -5,7 +5,7 @@
 //
 // The vocabulary is load-bearing (docs/for-developers/modules/work/spec.md):
 //   Task  — a unit of assignable work. The user-facing word.
-//   Step  — one attempt of one runtime callable inside a thinking. `task_key`
+//   Step  — one attempt of one runtime callable inside a run. `task_key`
 //           in code; the word *task* never means this in the UI.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -32,7 +32,7 @@ export interface Agent {
 	budget: Record<string, number>;
 	policy: Record<string, boolean>;
 	parent_agent_id: string | null;
-	spawned_in_thinking_id: string | null;
+	spawned_in_run_id: string | null;
 	version: number;
 	created_by_kind: string;
 	created_by_id: string | null;
@@ -169,8 +169,8 @@ export interface Task {
 	created_by_id: string | null;
 	result: {
 		summary?: string;
-		thinking_ids?: string[];
-		emitted?: { thinking_id: string; kind: string }[];
+		run_ids?: string[];
+		emitted?: { run_id: string; kind: string }[];
 	} | null;
 	blocked_reason: string | null;
 	due_at: string | null;
@@ -182,7 +182,7 @@ export interface Task {
 	depends_on: string[];
 	blocks: string[];
 	sub_task_ids: string[];
-	thinking_ids: string[];
+	run_ids: string[];
 }
 
 export interface TaskListResponse {
@@ -248,7 +248,7 @@ export interface ActivityNode {
 	actor_name: string | null;
 	/** The human an agent acted for. Set by the engine, never by task input. */
 	on_behalf_of_name: string | null;
-	thinking_id: string | null;
+	run_id: string | null;
 	status: string | null;
 	/** A fact: this prose was in the prompt. */
 	skills_offered: string[];
@@ -349,7 +349,7 @@ export interface TaskPlanListResponse {
 // ── Skill usage ──────────────────────────────────────────────────────────────
 
 export interface SkillUsageStep {
-	thinking_id: string;
+	run_id: string;
 	step_id: string;
 	label: string;
 	task_key: string;
@@ -372,7 +372,7 @@ export interface SkillUsage {
  * library's **candidates**. `served` is `null` when the run never reached
  * Verify, which is *not* the same fact as "did not serve".
  */
-export interface ThinkingSummary {
+export interface TaskRunSummary {
 	id: string;
 	workflow_key: string;
 	status: string;
@@ -395,6 +395,6 @@ export interface ThinkingSummary {
 }
 
 export interface ThinkingListResponse {
-	items: ThinkingSummary[];
+	items: TaskRunSummary[];
 	total: number;
 }

@@ -1,8 +1,8 @@
-"""Turning an agent's envelope into the rows a thinking runs (docs/for-developers/modules/agents/spec.md).
+"""Turning an agent's envelope into the rows a run runs (docs/for-developers/modules/agents/spec.md).
 
 Two modes, one function. docs/for-developers/modules/agents/spec.md ships both and makes the mode **the
 agent's**, not the ask's — the envelope's ``entry`` says whether this agent
-plans, which is what keeps "two agents thinking the same thought differently"
+plans, which is what keeps "two agents run the same run_ask differently"
 meaningful.
 
 | Mode | Envelope | What is queued at open |
@@ -26,7 +26,7 @@ from invana.apps.agents.envelope import Envelope, PlanRejected, PlanStep, apply_
 from invana.apps.agents.models import Agent
 from invana.apps.agents.registry import LABELS, Template, template_for
 from invana.runtime.catalogue import CATALOGUE
-from invana.runtime.models import StepStatus, Thinking, ThinkingStep
+from invana.runtime.models import RunStatus, TaskRun
 
 # The two rows a planning agent always starts with. `understand_intent` is
 # skipped for a QL ask — there is nothing to understand about a query the user
@@ -37,7 +37,7 @@ PLAN_STEP = PlanStep(id="plan", task="plan_workflow", label=LABELS["plan_workflo
 
 @dataclass(frozen=True, slots=True)
 class Opening:
-    """What to write when a thinking opens."""
+    """What to write when a run opens."""
 
     steps: tuple[PlanStep, ...]
     envelope: Envelope
@@ -90,29 +90,30 @@ def resolve_plan(
 async def queue_plan_steps(
     db: AsyncSession,
     *,
-    thinking: Thinking,
+    run: TaskRun,
     message_id: str | None,
     steps: list[PlanStep],
     start_seq: int,
-) -> list[ThinkingStep]:
+) -> list[TaskRun]:
     """Write the queued rows for a landed plan.
 
     Called when ``plan.proposed`` is emitted, so a subscriber sees the whole
     remaining shape at once — the "this is what I'm about to do" moment that
     distinguishes plan-first from step-wise planning.
     """
-    rows: list[ThinkingStep] = []
+    rows: list[TaskRun] = []
     for offset, step in enumerate(steps):
-        row = ThinkingStep(
-            thinking_id=thinking.id,
+        row = TaskRun(
+            graph_id=run.graph_id,
+            parent_run_id=run.id,
             message_id=message_id,
             seq=start_seq + offset,
-            step_id=step.id,
+            step_key=step.id,
             task_key=step.task,
             label=step.label,
             args=step.args or None,
             attempt=1,
-            status=StepStatus.queued.value,
+            status=RunStatus.queued.value,
         )
         db.add(row)
         rows.append(row)
@@ -122,7 +123,7 @@ async def queue_plan_steps(
 
 def plan_payload(steps: list[PlanStep], *, source: str, version: int) -> dict:
     """The ``plan.proposed`` / ``plan.revised`` emission, and what lands in
-    ``thinkings.plan`` — the same document, so the trace replays what ran."""
+    ``runs.plan`` — the same document, so the trace replays what ran."""
     return {
         "version": version,
         "source": source,

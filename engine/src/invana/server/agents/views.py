@@ -2,7 +2,7 @@
 
 Parse, call one manager, serialise (migration-plan §4.1). Retirement, deletion
 and lineage go through ``runtime.managers.AgentLifecycleManager`` — they read
-`thinkings`, which an app may not.
+`runs`, which an app may not.
 """
 
 from __future__ import annotations

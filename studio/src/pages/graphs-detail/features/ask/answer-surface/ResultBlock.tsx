@@ -1,7 +1,7 @@
 import { EmissionList } from "@/pages/graphs-detail/features/ask/answer-surface/EmissionCard";
 import { TraceDialog } from "@/pages/graphs-detail/features/ask/answer-surface/TraceDialog";
 import { emissionsFromResult } from "@/pages/graphs-detail/features/ask/answer-surface/emissions";
-import { emissionsApi } from "@/services/api/thinkings";
+import { emissionsApi } from "@/services/api/runs";
 import type { Emission } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";
 import { Button } from "@invana/ui";
@@ -20,9 +20,9 @@ import { useParams } from "react-router-dom";
 // are already in the reply sentence and the Project step above it. Once it has
 // landed, the subgraph emission states what landed and what it did not replace
 // (AS5).
-// An emission is a **record** now (AS10): given a thinking, this reads the
+// An emission is a **record** now (AS10): given a run, this reads the
 // emissions the `project` step wrote, so an answer survives a reload instead of
-// living in the page until someone refreshes. A reply with no thinking — an
+// living in the page until someone refreshes. A reply with no run — an
 // older row, or one whose run was pruned — still falls back to folding one out of
 // the query result it carries, and says nothing it cannot back up: no template
 // name, because none chose the rendering (AS9).
@@ -32,13 +32,13 @@ export interface ResultBlockProps {
 	/** This reply's graph result is already painted on the canvas. */
 	onCanvas?: boolean;
 	/** The run that produced the answer; without one there is nothing to read. */
-	thinkingId?: string;
+	runId?: string;
 }
 
 export function ResultBlock({
 	result,
 	onCanvas = false,
-	thinkingId,
+	runId,
 }: ResultBlockProps) {
 	// The citation opens the trace in place: "where did this number come from" is
 	// a question about *this* emission, so the answer opens from its own header
@@ -48,14 +48,14 @@ export function ResultBlock({
 	// card is rendered deep inside a thread, and every one of those layers would
 	// carry the pair only to hand it down.
 	const { username, graphSlug } = useParams();
-	const scoped = Boolean(thinkingId && username && graphSlug);
+	const scoped = Boolean(runId && username && graphSlug);
 	const persisted = useQuery({
-		queryKey: ["emissions", username, graphSlug, thinkingId] as const,
+		queryKey: ["emissions", username, graphSlug, runId] as const,
 		queryFn: () =>
 			emissionsApi.list(
 				username as string,
 				graphSlug as string,
-				thinkingId as string,
+				runId as string,
 			),
 		enabled: scoped,
 		// The run has finished by the time a reply renders; re-reading on every
@@ -72,13 +72,13 @@ export function ResultBlock({
 			emissionsApi.switchTemplate(
 				username as string,
 				graphSlug as string,
-				thinkingId as string,
+				runId as string,
 				emissionId,
 				templateId,
 			),
 		onSuccess: () =>
 			qc.invalidateQueries({
-				queryKey: ["emissions", username, graphSlug, thinkingId],
+				queryKey: ["emissions", username, graphSlug, runId],
 			}),
 	});
 
@@ -105,7 +105,7 @@ export function ResultBlock({
 					onClose={() => setTraceOpen(false)}
 					username={username as string}
 					graphSlug={graphSlug as string}
-					thinkingId={thinkingId as string}
+					runId={runId as string}
 				/>
 			) : null}
 		</>

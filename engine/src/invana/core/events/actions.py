@@ -85,13 +85,13 @@ MODEL_LINK_REMOVE = "model_link.remove"
 MODEL_LINK_COMMIT = "model_link.commit"
 MODEL_LINK_DISCARD = "model_link.discard"
 
-# ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+# ── TaskRuns (docs/for-developers/modules/ask/spec.md ·
 # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply or a task ──
-THINKING_OPEN = "thinking.open"  # a thinking started, under which agent, for whom
-THINKING_FINISH = "thinking.finish"  # succeeded | failed, with duration
-THINKING_CANCEL = "thinking.cancel"  # stopped by the user; cascades to children
-THINKING_DELEGATE = "thinking.delegate"  # a step opened a child thinking (docs/for-developers/modules/work/spec.md)
-THINKING_RESUME = "thinking.resume"  # a clarification was answered
+THINKING_OPEN = "run.open"  # a run started, under which agent, for whom
+THINKING_FINISH = "run.finish"  # succeeded | failed, with duration
+THINKING_CANCEL = "run.cancel"  # stopped by the user; cascades to children
+THINKING_DELEGATE = "run.delegate"  # a step opened a child run (docs/for-developers/modules/work/spec.md)
+THINKING_RESUME = "run.resume"  # a clarification was answered
 
 # ── Projects (docs/for-developers/modules/work/spec.md) ────────────────────────────────────────────────────
 PROJECT_CREATE = "project.create"
@@ -115,7 +115,7 @@ TASK_DEPEND = "task.depend"
 TASK_UNDEPEND = "task.undepend"
 TASK_RESULT = "task.result"  # the assignee posted a result → review
 TASK_ACCEPT = "task.accept"  # a human accepted it → done. Agents may not.
-TASK_REJECT = "task.reject"  # the note becomes a new thought on the same task
+TASK_REJECT = "task.reject"  # the note becomes a new run_ask on the same task
 TASK_CANCEL = "task.cancel"
 TASK_DELETE = "task.delete"
 
@@ -198,6 +198,6 @@ TARGET_CANVAS = "canvas"
 TARGET_PROJECT = "project"
 TARGET_TASK = "task"
 TARGET_AGENT = "agent"
-TARGET_THINKING = "thinking"
+TARGET_THINKING = "run"
 TARGET_WORKFLOW = "workflow"
 TARGET_TOKEN = "personal_access_token"

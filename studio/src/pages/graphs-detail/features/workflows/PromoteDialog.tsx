@@ -11,17 +11,17 @@
  * against it (docs/for-developers/modules/workflows/features/promote-a-plan.md's review stage, applied to plans).
  *
  * That is why the picker offers candidates and nothing else. A free-text
- * thinking id, or a list including plans that failed or were never verified,
+ * run id, or a list including plans that failed or were never verified,
  * would quietly turn this into the authoring surface MVP does not have.
  */
 
 import {
 	usePromoteWorkflowMutation,
-	useThinkingsQuery,
+	useRunsQuery,
 } from "@/hooks/queries/useWork";
 import { DetailStatus } from "@/pages/graphs-detail/shared/DetailRows";
 import { ApiError } from "@/services/api/client";
-import type { ThinkingSummary } from "@/types/work";
+import type { TaskRunSummary } from "@/types/work";
 import {
 	Button,
 	Dialog,
@@ -51,12 +51,12 @@ export function PromoteDialog({
 	onOpenChange: (open: boolean) => void;
 	onPromoted?: (key: string) => void;
 }) {
-	const [selected, setSelected] = useState<ThinkingSummary | null>(null);
+	const [selected, setSelected] = useState<TaskRunSummary | null>(null);
 	const [key, setKey] = useState("");
 	const [description, setDescription] = useState("");
 	const [error, setError] = useState<string | null>(null);
 
-	const candidates = useThinkingsQuery(
+	const candidates = useRunsQuery(
 		username,
 		graphSlug,
 		{ candidates: true, limit: 25 },
@@ -188,7 +188,7 @@ export function PromoteDialog({
 							setError(null);
 							promote.mutate(
 								{
-									thinking_id: selected.id,
+									run_id: selected.id,
 									key: key.trim(),
 									description: description.trim() || undefined,
 								},

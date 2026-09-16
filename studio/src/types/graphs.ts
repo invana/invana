@@ -54,7 +54,7 @@ export interface Graph {
 	 * inside its own ceiling, are still ten concurrent query loads and ten claims
 	 * on one provider's rate limit.
 	 */
-	max_concurrent_thinkings: number;
+	max_concurrent_runs: number;
 	/** `queue` waits for a slot; `refuse` says so immediately. */
 	concurrency_policy: "queue" | "refuse";
 	created_at: string;
@@ -67,7 +67,7 @@ export interface GraphContention {
 	policy: "queue" | "refuse";
 	running: string[];
 	queued: {
-		thinking_id: string;
+		run_id: string;
 		position: number;
 		triggered_by: string;
 		queued_at: string;
@@ -87,7 +87,7 @@ export interface GraphUpdate {
 	description?: string | null;
 	instructions?: string | null;
 	status?: GraphContainerStatus;
-	max_concurrent_thinkings?: number;
+	max_concurrent_runs?: number;
 	concurrency_policy?: "queue" | "refuse";
 }
 

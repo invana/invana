@@ -159,9 +159,9 @@ class TestBulkLoad:
         assert job.kind == "bulk"
         assert job.status == "succeeded"
         assert job.records_processed == 3_742 + 57_645
-        # No thinking and no model version: the fast path validated nothing, and
+        # No run and no model version: the fast path validated nothing, and
         # a trace here would draw work that never happened.
-        assert job.thinking_id is None and job.model_version_id is None
+        assert job.run_id is None and job.model_version_id is None
         assert job.report == {}
         assert any("no validation, no provenance" in line["message"] for line in job.logs)
 

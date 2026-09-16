@@ -197,8 +197,8 @@ class SessionManager:
     ) -> Session:
         """Apply a partial update (only the provided fields) to a session.
 
-        Changing the agent takes effect on the **next** thought — earlier thinkings
-        keep the agent they ran under, because ``thinkings.agent_id`` is the record
+        Changing the agent takes effect on the **next** run_ask — earlier runs
+        keep the agent they ran under, because ``runs.agent_id`` is the record
         and the session is only configuration (docs/for-developers/modules/agents/spec.md).
         """
         if title is not None:

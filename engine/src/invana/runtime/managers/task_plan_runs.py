@@ -1,7 +1,7 @@
 """How library entries actually ran, and promoting a plan that served.
 
-Band 3 rather than `apps/task_plans`, because both read `thinkings` and
-`thinking_steps` — an app may not import the runtime, but the runtime may import
+Band 3 rather than `apps/task_plans`, because both read `runs` and
+`run_nodes` — an app may not import the runtime, but the runtime may import
 an app (migration-plan §18.1.1 S1).
 """
 
@@ -27,8 +27,8 @@ from invana.apps.task_plans.schemas import (
 from invana.core.auth.models import User
 from invana.core.errors import NotFoundError, ValidationError
 from invana.runtime.catalogue import CATALOGUE
-from invana.runtime.models import Thinking, ThinkingStep
-from invana.runtime.querysets import ThinkingQuerySet
+from invana.runtime.models import TaskRun
+from invana.runtime.querysets import TaskRunQuerySet
 
 
 def _requires() -> dict[str, tuple[str, ...]]:
@@ -107,15 +107,15 @@ class TaskPlanRunsManager:
     async def recent_runs(self, session: AsyncSession, *, workflow: TaskPlan, limit: int) -> list[RunRow]:
         ref = f"template:{workflow.ref}"
         stmt = (
-            select(Thinking)
-            .where(Thinking.graph_id == workflow.graph_id, Thinking.plan_source == ref)
-            .order_by(Thinking.queued_at.desc())
+            select(TaskRun)
+            .where(TaskRun.graph_id == workflow.graph_id, TaskRun.plan_origin == ref)
+            .order_by(TaskRun.queued_at.desc())
             .limit(limit)
         )
         rows = list((await session.execute(stmt)).scalars().all())
         return [
             RunRow(
-                thinking_id=t.id,
+                run_id=t.id,
                 status=t.status,
                 served=((t.plan or {}).get("served")),
                 started_at=t.started_at.isoformat() if t.started_at else None,
@@ -126,7 +126,7 @@ class TaskPlanRunsManager:
     async def run_stats(self, session: AsyncSession, *, graph_id: str, refs: list[str]) -> dict[str, dict]:
         """How often each library entry ran, and how often it **served**.
 
-        The verdict is not on the thinking — it is the *Verify* step's output
+        The verdict is not on the run — it is the *Verify* step's output
         (``{"served": "yes" | "partial" | "no"}``, docs/for-developers/modules/agents/spec.md), which is the
         only place a deterministic check wrote it. Reading it from there keeps one
         definition of *served*: the same one the card's badge shows.
@@ -134,49 +134,49 @@ class TaskPlanRunsManager:
         if not refs:
             return {}
         plan_refs = [f"template:{ref}" for ref in refs]
-        thinkings = list(
+        runs = list(
             (
                 await session.execute(
-                    select(Thinking.id, Thinking.plan_source, Thinking.queued_at).where(
-                        Thinking.graph_id == graph_id, Thinking.plan_source.in_(plan_refs)
+                    select(TaskRun.id, TaskRun.plan_origin, TaskRun.queued_at).where(
+                        TaskRun.graph_id == graph_id, TaskRun.plan_origin.in_(plan_refs)
                     )
                 )
             ).all()
         )
         verdicts: dict[str, str] = {}
-        if thinkings:
+        if runs:
             rows = list(
                 (
                     await session.execute(
-                        select(ThinkingStep.thinking_id, ThinkingStep.output).where(
-                            ThinkingStep.thinking_id.in_([t.id for t in thinkings]),
-                            ThinkingStep.task_key == "verify_result",
+                        select(TaskRun.parent_run_id, TaskRun.output).where(
+                            TaskRun.parent_run_id.in_([t.id for t in runs]),
+                            TaskRun.task_key == "verify_result",
                         )
                     )
                 ).all()
             )
-            for thinking_id, output in rows:
+            for run_id, output in rows:
                 served = (output or {}).get("served")
                 if isinstance(served, str):
-                    verdicts[thinking_id] = served
+                    verdicts[run_id] = served
 
         stats: dict[str, dict] = {ref: {"runs": 0, "served": 0, "verified": 0, "last_run_at": None} for ref in refs}
-        for thinking in thinkings:
-            ref = str(thinking.plan_source).removeprefix("template:")
+        for run in runs:
+            ref = str(run.plan_origin).removeprefix("template:")
             entry = stats.get(ref)
             if entry is None:
                 continue
             entry["runs"] += 1
-            verdict = verdicts.get(thinking.id)
+            verdict = verdicts.get(run.id)
             if verdict is not None:
                 entry["verified"] += 1
                 if verdict == "yes":
                     entry["served"] += 1
-            at = thinking.queued_at
+            at = run.queued_at
             if at is not None and (entry["last_run_at"] is None or at > entry["last_run_at"]):
                 entry["last_run_at"] = at
         for entry in stats.values():
-            # A rate over *verified* runs, not over every run: a thinking that
+            # A rate over *verified* runs, not over every run: a run that
             # failed before Verify has no verdict, and counting it as "not served"
             # would report a translation error as a bad workflow.
             entry["served_rate"] = (entry["served"] / entry["verified"]) if entry["verified"] else None
@@ -188,17 +188,17 @@ class TaskPlanRunsManager:
         session: AsyncSession,
         *,
         graph: Graph,
-        thinking_id: str,
+        run_id: str,
         key: str,
         description: str,
         intents: list[str],
         actor: User,
     ) -> TaskPlan:
         """A plan that served becomes a library entry, at the next free version."""
-        thinking = await ThinkingQuerySet().get(session, thinking_id)
-        if thinking is None or thinking.graph_id != graph.id:
-            raise NotFoundError("Thinking not found.")
-        plan = thinking.plan or {}
+        run = await TaskRunQuerySet().get(session, run_id)
+        if run is None or run.graph_id != graph.id:
+            raise NotFoundError("TaskRun not found.")
+        plan = run.plan or {}
         steps = plan.get("steps") or []
         if not steps:
             raise ValidationError("That run has no plan to promote.")
@@ -210,12 +210,12 @@ class TaskPlanRunsManager:
             key=key,
             version=(latest or 0) + 1,
             name=key,
-            description=description or f"Promoted from a plan that served on {thinking.queued_at:%Y-%m-%d}.",
+            description=description or f"Promoted from a plan that served on {run.queued_at:%Y-%m-%d}.",
             kind=PlanKind.ask.value,
             origin=PlanOrigin.promoted.value,
             intent=intents,
             reusable=True,
-            promoted_from_run_id=thinking.id,
+            promoted_from_run_id=run.id,
             created_by_kind="user",
             created_by_id=actor.id,
         )

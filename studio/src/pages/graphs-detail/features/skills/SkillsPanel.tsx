@@ -330,7 +330,7 @@ function SkillDetail({
 						<div className="space-y-px">
 							{steps.map((step) => (
 								<div
-									key={`${step.thinking_id}:${step.step_id}`}
+									key={`${step.run_id}:${step.step_id}`}
 									className="flex items-center gap-2 rounded-sm px-1.5 py-1 text-sm hover:bg-accent/50"
 								>
 									<StatusDot

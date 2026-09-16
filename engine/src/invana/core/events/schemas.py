@@ -54,8 +54,8 @@ class EventRead(BaseModel):
     parent_event_id: str | None = None
     project_id: str | None = None
     task_id: str | None = None
-    thinking_id: str | None = None
-    thinking_step_id: str | None = None
+    run_id: str | None = None
+    node_run_id: str | None = None
     skill_ids: list[str] = []
     action: str
     target_kind: str | None

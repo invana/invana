@@ -11,18 +11,24 @@ from starlette_admin import StringField
 from starlette_admin.contrib.sqla import ModelView
 
 
-class ThoughtView(ModelView):
-    fields = ["id", "graph_id", "session_id", "message_id", "author_id", "kind", "body", "params", "created_at"]
-    search_fields = ["body"]
+class TaskRunView(ModelView):
+    """A run, as it was opened — the ask included, since it has no row of its own."""
 
-
-class ThinkingView(ModelView):
     fields = [
         "id",
-        "thought_id",
         "graph_id",
-        "workflow_key",
+        "parent_run_id",
+        "todo_id",
+        "task_plan_id",
+        StringField("role", label="Role"),
+        "ask_kind",
+        "body",
+        "params",
+        "session_id",
+        "plan_origin",
+        "plan_revision",
         "status",
+        "outcome",
         "assistant_message_id",
         "queued_at",
         "started_at",
@@ -31,15 +37,19 @@ class ThinkingView(ModelView):
         "stream_seq",
         "cursor",
     ]
+    search_fields = ["body"]
 
 
-class ThinkingStepView(ModelView):
+class RunNodeView(ModelView):
+    """The nodes inside a run — the same table, filtered to the children."""
+
     fields = [
         "id",
-        "thinking_id",
+        "parent_run_id",
         "message_id",
         "seq",
         "task_key",
+        "step_key",
         "label",
         "attempt",
         "status",
@@ -54,8 +64,8 @@ class ThinkingStepView(ModelView):
     ]
 
 
-class ThoughtStreamView(ModelView):
-    fields = ["id", "thinking_id", "seq", "kind", "payload", "idem_key", "created_at"]
+class TaskStreamView(ModelView):
+    fields = ["id", "run_id", "seq", "kind", "payload", "idem_key", "created_at"]
 
 
 class EmissionView(ModelView):
@@ -63,9 +73,9 @@ class EmissionView(ModelView):
 
     fields = [
         "id",
-        "thinking_id",
+        "run_id",
         "message_id",
-        "step_id",
+        "step_run_id",
         "seq",
         StringField("kind", label="Kind"),
         "payload",
@@ -95,13 +105,16 @@ class ProjectionTemplateView(ModelView):
     search_fields = ["name", "intent"]
 
 
-class PromptAnswerView(ModelView):
+class TaskPromptView(ModelView):
     """What a person answered when a step asked."""
 
     fields = [
         "id",
-        "thinking_id",
+        "run_id",
         "step_seq",
+        StringField("kind", label="Kind"),
+        "options",
+        "deadline_s",
         "template_id",
         StringField("answered_by_kind", label="Answered By Kind"),
         "answered_by_id",

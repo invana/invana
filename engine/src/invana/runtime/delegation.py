@@ -10,13 +10,13 @@ never by the prompt:
 | Bound | Where |
 |---|---|
 | depth | ``budget.max_depth`` (default 2), against the ``parent_agent_id`` chain |
-| fan-out | ``budget.max_children`` (default 3) per thinking |
+| fan-out | ``budget.max_children`` (default 3) per run |
 | inheritance narrows | a child's allow-list, skills, budget and LLM are ⊆ its parent's |
 | the human at the root | ``on_behalf_of_user_id`` is copied down, never re-derived |
 
-A child is a **full thinking** — its own plan, its own stream, its own trace
+A child is a **full run** — its own plan, its own stream, its own trace
 (R3) — and the parent's ``delegate`` step tails its emissions (R2). That is
-this feature's other job: it is the first real use of the chain-of-thoughts
+this feature's other job: it is the first real use of the chain-of-runs
 seam, which is how we find out whether the seam works before building a
 composition language on top of it.
 """
@@ -34,8 +34,8 @@ from invana.apps.agents.models import Agent, AgentKind, AgentLifetime, AgentStat
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
-from invana.runtime.models import Thinking, ThinkingStatus, ThinkingStep, ThoughtStream
-from invana.runtime.querysets import ThinkingQuerySet
+from invana.runtime.models import RunStatus, TaskRun, TaskStream
+from invana.runtime.querysets import TaskRunQuerySet
 
 # How long a parent waits on one child before failing its own `delegate` step.
 DEFAULT_CHILD_TIMEOUT_S = 300.0
@@ -49,7 +49,7 @@ class BoundExceeded(Exception):
 
 @dataclass(slots=True)
 class ChildOutcome:
-    thinking_id: str
+    run_id: str
     status: str
     emitted: list[dict]
 
@@ -102,8 +102,8 @@ async def depth_of(db: AsyncSession, agent: Agent) -> int:
     return depth
 
 
-async def children_spawned_in(db: AsyncSession, thinking_id: str) -> int:
-    rows = (await db.execute(select(Agent.id).where(Agent.spawned_in_thinking_id == thinking_id))).scalars().all()
+async def children_spawned_in(db: AsyncSession, run_id: str) -> int:
+    rows = (await db.execute(select(Agent.id).where(Agent.spawned_in_run_id == run_id))).scalars().all()
     return len(rows)
 
 
@@ -111,7 +111,7 @@ async def spawn(
     db: AsyncSession,
     *,
     parent: Agent,
-    thinking: Thinking,
+    run: TaskRun,
     name: str,
     instructions: str,
     requested: dict,
@@ -127,8 +127,8 @@ async def spawn(
     budget = parent.effective_budget
     if await depth_of(db, parent) + 1 > int(budget.get("max_depth", 2)):
         raise BoundExceeded(f"Delegation is capped at depth {budget.get('max_depth', 2)}.")
-    if await children_spawned_in(db, thinking.id) + 1 > int(budget.get("max_children", 3)):
-        raise BoundExceeded(f"This thinking may spawn at most {budget.get('max_children', 3)} agents.")
+    if await children_spawned_in(db, run.id) + 1 > int(budget.get("max_children", 3)):
+        raise BoundExceeded(f"This run may spawn at most {budget.get('max_children', 3)} agents.")
 
     narrowed = narrow(parent, requested=requested)
     # A child may only rebind its LLM when the parent's policy says so;
@@ -152,7 +152,7 @@ async def spawn(
         # spawn unless it was deliberately given the policy.
         policy={"can_spawn": False, "can_be_assigned": False},
         parent_agent_id=parent.id,
-        spawned_in_thinking_id=thinking.id,
+        spawned_in_run_id=run.id,
         created_by_kind="agent",
         created_by_id=parent.id,
     )
@@ -164,11 +164,11 @@ async def spawn(
         target_kind=actions.TARGET_AGENT,
         target_id=child.id,
         graph_id=parent.graph_id,
-        task_id=thinking.task_id,
-        thinking_id=thinking.id,
+        task_id=run.todo_id,
+        run_id=run.id,
         actor_kind=ActorKind.agent,
         actor_id=parent.id,
-        on_behalf_of_user_id=thinking.on_behalf_of_user_id,
+        on_behalf_of_user_id=run.on_behalf_of_user_id,
         details={"actor_name": parent.name, "child_name": child.name, "lifetime": lifetime},
         trace_id=current_trace_id(),
     )
@@ -188,7 +188,7 @@ def _unique_name(name: str, parent: Agent) -> str:
 async def await_children(
     db: AsyncSession,
     *,
-    thinking_ids: list[str],
+    run_ids: list[str],
     timeout_s: float = DEFAULT_CHILD_TIMEOUT_S,
 ) -> list[ChildOutcome]:
     """Fan-in: wait for each child to settle, then hand back what it emitted.
@@ -198,36 +198,36 @@ async def await_children(
     rather than hanging the parent forever.
     """
     deadline = asyncio.get_running_loop().time() + timeout_s
-    pending = set(thinking_ids)
+    pending = set(run_ids)
     outcomes: dict[str, ChildOutcome] = {}
 
     while pending and asyncio.get_running_loop().time() < deadline:
-        for thinking_id in list(pending):
+        for run_id in list(pending):
             # Expire the identity map: the child runs on its own DB session, so
             # the parent has to re-read rather than trust what it cached.
             db.expire_all()
-            child = await ThinkingQuerySet().get(db, thinking_id)
+            child = await TaskRunQuerySet().get(db, run_id)
             if child is None:
-                outcomes[thinking_id] = ChildOutcome(thinking_id, "missing", [])
-                pending.discard(thinking_id)
+                outcomes[run_id] = ChildOutcome(run_id, "missing", [])
+                pending.discard(run_id)
                 continue
             if child.status in {
-                ThinkingStatus.succeeded.value,
-                ThinkingStatus.failed.value,
-                ThinkingStatus.cancelled.value,
+                RunStatus.succeeded.value,
+                RunStatus.failed.value,
+                RunStatus.cancelled.value,
             }:
-                outcomes[thinking_id] = ChildOutcome(thinking_id, child.status, await _emissions(db, thinking_id))
-                pending.discard(thinking_id)
+                outcomes[run_id] = ChildOutcome(run_id, child.status, await _emissions(db, run_id))
+                pending.discard(run_id)
         if pending:
             await asyncio.sleep(_POLL_S)
 
-    for thinking_id in pending:
-        outcomes[thinking_id] = ChildOutcome(thinking_id, "timed_out", await _emissions(db, thinking_id))
-    return [outcomes[t] for t in thinking_ids]
+    for run_id in pending:
+        outcomes[run_id] = ChildOutcome(run_id, "timed_out", await _emissions(db, run_id))
+    return [outcomes[t] for t in run_ids]
 
 
-async def _emissions(db: AsyncSession, thinking_id: str) -> list[dict]:
-    """What the child said, addressed by ``(thinking_id, seq, kind)``.
+async def _emissions(db: AsyncSession, run_id: str) -> list[dict]:
+    """What the child said, addressed by ``(run_id, seq, kind)``.
 
     Only the kinds a parent can act on — a child's step chatter belongs to the
     child's own trace, not to its parent's working set.
@@ -235,46 +235,46 @@ async def _emissions(db: AsyncSession, thinking_id: str) -> list[dict]:
     rows = (
         (
             await db.execute(
-                select(ThoughtStream)
+                select(TaskStream)
                 .where(
-                    ThoughtStream.thinking_id == thinking_id,
-                    ThoughtStream.kind.in_(["result", "metric", "chart.spec", "table.page", "cannot_answer"]),
+                    TaskStream.run_id == run_id,
+                    TaskStream.kind.in_(["result", "metric", "chart.spec", "table.page", "cannot_answer"]),
                 )
-                .order_by(ThoughtStream.seq)
+                .order_by(TaskStream.seq)
             )
         )
         .scalars()
         .all()
     )
-    return [{"thinking_id": thinking_id, "seq": r.seq, "kind": r.kind, "payload": r.payload} for r in rows]
+    return [{"run_id": run_id, "seq": r.seq, "kind": r.kind, "payload": r.payload} for r in rows]
 
 
-async def cost_rollup(db: AsyncSession, *, thinking_id: str) -> dict:
-    """Own tokens, and the children's, summed up the ``parent_thinking_id`` tree.
+async def cost_rollup(db: AsyncSession, *, run_id: str) -> dict:
+    """Own tokens, and the children's, summed up the ``parent_run_id`` tree.
 
     Summed on read: the tree is tens of rows, and materialising it would be a
     cache to invalidate for a number nobody sorts by.
     """
     own_in = own_out = child_in = child_out = 0
-    frontier = [thinking_id]
+    frontier = [run_id]
     depth = 0
     while frontier and depth < 8:
         rows = (
             await db.execute(
-                select(ThinkingStep.tokens_in, ThinkingStep.tokens_out, ThinkingStep.thinking_id).where(
-                    ThinkingStep.thinking_id.in_(frontier)
+                select(TaskRun.tokens_in, TaskRun.tokens_out, TaskRun.parent_run_id).where(
+                    TaskRun.parent_run_id.in_(frontier)
                 )
             )
         ).all()
         for tokens_in, tokens_out, owner in rows:
-            if owner == thinking_id:
+            if owner == run_id:
                 own_in += tokens_in or 0
                 own_out += tokens_out or 0
             else:
                 child_in += tokens_in or 0
                 child_out += tokens_out or 0
         frontier = list(
-            (await db.execute(select(Thinking.id).where(Thinking.parent_thinking_id.in_(frontier)))).scalars().all()
+            (await db.execute(select(TaskRun.id).where(TaskRun.parent_run_id.in_(frontier)))).scalars().all()
         )
         depth += 1
     return {
@@ -284,14 +284,14 @@ async def cost_rollup(db: AsyncSession, *, thinking_id: str) -> dict:
     }
 
 
-async def descendants(db: AsyncSession, thinking_id: str) -> list[str]:
-    """Every thinking under this one — what a cancel has to walk."""
+async def descendants(db: AsyncSession, run_id: str) -> list[str]:
+    """Every run under this one — what a cancel has to walk."""
     out: list[str] = []
-    frontier = [thinking_id]
+    frontier = [run_id]
     depth = 0
     while frontier and depth < 8:
         frontier = list(
-            (await db.execute(select(Thinking.id).where(Thinking.parent_thinking_id.in_(frontier)))).scalars().all()
+            (await db.execute(select(TaskRun.id).where(TaskRun.parent_run_id.in_(frontier)))).scalars().all()
         )
         out.extend(frontier)
         depth += 1

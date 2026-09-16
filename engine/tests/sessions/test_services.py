@@ -5,7 +5,7 @@ Covers the persistence behaviors that don't need a live graph DB connector:
 private-to-creator scoping, ordering, rename, cascade delete, monotonic
 sequencing, and natural-language provider resolution
 (docs/for-developers/modules/ask/features/ask-in-natural-language.md). Both `ql` and
-`nl` execute through the thinking runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) and
+`nl` execute through the run runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) and
 are exercised via the
 API harness (httpx + a live graph DB + a real LLM); message-persistence
 properties here append rows through the store directly.
@@ -26,7 +26,7 @@ from invana.apps.sessions.models import (
 from invana.apps.sessions.querysets import SessionMessageQuerySet
 from invana.apps.sessions.schemas import RecordOperation, SendMessage, SessionMessageRead
 from invana.core.errors import NotFoundError, ValidationError
-from invana.runtime import services as thinking_services
+from invana.runtime import services as run_services
 
 sessions = SessionManager()
 
@@ -154,7 +154,7 @@ class TestSessionPersistence:
         422 raises before any message is written, so nothing persists."""
         sess = await sessions.create_session(session, graph=graph, user_id=user.id, title=None)
         with pytest.raises(ValidationError) as exc:
-            await thinking_services.open_turn(
+            await run_services.open_turn(
                 session,
                 sess=sess,
                 graph=graph,

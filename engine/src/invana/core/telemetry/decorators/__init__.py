@@ -8,7 +8,7 @@ Decorators for tracing and metrics instrumentation.
 
 Typical usage
 -------------
-    from invana.core.telemetry.decorators import track, capture_metrics
+    from invana.core.telemetry.decorators import capture_metrics, track
 
     @track()
     @capture_metrics(domain="ontology", operation="create", resource="domain")

@@ -17,7 +17,7 @@ Two documents, one grammar:
     (docs/for-developers/orchestration.md §0.6).
 
 ``Plan``
-    ``thinkings.plan`` — written per ask by the *Plan* step, either by matching
+    ``runs.plan`` — written per ask by the *Plan* step, either by matching
     a template (no LLM) or by generating one. Validated against the envelope
     **before dispatch**, never at step 6.
 

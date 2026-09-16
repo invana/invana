@@ -18,7 +18,7 @@
 
 import { formatDuration } from "@/lib/time";
 import { stepTone } from "@/pages/graphs-detail/shared/statusTone";
-import { type TraceStepRead, traceApi } from "@/services/api/thinkings";
+import { type TraceStepRead, traceApi } from "@/services/api/runs";
 import {
 	Button,
 	Dialog,
@@ -40,7 +40,7 @@ interface Props {
 	onClose: () => void;
 	username: string;
 	graphSlug: string;
-	thinkingId: string;
+	runId: string;
 }
 
 const OUTCOME_COPY: Record<string, string> = {
@@ -55,12 +55,12 @@ export function TraceDialog({
 	onClose,
 	username,
 	graphSlug,
-	thinkingId,
+	runId,
 }: Props) {
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const trace = useQuery({
-		queryKey: ["trace", username, graphSlug, thinkingId] as const,
-		queryFn: () => traceApi.get(username, graphSlug, thinkingId),
+		queryKey: ["trace", username, graphSlug, runId] as const,
+		queryFn: () => traceApi.get(username, graphSlug, runId),
 		enabled: open,
 	});
 
@@ -227,7 +227,7 @@ function StepDetail({
 				<ChildTrace
 					username={username}
 					graphSlug={graphSlug}
-					thinkingId={step.child_thinking_id}
+					runId={step.child_thinking_id}
 				/>
 			) : null}
 		</div>
@@ -237,7 +237,7 @@ function StepDetail({
 /**
  * The child a `delegate` step waited on, in place.
  *
- * The child is a full thinking — its own plan, its own stream, its own trace
+ * The child is a full run — its own plan, its own stream, its own trace
  * (docs/for-developers/modules/agents/features/delegation.md) — so this is the
  * same step list, one level in. It loads only when opened: a parent with five
  * children should not fetch five traces to show five collapsed rows.
@@ -245,16 +245,16 @@ function StepDetail({
 function ChildTrace({
 	username,
 	graphSlug,
-	thinkingId,
+	runId,
 }: {
 	username: string;
 	graphSlug: string;
-	thinkingId: string;
+	runId: string;
 }) {
 	const [open, setOpen] = useState(false);
 	const child = useQuery({
-		queryKey: ["trace", username, graphSlug, thinkingId] as const,
-		queryFn: () => traceApi.get(username, graphSlug, thinkingId),
+		queryKey: ["trace", username, graphSlug, runId] as const,
+		queryFn: () => traceApi.get(username, graphSlug, runId),
 		enabled: open,
 	});
 

@@ -5,7 +5,6 @@ of their own; they move here as each is converted.
 """
 
 from invana.runtime.querysets.emission import EmissionQuerySet
-from invana.runtime.querysets.thinking import ThinkingQuerySet
-from invana.runtime.querysets.thinking_step import ThinkingStepQuerySet
+from invana.runtime.querysets.task_run import TaskRunQuerySet
 
-__all__ = ["EmissionQuerySet", "ThinkingQuerySet", "ThinkingStepQuerySet"]
+__all__ = ["EmissionQuerySet", "TaskRunQuerySet"]

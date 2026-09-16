@@ -32,7 +32,7 @@ class TaskUpdate(BaseModel):
 
 class TaskResultRequest(BaseModel):
     summary: str = Field(default="")
-    thinking_ids: list[str] = Field(default_factory=list)
+    run_ids: list[str] = Field(default_factory=list)
     emitted: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -78,7 +78,7 @@ class TaskRead(BaseModel):
     depends_on: list[str] = []
     blocks: list[str] = []
     sub_task_ids: list[str] = []
-    thinking_ids: list[str] = []
+    run_ids: list[str] = []
 
 
 class TaskListResponse(BaseModel):
@@ -90,8 +90,8 @@ class ActivityNode(BaseModel):
     """One row of the § 9.3 tree.
 
     Two sources, one shape: an ``events`` row (a domain write by anyone) or a
-    ``thinking_steps`` row (one attempt, with its skills). ``children`` is built
-    from ``parent_event_id`` and ``parent_thinking_id``, never from timestamps.
+    ``run_nodes`` row (one attempt, with its skills). ``children`` is built
+    from ``parent_event_id`` and ``parent_run_id``, never from timestamps.
     """
 
     id: str
@@ -103,7 +103,7 @@ class ActivityNode(BaseModel):
     actor_id: str | None = None
     actor_name: str | None = None
     on_behalf_of_name: str | None = None
-    thinking_id: str | None = None
+    run_id: str | None = None
     status: str | None = None
     skills_offered: list[str] = []
     skills_applied: list[str] = []

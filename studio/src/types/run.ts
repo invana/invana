@@ -1,24 +1,24 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Thinking types (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
 //
-// A session ask opens a *thinking*: a run of a workflow (understand → validate
+// A session ask opens a *run*: a run of a workflow (understand → validate
 // → execute → project) whose steps are recorded one row per attempt and whose
-// events stream to Studio over SSE. `ThinkingStep` is the record; `ThinkingView`
-// is what the thinking store keeps while a run is live, folded from the frames.
+// events stream to Studio over SSE. `RunNode` is the record; `RunView`
+// is what the run store keeps while a run is live, folded from the frames.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Emission } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";
 
-export type ThinkingStatus =
+export type RunStatus =
 	| "queued"
-	| "thinking"
+	| "run"
 	| "awaiting_input"
 	| "succeeded"
 	| "failed"
 	| "cancelled";
 
-export type ThinkingStepStatus =
+export type RunNodeStatus =
 	| "queued"
 	| "running"
 	| "needs_input"
@@ -26,9 +26,9 @@ export type ThinkingStepStatus =
 	| "failed"
 	| "stopped";
 
-export interface ThinkingStep {
+export interface RunNode {
 	id: string;
-	thinkingId: string;
+	runId: string;
 	/** The reply this attempt ran under. */
 	messageId?: string;
 	seq: number;
@@ -36,7 +36,7 @@ export interface ThinkingStep {
 	/** Human label from the workflow spec — "Understand". */
 	label: string;
 	attempt: number;
-	status: ThinkingStepStatus;
+	status: RunNodeStatus;
 	startedAt?: Date;
 	finishedAt?: Date;
 	/** The one-liner on the step row — "proposed Cypher · 5 lines". */
@@ -74,14 +74,14 @@ export interface Diagnosis {
 	retryable: boolean;
 }
 
-/** Live state of one thinking, folded from its stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). */
-export interface ThinkingView {
+/** Live state of one run, folded from its stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). */
+export interface RunView {
 	id: string;
 	sessionId: string;
 	messageId: string;
 	workflow?: string;
-	status: ThinkingStatus;
-	steps: ThinkingStep[];
+	status: RunStatus;
+	steps: RunNode[];
 	/** The model's rationale while Understand thinks; folds into the trace on settle. */
 	reasoning?: string;
 	query?: QueryProposed;
@@ -113,17 +113,17 @@ export interface ThinkingView {
 }
 
 /**
- * One frame of the thinking's stream — a step transition, a reasoning line, an
+ * One frame of the run's stream — a step transition, a reasoning line, an
  * emission arriving. Not an `Emission`: that is the produced answer part a
  * reader sees, in `types/emission.ts` (docs/for-developers/terminology.md · Ask K9).
  */
-export interface ThoughtFrame {
+export interface AskFrame {
 	seq: number;
 	kind: string;
 	payload: Record<string, unknown>;
 }
 
-export const LIVE_THINKING_STATUSES: ReadonlySet<ThinkingStatus> = new Set([
+export const LIVE_THINKING_STATUSES: ReadonlySet<RunStatus> = new Set([
 	"queued",
-	"thinking",
+	"run",
 ]);

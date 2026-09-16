@@ -11,12 +11,12 @@
 
 import type { QueryLanguage } from "@/types/graphs";
 import type { QueryMode } from "@/types/query";
-import type { ThinkingStep } from "@/types/thinking";
+import type { RunNode } from "@/types/run";
 
 export type SessionMessageRole = "user" | "assistant";
 
 /** Lifecycle of an assistant reply tied to a query execution. `stopped` is
- *  written by the engine when the user cancels the thinking behind the reply
+ *  written by the engine when the user cancels the run behind the reply
  *  (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). */
 export type SessionMessageStatus = "running" | "ok" | "error" | "stopped";
 
@@ -59,12 +59,12 @@ export interface SessionMessage {
 	/** 👍/👎 on this reply — a capture signal for refining understanding
 	 *  (docs/for-developers/modules/ask/features/clarifying-questions.md · docs/for-developers/modules/workflows/features/promote-a-plan.md). Undefined = no vote. */
 	feedback?: "up" | "down";
-	/** The thinking that produced (or is producing) this reply (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). Its
-	 *  live state is in the thinking store while it runs; `steps` below is the
+	/** The run that produced (or is producing) this reply (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). Its
+	 *  live state is in the run store while it runs; `steps` below is the
 	 *  settled trace from the record. Undefined on user rows and old replies. */
-	thinkingId?: string;
-	/** The reply's task trace — one row per attempt, from its current thinking. */
-	steps?: ThinkingStep[];
+	runId?: string;
+	/** The reply's task trace — one row per attempt, from its current run. */
+	steps?: RunNode[];
 }
 
 /**

@@ -13,7 +13,7 @@ from invana.graph.connectors.base.exceptions import QueryErrorCategory
 
 Owns session/message persistence. Sessions are private to their creator and
 graph-scoped; ``get_or_404`` enforces both. Answering an ask — translate,
-validate, execute, project — is the thinking runtime's job
+validate, execute, project — is the run runtime's job
 (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md,
 ``invana.runtime``); this module keeps the helpers those tasks share
 (provider resolution, grounding, history assembly, modeller draft binding).

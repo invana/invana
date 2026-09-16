@@ -16,16 +16,16 @@ import {
 	ListPanelChrome,
 } from "@/pages/graphs-detail/shared/ListPanel";
 import type { SessionSort } from "@/services/api/sessions";
-import { useThinkingStore } from "@/stores/thinking.store";
+import { useRunStore } from "@/stores/run.store";
 import type { QueryLanguage } from "@/types/graphs";
 import type { LLMProvider } from "@/types/llm";
 import type { QueryResponse, QueryRunPayload } from "@/types/query";
+import type { RunView } from "@/types/run";
 import type {
 	Session,
 	SessionContextTurn,
 	SessionMessage,
 } from "@/types/session";
-import type { ThinkingView } from "@/types/thinking";
 import {
 	Button,
 	ChatSessionStatusBar,
@@ -64,7 +64,7 @@ export interface AssistantPanelProps {
 	bannerCanvasIdBySession?: Map<string, string>;
 	onOpenSession: (id: string) => void;
 	onBack: () => void;
-	/** Re-run a past assistant message's query in place (a new thinking). */
+	/** Re-run a past assistant message's query in place (a new run). */
 	onRerun: (messageId: string) => void;
 	/** Fetch the conversation context the model was given for an assistant reply
 	 *  (docs/for-developers/modules/ask/spec.md · docs/for-developers/modules/ask/features/reasoning-trace.md) — lazily, when its disclosure is opened. */
@@ -171,7 +171,7 @@ export function AssistantPanel({
 	const [excludedLLMs, setExcludedLLMs] = useState<ReadonlySet<string>>(
 		() => new Set(),
 	);
-	const thinkingViews = useThinkingStore((s) => s.views);
+	const runViews = useRunStore((s) => s.views);
 
 	const inDetail = activeSession !== null;
 
@@ -270,7 +270,7 @@ export function AssistantPanel({
 	);
 
 	// Clicking a clarification option sends it as the answer (docs/for-developers/modules/ask/features/clarifying-questions.md): the
-	// engine resumes the waiting thinking with it (UC7). Reuses the session's
+	// engine resumes the waiting run with it (UC7). Reuses the session's
 	// resolved nl config (provider/timeout), like the composer would.
 	const handleSelectOption = (text: string) => {
 		const providerId =
@@ -315,28 +315,28 @@ export function AssistantPanel({
 	// ── Live turns: the pinned strip + status line (UC5, UC7) ────────────────
 	const liveTurns = useMemo(() => {
 		if (!activeSession)
-			return [] as { message: SessionMessage; view: ThinkingView }[];
-		// One row per *run*, not per reply: a thinking resumed after a
+			return [] as { message: SessionMessage; view: RunView }[];
+		// One row per *run*, not per reply: a run resumed after a
 		// clarification spans two replies (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md), and messages are in
 		// order, so the last one wins — the reply the run is writing now.
 		const byThinking = new Map<
 			string,
-			{ message: SessionMessage; view: ThinkingView }
+			{ message: SessionMessage; view: RunView }
 		>();
 		for (const m of activeSession.messages) {
-			const v = m.thinkingId ? thinkingViews[m.thinkingId] : undefined;
+			const v = m.runId ? runViews[m.runId] : undefined;
 			if (
 				v &&
-				m.thinkingId &&
+				m.runId &&
 				(v.status === "queued" ||
-					v.status === "thinking" ||
+					v.status === "run" ||
 					v.status === "awaiting_input")
 			) {
-				byThinking.set(m.thinkingId, { message: m, view: v });
+				byThinking.set(m.runId, { message: m, view: v });
 			}
 		}
 		return [...byThinking.values()];
-	}, [activeSession, thinkingViews]);
+	}, [activeSession, runViews]);
 
 	const strip =
 		view === "chat" && liveTurns.length > 0 ? (
@@ -378,7 +378,7 @@ export function AssistantPanel({
 		) : null;
 
 	const running = liveTurns.filter(
-		(t) => t.view.status === "queued" || t.view.status === "thinking",
+		(t) => t.view.status === "queued" || t.view.status === "run",
 	).length;
 	const waiting = liveTurns.length - running;
 	const stepCount = activeSession
@@ -386,10 +386,7 @@ export function AssistantPanel({
 				(n, m) =>
 					n +
 					(m.role === "assistant"
-						? stepsFor(
-								m,
-								m.thinkingId ? thinkingViews[m.thinkingId] : undefined,
-							).length
+						? stepsFor(m, m.runId ? runViews[m.runId] : undefined).length
 						: 0),
 				0,
 			)

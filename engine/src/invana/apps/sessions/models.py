@@ -64,7 +64,7 @@ class SessionMessageStatus(enum.StrEnum):
     running = "running"
     ok = "ok"
     error = "error"
-    # The user stopped the thinking behind this reply
+    # The user stopped the run behind this reply
     # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
     stopped = "stopped"
 
@@ -124,7 +124,7 @@ class Session(Base):
 
     # The agent this thread thinks through (docs/for-developers/modules/agents/spec.md). One agent per
     # session; the per-ask override lives on rethink, not in the composer, so
-    # "which agent answered" stays a single lookup on the thinking row.
+    # "which agent answered" stays a single lookup on the run row.
     # Nullable only for rows written before agents existed — the create path
     # always sets it, defaulting by surface.
     agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
@@ -214,10 +214,10 @@ class SessionMessage(Base):
     timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     node_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     edge_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # The thinking that produced (or is producing) this reply
+    # The run that produced (or is producing) this reply
     # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — its
-    # step rows are the reply's task trace. No FK: the thinking may be pruned
+    # step rows are the reply's task trace. No FK: the run may be pruned
     # (docs/for-developers/modules/ask/spec.md) while the reply stays. Null on user rows and old replies.
-    thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

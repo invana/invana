@@ -36,11 +36,9 @@ from invana.core.events.models import Event
 from invana.runtime.models import (
     Emission,
     ProjectionTemplate,
-    PromptAnswer,
-    Thinking,
-    ThinkingStep,
-    Thought,
-    ThoughtStream,
+    TaskPrompt,
+    TaskRun,
+    TaskStream,
 )
 from invana.server.admin.auth import SuperuserAuthProvider
 from invana.server.agents.admin import AgentView
@@ -77,11 +75,10 @@ from invana.server.modeller.admin import (
 from invana.server.runtime.admin import (
     EmissionView,
     ProjectionTemplateView,
-    PromptAnswerView,
-    ThinkingStepView,
-    ThinkingView,
-    ThoughtStreamView,
-    ThoughtView,
+    RunNodeView,
+    TaskPromptView,
+    TaskRunView,
+    TaskStreamView,
 )
 from invana.server.sessions.admin import (
     SessionMessageView,
@@ -111,7 +108,7 @@ _TEMPLATES_DIR = str(Path(__file__).parent / "templates")
 # ---------------------------------------------------------------------------
 
 
-# ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+# ── TaskRuns (docs/for-developers/modules/ask/spec.md ·
 # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the run behind a session reply ────────────
 
 
@@ -226,20 +223,19 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Thinkings (docs/for-developers/modules/ask/spec.md ·
+    # ── TaskRuns (docs/for-developers/modules/ask/spec.md ·
     # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the run behind every reply) ───────────
     admin.add_view(
         DropDown(
-            label="Thinkings",
+            label="Runs",
             icon="fa fa-brain",
             views=[
-                ThoughtView(Thought, label="Thoughts", icon="fa fa-comment"),
-                ThinkingView(Thinking, label="Thinkings", icon="fa fa-brain"),
-                ThinkingStepView(ThinkingStep, label="Thinking steps", icon="fa fa-list-check"),
-                ThoughtStreamView(ThoughtStream, label="Thought stream", icon="fa fa-stream"),
+                TaskRunView(TaskRun, label="Runs", icon="fa fa-brain"),
+                RunNodeView(TaskRun, label="Run nodes", icon="fa fa-list-check"),
+                TaskStreamView(TaskStream, label="Run stream", icon="fa fa-stream"),
                 EmissionView(Emission, label="Emissions", icon="fa fa-square-poll-vertical"),
                 ProjectionTemplateView(ProjectionTemplate, label="Projection templates", icon="fa fa-table-cells"),
-                PromptAnswerView(PromptAnswer, label="Prompt answers", icon="fa fa-circle-check"),
+                TaskPromptView(TaskPrompt, label="Run prompts", icon="fa fa-circle-check"),
             ],
         ),
     )

@@ -16,11 +16,11 @@ from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import SessionMessage
 from invana.apps.sessions.schemas import SendMessage
 from invana.runtime import catalogue as task_registry
-from invana.runtime import services as thinking_services
+from invana.runtime import services as run_services
 from invana.runtime import workflows
 from invana.runtime.catalogue import NeedsInput, Out, TaskFailure
-from invana.runtime.interpreter import ThinkingRuntime
-from invana.runtime.models import Thinking, ThinkingStep
+from invana.runtime.interpreter import TaskRuntime
+from invana.runtime.models import TaskRun
 from invana.runtime.stream import replay
 from invana.runtime.workflows import Retry, Step, Workflow
 
@@ -117,28 +117,28 @@ def stub_tasks(monkeypatch):
 
 async def _open(session, graph, user, workflow_key: str):
     sess = await SessionManager().create_session(session, graph=graph, user_id=user.id, title="t")
-    _, assistant, th = await thinking_services.open_turn(
+    _, assistant, th = await run_services.open_turn(
         session, sess=sess, graph=graph, payload=SendMessage(content="hello", mode="ql"), actor_id=user.id
     )
     # Swap the ql workflow for the stub's, re-queuing its steps.
     wf = workflows.WORKFLOWS[workflow_key]
     th.workflow_key = wf.key
-    for row in (await session.execute(select(ThinkingStep).where(ThinkingStep.thinking_id == th.id))).scalars():
+    for row in (await session.execute(select(TaskRun).where(TaskRun.parent_run_id == th.id))).scalars():
         await session.delete(row)
     await session.flush()  # deletes before the re-insert of the same (seq, attempt) keys
-    thinking_services._queue_steps(session, th, assistant.id, wf)
+    run_services._queue_steps(session, th, assistant.id, wf)
     await session.commit()
     return sess, assistant, th
 
 
-async def _steps(session, thinking_id):
+async def _steps(session, run_id):
     # The runtime wrote through its own sessions — reload past this session's identity map.
     return list(
         (
             await session.execute(
-                select(ThinkingStep)
-                .where(ThinkingStep.thinking_id == thinking_id)
-                .order_by(ThinkingStep.seq, ThinkingStep.attempt)
+                select(TaskRun)
+                .where(TaskRun.parent_run_id == run_id)
+                .order_by(TaskRun.seq, TaskRun.attempt)
                 .execution_options(populate_existing=True)
             )
         ).scalars()
@@ -149,31 +149,31 @@ async def _fresh(session, model, id_):
     return await session.get(model, id_, populate_existing=True)
 
 
-async def _run(runtime, thinking_id):
-    runtime.submit(thinking_id)
-    await runtime._tasks[thinking_id]
+async def _run(runtime, run_id):
+    runtime.submit(run_id)
+    await runtime._tasks[run_id]
 
 
 class TestRuntime:
     async def test_happy_path_settles_the_reply_and_the_stream(self, session, session_factory, graph, user, stub_tasks):
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         _, assistant, th = await _open(session, graph, user, "stub-ok")
         await _run(runtime, th.id)
 
         steps = await _steps(session, th.id)
         assert [(s.label, s.status) for s in steps] == [("Understand", "succeeded"), ("Project", "succeeded")]
         assert steps[0].detail == "stub ok"
-        assert (await _fresh(session, Thinking, th.id)).status == "succeeded"
+        assert (await _fresh(session, TaskRun, th.id)).status == "succeeded"
         reply = await _fresh(session, SessionMessage, assistant.id)
         assert reply.status.value == "ok" and reply.content == "Returned 1 row." and reply.row_count == 1
-        kinds = [e.kind for e in await replay(session, thinking_id=th.id, after=0)]
-        assert kinds[0] == "thinking.started" and kinds[-1] == "thinking.done"
+        kinds = [e.kind for e in await replay(session, run_id=th.id, after=0)]
+        assert kinds[0] == "run.started" and kinds[-1] == "run.done"
         assert kinds.count("step.finished") == 2
 
     async def test_transient_failure_retries_with_one_row_per_attempt(
         self, session, session_factory, graph, user, stub_tasks
     ):
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         _, _, th = await _open(session, graph, user, "stub-flaky")
         await _run(runtime, th.id)
 
@@ -181,18 +181,18 @@ class TestRuntime:
         execute = [s for s in steps if s.label == "Execute"]
         assert [(s.attempt, s.status) for s in execute] == [(1, "failed"), (2, "succeeded")]
         assert execute[0].error["cause"] == "timeout"
-        kinds = [e.kind for e in await replay(session, thinking_id=th.id, after=0)]
-        assert "step.retrying" in kinds and kinds[-1] == "thinking.done"
+        kinds = [e.kind for e in await replay(session, run_id=th.id, after=0)]
+        assert "step.retrying" in kinds and kinds[-1] == "run.done"
         assert stub_tasks["flaky"] == 2
 
     async def test_needs_input_parks_the_thinking_and_resume_continues_it(
         self, session, session_factory, graph, user, stub_tasks
     ):
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         sess, assistant, th = await _open(session, graph, user, "stub-ask")
         await _run(runtime, th.id)
 
-        th = await _fresh(session, Thinking, th.id)
+        th = await _fresh(session, TaskRun, th.id)
         # The cursor carries the question too, so the resumed attempt can record
         # what it answered.
         assert th.status == "awaiting_input"
@@ -202,11 +202,11 @@ class TestRuntime:
         assert (await _steps(session, th.id))[0].status == "needs_input"
 
         sess = await _fresh(session, type(sess), sess.id)
-        _, answer_reply = await thinking_services.resume_turn(session, sess=sess, thinking=th, answer="A")
+        _, answer_reply = await run_services.resume_turn(session, sess=sess, run=th, answer="A")
         await session.commit()
         await _run(runtime, th.id)
 
-        assert (await _fresh(session, Thinking, th.id)).status == "succeeded"
+        assert (await _fresh(session, TaskRun, th.id)).status == "succeeded"
         reply = await _fresh(session, SessionMessage, answer_reply.id)
         assert reply.status.value == "ok"
         # The resumed Understand is attempt 2, under the new reply; the question keeps attempt 1.
@@ -224,11 +224,11 @@ class TestRuntime:
         still read as a *question* on the record — an empty option list, never
         NULL, which is what tells Studio the run is waiting on the composer
         rather than printing a plain sentence with no way to answer."""
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         _, assistant, th = await _open(session, graph, user, "stub-ask-open")
         await _run(runtime, th.id)
 
-        assert (await _fresh(session, Thinking, th.id)).status == "awaiting_input"
+        assert (await _fresh(session, TaskRun, th.id)).status == "awaiting_input"
         question = await _fresh(session, SessionMessage, assistant.id)
         assert question.content == "Which country?"
         assert question.clarification_options == []
@@ -238,28 +238,28 @@ class TestRuntime:
         self, session, session_factory, graph, user, stub_tasks
     ):
         """A run may ask more than once. Each round is its own ask reply + answer
-        on the same thinking, and its own Understand attempt — which is what the
+        on the same run, and its own Understand attempt — which is what the
         thread's timeline reads back to show every question and answer."""
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         sess, assistant, th = await _open(session, graph, user, "stub-ask-twice")
         await _run(runtime, th.id)
 
-        th = await _fresh(session, Thinking, th.id)
+        th = await _fresh(session, TaskRun, th.id)
         assert th.cursor == {"step": 0, "question": "Question 1?"}
         sess = await _fresh(session, type(sess), sess.id)
-        _, second_ask = await thinking_services.resume_turn(session, sess=sess, thinking=th, answer="A")
+        _, second_ask = await run_services.resume_turn(session, sess=sess, run=th, answer="A")
         await session.commit()
         await _run(runtime, th.id)
 
-        th = await _fresh(session, Thinking, th.id)
+        th = await _fresh(session, TaskRun, th.id)
         assert th.status == "awaiting_input"
         assert th.cursor == {"step": 0, "question": "Question 2?"}
         sess = await _fresh(session, type(sess), sess.id)
-        _, final = await thinking_services.resume_turn(session, sess=sess, thinking=th, answer="B")
+        _, final = await run_services.resume_turn(session, sess=sess, run=th, answer="B")
         await session.commit()
         await _run(runtime, th.id)
 
-        assert (await _fresh(session, Thinking, th.id)).status == "succeeded"
+        assert (await _fresh(session, TaskRun, th.id)).status == "succeeded"
         # One Understand attempt per round, the last one carrying what it answered.
         understand = [s for s in await _steps(session, th.id) if s.label == "Understand"]
         assert [(s.attempt, s.status) for s in understand] == [
@@ -289,7 +289,7 @@ class TestRuntime:
     async def test_cancel_stops_the_running_step_and_leaves_the_rest_queued(
         self, session, session_factory, graph, user, stub_tasks
     ):
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         _, assistant, th = await _open(session, graph, user, "stub-slow")
         runtime.submit(th.id)
         await asyncio.sleep(0.3)
@@ -297,25 +297,25 @@ class TestRuntime:
 
         steps = await _steps(session, th.id)
         assert [(s.label, s.status) for s in steps] == [("Execute", "stopped"), ("Project", "queued")]
-        assert (await _fresh(session, Thinking, th.id)).status == "cancelled"
+        assert (await _fresh(session, TaskRun, th.id)).status == "cancelled"
         reply = await _fresh(session, SessionMessage, assistant.id)
         assert reply.status.value == "stopped" and reply.content == "Stopped by you."
-        kinds = [e.kind for e in await replay(session, thinking_id=th.id, after=0)]
-        assert kinds[-1] == "thinking.cancelled"
+        kinds = [e.kind for e in await replay(session, run_id=th.id, after=0)]
+        assert kinds[-1] == "run.cancelled"
 
     async def test_inactive_connection_reads_as_a_diagnosis_not_an_engine_crash(
         self, session, session_factory, graph, user, stub_tasks
     ):
         """An HTTPException from any task is a fact about the Atlas, not a defect."""
-        runtime = ThinkingRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
         _, assistant, th = await _open(session, graph, user, "stub-offline")
         await _run(runtime, th.id)
 
-        th = await _fresh(session, Thinking, th.id)
+        th = await _fresh(session, TaskRun, th.id)
         assert th.status == "failed"
         assert th.error["cls"] == "blocked" and th.error["cause"] == "db_unreachable"
         reply = await _fresh(session, SessionMessage, assistant.id)
         assert reply.content == "The graph connection is not active right now."
-        [diagnosis] = [e for e in await replay(session, thinking_id=th.id, after=0) if e.kind == "diagnosis"]
+        [diagnosis] = [e for e in await replay(session, run_id=th.id, after=0) if e.kind == "diagnosis"]
         assert diagnosis.payload["cause"] == "db_unreachable"
         assert {s["route"] for s in diagnosis.payload["suggestions"] if "route" in s} == {"settings/connection"}

@@ -41,8 +41,8 @@ class GraphUpdate(BaseModel):
     status: GraphStatus | None = None
     # The outermost bound
     # (docs/for-developers/modules/agents/features/concurrency-and-contention.md):
-    # how many thinkings run at once here, and what happens at the ceiling.
-    max_concurrent_thinkings: int | None = Field(default=None, ge=0, le=64)
+    # how many runs run at once here, and what happens at the ceiling.
+    max_concurrent_runs: int | None = Field(default=None, ge=0, le=64)
     concurrency_policy: Literal["queue", "refuse"] | None = None
     # slug is not editable here — would break /u/{username}/{graphSlug} URLs.
 
@@ -61,7 +61,7 @@ class GraphRead(BaseModel):
     owner_username: str
     member_count: int
     has_connection: bool
-    max_concurrent_thinkings: int = 4
+    max_concurrent_runs: int = 4
     concurrency_policy: str = "queue"
     created_at: datetime
     updated_at: datetime

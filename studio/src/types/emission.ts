@@ -4,7 +4,7 @@
 // An emission is one thing a step produced — a subgraph, table, metric, chart,
 // prose block, or the empty answer. An answer is its emissions, in order.
 //
-// It is *not* a thought frame: a frame is how anything travels over the stream
+// It is *not* a ask frame: a frame is how anything travels over the stream
 // (`step.started`, `diagnosis`, an emission arriving), an emission is the part
 // a reader sees (docs/for-developers/terminology.md · Ask K9).
 // ─────────────────────────────────────────────────────────────────────────────

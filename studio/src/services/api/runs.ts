@@ -11,42 +11,37 @@
 import { API_BASE_URL, request } from "@/services/api/client";
 import type { Emission, EmissionKind, TemplateOffer } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";
+import type { AskFrame, RunNode, RunNodeStatus, RunStatus } from "@/types/run";
 import type { SessionMessage } from "@/types/session";
-import type {
-	ThinkingStatus,
-	ThinkingStep,
-	ThinkingStepStatus,
-	ThoughtFrame,
-} from "@/types/thinking";
 import type { ThinkingListResponse } from "@/types/work";
 
 // ── Wire DTOs ────────────────────────────────────────────────────────────────
 
 export interface ApiThinkingStep {
 	id: string;
-	thinking_id: string;
+	run_id: string;
 	message_id?: string | null;
 	seq: number;
 	task_key: string;
 	label: string;
 	attempt: number;
-	status: ThinkingStepStatus;
+	status: RunNodeStatus;
 	started_at?: string | null;
 	finished_at?: string | null;
 	detail?: string | null;
 	input?: Record<string, unknown> | null;
 	output?: Record<string, unknown> | null;
-	error?: ThinkingStep["error"] | null;
+	error?: RunNode["error"] | null;
 	tokens_in?: number | null;
 	tokens_out?: number | null;
 }
 
 interface ApiThinking {
 	id: string;
-	thought_id: string;
+	run_id: string;
 	graph_id: string;
 	workflow_key: string;
-	status: ThinkingStatus;
+	status: RunStatus;
 	assistant_message_id?: string | null;
 	queued_at?: string | null;
 	started_at?: string | null;
@@ -59,16 +54,16 @@ interface ApiThinking {
 export interface Thinking {
 	id: string;
 	workflowKey: string;
-	status: ThinkingStatus;
+	status: RunStatus;
 	assistantMessageId?: string;
 	streamSeq: number;
-	steps: ThinkingStep[];
+	steps: RunNode[];
 }
 
-export function toThinkingStep(s: ApiThinkingStep): ThinkingStep {
+export function toRunNode(s: ApiThinkingStep): RunNode {
 	return {
 		id: s.id,
-		thinkingId: s.thinking_id,
+		runId: s.run_id,
 		messageId: s.message_id ?? undefined,
 		seq: s.seq,
 		taskKey: s.task_key,
@@ -87,22 +82,22 @@ export function toThinkingStep(s: ApiThinkingStep): ThinkingStep {
 }
 
 /** A step as the stream carries it (the runtime's `_step_payload`). */
-export function stepFromFrame(p: Record<string, unknown>): ThinkingStep {
-	return toThinkingStep({
+export function stepFromFrame(p: Record<string, unknown>): RunNode {
+	return toRunNode({
 		id: String(p.step_id),
-		thinking_id: "",
+		run_id: "",
 		message_id: (p.message_id as string | null) ?? null,
 		seq: Number(p.seq),
 		task_key: String(p.task_key),
 		label: String(p.label),
 		attempt: Number(p.attempt ?? 1),
-		status: p.status as ThinkingStepStatus,
+		status: p.status as RunNodeStatus,
 		started_at: (p.started_at as string | null) ?? null,
 		finished_at: (p.finished_at as string | null) ?? null,
 		detail: (p.detail as string | null) ?? "",
 		input: (p.input as Record<string, unknown> | null) ?? null,
 		output: (p.output as Record<string, unknown> | null) ?? null,
-		error: (p.error as ThinkingStep["error"] | null) ?? null,
+		error: (p.error as RunNode["error"] | null) ?? null,
 		tokens_in: (p.tokens_in as number | null) ?? null,
 		tokens_out: (p.tokens_out as number | null) ?? null,
 	});
@@ -111,11 +106,11 @@ export function stepFromFrame(p: Record<string, unknown>): ThinkingStep {
 // ── Client ────────────────────────────────────────────────────────────────────
 
 const base = (username: string, graphSlug: string) =>
-	`/api/v1/u/${username}/${graphSlug}/thinkings`;
+	`/api/v1/u/${username}/${graphSlug}/runs`;
 
 // Every kind the runtime emits — `EventSource` needs a listener per event name.
 export const EMISSION_KINDS = [
-	"thinking.started",
+	"run.started",
 	"step.started",
 	"step.progress",
 	"step.retrying",
@@ -126,13 +121,13 @@ export const EMISSION_KINDS = [
 	"clarification.requested",
 	"result",
 	"diagnosis",
-	"thinking.done",
-	"thinking.cancelled",
+	"run.done",
+	"run.cancelled",
 ] as const;
 
 export const TERMINAL_KINDS: ReadonlySet<string> = new Set([
-	"thinking.done",
-	"thinking.cancelled",
+	"run.done",
+	"run.cancelled",
 	"clarification.requested",
 ]);
 
@@ -140,7 +135,7 @@ export interface ThinkingStreamHandle {
 	close: () => void;
 }
 
-export const thinkingsApi = {
+export const runsApi = {
 	/**
 	 * Runs as list rows — an agent's recent plans, or the library's candidates.
 	 * One endpoint with filters, because both questions are "which runs match
@@ -179,14 +174,14 @@ export const thinkingsApi = {
 			status: d.status,
 			assistantMessageId: d.assistant_message_id ?? undefined,
 			streamSeq: d.stream_seq,
-			steps: d.steps.map(toThinkingStep),
+			steps: d.steps.map(toRunNode),
 		};
 	},
 
-	/** Answer a clarification — the same thinking continues (UC7). */
+	/** Answer a clarification — the same run continues (UC7). */
 	resume: (username: string, graphSlug: string, id: string, answer: string) =>
 		request<{
-			thinking_id: string;
+			run_id: string;
 			user_message: unknown;
 			assistant_message: unknown;
 		}>(`${base(username, graphSlug)}/${id}/resume`, {
@@ -194,15 +189,15 @@ export const thinkingsApi = {
 			body: JSON.stringify({ answer }),
 		}),
 
-	/** Stop thinking (UC9). */
+	/** Stop run (UC9). */
 	cancel: (username: string, graphSlug: string, id: string) =>
-		request<{ id: string; status: ThinkingStatus }>(
+		request<{ id: string; status: RunStatus }>(
 			`${base(username, graphSlug)}/${id}/cancel`,
 			{ method: "POST" },
 		),
 
 	/**
-	 * Tail a thinking's stream from `after`. `onFrame` receives every frame in
+	 * Tail a run's stream from `after`. `onFrame` receives every frame in
 	 * order; the handle closes itself after a terminal kind. `onError` fires when
 	 * the browser gives up reconnecting (it retries transient drops on its own).
 	 */
@@ -213,7 +208,7 @@ export const thinkingsApi = {
 		opts: {
 			token: string;
 			after: number;
-			onFrame: (e: ThoughtFrame) => void;
+			onFrame: (e: AskFrame) => void;
 			onError?: () => void;
 		},
 	): ThinkingStreamHandle => {
@@ -223,9 +218,9 @@ export const thinkingsApi = {
 		const es = new EventSource(url);
 		const handle = { close: () => es.close() };
 		const onFrame = (ev: MessageEvent<string>) => {
-			let frame: ThoughtFrame;
+			let frame: AskFrame;
 			try {
-				frame = JSON.parse(ev.data) as ThoughtFrame;
+				frame = JSON.parse(ev.data) as AskFrame;
 			} catch {
 				return;
 			}
@@ -266,7 +261,7 @@ export function messageFromFrame(
 		clarificationOptions:
 			(p.clarification_options as string[] | null) ?? undefined,
 		feedback: (p.feedback as SessionMessage["feedback"]) ?? undefined,
-		thinkingId: (p.thinking_id as string | null) ?? undefined,
+		runId: (p.run_id as string | null) ?? undefined,
 	};
 }
 
@@ -378,10 +373,10 @@ export const emissionsApi = {
 	list: async (
 		username: string,
 		graphSlug: string,
-		thinkingId: string,
+		runId: string,
 	): Promise<Emission[]> => {
 		const rows = await request<ApiEmission[]>(
-			`${base(username, graphSlug)}/${thinkingId}/emissions`,
+			`${base(username, graphSlug)}/${runId}/emissions`,
 		);
 		return rows.map(toEmission);
 	},
@@ -390,12 +385,12 @@ export const emissionsApi = {
 	switchTemplate: async (
 		username: string,
 		graphSlug: string,
-		thinkingId: string,
+		runId: string,
 		emissionId: string,
 		templateId: string | null,
 	): Promise<Emission> => {
 		const row = await request<ApiEmission>(
-			`${base(username, graphSlug)}/${thinkingId}/emissions/${emissionId}/template`,
+			`${base(username, graphSlug)}/${runId}/emissions/${emissionId}/template`,
 			{ method: "POST", body: JSON.stringify({ template_id: templateId }) },
 		);
 		return toEmission(row);
@@ -404,13 +399,13 @@ export const emissionsApi = {
 
 export const traceApi = {
 	/** The whole run, after the fact — part of the answer, not an admin view (RT1). */
-	get: (username: string, graphSlug: string, thinkingId: string) =>
-		request<TraceRead>(`${base(username, graphSlug)}/${thinkingId}/trace`),
+	get: (username: string, graphSlug: string, runId: string) =>
+		request<TraceRead>(`${base(username, graphSlug)}/${runId}/trace`),
 };
 
 /** The trace, as the engine returns it. */
 export interface TraceRead {
-	thinking_id: string;
+	run_id: string;
 	workflow_key: string;
 	status: string;
 	outcome: string | null;

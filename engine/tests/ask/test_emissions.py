@@ -13,8 +13,8 @@ import pytest_asyncio
 
 from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.runtime.emissions import list_for_thinking, produce
-from invana.runtime.models import Thinking, Thought
+from invana.runtime.emissions import list_for_run, produce
+from invana.runtime.models import TaskRun
 from invana.runtime.projections import ensure_builtins
 
 
@@ -30,7 +30,7 @@ class FakeResult:
 
 @pytest_asyncio.fixture
 async def scope(session):
-    """A Graph, a thought and a thinking for emissions to hang off."""
+    """A Graph, a run_ask and a run for emissions to hang off."""
     user = User(
         username=f"owner{uuid.uuid4().hex[:6]}",
         email=f"{uuid.uuid4().hex[:8]}@invana.test",
@@ -42,25 +42,23 @@ async def scope(session):
     graph = Graph(name="finance", slug=f"finance-{uuid.uuid4().hex[:6]}", created_by_id=user.id)
     session.add(graph)
     await session.flush()
-    thought = Thought(graph_id=graph.id, kind="nl", body="how many stocks?")
-    session.add(thought)
-    await session.flush()
-    thinking = Thinking(thought_id=thought.id, graph_id=graph.id, workflow_key="nl-query")
-    session.add(thinking)
+    # The ask is the run's own columns now — one row, not two.
+    run = TaskRun(graph_id=graph.id, ask_kind="nl", body="how many stocks?", workflow_key="nl-query")
+    session.add(run)
     await session.flush()
     await ensure_builtins(session)
-    return graph, thinking
+    return graph, run
 
 
 @pytest.mark.asyncio
 class TestProduce:
     async def test_one_number_becomes_a_metric_that_cites(self, session, scope):
-        graph, thinking = scope
+        graph, run = scope
         result = FakeResult(result_type="tabular", row_count=1, rows=[{"total": 512}])
 
         emission, offers, _ = await produce(
             session,
-            thinking_id=thinking.id,
+            run_id=run.id,
             graph_id=graph.id,
             result=result,
             query="MATCH (s:Stock) RETURN count(s) AS total",
@@ -77,12 +75,12 @@ class TestProduce:
         assert any(o["name"] == "category-bars" and not o["available"] for o in offers)
 
     async def test_zero_records_is_the_empty_answer_not_a_blank_table(self, session, scope):
-        graph, thinking = scope
+        graph, run = scope
         result = FakeResult(result_type="tabular", row_count=0, rows=[])
 
         emission, _, _ = await produce(
             session,
-            thinking_id=thinking.id,
+            run_id=run.id,
             graph_id=graph.id,
             result=result,
             query="MATCH (s:Stock) RETURN s",
@@ -92,17 +90,17 @@ class TestProduce:
         assert "does not hold" in emission.payload["statement"]
 
     async def test_emissions_are_rows_so_an_answer_survives_a_reload(self, session, scope):
-        graph, thinking = scope
+        graph, run = scope
         for i in range(2):
             await produce(
                 session,
-                thinking_id=thinking.id,
+                run_id=run.id,
                 graph_id=graph.id,
                 result=FakeResult(result_type="tabular", row_count=2, rows=[{"a": i}, {"a": i + 1}]),
                 query="MATCH (n) RETURN n.a AS a",
             )
         await session.commit()
 
-        rows = await list_for_thinking(session, thinking.id)
+        rows = await list_for_run(session, run.id)
         assert [row.seq for row in rows] == [0, 1]
         assert all(row.kind == "table" for row in rows)

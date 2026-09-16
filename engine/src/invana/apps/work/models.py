@@ -62,7 +62,7 @@ OPEN_TASK_STATUSES = frozenset(
 
 class DependencyKind(enum.StrEnum):
     # The only kind in MVP. ``binds`` (below) is where a dependency that also
-    # *feeds* its result would go — a chain of thoughts at the task level.
+    # *feeds* its result would go — a chain of runs at the task level.
     finish_to_start = "finish_to_start"
 
 
@@ -91,7 +91,7 @@ class Task(Base):
 
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     # The goal as prose. **This is the intent an agent plans from** — a
-    # task-triggered thinking starts at *Plan* because the body already is an
+    # task-triggered run starts at *Plan* because the body already is an
     # intent (docs/for-developers/modules/agents/spec.md).
     body: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # What "done" means. Prose in v1; the Verify step reads the result, not this.
@@ -105,7 +105,7 @@ class Task(Base):
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     # The assignee's final statement, pointing at the record rather than
-    # restating it: {summary, thinking_ids[], emitted: [{thinking_id, seq, kind}]}.
+    # restating it: {summary, run_ids[], emitted: [{run_id, seq, kind}]}.
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Why the task is blocked, in words, so the row explains itself.
     blocked_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -138,7 +138,7 @@ class TaskDependency(Base):
     kind: Mapped[str] = mapped_column(String(24), default=DependencyKind.finish_to_start.value, nullable=False)
     # Reserved (docs/for-developers/modules/work/spec.mda): a dependency that also *feeds* its result —
     # {"baseline": "${tasks.t2.result.emitted[metric]}"} — is a chain of
-    # thoughts one layer up. Not built; the column keeps it additive (R2, R5).
+    # runs one layer up. Not built; the column keeps it additive (R2, R5).
     binds: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_by_kind: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -150,7 +150,7 @@ class TaskDependency(Base):
 
 class ProjectStatus(enum.StrEnum):
     active = "active"
-    # Tasks freeze read-only; running thinkings finish rather than being killed.
+    # Tasks freeze read-only; running runs finish rather than being killed.
     archived = "archived"
 
 

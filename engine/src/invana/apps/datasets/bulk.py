@@ -1,7 +1,7 @@
 """`invana loader` in the journal (inspect-what-landed.md IW11).
 
 The fast path bulk-loads CSV straight through the connector: no per-record
-validation, no report, no provenance, and no thinking. What it *is* is a run
+validation, no report, no provenance, and no run. What it *is* is a run
 somebody triggered that changed the graph — so it belongs in the journal, marked
 `bulk`, rather than landing silently and leaving a person staring at an empty
 panel wondering where their fifty thousand nodes went.
@@ -116,9 +116,9 @@ async def record_bulk_load(
         # Errors with nothing written is a failed load; errors alongside writes is
         # a partial one, which `--skip-on-error` asked for.
         status="failed" if stats.errors and written == 0 else "succeeded",
-        # No thinking: the fast path has no steps, and inventing four would draw a
+        # No run: the fast path has no steps, and inventing four would draw a
         # trace of work that never happened (BD8).
-        thinking_id=None,
+        run_id=None,
         model_version_id=None,
         records_total=written + failed,
         records_processed=written,

@@ -889,7 +889,7 @@ export function AllModelsCanvas({ username, graphSlug, onOpenModel }: Props) {
 			) : null}
 
 			{/* What a commit will open (C6), while there is something to commit.
-			    A stitch is its own Thought kind — same step card an answer or an
+			    A stitch is its own Ask kind — same step card an answer or an
 			    import gets — so the shape of the run is knowable before it runs. */}
 			{build.stagedCount > 0 && !declaring ? (
 				<ThoughtOnCommit staged={build.stagedCount} />
@@ -982,7 +982,7 @@ function AllModelsLegend({
 }
 
 /**
- * What a commit opens — `Thought(kind = stitch)` (C6).
+ * What a commit opens — `Ask(kind = stitch)` (C6).
  *
  * The same step card an answer or an import gets, with the same statuses and
  * timings, because a stitch *is* a run: it resolves endpoints and writes edges.
@@ -999,14 +999,14 @@ function ThoughtOnCommit({ staged }: { staged: number }) {
 		<div className="absolute top-3 right-3 z-10 w-[276px] border bg-card shadow-md">
 			<div className="flex items-center gap-1.5 border-b px-2.5 py-2">
 				<Badge variant="soft" tone="primary" size="xs">
-					Thought · stitch
+					Ask · stitch
 				</Badge>
 				<span className="flex-1" />
 				<span className="text-meta text-muted-foreground">on commit</span>
 			</div>
 			<p className="px-2.5 py-2 text-meta text-muted-foreground">
-				A commit opens <span className="font-mono">Thought(kind = stitch)</span>{" "}
-				— the same step card an answer or an import gets, with the same statuses
+				A commit opens <span className="font-mono">Ask(kind = stitch)</span> —
+				the same step card an answer or an import gets, with the same statuses
 				and timings. A stitch writes edges with no dataset in the picture.
 			</p>
 			<div className="border-t">

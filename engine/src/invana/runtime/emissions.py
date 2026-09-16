@@ -28,9 +28,9 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def next_seq(session: AsyncSession, thinking_id: str) -> int:
+async def next_seq(session: AsyncSession, run_id: str) -> int:
     rows = (
-        await session.execute(select(Emission.seq).where(Emission.thinking_id == thinking_id).order_by(Emission.seq))
+        await session.execute(select(Emission.seq).where(Emission.run_id == run_id).order_by(Emission.seq))
     ).scalars()
     return max(list(rows), default=-1) + 1
 
@@ -38,7 +38,7 @@ async def next_seq(session: AsyncSession, thinking_id: str) -> int:
 async def produce(
     session: AsyncSession,
     *,
-    thinking_id: str,
+    run_id: str,
     graph_id: str,
     result: Any,
     query: str | None,
@@ -58,10 +58,10 @@ async def produce(
     kind, payload = render(template, result, shape)
 
     emission = Emission(
-        thinking_id=thinking_id,
+        run_id=run_id,
         message_id=message_id,
-        step_id=step_id,
-        seq=await next_seq(session, thinking_id),
+        step_run_id=step_id,
+        seq=await next_seq(session, run_id),
         kind=kind,
         payload=payload,
         template_id=template.id if template else None,
@@ -77,8 +77,8 @@ async def produce(
     return emission, offers, shape
 
 
-async def list_for_thinking(session: AsyncSession, thinking_id: str) -> list[Emission]:
-    stmt = select(Emission).where(Emission.thinking_id == thinking_id).order_by(Emission.seq)
+async def list_for_run(session: AsyncSession, run_id: str) -> list[Emission]:
+    stmt = select(Emission).where(Emission.run_id == run_id).order_by(Emission.seq)
     return list((await session.execute(stmt)).scalars().all())
 
 

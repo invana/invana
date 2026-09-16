@@ -14,7 +14,7 @@ from invana.apps.datasets.importer import DatasetImportError, import_dataset
 from invana.apps.graphs.querysets import GraphQuerySet
 
 # A run trace opens a `Thought`, whose `message_id` points at `session_messages`
-# (thinking/models.py). The server imports every model at startup, so the mapper can
+# (run/models.py). The server imports every model at startup, so the mapper can
 # resolve that foreign key; a CLI process imports only what it names, so without this
 # the first flush raises NoReferencedTableError and no dataset can be imported at all.
 from invana.apps.sessions.models import SessionMessage  # noqa: F401
@@ -162,11 +162,11 @@ async def _run_import(
             status = job.status
             processed, total, errors = job.records_processed, job.records_total, job.error_count
             report = job.report or {}
-            thinking_id = job.thinking_id
+            run_id = job.run_id
 
         click.echo(f"Import {status}: {processed}/{total} records written, {errors} reported.")
-        if thinking_id:
-            click.echo(f"  run {thinking_id}")
+        if run_id:
+            click.echo(f"  run {run_id}")
         # Grouped by reason: one bad column is one line, not four thousand.
         for group in (report.get("groups") or [])[:10]:
             files = ", ".join(f"{f} x{n}" for f, n in (group.get("files") or {}).items())

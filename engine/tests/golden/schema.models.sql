@@ -12,7 +12,7 @@ CREATE TABLE agents (
 	instructions TEXT NOT NULL, 
 	lifetime VARCHAR(16) NOT NULL, 
 	parent_agent_id VARCHAR(36), 
-	spawned_in_thinking_id VARCHAR(36), 
+	spawned_in_run_id VARCHAR(36), 
 	budget JSON NOT NULL, 
 	policy JSON NOT NULL, 
 	version INTEGER NOT NULL, 
@@ -142,9 +142,9 @@ CREATE TABLE edge_type_definitions (
 
 CREATE TABLE emissions (
 	id VARCHAR(36) NOT NULL, 
-	thinking_id VARCHAR(36) NOT NULL, 
+	run_id VARCHAR(36) NOT NULL, 
 	message_id VARCHAR(36), 
-	step_id VARCHAR(36), 
+	step_run_id VARCHAR(36), 
 	seq INTEGER NOT NULL, 
 	kind VARCHAR(16) NOT NULL, 
 	payload JSON NOT NULL, 
@@ -152,13 +152,13 @@ CREATE TABLE emissions (
 	citation JSON NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	CONSTRAINT uq_emission_seq UNIQUE (thinking_id, seq), 
-	FOREIGN KEY(thinking_id) REFERENCES thinkings (id) ON DELETE CASCADE
+	CONSTRAINT uq_emission_seq UNIQUE (run_id, seq), 
+	FOREIGN KEY(run_id) REFERENCES task_runs (id) ON DELETE CASCADE
 );
 
 CREATE INDEX ix_emissions_message_id ON emissions (message_id);
 
-CREATE INDEX ix_emissions_thinking_id ON emissions (thinking_id);
+CREATE INDEX ix_emissions_run_id ON emissions (run_id);
 
 CREATE TABLE events (
 	id VARCHAR(36) NOT NULL, 
@@ -169,8 +169,8 @@ CREATE TABLE events (
 	parent_event_id VARCHAR(36), 
 	project_id VARCHAR(36), 
 	task_id VARCHAR(36), 
-	thinking_id VARCHAR(36), 
-	thinking_step_id VARCHAR(36), 
+	run_id VARCHAR(36), 
+	node_run_id VARCHAR(36), 
 	skill_ids JSON NOT NULL, 
 	action VARCHAR(64) NOT NULL, 
 	target_kind VARCHAR(32), 
@@ -192,9 +192,9 @@ CREATE INDEX ix_events_graph_id_created_at ON events (graph_id, created_at);
 
 CREATE INDEX ix_events_on_behalf_of_user_id ON events (on_behalf_of_user_id);
 
-CREATE INDEX ix_events_task_id_created_at ON events (task_id, created_at);
+CREATE INDEX ix_events_run_id_created_at ON events (run_id, created_at);
 
-CREATE INDEX ix_events_thinking_id_created_at ON events (thinking_id, created_at);
+CREATE INDEX ix_events_task_id_created_at ON events (task_id, created_at);
 
 CREATE TABLE graph_connections (
 	id VARCHAR(36) NOT NULL, 
@@ -277,7 +277,7 @@ CREATE TABLE graphs (
 	setup_state JSON NOT NULL, 
 	status graph_status NOT NULL, 
 	default_agent_id VARCHAR(36), 
-	max_concurrent_thinkings INTEGER DEFAULT '4' NOT NULL, 
+	max_concurrent_runs INTEGER DEFAULT '4' NOT NULL, 
 	concurrency_policy VARCHAR(8) DEFAULT 'queue' NOT NULL, 
 	created_by_id VARCHAR(36) NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
@@ -294,7 +294,7 @@ CREATE TABLE import_jobs (
 	dataset_id VARCHAR(36) NOT NULL, 
 	status import_job_status_enum NOT NULL, 
 	model_version_id VARCHAR(36), 
-	thinking_id VARCHAR(36), 
+	run_id VARCHAR(36), 
 	records_total INTEGER NOT NULL, 
 	records_processed INTEGER NOT NULL, 
 	error_count INTEGER NOT NULL, 
@@ -315,7 +315,7 @@ CREATE TABLE import_jobs (
 
 CREATE INDEX ix_import_jobs_dataset_id ON import_jobs (dataset_id);
 
-CREATE INDEX ix_import_jobs_thinking_id ON import_jobs (thinking_id);
+CREATE INDEX ix_import_jobs_run_id ON import_jobs (run_id);
 
 CREATE TABLE index_definitions (
 	id VARCHAR(36) NOT NULL, 
@@ -463,21 +463,6 @@ CREATE TABLE projects (
 
 CREATE INDEX ix_projects_graph_id ON projects (graph_id);
 
-CREATE TABLE prompt_answers (
-	id VARCHAR(36) NOT NULL, 
-	thinking_id VARCHAR(36) NOT NULL, 
-	step_seq INTEGER NOT NULL, 
-	template_id VARCHAR(36), 
-	answered_by_kind VARCHAR(16) NOT NULL, 
-	answered_by_id VARCHAR(36), 
-	value JSON NOT NULL, 
-	answered_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(thinking_id) REFERENCES thinkings (id) ON DELETE CASCADE
-);
-
-CREATE INDEX ix_prompt_answers_thinking_id ON prompt_answers (thinking_id);
-
 CREATE TABLE property_key_definitions (
 	id VARCHAR(36) NOT NULL, 
 	version_id VARCHAR(36) NOT NULL, 
@@ -538,16 +523,16 @@ CREATE TABLE session_messages (
 	timeout_s FLOAT, 
 	node_count INTEGER, 
 	edge_count INTEGER, 
-	thinking_id VARCHAR(36), 
+	run_id VARCHAR(36), 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_session_message_seq UNIQUE (session_id, seq), 
 	FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_session_messages_session_id ON session_messages (session_id);
+CREATE INDEX ix_session_messages_run_id ON session_messages (run_id);
 
-CREATE INDEX ix_session_messages_thinking_id ON session_messages (thinking_id);
+CREATE INDEX ix_session_messages_session_id ON session_messages (session_id);
 
 CREATE TABLE sessions (
 	id VARCHAR(36) NOT NULL, 
@@ -629,6 +614,126 @@ CREATE INDEX ix_task_plans_reusable ON task_plans (reusable);
 
 CREATE INDEX ix_task_plans_todo_id ON task_plans (todo_id);
 
+CREATE TABLE task_prompts (
+	id VARCHAR(36) NOT NULL, 
+	run_id VARCHAR(36) NOT NULL, 
+	step_seq INTEGER NOT NULL, 
+	kind VARCHAR(16) NOT NULL, 
+	options JSON NOT NULL, 
+	deadline_s INTEGER, 
+	template_id VARCHAR(36), 
+	answered_by_kind VARCHAR(16) NOT NULL, 
+	answered_by_id VARCHAR(36), 
+	value JSON NOT NULL, 
+	answered_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(run_id) REFERENCES task_runs (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_task_prompts_run_id ON task_prompts (run_id);
+
+CREATE TABLE task_runs (
+	id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	parent_run_id VARCHAR(36), 
+	todo_id VARCHAR(36), 
+	task_plan_id VARCHAR(36), 
+	task_id VARCHAR(36), 
+	role VARCHAR(16) NOT NULL, 
+	task_key VARCHAR(64) NOT NULL, 
+	step_key VARCHAR(64), 
+	label VARCHAR(64) NOT NULL, 
+	seq INTEGER NOT NULL, 
+	lane VARCHAR(64), 
+	iteration INTEGER NOT NULL, 
+	attempt INTEGER NOT NULL, 
+	workflow_key VARCHAR(64) NOT NULL, 
+	plan_snapshot JSON, 
+	plan_origin VARCHAR(64), 
+	plan_revision INTEGER NOT NULL, 
+	lens_id VARCHAR(36), 
+	lens_snapshot JSON, 
+	ask_kind VARCHAR(16), 
+	body TEXT, 
+	params JSON NOT NULL, 
+	session_id VARCHAR(36), 
+	message_id VARCHAR(36), 
+	author_id VARCHAR(36), 
+	author_kind VARCHAR(16) NOT NULL, 
+	agent_id VARCHAR(36), 
+	agent_version INTEGER, 
+	triggered_by VARCHAR(16) NOT NULL, 
+	on_behalf_of_user_id VARCHAR(36), 
+	status VARCHAR(16) NOT NULL, 
+	outcome VARCHAR(16), 
+	assistant_message_id VARCHAR(36), 
+	queued_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	started_at TIMESTAMP WITH TIME ZONE, 
+	finished_at TIMESTAMP WITH TIME ZONE, 
+	cursor JSON, 
+	stream_seq INTEGER NOT NULL, 
+	clarifications INTEGER NOT NULL, 
+	replans INTEGER NOT NULL, 
+	detail VARCHAR(255) NOT NULL, 
+	args JSON, 
+	input JSON, 
+	output JSON, 
+	result JSON, 
+	error JSON, 
+	tokens_in INTEGER, 
+	tokens_out INTEGER, 
+	skills_offered JSON NOT NULL, 
+	skills_applied JSON NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_task_run_attempt UNIQUE (parent_run_id, task_id, lane, iteration, attempt), 
+	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(parent_run_id) REFERENCES task_runs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(task_plan_id) REFERENCES task_plans (id) ON DELETE SET NULL, 
+	FOREIGN KEY(task_id) REFERENCES tasks (id) ON DELETE SET NULL, 
+	FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
+	FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL, 
+	FOREIGN KEY(author_id) REFERENCES users (id) ON DELETE SET NULL, 
+	FOREIGN KEY(assistant_message_id) REFERENCES session_messages (id) ON DELETE SET NULL
+);
+
+CREATE INDEX ix_task_runs_agent_id ON task_runs (agent_id);
+
+CREATE INDEX ix_task_runs_assistant_message_id ON task_runs (assistant_message_id);
+
+CREATE INDEX ix_task_runs_graph_id ON task_runs (graph_id);
+
+CREATE INDEX ix_task_runs_lens_id ON task_runs (lens_id);
+
+CREATE INDEX ix_task_runs_parent_run_id ON task_runs (parent_run_id);
+
+CREATE INDEX ix_task_runs_role ON task_runs (role);
+
+CREATE INDEX ix_task_runs_session_id ON task_runs (session_id);
+
+CREATE INDEX ix_task_runs_status ON task_runs (status);
+
+CREATE INDEX ix_task_runs_task_id ON task_runs (task_id);
+
+CREATE INDEX ix_task_runs_task_plan_id ON task_runs (task_plan_id);
+
+CREATE INDEX ix_task_runs_todo_id ON task_runs (todo_id);
+
+CREATE TABLE task_stream (
+	id VARCHAR(36) NOT NULL, 
+	run_id VARCHAR(36) NOT NULL, 
+	seq INTEGER NOT NULL, 
+	kind VARCHAR(48) NOT NULL, 
+	payload JSON NOT NULL, 
+	idem_key VARCHAR(128), 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_task_stream_seq UNIQUE (run_id, seq), 
+	FOREIGN KEY(run_id) REFERENCES task_runs (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_task_stream_run_id ON task_stream (run_id);
+
 CREATE TABLE tasks (
 	id VARCHAR(36) NOT NULL, 
 	task_plan_id VARCHAR(36) NOT NULL, 
@@ -665,120 +770,6 @@ CREATE INDEX ix_tasks_parent_id ON tasks (parent_id);
 CREATE INDEX ix_tasks_step_key ON tasks (step_key);
 
 CREATE INDEX ix_tasks_task_plan_id ON tasks (task_plan_id);
-
-CREATE TABLE thinking_steps (
-	id VARCHAR(36) NOT NULL, 
-	thinking_id VARCHAR(36) NOT NULL, 
-	message_id VARCHAR(36), 
-	seq INTEGER NOT NULL, 
-	task_key VARCHAR(64) NOT NULL, 
-	step_id VARCHAR(64), 
-	args JSON, 
-	label VARCHAR(64) NOT NULL, 
-	attempt INTEGER NOT NULL, 
-	status VARCHAR(16) NOT NULL, 
-	started_at TIMESTAMP WITH TIME ZONE, 
-	finished_at TIMESTAMP WITH TIME ZONE, 
-	detail VARCHAR(255) NOT NULL, 
-	input JSON, 
-	output JSON, 
-	error JSON, 
-	tokens_in INTEGER, 
-	tokens_out INTEGER, 
-	skills_offered JSON NOT NULL, 
-	skills_applied JSON NOT NULL, 
-	child_thinking_id VARCHAR(36), 
-	PRIMARY KEY (id), 
-	CONSTRAINT uq_thinking_step_attempt UNIQUE (thinking_id, seq, attempt), 
-	FOREIGN KEY(thinking_id) REFERENCES thinkings (id) ON DELETE CASCADE, 
-	FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL
-);
-
-CREATE INDEX ix_thinking_steps_message_id ON thinking_steps (message_id);
-
-CREATE INDEX ix_thinking_steps_thinking_id ON thinking_steps (thinking_id);
-
-CREATE TABLE thinkings (
-	id VARCHAR(36) NOT NULL, 
-	thought_id VARCHAR(36) NOT NULL, 
-	graph_id VARCHAR(36) NOT NULL, 
-	workflow_key VARCHAR(64) NOT NULL, 
-	agent_id VARCHAR(36), 
-	agent_version INTEGER, 
-	plan JSON, 
-	plan_source VARCHAR(64), 
-	plan_version INTEGER NOT NULL, 
-	triggered_by VARCHAR(16) NOT NULL, 
-	parent_thinking_id VARCHAR(36), 
-	delegated_by_step_id VARCHAR(36), 
-	task_id VARCHAR(36), 
-	on_behalf_of_user_id VARCHAR(36), 
-	clarifications INTEGER NOT NULL, 
-	replans INTEGER NOT NULL, 
-	status VARCHAR(16) NOT NULL, 
-	assistant_message_id VARCHAR(36), 
-	queued_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	started_at TIMESTAMP WITH TIME ZONE, 
-	finished_at TIMESTAMP WITH TIME ZONE, 
-	error JSON, 
-	stream_seq INTEGER NOT NULL, 
-	cursor JSON, 
-	outcome VARCHAR(16), 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(thought_id) REFERENCES thoughts (id) ON DELETE CASCADE, 
-	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	FOREIGN KEY(assistant_message_id) REFERENCES session_messages (id) ON DELETE SET NULL
-);
-
-CREATE INDEX ix_thinkings_agent_id ON thinkings (agent_id);
-
-CREATE INDEX ix_thinkings_graph_id ON thinkings (graph_id);
-
-CREATE INDEX ix_thinkings_parent_thinking_id ON thinkings (parent_thinking_id);
-
-CREATE INDEX ix_thinkings_task_id ON thinkings (task_id);
-
-CREATE INDEX ix_thinkings_thought_id ON thinkings (thought_id);
-
-CREATE TABLE thought_stream (
-	id VARCHAR(36) NOT NULL, 
-	thinking_id VARCHAR(36) NOT NULL, 
-	seq INTEGER NOT NULL, 
-	kind VARCHAR(48) NOT NULL, 
-	payload JSON NOT NULL, 
-	idem_key VARCHAR(128), 
-	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	CONSTRAINT uq_thought_stream_seq UNIQUE (thinking_id, seq), 
-	FOREIGN KEY(thinking_id) REFERENCES thinkings (id) ON DELETE CASCADE
-);
-
-CREATE INDEX ix_thought_stream_thinking_id ON thought_stream (thinking_id);
-
-CREATE TABLE thoughts (
-	id VARCHAR(36) NOT NULL, 
-	graph_id VARCHAR(36) NOT NULL, 
-	session_id VARCHAR(36), 
-	message_id VARCHAR(36), 
-	author_id VARCHAR(36), 
-	author_kind VARCHAR(16) NOT NULL, 
-	work_item_id VARCHAR(36), 
-	kind VARCHAR(16) NOT NULL, 
-	body TEXT NOT NULL, 
-	params JSON NOT NULL, 
-	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
-	FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL, 
-	FOREIGN KEY(author_id) REFERENCES users (id) ON DELETE SET NULL
-);
-
-CREATE INDEX ix_thoughts_graph_id ON thoughts (graph_id);
-
-CREATE INDEX ix_thoughts_session_id ON thoughts (session_id);
-
-CREATE INDEX ix_thoughts_work_item_id ON thoughts (work_item_id);
 
 CREATE TABLE todo_dependencies (
 	id VARCHAR(36) NOT NULL, 

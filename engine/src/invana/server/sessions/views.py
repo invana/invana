@@ -22,6 +22,7 @@ from invana.apps.sessions.schemas import (
     OperationResponse,
     RecordOperation,
     RerunResponse,
+    RunNodeRead,
     SendMessage,
     SendMessageResponse,
     SessionContextTurn,
@@ -32,19 +33,18 @@ from invana.apps.sessions.schemas import (
     SessionSummary,
     SessionUpdate,
     SetFeedback,
-    ThinkingStepRead,
 )
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.runtime import services as thinking_services
-from invana.runtime.interpreter import ThinkingRuntime
+from invana.runtime import services as run_services
+from invana.runtime.interpreter import TaskRuntime
 from invana.server.graphs.deps import (
     require_graph_answering,
     require_graph_member,
     resolve_graph_by_username_slug,
 )
-from invana.server.runtime.thinkings import get_runtime
+from invana.server.runtime.runs import get_runtime
 
 sessions = SessionManager()
 
@@ -90,13 +90,13 @@ async def _to_detail(session: AsyncSession, sess: Session) -> SessionDetail:
     messages = await sessions.list_messages(session, sess=sess)
     # Each reply carries its task trace (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the
     # steps of its current
-    # thinking, so a settled thread renders without a stream.
-    steps = await thinking_services.steps_for_messages(session, messages)
+    # run, so a settled thread renders without a stream.
+    steps = await run_services.steps_for_messages(session, messages)
     return SessionDetail(
         **(await _summary(session, sess)).model_dump(),
         messages=[
             SessionMessageRead.model_validate(m).model_copy(
-                update={"steps": [ThinkingStepRead.model_validate(r) for r in steps.get(m.id, [])]}
+                update={"steps": [RunNodeRead.model_validate(r) for r in steps.get(m.id, [])]}
             )
             for m in messages
         ],
@@ -133,7 +133,7 @@ async def create_session(
     graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    runtime: ThinkingRuntime = Depends(get_runtime),
+    runtime: TaskRuntime = Depends(get_runtime),
 ) -> SessionDetail:
     sess = await sessions.create_session(
         session,
@@ -144,16 +144,16 @@ async def create_session(
         model_id=payload.model_id,
         agent_id=payload.agent_id,
     )
-    thinking_id: str | None = None
+    run_id: str | None = None
     if payload.message is not None:
-        _, _, th = await thinking_services.open_turn(
+        _, _, th = await run_services.open_turn(
             session, sess=sess, graph=graph, payload=payload.message, actor_id=user.id
         )
-        thinking_id = th.id
+        run_id = th.id
     await session.commit()
     await session.refresh(sess)
-    if thinking_id is not None:
-        runtime.submit(thinking_id)
+    if run_id is not None:
+        runtime.submit(run_id)
     return await _to_detail(session, sess)
 
 
@@ -213,22 +213,22 @@ async def send_message(
     graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    runtime: ThinkingRuntime = Depends(get_runtime),
+    runtime: TaskRuntime = Depends(get_runtime),
 ) -> SendMessageResponse:
-    """Record the ask and start thinking (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
+    """Record the ask and start run (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
     Returns as soon as the rows
     are committed; the reply settles over ``stream_url``. When the session's
     newest reply is a clarifying question, the text **answers it** — the same
-    thinking resumes instead of a new one opening (UC7 "let me type")."""
+    run resumes instead of a new one opening (UC7 "let me type")."""
     sess = await sessions.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
-    waiting = await thinking_services.awaiting_thinking(session, sess=sess)
+    waiting = await run_services.awaiting_run(session, sess=sess)
     if waiting is not None:
-        user_msg, assistant_msg = await thinking_services.resume_turn(
-            session, sess=sess, thinking=waiting, answer=payload.content
+        user_msg, assistant_msg = await run_services.resume_turn(
+            session, sess=sess, run=waiting, answer=payload.content
         )
         th = waiting
     else:
-        user_msg, assistant_msg, th = await thinking_services.open_turn(
+        user_msg, assistant_msg, th = await run_services.open_turn(
             session, sess=sess, graph=graph, payload=payload, actor_id=user.id
         )
     await session.commit()
@@ -239,8 +239,8 @@ async def send_message(
         user_message=SessionMessageRead.model_validate(user_msg),
         assistant_message=SessionMessageRead.model_validate(assistant_msg),
         result=None,
-        thinking_id=th.id,
-        stream_url=thinking_services.stream_url(username, graphSlug, th.id),
+        run_id=th.id,
+        stream_url=run_services.stream_url(username, graphSlug, th.id),
     )
 
 
@@ -316,20 +316,20 @@ async def rerun_message(
     graph: Graph = Depends(require_graph_answering),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    runtime: ThinkingRuntime = Depends(get_runtime),
+    runtime: TaskRuntime = Depends(get_runtime),
 ) -> RerunResponse:
-    """Re-run a reply's query in place: a new thinking on the same thought (docs/for-developers/modules/ask/spec.md
+    """Re-run a reply's query in place: a new run on the same run_ask (docs/for-developers/modules/ask/spec.md
     rethink).
     The reply's step list is replaced by the new run's; the result rides its stream."""
     sess = await sessions.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)
     message = await sessions.get_message_or_404(session, message_id=message_id, sess=sess)
-    th = await thinking_services.rerun_turn(session, sess=sess, graph=graph, message=message, actor_id=user.id)
+    th = await run_services.rerun_turn(session, sess=sess, graph=graph, message=message, actor_id=user.id)
     await session.commit()
     await session.refresh(message)
     runtime.submit(th.id)
     return RerunResponse(
         message=SessionMessageRead.model_validate(message),
         result=None,
-        thinking_id=th.id,
-        stream_url=thinking_services.stream_url(username, graphSlug, th.id),
+        run_id=th.id,
+        stream_url=run_services.stream_url(username, graphSlug, th.id),
     )

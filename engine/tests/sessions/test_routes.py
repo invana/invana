@@ -20,7 +20,7 @@ from invana.apps.graphs.models import Graph
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.runtime.interpreter import ThinkingRuntime
+from invana.runtime.interpreter import TaskRuntime
 from invana.server.app import create_app
 from invana.server.graphs.deps import (
     require_graph_answering,
@@ -59,10 +59,10 @@ async def client(session_factory):
     app = create_app()
     app.state.graph_connection_manager = object()  # never called on CRUD / nl routes
     # Lifespan doesn't run under ASGITransport — wire what the routes read off
-    # app.state by hand. The runtime is real: a ql send runs a thinking whose
+    # app.state by hand. The runtime is real: a ql send runs a run whose
     # execute step fails (no connector), which is exactly the path we assert.
     app.state.db_session_factory = session_factory
-    app.state.thinking_runtime = ThinkingRuntime(
+    app.state.task_runtime = TaskRuntime(
         session_factory=session_factory, manager=app.state.graph_connection_manager, encryption_key="x"
     )
 
@@ -136,28 +136,28 @@ class TestSessionsRoutes:
         assert (await client.get(f"{BASE}/nope")).status_code == 404
 
 
-class TestThinkingRoutes:
+class TestTaskRunRoutes:
     async def test_send_opens_a_thinking_and_the_trace_is_on_the_record(self, client):
-        """A ql send returns 202 with a thinking; the run settles in the background
+        """A ql send returns 202 with a run; the run settles in the background
         (the execute step fails here — no graph connection in this harness) and
-        the steps are readable on the thinking, on the session detail, and as a
+        the steps are readable on the run, on the session detail, and as a
         replayed stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md · UC4 · UC6 · UC12)."""
         sid = (await client.post(BASE, json={})).json()["id"]
         resp = await client.post(f"{BASE}/{sid}/messages", json={"content": "MATCH (n) RETURN n LIMIT 1", "mode": "ql"})
         assert resp.status_code == 202
         body = resp.json()
-        thinking_id = body["thinking_id"]
+        run_id = body["run_id"]
         assert body["assistant_message"]["status"] == "running"
-        assert body["assistant_message"]["thinking_id"] == thinking_id
-        assert body["stream_url"].endswith(f"/thinkings/{thinking_id}/stream")
+        assert body["assistant_message"]["run_id"] == run_id
+        assert body["stream_url"].endswith(f"/runs/{run_id}/stream")
 
         # Let the background run settle.
-        runtime = client._transport.app.state.thinking_runtime
-        task = runtime._tasks.get(thinking_id)
+        runtime = client._transport.app.state.task_runtime
+        task = runtime._tasks.get(run_id)
         if task is not None:
             await task
 
-        th = (await client.get(f"{BASE.replace('/sessions', '/thinkings')}/{thinking_id}")).json()
+        th = (await client.get(f"{BASE.replace('/sessions', '/runs')}/{run_id}")).json()
         assert th["workflow_key"] == "ql-query"
         assert th["status"] == "failed"
         by_key = {s["task_key"]: s for s in th["steps"]}
@@ -169,7 +169,7 @@ class TestThinkingRoutes:
         detail = (await client.get(f"{BASE}/{sid}")).json()
         reply = detail["messages"][1]
         assert reply["status"] == "error"
-        assert reply["thinking_id"] == thinking_id
+        assert reply["run_id"] == run_id
         # A QL ask through a planning agent is Plan (a template match, no LLM)
         # then the seeded tail — docs/for-developers/modules/agents/spec.md's table for `kind = ql`.
         assert [s["label"] for s in reply["steps"]] == ["Plan", "Validate", "Execute", "Project", "Verify"]
@@ -179,22 +179,22 @@ class TestThinkingRoutes:
             async for line in stream.aiter_lines():
                 if line.startswith("event: "):
                     kinds.append(line.removeprefix("event: "))
-                if line == "event: thinking.done":
+                if line == "event: run.done":
                     break
-        assert kinds[0] == "thinking.started"
+        assert kinds[0] == "run.started"
         assert "step.started" in kinds and "diagnosis" in kinds
-        assert kinds[-1] == "thinking.done"
+        assert kinds[-1] == "run.done"
 
     async def test_send_refuses_a_write_before_running_it(self, client):
         """Validate is a step on the record: a mutating query never reaches execute (UC4)."""
         sid = (await client.post(BASE, json={})).json()["id"]
         resp = await client.post(f"{BASE}/{sid}/messages", json={"content": "MATCH (n) DELETE n", "mode": "ql"})
-        thinking_id = resp.json()["thinking_id"]
-        runtime = client._transport.app.state.thinking_runtime
-        task = runtime._tasks.get(thinking_id)
+        run_id = resp.json()["run_id"]
+        runtime = client._transport.app.state.task_runtime
+        task = runtime._tasks.get(run_id)
         if task is not None:
             await task
-        th = (await client.get(f"{BASE.replace('/sessions', '/thinkings')}/{thinking_id}")).json()
+        th = (await client.get(f"{BASE.replace('/sessions', '/runs')}/{run_id}")).json()
         by_key = {s["task_key"]: s for s in th["steps"]}
         assert by_key["validate_query"]["status"] == "failed"
         assert by_key["validate_query"]["error"]["cause"] == "query_not_read_only"

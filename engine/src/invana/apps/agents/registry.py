@@ -270,7 +270,7 @@ MODELLER = SeededAgent(
 # expensive shape: one question becoming four.
 #
 # The bounds are enforced by the interpreter, never by the prompt (DG2): depth 2,
-# three children per thinking, and a child's allow-list, skills, budget and LLM
+# three children per run, and a child's allow-list, skills, budget and LLM
 # are all subsets of this one's.
 COORDINATOR = SeededAgent(
     key="coordinator",

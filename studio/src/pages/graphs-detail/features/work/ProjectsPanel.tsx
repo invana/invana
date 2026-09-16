@@ -31,8 +31,8 @@ import {
 	useProjectMutations,
 	useProjectPlanQuery,
 	useProjectsQuery,
+	useRunsQuery,
 	useTasksQuery,
-	useThinkingsQuery,
 } from "@/hooks/queries/useWork";
 import {
 	DetailBlock,
@@ -48,7 +48,7 @@ import type {
 	Project,
 	ProjectUpdate,
 	Task,
-	ThinkingSummary,
+	TaskRunSummary,
 } from "@/types/work";
 import { ClampedText } from "@/ui/ClampedText";
 import { FilterSelect } from "@/ui/FilterSelect";
@@ -144,7 +144,7 @@ export function ProjectsDrawerBody({
 	});
 	// Where each task's run has got to — `Execute 5/7`. One list for the whole
 	// graph, indexed by task, rather than a request per row.
-	const runs = useThinkingsQuery(
+	const runs = useRunsQuery(
 		username,
 		graphSlug,
 		{ limit: 200 },
@@ -156,7 +156,7 @@ export function ProjectsDrawerBody({
 	// Newest run per task: the endpoint returns newest-first, so the first hit
 	// wins and a rethink does not resurrect the previous run's position.
 	const runByTask = useMemo(() => {
-		const byTask = new Map<string, ThinkingSummary>();
+		const byTask = new Map<string, TaskRunSummary>();
 		for (const run of runs.data?.items ?? [])
 			if (run.task_id && !byTask.has(run.task_id)) byTask.set(run.task_id, run);
 		return byTask;
@@ -318,7 +318,7 @@ function ProjectDetail({
 	isLoading: boolean;
 	selectedTaskId: string | null;
 	planTask: PlanTask | null;
-	runByTask: Map<string, ThinkingSummary>;
+	runByTask: Map<string, TaskRunSummary>;
 	onSelectTask: (id: string | null) => void;
 	onOpenTask?: (id: string) => void;
 	onOpenAgent?: (id: string) => void;
@@ -914,7 +914,7 @@ function ProjectDetailsTab({
 function taskProgress(
 	full: Task | undefined,
 	task: PlanTask,
-	run: ThinkingSummary | undefined,
+	run: TaskRunSummary | undefined,
 ): string {
 	const bits: string[] = [];
 	// A running task says where its plan has got to — the hi-fi's `Execute 5/7`.

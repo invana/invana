@@ -218,7 +218,7 @@ export const tasksApi = {
 			method: "POST",
 		}),
 
-	/** The note becomes a new Thought on the same task — append-only. */
+	/** The note becomes a new Ask on the same task — append-only. */
 	reject: (username: string, graphSlug: string, id: string, note: string) =>
 		request<Task>(`${base(username, graphSlug)}/tasks/${id}/reject`, {
 			method: "POST",
@@ -273,7 +273,7 @@ export const workflowsApi = {
 		username: string,
 		graphSlug: string,
 		data: {
-			thinking_id: string;
+			run_id: string;
 			key: string;
 			description?: string;
 			intents?: string[];

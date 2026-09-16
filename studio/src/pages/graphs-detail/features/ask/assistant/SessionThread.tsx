@@ -4,7 +4,7 @@ import {
 	AssistantTurn,
 	PromptTurn,
 } from "@/pages/graphs-detail/features/ask/assistant/SessionTurn";
-import { useThinkingStore } from "@/stores/thinking.store";
+import { useRunStore } from "@/stores/run.store";
 import type { QueryResponse } from "@/types/query";
 import {
 	type Session,
@@ -51,12 +51,12 @@ export function SessionThread({
 	onVote,
 	onLoadToCanvas,
 }: SessionThreadProps) {
-	const thinkingViews = useThinkingStore((s) => s.views);
+	const runViews = useRunStore((s) => s.views);
 
 	// A clarifying question, once answered, is done being a chat turn — it was
 	// a step inside the run, not a separate exchange (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md, reference
 	// mock's `resume()`: one turn mutates in place, never a second one). Once
-	// a later reply resumes the same thinking, fold the question (and the
+	// a later reply resumes the same run, fold the question (and the
 	// user's answer right after it) out of the transcript; the full
 	// back-and-forth still lives in the Tasks timeline, grouped under the
 	// original question. Still shown live, while the run is genuinely waiting.
@@ -66,9 +66,7 @@ export function SessionThread({
 			if (m.role !== "assistant" || !isClarification(m)) return;
 			const resolved = session.messages.some(
 				(later, j) =>
-					j > i &&
-					later.role === "assistant" &&
-					later.thinkingId === m.thinkingId,
+					j > i && later.role === "assistant" && later.runId === m.runId,
 			);
 			if (!resolved) return;
 			hidden.add(m.id);
@@ -136,7 +134,7 @@ export function SessionThread({
 				const { steps, clarifications } = timelineFor(
 					session.messages,
 					message,
-					message.thinkingId ? thinkingViews[message.thinkingId] : undefined,
+					message.runId ? runViews[message.runId] : undefined,
 				);
 				return (
 					<div

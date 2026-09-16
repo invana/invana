@@ -1,34 +1,33 @@
-// Live thinking state (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). One view per thinking, folded from its
+// Live run state (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). One view per run, folded from its
 // stream by `apply` — the only place emissions are interpreted. Settled
 // replies read their steps from the session detail; this store is for what's
 // moving right now (and keeps the reasoning / diagnosis / result that only
 // ride the stream, so they stay visible after the reply settles).
 
-import { stepFromFrame } from "@/services/api/thinkings";
+import { stepFromFrame } from "@/services/api/runs";
 import type { Emission } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";
 import type {
+	AskFrame,
 	Diagnosis,
 	QueryProposed,
-	ThinkingStatus,
-	ThinkingStep,
-	ThinkingView,
-	ThoughtFrame,
-} from "@/types/thinking";
+	RunNode,
+	RunStatus,
+	RunView,
+} from "@/types/run";
 import { create } from "zustand";
 
 interface ThinkingState {
-	views: Record<string, ThinkingView>;
-	/** Register a thinking before its stream opens (or from a session detail). */
+	views: Record<string, RunView>;
+	/** Register a run before its stream opens (or from a session detail). */
 	seed: (
-		view: Pick<ThinkingView, "id" | "sessionId" | "messageId"> &
-			Partial<ThinkingView>,
+		view: Pick<RunView, "id" | "sessionId" | "messageId"> & Partial<RunView>,
 	) => void;
-	apply: (thinkingId: string, e: ThoughtFrame) => void;
-	remove: (thinkingId: string) => void;
+	apply: (runId: string, e: AskFrame) => void;
+	remove: (runId: string) => void;
 }
 
-function upsertStep(steps: ThinkingStep[], step: ThinkingStep): ThinkingStep[] {
+function upsertStep(steps: RunNode[], step: RunNode): RunNode[] {
 	const idx = steps.findIndex((s) => s.id === step.id);
 	const next =
 		idx === -1
@@ -37,14 +36,14 @@ function upsertStep(steps: ThinkingStep[], step: ThinkingStep): ThinkingStep[] {
 	return next.sort((a, b) => a.seq - b.seq || a.attempt - b.attempt);
 }
 
-function fold(view: ThinkingView, e: ThoughtFrame): ThinkingView {
+function fold(view: RunView, e: AskFrame): RunView {
 	const p = e.payload;
-	const v: ThinkingView = { ...view, seq: Math.max(view.seq, e.seq) };
+	const v: RunView = { ...view, seq: Math.max(view.seq, e.seq) };
 	switch (e.kind) {
-		case "thinking.started":
+		case "run.started":
 			return {
 				...v,
-				status: "thinking",
+				status: "run",
 				workflow: (p.workflow as string | undefined) ?? v.workflow,
 			};
 		case "step.started":
@@ -112,13 +111,13 @@ function fold(view: ThinkingView, e: ThoughtFrame): ThinkingView {
 			};
 		case "diagnosis":
 			return { ...v, diagnosis: p as unknown as Diagnosis };
-		case "thinking.done":
+		case "run.done":
 			return {
 				...v,
-				status: (p.status as ThinkingStatus) ?? "succeeded",
+				status: (p.status as RunStatus) ?? "succeeded",
 				outcome: p.outcome ? String(p.outcome) : undefined,
 			};
-		case "thinking.cancelled":
+		case "run.cancelled":
 			return { ...v, status: "cancelled" };
 		default:
 			return v;
@@ -190,12 +189,12 @@ function foldEmission(frame: {
 }
 
 /** A view's resting state. A function, not a constant — `steps` is mutable, and
- *  one shared array across every thinking would be a cross-talk bug. */
-function freshView(): Pick<ThinkingView, "status" | "steps" | "seq"> {
+ *  one shared array across every run would be a cross-talk bug. */
+function freshView(): Pick<RunView, "status" | "steps" | "seq"> {
 	return { status: "queued", steps: [], seq: 0 };
 }
 
-export const useThinkingStore = create<ThinkingState>((set) => ({
+export const useRunStore = create<ThinkingState>((set) => ({
 	views: {},
 	seed: (view) =>
 		set((state) => ({
@@ -212,20 +211,20 @@ export const useThinkingStore = create<ThinkingState>((set) => ({
 				},
 			},
 		})),
-	apply: (thinkingId, e) =>
+	apply: (runId, e) =>
 		set((state) => {
-			const current = state.views[thinkingId];
+			const current = state.views[runId];
 			if (!current || e.seq <= current.seq) return state;
-			return { views: { ...state.views, [thinkingId]: fold(current, e) } };
+			return { views: { ...state.views, [runId]: fold(current, e) } };
 		}),
-	remove: (thinkingId) =>
+	remove: (runId) =>
 		set((state) => {
-			const { [thinkingId]: _dropped, ...rest } = state.views;
+			const { [runId]: _dropped, ...rest } = state.views;
 			return { views: rest };
 		}),
 }));
 
-/** Steps of the queued plan a thinking shows before its stream arrives. */
-export function seedSteps(steps: ThinkingStep[]): ThinkingStep[] {
+/** Steps of the queued plan a run shows before its stream arrives. */
+export function seedSteps(steps: RunNode[]): RunNode[] {
 	return [...steps].sort((a, b) => a.seq - b.seq || a.attempt - b.attempt);
 }

@@ -1574,8 +1574,8 @@ export function GraphDetailPage() {
 				"explorer.language": payload.mode === "ql" ? payload.language : "",
 			},
 			// `send` records the ask into a session (creating + opening one when
-			// none is active) and opens a thinking (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). It returns as soon as
-			// the engine has accepted the ask; the result arrives on the thinking's
+			// none is active) and opens a run (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). It returns as soon as
+			// the engine has accepted the ask; the result arrives on the run's
 			// stream and is handled by `handleStreamResult`.
 			async () => {
 				const { sessionId } = await send(payload, {
@@ -1592,7 +1592,7 @@ export function GraphDetailPage() {
 		);
 	};
 
-	// A query result landed on a thinking's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): render it inline
+	// A query result landed on a run's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): render it inline
 	// against its reply, and paint it when the run asked for that — the first
 	// result of a new session (onto the canvas created above) or a restore.
 	streamResultRef.current = (sessionId, messageId, result) => {

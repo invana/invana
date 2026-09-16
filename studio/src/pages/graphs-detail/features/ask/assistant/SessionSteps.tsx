@@ -1,6 +1,6 @@
 import { formatCompactCount } from "@/lib/format";
 import { formatDuration } from "@/lib/time";
-import type { ThinkingStep, ThinkingStepStatus } from "@/types/thinking";
+import type { RunNode, RunNodeStatus } from "@/types/run";
 import {
 	ChatSessionActivitySubLine,
 	ChatSessionDisclosure,
@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 
 // ── Status mapping ────────────────────────────────────────────────────────────
 
-const TASK_STATUS: Record<ThinkingStepStatus, ChatSessionTaskStatus> = {
+const TASK_STATUS: Record<RunNodeStatus, ChatSessionTaskStatus> = {
 	queued: "queued",
 	running: "running",
 	needs_input: "needs-input",
@@ -32,17 +32,14 @@ export function useTicker(active: boolean): number {
 	return now;
 }
 
-function stepDuration(step: ThinkingStep, now: number): string {
+function stepDuration(step: RunNode, now: number): string {
 	if (!step.startedAt) return "";
 	const end = step.finishedAt?.getTime() ?? now;
 	return formatDuration(Math.max(0, end - step.startedAt.getTime()));
 }
 
 /** The one-liner a step row shows for its status. */
-function stepDescription(
-	step: ThinkingStep,
-	nextAttempt?: ThinkingStep,
-): string {
+function stepDescription(step: RunNode, nextAttempt?: RunNode): string {
 	if (step.status === "failed" && nextAttempt) {
 		return `retrying ${nextAttempt.attempt}/3 · ${step.error?.message ?? step.detail}`;
 	}
@@ -52,14 +49,14 @@ function stepDescription(
 	return step.detail;
 }
 
-export function totalDuration(steps: ThinkingStep[]): number {
+export function totalDuration(steps: RunNode[]): number {
 	return steps.reduce((sum, s) => {
 		if (!s.startedAt || !s.finishedAt) return sum;
 		return sum + (s.finishedAt.getTime() - s.startedAt.getTime());
 	}, 0);
 }
 
-export function isLiveStep(s: ThinkingStep): boolean {
+export function isLiveStep(s: RunNode): boolean {
 	return s.status === "running";
 }
 
@@ -117,14 +114,14 @@ function OptionRow({
 }
 
 export interface StepListProps {
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	/** The model's rationale streamed under the running Understand step (UC2). */
 	reasoning?: string;
 	/** Rows are clickable when a trace can open. */
-	onOpenTrace?: (step: ThinkingStep) => void;
+	onOpenTrace?: (step: RunNode) => void;
 	openTraceId?: string | null;
 	/** Wrap rows with the trace disclosure of the open step. */
-	renderTrace?: (step: ThinkingStep) => React.ReactNode;
+	renderTrace?: (step: RunNode) => React.ReactNode;
 	/** Clarifying rounds to nest under their step, keyed by step id — one entry
 	 *  per question the step asked, in the order it asked them. */
 	clarifications?: Map<string, StepClarification[]>;
@@ -306,7 +303,7 @@ export function StepTrace({
 	step,
 	onClose,
 }: {
-	step: ThinkingStep;
+	step: RunNode;
 	onClose: () => void;
 }) {
 	const meta = [
@@ -353,7 +350,7 @@ export function StepTrace({
 // ── Collapsed summary ─────────────────────────────────────────────────────────
 
 /**
- * The one line a settled reply keeps (UC6): `✻ Thought for 2.4s · 4 of 4 steps`.
+ * The one line a settled reply keeps (UC6): `✻ Ask for 2.4s · 4 of 4 steps`.
  * Click to reopen the list.
  */
 export function StepsSummary({
@@ -361,7 +358,7 @@ export function StepsSummary({
 	status,
 	onClick,
 }: {
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	status: "ok" | "error" | "stopped";
 	onClick: () => void;
 }) {
@@ -373,7 +370,7 @@ export function StepsSummary({
 			? "Failed after"
 			: status === "stopped"
 				? "Stopped after"
-				: "Thought for";
+				: "Ask for";
 	return (
 		<button
 			type="button"

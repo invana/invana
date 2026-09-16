@@ -5,7 +5,7 @@
  * rather than a log dump:
  *
  * - **The `on behalf of` line under every agent row.** It is written by the
- *   engine from the root thinking, never from task input — so it is the one
+ *   engine from the root run, never from task input — so it is the one
  *   thing in the tree a prompt cannot influence.
  * - **Skills are labelled by certainty.** *offered* is a fact about the prompt;
  *   *reported* is the model's own claim, and the badge says so. Nothing here

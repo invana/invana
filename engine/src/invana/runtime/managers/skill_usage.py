@@ -1,6 +1,6 @@
 """Where a Skill was carried, offered and reported.
 
-Lives in `runtime` rather than `apps/skills` because it reads `thinking_steps`:
+Lives in `runtime` rather than `apps/skills` because it reads `run_nodes`:
 an app is band 2 and the runtime is band 3, so `apps/skills` may not import it
 (migration-plan §3). The runtime importing `apps/agents` and `apps/skills` is
 downward, and legal.
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.agents.schemas import AgentRead, SkillUsageResponse, SkillUsageStep
 from invana.apps.skills.models import Skill
-from invana.runtime.querysets import ThinkingStepQuerySet
+from invana.runtime.querysets import TaskRunQuerySet
 
 # Steps are filtered in Python on a JSON column, so the scan is bounded and the
 # page is taken after filtering. Widening this is a query change, not a limit.
@@ -25,7 +25,7 @@ _SCAN = 400
 
 
 class SkillUsageManager:
-    querysets = ThinkingStepQuerySet()
+    querysets = TaskRunQuerySet()
     agents = AgentQuerySet()
 
     async def for_skill(
@@ -40,7 +40,7 @@ class SkillUsageManager:
         rows = await self.querysets.recent_for_graph(session, graph_id=graph_id, limit=_SCAN)
         steps = [
             SkillUsageStep(
-                thinking_id=row.thinking_id,
+                run_id=row.parent_run_id,
                 step_id=row.id,
                 label=row.label,
                 task_key=row.task_key,

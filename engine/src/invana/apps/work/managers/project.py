@@ -1,6 +1,6 @@
 """Project rules — the folder a task is filed in (docs/for-developers/modules/work/spec.md).
 
-Archiving freezes a project's tasks read-only. Running thinkings still finish:
+Archiving freezes a project's tasks read-only. Running runs still finish:
 freezing is about what a person or an agent may *start*, not about killing work
 already in flight.
 """

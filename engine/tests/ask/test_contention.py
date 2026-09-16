@@ -12,10 +12,10 @@ from invana.runtime.contention import GraphSlots, Refused
 GRAPH = "g1"
 
 
-def admit(slots: GraphSlots, thinking_id: str, *, ceiling=2, policy="queue", triggered_by="user"):
+def admit(slots: GraphSlots, run_id: str, *, ceiling=2, policy="queue", triggered_by="user"):
     return slots.admit(
         graph_id=GRAPH,
-        thinking_id=thinking_id,
+        run_id=run_id,
         ceiling=ceiling,
         policy=policy,
         triggered_by=triggered_by,
@@ -69,7 +69,7 @@ class TestPrecedence:
         # The person queued second and is first in line anyway (CC3).
         assert slots.position(GRAPH, "asked") == 1
         assert slots.position(GRAPH, "sched") == 2
-        assert slots.release(graph_id=GRAPH, thinking_id="a") == "asked"
+        assert slots.release(graph_id=GRAPH, run_id="a") == "asked"
 
     def test_otherwise_first_in_first_served(self):
         slots = GraphSlots()
@@ -78,7 +78,7 @@ class TestPrecedence:
         admit(slots, "first", triggered_by="schedule")
         admit(slots, "second", triggered_by="schedule")
 
-        assert slots.release(graph_id=GRAPH, thinking_id="a") == "first"
+        assert slots.release(graph_id=GRAPH, run_id="a") == "first"
 
 
 class TestLeavingTheQueue:
@@ -90,14 +90,14 @@ class TestLeavingTheQueue:
         admit(slots, "d")
         assert slots.position(GRAPH, "d") == 2
 
-        assert slots.withdraw(graph_id=GRAPH, thinking_id="c") is True
+        assert slots.withdraw(graph_id=GRAPH, run_id="c") is True
         assert slots.position(GRAPH, "d") == 1
         assert slots.queued_count(GRAPH) == 1
 
     def test_a_release_with_nobody_waiting_hands_the_slot_to_nobody(self):
         slots = GraphSlots()
         admit(slots, "a")
-        assert slots.release(graph_id=GRAPH, thinking_id="a") is None
+        assert slots.release(graph_id=GRAPH, run_id="a") is None
         assert slots.running_count(GRAPH) == 0
 
     def test_the_snapshot_says_what_is_waiting_behind_what(self):
@@ -108,5 +108,5 @@ class TestLeavingTheQueue:
 
         snapshot = slots.snapshot(GRAPH)
         assert snapshot["running"] == ["a", "b"]
-        assert snapshot["queued"][0]["thinking_id"] == "sched"
+        assert snapshot["queued"][0]["run_id"] == "sched"
         assert snapshot["queued"][0]["position"] == 1

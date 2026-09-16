@@ -29,8 +29,8 @@ export interface ImportJobSummary {
 	kind: RunKind;
 	status: JobStatus;
 	model_version_id: string | null;
-	/** The thinking this run ran as — its trace is the step card an answer uses. */
-	thinking_id: string | null;
+	/** The run this run ran as — its trace is the step card an answer uses. */
+	run_id: string | null;
 	records_total: number;
 	records_processed: number;
 	error_count: number;

@@ -1,4 +1,4 @@
-"""Pydantic read/request models for thinkings
+"""Pydantic read/request models for runs
 (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md)."""
 
 from __future__ import annotations
@@ -8,11 +8,13 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class ThinkingStepRead(BaseModel):
+class RunNodeRead(BaseModel):
+    """One node of a run, read as a row of the trace."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    thinking_id: str
+    parent_run_id: str | None = None
     message_id: str | None = None
     seq: int
     task_key: str
@@ -29,13 +31,15 @@ class ThinkingStepRead(BaseModel):
     tokens_out: int | None = None
 
 
-class ThinkingRead(BaseModel):
+class TaskRunRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    thought_id: str
     graph_id: str
     workflow_key: str
+    #: The ask this run carries, when it is a root. A node has none.
+    ask_kind: str | None = None
+    body: str | None = None
     status: str
     # How it ended, said the way a reader would say it: ``answered`` ·
     # ``cannot_answer`` · ``failed`` · ``cancelled``
@@ -47,17 +51,17 @@ class ThinkingRead(BaseModel):
     finished_at: datetime | None = None
     error: dict | None = None
     stream_seq: int
-    steps: list[ThinkingStepRead] = []
+    steps: list[RunNodeRead] = []
 
 
-class ThinkingSummary(BaseModel):
+class TaskRunSummary(BaseModel):
     """One run, as a **list** row — the plan and its verdict, without the steps.
 
     Two surfaces read this and they want the same five facts: an agent's
     *Recent plans* (what has this agent actually run?) and the Workflows
     library's *candidates* (which generated plans served and were never
     promoted?). Returning the step rows here would make either list an order of
-    magnitude larger for nothing — the trace is a per-thinking fetch.
+    magnitude larger for nothing — the trace is a per-run fetch.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -66,8 +70,8 @@ class ThinkingSummary(BaseModel):
     workflow_key: str
     status: str
     #: ``template:<key>@<v>`` · ``generated`` · ``envelope`` · ``promoted:<key>``.
-    plan_source: str | None = None
-    plan_version: int = 0
+    plan_origin: str | None = None
+    plan_revision: int = 0
     replans: int = 0
     agent_id: str | None = None
     task_id: str | None = None
@@ -84,16 +88,16 @@ class ThinkingSummary(BaseModel):
     #: *Verify*'s verdict — ``yes`` · ``partial`` · ``no``. ``None`` means the
     #: run never reached Verify, which is **not** the same as "did not serve".
     served: str | None = None
-    #: True once some library entry records this thinking as its origin.
+    #: True once some library entry records this run as its origin.
     promoted: bool = False
 
 
-class ThinkingListResponse(BaseModel):
-    items: list[ThinkingSummary]
+class TaskRunListResponse(BaseModel):
+    items: list[TaskRunSummary]
     total: int
 
 
-class ResumeThinking(BaseModel):
+class ResumeTaskRun(BaseModel):
     """The user's answer to a clarification (docs/for-developers/modules/ask/spec.md pause / resume)."""
 
     answer: str = Field(..., min_length=1)
@@ -168,20 +172,23 @@ class TraceStep(BaseModel):
     # the model's own report (RT3).
     skills_offered: list = Field(default_factory=list)
     skills_applied: list = Field(default_factory=list)
-    child_thinking_id: str | None = None
+    #: The run this node delegated, if it delegated one. **Derived** — a child
+    #: names its delegating node in `parent_run_id`, so the id is read from the
+    #: tree rather than stored a second time where it could disagree.
+    child_run_id: str | None = None
 
 
 class TraceRead(BaseModel):
     """The whole run, after the fact — part of the answer, not an admin view (RT1)."""
 
-    thinking_id: str
+    run_id: str
     workflow_key: str
     status: str
     outcome: str | None = None
     agent_id: str | None = None
     agent_version: int | None = None
-    plan_source: str | None = None
-    plan_version: int = 0
+    plan_origin: str | None = None
+    plan_revision: int = 0
     started_at: datetime | None = None
     finished_at: datetime | None = None
     duration_ms: int | None = None
@@ -204,11 +211,11 @@ class AnswerPrompt(BaseModel):
     value: dict = Field(default_factory=dict)
 
 
-class PromptAnswerRead(BaseModel):
+class TaskPromptRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    thinking_id: str
+    run_id: str
     step_seq: int
     template_id: str | None = None
     answered_by_kind: str

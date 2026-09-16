@@ -6,8 +6,8 @@ The two rules that shape everything here:
    a ``user`` principal accepts. That is the governance seam, and the capture
    signal the learning loop reads (docs/for-developers/modules/work/spec.md,
    docs/for-developers/modules/agents/spec.md).
-2. **Assignment opens exactly one thinking.** A Task is worked *through*
-   thoughts, never run — so there is no second execution path to keep in step
+2. **Assignment opens exactly one run.** A Task is worked *through*
+   runs, never run — so there is no second execution path to keep in step
    with the session one (R1).
 """
 
@@ -181,7 +181,7 @@ class TaskManager:
         """Hand the task to a person or an agent.
 
         For an agent this is the whole trigger: the assignment opens exactly one
-        thinking, and the thinking is what moves the task to ``in_progress``. A
+        run, and the run is what moves the task to ``in_progress``. A
         *blocked* task is the one exception — the agent does nothing and holds no
         budget until the last dependency closes.
         """
@@ -257,22 +257,20 @@ class TaskManager:
         on_behalf_of: str,
         cause: Event | None = None,
     ) -> None:
-        """Open the one thinking an assignment opens.
+        """Open the one run an assignment opens.
 
         Deferred import: the runtime reaches back into tasks to settle a result,
         and the cycle is real rather than accidental — the two halves of "a task
-        is worked through as thoughts".
+        is worked through as runs".
         """
-        from invana.runtime.services import open_task_thinking
+        from invana.runtime.services import open_todo_run
 
         if not agent.is_available:
             task.status = TaskStatus.blocked.value
             task.blocked_reason = f"'{agent.name}' is {agent.status}"
             return
 
-        thinking = await open_task_thinking(
-            session, graph=graph, task=task, agent=agent, on_behalf_of_user_id=on_behalf_of
-        )
+        run = await open_todo_run(session, graph=graph, task=task, agent=agent, on_behalf_of_user_id=on_behalf_of)
         task.status = TaskStatus.in_progress.value
         task.blocked_reason = None
         await emit_event(
@@ -283,12 +281,12 @@ class TaskManager:
             graph_id=graph.id,
             project_id=task.project_id,
             task_id=task.id,
-            thinking_id=thinking.id,
+            run_id=run.id,
             actor_kind=ActorKind.agent,
             actor_id=agent.id,
             on_behalf_of_user_id=on_behalf_of,
             parent_event_id=cause.id if cause else None,
-            details={"actor_name": agent.name, "thinking_id": thinking.id},
+            details={"actor_name": agent.name, "run_id": run.id},
             trace_id=current_trace_id(),
         )
 
@@ -303,7 +301,7 @@ class TaskManager:
         actor_id: str | None,
         actor_name: str | None = None,
         on_behalf_of_user_id: str | None = None,
-        thinking_id: str | None = None,
+        run_id: str | None = None,
     ) -> Task:
         """The assignee's final statement → ``review``.
 
@@ -315,7 +313,7 @@ class TaskManager:
             raise ConflictError(f"{len(open_children)} sub-task(s) are still open.")
         task.result = {
             "summary": payload.summary,
-            "thinking_ids": payload.thinking_ids,
+            "run_ids": payload.run_ids,
             "emitted": payload.emitted,
         }
         task.status = TaskStatus.review.value
@@ -327,7 +325,7 @@ class TaskManager:
             graph_id=graph.id,
             project_id=task.project_id,
             task_id=task.id,
-            thinking_id=thinking_id,
+            run_id=run_id,
             actor_kind=actor_kind,
             actor_id=actor_id,
             on_behalf_of_user_id=on_behalf_of_user_id,
@@ -385,9 +383,9 @@ class TaskManager:
         if task.assignee_kind == "agent" and task.assignee_id:
             agent = await session.get(Agent, task.assignee_id)
             if agent is not None:
-                from invana.runtime.services import open_task_thinking
+                from invana.runtime.services import open_todo_run
 
-                thinking = await open_task_thinking(
+                run = await open_todo_run(
                     session,
                     graph=graph,
                     task=task,
@@ -404,7 +402,7 @@ class TaskManager:
                     graph_id=graph.id,
                     project_id=task.project_id,
                     task_id=task.id,
-                    thinking_id=thinking.id,
+                    run_id=run.id,
                     actor_kind=ActorKind.agent,
                     actor_id=agent.id,
                     on_behalf_of_user_id=actor.id,
@@ -516,7 +514,7 @@ class TaskManager:
 
     def _lifecycle(self):
         """Deferred: the runtime is band 3 and an app may not import it at module
-        scope. Retiring a task's ephemeral agents reads `thinkings`, so it lives
+        scope. Retiring a task's ephemeral agents reads `runs`, so it lives
         there (migration-plan §18.1.1 S1)."""
         from invana.runtime.managers import AgentLifecycleManager
 

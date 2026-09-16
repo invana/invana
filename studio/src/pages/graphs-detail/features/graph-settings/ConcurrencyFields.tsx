@@ -48,7 +48,7 @@ export function ConcurrencyFields({ username, graphSlug }: Props) {
 
 	useEffect(() => {
 		if (!graph) return;
-		setCeiling(String(graph.max_concurrent_thinkings ?? 4));
+		setCeiling(String(graph.max_concurrent_runs ?? 4));
 		setPolicy(graph.concurrency_policy ?? "queue");
 	}, [graph]);
 
@@ -63,7 +63,7 @@ export function ConcurrencyFields({ username, graphSlug }: Props) {
 	if (!graph) return null;
 
 	const dirty =
-		Number(ceiling) !== graph.max_concurrent_thinkings ||
+		Number(ceiling) !== graph.max_concurrent_runs ||
 		policy !== graph.concurrency_policy;
 
 	return (
@@ -129,7 +129,7 @@ export function ConcurrencyFields({ username, graphSlug }: Props) {
 								username,
 								graphSlug,
 								data: {
-									max_concurrent_thinkings: Number(ceiling),
+									max_concurrent_runs: Number(ceiling),
 									concurrency_policy: policy,
 								},
 							},

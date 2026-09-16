@@ -332,7 +332,7 @@ class GraphManager:
             owner_username=owner.username if owner else "",
             member_count=member_count,
             has_connection=has_connection,
-            max_concurrent_thinkings=graph.max_concurrent_thinkings,
+            max_concurrent_runs=graph.max_concurrent_runs,
             concurrency_policy=graph.concurrency_policy,
             created_at=graph.created_at,
             updated_at=graph.updated_at,

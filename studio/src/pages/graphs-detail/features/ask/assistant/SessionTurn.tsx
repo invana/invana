@@ -17,14 +17,14 @@ import {
 	useTicker,
 } from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { stepsFor } from "@/pages/graphs-detail/features/ask/assistant/SessionTasksView";
-import { useThinkingStore } from "@/stores/thinking.store";
+import { useRunStore } from "@/stores/run.store";
 import type { QueryResponse } from "@/types/query";
+import { LIVE_THINKING_STATUSES, type RunNode } from "@/types/run";
 import {
 	type SessionContextTurn,
 	type SessionMessage,
 	isClarification,
 } from "@/types/session";
-import { LIVE_THINKING_STATUSES, type ThinkingStep } from "@/types/thinking";
 import {
 	ChatSessionActivityRow,
 	type ChatSessionActivityStatus,
@@ -90,7 +90,7 @@ export interface AssistantTurnProps {
 	 *  seamless list — same as the reference mock's `resume()`, which mutates
 	 *  a single turn in place rather than starting a second one. Falls back to
 	 *  this reply's own steps when omitted. */
-	steps?: ThinkingStep[];
+	steps?: RunNode[];
 	/** Clarifying rounds to nest under their step (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — see
 	 *  `StepList`'s `clarifications` prop. */
 	clarifications?: Map<string, StepClarification[]>;
@@ -107,17 +107,17 @@ export interface AssistantTurnProps {
 }
 
 /**
- * The assistant's turn (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). While its thinking runs the row is a live
+ * The assistant's turn (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). While its run runs the row is a live
  * plan: the current step with a spinner and elapsed, the step rows beneath it
  * moving as the stream arrives, the model's reasoning under Understand. Once
  * settled it is an activity row whose gutter dot carries the outcome —
  * success, info (a clarifying question back), warning (stopped), error — with
- * the step list folded to one line (`✻ Thought for …`) and reopenable.
+ * the step list folded to one line (`✻ Ask for …`) and reopenable.
  */
 export function AssistantTurn(props: AssistantTurnProps) {
 	const { message } = props;
-	const view = useThinkingStore((s) =>
-		message.thinkingId ? s.views[message.thinkingId] : undefined,
+	const view = useRunStore((s) =>
+		message.runId ? s.views[message.runId] : undefined,
 	);
 	const live = !!view && LIVE_THINKING_STATUSES.has(view.status);
 	if (message.status === "running" || live) {
@@ -143,8 +143,8 @@ function RunningTurn({
 	onSelectOption,
 	onTypeInstead,
 }: AssistantTurnProps) {
-	const view = useThinkingStore((s) =>
-		message.thinkingId ? s.views[message.thinkingId] : undefined,
+	const view = useRunStore((s) =>
+		message.runId ? s.views[message.runId] : undefined,
 	);
 	const steps = stepsProp ?? stepsFor(message, view);
 	const [openTraceId, setOpenTraceId] = useState<string | null>(null);
@@ -217,8 +217,8 @@ function SettledTurn({
 	onLoadToCanvas,
 	loadedToCanvas,
 }: AssistantTurnProps) {
-	const view = useThinkingStore((s) =>
-		message.thinkingId ? s.views[message.thinkingId] : undefined,
+	const view = useRunStore((s) =>
+		message.runId ? s.views[message.runId] : undefined,
 	);
 	const steps = stepsProp ?? stepsFor(message, view);
 	const isAsking =
@@ -388,7 +388,7 @@ function SettledTurn({
 		);
 	}
 
-	const renderTrace = (s: ThinkingStep) => (
+	const renderTrace = (s: RunNode) => (
 		<StepTrace step={s} onClose={() => setOpenTraceId(null)} />
 	);
 
@@ -513,7 +513,7 @@ function SettledTurn({
 					<ResultBlock
 						result={result}
 						onCanvas={loaded}
-						thinkingId={message.thinkingId}
+						runId={message.runId}
 					/>
 				</>
 			}

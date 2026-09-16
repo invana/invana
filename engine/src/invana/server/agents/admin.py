@@ -29,7 +29,7 @@ class AgentView(ModelView):
         "budget",
         "policy",
         "parent_agent_id",
-        "spawned_in_thinking_id",
+        "spawned_in_run_id",
         "version",
         "created_by_kind",
         "created_by_id",

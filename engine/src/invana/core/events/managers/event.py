@@ -67,8 +67,8 @@ class EventManager:
         parent_event_id: str | None = None,
         project_id: str | None = None,
         task_id: str | None = None,
-        thinking_id: str | None = None,
-        thinking_step_id: str | None = None,
+        run_id: str | None = None,
+        node_run_id: str | None = None,
         skill_ids: list[str] | None = None,
         details: dict | None = None,
         trace_id: str | None = None,
@@ -84,7 +84,7 @@ class EventManager:
         pre-docs/for-developers/modules/work/spec.md spelling, accepted so call sites migrate without a flag day.
 
         **An ``agent`` row must name the human it acted for.** ``on_behalf_of_user_id``
-        is set by the engine from the root thinking, never from anything an agent
+        is set by the engine from the root run, never from anything an agent
         can influence, and this helper refuses the row when it is missing — the
         attribution chain is only worth reading if it cannot be skipped
         (docs/for-developers/modules/work/spec.md, *attribution laundering*).
@@ -112,8 +112,8 @@ class EventManager:
             parent_event_id=parent_event_id,
             project_id=project_id,
             task_id=task_id,
-            thinking_id=thinking_id,
-            thinking_step_id=thinking_step_id,
+            run_id=run_id,
+            node_run_id=node_run_id,
             skill_ids=list(skill_ids or []),
             action=action,
             target_kind=target_kind,

@@ -11,7 +11,7 @@ import logging
 from datetime import UTC, datetime
 
 from invana.apps.sessions.models import SessionMessage
-from invana.runtime.models import ThinkingStep
+from invana.runtime.models import TaskRun
 from invana.runtime.workflows import Retry
 
 log = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ _TRANSIENT_RETRY = Retry(max_attempts=3, on=frozenset({"transient"}))
 _RETRY_BY_TASK: dict[str, Retry] = {"execute_graph_query": _TRANSIENT_RETRY}
 
 
-def _retry_for(wf, row: ThinkingStep) -> Retry:
+def _retry_for(wf, row: TaskRun) -> Retry:
     declared = next((s for s in getattr(wf, "steps", ()) if s.task_key == row.task_key), None)
     if declared is not None:
         return declared.retry
@@ -54,16 +54,15 @@ def _awaiting_detail(options: list[str]) -> str:
     return f"{n} option{'' if n == 1 else 's'} offered" if n else "waiting on your answer"
 
 
-def _step_payload(row: ThinkingStep) -> dict:
+def _step_payload(row: TaskRun) -> dict:
     return {
         "step_id": row.id,
         "message_id": row.message_id,
         "seq": row.seq,
-        "plan_step_id": row.step_id,
+        "plan_step_id": row.step_key,
         "task_key": row.task_key,
         "skills_offered": list(row.skills_offered or []),
         "skills_applied": list(row.skills_applied or []),
-        "child_thinking_id": row.child_thinking_id,
         "label": row.label,
         "attempt": row.attempt,
         "status": row.status,
@@ -101,7 +100,7 @@ def message_payload(m: SessionMessage) -> dict:
         "timeout_s": m.timeout_s,
         "node_count": m.node_count,
         "edge_count": m.edge_count,
-        "thinking_id": m.thinking_id,
+        "run_id": m.run_id,
         "created_at": m.created_at,
     }
 

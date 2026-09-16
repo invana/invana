@@ -368,7 +368,7 @@
         "type": "object"
       },
       "ActivityNode": {
-        "description": "One row of the \u00a7 9.3 tree.\n\nTwo sources, one shape: an ``events`` row (a domain write by anyone) or a\n``thinking_steps`` row (one attempt, with its skills). ``children`` is built\nfrom ``parent_event_id`` and ``parent_thinking_id``, never from timestamps.",
+        "description": "One row of the \u00a7 9.3 tree.\n\nTwo sources, one shape: an ``events`` row (a domain write by anyone) or a\n``run_nodes`` row (one attempt, with its skills). ``children`` is built\nfrom ``parent_event_id`` and ``parent_run_id``, never from timestamps.",
         "properties": {
           "action": {
             "title": "Action",
@@ -455,6 +455,17 @@
             ],
             "title": "On Behalf Of Name"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "skills_applied": {
             "default": [],
             "items": {
@@ -481,17 +492,6 @@
               }
             ],
             "title": "Status"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "tokens_in": {
             "anyOf": [
@@ -924,7 +924,7 @@
             "title": "Skill Ids",
             "type": "array"
           },
-          "spawned_in_thinking_id": {
+          "spawned_in_run_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -933,7 +933,7 @@
                 "type": "null"
               }
             ],
-            "title": "Spawned In Thinking Id"
+            "title": "Spawned In Run Id"
           },
           "status": {
             "title": "Status",
@@ -970,7 +970,7 @@
           "budget",
           "policy",
           "parent_agent_id",
-          "spawned_in_thinking_id",
+          "spawned_in_run_id",
           "version",
           "created_by_kind",
           "created_by_id",
@@ -3152,6 +3152,17 @@
             "title": "Id",
             "type": "string"
           },
+          "node_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Run Id"
+          },
           "on_behalf_of": {
             "anyOf": [
               {
@@ -3183,6 +3194,17 @@
               }
             ],
             "title": "Project Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
           },
           "skill_ids": {
             "default": [],
@@ -3224,28 +3246,6 @@
               }
             ],
             "title": "Task Id"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
-          },
-          "thinking_step_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Step Id"
           },
           "trace_id": {
             "anyOf": [
@@ -4244,9 +4244,9 @@
             ],
             "title": "Instructions"
           },
-          "max_concurrent_thinkings": {
+          "max_concurrent_runs": {
             "default": 4,
-            "title": "Max Concurrent Thinkings",
+            "title": "Max Concurrent Runs",
             "type": "integer"
           },
           "member_count": {
@@ -4390,7 +4390,7 @@
             ],
             "title": "Instructions"
           },
-          "max_concurrent_thinkings": {
+          "max_concurrent_runs": {
             "anyOf": [
               {
                 "maximum": 64.0,
@@ -4401,7 +4401,7 @@
                 "type": "null"
               }
             ],
-            "title": "Max Concurrent Thinkings"
+            "title": "Max Concurrent Runs"
           },
           "name": {
             "anyOf": [
@@ -4551,6 +4551,17 @@
             "title": "Report",
             "type": "object"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4566,17 +4577,6 @@
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "warning_count": {
             "title": "Warning Count",
@@ -4695,6 +4695,17 @@
             "title": "Records Total",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4710,17 +4721,6 @@
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "warning_count": {
             "title": "Warning Count",
@@ -4912,6 +4912,17 @@
             "title": "Report",
             "type": "object"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4927,17 +4938,6 @@
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "warning_count": {
             "title": "Warning Count",
@@ -5088,6 +5088,17 @@
             "title": "Records Total",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -5103,17 +5114,6 @@
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "warning_count": {
             "title": "Warning Count",
@@ -7047,78 +7047,16 @@
             "title": "Key",
             "type": "string"
           },
-          "thinking_id": {
-            "title": "Thinking Id",
+          "run_id": {
+            "title": "Run Id",
             "type": "string"
           }
         },
         "required": [
-          "thinking_id",
+          "run_id",
           "key"
         ],
         "title": "PromoteRequest",
-        "type": "object"
-      },
-      "PromptAnswerRead": {
-        "properties": {
-          "answered_at": {
-            "format": "date-time",
-            "title": "Answered At",
-            "type": "string"
-          },
-          "answered_by_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answered By Id"
-          },
-          "answered_by_kind": {
-            "title": "Answered By Kind",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "step_seq": {
-            "title": "Step Seq",
-            "type": "integer"
-          },
-          "template_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Template Id"
-          },
-          "thinking_id": {
-            "title": "Thinking Id",
-            "type": "string"
-          },
-          "value": {
-            "additionalProperties": true,
-            "title": "Value",
-            "type": "object"
-          }
-        },
-        "required": [
-          "id",
-          "thinking_id",
-          "step_seq",
-          "answered_by_kind",
-          "value",
-          "answered_at"
-        ],
-        "title": "PromptAnswerRead",
         "type": "object"
       },
       "PropertyKeyCreate": {
@@ -7567,7 +7505,7 @@
         "type": "object"
       },
       "RerunResponse": {
-        "description": "202 \u2014 a new thinking is re-running the reply's query in place.",
+        "description": "202 \u2014 a new run is re-running the reply's query in place.",
         "properties": {
           "message": {
             "$ref": "#/components/schemas/SessionMessageRead"
@@ -7582,6 +7520,17 @@
               }
             ]
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "stream_url": {
             "anyOf": [
               {
@@ -7592,17 +7541,6 @@
               }
             ],
             "title": "Stream Url"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           }
         },
         "required": [
@@ -7689,7 +7627,7 @@
         "title": "ResultMetadata",
         "type": "object"
       },
-      "ResumeThinking": {
+      "ResumeTaskRun": {
         "description": "The user's answer to a clarification (docs/for-developers/modules/ask/spec.md pause / resume).",
         "properties": {
           "answer": {
@@ -7701,7 +7639,7 @@
         "required": [
           "answer"
         ],
-        "title": "ResumeThinking",
+        "title": "ResumeTaskRun",
         "type": "object"
       },
       "RetirePreview": {
@@ -7767,8 +7705,160 @@
         "title": "RetireRequest",
         "type": "object"
       },
+      "RunNodeRead": {
+        "description": "One node of a run, read as a row of the trace.",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_key": {
+            "title": "Task Key",
+            "type": "string"
+          },
+          "tokens_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens In"
+          },
+          "tokens_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Out"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "task_key",
+          "label",
+          "attempt",
+          "status"
+        ],
+        "title": "RunNodeRead",
+        "type": "object"
+      },
       "RunRow": {
         "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
           "served": {
             "anyOf": [
               {
@@ -7794,14 +7884,10 @@
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "thinking_id": {
-            "title": "Thinking Id",
-            "type": "string"
           }
         },
         "required": [
-          "thinking_id",
+          "run_id",
           "status",
           "served",
           "started_at"
@@ -8150,7 +8236,7 @@
         "type": "object"
       },
       "SendMessageResponse": {
-        "description": "202 \u2014 the ask is recorded and a thinking is running\n(docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). The reply\nsettles over the thinking's stream; ``result`` is always null now and kept\nonly so older clients keep parsing.",
+        "description": "202 \u2014 the ask is recorded and a run is running\n(docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). The reply\nsettles over the run's stream; ``result`` is always null now and kept\nonly so older clients keep parsing.",
         "properties": {
           "assistant_message": {
             "$ref": "#/components/schemas/SessionMessageRead"
@@ -8165,6 +8251,17 @@
               }
             ]
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "stream_url": {
             "anyOf": [
               {
@@ -8175,17 +8272,6 @@
               }
             ],
             "title": "Stream Url"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "user_message": {
             "$ref": "#/components/schemas/SessionMessageRead"
@@ -8569,6 +8655,17 @@
             ],
             "title": "Row Count"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "seq": {
             "title": "Seq",
             "type": "integer"
@@ -8601,21 +8698,10 @@
           "steps": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/ThinkingStepRead"
+              "$ref": "#/components/schemas/RunNodeRead"
             },
             "title": "Steps",
             "type": "array"
-          },
-          "thinking_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thinking Id"
           },
           "timeout_s": {
             "anyOf": [
@@ -9087,6 +9173,10 @@
             "title": "Reported",
             "type": "boolean"
           },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
           "step_id": {
             "title": "Step Id",
             "type": "string"
@@ -9094,14 +9184,10 @@
           "task_key": {
             "title": "Task Key",
             "type": "string"
-          },
-          "thinking_id": {
-            "title": "Thinking Id",
-            "type": "string"
           }
         },
         "required": [
-          "thinking_id",
+          "run_id",
           "step_id",
           "label",
           "task_key",
@@ -9794,6 +9880,68 @@
         "title": "TaskPlanRead",
         "type": "object"
       },
+      "TaskPromptRead": {
+        "properties": {
+          "answered_at": {
+            "format": "date-time",
+            "title": "Answered At",
+            "type": "string"
+          },
+          "answered_by_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered By Id"
+          },
+          "answered_by_kind": {
+            "title": "Answered By Kind",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "step_seq": {
+            "title": "Step Seq",
+            "type": "integer"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "value": {
+            "additionalProperties": true,
+            "title": "Value",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "step_seq",
+          "answered_by_kind",
+          "value",
+          "answered_at"
+        ],
+        "title": "TaskPromptRead",
+        "type": "object"
+      },
       "TaskRead": {
         "properties": {
           "acceptance": {
@@ -9961,6 +10109,14 @@
             ],
             "title": "Result"
           },
+          "run_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -9971,14 +10127,6 @@
               "type": "string"
             },
             "title": "Sub Task Ids",
-            "type": "array"
-          },
-          "thinking_ids": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Thinking Ids",
             "type": "array"
           },
           "title": {
@@ -10035,20 +10183,318 @@
             "title": "Emitted",
             "type": "array"
           },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
           "summary": {
             "default": "",
             "title": "Summary",
             "type": "string"
-          },
-          "thinking_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Thinking Ids",
-            "type": "array"
           }
         },
         "title": "TaskResultRequest",
+        "type": "object"
+      },
+      "TaskRunListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskRunSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "TaskRunListResponse",
+        "type": "object"
+      },
+      "TaskRunRead": {
+        "properties": {
+          "ask_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Kind"
+          },
+          "assistant_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assistant Message Id"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "queued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RunNodeRead"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "stream_seq": {
+            "title": "Stream Seq",
+            "type": "integer"
+          },
+          "workflow_key": {
+            "title": "Workflow Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "graph_id",
+          "workflow_key",
+          "status",
+          "stream_seq"
+        ],
+        "title": "TaskRunRead",
+        "type": "object"
+      },
+      "TaskRunSummary": {
+        "description": "One run, as a **list** row \u2014 the plan and its verdict, without the steps.\n\nTwo surfaces read this and they want the same five facts: an agent's\n*Recent plans* (what has this agent actually run?) and the Workflows\nlibrary's *candidates* (which generated plans served and were never\npromoted?). Returning the step rows here would make either list an order of\nmagnitude larger for nothing \u2014 the trace is a per-run fetch.",
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "plan_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Origin"
+          },
+          "plan_revision": {
+            "default": 0,
+            "title": "Plan Revision",
+            "type": "integer"
+          },
+          "promoted": {
+            "default": false,
+            "title": "Promoted",
+            "type": "boolean"
+          },
+          "queued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued At"
+          },
+          "replans": {
+            "default": 0,
+            "title": "Replans",
+            "type": "integer"
+          },
+          "served": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "step_count": {
+            "default": 0,
+            "title": "Step Count",
+            "type": "integer"
+          },
+          "step_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Label"
+          },
+          "steps_done": {
+            "default": 0,
+            "title": "Steps Done",
+            "type": "integer"
+          },
+          "steps_total": {
+            "default": 0,
+            "title": "Steps Total",
+            "type": "integer"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Title"
+          },
+          "workflow_key": {
+            "title": "Workflow Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workflow_key",
+          "status"
+        ],
+        "title": "TaskRunSummary",
         "type": "object"
       },
       "TaskUpdate": {
@@ -10425,428 +10871,6 @@
         "title": "ThemePreference",
         "type": "object"
       },
-      "ThinkingListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ThinkingSummary"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "title": "ThinkingListResponse",
-        "type": "object"
-      },
-      "ThinkingRead": {
-        "properties": {
-          "assistant_message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Assistant Message Id"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          },
-          "graph_id": {
-            "title": "Graph Id",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "queued_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queued At"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "steps": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ThinkingStepRead"
-            },
-            "title": "Steps",
-            "type": "array"
-          },
-          "stream_seq": {
-            "title": "Stream Seq",
-            "type": "integer"
-          },
-          "thought_id": {
-            "title": "Thought Id",
-            "type": "string"
-          },
-          "workflow_key": {
-            "title": "Workflow Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "thought_id",
-          "graph_id",
-          "workflow_key",
-          "status",
-          "stream_seq"
-        ],
-        "title": "ThinkingRead",
-        "type": "object"
-      },
-      "ThinkingStepRead": {
-        "properties": {
-          "attempt": {
-            "title": "Attempt",
-            "type": "integer"
-          },
-          "detail": {
-            "default": "",
-            "title": "Detail",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "input": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message Id"
-          },
-          "output": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output"
-          },
-          "seq": {
-            "title": "Seq",
-            "type": "integer"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "task_key": {
-            "title": "Task Key",
-            "type": "string"
-          },
-          "thinking_id": {
-            "title": "Thinking Id",
-            "type": "string"
-          },
-          "tokens_in": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tokens In"
-          },
-          "tokens_out": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tokens Out"
-          }
-        },
-        "required": [
-          "id",
-          "thinking_id",
-          "seq",
-          "task_key",
-          "label",
-          "attempt",
-          "status"
-        ],
-        "title": "ThinkingStepRead",
-        "type": "object"
-      },
-      "ThinkingSummary": {
-        "description": "One run, as a **list** row \u2014 the plan and its verdict, without the steps.\n\nTwo surfaces read this and they want the same five facts: an agent's\n*Recent plans* (what has this agent actually run?) and the Workflows\nlibrary's *candidates* (which generated plans served and were never\npromoted?). Returning the step rows here would make either list an order of\nmagnitude larger for nothing \u2014 the trace is a per-thinking fetch.",
-        "properties": {
-          "agent_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agent Id"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "plan_source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Source"
-          },
-          "plan_version": {
-            "default": 0,
-            "title": "Plan Version",
-            "type": "integer"
-          },
-          "promoted": {
-            "default": false,
-            "title": "Promoted",
-            "type": "boolean"
-          },
-          "queued_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queued At"
-          },
-          "replans": {
-            "default": 0,
-            "title": "Replans",
-            "type": "integer"
-          },
-          "served": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Served"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "step_count": {
-            "default": 0,
-            "title": "Step Count",
-            "type": "integer"
-          },
-          "step_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Step Label"
-          },
-          "steps_done": {
-            "default": 0,
-            "title": "Steps Done",
-            "type": "integer"
-          },
-          "steps_total": {
-            "default": 0,
-            "title": "Steps Total",
-            "type": "integer"
-          },
-          "task_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Task Id"
-          },
-          "task_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Task Title"
-          },
-          "workflow_key": {
-            "title": "Workflow Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "workflow_key",
-          "status"
-        ],
-        "title": "ThinkingSummary",
-        "type": "object"
-      },
       "TraceRead": {
         "description": "The whole run, after the fact \u2014 part of the answer, not an admin view (RT1).",
         "properties": {
@@ -10926,7 +10950,7 @@
             ],
             "title": "Outcome"
           },
-          "plan_source": {
+          "plan_origin": {
             "anyOf": [
               {
                 "type": "string"
@@ -10935,12 +10959,16 @@
                 "type": "null"
               }
             ],
-            "title": "Plan Source"
+            "title": "Plan Origin"
           },
-          "plan_version": {
+          "plan_revision": {
             "default": 0,
-            "title": "Plan Version",
+            "title": "Plan Revision",
             "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
           },
           "started_at": {
             "anyOf": [
@@ -10966,10 +10994,6 @@
             "title": "Steps",
             "type": "array"
           },
-          "thinking_id": {
-            "title": "Thinking Id",
-            "type": "string"
-          },
           "tokens_in": {
             "default": 0,
             "title": "Tokens In",
@@ -10986,7 +11010,7 @@
           }
         },
         "required": [
-          "thinking_id",
+          "run_id",
           "workflow_key",
           "status"
         ],
@@ -11000,7 +11024,7 @@
             "title": "Attempt",
             "type": "integer"
           },
-          "child_thinking_id": {
+          "child_run_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -11009,7 +11033,7 @@
                 "type": "null"
               }
             ],
-            "title": "Child Thinking Id"
+            "title": "Child Run Id"
           },
           "detail": {
             "default": "",
@@ -15516,7 +15540,7 @@
           },
           {
             "in": "query",
-            "name": "thinking",
+            "name": "run",
             "required": false,
             "schema": {
               "anyOf": [
@@ -15527,7 +15551,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Thinking"
+              "title": "Run"
             }
           },
           {
@@ -20855,6 +20879,827 @@
         ]
       }
     },
+    "/api/v1/u/{username}/{graphSlug}/runs": {
+      "get": {
+        "description": "List runs as rows \u2014 the plan and its verdict, without the steps.\n\nThe route is deliberately one endpoint with filters rather than\n``/agents/{id}/plans`` and ``/workflows/candidates``: both questions are\n\"which runs match this?\", and splitting them would have given *served* two\ndefinitions to drift apart.",
+        "operationId": "list_runs_api_v1_u__username___graphSlug__runs_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Runs this agent actually performed.",
+            "in": "query",
+            "name": "agent_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Runs this agent actually performed.",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "description": "Runs opened for this task.",
+            "in": "query",
+            "name": "task_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Runs opened for this task.",
+              "title": "Task Id"
+            }
+          },
+          {
+            "description": "Generated plans that served and were never promoted \u2014 the Promote picker's list.",
+            "in": "query",
+            "name": "candidates",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Generated plans that served and were never promoted \u2014 the Promote picker's list.",
+              "title": "Candidates",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRunListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Runs",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_api_v1_u__username___graphSlug__runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/answer": {
+      "post": {
+        "description": "Record what a person chose, as a value and an option id \u2014 never as prose (P3).\n\nOnly a person answers a clarification (CQ5), which is why this route takes\nthe current user as the answerer and offers no way to say otherwise. Resuming\nthe run is a separate act: `POST \u2026/resume` carries the answer into the same\nrun (CQ4).",
+        "operationId": "answer_prompt_api_v1_u__username___graphSlug__runs__run_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerPrompt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskPromptRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Prompt",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/answers": {
+      "get": {
+        "operationId": "list_prompt_answers_api_v1_u__username___graphSlug__runs__run_id__answers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskPromptRead"
+                  },
+                  "title": "Response List Prompt Answers Api V1 U  Username   Graphslug  Runs  Run Id  Answers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Prompt Answers",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/cancel": {
+      "post": {
+        "description": "Stop run (UC9). A run in flight is cancelled; one parked on a question is closed.",
+        "operationId": "cancel_run_api_v1_u__username___graphSlug__runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/emissions": {
+      "get": {
+        "description": "The answer this run produced, in order.\n\nAn emission is a record, so this is what makes an answer survive a reload\n(AS10) rather than living in the page until someone refreshes.",
+        "operationId": "list_emissions_api_v1_u__username___graphSlug__runs__run_id__emissions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EmissionRead"
+                  },
+                  "title": "Response List Emissions Api V1 U  Username   Graphslug  Runs  Run Id  Emissions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Emissions",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/emissions/{emission_id}/template": {
+      "post": {
+        "description": "Render the **same records** through another template (P5).\n\nThe query never runs again. A template that cannot accept the shape is\nrefused by name with its reason (P4) rather than rendering half-empty.",
+        "operationId": "switch_emission_template_api_v1_u__username___graphSlug__runs__run_id__emissions__emission_id__template_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "emission_id",
+            "required": true,
+            "schema": {
+              "title": "Emission Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmissionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Switch Emission Template",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/resume": {
+      "post": {
+        "description": "Answer a clarification \u2014 the same run continues (UC7).",
+        "operationId": "resume_run_api_v1_u__username___graphSlug__runs__run_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeTaskRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendMessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/stream": {
+      "get": {
+        "description": "SSE tail of a run's stream: replay after the cursor, then live.\n\n``Last-Event-ID`` (set by the browser on reconnect) wins over ``after``.\nThe request-scoped DB session is released before the generator starts \u2014\nthe tail opens its own for the replay.",
+        "operationId": "stream_run_api_v1_u__username___graphSlug__runs__run_id__stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stream Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/runs/{run_id}/trace": {
+      "get": {
+        "description": "The whole run, after the fact \u2014 every step with what it cost and what it read.\n\nThis is part of the answer, not an admin view (RT1): if you can see the\nanswer you can see how it was reached. What it shows is what the step\n*recorded* \u2014 offered and applied stay two separate lists (RT3), and nothing\nhere is reconstructed after the fact.",
+        "operationId": "get_trace_api_v1_u__username___graphSlug__runs__run_id__trace_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Trace",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/v1/u/{username}/{graphSlug}/schema/active-version": {
       "get": {
         "operationId": "get_active_version_api_v1_u__username___graphSlug__schema_active_version_get",
@@ -21318,7 +22163,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/sessions/{session_id}/messages": {
       "post": {
-        "description": "Record the ask and start thinking (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).\nReturns as soon as the rows\nare committed; the reply settles over ``stream_url``. When the session's\nnewest reply is a clarifying question, the text **answers it** \u2014 the same\nthinking resumes instead of a new one opening (UC7 \"let me type\").",
+        "description": "Record the ask and start run (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).\nReturns as soon as the rows\nare committed; the reply settles over ``stream_url``. When the session's\nnewest reply is a clarifying question, the text **answers it** \u2014 the same\nrun resumes instead of a new one opening (UC7 \"let me type\").",
         "operationId": "send_message_api_v1_u__username___graphSlug__sessions__session_id__messages_post",
         "parameters": [
           {
@@ -21570,7 +22415,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/sessions/{session_id}/messages/{message_id}/run": {
       "post": {
-        "description": "Re-run a reply's query in place: a new thinking on the same thought (docs/for-developers/modules/ask/spec.md\nrethink).\nThe reply's step list is replaced by the new run's; the result rides its stream.",
+        "description": "Re-run a reply's query in place: a new run on the same run_ask (docs/for-developers/modules/ask/spec.md\nrethink).\nThe reply's step list is replaced by the new run's; the result rides its stream.",
         "operationId": "rerun_message_api_v1_u__username___graphSlug__sessions__session_id__messages__message_id__run_post",
         "parameters": [
           {
@@ -23700,827 +24545,6 @@
         "summary": "Start Task",
         "tags": [
           "tasks"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings": {
-      "get": {
-        "description": "List runs as rows \u2014 the plan and its verdict, without the steps.\n\nThe route is deliberately one endpoint with filters rather than\n``/agents/{id}/plans`` and ``/workflows/candidates``: both questions are\n\"which runs match this?\", and splitting them would have given *served* two\ndefinitions to drift apart.",
-        "operationId": "list_thinkings_api_v1_u__username___graphSlug__thinkings_get",
-        "parameters": [
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Runs this agent actually performed.",
-            "in": "query",
-            "name": "agent_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Runs this agent actually performed.",
-              "title": "Agent Id"
-            }
-          },
-          {
-            "description": "Runs opened for this task.",
-            "in": "query",
-            "name": "task_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Runs opened for this task.",
-              "title": "Task Id"
-            }
-          },
-          {
-            "description": "Generated plans that served and were never promoted \u2014 the Promote picker's list.",
-            "in": "query",
-            "name": "candidates",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Generated plans that served and were never promoted \u2014 the Promote picker's list.",
-              "title": "Candidates",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThinkingListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Thinkings",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}": {
-      "get": {
-        "operationId": "get_thinking_api_v1_u__username___graphSlug__thinkings__thinking_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThinkingRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Thinking",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/answer": {
-      "post": {
-        "description": "Record what a person chose, as a value and an option id \u2014 never as prose (P3).\n\nOnly a person answers a clarification (CQ5), which is why this route takes\nthe current user as the answerer and offers no way to say otherwise. Resuming\nthe run is a separate act: `POST \u2026/resume` carries the answer into the same\nthinking (CQ4).",
-        "operationId": "answer_prompt_api_v1_u__username___graphSlug__thinkings__thinking_id__answer_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AnswerPrompt"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromptAnswerRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Answer Prompt",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/answers": {
-      "get": {
-        "operationId": "list_prompt_answers_api_v1_u__username___graphSlug__thinkings__thinking_id__answers_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PromptAnswerRead"
-                  },
-                  "title": "Response List Prompt Answers Api V1 U  Username   Graphslug  Thinkings  Thinking Id  Answers Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Prompt Answers",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/cancel": {
-      "post": {
-        "description": "Stop thinking (UC9). A run in flight is cancelled; one parked on a question is closed.",
-        "operationId": "cancel_thinking_api_v1_u__username___graphSlug__thinkings__thinking_id__cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CancelResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Cancel Thinking",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/emissions": {
-      "get": {
-        "description": "The answer this run produced, in order.\n\nAn emission is a record, so this is what makes an answer survive a reload\n(AS10) rather than living in the page until someone refreshes.",
-        "operationId": "list_emissions_api_v1_u__username___graphSlug__thinkings__thinking_id__emissions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/EmissionRead"
-                  },
-                  "title": "Response List Emissions Api V1 U  Username   Graphslug  Thinkings  Thinking Id  Emissions Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Emissions",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/emissions/{emission_id}/template": {
-      "post": {
-        "description": "Render the **same records** through another template (P5).\n\nThe query never runs again. A template that cannot accept the shape is\nrefused by name with its reason (P4) rather than rendering half-empty.",
-        "operationId": "switch_emission_template_api_v1_u__username___graphSlug__thinkings__thinking_id__emissions__emission_id__template_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "emission_id",
-            "required": true,
-            "schema": {
-              "title": "Emission Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SwitchTemplate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmissionRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Switch Emission Template",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/resume": {
-      "post": {
-        "description": "Answer a clarification \u2014 the same thinking continues (UC7).",
-        "operationId": "resume_thinking_api_v1_u__username___graphSlug__thinkings__thinking_id__resume_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResumeThinking"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SendMessageResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Resume Thinking",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/stream": {
-      "get": {
-        "description": "SSE tail of a thinking's stream: replay after the cursor, then live.\n\n``Last-Event-ID`` (set by the browser on reconnect) wins over ``after``.\nThe request-scoped DB session is released before the generator starts \u2014\nthe tail opens its own for the replay.",
-        "operationId": "stream_thinking_api_v1_u__username___graphSlug__thinkings__thinking_id__stream_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "after",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "After",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Last-Event-ID",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Last-Event-Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Stream Thinking",
-        "tags": [
-          "thinkings"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/thinkings/{thinking_id}/trace": {
-      "get": {
-        "description": "The whole run, after the fact \u2014 every step with what it cost and what it read.\n\nThis is part of the answer, not an admin view (RT1): if you can see the\nanswer you can see how it was reached. What it shows is what the step\n*recorded* \u2014 offered and applied stay two separate lists (RT3), and nothing\nhere is reconstructed after the fact.",
-        "operationId": "get_trace_api_v1_u__username___graphSlug__thinkings__thinking_id__trace_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thinking_id",
-            "required": true,
-            "schema": {
-              "title": "Thinking Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TraceRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Trace",
-        "tags": [
-          "thinkings"
         ]
       }
     },

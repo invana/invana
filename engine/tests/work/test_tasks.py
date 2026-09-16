@@ -35,11 +35,11 @@ class TestAssignment:
         await session.flush()
 
         assert task.status == TaskStatus.in_progress.value
-        thinkings = list((await session.execute(_select_thinkings(task.id))).scalars().all())
-        assert len(thinkings) == 1
+        runs = list((await session.execute(_select_thinkings(task.id))).scalars().all())
+        assert len(runs) == 1
         # The trace's spine: the agent acted, and it names the human it acted for.
-        assert thinkings[0].on_behalf_of_user_id == user.id
-        assert thinkings[0].triggered_by == "task"
+        assert runs[0].on_behalf_of_user_id == user.id
+        assert runs[0].triggered_by == "task"
 
     async def test_assigning_to_a_member_does_not_open_a_thinking(self, session, graph, user):
         task = await _task(session, graph, user)
@@ -65,7 +65,7 @@ class TestReviewAndAccept:
             session,
             graph=graph,
             task=task,
-            payload=TaskResultRequest(summary="14 suppliers", thinking_ids=[], emitted=[]),
+            payload=TaskResultRequest(summary="14 suppliers", run_ids=[], emitted=[]),
             actor_kind=ActorKind.agent,
             actor_id=agent.id,
             actor_name=agent.name,
@@ -104,7 +104,7 @@ class TestReviewAndAccept:
 
         assert task.status == TaskStatus.in_progress.value
         assert task.result is None
-        # Two thinkings on one task: every round stays on the record.
+        # Two runs on one task: every round stays on the record.
         assert len((await session.execute(_select_thinkings(task.id))).scalars().all()) == 2
 
     async def test_a_parent_cannot_post_a_result_while_a_sub_task_is_open(self, session, graph, user):
@@ -264,9 +264,9 @@ def _select_project_events(project_id: str):
 def _select_thinkings(task_id: str):
     from sqlalchemy import select
 
-    from invana.runtime.models import Thinking
+    from invana.runtime.models import TaskRun
 
-    return select(Thinking).where(Thinking.task_id == task_id)
+    return select(TaskRun).where(TaskRun.todo_id == task_id)
 
 
 def _select_events(task_id: str):

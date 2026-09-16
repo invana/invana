@@ -71,9 +71,9 @@ class ImportJob(Base):
     model_version_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("graph_versions.id", ondelete="SET NULL"), nullable=True
     )
-    # The thinking this run ran as (BD7). Nullable for rows written before imports
-    # became thinkings; no FK, because a run outlives a pruned thinking.
-    thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # The run this run ran as (BD7). Nullable for rows written before imports
+    # became runs; no FK, because a run outlives a pruned run.
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     records_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     records_processed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

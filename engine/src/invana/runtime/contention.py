@@ -1,4 +1,4 @@
-"""The Graph's ceiling — how many thinkings run at once, and what waits.
+"""The Graph's ceiling — how many runs run at once, and what waits.
 
 A budget bounds one agent's spend; nothing bounded the Graph
 (docs/for-developers/modules/agents/features/concurrency-and-contention.md). This
@@ -9,7 +9,7 @@ Four rules it keeps, and each one is a promise about what a person sees:
 
 | Rule | What it prevents |
 |---|---|
-| A slot per thinking, children included (CC4) | a parent's fan-out quietly multiplying the Graph's load |
+| A slot per run, children included (CC4) | a parent's fan-out quietly multiplying the Graph's load |
 | A person outranks a schedule (CC3) | Monday's five recurrences making an ad-hoc question wait behind them |
 | Queued is a **visible state** with a position (CC5) | a run that looks stalled with nothing to read |
 | A refusal names the bound (CC6) | "something went wrong" where "the ceiling is 4" was the truth |
@@ -36,7 +36,7 @@ _PRECEDENCE = {"user": 0, "delegation": 1, "task": 2, "schedule": 3}
 class _Waiting:
     precedence: int
     ticket: int
-    thinking_id: str = field(compare=False)
+    run_id: str = field(compare=False)
     triggered_by: str = field(compare=False)
     queued_at: datetime = field(compare=False)
 
@@ -49,7 +49,7 @@ class Refused(Exception):
     """
 
     def __init__(self, *, graph_id: str, ceiling: int, running: int) -> None:
-        super().__init__(f"This Graph is already running {running} of {ceiling} thinkings.")
+        super().__init__(f"This Graph is already running {running} of {ceiling} runs.")
         self.graph_id = graph_id
         self.ceiling = ceiling
         self.running = running
@@ -85,18 +85,18 @@ class GraphSlots:
         self,
         *,
         graph_id: str,
-        thinking_id: str,
+        run_id: str,
         ceiling: int,
         policy: str,
         triggered_by: str = "user",
     ) -> Admission:
         """Take a slot, or join the queue — or refuse, when that is the policy."""
         running = self._running.setdefault(graph_id, set())
-        if thinking_id in running:
+        if run_id in running:
             return Admission(admitted=True, ceiling=ceiling, running=len(running))
 
         if ceiling <= 0 or len(running) < ceiling:
-            running.add(thinking_id)
+            running.add(run_id)
             return Admission(admitted=True, ceiling=ceiling, running=len(running))
 
         if policy == "refuse":
@@ -108,30 +108,30 @@ class GraphSlots:
             _Waiting(
                 precedence=_PRECEDENCE.get(triggered_by, 2),
                 ticket=next(self._tickets),
-                thinking_id=thinking_id,
+                run_id=run_id,
                 triggered_by=triggered_by,
                 queued_at=datetime.now(UTC),
             ),
         )
         return Admission(
             admitted=False,
-            position=self.position(graph_id, thinking_id),
+            position=self.position(graph_id, run_id),
             ceiling=ceiling,
             running=len(running),
         )
 
-    def release(self, *, graph_id: str, thinking_id: str) -> str | None:
+    def release(self, *, graph_id: str, run_id: str) -> str | None:
         """Give the slot back and hand it to whoever is next. Returns that id."""
         running = self._running.setdefault(graph_id, set())
-        running.discard(thinking_id)
+        running.discard(run_id)
         queue = self._queues.get(graph_id)
         if not queue:
             return None
         nxt = heapq.heappop(queue)
-        running.add(nxt.thinking_id)
-        return nxt.thinking_id
+        running.add(nxt.run_id)
+        return nxt.run_id
 
-    def withdraw(self, *, graph_id: str, thinking_id: str) -> bool:
+    def withdraw(self, *, graph_id: str, run_id: str) -> bool:
         """Take a queued run out of the line — a cancel, before it ever started.
 
         The others move up on their own: position is computed from the heap, so
@@ -140,7 +140,7 @@ class GraphSlots:
         queue = self._queues.get(graph_id)
         if not queue:
             return False
-        remaining = [w for w in queue if w.thinking_id != thinking_id]
+        remaining = [w for w in queue if w.run_id != run_id]
         if len(remaining) == len(queue):
             return False
         heapq.heapify(remaining)
@@ -149,11 +149,11 @@ class GraphSlots:
 
     # ── reading it ────────────────────────────────────────────────────────────
 
-    def position(self, graph_id: str, thinking_id: str) -> int | None:
+    def position(self, graph_id: str, run_id: str) -> int | None:
         """1-based place in line, in the order slots will actually be handed out."""
         queue = self._queues.get(graph_id) or []
         for index, waiting in enumerate(sorted(queue), start=1):
-            if waiting.thinking_id == thinking_id:
+            if waiting.run_id == run_id:
                 return index
         return None
 
@@ -170,7 +170,7 @@ class GraphSlots:
             "running": sorted(self._running.get(graph_id, ())),
             "queued": [
                 {
-                    "thinking_id": w.thinking_id,
+                    "run_id": w.run_id,
                     "position": index,
                     "triggered_by": w.triggered_by,
                     "queued_at": w.queued_at.isoformat(),

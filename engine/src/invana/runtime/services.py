@@ -1,4 +1,4 @@
-"""Opening, resuming, re-running and reading thinkings
+"""Opening, resuming, re-running and reading runs
 (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
 
 These write the rows a run needs **before** the runtime starts (the route
@@ -35,35 +35,36 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
-from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought, TriggeredBy
+from invana.runtime.models import RunStatus, TaskRun, TriggeredBy
 from invana.runtime.planning import opening_for
-from invana.runtime.querysets import ThinkingQuerySet
+from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
 
 
-def stream_url(username: str, graph_slug: str, thinking_id: str) -> str:
-    return f"/api/v1/u/{username}/{graph_slug}/thinkings/{thinking_id}/stream"
+def stream_url(username: str, graph_slug: str, run_id: str) -> str:
+    return f"/api/v1/u/{username}/{graph_slug}/runs/{run_id}/stream"
 
 
-def _queue_steps(db: AsyncSession, th: Thinking, message_id: str, wf: Workflow, *, start: int = 0) -> None:
+def _queue_steps(db: AsyncSession, th: TaskRun, message_id: str, wf: Workflow, *, start: int = 0) -> None:
     for i in range(start, len(wf.steps)):
         step = wf.steps[i]
         db.add(
-            ThinkingStep(
-                thinking_id=th.id,
+            TaskRun(
+                graph_id=th.graph_id,
+                parent_run_id=th.id,
                 message_id=message_id,
                 seq=i,
-                step_id=step.task_key,
+                step_key=step.task_key,
                 task_key=step.task_key,
                 label=step.label,
                 attempt=1,
-                status=StepStatus.queued.value,
+                status=RunStatus.queued.value,
             )
         )
 
 
-def _queue_opening(db: AsyncSession, th: Thinking, message_id: str | None, opening) -> None:
-    """The rows a thinking opens with.
+def _queue_opening(db: AsyncSession, th: TaskRun, message_id: str | None, opening) -> None:
+    """The rows a run opens with.
 
     For a static agent that is the whole workflow, before any LLM call. For a
     planning one it is *Understand* and *Plan* alone — the rest appear when the
@@ -71,27 +72,28 @@ def _queue_opening(db: AsyncSession, th: Thinking, message_id: str | None, openi
     """
     for i, step in enumerate(opening.steps):
         db.add(
-            ThinkingStep(
-                thinking_id=th.id,
+            TaskRun(
+                graph_id=th.graph_id,
+                parent_run_id=th.id,
                 message_id=message_id,
                 seq=i,
-                step_id=step.id,
+                step_key=step.id,
                 task_key=step.task,
                 label=step.label,
                 args=step.args or None,
                 attempt=1,
-                status=StepStatus.queued.value,
+                status=RunStatus.queued.value,
             )
         )
 
 
-async def _next_attempt(db: AsyncSession, thinking_id: str, seq: int) -> int:
+async def _next_attempt(db: AsyncSession, run_id: str, seq: int) -> int:
     prior = (
         (
             await db.execute(
-                select(ThinkingStep.attempt)
-                .where(ThinkingStep.thinking_id == thinking_id, ThinkingStep.seq == seq)
-                .order_by(ThinkingStep.attempt.desc())
+                select(TaskRun.attempt)
+                .where(TaskRun.parent_run_id == run_id, TaskRun.seq == seq)
+                .order_by(TaskRun.attempt.desc())
             )
         )
         .scalars()
@@ -101,13 +103,13 @@ async def _next_attempt(db: AsyncSession, thinking_id: str, seq: int) -> int:
 
 
 async def _prune(db: AsyncSession, graph_id: str) -> None:
-    """Keep the newest ``INVANA_THINKING_HISTORY_LIMIT`` thinkings per graph
+    """Keep the newest ``INVANA_RUN_HISTORY_LIMIT`` runs per graph
     (docs/for-developers/modules/ask/spec.md)."""
-    limit = settings.thinking_history_limit
+    limit = settings.run_history_limit
     if limit <= 0:
         return
-    keep = select(Thinking.id).where(Thinking.graph_id == graph_id).order_by(Thinking.queued_at.desc()).limit(limit)
-    await db.execute(delete(Thinking).where(Thinking.graph_id == graph_id, Thinking.id.not_in(keep)))
+    keep = select(TaskRun.id).where(TaskRun.graph_id == graph_id).order_by(TaskRun.queued_at.desc()).limit(limit)
+    await db.execute(delete(TaskRun).where(TaskRun.graph_id == graph_id, TaskRun.id.not_in(keep)))
 
 
 async def open_turn(
@@ -117,8 +119,8 @@ async def open_turn(
     graph: Graph,
     payload: SendMessage,
     actor_id: str,
-) -> tuple[SessionMessage, SessionMessage, Thinking]:
-    """Record the ask: user + assistant rows, the Thought, a queued Thinking and its step rows.
+) -> tuple[SessionMessage, SessionMessage, TaskRun]:
+    """Record the ask: user + assistant rows, a queued TaskRun carrying it, and its node rows.
 
     Config failures (no provider, query mode on a modeller session) raise before
     anything is written, exactly as the synchronous path did.
@@ -158,12 +160,15 @@ async def open_turn(
     await store.add(db, user_msg)
     await store.add(db, assistant_msg)
 
-    thought = Thought(
+    # The ask is columns on the run it opened, not a row of its own: every root
+    # run had exactly one Thought, and two rows for one fact is a join every
+    # reader had to know about (task-model-migration §7b).
+    th = TaskRun(
         graph_id=graph.id,
         session_id=sess.id,
         message_id=user_msg.id,
         author_id=actor_id,
-        kind="nl" if is_modeller else payload.mode,
+        ask_kind="nl" if is_modeller else payload.mode,
         body=payload.content,
         params={
             "language": payload.language.value if payload.language else None,
@@ -171,12 +176,6 @@ async def open_turn(
             "timeout_s": payload.timeout_s,
             "parameters": payload.parameters,
         },
-    )
-    db.add(thought)
-    await db.flush()
-    th = Thinking(
-        thought_id=thought.id,
-        graph_id=graph.id,
         workflow_key=wf.key,
         assistant_message_id=assistant_msg.id,
         agent_id=agent.id if agent else None,
@@ -186,7 +185,7 @@ async def open_turn(
     )
     db.add(th)
     await db.flush()
-    assistant_msg.thinking_id = th.id
+    assistant_msg.run_id = th.id
     if opening is not None:
         _queue_opening(db, th, assistant_msg.id, opening)
     else:
@@ -232,7 +231,7 @@ async def _agent_provider(db: AsyncSession, *, agent: Agent | None, graph_id: st
     return await SessionManager()._resolve_provider(db, graph_id=graph_id, llm_provider_id=fallback_id)
 
 
-async def open_task_thinking(
+async def open_todo_run(
     db: AsyncSession,
     *,
     graph: Graph,
@@ -240,44 +239,38 @@ async def open_task_thinking(
     agent: Agent,
     on_behalf_of_user_id: str,
     body: str | None = None,
-    parent_thinking_id: str | None = None,
-    delegated_by_step_id: str | None = None,
-) -> Thinking:
-    """Open the one thinking an assignment (or a delegation) opens.
+    parent_run_id: str | None = None,
+) -> TaskRun:
+    """Open the one run an assignment (or a delegation) opens.
 
     There is no session and no assistant message here — a Task is not a
     conversation. Everything else is identical to a session ask, which is the
     point: the trace of a task and the trace of a question are the same shape
     (R1, R3).
 
-    A task-triggered thinking starts at **Plan**: the task body already *is* an
+    A task-triggered run starts at **Plan**: the task body already *is* an
     intent, so there is nothing for *Understand* to settle (docs/for-developers/modules/agents/spec.md).
     """
-    thought = Thought(
+    triggered = TriggeredBy.delegation.value if parent_run_id else TriggeredBy.task.value
+    th = TaskRun(
         graph_id=graph.id,
-        session_id=None,
-        message_id=None,
         author_id=on_behalf_of_user_id,
         author_kind="user",
-        work_item_id=task.id,
-        kind="nl",
+        ask_kind="nl",
         body=body if body is not None else task.body or task.title,
         params={"acceptance": task.acceptance or None},
-    )
-    db.add(thought)
-    await db.flush()
-
-    triggered = TriggeredBy.delegation.value if parent_thinking_id else TriggeredBy.task.value
-    th = Thinking(
-        thought_id=thought.id,
-        graph_id=graph.id,
         workflow_key=NL_QUERY.key,
         agent_id=agent.id,
         agent_version=agent.version,
         triggered_by=triggered,
-        task_id=task.id,
-        parent_thinking_id=parent_thinking_id,
-        delegated_by_step_id=delegated_by_step_id,
+        # **A Todo, not a plan node.** `task_id` names the node a run executes;
+        # what a person wrote down is `todo_id`, and the two were one word until
+        # M2 split them (task-model-migration §2.1).
+        todo_id=task.id,
+        # The delegating **node** is the parent. A node is a run, so the chain is
+        # one edge — which is why `delegated_by_step_id` and `child_run_id` are
+        # both gone: they described this same edge from the other two directions.
+        parent_run_id=parent_run_id,
         on_behalf_of_user_id=on_behalf_of_user_id,
     )
     db.add(th)
@@ -291,11 +284,11 @@ async def open_task_thinking(
         graph_id=graph.id,
         project_id=task.project_id,
         task_id=task.id,
-        thinking_id=th.id,
+        run_id=th.id,
         actor_kind=ActorKind.agent,
         actor_id=agent.id,
         on_behalf_of_user_id=on_behalf_of_user_id,
-        details={"actor_name": agent.name, "parent_thinking_id": parent_thinking_id},
+        details={"actor_name": agent.name, "parent_run_id": parent_run_id},
         trace_id=current_trace_id(),
     )
     await db.flush()
@@ -306,21 +299,21 @@ async def resume_turn(
     db: AsyncSession,
     *,
     sess: Session,
-    thinking: Thinking,
+    run: TaskRun,
     answer: str,
 ) -> tuple[SessionMessage, SessionMessage]:
-    """Answer a clarification: the same thinking continues from its cursor under a new reply row (UC7)."""
-    if thinking.status != ThinkingStatus.awaiting_input.value:
+    """Answer a clarification: the same run continues from its cursor under a new reply row (UC7)."""
+    if run.status != RunStatus.awaiting_input.value:
         raise HTTPException(
             status_code=HTTPStatus.CONFLICT,
-            detail={"error": "not_awaiting_input", "message": "This thinking isn't waiting for an answer."},
+            detail={"error": "not_awaiting_input", "message": "This run isn't waiting for an answer."},
         )
-    wf = _workflow(thinking)
-    start = int((thinking.cursor or {}).get("step", 0))
+    wf = _workflow(run)
+    start = int((run.cursor or {}).get("step", 0))
     store = SessionMessageQuerySet()
     user_seq = await store.next_seq(db, session_id=sess.id)
     user_msg = SessionMessage(session_id=sess.id, seq=user_seq, role=SessionMessageRole.user, content=answer)
-    prev = await db.get(SessionMessage, thinking.assistant_message_id) if thinking.assistant_message_id else None
+    prev = await db.get(SessionMessage, run.assistant_message_id) if run.assistant_message_id else None
     assistant_msg = SessionMessage(
         session_id=sess.id,
         seq=user_seq + 1,
@@ -329,24 +322,25 @@ async def resume_turn(
         status=SessionMessageStatus.running,
         mode="nl",
         timeout_s=prev.timeout_s if prev else None,
-        thinking_id=thinking.id,
+        run_id=run.id,
     )
     await store.add(db, user_msg)
     await store.add(db, assistant_msg)
-    thinking.assistant_message_id = assistant_msg.id
-    thinking.status = ThinkingStatus.queued.value
-    thinking.finished_at = None
+    run.assistant_message_id = assistant_msg.id
+    run.status = RunStatus.queued.value
+    run.finished_at = None
     for i in range(start, len(wf.steps)):
         step = wf.steps[i]
         db.add(
-            ThinkingStep(
-                thinking_id=thinking.id,
+            TaskRun(
+                graph_id=run.graph_id,
+                parent_run_id=run.id,
                 message_id=assistant_msg.id,
                 seq=i,
                 task_key=step.task_key,
                 label=step.label,
-                attempt=await _next_attempt(db, thinking.id, i),
-                status=StepStatus.queued.value,
+                attempt=await _next_attempt(db, run.id, i),
+                status=RunStatus.queued.value,
             )
         )
     sess.message_count += 2
@@ -362,37 +356,36 @@ async def rerun_turn(
     graph: Graph,
     message: SessionMessage,
     actor_id: str,
-) -> Thinking:
-    """Re-run a reply's query in place: a new ``ql-query`` thinking on the same thought, writing the same row."""
+) -> TaskRun:
+    """Re-run a reply's query in place: a new ``ql-query`` run on the same run_ask, writing the same row."""
     if not message.source_query:
         raise HTTPException(
             status_code=HTTPStatus.CONFLICT,
             detail={"error": "no_source_query", "message": "Message has no query to re-run."},
         )
-    thought_id: str | None = None
-    if message.thinking_id:
-        prev = await ThinkingQuerySet().get(db, message.thinking_id)
-        thought_id = prev.thought_id if prev else None
-    if thought_id is None:
-        # A reply from before the runtime existed — give it a thought so the rerun is on the record.
-        thought = Thought(
-            graph_id=graph.id,
-            session_id=sess.id,
-            message_id=None,
-            author_id=actor_id,
-            kind="ql",
-            body=message.source_query,
-            params={"language": message.query_language, "timeout_s": message.timeout_s},
-        )
-        db.add(thought)
-        await db.flush()
-        thought_id = thought.id
-    th = Thinking(thought_id=thought_id, graph_id=graph.id, workflow_key=QL_QUERY.key, assistant_message_id=message.id)
+    # A rerun is a new run asking the same thing. The ask is columns rather than
+    # a row, so it is copied from the run that answered before — or, for a reply
+    # older than the runtime, read off the message itself.
+    prev = await TaskRunQuerySet().get(db, message.run_id) if message.run_id else None
+    th = TaskRun(
+        graph_id=graph.id,
+        session_id=sess.id,
+        author_id=actor_id,
+        ask_kind="ql",
+        body=(prev.body if prev and prev.body else message.source_query),
+        params=(
+            prev.params
+            if prev and prev.params
+            else {"language": message.query_language, "timeout_s": message.timeout_s}
+        ),
+        workflow_key=QL_QUERY.key,
+        assistant_message_id=message.id,
+    )
     db.add(th)
     await db.flush()
     # The runtime reads the ask from the user row before the reply; a re-run
-    # asks the stored query, so pin it on the thought params the loop reads.
-    message.thinking_id = th.id
+    # asks the stored query, so pin it on the run_ask params the loop reads.
+    message.run_id = th.id
     message.status = SessionMessageStatus.running
     # Swap this message's contribution to the session's totals back out; the run adds the new counts.
     sess.node_count -= message.node_count or 0
@@ -406,12 +399,12 @@ async def rerun_turn(
     return th
 
 
-def _workflow(th: Thinking) -> Workflow:
+def _workflow(th: TaskRun) -> Workflow:
     return WORKFLOWS[th.workflow_key]
 
 
-async def awaiting_thinking(db: AsyncSession, *, sess: Session) -> Thinking | None:
-    """The session's newest reply's thinking, when it is waiting for an answer."""
+async def awaiting_run(db: AsyncSession, *, sess: Session) -> TaskRun | None:
+    """The session's newest reply's run, when it is waiting for an answer."""
     last = (
         await db.execute(
             select(SessionMessage)
@@ -420,67 +413,63 @@ async def awaiting_thinking(db: AsyncSession, *, sess: Session) -> Thinking | No
             .limit(1)
         )
     ).scalar_one_or_none()
-    if last is None or not last.thinking_id:
+    if last is None or not last.run_id:
         return None
-    th = await ThinkingQuerySet().get(db, last.thinking_id)
-    if th is not None and th.status == ThinkingStatus.awaiting_input.value:
+    th = await TaskRunQuerySet().get(db, last.run_id)
+    if th is not None and th.status == RunStatus.awaiting_input.value:
         return th
     return None
 
 
-async def get_thinking_or_404(db: AsyncSession, *, thinking_id: str, graph_id: str, user_id: str) -> Thinking:
-    th = await ThinkingQuerySet().get(db, thinking_id)
+async def get_run_or_404(db: AsyncSession, *, run_id: str, graph_id: str, user_id: str) -> TaskRun:
+    th = await TaskRunQuerySet().get(db, run_id)
     if th is None or th.graph_id != graph_id:
-        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Thinking not found.")
-    thought = await db.get(Thought, th.thought_id)
-    sess = await db.get(Session, thought.session_id) if thought and thought.session_id else None
-    # Thinkings are as private as the session they belong to.
+        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="TaskRun not found.")
+    # The ask lives on the run, so the session it belongs to is one hop, not two.
+    sess = await db.get(Session, th.session_id) if th.session_id else None
+    # TaskRuns are as private as the session they belong to.
     if sess is not None and sess.created_by_id != user_id:
-        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="Thinking not found.")
+        raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail="TaskRun not found.")
     return th
 
 
-async def list_steps(db: AsyncSession, *, thinking_id: str) -> list[ThinkingStep]:
+async def list_steps(db: AsyncSession, *, run_id: str) -> list[TaskRun]:
     return list(
         (
             await db.execute(
-                select(ThinkingStep)
-                .where(ThinkingStep.thinking_id == thinking_id)
-                .order_by(ThinkingStep.seq, ThinkingStep.attempt)
+                select(TaskRun).where(TaskRun.parent_run_id == run_id).order_by(TaskRun.seq, TaskRun.attempt)
             )
         ).scalars()
     )
 
 
-async def steps_for_messages(db: AsyncSession, messages: list[SessionMessage]) -> dict[str, list[ThinkingStep]]:
-    """Each reply's steps — from its **current** thinking only (a re-run replaces the list)."""
-    wanted = {m.id: m.thinking_id for m in messages if m.thinking_id}
+async def steps_for_messages(db: AsyncSession, messages: list[SessionMessage]) -> dict[str, list[TaskRun]]:
+    """Each reply's steps — from its **current** run only (a re-run replaces the list)."""
+    wanted = {m.id: m.run_id for m in messages if m.run_id}
     if not wanted:
         return {}
     rows = (
         await db.execute(
-            select(ThinkingStep)
-            .where(ThinkingStep.message_id.in_(list(wanted)))
-            .order_by(ThinkingStep.seq, ThinkingStep.attempt)
+            select(TaskRun).where(TaskRun.message_id.in_(list(wanted))).order_by(TaskRun.seq, TaskRun.attempt)
         )
     ).scalars()
-    out: dict[str, list[ThinkingStep]] = {}
+    out: dict[str, list[TaskRun]] = {}
     for r in rows:
-        if r.message_id and wanted.get(r.message_id) == r.thinking_id:
+        if r.message_id and wanted.get(r.message_id) == r.parent_run_id:
             out.setdefault(r.message_id, []).append(r)
     return out
 
 
-async def cancel_waiting(db: AsyncSession, *, thinking: Thinking) -> None:
-    """Cancel a thinking that is parked on a clarification (nothing is running)."""
-    thinking.status = ThinkingStatus.cancelled.value
-    for row in await list_steps(db, thinking_id=thinking.id):
-        if row.status in {StepStatus.queued.value, StepStatus.needs_input.value}:
-            row.status = StepStatus.stopped.value
+async def cancel_waiting(db: AsyncSession, *, run: TaskRun) -> None:
+    """Cancel a run that is parked on a clarification (nothing is running)."""
+    run.status = RunStatus.cancelled.value
+    for row in await list_steps(db, run_id=run.id):
+        if row.status in {RunStatus.queued.value, RunStatus.needs_input.value}:
+            row.status = RunStatus.stopped.value
     await db.flush()
 
 
-async def list_thinkings(
+async def list_runs(
     db: AsyncSession,
     *,
     graph_id: str,
@@ -489,7 +478,7 @@ async def list_thinkings(
     candidates: bool = False,
     limit: int = 50,
 ) -> tuple[list[dict], int]:
-    """Thinkings as list rows, newest first (docs/for-developers/modules/agents/spec.md,
+    """TaskRuns as list rows, newest first (docs/for-developers/modules/agents/spec.md,
     docs/for-developers/modules/work/spec.md J3/J6).
 
     Two callers, one query. The Agent surface asks *what has this agent run?*;
@@ -504,61 +493,59 @@ async def list_thinkings(
     a person a list of plans to promote that are already promoted, or that
     nobody verified.
     """
-    stmt = select(Thinking).where(Thinking.graph_id == graph_id)
+    stmt = select(TaskRun).where(TaskRun.graph_id == graph_id)
     if agent_id:
-        stmt = stmt.where(Thinking.agent_id == agent_id)
+        stmt = stmt.where(TaskRun.agent_id == agent_id)
     if task_id:
-        stmt = stmt.where(Thinking.task_id == task_id)
+        stmt = stmt.where(TaskRun.todo_id == task_id)
     if candidates:
         # `generated` only: a run off a template is the library entry already.
         # And it must *have* a plan — promotion copies that document into the
         # entry, so a run whose plan was never recorded is not promotable, and
         # offering it would hand a person a button that always fails.
-        stmt = stmt.where(Thinking.plan_source == "generated", Thinking.plan.isnot(None))
-    rows = list((await db.execute(stmt.order_by(Thinking.queued_at.desc()).limit(limit))).scalars())
+        stmt = stmt.where(TaskRun.plan_origin == "generated", TaskRun.plan.isnot(None))
+    rows = list((await db.execute(stmt.order_by(TaskRun.queued_at.desc()).limit(limit))).scalars())
     if not rows:
         return [], 0
 
     ids = [r.id for r in rows]
 
-    # Verify's verdict lives on the step, not the thinking — the same single
+    # Verify's verdict lives on the step, not the run — the same single
     # definition of *served* the library's rate is computed from.
     verdicts: dict[str, str] = {}
     steps = list(
         (
             await db.execute(
-                select(ThinkingStep.thinking_id, ThinkingStep.task_key, ThinkingStep.output).where(
-                    ThinkingStep.thinking_id.in_(ids)
-                )
+                select(TaskRun.parent_run_id, TaskRun.task_key, TaskRun.output).where(TaskRun.parent_run_id.in_(ids))
             )
         ).all()
     )
     counts: dict[str, int] = {}
-    for thinking_id, task_key, output in steps:
-        counts[thinking_id] = counts.get(thinking_id, 0) + 1
+    for run_id, task_key, output in steps:
+        counts[run_id] = counts.get(run_id, 0) + 1
         if task_key == "verify_result":
             served = (output or {}).get("served")
             if isinstance(served, str):
-                verdicts[thinking_id] = served
+                verdicts[run_id] = served
 
     # Where each run has got to: the furthest step by seq, and how many have
     # finished. A board row says "Execute 5/7", which is a *position*, not a
     # percentage — a plan can replan, and a bar that goes backwards is worse
     # than no bar.
     progress: dict[str, dict] = {}
-    for thinking_id, seq, label, step_status in (
+    for run_id, seq, label, step_status in (
         await db.execute(
-            select(ThinkingStep.thinking_id, ThinkingStep.seq, ThinkingStep.label, ThinkingStep.status).where(
-                ThinkingStep.thinking_id.in_(ids)
+            select(TaskRun.parent_run_id, TaskRun.seq, TaskRun.label, TaskRun.status).where(
+                TaskRun.parent_run_id.in_(ids)
             )
         )
     ).all():
-        entry = progress.setdefault(thinking_id, {"seq": -1, "label": None, "done": 0, "total": 0})
+        entry = progress.setdefault(run_id, {"seq": -1, "label": None, "done": 0, "total": 0})
         entry["total"] = max(entry["total"], seq + 1)
-        if step_status == StepStatus.succeeded.value:
+        if step_status == RunStatus.succeeded.value:
             entry["done"] += 1
         # The furthest step that is not merely queued is the one to name.
-        if step_status != StepStatus.queued.value and seq > entry["seq"]:
+        if step_status != RunStatus.queued.value and seq > entry["seq"]:
             entry["seq"] = seq
             entry["label"] = label
 
@@ -571,7 +558,7 @@ async def list_thinkings(
     }
 
     titles: dict[str, str] = {}
-    task_ids = [r.task_id for r in rows if r.task_id]
+    task_ids = [r.todo_id for r in rows if r.todo_id]
     if task_ids:
         titles = dict((await db.execute(select(Task.id, Task.title).where(Task.id.in_(task_ids)))).all())
 
@@ -580,12 +567,12 @@ async def list_thinkings(
             "id": r.id,
             "workflow_key": r.workflow_key,
             "status": r.status,
-            "plan_source": r.plan_source,
-            "plan_version": r.plan_version,
+            "plan_origin": r.plan_origin,
+            "plan_revision": r.plan_revision,
             "replans": r.replans,
             "agent_id": r.agent_id,
-            "task_id": r.task_id,
-            "task_title": titles.get(r.task_id or ""),
+            "task_id": r.todo_id,
+            "task_title": titles.get(r.todo_id or ""),
             "queued_at": r.queued_at,
             "finished_at": r.finished_at,
             "step_count": counts.get(r.id, 0),

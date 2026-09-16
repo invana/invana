@@ -20,12 +20,12 @@
 
 import {
 	useAgentsQuery,
+	useRunsQuery,
 	useTaskActivityQuery,
 	useTaskMutations,
 	useTaskQuery,
 	useTaskThinkingsQuery,
 	useTasksQuery,
-	useThinkingsQuery,
 } from "@/hooks/queries/useWork";
 import { formatDuration } from "@/lib/time";
 import {
@@ -41,8 +41,8 @@ import {
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import { humanStatus, taskTone } from "@/pages/graphs-detail/shared/statusTone";
-import type { ThinkingStep } from "@/types/thinking";
-import type { Task, ThinkingSummary } from "@/types/work";
+import type { RunNode } from "@/types/run";
+import type { Task, TaskRunSummary } from "@/types/work";
 import { FilterSelect } from "@/ui/FilterSelect";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PrincipalChip } from "@/ui/PrincipalChip";
@@ -82,7 +82,7 @@ const STATUS_OPTIONS = [
 	"failed",
 ].map((value) => ({ value, label: humanStatus(value) }));
 
-type TaskTab = "work" | "activity" | "thoughts";
+type TaskTab = "work" | "activity" | "runs";
 
 interface Props {
 	username: string;
@@ -132,9 +132,9 @@ export function TodosDrawerBody({
 	const mutations = useTaskMutations(username, graphSlug);
 	const agents = useAgentsQuery(username, graphSlug);
 	// Where each task's run has got to, for the row subline. One list, indexed.
-	const runs = useThinkingsQuery(username, graphSlug, { limit: 200 });
+	const runs = useRunsQuery(username, graphSlug, { limit: 200 });
 	const runByTask = useMemo(() => {
-		const byTask = new Map<string, ThinkingSummary>();
+		const byTask = new Map<string, TaskRunSummary>();
 		for (const run of runs.data?.items ?? [])
 			if (run.task_id && !byTask.has(run.task_id)) byTask.set(run.task_id, run);
 		return byTask;
@@ -339,19 +339,15 @@ function TaskDetail({
 	const [reassigning, setReassigning] = useState(false);
 
 	const activity = useTaskActivityQuery(username, graphSlug, task.id);
-	const thinkings = useTaskThinkingsQuery(
-		username,
-		graphSlug,
-		task.thinking_ids,
-	);
+	const runs = useTaskThinkingsQuery(username, graphSlug, task.run_ids);
 
 	const stepCount = useMemo(
 		() =>
-			(thinkings.data ?? []).reduce(
+			(runs.data ?? []).reduce(
 				(n, t) => n + new Set(t.steps.map((s) => s.seq)).size,
 				0,
 			),
-		[thinkings.data],
+		[runs.data],
 	);
 
 	const canAccept = task.status === "review";
@@ -431,8 +427,8 @@ function TaskDetail({
 				<TabsList className="w-full justify-start gap-1 px-3">
 					<TabsTrigger value="work">Work</TabsTrigger>
 					<TabsTrigger value="activity">Activity</TabsTrigger>
-					<TabsTrigger value="thoughts">
-						Thoughts ({task.thinking_ids.length})
+					<TabsTrigger value="runs">
+						Thoughts ({task.run_ids.length})
 					</TabsTrigger>
 				</TabsList>
 
@@ -464,7 +460,7 @@ function TaskDetail({
 					)}
 
 					{/* The assignee picker. An agent assignment *is* the trigger — it
-					    opens exactly one thinking, and the task starts itself. */}
+					    opens exactly one run, and the task starts itself. */}
 					{reassigning || !task.assignee_id ? (
 						<label className="block text-sm text-muted-foreground">
 							Assignee
@@ -547,24 +543,24 @@ function TaskDetail({
 
 				{/* ── Thoughts ──────────────────────────────────────────────────── */}
 				<TabsContent
-					value="thoughts"
+					value="runs"
 					className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2.5"
 				>
-					{thinkings.isLoading ? (
+					{runs.isLoading ? (
 						<div className="p-4">
 							<Spinner />
 						</div>
-					) : !thinkings.data?.length ? (
+					) : !runs.data?.length ? (
 						<p className="text-sm text-muted-foreground">
 							No run has opened on this task yet. Assigning it to an agent opens
 							exactly one.
 						</p>
 					) : (
-						thinkings.data.map((thinking) => (
+						runs.data.map((run) => (
 							<ThoughtBlock
-								key={thinking.id}
-								workflowKey={thinking.workflowKey}
-								steps={thinking.steps}
+								key={run.id}
+								workflowKey={run.workflowKey}
+								steps={run.steps}
 							/>
 						))
 					)}
@@ -647,10 +643,7 @@ function TaskDetail({
 						<StatusCrumb active={tab === "work"} onClick={() => setTab("work")}>
 							Work
 						</StatusCrumb>
-						<StatusCrumb
-							active={tab === "thoughts"}
-							onClick={() => setTab("thoughts")}
-						>
+						<StatusCrumb active={tab === "runs"} onClick={() => setTab("runs")}>
 							Steps ({stepCount})
 						</StatusCrumb>
 					</>
@@ -672,7 +665,7 @@ function TaskDetail({
 
 /**
  * One run, folded to its summary line with the steps under it — the same shape
- * a settled reply keeps in the session thread (`✻ Thought for 6.2s · 9 of 9
+ * a settled reply keeps in the session thread (`✻ Ask for 6.2s · 9 of 9
  * steps`), so the two surfaces read as one record seen from two ends.
  */
 function ThoughtBlock({
@@ -680,7 +673,7 @@ function ThoughtBlock({
 	steps,
 }: {
 	workflowKey: string;
-	steps: ThinkingStep[];
+	steps: RunNode[];
 }) {
 	const [open, setOpen] = useState(true);
 	const done = steps.filter((s) => s.status === "succeeded").length;
@@ -699,7 +692,7 @@ function ThoughtBlock({
 					✻
 				</span>
 				<span className="min-w-0 truncate">
-					Thought for {formatDuration(totalDuration(steps))} · {done} of {total}{" "}
+					Ask for {formatDuration(totalDuration(steps))} · {done} of {total}{" "}
 					step{total === 1 ? "" : "s"}
 					{tokensIn || tokensOut
 						? ` · ${tokensIn.toLocaleString()} + ${tokensOut.toLocaleString()} tok`

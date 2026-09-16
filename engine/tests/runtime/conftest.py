@@ -1,4 +1,4 @@
-"""Fixtures for thinking tests — the sessions Postgres harness (isolated schema, no mocks)."""
+"""Fixtures for run tests — the sessions Postgres harness (isolated schema, no mocks)."""
 
 from __future__ import annotations
 

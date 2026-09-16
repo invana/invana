@@ -67,7 +67,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
     usage = outcome.usage
 
     if isinstance(outcome, OutOfScope):
-        # The thinking **succeeds** — "I can't answer that" is an outcome, not
+        # The run **succeeds** — "I can't answer that" is an outcome, not
         # a failure (promise #4). The plan never happens, and the trace says why.
         v.summary = outcome.reason
         await ctx.emit("cannot_answer", {"reason": outcome.reason, "stage": "understand"})
@@ -113,7 +113,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
             raw_steps=[dict(s) for s in template.steps],
             source=f"template:{template.ref}",
         )
-        v.plan_steps, v.plan_source = steps, source
+        v.plan_steps, v.plan_origin = steps, source
         ctx.planned = steps
         return Out(
             detail=f"template {template.key}@{template.version} · {_plural(len(steps), 'step')} · no LLM",
@@ -166,7 +166,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
                 short="plan rejected",
                 evidence={"errors": errors},
             ) from rejected
-        v.plan_steps, v.plan_source = steps, source
+        v.plan_steps, v.plan_origin = steps, source
         ctx.planned = steps
         usage = proposed.usage
         return Out(

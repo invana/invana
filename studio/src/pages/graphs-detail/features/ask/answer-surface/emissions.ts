@@ -9,7 +9,7 @@
 // records is the empty emission (AS7).
 //
 // This is the seam that goes when the engine emits: `emissionsFromResult` is
-// replaced by reading the emissions off the thinking, and every component below
+// replaced by reading the emissions off the run, and every component below
 // it keeps working — they take an `Emission`, not a `QueryResponse`.
 
 import type { Emission } from "@/types/emission";

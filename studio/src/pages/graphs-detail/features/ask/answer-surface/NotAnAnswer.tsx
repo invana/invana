@@ -16,7 +16,7 @@
  * this is *not* a result, without reading a word of it.
  */
 
-import type { Diagnosis } from "@/types/thinking";
+import type { Diagnosis } from "@/types/run";
 import { Button, cn } from "@invana/ui";
 import { ChevronDown, CircleSlash, TriangleAlert } from "lucide-react";
 import { useState } from "react";

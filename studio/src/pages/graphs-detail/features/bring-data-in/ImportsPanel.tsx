@@ -11,7 +11,7 @@
  *    command it came from (BD10). A journal that cannot say who ran what is a
  *    status page.
  * 2. **Steps** — `dataset-import@1`, drawn by the session's own step card,
- *    because an import is a thinking and Studio grows no second run UI (BD8).
+ *    because an import is a run and Studio grows no second run UI (BD8).
  * 3. **Reported** — rejections grouped by reason, the count as the headline (IW2).
  * 4. **Log** — what the run *saw*, on the kit's `Terminal`. The steps say what
  *    it did; both are needed (IW9).
@@ -143,7 +143,7 @@ export const IMPORT_STATUSES = STATUSES;
  * one fact a reader scanning a journal wants from a run still in flight.
  */
 function askLine(row: RunRow): string {
-	const t = row.thinking;
+	const t = row.run;
 	if (!t) return "";
 	const progress =
 		t.steps_total > 0

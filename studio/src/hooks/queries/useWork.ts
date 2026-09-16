@@ -8,7 +8,7 @@
  * with the panel.
  */
 
-import { thinkingsApi } from "@/services/api/thinkings";
+import { runsApi } from "@/services/api/runs";
 import {
 	agentsApi,
 	projectsApi,
@@ -332,7 +332,7 @@ export function useWorkflowQuery(
 /**
  * **Promote a plan** — the workflow library's only write (docs/for-developers/modules/agents/spec.md).
  *
- * Invalidates workflows *and* thinkings: the promoted plan leaves the
+ * Invalidates workflows *and* runs: the promoted plan leaves the
  * candidates list the moment a library entry claims it as its origin, and a
  * candidates list still offering it would invite a second, duplicate promotion.
  */
@@ -343,14 +343,14 @@ export function usePromoteWorkflowMutation(
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (data: {
-			thinking_id: string;
+			run_id: string;
 			key: string;
 			description?: string;
 			intents?: string[];
 		}) => workflowsApi.promote(username, graphSlug, data),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: ["workflows", username, graphSlug] });
-			qc.invalidateQueries({ queryKey: ["thinkings", username, graphSlug] });
+			qc.invalidateQueries({ queryKey: ["runs", username, graphSlug] });
 		},
 	});
 }
@@ -377,21 +377,21 @@ export function useSkillUsageQuery(
 // ── Thinkings behind a task ──────────────────────────────────────────────────
 
 /**
- * The thinkings a task opened, in the order they were opened.
+ * The runs a task opened, in the order they were opened.
  *
  * A task's **Thoughts** tab is the same trace the session thread shows, read
- * from the other end: there, a thinking hangs under the reply that asked for
+ * from the other end: there, a run hangs under the reply that asked for
  * it; here, under the task it was assigned to. Both render through
  * `SessionSteps`, so a step row means one thing in Studio, not two.
  *
  * Fetched per id rather than as a list because that is the endpoint that
- * exists — and a task has one or two thinkings, not a page of them.
+ * exists — and a task has one or two runs, not a page of them.
  */
 /**
  * Runs as list rows — an agent's **Recent plans**, or the library's
  * **candidates** (generated plans that served and were never promoted).
  */
-export function useThinkingsQuery(
+export function useRunsQuery(
 	username: string | undefined,
 	graphSlug: string | undefined,
 	filters: {
@@ -403,9 +403,9 @@ export function useThinkingsQuery(
 	enabled = true,
 ) {
 	return useQuery({
-		queryKey: ["thinkings", username, graphSlug, filters] as const,
+		queryKey: ["runs", username, graphSlug, filters] as const,
 		queryFn: () =>
-			thinkingsApi.list(username as string, graphSlug as string, filters),
+			runsApi.list(username as string, graphSlug as string, filters),
 		enabled: enabled && !!username && !!graphSlug,
 	});
 }
@@ -417,11 +417,11 @@ export function useTaskThinkingsQuery(
 ) {
 	const ids = thinkingIds ?? [];
 	return useQuery({
-		queryKey: ["thinkings", username, graphSlug, ids] as const,
+		queryKey: ["runs", username, graphSlug, ids] as const,
 		queryFn: () =>
 			Promise.all(
 				ids.map((id) =>
-					thinkingsApi.get(username as string, graphSlug as string, id),
+					runsApi.get(username as string, graphSlug as string, id),
 				),
 			),
 		enabled: !!username && !!graphSlug && ids.length > 0,

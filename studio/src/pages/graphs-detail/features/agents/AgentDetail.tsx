@@ -32,8 +32,8 @@ import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
 import { useSkillsQuery } from "@/hooks/queries/useSkills";
 import {
 	useAgentLineageQuery,
+	useRunsQuery,
 	useTasksQuery,
-	useThinkingsQuery,
 } from "@/hooks/queries/useWork";
 import {
 	DetailProse,
@@ -47,7 +47,7 @@ import {
 	verdictLabel,
 	verdictTone,
 } from "@/pages/graphs-detail/shared/statusTone";
-import type { Agent, AgentUpdate, ThinkingSummary } from "@/types/work";
+import type { Agent, AgentUpdate, TaskRunSummary } from "@/types/work";
 import { PanelSection } from "@/ui/PanelSection";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PolicyFlag } from "@/ui/PolicyFlag";
@@ -66,7 +66,7 @@ import { Archive, Pause, Play, Save, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 /** `template nl-compare@3 · 7 steps · 1 replan` — where the plan came from. */
-function planProvenance(plan: ThinkingSummary): string {
+function planProvenance(plan: TaskRunSummary): string {
 	const source = plan.plan_source ?? "no plan recorded";
 	const bits = [
 		source.startsWith("template:")
@@ -219,7 +219,7 @@ export function AgentDetail({
 	const tasks = useTasksQuery(username, graphSlug, { assignee: agent.id });
 	// What this agent has actually run. A record, never a setting — so it keeps
 	// the read-only grammar even here, on the one surface that edits.
-	const plans = useThinkingsQuery(username, graphSlug, {
+	const plans = useRunsQuery(username, graphSlug, {
 		agentId: agent.id,
 		limit: 8,
 	});
@@ -638,8 +638,8 @@ export function AgentDetail({
 								subtitle={
 									<span className="truncate">
 										{task.project_key ? `${task.project_key} · ` : ""}
-										{task.thinking_ids.length} thinking
-										{task.thinking_ids.length === 1 ? "" : "s"}
+										{task.run_ids.length} run
+										{task.run_ids.length === 1 ? "" : "s"}
 									</span>
 								}
 							/>

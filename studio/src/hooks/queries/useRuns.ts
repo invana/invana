@@ -8,17 +8,17 @@
  * anywhere a reader could find it — *what ran* had two answers, and only one
  * of them was on screen.
  *
- * Until M3 merges `thinkings` into `task_runs` there are two endpoints, so the
+ * Until M3 merges `runs` into `task_runs` there are two endpoints, so the
  * merge happens here: the import journal, plus every run that is **not** an
- * import's own. An import already opens a thinking and the run detail reads its
+ * import's own. An import already opens a run and the run detail reads its
  * steps for the Gantt, so listing both unfiltered would show every load twice —
  * once by its dataset and once by its plan.
  */
 
 import { useImportRunsQuery } from "@/hooks/queries/useDatasets";
-import { thinkingsApi } from "@/services/api/thinkings";
+import { runsApi } from "@/services/api/runs";
 import type { ImportRunSummary, JobStatus } from "@/types/datasets";
-import type { ThinkingSummary } from "@/types/work";
+import type { TaskRunSummary } from "@/types/work";
 import { useQuery } from "@tanstack/react-query";
 
 /** What a journal row is, whatever kind of work produced it. */
@@ -33,14 +33,14 @@ export interface RunRow {
 	startedAt: string | null;
 	/** The import row behind this run, when there is one. */
 	importRun?: ImportRunSummary;
-	/** The thinking behind this run — every run has one; only asks list by it. */
-	thinking?: ThinkingSummary;
+	/** The run behind this run — every run has one; only asks list by it. */
+	run?: TaskRunSummary;
 }
 
 const LIVE = ["queued", "running"];
 
 /** A plan reads better than an id: `nl-single@1` beats `template:nl-single@1`. */
-function askTitle(t: ThinkingSummary): string {
+function askTitle(t: TaskRunSummary): string {
 	if (t.task_title) return t.task_title;
 	const source = t.plan_source ?? "";
 	if (source.startsWith("template:")) return source.slice("template:".length);
@@ -66,16 +66,16 @@ export function useRunsJournalQuery(
 		status ? { status } : {},
 	);
 	const asks = useQuery({
-		queryKey: ["thinkings", username, graphSlug, "journal"] as const,
+		queryKey: ["runs", username, graphSlug, "journal"] as const,
 		queryFn: () =>
-			thinkingsApi.list(username as string, graphSlug as string, { limit: 50 }),
+			runsApi.list(username as string, graphSlug as string, { limit: 50 }),
 		enabled: !!username && !!graphSlug,
 	});
 
 	const importRuns = imports.data?.runs ?? [];
-	// An import's own thinking is already on screen as the import row.
+	// An import's own run is already on screen as the import row.
 	const claimed = new Set(
-		importRuns.map((r) => r.thinking_id).filter(Boolean) as string[],
+		importRuns.map((r) => r.run_id).filter(Boolean) as string[],
 	);
 
 	const rows: RunRow[] = [
@@ -96,7 +96,7 @@ export function useRunsJournalQuery(
 				title: askTitle(t),
 				status: t.status,
 				startedAt: t.queued_at,
-				thinking: t,
+				run: t,
 			})),
 	].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
 

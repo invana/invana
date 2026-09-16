@@ -1,4 +1,4 @@
-"""Plan — the workflow one thinking runs, when no template fits.
+"""Plan — the workflow one run runs, when no template fits.
 
 The common case never reaches this module: *Plan* matches a template by intent
 and costs no LLM call (docs/for-developers/modules/agents/spec.md). This is the other case — a

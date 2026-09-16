@@ -369,10 +369,10 @@ async def get_contention(
     process that owns the runs, and a row would be a second, staler answer to the
     same question.
     """
-    runtime = getattr(request.app.state, "thinking_runtime", None)
+    runtime = getattr(request.app.state, "task_runtime", None)
     snapshot = runtime.contention(graph.id) if runtime is not None else {"running": [], "queued": []}
     return ContentionRead(
-        ceiling=graph.max_concurrent_thinkings,
+        ceiling=graph.max_concurrent_runs,
         policy=graph.concurrency_policy,
         running=snapshot["running"],
         queued=snapshot["queued"],

@@ -58,7 +58,7 @@ interface Props {
  *
  * One flat form of everything was the earlier shape, and it read as a junk
  * drawer: a name sat above a connection string sat above a ceiling on
- * concurrent thinkings, three unrelated questions saved by two different
+ * concurrent runs, three unrelated questions saved by two different
  * buttons. **The tab is the group now**, so no tab wraps its fields in a
  * collapsible section: a group that is the only thing in its tab is a title over
  * a title, with a disclosure arrow that hides the tab's whole reason for

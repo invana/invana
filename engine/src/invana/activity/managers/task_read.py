@@ -1,6 +1,6 @@
 """The Task read-model — a task plus everything linked to it.
 
-Band 4 rather than `apps/work`, because it joins the task with its **thinkings**
+Band 4 rather than `apps/work`, because it joins the task with its **runs**
 (`runtime`, band 3) as well as its project, assignee and dependencies
 (`apps/*`, band 2). An app may not import the runtime; this band may import
 both (migration-plan §2, §18.1.1 S1).
@@ -17,7 +17,7 @@ from invana.apps.work.models import Task
 from invana.apps.work.querysets import ProjectQuerySet
 from invana.apps.work.schemas import TaskRead
 from invana.core.auth.models import User
-from invana.runtime.models import Thinking
+from invana.runtime.models import TaskRun
 
 
 class TaskReadManager:
@@ -39,13 +39,13 @@ class TaskReadManager:
         read.depends_on = await self.tasks.depends_on_ids(session, task.id)
         read.blocks = await self.tasks.dependant_ids(session, task.id)
         read.sub_task_ids = await self._sub_task_ids(session, task.id)
-        read.thinking_ids = await self._thinking_ids(session, task.id)
+        read.run_ids = await self._run_ids(session, task.id)
         return read
 
     async def _sub_task_ids(self, session: AsyncSession, task_id: str) -> list[str]:
         stmt = select(Task.id).where(Task.parent_id == task_id)
         return list((await session.execute(stmt)).scalars().all())
 
-    async def _thinking_ids(self, session: AsyncSession, task_id: str) -> list[str]:
-        stmt = select(Thinking.id).where(Thinking.task_id == task_id).order_by(Thinking.queued_at)
+    async def _run_ids(self, session: AsyncSession, task_id: str) -> list[str]:
+        stmt = select(TaskRun.id).where(TaskRun.todo_id == task_id).order_by(TaskRun.queued_at)
         return list((await session.execute(stmt)).scalars().all())

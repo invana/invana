@@ -83,14 +83,14 @@ class TasksResponse(BaseModel):
 
 
 class RunRow(BaseModel):
-    thinking_id: str
+    run_id: str
     status: str
     served: str | None
     started_at: str | None
 
 
 class PromoteRequest(BaseModel):
-    thinking_id: str
+    run_id: str
     key: str = Field(..., min_length=1, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]*$")
     description: str = ""
     intents: list[str] = Field(default_factory=list)

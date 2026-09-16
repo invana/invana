@@ -3,7 +3,7 @@
 ``RunVars`` is the run's shared state, ``TaskContext`` is this step's slice of
 the world (a DB session, the graph manager, the emitter, the step row), and
 ``Out`` is what a step returns. A step that cannot proceed raises
-``NeedsInput`` (the model asked back — the thinking suspends) or ``TaskFailure``
+``NeedsInput`` (the model asked back — the run suspends) or ``TaskFailure``
 carrying a failure **class**
 (docs/for-developers/modules/ask/features/when-it-cannot-answer.md), so the
 interpreter can decide between retry, diagnose and stop.
@@ -37,7 +37,7 @@ from invana.apps.sessions.transcript import (
 )
 from invana.apps.skills.models import Skill
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
-from invana.runtime.models import Thinking, ThinkingStep
+from invana.runtime.models import TaskRun
 from invana.runtime.stream import Emitter
 
 # ── Contract ──────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ class NeedsInput(Exception):
 class CannotAnswer(Exception):
     """The ask is outside this graph — a legitimate outcome, not a failure.
 
-    The thinking **succeeds**: promise #4 is that Invana says so, visibly
+    The run **succeeds**: promise #4 is that Invana says so, visibly
     styled as *not* an answer, rather than inventing one or erroring. Raised by
     *Understand*, so the judgement lands before any query is written.
     """
@@ -135,12 +135,12 @@ class RunVars:
     # The agent this run thinks through, and the envelope that bounds it.
     agent: Any = None
     envelope: Any = None
-    thinking: Thinking | None = None
+    run: TaskRun | None = None
     # understand →
     intent: Intent | None = None
     # plan →
     plan_steps: list = field(default_factory=list)
-    plan_source: str | None = None
+    plan_origin: str | None = None
     # verify →
     verdict: str | None = None
     # delegation → the children this run opened, and what they emitted (R2:
@@ -170,7 +170,7 @@ class TaskContext:
     db: AsyncSession
     manager: GraphConnectionManager
     emitter: Emitter
-    step: ThinkingStep
+    step: TaskRun
     #: Set by the Plan step so the runtime can queue the rows the plan asks
     #: for; the runtime reads it after the step settles.
     planned: list | None = None

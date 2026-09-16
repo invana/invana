@@ -1,15 +1,15 @@
-"""The thought stream: persist-then-broadcast thought frames, and SSE framing (docs/for-developers/modules/ask/spec.md).
+"""The run_ask stream: persist-then-broadcast run_ask frames, and SSE framing (docs/for-developers/modules/ask/spec.md).
 
 ``Broadcaster`` is the in-process fan-out — one ``asyncio.Queue`` per
-subscriber, keyed by thinking id. Producer and consumers share the API process
-in the MVP, so no LISTEN/NOTIFY hop is needed; the ``subscribe(thinking_id,
+subscriber, keyed by run id. Producer and consumers share the API process
+in the MVP, so no LISTEN/NOTIFY hop is needed; the ``subscribe(run_id,
 after)`` shape is the seam an out-of-process executor plugs into later.
 
 A *frame* is not an *emission*: a frame is how anything travels — a step
 transition, a diagnosis, an emission arriving — while an emission is the
 produced answer part a reader sees (docs/for-developers/terminology.md, Ask K9).
 
-``Emitter`` appends a row to ``thought_stream`` (its own short DB session,
+``Emitter`` appends a row to ``task_stream`` (its own short DB session,
 committed) **before** publishing, so a subscriber that connects a moment later
 replays exactly what a live one saw.
 """
@@ -27,12 +27,12 @@ from datetime import datetime
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from invana.runtime.models import Thinking, ThoughtStream
+from invana.runtime.models import TaskRun, TaskStream
 
 log = logging.getLogger(__name__)
 
 # Frame kinds that end a subscription.
-TERMINAL_KINDS = frozenset({"thinking.done", "thinking.cancelled", "clarification.requested"})
+TERMINAL_KINDS = frozenset({"run.done", "run.cancelled", "clarification.requested"})
 
 _QUEUE_MAX = 2000
 _KEEPALIVE_S = 25.0
@@ -51,45 +51,43 @@ class Frame:
 
 
 class Broadcaster:
-    """In-process pub/sub keyed by thinking id."""
+    """In-process pub/sub keyed by run id."""
 
     def __init__(self) -> None:
         self._subs: dict[str, set[asyncio.Queue[Frame | None]]] = {}
 
-    def publish(self, thinking_id: str, frame: Frame) -> None:
-        for q in list(self._subs.get(thinking_id, ())):
+    def publish(self, run_id: str, frame: Frame) -> None:
+        for q in list(self._subs.get(run_id, ())):
             with contextlib.suppress(asyncio.QueueFull):
                 q.put_nowait(frame)
 
-    def close(self, thinking_id: str) -> None:
-        """Wake every subscriber of a thinking so a dead run never hangs a tail."""
-        for q in list(self._subs.get(thinking_id, ())):
+    def close(self, run_id: str) -> None:
+        """Wake every subscriber of a run so a dead run never hangs a tail."""
+        for q in list(self._subs.get(run_id, ())):
             with contextlib.suppress(asyncio.QueueFull):
                 q.put_nowait(None)
 
     @contextlib.contextmanager
-    def attach(self, thinking_id: str):
+    def attach(self, run_id: str):
         q: asyncio.Queue[Frame | None] = asyncio.Queue(maxsize=_QUEUE_MAX)
-        self._subs.setdefault(thinking_id, set()).add(q)
+        self._subs.setdefault(run_id, set()).add(q)
         try:
             yield q
         finally:
-            subs = self._subs.get(thinking_id)
+            subs = self._subs.get(run_id)
             if subs is not None:
                 subs.discard(q)
                 if not subs:
-                    self._subs.pop(thinking_id, None)
+                    self._subs.pop(run_id, None)
 
 
 broadcaster = Broadcaster()
 
 
-async def replay(session: AsyncSession, *, thinking_id: str, after: int) -> list[Frame]:
+async def replay(session: AsyncSession, *, run_id: str, after: int) -> list[Frame]:
     rows = (
         await session.execute(
-            select(ThoughtStream)
-            .where(ThoughtStream.thinking_id == thinking_id, ThoughtStream.seq > after)
-            .order_by(ThoughtStream.seq)
+            select(TaskStream).where(TaskStream.run_id == run_id, TaskStream.seq > after).order_by(TaskStream.seq)
         )
     ).scalars()
     return [Frame(seq=r.seq, kind=r.kind, payload=r.payload) for r in rows]
@@ -102,11 +100,11 @@ def _json_default(value: object) -> str:
 
 
 class Emitter:
-    """Append to a thinking's stream, then broadcast."""
+    """Append to a run's stream, then broadcast."""
 
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession], thinking_id: str) -> None:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession], run_id: str) -> None:
         self._factory = session_factory
-        self.thinking_id = thinking_id
+        self.run_id = run_id
         self._lock = asyncio.Lock()
 
     async def emit(self, kind: str, payload: dict | None = None, *, idem_key: str | None = None) -> Frame:
@@ -117,47 +115,43 @@ class Emitter:
             seq = int(
                 (
                     await db.execute(
-                        update(Thinking)
-                        .where(Thinking.id == self.thinking_id)
-                        .values(stream_seq=Thinking.stream_seq + 1)
-                        .returning(Thinking.stream_seq)
+                        update(TaskRun)
+                        .where(TaskRun.id == self.run_id)
+                        .values(stream_seq=TaskRun.stream_seq + 1)
+                        .returning(TaskRun.stream_seq)
                     )
                 ).scalar_one()
             )
-            db.add(
-                ThoughtStream(
-                    thinking_id=self.thinking_id, seq=seq, kind=kind, payload=payload or {}, idem_key=idem_key
-                )
-            )
+            db.add(TaskStream(run_id=self.run_id, seq=seq, kind=kind, payload=payload or {}, idem_key=idem_key))
             await db.commit()
         frame = Frame(seq=seq, kind=kind, payload=payload or {})
-        broadcaster.publish(self.thinking_id, frame)
+        broadcaster.publish(self.run_id, frame)
         return frame
 
 
 async def subscribe(
     session_factory: async_sessionmaker[AsyncSession],
     *,
-    thinking_id: str,
+    run_id: str,
     after: int,
 ) -> AsyncIterator[str]:
-    """SSE frames for one thinking: replay from the record, then tail live.
+    """SSE frames for one run: replay from the record, then tail live.
 
     Attaches to the broadcaster **before** replaying so nothing emitted in
     between is missed (duplicates are dropped by seq). Ends after a terminal
     frame; a ``: keepalive`` comment every 25 s keeps proxies from closing an
     idle tail. Mirrors ``events.notify.iter_frames``.
     """
-    with broadcaster.attach(thinking_id) as q:
+    with broadcaster.attach(run_id) as q:
         async with session_factory() as db:
-            backlog = await replay(db, thinking_id=thinking_id, after=after)
-            status = (await db.execute(select(Thinking.status).where(Thinking.id == thinking_id))).scalar_one_or_none()
+            backlog = await replay(db, run_id=run_id, after=after)
+            status = (await db.execute(select(TaskRun.status).where(TaskRun.id == run_id))).scalar_one_or_none()
         for e in backlog:
             after = e.seq
             yield e.as_frame()
             if e.kind in TERMINAL_KINDS:
                 return
-        # Nothing more will come from a settled thinking with no terminal frame
+        # Nothing more will come from a settled run with no terminal frame
         # in the backlog (pre-runtime rows, or a run the reconciler failed).
         if status in {"succeeded", "failed", "cancelled"} and not backlog:
             return

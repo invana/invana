@@ -51,7 +51,7 @@ class AgentRead(BaseModel):
     budget: dict[str, Any]
     policy: dict[str, Any]
     parent_agent_id: str | None
-    spawned_in_thinking_id: str | None
+    spawned_in_run_id: str | None
     version: int
     created_by_kind: str
     created_by_id: str | None
@@ -114,7 +114,7 @@ class RetirePreview(BaseModel):
 
 
 class SkillUsageStep(BaseModel):
-    thinking_id: str
+    run_id: str
     step_id: str
     label: str
     task_key: str

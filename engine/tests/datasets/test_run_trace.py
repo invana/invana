@@ -1,7 +1,7 @@
-"""An import run is a thinking (bring-data-in/spec.md BD7).
+"""An import run is a run (bring-data-in/spec.md BD7).
 
-What matters here is that the trace is *the same* one an answer gets: a thought,
-a thinking with a workflow key, and four steps that move through the same
+What matters here is that the trace is *the same* one an answer gets: a run_ask,
+a run with a workflow key, and four steps that move through the same
 statuses — so Studio grows no second run UI (BD8).
 """
 
@@ -13,7 +13,7 @@ import pytest_asyncio
 from invana.apps.datasets.run import STEPS, WORKFLOW_KEY, open_run_trace
 from invana.apps.graphs.models import Graph
 from invana.core.auth.models import User
-from invana.runtime.models import StepStatus, ThinkingStatus
+from invana.runtime.models import RunStatus
 
 
 @pytest_asyncio.fixture
@@ -44,9 +44,9 @@ class TestRunTrace:
             actor_id=None,
         )
 
-        assert trace.thinking.workflow_key == WORKFLOW_KEY
+        assert trace.run.workflow_key == WORKFLOW_KEY
         assert [key for key, _ in STEPS] == ["validate_records", "write_graph", "stitch", "snapshot_model"]
-        assert all(step.status == StepStatus.queued.value for step in trace._steps.values())
+        assert all(step.status == RunStatus.queued.value for step in trace._steps.values())
 
     async def test_a_failure_blames_the_running_step_and_stops_the_rest(self, session, graph_id):
         trace = await open_run_trace(
@@ -66,7 +66,7 @@ class TestRunTrace:
         trace.stop_remaining()
         trace.failed("the database refused the write")
 
-        assert trace._steps["write_graph"].status == StepStatus.failed.value
+        assert trace._steps["write_graph"].status == RunStatus.failed.value
         # Nothing that never ran is left claiming it is queued.
-        assert trace._steps["stitch"].status == StepStatus.stopped.value
-        assert trace.thinking.status == ThinkingStatus.failed.value
+        assert trace._steps["stitch"].status == RunStatus.stopped.value
+        assert trace.run.status == RunStatus.failed.value

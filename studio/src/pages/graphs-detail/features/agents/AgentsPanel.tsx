@@ -679,7 +679,7 @@ function EdgeDetail({
 		spawned: "agent.spawn",
 		authored: "agent.create",
 		assigned: "task.assign",
-		delegated_for: "thinking.delegate",
+		delegated_for: "run.delegate",
 	};
 	const name = (id: string) => byId.get(id)?.name ?? id;
 	return (

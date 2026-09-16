@@ -83,9 +83,9 @@ class Event(Base):
         # composite — Postgres can range-scan on the action prefix and order
         # by created_at within.
         Index("ix_events_action_created_at", "action", "created_at"),
-        # The activity tree for one task, and one thinking's rows (docs/for-developers/modules/work/spec.md).
+        # The activity tree for one task, and one run's rows (docs/for-developers/modules/work/spec.md).
         Index("ix_events_task_id_created_at", "task_id", "created_at"),
-        Index("ix_events_thinking_id_created_at", "thinking_id", "created_at"),
+        Index("ix_events_run_id_created_at", "run_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
@@ -101,18 +101,18 @@ class Event(Base):
     actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     actor_kind: Mapped[ActorKind] = mapped_column(_actor_kind_enum, nullable=False)
     # The human at the root of the chain. Set by the engine from the root
-    # thinking's actor, **never** from task input — that is what makes
+    # run's actor, **never** from task input — that is what makes
     # attribution laundering impossible (docs/for-developers/modules/work/spec.md).
     on_behalf_of_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
-    # The causal parent: the assignment that opened the thinking, the step that
+    # The causal parent: the assignment that opened the run, the step that
     # spawned the child. This column is what makes the activity view a *tree*
     # rather than a sorted list.
     parent_event_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Nullable scoping, so one filter reads one dimension of the trace.
     project_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    thinking_step_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    node_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # For ``skill.*`` rows and step-derived ones.
     skill_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     action: Mapped[str] = mapped_column(String(64), nullable=False)

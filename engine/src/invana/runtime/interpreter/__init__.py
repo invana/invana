@@ -1,7 +1,7 @@
 """The interpreter — what happens next
 (docs/for-developers/modules/platform/features/runtime.md §2).
 
-The cursor, the control signals, suspend and resume. `ThinkingRuntime` is the
+The cursor, the control signals, suspend and resume. `TaskRuntime` is the
 loop: it claims a slot, lands a plan, walks it step by step, and settles the
 reply — or the failure, the question, or the cancellation.
 
@@ -14,7 +14,7 @@ types. That is a behaviour change and is deliberately not in this pass.
 
 from __future__ import annotations
 
-from invana.runtime.interpreter.loop import ThinkingRuntime
+from invana.runtime.interpreter.loop import TaskRuntime
 from invana.runtime.interpreter.payloads import message_payload
 
-__all__ = ["ThinkingRuntime", "message_payload"]
+__all__ = ["TaskRuntime", "message_payload"]

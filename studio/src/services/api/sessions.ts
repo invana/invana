@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { request } from "@/services/api/client";
-import { type ApiThinkingStep, toThinkingStep } from "@/services/api/thinkings";
+import { type ApiThinkingStep, toRunNode } from "@/services/api/runs";
 import type { QueryLanguage } from "@/types/graphs";
 import type { QueryResponse } from "@/types/query";
 import type {
@@ -38,7 +38,7 @@ interface ApiMessage {
 	timeout_s?: number | null;
 	node_count?: number | null;
 	edge_count?: number | null;
-	thinking_id?: string | null;
+	run_id?: string | null;
 	steps?: ApiThinkingStep[] | null;
 	created_at: string;
 }
@@ -80,14 +80,14 @@ interface ApiSendResponse {
 	user_message: ApiMessage;
 	assistant_message: ApiMessage;
 	result: QueryResponse | null;
-	thinking_id?: string | null;
+	run_id?: string | null;
 	stream_url?: string | null;
 }
 
 interface ApiRerunResponse {
 	message: ApiMessage;
 	result: QueryResponse | null;
-	thinking_id?: string | null;
+	run_id?: string | null;
 	stream_url?: string | null;
 }
 
@@ -147,13 +147,13 @@ export interface SessionListResult {
 	total: number;
 }
 
-/** 202 — the ask is recorded and a thinking is running (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md); the reply
- *  settles over the thinking's stream. `result` is always null now. */
+/** 202 — the ask is recorded and a run is running (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md); the reply
+ *  settles over the run's stream. `result` is always null now. */
 export interface SendMessageResult {
 	userMessage: SessionMessage;
 	assistantMessage: SessionMessage;
 	result: QueryResponse | null;
-	thinkingId: string | null;
+	runId: string | null;
 }
 
 // ── Mappers ───────────────────────────────────────────────────────────────────
@@ -176,8 +176,8 @@ function toMessage(m: ApiMessage): SessionMessage {
 		sourceQuery: m.source_query ?? undefined,
 		clarificationOptions: m.clarification_options ?? undefined,
 		feedback: m.feedback ?? undefined,
-		thinkingId: m.thinking_id ?? undefined,
-		steps: m.steps ? m.steps.map(toThinkingStep) : undefined,
+		runId: m.run_id ?? undefined,
+		steps: m.steps ? m.steps.map(toRunNode) : undefined,
 	};
 }
 
@@ -286,26 +286,26 @@ export const sessionsApi = {
 			userMessage: toMessage(data.user_message),
 			assistantMessage: toMessage(data.assistant_message),
 			result: data.result,
-			thinkingId: data.thinking_id ?? null,
+			runId: data.run_id ?? null,
 		};
 	},
 
-	// 202 — a new thinking re-runs the reply's query in place; its result rides
-	// the thinking's stream.
+	// 202 — a new run re-runs the reply's query in place; its result rides
+	// the run's stream.
 	rerunMessage: async (
 		username: string,
 		graphSlug: string,
 		id: string,
 		messageId: string,
 		signal?: AbortSignal,
-	): Promise<{ message: SessionMessage; thinkingId: string | null }> => {
+	): Promise<{ message: SessionMessage; runId: string | null }> => {
 		const data = await request<ApiRerunResponse>(
 			`${base(username, graphSlug)}/${id}/messages/${messageId}/run`,
 			{ method: "POST", signal },
 		);
 		return {
 			message: toMessage(data.message),
-			thinkingId: data.thinking_id ?? null,
+			runId: data.run_id ?? null,
 		};
 	},
 

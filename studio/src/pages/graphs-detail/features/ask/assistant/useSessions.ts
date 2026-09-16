@@ -1,19 +1,19 @@
 import {
+	type ThinkingStreamHandle,
+	messageFromFrame,
+	runsApi,
+} from "@/services/api/runs";
+import {
 	type RecordOperationBody,
 	type SendMessageBody,
 	type SessionSort,
 	sessionsApi,
 } from "@/services/api/sessions";
-import {
-	type ThinkingStreamHandle,
-	messageFromFrame,
-	thinkingsApi,
-} from "@/services/api/thinkings";
 import { useAuthStore } from "@/stores/auth.store";
-import { useThinkingStore } from "@/stores/thinking.store";
+import { useRunStore } from "@/stores/run.store";
 import type { QueryResponse, QueryRunPayload } from "@/types/query";
+import { type AskFrame, LIVE_THINKING_STATUSES } from "@/types/run";
 import type { Session, SessionMessage } from "@/types/session";
-import { LIVE_THINKING_STATUSES, type ThoughtFrame } from "@/types/thinking";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -74,29 +74,29 @@ export function sessionsListKey(
 export interface UseSessionsOptions {
 	surface?: "explorer" | "modeller";
 	modelId?: string;
-	/** A query result landed on a thinking's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the page paints
+	/** A query result landed on a run's stream (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — the page paints
 	 *  it. Fires once per result, before the reply settles. */
 	onResult?: (info: {
 		sessionId: string;
 		messageId: string;
-		thinkingId: string;
+		runId: string;
 		result: QueryResponse;
 	}) => void;
-	/** A thinking reached a terminal state (done / cancelled / needs input). */
+	/** A run reached a terminal state (done / cancelled / needs input). */
 	onThinkingSettled?: (info: {
 		sessionId: string;
 		messageId: string;
-		thinkingId: string;
+		runId: string;
 		status: string;
 	}) => void;
 }
 
 /**
- * Server-backed session state (docs/for-developers/modules/ask/spec.md) on the thinking runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
+ * Server-backed session state (docs/for-developers/modules/ask/spec.md) on the run runtime (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md).
  * Wraps the sessions API in TanStack Query: a list query drives the panel's
  * list view, a detail query the thread. Sending returns as soon as the engine
- * has recorded the ask (202) and opened a thinking; this hook then tails the
- * thinking's SSE stream into the thinking store, so the reply's step rows move
+ * has recorded the ask (202) and opened a run; this hook then tails the
+ * run's SSE stream into the run store, so the reply's step rows move
  * live, and refetches the thread when the run settles.
  */
 export function useSessions(
@@ -156,13 +156,13 @@ export function useSessions(
 	const abortRef = useRef<AbortController | null>(null);
 
 	// ── Thinking streams ──────────────────────────────────────────────────────
-	// One EventSource per live thinking, keyed by thinking id. Opened on send /
+	// One EventSource per live run, keyed by run id. Opened on send /
 	// rerun and for any running reply the thread loads (reload mid-run, UC12);
-	// closed on a terminal frame. Emissions fold into the thinking store.
+	// closed on a terminal frame. Emissions fold into the run store.
 	const streams = useRef<Map<string, ThinkingStreamHandle>>(new Map());
-	const seed = useThinkingStore((s) => s.seed);
-	const applyFrame = useThinkingStore((s) => s.apply);
-	const views = useThinkingStore((s) => s.views);
+	const seed = useRunStore((s) => s.seed);
+	const applyFrame = useRunStore((s) => s.apply);
+	const views = useRunStore((s) => s.views);
 	// Latest callbacks, readable from stream handlers wired once.
 	const optsRef = useRef(opts);
 	optsRef.current = opts;
@@ -177,37 +177,37 @@ export function useSessions(
 	);
 
 	const openStream = useCallback(
-		(thinkingId: string, sessionId: string, messageId: string) => {
-			if (!accessToken || streams.current.has(thinkingId)) return;
-			seed({ id: thinkingId, sessionId, messageId });
-			const after = useThinkingStore.getState().views[thinkingId]?.seq ?? 0;
+		(runId: string, sessionId: string, messageId: string) => {
+			if (!accessToken || streams.current.has(runId)) return;
+			seed({ id: runId, sessionId, messageId });
+			const after = useRunStore.getState().views[runId]?.seq ?? 0;
 			const settle = (status: string) => {
-				streams.current.delete(thinkingId);
+				streams.current.delete(runId);
 				qc.invalidateQueries({ queryKey: detailKey(sessionId) });
 				qc.invalidateQueries({ queryKey: listPrefix });
 				optsRef.current?.onThinkingSettled?.({
 					sessionId,
 					messageId,
-					thinkingId,
+					runId,
 					status,
 				});
 			};
-			const handle = thinkingsApi.stream(u, g, thinkingId, {
+			const handle = runsApi.stream(u, g, runId, {
 				token: accessToken,
 				after,
-				onFrame: (e: ThoughtFrame) => {
-					applyFrame(thinkingId, e);
+				onFrame: (e: AskFrame) => {
+					applyFrame(runId, e);
 					if (e.kind === "result") {
 						optsRef.current?.onResult?.({
 							sessionId,
 							messageId,
-							thinkingId,
+							runId,
 							result: e.payload.result as QueryResponse,
 						});
 					}
 					if (
-						e.kind === "thinking.done" ||
-						e.kind === "thinking.cancelled" ||
+						e.kind === "run.done" ||
+						e.kind === "run.cancelled" ||
 						e.kind === "clarification.requested"
 					) {
 						// The terminal frame carries the settled reply — patch it in so
@@ -232,7 +232,7 @@ export function useSessions(
 				},
 				onError: () => settle("disconnected"),
 			});
-			streams.current.set(thinkingId, handle);
+			streams.current.set(runId, handle);
 		},
 		[
 			accessToken,
@@ -251,8 +251,8 @@ export function useSessions(
 	useEffect(() => {
 		if (!activeSession) return;
 		for (const m of activeSession.messages) {
-			if (m.role === "assistant" && m.status === "running" && m.thinkingId) {
-				openStream(m.thinkingId, activeSession.id, m.id);
+			if (m.role === "assistant" && m.status === "running" && m.runId) {
+				openStream(m.runId, activeSession.id, m.id);
 			}
 		}
 	}, [activeSession, openStream]);
@@ -266,9 +266,9 @@ export function useSessions(
 		[],
 	);
 
-	// A run is live on the open session (its thinking is queued or thinking).
+	// A run is live on the open session (its run is queued or run).
 	// Drives the composer's send↔stop toggle and the disabled state.
-	const liveThinking = useMemo(() => {
+	const liveRun = useMemo(() => {
 		if (!activeSessionId) return null;
 		return (
 			Object.values(views).find(
@@ -278,7 +278,7 @@ export function useSessions(
 			) ?? null
 		);
 	}, [views, activeSessionId]);
-	const running = sending || liveThinking !== null;
+	const running = sending || liveRun !== null;
 
 	// Pin/archive toggles — PATCH the flag, then refresh the list so ordering
 	// (pinned-first) and archived visibility re-sort. Archiving the open session
@@ -315,7 +315,7 @@ export function useSessions(
 	): Promise<{
 		sessionId: string | null;
 		messageId: string | null;
-		thinkingId: string | null;
+		runId: string | null;
 	}> => {
 		setSending(true);
 		const controller = new AbortController();
@@ -323,7 +323,7 @@ export function useSessions(
 
 		// Optimistic pair shown the instant the user sends: their prompt + a
 		// "running" placeholder. The engine's 202 replaces them with the real rows
-		// (ids, thinking id, queued steps) a round trip later.
+		// (ids, run id, queued steps) a round trip later.
 		const now = new Date();
 		const userMsg: SessionMessage = {
 			id: crypto.randomUUID(),
@@ -378,7 +378,7 @@ export function useSessions(
 			);
 			const sid = sessionId;
 			// Swap the optimistic pair for the recorded rows — the reply now carries
-			// its thinking id and the queued plan (UC1).
+			// its run id and the queued plan (UC1).
 			patchDetail(sid, (prev) =>
 				prev
 					? {
@@ -394,13 +394,13 @@ export function useSessions(
 					: prev,
 			);
 			qc.invalidateQueries({ queryKey: listPrefix });
-			if (resp.thinkingId) {
-				openStream(resp.thinkingId, sid, resp.assistantMessage.id);
+			if (resp.runId) {
+				openStream(resp.runId, sid, resp.assistantMessage.id);
 			}
 			return {
 				sessionId,
 				messageId: resp.assistantMessage.id,
-				thinkingId: resp.thinkingId,
+				runId: resp.runId,
 			};
 		} catch (err) {
 			// The POST itself failed (or was aborted before it returned): mark the
@@ -426,7 +426,7 @@ export function useSessions(
 						: prev,
 				);
 			}
-			if (stopped) return { sessionId, messageId: null, thinkingId: null };
+			if (stopped) return { sessionId, messageId: null, runId: null };
 			throw err;
 		} finally {
 			abortRef.current = null;
@@ -434,7 +434,7 @@ export function useSessions(
 		}
 	};
 
-	// Re-run a reply's query: a new thinking on the same thought (docs/for-developers/modules/ask/spec.md
+	// Re-run a reply's query: a new run on the same ask (docs/for-developers/modules/ask/spec.md
 	// rethink). The reply's step list is replaced by the new run's; the result
 	// arrives on `onResult` like a first run.
 	const rerun = async (messageId: string): Promise<string | null> => {
@@ -442,7 +442,7 @@ export function useSessions(
 		const id = activeSessionId;
 		setSending(true);
 		try {
-			const { message, thinkingId } = await sessionsApi.rerunMessage(
+			const { message, runId } = await sessionsApi.rerunMessage(
 				u,
 				g,
 				id,
@@ -458,8 +458,8 @@ export function useSessions(
 						}
 					: prev,
 			);
-			if (thinkingId) openStream(thinkingId, id, messageId);
-			return thinkingId;
+			if (runId) openStream(runId, id, messageId);
+			return runId;
 		} finally {
 			setSending(false);
 		}
@@ -508,12 +508,12 @@ export function useSessions(
 		}
 	};
 
-	// Stop thinking (UC9): cancel the live thinking on the engine; the stream's
-	// `thinking.cancelled` frame settles the reply. A POST still in flight is
+	// Stop run (UC9): cancel the live run on the engine; the stream's
+	// `run.cancelled` frame settles the reply. A POST still in flight is
 	// aborted too.
 	const stop = () => {
 		abortRef.current?.abort();
-		if (liveThinking) void thinkingsApi.cancel(u, g, liveThinking.id);
+		if (liveRun) void runsApi.cancel(u, g, liveRun.id);
 	};
 
 	// Refetch from the engine — the list always, plus the open thread when one
@@ -537,8 +537,8 @@ export function useSessions(
 		activeSession,
 		activeSessionId,
 		isRunning: running,
-		/** The thinking currently running on the open session, if any. */
-		liveThinking,
+		/** The run currently running on the open session, if any. */
+		liveRun,
 		isRefreshing:
 			sessionsQuery.isFetching ||
 			(!!activeSessionId && activeSessionQuery.isFetching),

@@ -110,7 +110,7 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 // the thing it named rather than on nothing. These are values of `?panel`; the
 // param's own old name is handled by LEGACY_PANEL_PARAM above.
 //
-// **`imports`, `workflows`, `datasets` and `thoughts` are not here, and never
+// **`imports`, `workflows`, `datasets` and `runs` are not here, and never
 // will be.** They name surfaces that no longer exist, and the flows behind them
 // are folded into the Tasks stack in the same slice their panels are deleted —
 // so they are **deleted, not redirected** (G31). A stale link lands on the graph

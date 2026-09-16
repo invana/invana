@@ -61,7 +61,7 @@ def render_skills(skills: list[Skill]) -> str:
     """The graph's prose, as the model sees it (docs/for-developers/modules/ask/features/reasoning-trace.md).
 
     Each skill contributes *when to use it* and *how* — the two halves it was
-    authored as. The names are what ``thinking_steps.skills_offered`` records:
+    authored as. The names are what ``run_nodes.skills_offered`` records:
     "this prose was in the prompt" is a fact, and it is the only level of skill
     attribution that is one (docs/for-developers/modules/work/spec.md).
     """

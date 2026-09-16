@@ -73,20 +73,18 @@ async def lifespan(app: FastAPI):
         if created:
             await db.commit()
 
-    # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline thinking runtime: one asyncio
+    # docs/for-developers/modules/ask/features/streaming-and-the-workflow.md — the inline run runtime: one asyncio
     # task per session ask.
     # Startup fails whatever a previous process left mid-flight.
-    from invana.runtime.interpreter import ThinkingRuntime
+    from invana.runtime.interpreter import TaskRuntime
 
-    thinking_runtime = ThinkingRuntime(
-        session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key
-    )
-    app.state.thinking_runtime = thinking_runtime
-    await thinking_runtime.startup()
+    task_runtime = TaskRuntime(session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key)
+    app.state.task_runtime = task_runtime
+    await task_runtime.startup()
 
     yield
 
-    await thinking_runtime.shutdown()
+    await task_runtime.shutdown()
     await event_broadcaster.stop()
     await manager.shutdown()
     await engine.dispose()
@@ -108,8 +106,8 @@ def create_app() -> FastAPI:
     from invana.server.routes.model_links import model_links_router
     from invana.server.routes.models import models_router
     from invana.server.routes.schemas import schemas_router
+    from invana.server.runtime.runs import runs_router
     from invana.server.runtime.templates import templates_router
-    from invana.server.runtime.thinkings import thinkings_router
     from invana.server.sessions.routes import sessions_router
     from invana.server.skills.routes import skills_router
     from invana.server.task_plans.routes import task_plans_router
@@ -185,7 +183,7 @@ def create_app() -> FastAPI:
     app.include_router(model_links_router)
     app.include_router(schemas_router)
     app.include_router(sessions_router)
-    app.include_router(thinkings_router)
+    app.include_router(runs_router)
     app.include_router(templates_router)
     app.include_router(canvases_router)
     app.include_router(explorer_router)

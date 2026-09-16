@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.sessions.models import SessionMessageRole, SessionMessageStatus
 from invana.graph.types.constants import QueryLanguage
-from invana.runtime.schemas import ThinkingStepRead
+from invana.runtime.schemas import RunNodeRead
 
 # ── Requests ──────────────────────────────────────────────────────────────────
 
@@ -86,8 +86,8 @@ class SessionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     pinned: bool | None = None
     archived: bool | None = None
-    # Takes effect on the **next** thought; earlier thinkings keep the agent
-    # they ran under, because the thinking row is the record (docs/for-developers/modules/agents/spec.md).
+    # Takes effect on the **next** run_ask; earlier runs keep the agent
+    # they ran under, because the run row is the record (docs/for-developers/modules/agents/spec.md).
     agent_id: str | None = None
 
 
@@ -124,12 +124,12 @@ class SessionMessageRead(BaseModel):
     timeout_s: float | None = None
     node_count: int | None = None
     edge_count: int | None = None
-    # The thinking behind this reply and its task trace
+    # The run behind this reply and its task trace
     # (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md) — one row per
-    # attempt, from the reply's current thinking. Empty on user rows and on
+    # attempt, from the reply's current run. Empty on user rows and on
     # replies from before the runtime existed.
-    thinking_id: str | None = None
-    steps: list[ThinkingStepRead] = []
+    run_id: str | None = None
+    steps: list[RunNodeRead] = []
     created_at: datetime
 
 
@@ -191,24 +191,24 @@ class SessionListResponse(BaseModel):
 
 
 class SendMessageResponse(BaseModel):
-    """202 — the ask is recorded and a thinking is running
+    """202 — the ask is recorded and a run is running
     (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md). The reply
-    settles over the thinking's stream; ``result`` is always null now and kept
+    settles over the run's stream; ``result`` is always null now and kept
     only so older clients keep parsing."""
 
     user_message: SessionMessageRead
     assistant_message: SessionMessageRead
     result: QueryResponse | None = None
-    thinking_id: str | None = None
+    run_id: str | None = None
     stream_url: str | None = None
 
 
 class RerunResponse(BaseModel):
-    """202 — a new thinking is re-running the reply's query in place."""
+    """202 — a new run is re-running the reply's query in place."""
 
     message: SessionMessageRead
     result: QueryResponse | None = None
-    thinking_id: str | None = None
+    run_id: str | None = None
     stream_url: str | None = None
 
 

@@ -20,9 +20,9 @@ class ImportJobSummary(BaseModel):
     kind: str = "import"
     status: str
     model_version_id: str | None
-    # The thinking this run ran as — its trace is the step card an answer uses
+    # The run this run ran as — its trace is the step card an answer uses
     # (docs/for-developers/modules/bring-data-in/spec.md BD7, BD8).
-    thinking_id: str | None = None
+    run_id: str | None = None
     records_total: int
     records_processed: int
     error_count: int

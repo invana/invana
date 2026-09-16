@@ -1,6 +1,6 @@
 """Retiring, deleting and tracing an agent.
 
-Band 3 rather than `apps/agents`: all four read `thinkings`, and the retirement
+Band 3 rather than `apps/agents`: all four read `runs`, and the retirement
 preview also reads sessions and tasks. An app may not import the runtime; the
 runtime may import an app (migration-plan §18.1.1 S1). This is also
 [§14.2 item 5](../../../docs/for-developers/building-engine/migration-plan.md) —
@@ -22,7 +22,7 @@ from invana.core.auth.models import User
 from invana.core.errors import ConflictError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
-from invana.runtime.models import Thinking
+from invana.runtime.models import TaskRun
 
 
 class AgentLifecycleManager:
@@ -43,18 +43,18 @@ class AgentLifecycleManager:
         )
 
     async def delete_agent(self, session: AsyncSession, *, agent: Agent, actor: User) -> None:
-        """Hard delete — allowed only for an agent that has never thought.
+        """Hard delete — allowed only for an agent that has never run_ask.
 
         Anything else would leave the trace pointing at nothing, so it retires
         instead and the caller is told which.
         """
         if agent.kind == AgentKind.seeded.value:
             raise ConflictError("A seeded agent cannot be deleted. Retire it.")
-        thought = (
-            await session.execute(select(Thinking.id).where(Thinking.agent_id == agent.id).limit(1))
+        run_ask = (
+            await session.execute(select(TaskRun.id).where(TaskRun.agent_id == agent.id).limit(1))
         ).scalar_one_or_none()
-        if thought is not None:
-            raise ConflictError(f"'{agent.name}' has already thought; retire it instead so its trace still resolves.")
+        if run_ask is not None:
+            raise ConflictError(f"'{agent.name}' has already run_ask; retire it instead so its trace still resolves.")
         name, graph_id, agent_id = agent.name, agent.graph_id, agent.id
         await self.agents.delete(session, agent)
         await emit_event(
@@ -69,14 +69,14 @@ class AgentLifecycleManager:
         )
 
     async def retire_ephemeral_for_task(self, session: AsyncSession, *, task_id: str, graph_id: str) -> None:
-        """Close out the agents a task's thinkings spawned (docs/for-developers/modules/work/spec.md).
+        """Close out the agents a task's runs spawned (docs/for-developers/modules/work/spec.md).
 
         An ephemeral agent exists for the task it was spawned for; when that task
         closes it is retired automatically, hidden from the roster, and still fully
         present in lineage and the trace.
         """
-        thinking_ids = (await session.execute(select(Thinking.id).where(Thinking.task_id == task_id))).scalars().all()
-        if not thinking_ids:
+        run_ids = (await session.execute(select(TaskRun.id).where(TaskRun.todo_id == task_id))).scalars().all()
+        if not run_ids:
             return
         agents = (
             (
@@ -85,7 +85,7 @@ class AgentLifecycleManager:
                         Agent.graph_id == graph_id,
                         Agent.lifetime == AgentLifetime.ephemeral.value,
                         Agent.status != AgentStatus.retired.value,
-                        Agent.spawned_in_thinking_id.in_(list(thinking_ids)),
+                        Agent.spawned_in_run_id.in_(list(run_ids)),
                     )
                 )
             )

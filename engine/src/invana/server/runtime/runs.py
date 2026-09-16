@@ -1,7 +1,7 @@
-"""HTTP routes for thinkings (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): read, tail,
+"""HTTP routes for runs (docs/for-developers/modules/ask/features/streaming-and-the-workflow.md): read, tail,
 resume, cancel.
 
-Opening a thinking happens through the sessions routes (a message *is* the ask);
+Opening a run happens through the sessions routes (a message *is* the ask);
 these address the run in its own right.
 """
 
@@ -20,36 +20,37 @@ from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime import emissions, services
-from invana.runtime.interpreter import ThinkingRuntime
-from invana.runtime.models import PromptAnswer, ThinkingStatus, Thought
+from invana.runtime.interpreter import TaskRuntime
+from invana.runtime.models import RunStatus, TaskPrompt
 from invana.runtime.projections import (
     Shape,
     accepts_reason,
     available_templates,
     select_template,
 )
+from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.schemas import (
     AnswerPrompt,
     CancelResponse,
     EmissionRead,
-    PromptAnswerRead,
-    ResumeThinking,
+    ResumeTaskRun,
+    RunNodeRead,
     SwitchTemplate,
+    TaskPromptRead,
+    TaskRunListResponse,
+    TaskRunRead,
     TemplateOffer,
-    ThinkingListResponse,
-    ThinkingRead,
-    ThinkingStepRead,
     TraceRead,
     TraceStep,
 )
 from invana.runtime.stream import subscribe
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
-thinkings_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/thinkings", tags=["thinkings"])
+runs_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}/runs", tags=["runs"])
 
 
-def get_runtime(request: Request) -> ThinkingRuntime:
-    return request.app.state.thinking_runtime
+def get_runtime(request: Request) -> TaskRuntime:
+    return request.app.state.task_runtime
 
 
 def _sse(generator) -> StreamingResponse:
@@ -60,8 +61,8 @@ def _sse(generator) -> StreamingResponse:
     )
 
 
-@thinkings_router.get("", response_model=ThinkingListResponse)
-async def list_thinkings(
+@runs_router.get("", response_model=TaskRunListResponse)
+async def list_runs(
     agent_id: str | None = Query(default=None, description="Runs this agent actually performed."),
     task_id: str | None = Query(default=None, description="Runs opened for this task."),
     candidates: bool = Query(
@@ -72,7 +73,7 @@ async def list_thinkings(
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
-) -> ThinkingListResponse:
+) -> TaskRunListResponse:
     """List runs as rows — the plan and its verdict, without the steps.
 
     The route is deliberately one endpoint with filters rather than
@@ -80,7 +81,7 @@ async def list_thinkings(
     "which runs match this?", and splitting them would have given *served* two
     definitions to drift apart.
     """
-    items, total = await services.list_thinkings(
+    items, total = await services.list_runs(
         session,
         graph_id=graph.id,
         agent_id=agent_id,
@@ -88,29 +89,29 @@ async def list_thinkings(
         candidates=candidates,
         limit=limit,
     )
-    return ThinkingListResponse(items=items, total=total)
+    return TaskRunListResponse(items=items, total=total)
 
 
-@thinkings_router.get("/{thinking_id}", response_model=ThinkingRead)
-async def get_thinking(
-    thinking_id: str = Path(...),
+@runs_router.get("/{run_id}", response_model=TaskRunRead)
+async def get_run(
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> ThinkingRead:
-    th = await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    steps = await services.list_steps(session, thinking_id=th.id)
-    return ThinkingRead(
-        **ThinkingRead.model_validate(th).model_dump(exclude={"steps"}),
-        steps=[ThinkingStepRead.model_validate(s) for s in steps],
+) -> TaskRunRead:
+    th = await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    steps = await services.list_steps(session, run_id=th.id)
+    return TaskRunRead(
+        **TaskRunRead.model_validate(th).model_dump(exclude={"steps"}),
+        steps=[RunNodeRead.model_validate(s) for s in steps],
     )
 
 
-@thinkings_router.get("/{thinking_id}/stream")
-async def stream_thinking(
+@runs_router.get("/{run_id}/stream")
+async def stream_run(
     request: Request,
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     after: int = Query(default=0, ge=0),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
     _: GraphMember = Depends(require_graph_member),
@@ -118,41 +119,38 @@ async def stream_thinking(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> StreamingResponse:
-    """SSE tail of a thinking's stream: replay after the cursor, then live.
+    """SSE tail of a run's stream: replay after the cursor, then live.
 
     ``Last-Event-ID`` (set by the browser on reconnect) wins over ``after``.
     The request-scoped DB session is released before the generator starts —
     the tail opens its own for the replay.
     """
-    await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
+    await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
     if last_event_id and last_event_id.isdigit():
         after = int(last_event_id)
     factory = request.app.state.db_session_factory
-    return _sse(subscribe(factory, thinking_id=thinking_id, after=after))
+    return _sse(subscribe(factory, run_id=run_id, after=after))
 
 
-@thinkings_router.post(
-    "/{thinking_id}/resume", response_model=SendMessageResponse, status_code=status.HTTP_202_ACCEPTED
-)
-async def resume_thinking(
-    payload: ResumeThinking,
-    thinking_id: str = Path(...),
+@runs_router.post("/{run_id}/resume", response_model=SendMessageResponse, status_code=status.HTTP_202_ACCEPTED)
+async def resume_run(
+    payload: ResumeTaskRun,
+    run_id: str = Path(...),
     username: str = Path(...),
     graphSlug: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    runtime: ThinkingRuntime = Depends(get_runtime),
+    runtime: TaskRuntime = Depends(get_runtime),
 ) -> SendMessageResponse:
-    """Answer a clarification — the same thinking continues (UC7)."""
-    # Deferred: sessions ↔ thinking is a real two-way need (migration-plan §14).
+    """Answer a clarification — the same run continues (UC7)."""
+    # Deferred: sessions ↔ run is a real two-way need (migration-plan §14).
     from invana.apps.sessions.managers import SessionManager  # noqa: PLC0415
 
-    th = await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    thought = await session.get(Thought, th.thought_id)
-    sess = await SessionManager().get_or_404(session, session_id=thought.session_id, graph_id=graph.id, user_id=user.id)
-    user_msg, assistant_msg = await services.resume_turn(session, sess=sess, thinking=th, answer=payload.answer)
+    th = await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    sess = await SessionManager().get_or_404(session, session_id=th.session_id, graph_id=graph.id, user_id=user.id)
+    user_msg, assistant_msg = await services.resume_turn(session, sess=sess, run=th, answer=payload.answer)
     await session.commit()
     await session.refresh(user_msg)
     await session.refresh(assistant_msg)
@@ -161,27 +159,27 @@ async def resume_thinking(
         user_message=SessionMessageRead.model_validate(user_msg),
         assistant_message=SessionMessageRead.model_validate(assistant_msg),
         result=None,
-        thinking_id=th.id,
+        run_id=th.id,
         stream_url=services.stream_url(username, graphSlug, th.id),
     )
 
 
-@thinkings_router.post("/{thinking_id}/cancel", response_model=CancelResponse, status_code=status.HTTP_202_ACCEPTED)
-async def cancel_thinking(
-    thinking_id: str = Path(...),
+@runs_router.post("/{run_id}/cancel", response_model=CancelResponse, status_code=status.HTTP_202_ACCEPTED)
+async def cancel_run(
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    runtime: ThinkingRuntime = Depends(get_runtime),
+    runtime: TaskRuntime = Depends(get_runtime),
 ) -> CancelResponse:
-    """Stop thinking (UC9). A run in flight is cancelled; one parked on a question is closed."""
-    th = await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    if th.status == ThinkingStatus.awaiting_input.value:
-        await services.cancel_waiting(session, thinking=th)
+    """Stop run (UC9). A run in flight is cancelled; one parked on a question is closed."""
+    th = await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    if th.status == RunStatus.awaiting_input.value:
+        await services.cancel_waiting(session, run=th)
         await session.commit()
         return CancelResponse(id=th.id, status=th.status)
-    if th.status in {ThinkingStatus.queued.value, ThinkingStatus.thinking.value}:
+    if th.status in {RunStatus.queued.value, RunStatus.running.value}:
         await runtime.cancel(th.id)
         await session.refresh(th)
     return CancelResponse(id=th.id, status=th.status)
@@ -238,9 +236,9 @@ def _shape_from_citation(emission) -> Shape | None:
     return Shape(result_type="tabular", row_count=count or len(rows), columns=columns, numeric_columns=numeric)
 
 
-@thinkings_router.get("/{thinking_id}/emissions", response_model=list[EmissionRead])
+@runs_router.get("/{run_id}/emissions", response_model=list[EmissionRead])
 async def list_emissions(
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
@@ -251,8 +249,8 @@ async def list_emissions(
     An emission is a record, so this is what makes an answer survive a reload
     (AS10) rather than living in the page until someone refreshes.
     """
-    await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    rows = await emissions.list_for_thinking(session, thinking_id)
+    await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    rows = await emissions.list_for_run(session, run_id)
     out: list[EmissionRead] = []
     for row in rows:
         read = EmissionRead.model_validate(row)
@@ -261,10 +259,10 @@ async def list_emissions(
     return out
 
 
-@thinkings_router.post("/{thinking_id}/emissions/{emission_id}/template", response_model=EmissionRead)
+@runs_router.post("/{run_id}/emissions/{emission_id}/template", response_model=EmissionRead)
 async def switch_emission_template(
     payload: SwitchTemplate,
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     emission_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
@@ -276,9 +274,9 @@ async def switch_emission_template(
     The query never runs again. A template that cannot accept the shape is
     refused by name with its reason (P4) rather than rendering half-empty.
     """
-    await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
+    await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
     emission = await emissions.get(session, emission_id)
-    if emission is None or emission.thinking_id != thinking_id:
+    if emission is None or emission.run_id != run_id:
         raise HTTPException(HTTPStatus.NOT_FOUND, detail={"error": "emission_not_found", "emission_id": emission_id})
 
     shape = _shape_from_citation(emission)
@@ -312,9 +310,9 @@ async def switch_emission_template(
 # ---------------------------------------------------------------------------
 
 
-@thinkings_router.get("/{thinking_id}/trace", response_model=TraceRead)
+@runs_router.get("/{run_id}/trace", response_model=TraceRead)
 async def get_trace(
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
@@ -327,9 +325,16 @@ async def get_trace(
     *recorded* — offered and applied stay two separate lists (RT3), and nothing
     here is reconstructed after the fact.
     """
-    thinking = await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    steps = await services.list_steps(session, thinking_id=thinking_id)
-    rows = await emissions.list_for_thinking(session, thinking_id)
+    run = await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    steps = await services.list_steps(session, run_id=run_id)
+    # Which node delegated which run — read off the tree rather than a column.
+    # A delegated run's parent *is* the node that delegated it, so one query
+    # over the nodes answers it for the whole trace.
+    delegated: dict[str, str] = {}
+    if steps:
+        for child in await TaskRunQuerySet().nodes_of_many(session, run_ids=[s.id for s in steps]):
+            delegated.setdefault(child.parent_run_id or "", child.id)
+    rows = await emissions.list_for_run(session, run_id)
 
     trace_steps = [
         TraceStep(
@@ -350,27 +355,27 @@ async def get_trace(
             error=step.error,
             skills_offered=step.skills_offered or [],
             skills_applied=step.skills_applied or [],
-            child_thinking_id=step.child_thinking_id,
+            child_run_id=delegated.get(step.id),
         )
         for step in steps
     ]
     return TraceRead(
-        thinking_id=thinking.id,
-        workflow_key=thinking.workflow_key,
-        status=thinking.status,
-        outcome=thinking.outcome,
-        agent_id=thinking.agent_id,
-        agent_version=thinking.agent_version,
-        plan_source=thinking.plan_source,
-        plan_version=thinking.plan_version,
-        started_at=thinking.started_at,
-        finished_at=thinking.finished_at,
-        duration_ms=_duration_ms(thinking.started_at, thinking.finished_at),
+        parent_run_id=run.id,
+        workflow_key=run.workflow_key,
+        status=run.status,
+        outcome=run.outcome,
+        agent_id=run.agent_id,
+        agent_version=run.agent_version,
+        plan_origin=run.plan_origin,
+        plan_revision=run.plan_revision,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        duration_ms=_duration_ms(run.started_at, run.finished_at),
         tokens_in=sum(s.tokens_in or 0 for s in steps),
         tokens_out=sum(s.tokens_out or 0 for s in steps),
         steps=trace_steps,
         emissions=[EmissionRead.model_validate(row) for row in rows],
-        error=thinking.error,
+        error=run.error,
     )
 
 
@@ -385,29 +390,29 @@ def _duration_ms(start, end) -> int | None:
 # ---------------------------------------------------------------------------
 
 
-@thinkings_router.post(
-    "/{thinking_id}/answer",
-    response_model=PromptAnswerRead,
+@runs_router.post(
+    "/{run_id}/answer",
+    response_model=TaskPromptRead,
     status_code=status.HTTP_201_CREATED,
 )
 async def answer_prompt(
     payload: AnswerPrompt,
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> PromptAnswerRead:
+) -> TaskPromptRead:
     """Record what a person chose, as a value and an option id — never as prose (P3).
 
     Only a person answers a clarification (CQ5), which is why this route takes
     the current user as the answerer and offers no way to say otherwise. Resuming
     the run is a separate act: `POST …/resume` carries the answer into the same
-    thinking (CQ4).
+    run (CQ4).
     """
-    await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    answer = PromptAnswer(
-        thinking_id=thinking_id,
+    await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    answer = TaskPrompt(
+        run_id=run_id,
         step_seq=payload.step_seq,
         template_id=payload.template_id,
         answered_by_kind="user",
@@ -416,18 +421,18 @@ async def answer_prompt(
     )
     session.add(answer)
     await session.commit()
-    return PromptAnswerRead.model_validate(answer)
+    return TaskPromptRead.model_validate(answer)
 
 
-@thinkings_router.get("/{thinking_id}/answers", response_model=list[PromptAnswerRead])
+@runs_router.get("/{run_id}/answers", response_model=list[TaskPromptRead])
 async def list_prompt_answers(
-    thinking_id: str = Path(...),
+    run_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> list[PromptAnswerRead]:
-    await services.get_thinking_or_404(session, thinking_id=thinking_id, graph_id=graph.id, user_id=user.id)
-    stmt = select(PromptAnswer).where(PromptAnswer.thinking_id == thinking_id).order_by(PromptAnswer.answered_at)
+) -> list[TaskPromptRead]:
+    await services.get_run_or_404(session, run_id=run_id, graph_id=graph.id, user_id=user.id)
+    stmt = select(TaskPrompt).where(TaskPrompt.run_id == run_id).order_by(TaskPrompt.answered_at)
     rows = (await session.execute(stmt)).scalars().all()
-    return [PromptAnswerRead.model_validate(row) for row in rows]
+    return [TaskPromptRead.model_validate(row) for row in rows]

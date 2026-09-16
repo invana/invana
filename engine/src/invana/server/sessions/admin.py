@@ -49,6 +49,6 @@ class SessionMessageView(ModelView):
         "execution_time_ms",
         "llm_time_ms",
         "timeout_s",
-        "thinking_id",
+        "run_id",
         "created_at",
     ]

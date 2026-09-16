@@ -27,9 +27,9 @@ import {
 } from "@/hooks/queries/useDatasets";
 import { useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import { formatDuration, formatRelativeTime } from "@/lib/time";
-import { thinkingsApi } from "@/services/api/thinkings";
+import { runsApi } from "@/services/api/runs";
 import type { ImportRunResponse, LogLine } from "@/types/datasets";
-import type { ThinkingStep } from "@/types/thinking";
+import type { RunNode } from "@/types/run";
 import {
 	Badge,
 	Eyebrow,
@@ -61,7 +61,7 @@ export function RunDetailDrawer({
 }: RunDetailDrawerProps) {
 	// Which journal row this is. The list is already in cache, so asking it what
 	// kind of run was opened costs nothing — and it is the only thing that knows:
-	// `?run=` carries an id, and an import job id and a thinking id look alike
+	// `?run=` carries an id, and an import job id and a run id look alike
 	// (SR23). Until M3 gives both one table, the row is the discriminator.
 	const journal = useRunsJournalQuery(username, graphSlug);
 	const kind = journal.rows.find((r) => r.id === runId)?.kind;
@@ -80,7 +80,7 @@ export function RunDetailDrawer({
  * two a load owns.
  *
  * There is no `Written`/`Reported` tile because an ask writes no records, and
- * no Log band because a thinking's lines go to the stream rather than to a
+ * no Log band because a run's lines go to the stream rather than to a
  * stored log — SR17's `result.json` is what fills that gap, and it arrives with
  * S4. What a reader comes here for now is *which Tasks ran and where the time
  * went*, and that is the Gantt, reading the same trace a load's does (SR21).
@@ -95,8 +95,8 @@ function AskRunDetail({
 	id: string;
 }) {
 	const trace = useQuery({
-		queryKey: ["thinkings", username, graphSlug, id] as const,
-		queryFn: () => thinkingsApi.get(username, graphSlug, id),
+		queryKey: ["runs", username, graphSlug, id] as const,
+		queryFn: () => runsApi.get(username, graphSlug, id),
 	});
 	const [task, setTask] = useState<string | null>(null);
 	const steps = trace.data?.steps ?? [];
@@ -205,10 +205,9 @@ function ImportRunDetail({ username, graphSlug, runId }: RunDetailDrawerProps) {
 	// The trace is the Gantt's rows. A run whose trace was pruned still has its
 	// counts and its log, so the band says so rather than drawing nothing.
 	const trace = useQuery({
-		queryKey: ["thinkings", username, graphSlug, data?.thinking_id] as const,
-		queryFn: () =>
-			thinkingsApi.get(username, graphSlug, data?.thinking_id as string),
-		enabled: Boolean(data?.thinking_id),
+		queryKey: ["runs", username, graphSlug, data?.run_id] as const,
+		queryFn: () => runsApi.get(username, graphSlug, data?.run_id as string),
+		enabled: Boolean(data?.run_id),
 	});
 
 	// SR15 — the Task the log is narrowed to, set by picking a Gantt row.
@@ -249,9 +248,7 @@ function ImportRunDetail({ username, graphSlug, runId }: RunDetailDrawerProps) {
 					<RunPerformance
 						run={data}
 						steps={steps}
-						pruned={
-							Boolean(data.thinking_id) && !trace.isLoading && !trace.data
-						}
+						pruned={Boolean(data.run_id) && !trace.isLoading && !trace.data}
 						live={live}
 						selected={task}
 						onSelect={(key) => setTask((c) => (c === key ? null : key))}
@@ -318,7 +315,7 @@ function RunStats({
 	reasons,
 }: {
 	run: ImportRunResponse;
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	reasons: number;
 }) {
 	const ms = durationMs(run.started_at, run.finished_at);
@@ -373,7 +370,7 @@ function RunPerformance({
 	onSelect,
 }: {
 	run: ImportRunResponse;
-	steps: ThinkingStep[];
+	steps: RunNode[];
 	pruned: boolean;
 	live: boolean;
 	selected: string | null;
@@ -443,7 +440,7 @@ function RunPerformance({
  * 3.4s` once it has folded, so the band still answers *where did the time go*
  * in one line rather than going silent (C5).
  */
-function performanceAside(steps: ThinkingStep[], selected: string | null) {
+function performanceAside(steps: RunNode[], selected: string | null) {
 	if (selected) {
 		const slowest = [...steps]
 			.map((t) => [t, durationMs(t.startedAt, t.finishedAt) ?? -1] as const)
@@ -622,6 +619,6 @@ function durationMs(
 	return Number.isFinite(a) && Number.isFinite(b) ? b - a : null;
 }
 
-function tokensOf(steps: ThinkingStep[]): number {
+function tokensOf(steps: RunNode[]): number {
 	return steps.reduce((n, s) => n + (s.tokensIn ?? 0) + (s.tokensOut ?? 0), 0);
 }

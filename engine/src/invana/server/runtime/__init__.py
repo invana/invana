@@ -1,1 +1,1 @@
-"""The HTTP surface for the runtime — thinkings, the stream, and templates."""
+"""The HTTP surface for the runtime — runs, the stream, and templates."""

@@ -36,7 +36,7 @@ class EventFilter:
     on_behalf_of: str | None = None
     project_id: str | None = None
     task_id: str | None = None
-    thinking_id: str | None = None
+    run_id: str | None = None
     skill_id: str | None = None
     action_prefix: str | None = None
     actions: list[str] | None = None
@@ -98,8 +98,8 @@ class EventQuerySet:
             stmt = stmt.where(Event.project_id == filters.project_id)
         if filters.task_id is not None:
             stmt = stmt.where(Event.task_id == filters.task_id)
-        if filters.thinking_id is not None:
-            stmt = stmt.where(Event.thinking_id == filters.thinking_id)
+        if filters.run_id is not None:
+            stmt = stmt.where(Event.run_id == filters.run_id)
         if filters.skill_id is not None:
             # ``skill_ids`` is a JSON array, and JSON containment differs between
             # SQLite and Postgres. A LIKE over the serialised text is the one
@@ -152,8 +152,8 @@ class EventQuerySet:
                     parent_event_id=event.parent_event_id,
                     project_id=event.project_id,
                     task_id=event.task_id,
-                    thinking_id=event.thinking_id,
-                    thinking_step_id=event.thinking_step_id,
+                    run_id=event.run_id,
+                    node_run_id=event.node_run_id,
                     skill_ids=list(event.skill_ids or []),
                     action=event.action,
                     target_kind=event.target_kind,

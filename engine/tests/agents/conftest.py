@@ -26,7 +26,7 @@ from invana.core.auth.models import User
 from invana.core.events.models import Event  # noqa: F401
 from invana.core.models import Base
 from invana.core.settings import settings
-from invana.runtime.models import Thinking  # noqa: F401
+from invana.runtime.models import TaskRun  # noqa: F401
 
 
 @pytest_asyncio.fixture

@@ -5,7 +5,7 @@ One row = one named actor in a graph. The columns split into four groups:
 
 *identity* (``name`` · ``description`` · ``kind`` · ``status``) — what the trace
 prints; *bindings* (``llm_config_id`` · ``skill_ids`` · ``workflow_spec``) — how
-it thinks; *lineage* (``lifetime`` · ``parent_agent_id`` · ``spawned_in_thinking_id``)
+it thinks; *lineage* (``lifetime`` · ``parent_agent_id`` · ``spawned_in_run_id``)
 — why it exists; and *bounds* (``budget`` · ``policy``) — what it may do.
 
 Every JSON column is ``sqlalchemy.JSON`` (never JSONB) so SQLite dev keeps
@@ -48,7 +48,7 @@ class AgentKind(enum.StrEnum):
 
 class AgentStatus(enum.StrEnum):
     active = "active"
-    # No new thinkings open under it; running ones finish.
+    # No new runs open under it; running ones finish.
     paused = "paused"
     # Kept as a row so lineage and the trace still resolve to a name.
     retired = "retired"
@@ -126,16 +126,16 @@ class Agent(Base):
     parent_agent_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    # The trace's answer to "why does this agent exist". No FK — a thinking may
+    # The trace's answer to "why does this agent exist". No FK — a run may
     # be pruned (docs/for-developers/modules/ask/spec.md) while the agent it created stays.
-    spawned_in_thinking_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    spawned_in_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     # ── bounds ───────────────────────────────────────────────────────────────
     budget: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     policy: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
 
-    # Bumped on every envelope / binding change so a thinking can record which
-    # version of the agent it ran under (``thinkings.agent_version``).
+    # Bumped on every envelope / binding change so a run can record which
+    # version of the agent it ran under (``runs.agent_version``).
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     created_by_kind: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
@@ -157,5 +157,5 @@ class Agent(Base):
 
     @property
     def is_available(self) -> bool:
-        """Whether a new thinking may open under this agent."""
+        """Whether a new run may open under this agent."""
         return self.status == AgentStatus.active.value

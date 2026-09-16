@@ -1,6 +1,6 @@
-"""The inline runtime — one ``asyncio`` task per thinking (docs/for-developers/modules/ask/spec.md ``inline`` adapter).
+"""The inline runtime — one ``asyncio`` task per run (docs/for-developers/modules/ask/spec.md ``inline`` adapter).
 
-``ThinkingRuntime`` owns the interpreter loop of docs/for-developers/modules/ask/features/streaming-and-the-workflow.md:
+``TaskRuntime`` owns the interpreter loop of docs/for-developers/modules/ask/features/streaming-and-the-workflow.md:
 for each step of
 the workflow, mark the row running, run the task, and settle the row as
 succeeded / failed / needs_input / stopped — retrying on the classes the step's
@@ -61,17 +61,17 @@ from invana.runtime.interpreter.payloads import (
     _step_payload,
     message_payload,
 )
-from invana.runtime.models import StepStatus, Thinking, ThinkingStatus, ThinkingStep, Thought
+from invana.runtime.models import RunStatus, TaskRun
 from invana.runtime.planning import plan_payload, queue_plan_steps
-from invana.runtime.querysets import ThinkingQuerySet
+from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.stream import Emitter, broadcaster
 from invana.runtime.workflows import WORKFLOWS, Step
 
 log = logging.getLogger(__name__)
 
 
-class ThinkingRuntime:
-    """Runs thinkings in-process. Created in the app lifespan; stubbed in route tests."""
+class TaskRuntime:
+    """Runs runs in-process. Created in the app lifespan; stubbed in route tests."""
 
     def __init__(
         self,
@@ -94,9 +94,9 @@ class ThinkingRuntime:
     async def startup(self) -> None:
         """Fail whatever was mid-flight when the process died — nothing streams forever.
 
-        A database that hasn't had migration 28 applied yet has no ``thinkings``
+        A database that hasn't had migration 28 applied yet has no ``runs``
         table; that must not take the whole API down, so the sweep logs the fix
-        (``invana migrate``) and steps aside. The thinking routes will fail until
+        (``invana migrate``) and steps aside. The run routes will fail until
         the migration runs; everything else boots.
         """
         try:
@@ -104,9 +104,7 @@ class ThinkingRuntime:
                 stuck = (
                     (
                         await db.execute(
-                            select(Thinking).where(
-                                Thinking.status.in_([ThinkingStatus.queued.value, ThinkingStatus.thinking.value])
-                            )
+                            select(TaskRun).where(TaskRun.status.in_([RunStatus.queued.value, RunStatus.running.value]))
                         )
                     )
                     .scalars()
@@ -117,13 +115,13 @@ class ThinkingRuntime:
                 await db.commit()
         except (ProgrammingError, OperationalError) as exc:
             log.error(
-                "thinking: the database is behind the code (%s). Run `invana migrate` — "
-                "session asks will fail until the thinking tables exist.",
+                "run: the database is behind the code (%s). Run `invana migrate` — "
+                "session asks will fail until the run tables exist.",
                 type(exc.orig).__name__ if exc.orig else type(exc).__name__,
             )
             return
         if stuck:
-            log.warning("thinking: failed %d stale thinking(s) left over from a previous run", len(stuck))
+            log.warning("run: failed %d stale run(s) left over from a previous run", len(stuck))
 
     async def shutdown(self) -> None:
         for task in list(self._tasks.values()):
@@ -131,26 +129,26 @@ class ThinkingRuntime:
         if self._tasks:
             await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
-    def submit(self, thinking_id: str) -> None:
-        """Start (or resume) a thinking whose rows are already committed.
+    def submit(self, run_id: str) -> None:
+        """Start (or resume) a run whose rows are already committed.
 
         Admission against the Graph's ceiling happens inside ``_run`` rather than
         here, because it needs the Graph row and this is a synchronous call from a
         route that has already committed. A run that has to wait does so as a
-        **queued** thinking with a position, not as a caller blocked on a lock
+        **queued** run with a position, not as a caller blocked on a lock
         (CC5).
         """
         # The task name is a debugging label, not a module path — literal on
         # purpose, so it survives the package rename (refactor-plan.md §2).
-        task = asyncio.create_task(self._run(thinking_id), name=f"invana.thinking.{thinking_id}")
-        self._tasks[thinking_id] = task
-        task.add_done_callback(lambda t: self._tasks.pop(thinking_id, None))
+        task = asyncio.create_task(self._run(run_id), name=f"invana.run.{run_id}")
+        self._tasks[run_id] = task
+        task.add_done_callback(lambda t: self._tasks.pop(run_id, None))
 
     def contention(self, graph_id: str) -> dict:
         """What is running in this Graph and what is waiting behind it (CC5, C8)."""
         return self._slots.snapshot(graph_id)
 
-    async def _await_slot(self, db: AsyncSession, th: Thinking, emitter: Emitter) -> bool:
+    async def _await_slot(self, db: AsyncSession, th: TaskRun, emitter: Emitter) -> bool:
         """Take a slot for *th*, waiting or refusing as the Graph's policy says.
 
         Returns False when the run was refused — the caller settles it as failed,
@@ -160,7 +158,7 @@ class ThinkingRuntime:
         died without releasing.
         """
         graph = await db.get(Graph, th.graph_id)
-        ceiling = getattr(graph, "max_concurrent_thinkings", 0) or 0
+        ceiling = getattr(graph, "max_concurrent_runs", 0) or 0
         policy = getattr(graph, "concurrency_policy", "queue") or "queue"
         if ceiling <= 0:
             return True
@@ -168,7 +166,7 @@ class ThinkingRuntime:
         try:
             admission = self._slots.admit(
                 graph_id=th.graph_id,
-                thinking_id=th.id,
+                run_id=th.id,
                 ceiling=ceiling,
                 policy=policy,
                 triggered_by=th.triggered_by,
@@ -178,14 +176,14 @@ class ThinkingRuntime:
                 "run.refused_ceiling",
                 {"ceiling": refused.ceiling, "running": refused.running, "graph_id": th.graph_id},
             )
-            th.status = ThinkingStatus.failed.value
+            th.status = RunStatus.failed.value
             th.outcome = "failed"
             th.finished_at = _now()
             th.error = {
                 "cls": "bound",
                 "cause": "graph_ceiling",
                 # The bound by name — never "something went wrong" (CC6).
-                "message": f"This Graph runs at most {refused.ceiling} thinkings at once, "
+                "message": f"This Graph runs at most {refused.ceiling} runs at once, "
                 f"and {refused.running} are running. Try again when one finishes.",
             }
             await db.commit()
@@ -209,24 +207,24 @@ class ThinkingRuntime:
                 await emitter.emit("run.started", {"waited": True})
                 return True
 
-    async def cancel(self, thinking_id: str) -> bool:
-        """Stop a running thinking, and everything it delegated to.
+    async def cancel(self, run_id: str) -> bool:
+        """Stop a running run, and everything it delegated to.
 
-        The cascade walks ``parent_thinking_id`` **down** (docs/for-developers/modules/work/spec.md):
+        The cascade walks ``parent_run_id`` **down** (docs/for-developers/modules/work/spec.md):
         cancelling a parent while its children keep spending budget would make
         the stop button a lie.
         """
         children: list[str] = []
         async with self._factory() as db:
             with contextlib.suppress(Exception):
-                children = await descendants(db, thinking_id)
+                children = await descendants(db, run_id)
             # A queued run leaves the line; the others move up on their own
             # (concurrency-and-contention.md — "a queued task cancelled").
-            th = await ThinkingQuerySet().get(db, thinking_id)
+            th = await TaskRunQuerySet().get(db, run_id)
             if th is not None:
-                self._slots.withdraw(graph_id=th.graph_id, thinking_id=thinking_id)
+                self._slots.withdraw(graph_id=th.graph_id, run_id=run_id)
         stopped = False
-        for target in [*children, thinking_id]:
+        for target in [*children, run_id]:
             task = self._tasks.get(target)
             if task is None or task.done():
                 continue
@@ -238,51 +236,52 @@ class ThinkingRuntime:
 
     # ── the loop ──────────────────────────────────────────────────────────────
 
-    async def _run(self, thinking_id: str) -> None:
+    async def _run(self, run_id: str) -> None:
         try:
-            await self._run_inner(thinking_id)
+            await self._run_inner(run_id)
         except asyncio.CancelledError:
             task = asyncio.current_task()
             if task is not None:
                 task.uncancel()
-            await self._on_cancelled(thinking_id)
+            await self._on_cancelled(run_id)
         except Exception as exc:
-            log.exception("thinking %s crashed", thinking_id)
-            await self._on_crash(thinking_id, exc)
+            log.exception("run %s crashed", run_id)
+            await self._on_crash(run_id, exc)
         finally:
             # The slot goes back whatever happened, and the next in line takes it
             # — a run that crashed must not hold the Graph's ceiling down.
-            await self._release_slot(thinking_id)
-            broadcaster.close(thinking_id)
+            await self._release_slot(run_id)
+            broadcaster.close(run_id)
 
-    async def _release_slot(self, thinking_id: str) -> None:
+    async def _release_slot(self, run_id: str) -> None:
         """Hand this run's slot to whoever is next in the Graph's queue."""
         async with self._factory() as db:
-            th = await ThinkingQuerySet().get(db, thinking_id)
+            th = await TaskRunQuerySet().get(db, run_id)
             if th is None:
                 return
-            self._slots.release(graph_id=th.graph_id, thinking_id=thinking_id)
+            self._slots.release(graph_id=th.graph_id, run_id=run_id)
 
-    async def _run_inner(self, thinking_id: str) -> None:
-        emitter = Emitter(self._factory, thinking_id)
+    async def _run_inner(self, run_id: str) -> None:
+        emitter = Emitter(self._factory, run_id)
         started = time.perf_counter()
         async with self._factory() as db:
-            th = await ThinkingQuerySet().get(db, thinking_id)
-            if th is None or th.status not in {ThinkingStatus.queued.value, ThinkingStatus.thinking.value}:
+            th = await TaskRunQuerySet().get(db, run_id)
+            if th is None or th.status not in {RunStatus.queued.value, RunStatus.running.value}:
                 return
             # The Graph's ceiling, before anything else runs: a slot, a place in
             # the queue with a position, or a refusal naming the bound
             # (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
             if not await self._await_slot(db, th, emitter):
                 return
-            thought = await db.get(Thought, th.thought_id)
+            # The ask is the run's own columns — there is no second row.
+            run_ask = th
             graph = await db.get(Graph, th.graph_id)
-            assert thought and graph
-            # A task-triggered or delegated thinking has no session and no
+            assert run_ask and graph
+            # A task-triggered or delegated run has no session and no
             # reply row. Everything below tolerates both being None, which is
-            # what makes "a task is worked through as thoughts" true rather
+            # what makes "a task is worked through as runs" true rather
             # than aspirational.
-            sess = await db.get(Session, thought.session_id) if thought.session_id else None
+            sess = await db.get(Session, run_ask.session_id) if run_ask.session_id else None
             assistant = await db.get(SessionMessage, th.assistant_message_id) if th.assistant_message_id else None
             user_msg = None
             if sess is not None and assistant is not None:
@@ -301,8 +300,8 @@ class ThinkingRuntime:
             cursor = th.cursor or {}
             start_index = int(cursor.get("step", 0))
             answering = cursor.get("question")
-            params = thought.params or {}
-            mode = thought.kind
+            params = run_ask.params or {}
+            mode = run_ask.ask_kind
             surface = (
                 (sess.surface.value if isinstance(sess.surface, SessionSurface) else str(sess.surface))
                 if sess is not None
@@ -324,13 +323,13 @@ class ThinkingRuntime:
             v = RunVars(
                 graph=graph,
                 sess=sess,
-                actor_id=thought.author_id or "",
+                actor_id=run_ask.author_id or "",
                 encryption_key=self._key,
                 user_message_id=user_msg.id if user_msg else "",
                 user_seq=user_msg.seq if user_msg else 0,
                 assistant_message_id=assistant.id if assistant else "",
                 mode=mode,
-                prompt=(user_msg.content if user_msg else thought.body),
+                prompt=(user_msg.content if user_msg else run_ask.body),
                 answering=answering,
                 language=params.get("language"),
                 timeout_s=params.get("timeout_s"),
@@ -342,23 +341,23 @@ class ThinkingRuntime:
                 instructions=graph.instructions or "",
                 agent=agent,
                 envelope=Envelope.from_spec(agent.workflow_spec, budget=agent.effective_budget) if agent else None,
-                thinking=th,
+                run=th,
             )
 
-            th.status = ThinkingStatus.thinking.value
+            th.status = RunStatus.running.value
             th.started_at = _now()
             th.cursor = None
             await db.commit()
             add_message_in_flight(1, mode=mode, surface=surface)
             await emitter.emit(
-                "thinking.started",
+                "run.started",
                 {
-                    "thinking_id": th.id,
+                    "run_id": th.id,
                     "message_id": assistant.id if assistant else None,
                     "workflow": wf.key,
                     "agent_id": th.agent_id,
                     "agent": agent.name if agent else None,
-                    "task_id": th.task_id,
+                    "task_id": th.todo_id,
                     "started_at": th.started_at,
                 },
             )
@@ -377,7 +376,7 @@ class ThinkingRuntime:
                 add_message_in_flight(-1, mode=mode, surface=surface)
 
     async def _provider_for(self, db: AsyncSession, *, agent: Agent | None, params: dict):
-        """The agent's provider, with the thought's own as the pre-agent fallback."""
+        """The agent's provider, with the run_ask's own as the pre-agent fallback."""
         if agent is not None and agent.llm_config_id:
             provider = await LLMProviderQuerySet().get(db, agent.llm_config_id)
             if provider is not None:
@@ -403,7 +402,7 @@ class ThinkingRuntime:
         self,
         db: AsyncSession,
         emitter: Emitter,
-        th: Thinking,
+        th: TaskRun,
         wf,
         v: RunVars,
         assistant: SessionMessage | None,
@@ -411,7 +410,7 @@ class ThinkingRuntime:
     ) -> str:
         """Returns the metric status label: ok · clarify · cannot_answer · error.
 
-        The list of steps is read from ``thinking_steps`` each pass rather than
+        The list of steps is read from ``run_nodes`` each pass rather than
         from a static workflow, because a *Plan* step appends to it mid-run.
         That is the whole difference between a planned workflow and a fixed
         one — the loop cannot know its own length when it starts.
@@ -427,11 +426,11 @@ class ThinkingRuntime:
             attempt = row.attempt
             # `${steps.x.y}` becomes the value it names, before anything reads
             # the args. The row is rewritten so the trace shows the query that
-            # actually ran; the authored binding survives in `thinkings.plan`,
+            # actually ran; the authored binding survives in `runs.plan`,
             # which is what a replay reads.
-            row.args = resolve_bindings(row.args, {r.step_id: r.output or {} for r in queued[:i] if r.step_id})
+            row.args = resolve_bindings(row.args, {r.step_key: r.output or {} for r in queued[:i] if r.step_key})
             while True:
-                row.status = StepStatus.running.value
+                row.status = RunStatus.running.value
                 row.started_at = _now()
                 await db.commit()
                 await emitter.emit("step.started", _step_payload(row))
@@ -439,10 +438,10 @@ class ThinkingRuntime:
                 try:
                     out = await _dispatch(step.task_key, ctx, v)
                 except CannotAnswer as cannot:
-                    # A legitimate outcome: the thinking **succeeds**, and the
+                    # A legitimate outcome: the run **succeeds**, and the
                     # remaining planned rows are dropped rather than left
                     # queued forever (promise #4).
-                    row.status = StepStatus.succeeded.value
+                    row.status = RunStatus.succeeded.value
                     row.finished_at = _now()
                     row.detail = "cannot answer · outside this graph"
                     row.output = {"cannot_answer": cannot.reason}
@@ -454,7 +453,7 @@ class ThinkingRuntime:
                 except NeedsInput as ni:
                     # Rounds are bounded (docs/for-developers/modules/agents/spec.md): past `max_clarifications`
                     # the step must decide rather than ask again. Never a
-                    # silent loop, and never an unattended thinking asking a
+                    # silent loop, and never an unattended run asking a
                     # question nobody is there to answer.
                     limit = v.envelope.max_clarifications if v.envelope else 3
                     unattended = assistant is None or (
@@ -466,7 +465,7 @@ class ThinkingRuntime:
                             if unattended
                             else f"I asked {th.clarifications} time(s) and still cannot settle: {ni.question}"
                         )
-                        row.status = StepStatus.succeeded.value
+                        row.status = RunStatus.succeeded.value
                         row.finished_at = _now()
                         row.detail = "cannot answer · unanswered question"
                         row.output = {"cannot_answer": reason, "question": ni.question}
@@ -478,10 +477,10 @@ class ThinkingRuntime:
                         await self._mark_task_needs_input(db, th, ni.question)
                         return "cannot_answer"
                     th.clarifications += 1
-                    row.status = StepStatus.needs_input.value
+                    row.status = RunStatus.needs_input.value
                     row.finished_at = _now()
                     row.detail = f"needs input · {_awaiting_detail(ni.options)}"
-                    th.status = ThinkingStatus.awaiting_input.value
+                    th.status = RunStatus.awaiting_input.value
                     # The cursor carries the question, not just where to resume:
                     # the attempt that continues the run records what it was
                     # answering, so each round of a multi-question clarification
@@ -502,7 +501,7 @@ class ThinkingRuntime:
                     )
                     return "clarify"
                 except TaskFailure as failure:
-                    row.status = StepStatus.failed.value
+                    row.status = RunStatus.failed.value
                     row.finished_at = _now()
                     row.detail = f"failed · {failure.short}"[:255]
                     row.error = {"cls": failure.cls, "cause": failure.cause, "message": failure.message}
@@ -514,16 +513,17 @@ class ThinkingRuntime:
                     if will_retry:
                         attempt += 1
                         delay_ms = step.retry.delay_ms(attempt - 1, random.random())
-                        row = ThinkingStep(
-                            thinking_id=th.id,
+                        row = TaskRun(
+                            graph_id=th.graph_id,
+                            parent_run_id=th.id,
                             message_id=message_id,
                             seq=row.seq,
-                            step_id=row.step_id,
+                            step_key=row.step_key,
                             task_key=step.task_key,
                             label=step.label,
                             args=row.args,
                             attempt=attempt,
-                            status=StepStatus.queued.value,
+                            status=RunStatus.queued.value,
                             detail=f"retrying {attempt}/{step.retry.max_attempts} · {failure.short}"[:255],
                         )
                         db.add(row)
@@ -537,7 +537,7 @@ class ThinkingRuntime:
                     await self._finish_failed(db, emitter, th, v, assistant, failure, attempts=attempt)
                     return "error"
                 # settled
-                row.status = StepStatus.succeeded.value
+                row.status = RunStatus.succeeded.value
                 row.finished_at = _now()
                 row.detail = out.detail[:255]
                 row.input = out.input or row.input
@@ -563,36 +563,36 @@ class ThinkingRuntime:
         self,
         db: AsyncSession,
         emitter: Emitter,
-        th: Thinking,
+        th: TaskRun,
         v: RunVars,
         message_id: str | None,
         steps: list,
         *,
         after: int,
     ) -> None:
-        th.plan_version += 1
-        payload = plan_payload(steps, source=v.plan_source or "generated", version=th.plan_version)
+        th.plan_revision += 1
+        payload = plan_payload(steps, source=v.plan_origin or "generated", version=th.plan_revision)
         th.plan = payload
-        th.plan_source = v.plan_source
-        await queue_plan_steps(db, thinking=th, message_id=message_id, steps=steps, start_seq=after + 1)
+        th.plan_origin = v.plan_origin
+        await queue_plan_steps(db, run=th, message_id=message_id, steps=steps, start_seq=after + 1)
         await db.commit()
-        await emitter.emit("plan.proposed" if th.plan_version == 1 else "plan.revised", payload)
+        await emitter.emit("plan.proposed" if th.plan_revision == 1 else "plan.revised", payload)
 
-    async def _pending_rows(self, db: AsyncSession, th: Thinking, message_id: str | None) -> list[ThinkingStep]:
+    async def _pending_rows(self, db: AsyncSession, th: TaskRun, message_id: str | None) -> list[TaskRun]:
         """The run's steps in order, newest attempt per position.
 
         Re-read each pass because *Plan* appends to this list mid-run.
         """
-        stmt = select(ThinkingStep).where(ThinkingStep.thinking_id == th.id)
+        stmt = select(TaskRun).where(TaskRun.parent_run_id == th.id)
         if message_id is not None:
-            stmt = stmt.where(ThinkingStep.message_id == message_id)
-        rows = list((await db.execute(stmt.order_by(ThinkingStep.seq, ThinkingStep.attempt))).scalars().all())
-        latest: dict[int, ThinkingStep] = {}
+            stmt = stmt.where(TaskRun.message_id == message_id)
+        rows = list((await db.execute(stmt.order_by(TaskRun.seq, TaskRun.attempt))).scalars().all())
+        latest: dict[int, TaskRun] = {}
         for row in rows:
             latest[row.seq] = row
         return [latest[seq] for seq in sorted(latest)]
 
-    async def _drop_pending(self, db: AsyncSession, th: Thinking, message_id: str | None) -> None:
+    async def _drop_pending(self, db: AsyncSession, th: TaskRun, message_id: str | None) -> None:
         """Remove the rows a run will never reach.
 
         Used when *Understand* says the ask is outside the graph: leaving
@@ -600,16 +600,16 @@ class ThinkingRuntime:
         stalled, when in fact it finished with an answer.
         """
         for row in await self._pending_rows(db, th, message_id):
-            if row.status == StepStatus.queued.value:
+            if row.status == RunStatus.queued.value:
                 await db.delete(row)
 
     # ── settling the reply ────────────────────────────────────────────────────
 
     async def _finish_ok(
-        self, db: AsyncSession, emitter: Emitter, th: Thinking, v: RunVars, m: SessionMessage | None
+        self, db: AsyncSession, emitter: Emitter, th: TaskRun, v: RunVars, m: SessionMessage | None
     ) -> None:
         if m is None:
-            await self._settle(db, emitter, th, v, None, ThinkingStatus.succeeded)
+            await self._settle(db, emitter, th, v, None, RunStatus.succeeded)
             return
         sess = v.sess
         m.status = SessionMessageStatus.ok
@@ -635,18 +635,18 @@ class ThinkingRuntime:
             if sess is not None:
                 sess.node_count += v.nodes
                 sess.edge_count += v.edges
-        await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded)
+        await self._settle(db, emitter, th, v, m, RunStatus.succeeded)
 
     async def _finish_cannot_answer(
         self,
         db: AsyncSession,
         emitter: Emitter,
-        th: Thinking,
+        th: TaskRun,
         v: RunVars,
         m: SessionMessage | None,
         reason: str,
     ) -> None:
-        """*Cannot answer* is an outcome, not a failure — the thinking succeeds.
+        """*Cannot answer* is an outcome, not a failure — the run succeeds.
 
         Studio styles it as deliberately not-an-answer (promise #4); making it
         a failure here would put it next to "the graph timed out", which is a
@@ -659,7 +659,7 @@ class ThinkingRuntime:
             m.llm_time_ms = round(v.llm_ms) if v.llm_ms is not None else None
             m.timeout_s = v.timeout_s
         v.summary = reason
-        await self._settle(db, emitter, th, v, m, ThinkingStatus.succeeded, outcome="cannot_answer")
+        await self._settle(db, emitter, th, v, m, RunStatus.succeeded, outcome="cannot_answer")
 
     async def _finish_needs_input(self, db: AsyncSession, v: RunVars, m: SessionMessage | None, ni: NeedsInput) -> None:
         if m is None or v.sess is None:
@@ -684,7 +684,7 @@ class ThinkingRuntime:
         self,
         db: AsyncSession,
         emitter: Emitter,
-        th: Thinking,
+        th: TaskRun,
         v: RunVars,
         m: SessionMessage | None,
         failure: TaskFailure,
@@ -694,7 +694,7 @@ class ThinkingRuntime:
         th.error = {"cls": failure.cls, "cause": failure.cause, "message": failure.message}
         if m is None:
             await emitter.emit("diagnosis", diagnose(failure, mode=v.mode, attempts=attempts))
-            await self._settle(db, emitter, th, v, None, ThinkingStatus.failed)
+            await self._settle(db, emitter, th, v, None, RunStatus.failed)
             return
         m.status = SessionMessageStatus.error
         m.source_query = v.query if v.query and th.workflow_key != "modeller-generate" else m.source_query
@@ -709,16 +709,16 @@ class ThinkingRuntime:
             m.content = failure.message
         th.error = {"cls": failure.cls, "cause": failure.cause, "message": failure.message}
         await emitter.emit("diagnosis", diagnose(failure, mode=v.mode, attempts=attempts))
-        await self._settle(db, emitter, th, v, m, ThinkingStatus.failed)
+        await self._settle(db, emitter, th, v, m, RunStatus.failed)
 
     async def _settle(
         self,
         db: AsyncSession,
         emitter: Emitter,
-        th: Thinking,
+        th: TaskRun,
         v: RunVars,
         m: SessionMessage | None,
-        status: ThinkingStatus,
+        status: RunStatus,
         outcome: str | None = None,
     ) -> None:
         sess = v.sess
@@ -733,7 +733,7 @@ class ThinkingRuntime:
         # *succeeded* and *cannot_answer*, and those are not the same claim.
         th.outcome = outcome or _OUTCOME_BY_STATUS.get(status.value)
         th.finished_at = _now()
-        rollup = await cost_rollup(db, thinking_id=th.id)
+        rollup = await cost_rollup(db, run_id=th.id)
         agent_kwargs: dict = {"actor_type": ActorType.system, "actor_id": None}
         if th.agent_id and th.on_behalf_of_user_id:
             # An agent's own row names the human it acted for; a session reply
@@ -749,10 +749,10 @@ class ThinkingRuntime:
             target_kind=actions.TARGET_SESSION if sess is not None else actions.TARGET_THINKING,
             target_id=sess.id if sess is not None else th.id,
             graph_id=v.graph.id,
-            task_id=th.task_id,
-            thinking_id=th.id,
+            task_id=th.todo_id,
+            run_id=th.id,
             details={
-                "thinking_id": th.id,
+                "run_id": th.id,
                 "workflow": th.workflow_key,
                 "status": status.value,
                 "outcome": th.outcome,
@@ -763,12 +763,12 @@ class ThinkingRuntime:
             **agent_kwargs,
         )
         await db.commit()
-        if th.task_id and status is ThinkingStatus.succeeded and th.parent_thinking_id is None:
+        if th.todo_id and status is RunStatus.succeeded and th.parent_run_id is None:
             await self._settle_task(db, th, v)
         await emitter.emit(
-            "thinking.done",
+            "run.done",
             {
-                "thinking_id": th.id,
+                "run_id": th.id,
                 "status": status.value,
                 "outcome": th.outcome,
                 "verdict": v.verdict,
@@ -777,19 +777,19 @@ class ThinkingRuntime:
             },
         )
 
-    async def _mark_task_needs_input(self, db: AsyncSession, th: Thinking, question: str) -> None:
+    async def _mark_task_needs_input(self, db: AsyncSession, th: TaskRun, question: str) -> None:
         """An unattended agent's unanswered question moves the task, not the run.
 
-        The thinking is finished — it said what it could not settle. The task
+        The run is finished — it said what it could not settle. The task
         goes ``needs_input`` so *the assignee's human* sees the question and
         can answer it, which is the only place an answer can come from
         (docs/for-developers/modules/work/spec.md, unattended).
         """
-        if not th.task_id:
+        if not th.todo_id:
             return
         from invana.apps.work.models import Task, TaskStatus
 
-        task = await db.get(Task, th.task_id)
+        task = await db.get(Task, th.todo_id)
         if task is None or not task.is_open:
             return
         task.status = TaskStatus.needs_input.value
@@ -802,7 +802,7 @@ class ThinkingRuntime:
             graph_id=th.graph_id,
             project_id=task.project_id,
             task_id=task.id,
-            thinking_id=th.id,
+            run_id=th.id,
             actor_kind=ActorKind.agent if th.agent_id else ActorKind.system,
             actor_id=th.agent_id,
             on_behalf_of_user_id=th.on_behalf_of_user_id,
@@ -810,8 +810,8 @@ class ThinkingRuntime:
         )
         await db.commit()
 
-    async def _settle_task(self, db: AsyncSession, th: Thinking, v: RunVars) -> None:
-        """A finished task thinking posts a **result**, never `done`.
+    async def _settle_task(self, db: AsyncSession, th: TaskRun, v: RunVars) -> None:
+        """A finished task run posts a **result**, never `done`.
 
         This is the governance seam: the agent states what it found, a human
         accepts. Nothing here can move the task past ``review``.
@@ -820,11 +820,11 @@ class ThinkingRuntime:
         from invana.apps.work.schemas import TaskResultRequest
         from invana.apps.work.services import post_result
 
-        task = await db.get(Task, th.task_id)
+        task = await db.get(Task, th.todo_id)
         if task is None or not task.is_open:
             return
         emitted = [
-            {"thinking_id": th.id, "kind": kind}
+            {"run_id": th.id, "kind": kind}
             for kind in (["graph"] if v.nodes or v.edges else ["table"] if v.result else [])
         ]
         await post_result(
@@ -833,34 +833,34 @@ class ThinkingRuntime:
             task=task,
             payload=TaskResultRequest(
                 summary=v.summary or "",
-                thinking_ids=[th.id],
+                run_ids=[th.id],
                 emitted=emitted,
             ),
             actor_kind=ActorKind.agent,
             actor_id=th.agent_id,
             actor_name=v.agent.name if v.agent else None,
             on_behalf_of_user_id=th.on_behalf_of_user_id,
-            thinking_id=th.id,
+            run_id=th.id,
         )
         await db.commit()
 
     # ── abnormal endings ──────────────────────────────────────────────────────
 
-    async def _on_cancelled(self, thinking_id: str) -> None:
-        emitter = Emitter(self._factory, thinking_id)
+    async def _on_cancelled(self, run_id: str) -> None:
+        emitter = Emitter(self._factory, run_id)
         async with self._factory() as db:
-            th = await ThinkingQuerySet().get(db, thinking_id)
+            th = await TaskRunQuerySet().get(db, run_id)
             if th is None:
                 return
             m = await db.get(SessionMessage, th.assistant_message_id) if th.assistant_message_id else None
             # Only the step that was running is "stopped"; the ones after it stay
             # queued so the list shows how far the run got (UC9).
             for row in await self._open_rows(db, th):
-                if row.status == StepStatus.running.value:
-                    row.status = StepStatus.stopped.value
+                if row.status == RunStatus.running.value:
+                    row.status = RunStatus.stopped.value
                     row.finished_at = _now()
                     row.detail = "stopped"
-            th.status = ThinkingStatus.cancelled.value
+            th.status = RunStatus.cancelled.value
             th.outcome = "cancelled"
             th.finished_at = _now()
             if m is not None:
@@ -877,27 +877,27 @@ class ThinkingRuntime:
                 graph_id=th.graph_id,
                 actor_id=None,
                 actor_type=ActorType.system,
-                details={"thinking_id": th.id},
+                details={"run_id": th.id},
             )
             await db.commit()
             await emitter.emit(
-                "thinking.cancelled",
-                {"thinking_id": th.id, "status": th.status, "message": message_payload(m) if m else None},
+                "run.cancelled",
+                {"run_id": th.id, "status": th.status, "message": message_payload(m) if m else None},
             )
 
-    async def _on_crash(self, thinking_id: str, exc: BaseException) -> None:
-        emitter = Emitter(self._factory, thinking_id)
+    async def _on_crash(self, run_id: str, exc: BaseException) -> None:
+        emitter = Emitter(self._factory, run_id)
         failure = internal_failure(exc)
         async with self._factory() as db:
-            th = await ThinkingQuerySet().get(db, thinking_id)
+            th = await TaskRunQuerySet().get(db, run_id)
             if th is None:
                 return
             for row in await self._open_rows(db, th):
-                row.status = StepStatus.failed.value
+                row.status = RunStatus.failed.value
                 row.finished_at = _now()
                 row.detail = "failed · engine error"
                 row.error = {"cls": "defect", "cause": "internal", "message": failure.message}
-            th.status = ThinkingStatus.failed.value
+            th.status = RunStatus.failed.value
             th.outcome = "failed"
             th.finished_at = _now()
             th.error = {"cls": "defect", "cause": "internal", "message": failure.message, "raw": repr(exc)[:2000]}
@@ -912,17 +912,17 @@ class ThinkingRuntime:
             with contextlib.suppress(Exception):
                 await emitter.emit("diagnosis", diagnose(failure, mode="nl", attempts=1))
                 await emitter.emit(
-                    "thinking.done",
-                    {"thinking_id": th.id, "status": th.status, "message": message_payload(m) if m else None},
+                    "run.done",
+                    {"run_id": th.id, "status": th.status, "message": message_payload(m) if m else None},
                 )
 
-    async def _fail_stale(self, db: AsyncSession, th: Thinking) -> None:
+    async def _fail_stale(self, db: AsyncSession, th: TaskRun) -> None:
         for row in await self._open_rows(db, th):
-            row.status = StepStatus.failed.value
+            row.status = RunStatus.failed.value
             row.finished_at = _now()
             row.detail = "failed · the engine restarted while this was running"
             row.error = {"cls": "defect", "cause": "internal", "message": "engine restarted"}
-        th.status = ThinkingStatus.failed.value
+        th.status = RunStatus.failed.value
         th.outcome = "failed"
         th.finished_at = _now()
         th.error = {"cls": "defect", "cause": "internal", "message": "The engine restarted while this was running."}
@@ -935,13 +935,13 @@ class ThinkingRuntime:
                 if sess is not None:
                     sess.last_status = m.status
 
-    async def _open_rows(self, db: AsyncSession, th: Thinking) -> list[ThinkingStep]:
+    async def _open_rows(self, db: AsyncSession, th: TaskRun) -> list[TaskRun]:
         return list(
             (
                 await db.execute(
-                    select(ThinkingStep).where(
-                        ThinkingStep.thinking_id == th.id,
-                        ThinkingStep.status.in_([StepStatus.queued.value, StepStatus.running.value]),
+                    select(TaskRun).where(
+                        TaskRun.parent_run_id == th.id,
+                        TaskRun.status.in_([RunStatus.queued.value, RunStatus.running.value]),
                     )
                 )
             ).scalars()

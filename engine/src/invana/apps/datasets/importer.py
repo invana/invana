@@ -336,7 +336,7 @@ async def import_dataset(
         dataset_id=dataset.id,
         status="running",
         started_at=datetime.now(UTC),
-        thinking_id=trace.thinking_id,
+        run_id=trace.run_id,
         model_version_id=version.id,
         # Who ran it, and the command it came from (BD10). The journal reads both
         # back; nothing here guesses at a user it was not given.
@@ -510,7 +510,7 @@ async def import_dataset(
                 "version": version.version,
                 "status": job.status,
                 "job_id": job.id,
-                "thinking_id": trace.thinking_id,
+                "run_id": trace.run_id,
                 "reported": job.error_count,
             },
         )

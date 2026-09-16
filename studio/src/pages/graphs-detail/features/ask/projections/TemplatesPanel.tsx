@@ -21,7 +21,7 @@ import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import {
 	type ProjectionTemplateRead,
 	projectionTemplatesApi,
-} from "@/services/api/thinkings";
+} from "@/services/api/runs";
 import { PanelSection } from "@/ui/PanelSection";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {

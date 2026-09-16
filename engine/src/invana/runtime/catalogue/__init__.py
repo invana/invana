@@ -21,7 +21,7 @@ envelope advisory (building-engine/the-runtime-package.md §1).
 | `work_write` | `work_write` | `spawn_agent` · `delegate` · `create_task` |
 
 The keys are the plan vocabulary and are **not** module paths: they are stored
-in `thinking_steps.task_key` and read by Studio, so they do not change when a
+in `run_nodes.task_key` and read by Studio, so they do not change when a
 step moves between modules here.
 """
 
