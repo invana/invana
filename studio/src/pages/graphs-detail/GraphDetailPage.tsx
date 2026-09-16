@@ -1971,16 +1971,8 @@ export function GraphDetailPage() {
 				}}
 				selectedTaskId={selectedTaskId}
 				onSelectTask={setSelectedTaskId}
-				onOpenPlanCanvas={(key) => {
-					setSelectedProjectKey(key);
-					setWorkKind("plan");
-				}}
 				onOpenTask={(id) => {
 					setSelectedTaskId(id);
-					openWorkPanel("tasks");
-				}}
-				onNewTask={(key) => {
-					setSelectedProjectKey(key);
 					openWorkPanel("tasks");
 				}}
 				onOpenAgent={(id) => {
@@ -1988,8 +1980,10 @@ export function GraphDetailPage() {
 					setWorkKind("lineage");
 					openWorkPanel("agents");
 				}}
-				// The Plan tab and the `plan` canvas are one view; the other four
-				// tabs read the project, so they leave whatever is drawn alone.
+				// The Plan tab and the `plan` canvas are one view — opening the tab
+				// is what draws it, now that the footer's button is gone (PT13).
+				// The other three tabs read the project, so they leave whatever is
+				// drawn alone.
 				onTabChange={(tab) => {
 					if (tab === "plan" && selectedProjectKey) setWorkKind("plan");
 				}}

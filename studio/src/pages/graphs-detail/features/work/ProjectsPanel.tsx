@@ -10,11 +10,16 @@
  * dependency graph is the one the agents obey. What the row shows instead is
  * the *reason* for its position: `after #1`, `waits on #4, #5`.
  *
- * The project detail is five tabs, and each answers a different question about
+ * The project detail is four tabs, and each answers a different question about
  * the same six tasks: **Tasks** what is there, **Plan** what order it goes in,
- * **Agents** who is on it, **Activity** what has happened, **Details** what the
- * project *is*. They are tabs rather than five panels because switching between
- * them is how a project is read.
+ * **Activity** what has happened, **Details** what the project *is* — and the
+ * only place it is acted on. They are tabs rather than four panels because
+ * switching between them is how a project is read.
+ *
+ * *Who is on it* is not among them: the Staffed strip under the Todos answers
+ * that beside the assignments it is derived from (PT14). Nor is there a footer
+ * — a row of buttons acting on four things the tab above was not showing. Each
+ * lives where its subject is now (PT13).
  *
  * Above the tabs sits the heading — the name, who wrote it and when, and the
  * purpose clamped to three lines. There is no second `← Projects` row: the
@@ -61,7 +66,6 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 	Button,
-	CardFooter,
 	FilterBar,
 	PropertyList,
 	PropertyRow,
@@ -78,8 +82,6 @@ import {
 	FolderOpen,
 	Pencil,
 	Plus,
-	Spline,
-	UserPlus,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -113,17 +115,14 @@ interface Props {
 	/** The task selected on the Plan canvas, or in the list. */
 	selectedTaskId: string | null;
 	onSelectTask: (id: string | null) => void;
-	/** Open the Plan as a canvas tab (`kind = plan`). */
-	onOpenPlanCanvas?: (projectKey: string) => void;
 	onOpenTask?: (taskId: string) => void;
-	onNewTask?: (projectKey: string | null) => void;
 	/** Open an agent's own surface from a `Staffed` chip. */
 	onOpenAgent?: (agentId: string) => void;
 	/** Which tab the canvas half is showing — mirrored in the status bar. */
 	onTabChange?: (tab: ProjectTab) => void;
 }
 
-export type ProjectTab = "tasks" | "plan" | "agents" | "activity" | "details";
+export type ProjectTab = "tasks" | "plan" | "activity" | "details";
 
 export function ProjectsPanel({
 	username,
@@ -133,9 +132,7 @@ export function ProjectsPanel({
 	onSelectProject,
 	selectedTaskId,
 	onSelectTask,
-	onOpenPlanCanvas,
 	onOpenTask,
-	onNewTask,
 	onOpenAgent,
 	onTabChange,
 }: Props) {
@@ -272,11 +269,9 @@ export function ProjectsPanel({
 							isLoading={plan.isLoading}
 							selectedTaskId={selectedTaskId}
 							onSelectTask={onSelectTask}
-							onOpenPlanCanvas={onOpenPlanCanvas}
 							onOpenTask={onOpenTask}
 							onOpenAgent={onOpenAgent}
 							runByTask={runByTask}
-							onNewTask={() => onNewTask?.(selected.key)}
 							onTabChange={onTabChange}
 							planTask={planTask}
 							onArchive={() =>
@@ -364,10 +359,8 @@ function ProjectDetail({
 	planTask,
 	runByTask,
 	onSelectTask,
-	onOpenPlanCanvas,
 	onOpenTask,
 	onOpenAgent,
-	onNewTask,
 	onArchive,
 	onUnarchive,
 	onUpdate,
@@ -388,10 +381,8 @@ function ProjectDetail({
 	planTask: PlanTask | null;
 	runByTask: Map<string, ThinkingSummary>;
 	onSelectTask: (id: string | null) => void;
-	onOpenPlanCanvas?: (key: string) => void;
 	onOpenTask?: (id: string) => void;
 	onOpenAgent?: (id: string) => void;
-	onNewTask: () => void;
 	onArchive: () => void;
 	onUnarchive: () => void;
 	onUpdate: (data: ProjectUpdate, onDone?: () => void) => void;
@@ -410,9 +401,9 @@ function ProjectDetail({
 	const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
 	/**
-	 * Everyone with a task here, agents first. This is the `Staffed` row and the
-	 * Agents tab — one derivation, because "who is on this project" must not
-	 * disagree between two places on the same screen.
+	 * Everyone with a task here, agents first. This feeds the `Staffed` strip and
+	 * the assignee filter — one derivation, because "who is on this project" must
+	 * not disagree between two places on the same screen.
 	 */
 	const staff = useMemo(() => {
 		const seen = new Map<
@@ -515,9 +506,6 @@ function ProjectDetail({
 				<TabsList className="w-full justify-start gap-1 overflow-x-auto px-3">
 					<TabsTrigger value="tasks">Tasks ({planTasks.length})</TabsTrigger>
 					<TabsTrigger value="plan">Plan</TabsTrigger>
-					<TabsTrigger value="agents">
-						Agents ({staff.filter((s) => s.kind === "agent").length})
-					</TabsTrigger>
 					<TabsTrigger value="activity">Activity</TabsTrigger>
 					<TabsTrigger value="details">Details</TabsTrigger>
 				</TabsList>
@@ -691,45 +679,6 @@ function ProjectDetail({
 					</div>
 				</TabsContent>
 
-				{/* ── Agents ────────────────────────────────────────────────────── */}
-				<TabsContent value="agents" className="min-h-0 flex-1 overflow-y-auto">
-					{staff.length === 0 ? (
-						<p className="p-4 text-sm text-muted-foreground">
-							Nobody is on this project yet. Assign a task to an agent and it
-							starts itself.
-						</p>
-					) : (
-						staff.map((s) => {
-							const theirs = s.taskIds
-								.map((id) => byId.get(id))
-								.filter(Boolean) as PlanTask[];
-							const open = theirs.filter(
-								(t) => t.status !== "done" && t.status !== "cancelled",
-							).length;
-							return (
-								<WorkRow
-									key={s.id}
-									tone={open ? "info" : "muted"}
-									live={theirs.some((t) => t.status === "in_progress")}
-									title={s.name}
-									status={s.kind === "agent" ? "agent" : "person"}
-									onClick={
-										s.kind === "agent" && onOpenAgent
-											? () => onOpenAgent(s.id)
-											: undefined
-									}
-									subtitle={
-										<span className="truncate">
-											{theirs.length} task
-											{theirs.length === 1 ? "" : "s"} · {open} open
-										</span>
-									}
-								/>
-							);
-						})
-					)}
-				</TabsContent>
-
 				{/* ── Activity ──────────────────────────────────────────────────── */}
 				<TabsContent
 					value="activity"
@@ -780,6 +729,8 @@ function ProjectDetail({
 					<ProjectDetailsTab
 						project={project}
 						onUpdate={onUpdate}
+						onArchive={onArchive}
+						onUnarchive={onUnarchive}
 						isSaving={isSaving}
 					/>
 				</TabsContent>
@@ -790,48 +741,6 @@ function ProjectDetail({
 			) : (
 				<DetailPlaceholder hint="Pick a task — here or on the Plan canvas — to see what it waits on and what it blocks." />
 			)}
-
-			<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
-				<Button size="sm" onClick={onNewTask}>
-					<Plus /> New task
-				</Button>
-				{tab === "plan" ? (
-					<Button
-						size="sm"
-						variant="outline"
-						title="Drag from one card to another on the Plan canvas — the geometry is the datum"
-						onClick={() => onOpenPlanCanvas?.(project.key)}
-					>
-						<Spline /> Add dependency
-					</Button>
-				) : (
-					<Button
-						size="sm"
-						variant="outline"
-						title="Assign an agent or a person to a task"
-						onClick={onNewTask}
-					>
-						<UserPlus /> Staff…
-					</Button>
-				)}
-				<span className="flex-1" />
-				{/* One slot, both directions (PT11) — the control that froze the
-				    project is the control that thaws it. */}
-				{project.status === "archived" ? (
-					<Button
-						size="sm"
-						variant="ghost"
-						title="Move it back to active — its tasks become writable again"
-						onClick={onUnarchive}
-					>
-						<ArchiveRestore /> Unarchive
-					</Button>
-				) : (
-					<Button size="sm" variant="ghost" onClick={onArchive}>
-						<Archive /> Archive
-					</Button>
-				)}
-			</CardFooter>
 
 			<PanelStatusBar
 				left={
@@ -880,7 +789,9 @@ function ProjectDetail({
 							]
 						: []),
 				]}
-				right={tab === "plan" ? "drag to link" : "⌘N new task"}
+				// No `⌘N new task` here any more: the footer that offered it is gone,
+				// and a hint for a control the panel does not have is worse than none.
+				right={tab === "plan" ? "drag to link" : undefined}
 			/>
 		</div>
 	);
@@ -902,10 +813,14 @@ function ProjectDetail({
 function ProjectDetailsTab({
 	project,
 	onUpdate,
+	onArchive,
+	onUnarchive,
 	isSaving,
 }: {
 	project: Project;
 	onUpdate: (data: ProjectUpdate, onDone?: () => void) => void;
+	onArchive: () => void;
+	onUnarchive: () => void;
 	isSaving: boolean;
 }) {
 	const [editing, setEditing] = useState(false);
@@ -1008,7 +923,12 @@ function ProjectDetailsTab({
 					{project.open_task_count} open of {project.task_count}
 				</PropertyRow>
 			</PropertyList>
-			<div>
+			{/*
+			 * The project's own actions, with the project's own state (PT13). They
+			 * were a footer under every tab, acting on something the tab above was
+			 * not showing.
+			 */}
+			<div className="flex flex-wrap items-center gap-2">
 				<Button
 					size="sm"
 					variant="outline"
@@ -1022,6 +942,25 @@ function ProjectDetailsTab({
 				>
 					<Pencil /> Edit
 				</Button>
+				{project.status === "archived" ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						title="Move it back to active — its tasks become writable again"
+						onClick={onUnarchive}
+					>
+						<ArchiveRestore /> Unarchive
+					</Button>
+				) : (
+					<Button
+						size="sm"
+						variant="ghost"
+						title="Freeze it — its tasks become read-only, and it keeps its place in the list"
+						onClick={onArchive}
+					>
+						<Archive /> Archive
+					</Button>
+				)}
 			</div>
 		</div>
 	);
