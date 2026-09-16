@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.datasets.load import LoadVars
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.graphs.query_service import QueryExecutionError, resolve_query_language
@@ -103,42 +104,6 @@ class Out:
 
 
 @dataclass(slots=True)
-class LoadVars:
-    """What the stages of one load hand each other.
-
-    A stage passes the next one tens of thousands of parsed records, and the
-    plan document is not where that goes: ``${steps.x.y}`` binds what the
-    catalogue **declares**, which is counts and ids
-    (docs/for-developers/modules/bring-data-in/features/load-data.md **LD21**).
-    So the records ride here and the numbers ride the plan — the same split
-    ``v.result`` already makes between *Execute* and *Project*.
-
-    Populated for ``ask_kind = "import"``; ``None`` on an ask.
-    """
-
-    #: Where the dataset's files are, and what the run was opened against. The
-    #: prologue resolved these before the first node ran (**LD20**).
-    root: str = ""
-    dataset_id: str = ""
-    model_id: str = ""
-    version_id: str = ""
-    #: Identity keys, read from `model.json` when the dataset ships one.
-    model_json: dict = field(default_factory=dict)
-    # validate_records →
-    valid_nodes: dict[str, list[dict]] = field(default_factory=dict)
-    valid_edges: dict[str, list[dict]] = field(default_factory=dict)
-    #: Edges whose endpoints this dataset does not carry — `stitch` decides.
-    deferred: list[dict] = field(default_factory=list)
-    #: Accumulated across stages, because a rejection found while stitching
-    #: belongs in the same report as one found while validating.
-    report: list[dict] = field(default_factory=list)
-    total: int = 0
-    # write_graph →
-    counts: dict[str, dict[str, int]] = field(default_factory=dict)
-    written: int = 0
-
-
-@dataclass(slots=True)
 class RunVars:
     """Everything the tasks of one run read and write."""
 
@@ -202,7 +167,8 @@ class RunVars:
     draft: GraphVersion | None = None
     proposal: ModelProposal | None = None
     counts: dict[str, int] | None = None
-    #: The load this run is carrying out, when it is carrying one out (LD21).
+    #: The load this run is carrying out, when it is carrying one out. Owned
+    #: by `apps/datasets` and only carried here (LD21).
     load: LoadVars | None = None
 
 

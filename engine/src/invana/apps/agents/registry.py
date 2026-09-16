@@ -66,6 +66,10 @@ class Template:
     # through INTENT_TEMPLATES; kept here too so the library detail can show it.
     intents: tuple[str, ...]
     steps: tuple[dict, ...]
+    #: The plan's **subject** — `ask · import · bulk · stitch · model · enrich`.
+    #: A plain string rather than `PlanKind`, because `apps/task_plans` already
+    #: imports this module and the band contract keeps `apps` acyclic.
+    kind: str = "ask"
     source: str = "seeded"
     tags: tuple[str, ...] = field(default_factory=tuple)
 
@@ -154,7 +158,68 @@ MODELLER_PROPOSE = Template(
     ),
 )
 
-TEMPLATES: dict[str, Template] = {t.key: t for t in (NL_SINGLE, QL_DIRECT, NL_COMPARE, MODELLER_PROPOSE)}
+# ── The builtin loads ────────────────────────────────────────────────────────
+#
+# The four plans ingestion is assembled from (terminology.md · the-library
+# LB14). Their steps are catalogue **primitives** — `validate_records`,
+# `write_graph`, `stitch`, `snapshot_model` — and the plan is what orders them,
+# which is the whole of what `import_dataset` used to do in code.
+#
+# `model-import@1`, not `dataset-import@1`: records are imported **into a
+# model**, and the model is what holds them (BD16).
+
+MODEL_IMPORT = Template(
+    key="model-import",
+    version=1,
+    kind="import",
+    description="Load records into a model: check them, write them, resolve their edges, record what landed.",
+    intents=(),
+    steps=(
+        step("validate_records", label="Validate"),
+        step("write_graph", label="Write"),
+        step("stitch", label="Stitch"),
+        step("snapshot_model", label="Snapshot"),
+    ),
+)
+
+# **`bundle-import@1` and `bulk-load@1` are not seeded yet, and the reason is
+# the same both times: neither can be stated honestly with what exists.**
+#
+# `bundle-import` needs `map_over` — a lane per model, and **one** stitch after
+# the fan-out rather than one inside each load (load-a-bundle C5). Written flat
+# it would be a single-model plan with a manifest check bolted on the front,
+# and its stitch would resolve over a partial graph. `map_over` is designed and
+# not built (orchestration.md § 12).
+#
+# `bulk-load` needs `bulk_write`. The fast path writes *without* validating —
+# that is what makes it fast and what makes it unauditable — and `write_graph`
+# declares `requires: validate_records`, so a bulk plan naming it would be
+# refused by the validator, correctly. Reusing `write_graph` here would have a
+# bulk load claim a validation it never ran.
+
+STITCH_APPLY = Template(
+    key="stitch-apply",
+    version=1,
+    kind="stitch",
+    description="Declare a bundle's join rules, staged, then write their edges on commit.",
+    intents=(),
+    steps=(
+        step("apply_stitches", label="Apply"),
+        step("commit_stitches", label="Commit"),
+    ),
+)
+
+TEMPLATES: dict[str, Template] = {
+    t.key: t
+    for t in (
+        NL_SINGLE,
+        QL_DIRECT,
+        NL_COMPARE,
+        MODELLER_PROPOSE,
+        MODEL_IMPORT,
+        STITCH_APPLY,
+    )
+}
 
 
 # ── The intent → template map (V6: data, tunable by INSERT) ──────────────────

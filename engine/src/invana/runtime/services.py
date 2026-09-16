@@ -14,8 +14,10 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.agents.envelope import PlanStep
 from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent
+from invana.apps.datasets import stages
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.sessions.managers import SessionManager
@@ -36,7 +38,7 @@ from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
 from invana.runtime.models import RunStatus, TaskRun, TriggeredBy
-from invana.runtime.planning import opening_for
+from invana.runtime.planning import opening_for, plan_payload, queue_plan_steps, select_plan_by_key
 from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
 
@@ -587,3 +589,60 @@ async def list_runs(
     if candidates:
         items = [i for i in items if i["served"] == "yes" and not i["promoted"]]
     return items, len(items)
+
+
+#: The builtin a load runs (BD7 · LB14). Records are imported **into a model**.
+LOAD_PLAN_KEY = "model-import"
+
+
+async def open_load_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    name: str,
+    path: str,
+    model_name: str,
+    actor_id: str | None = None,
+) -> TaskRun:
+    """Open the run a load runs as, against the plan the library holds.
+
+    **This is the whole of what ``import_dataset`` used to do before it ran the
+    stages itself.** The prologue settles what the load needs or refuses it
+    ([LD20](docs/for-developers/modules/bring-data-in/features/load-data.md));
+    the plan says which primitives run and in what order; the interpreter walks
+    them. Nothing here knows that a load has four steps — `model-import@1`
+    does, and it is rows a person can open.
+
+    The run is left **queued**. Handing it to the runtime is the caller's, which
+    is what lets the CLI await it and a route submit it.
+    """
+    opened = await stages.open_load(
+        db, graph_id=graph.id, name=name, path=path, model_name=model_name, actor_id=actor_id
+    )
+    selected = await select_plan_by_key(db, graph_id=graph.id, key=LOAD_PLAN_KEY)
+    if selected is None:
+        raise RuntimeError(f"The plan library has no populated {LOAD_PLAN_KEY!r}; run a migration before loading.")
+    steps = [PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps)]
+
+    run = TaskRun(
+        graph_id=graph.id,
+        author_id=actor_id,
+        author_kind="user" if actor_id else "system",
+        ask_kind="import",
+        body=f"Import {name}",
+        params=opened.as_params(root=str(path)),
+        workflow_key=selected.ref,
+        task_plan_id=selected.plan_id,
+        plan_origin=f"template:{selected.ref}",
+        triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
+        on_behalf_of_user_id=actor_id,
+        status=RunStatus.queued.value,
+    )
+    db.add(run)
+    await db.flush()
+    # The plan as it ran, frozen on the run — the same document an ask freezes,
+    # so a load replays the way an answer does (SR29).
+    run.plan_revision = 1
+    run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
+    await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)
+    return run

@@ -16,6 +16,9 @@ envelope advisory (building-engine/the-runtime-package.md §1).
 | `registry` | — | the shape of a declaration |
 | `pure` | *none* | `validate_query` · `shape_for_canvas` · `verify_result` · `await_delegations` |
 | `graph_read` | `graph_read` | `execute_graph_query` |
+| `ingest` | `ingest` | `check_bundle` · `validate_records` |
+| `ingest` | `ingest` | `check_bundle` · `validate_records` · `snapshot_model` |
+| `graph_write` | `graph_write` | `write_graph` · `stitch` · `apply_stitches` · `commit_stitches` |
 | `schema_write` | `schema_write` | `understand_ask` · `validate_proposal` |
 | `llm` | `llm` | `understand_intent` · `plan_workflow` · `translate_thought` · `propose_model` |
 | `work_write` | `work_write` | `spawn_agent` · `delegate` · `create_task` |
@@ -27,7 +30,7 @@ step moves between modules here.
 
 from __future__ import annotations
 
-from invana.runtime.catalogue import graph_read, llm, pure, schema_write, work_write
+from invana.runtime.catalogue import graph_read, graph_write, ingest, llm, pure, schema_write, work_write
 from invana.runtime.catalogue.contract import (
     CannotAnswer,
     NeedsInput,
@@ -43,6 +46,13 @@ from invana.runtime.catalogue.contract import (
     query_language_for,
 )
 from invana.runtime.catalogue.graph_read import execute_graph_query
+from invana.runtime.catalogue.graph_write import (
+    apply_stitches,
+    commit_stitches,
+    stitch,
+    write_graph,
+)
+from invana.runtime.catalogue.ingest import check_bundle, snapshot_model, validate_records
 from invana.runtime.catalogue.llm import (
     plan_workflow,
     propose_model_task,
@@ -63,6 +73,8 @@ from invana.runtime.catalogue.work_write import create_task, delegate, spawn_age
 CATALOGUE: dict[str, Entry] = build(
     *pure.ENTRIES.values(),
     *graph_read.ENTRIES.values(),
+    *ingest.ENTRIES.values(),
+    *graph_write.ENTRIES.values(),
     *schema_write.ENTRIES.values(),
     *llm.ENTRIES.values(),
     *work_write.ENTRIES.values(),
@@ -84,8 +96,11 @@ __all__ = [
     "TaskContext",
     "TaskFailure",
     "Type",
+    "apply_stitches",
     "assemble_history",
     "await_delegations",
+    "check_bundle",
+    "commit_stitches",
     "create_task",
     "delegate",
     "execute_graph_query",
@@ -97,11 +112,15 @@ __all__ = [
     "propose_model_task",
     "query_language_for",
     "shape_for_canvas",
+    "snapshot_model",
     "spawn_agent",
+    "stitch",
     "translate_thought",
     "understand_ask",
     "understand_intent",
     "validate_proposal_task",
     "validate_query",
+    "validate_records",
     "verify_result",
+    "write_graph",
 ]

@@ -99,6 +99,16 @@ async def select_plan(
         return None
     if envelope.templates and key not in envelope.templates:
         return None
+    return await select_plan_by_key(db, graph_id=graph_id, key=key)
+
+
+async def select_plan_by_key(db: AsyncSession, *, graph_id: str, key: str) -> SelectedPlan | None:
+    """The newest populated version of one plan, as rows.
+
+    The half of :func:`select_plan` that has nothing to do with matching — a
+    load already knows which plan it runs, so it names it rather than deriving
+    it from an intent. One reader of the library either way (**LB12**).
+    """
     try:
         # Seeds the graph's library if it has never been listed, then takes the
         # newest version of the key.
@@ -192,4 +202,5 @@ __all__ = [
     "queue_plan_steps",
     "resolve_plan",
     "select_plan",
+    "select_plan_by_key",
 ]

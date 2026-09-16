@@ -14,7 +14,7 @@ from invana.apps.agents.models import Agent
 from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.agents.registry import TEMPLATES
 from invana.apps.task_plans.dag import materialise
-from invana.apps.task_plans.models import PlanKind, PlanOrigin, Task, TaskForm, TaskPlan
+from invana.apps.task_plans.models import PlanOrigin, Task, TaskForm, TaskPlan
 from invana.apps.task_plans.querysets import TaskPlanQuerySet
 
 
@@ -89,7 +89,7 @@ class TaskPlanManager:
                     version=template.version,
                     name=template.key,
                     description=template.description,
-                    kind=PlanKind.ask.value,
+                    kind=template.kind,
                     origin=PlanOrigin.builtin.value,
                     intent=list(template.intents),
                     reusable=True,
