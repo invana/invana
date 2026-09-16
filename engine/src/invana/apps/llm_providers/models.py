@@ -116,3 +116,9 @@ class LLMProvider(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    @property
+    def has_api_key(self) -> bool:
+        """Whether a credential is stored. The ciphertext never leaves the engine, so the
+        API and the audit trail carry this instead."""
+        return self.api_key_encrypted is not None
