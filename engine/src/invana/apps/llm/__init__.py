@@ -11,7 +11,7 @@ kind with no key (docs/for-developers/modules/agents/features/providers-and-mode
 from __future__ import annotations
 
 from invana.apps.llm.client import complete_tool
-from invana.apps.llm.errors import LLMError
+from invana.apps.llm.errors import LLMError, QueryNotReadOnlyError
 from invana.apps.llm.schemas import TokenUsage, ToolResult
 
-__all__ = ["LLMError", "TokenUsage", "ToolResult", "complete_tool"]
+__all__ = ["LLMError", "QueryNotReadOnlyError", "TokenUsage", "ToolResult", "complete_tool"]

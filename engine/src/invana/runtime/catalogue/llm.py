@@ -9,7 +9,7 @@ outputs (docs/for-developers/building-engine/the-runtime-package.md §4).
 
 from __future__ import annotations
 
-from invana.apps.llm import LLMError
+from invana.apps.llm import LLMError, QueryNotReadOnlyError
 from invana.apps.llm.clarify import ground_options
 from invana.apps.llm.grounding import render_skills
 from invana.apps.llm.intent import OutOfScope, understand
@@ -205,6 +205,18 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
             history=v.history,
             **({"timeout_s": v.timeout_s} if v.timeout_s is not None else {}),
         )
+    except QueryNotReadOnlyError as exc:
+        # The model answered and Invana declined the answer. Reported as a model
+        # failure it sent the reader to the LLM settings page, which is the one
+        # part of the chain that was working — and the query it refused never
+        # reached the trace. `validate_query` says the same thing the same way.
+        raise TaskFailure(
+            cls="blocked",
+            cause="query_not_read_only",
+            message=exc.message,
+            short="not read-only",
+            evidence={"generated_query": exc.query},
+        ) from exc
     except LLMError as exc:
         raise TaskFailure(
             cls="blocked", cause="llm_failed", message=exc.message, short="model error", raw=exc.message

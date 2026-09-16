@@ -10,9 +10,10 @@ write is refused here (the read-only execution guard is the deeper backstop).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
-from invana.apps.llm import LLMError, complete_tool
+from invana.apps.llm import LLMError, QueryNotReadOnlyError, complete_tool
 from invana.apps.llm.grounding import render_model_context
 from invana.apps.llm.schemas import TokenUsage
 from invana.apps.llm_providers.models import LLMProvider
@@ -71,8 +72,19 @@ SUBMIT_QUERY_TOOL = {
 
 # Lower-cased write markers per language — a cheap guard so a hallucinated write
 # never reaches a writable connection (mirrors query_service's write detection).
-_CYPHER_WRITES = ("create ", "merge ", "set ", "delete ", "remove ", "call {")
+# Write clauses, matched as **words**. A trailing space made `OFFSET 10`,
+# `d.dataset` and `n.asset` all read as `set ` — three read-only queries refused
+# — while `CREATE(n)` and `MERGE(n)`, written without the space, sailed through.
+# A word boundary is both the fix and the stricter rule.
+_CYPHER_WRITE_WORDS = ("create", "merge", "set", "delete", "remove", "drop", "foreach")
+# Two words, so they cannot be one `\b`-delimited token.
+_CYPHER_WRITE_PHRASES = ("load csv",)
 _GREMLIN_WRITES = (".addv(", ".adde(", ".property(", ".drop(")
+
+_CYPHER_WRITE_RE = re.compile(r"\b(?:" + "|".join(_CYPHER_WRITE_WORDS) + r")\b")
+#: A quoted literal is text the graph never executes, so `CONTAINS 'merge '`
+#: is a read. Handles the escaped quote inside a literal.
+_STRING_LITERAL_RE = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
 
 
 @dataclass(slots=True)
@@ -158,9 +170,24 @@ def _system_prompt(language: str, model_context: str, skills: str = "", instruct
 
 
 def _looks_read_only(query: str, language: str) -> bool:
-    low = query.lower()
-    markers = _CYPHER_WRITES if language == "cypher" else _GREMLIN_WRITES
-    return not any(m in low for m in markers)
+    """Whether *query* only reads — the cheap text check in front of the graph.
+
+    Literals are removed first: their contents are never executed, and matching
+    them refused questions about the word *merge*. `CALL { … }` is no longer a
+    marker of its own — a subquery that writes says so with `CREATE` or `SET`
+    inside it, which this already reads, and the brace alone refused every
+    read-only subquery.
+
+    A heuristic, and deliberately the outermost of four: the connection's
+    read-only flag, the envelope's pin on ``execute_graph_query`` and the
+    ``validate_query`` step all check again closer to the database.
+    """
+    low = _STRING_LITERAL_RE.sub(" ", query).lower()
+    if language != "cypher":
+        return not any(m in low for m in _GREMLIN_WRITES)
+    if any(phrase in low for phrase in _CYPHER_WRITE_PHRASES):
+        return False
+    return _CYPHER_WRITE_RE.search(low) is None
 
 
 async def nl_to_query(
@@ -210,7 +237,9 @@ async def nl_to_query(
     if not query:
         raise LLMError("The model did not produce a query for that question.")
     if not bool(data.get("read_only", True)) or not _looks_read_only(query, out_language):
-        raise LLMError("The generated query was not read-only — refusing to run it.")
+        raise QueryNotReadOnlyError(
+            "That query would write to the graph — Invana only runs read-only queries.", query=query
+        )
     return GeneratedQuery(
         query=query,
         language=out_language,
