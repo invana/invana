@@ -139,7 +139,11 @@ export const SETUP_STEPS: readonly SetupStepMeta[] = [
 		// A load is a TaskRun, so the step lands on the journal that lists them —
 		// the Runs drawer of the Tasks stack, not an Imports panel (SR7 · G30).
 		settingsSection: "tasks",
-		command: "invana datasets import --graph {graph} --model <Model> <path>",
+		// Copied and run as-is, so it is the command's real signature: the group
+		// is `records` (a Dataset is not a container, so the group names the
+		// object), and `--name` and `--path` are required and not positional.
+		command:
+			"invana records import --graph {graph} --name <dataset> --model <Model> --path <path>",
 	},
 	{
 		key: "providers",
