@@ -32,6 +32,7 @@ import {
 	stepTitle,
 	tileToneOf,
 	toneOf,
+	usd,
 } from "@/pages/graphs-detail/features/operate/dashboards/shared";
 import type { TraceRead, TraceStepRead } from "@/services/api/runs";
 import type { DashboardSpec, PanelSpec, TableOptions } from "@invana/dashboard";
@@ -186,6 +187,16 @@ function tiles(trace: TraceRead, group: TaskGroup): PanelSpec {
 							caption: `in ${count(step.tokens_in ?? 0)} · out ${count(step.tokens_out ?? 0)}`,
 						}
 					: null,
+				// The ceiling belongs to the run, not to one of its tasks — so a
+				// step's spend is drawn as its share of the run's (SR41), and is
+				// absent entirely when the model had no published rate (SR40).
+				step.cost_usd != null
+					? {
+							label: "Cost",
+							value: usd(step.cost_usd),
+							caption: shareOfSpend(step.cost_usd, trace.cost_usd),
+						}
+					: null,
 				group.lanes > 1
 					? {
 							label: "Lanes",
@@ -208,6 +219,18 @@ function shareOfRun(ms: number, runMs: number | null): string | undefined {
 	if (!runMs || runMs <= 0) return undefined;
 	const share = (ms / runMs) * 100;
 	return share < 1 ? "<1% of the run" : `${Math.round(share)}% of the run`;
+}
+
+/** `31% of the run's spend` — the same reading the duration tile gives time. */
+function shareOfSpend(
+	usdSpent: number,
+	runUsd: number | null,
+): string | undefined {
+	if (!runUsd || runUsd <= 0) return undefined;
+	const share = (usdSpent / runUsd) * 100;
+	return share < 1
+		? "<1% of the run's spend"
+		: `${Math.round(share)}% of the run's spend`;
 }
 
 function readCaption(out: Record<string, unknown>): string | undefined {

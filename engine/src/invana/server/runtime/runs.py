@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.sessions.schemas import SendMessageResponse, SessionMessageRead
 from invana.core.auth.deps import get_current_user
@@ -343,6 +344,16 @@ async def get_trace(
         for child in await TaskRunQuerySet().nodes_of_many(session, run_ids=[s.id for s in steps]):
             delegated.setdefault(child.parent_run_id or "", child.id)
     rows = await emissions.list_for_run(session, run_id)
+    # The ceiling, so a spend can be drawn against it rather than as a bare
+    # total (SR41 · SR20). Reading it is not enforcing it: pausing at the
+    # ceiling is a budget approval (orchestration §0.10) and is not built here.
+    budget = None
+    if run.agent_id:
+        agent = await AgentQuerySet().get(session, run.agent_id)
+        if agent is not None:
+            effective = agent.effective_budget
+            budget = {"max_tokens": effective.get("max_tokens"), "max_cost_usd": effective.get("max_cost_usd")}
+    priced = [step.cost_usd for step in steps if step.cost_usd is not None]
 
     trace_steps = [
         TraceStep(
@@ -395,6 +406,10 @@ async def get_trace(
         duration_ms=_duration_ms(run.started_at, run.finished_at),
         tokens_in=sum(s.tokens_in or 0 for s in steps),
         tokens_out=sum(s.tokens_out or 0 for s in steps),
+        # Summed over the rows that had a price. A run where nothing was priced
+        # has no cost at all, not a total of the half it could price.
+        cost_usd=round(sum(priced), 6) if priced else None,
+        budget=budget,
         steps=trace_steps,
         emissions=[EmissionRead.model_validate(row) for row in rows],
         error=run.error,

@@ -21,7 +21,7 @@ import enum
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.core.models import Base
@@ -225,6 +225,11 @@ class TaskRun(Base):
     error: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     tokens_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tokens_out: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: What this row spent, in dollars — tokens x the model's published rate,
+    #: derived when the row settles (SR40). ``NULL`` means *the price is not
+    #: known*, which is not `0`: an unpriced model draws no Cost tile rather
+    #: than a free one (observability.md OB4).
+    cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     #: A fact (what the prompt carried) and a self-report (what the model said
     #: it used) — two lists because they are two certainties.
     skills_offered: Mapped[list] = mapped_column(JSON, default=list, nullable=False)

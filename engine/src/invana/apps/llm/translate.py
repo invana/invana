@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from invana.apps.llm import LLMError, QueryNotReadOnlyError, complete_tool
 from invana.apps.llm.grounding import render_model_context
-from invana.apps.llm.schemas import TokenUsage
+from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import GraphVersion
 
@@ -96,6 +96,9 @@ class GeneratedQuery:
     # What the model says it followed. A self-report, labelled as one.
     skills_applied: list[str]
     usage: TokenUsage
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     # Wall-clock of the LLM translation step, surfaced so the sessions endpoint
     # can report LLM time next to query time (docs/for-developers/modules/platform/features/telemetry.md ·
     # docs/for-developers/modules/ask/features/ask-in-natural-language.md).
@@ -119,6 +122,9 @@ class Clarification:
     # so the user picks a real value from the graph (e.g. a category). Empty when
     # the options are a fixed list (``options``) or there are none.
     options_query: str = ""
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     duration_ms: float = 0.0
 
 
@@ -230,6 +236,7 @@ async def nl_to_query(
             usage=result.usage,
             options=options,
             options_query=options_query,
+            exchange=result.exchange,
             duration_ms=result.duration_ms,
         )
     query = str(data.get("query") or "").strip()
@@ -247,5 +254,6 @@ async def nl_to_query(
         rationale=str(data.get("rationale") or ""),
         skills_applied=[str(s).strip() for s in (data.get("skills_applied") or []) if str(s).strip()],
         usage=result.usage,
+        exchange=result.exchange,
         duration_ms=result.duration_ms,
     )

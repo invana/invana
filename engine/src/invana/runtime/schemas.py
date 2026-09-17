@@ -172,6 +172,9 @@ class TraceStep(BaseModel):
     duration_ms: int | None = None
     tokens_in: int | None = None
     tokens_out: int | None = None
+    #: What this step spent, in dollars. ``None`` when the model has no
+    #: published rate — *unknown*, never `0` (SR40 · observability.md OB4).
+    cost_usd: float | None = None
     input: dict | None = None
     output: dict | None = None
     error: dict | None = None
@@ -221,8 +224,14 @@ class TraceRead(BaseModel):
     duration_ms: int | None = None
     tokens_in: int = 0
     tokens_out: int = 0
-    #: The run's own ``result.json`` — the merge of its tasks' (SR17). ``None``
-    #: until the runtime writes one.
+    #: The run's spend — the sum of the steps that had a price. ``None`` when
+    #: none of them did, so the Cost tile is absent rather than `$0.00` (SR40).
+    cost_usd: float | None = None
+    #: The ceiling this run was dispatched under — the agent's effective
+    #: ``max_tokens`` and ``max_cost_usd`` (SR41). ``None`` on a run with no
+    #: agent, which has no ceiling to draw against.
+    budget: dict | None = None
+    #: The run's own ``result.json`` — the roll-up of its tasks' (SR39).
     result: dict | None = None
     steps: list[TraceStep] = []
     emissions: list[EmissionRead] = []

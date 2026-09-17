@@ -646,6 +646,7 @@ CREATE TABLE task_runs (
 	skills_offered JSON DEFAULT '[]'::json NOT NULL, 
 	skills_applied JSON DEFAULT '[]'::json NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	cost_usd DOUBLE PRECISION, 
 	CONSTRAINT task_runs_pkey PRIMARY KEY (id), 
 	CONSTRAINT task_runs_assistant_message_id_fkey FOREIGN KEY(assistant_message_id) REFERENCES session_messages (id) ON DELETE SET NULL, 
 	CONSTRAINT task_runs_author_id_fkey FOREIGN KEY(author_id) REFERENCES users (id) ON DELETE SET NULL, 

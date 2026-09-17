@@ -429,6 +429,10 @@ export interface TraceRead {
 	duration_ms: number | null;
 	tokens_in: number;
 	tokens_out: number;
+	/** The run's spend — `null` when no step had a published rate (SR40). */
+	cost_usd: number | null;
+	/** The ceiling it ran under, so spend draws against it (SR41 · SR20). */
+	budget: RunBudget | null;
 	steps: TraceStepRead[];
 	emissions: ApiEmission[];
 	error: Record<string, unknown> | null;
@@ -447,6 +451,8 @@ export interface TraceStepRead {
 	duration_ms: number | null;
 	tokens_in: number | null;
 	tokens_out: number | null;
+	/** What this step spent — `null` when the model has no published rate. */
+	cost_usd: number | null;
 	input: Record<string, unknown> | null;
 	output: Record<string, unknown> | null;
 	error: Record<string, unknown> | null;
@@ -468,6 +474,17 @@ export interface TraceStepRead {
 	 * `child_thinking_id` here, so the delegated child never rendered.
 	 */
 	child_run_id: string | null;
+}
+
+/**
+ * The agent's effective ceiling, as the trace carries it (SR41).
+ *
+ * Either half may be `null`: a bound nobody set has no meter, and a meter
+ * against a ceiling that does not exist is the thing [SR20] warns about.
+ */
+export interface RunBudget {
+	max_tokens: number | null;
+	max_cost_usd: number | null;
 }
 
 // ── Projection templates (projections.md § 5 — the templates page) ──────────

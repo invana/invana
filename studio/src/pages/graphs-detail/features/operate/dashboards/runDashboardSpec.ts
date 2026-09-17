@@ -7,11 +7,12 @@
  * page does the first and `@invana/dashboard` does the second, and this file is
  * the whole of what the two have to agree on.
  *
- * Bands the design draws and this does not build are **absent, not empty**
+ * Bands with nothing behind them are **absent, not empty**
  * ([SR34](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md)):
- * there is no `usd` column, so no Cost tile; `result.json` is declared and not
- * yet written, so no `result.json` panel and no reported breakdown until there
- * is one.
+ * a run whose model has no published rate draws no Cost tile, and a run with no
+ * agent draws its spend with no meter — because a spend without its ceiling is
+ * a number nobody can act on ([SR20](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md) ·
+ * [SR41](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md)).
  */
 
 import { formatDuration } from "@/lib/time";
@@ -31,6 +32,7 @@ import {
 	ganttStatusOf,
 	groupSteps,
 	isLive,
+	meterOf,
 	offsetOf,
 	omit,
 	originOf,
@@ -39,6 +41,7 @@ import {
 	statusChip,
 	tileToneOf,
 	toneOf,
+	usd,
 } from "@/pages/graphs-detail/features/operate/dashboards/shared";
 import type { TraceRead, TraceStepRead } from "@/services/api/runs";
 import type { DashboardSpec, LogOptions, PanelSpec } from "@invana/dashboard";
@@ -152,6 +155,7 @@ function tiles(trace: TraceRead, groups: TaskGroup[]): PanelSpec<WithFlow> {
 	const retried = groups.filter((g) => g.attempts > 1);
 	const fanned = groups.filter((g) => g.lanes > 1);
 	const live = isLive(trace.status);
+	const ceilings = trace.budget ?? { max_tokens: null, max_cost_usd: null };
 
 	return {
 		kind: "metrics",
@@ -173,13 +177,30 @@ function tiles(trace: TraceRead, groups: TaskGroup[]): PanelSpec<WithFlow> {
 							value: formatDuration(ms),
 							caption: live ? "still running" : `${total} tasks`,
 						},
-				// No ceiling on the trace, so no meter — a spend drawn against a
-				// ceiling it does not have is the thing SR20 warns about.
+				// `8.2k of 40k`, with the meter — and a bare `8.2k` when the run
+				// had no agent, because the ceiling is the agent's (SR41).
 				tokens
 					? {
 							label: "Tokens",
-							value: compact(tokens),
+							value: ceilings.max_tokens
+								? `${compact(tokens)} of ${compact(ceilings.max_tokens)}`
+								: compact(tokens),
 							caption: `in ${count(trace.tokens_in ?? 0)} · out ${count(trace.tokens_out ?? 0)}`,
+							meter: meterOf(tokens, ceilings.max_tokens),
+						}
+					: null,
+				// Absent when nothing this run ran had a published rate — never
+				// `$0.00`, which would claim the run was free (SR40 · OB4).
+				trace.cost_usd != null
+					? {
+							label: "Cost",
+							value: ceilings.max_cost_usd
+								? `${usd(trace.cost_usd)} of ${usd(ceilings.max_cost_usd)}`
+								: usd(trace.cost_usd),
+							caption: ceilings.max_cost_usd
+								? "against the agent's ceiling"
+								: "no ceiling on this run",
+							meter: meterOf(trace.cost_usd, ceilings.max_cost_usd),
 						}
 					: null,
 				rows

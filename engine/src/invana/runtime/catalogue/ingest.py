@@ -73,6 +73,9 @@ async def check_bundle(ctx: TaskContext, v: RunVars) -> Out:
         ) from exc
     datasets = [d.name for d in report.datasets]
     findings = [{"dataset": d.name, "check": f.check, "detail": f.detail} for d in report.datasets for f in d.findings]
+    ctx.artifact("manifest.json", direction="read", summary=f"{len(datasets)} dataset(s)")
+    for dataset in report.datasets:
+        ctx.artifact(dataset.name, direction="read", summary=f"{len(dataset.findings)} finding(s)")
     return Out(
         detail=f"{len(datasets)} folder{'' if len(datasets) == 1 else 's'} · {len(findings)} finding(s)",
         input={"root": root},
@@ -99,6 +102,15 @@ async def validate_records(ctx: TaskContext, v: RunVars) -> Out:
     node_records = _read_records(root / "nodes")
     edge_records = _read_records(root / "edges")
     load.total = sum(len(r) for r in node_records.values()) + sum(len(r) for r in edge_records.values())
+    # The files this step read, listed as it read them — the Artifacts panel on
+    # its dashboard is this list and nothing else (SR38). `model.json` is one of
+    # them when the folder ships one: a reader asking *what did identity come
+    # from* is asking about a file.
+    if load.model_json:
+        ctx.artifact("model.json", direction="read", summary="identity keys")
+    for kind, records in (("nodes", node_records), ("edges", edge_records)):
+        for name, rows in records.items():
+            ctx.artifact(f"{kind}/{name}.json", direction="read", summary=f"{len(rows)} records")
 
     version = await _store.get_version(ctx.db, load.version_id)
     model = await _store.get_graph_model(ctx.db, load.model_id)

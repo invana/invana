@@ -28,6 +28,7 @@ from invana.apps.agents.envelope import Envelope
 from invana.apps.agents.models import Agent
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
+from invana.apps.llm.pricing import cost_usd
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
 from invana.apps.sessions.querysets import SessionMessageQuerySet
@@ -65,6 +66,7 @@ from invana.runtime.interpreter.payloads import (
 from invana.runtime.models import RunStatus, TaskRun
 from invana.runtime.planning import plan_payload, queue_plan_steps
 from invana.runtime.querysets import TaskRunQuerySet
+from invana.runtime.results import run_result, step_result
 from invana.runtime.stream import Emitter, broadcaster
 from invana.runtime.workflows import WORKFLOWS, Step
 
@@ -466,6 +468,7 @@ class TaskRuntime:
                     row.finished_at = _now()
                     row.detail = "cannot answer · outside this graph"
                     row.output = {"cannot_answer": cannot.reason}
+                    self._record(row, ctx, v)
                     await self._drop_pending(db, th, message_id)
                     await db.commit()
                     await emitter.emit("step.finished", _step_payload(row))
@@ -490,6 +493,7 @@ class TaskRuntime:
                         row.finished_at = _now()
                         row.detail = "cannot answer · unanswered question"
                         row.output = {"cannot_answer": reason, "question": ni.question}
+                        self._record(row, ctx, v)
                         await self._drop_pending(db, th, message_id)
                         await db.commit()
                         await emitter.emit("step.finished", _step_payload(row))
@@ -501,6 +505,7 @@ class TaskRuntime:
                     row.status = RunStatus.needs_input.value
                     row.finished_at = _now()
                     row.detail = f"needs input · {_awaiting_detail(ni.options)}"
+                    self._record(row, ctx, v)
                     th.status = RunStatus.awaiting_input.value
                     # The cursor carries the question, not just where to resume:
                     # the attempt that continues the run records what it was
@@ -528,6 +533,7 @@ class TaskRuntime:
                     row.error = {"cls": failure.cls, "cause": failure.cause, "message": failure.message}
                     if failure.raw:
                         row.error["raw"] = failure.raw[:2000]
+                    self._record(row, ctx, v)
                     will_retry = failure.cls in step.retry.on and attempt < step.retry.max_attempts
                     await db.commit()
                     await emitter.emit("step.finished", _step_payload(row))
@@ -565,6 +571,7 @@ class TaskRuntime:
                 row.output = out.output or row.output
                 row.tokens_in = out.tokens_in if out.tokens_in is not None else row.tokens_in
                 row.tokens_out = out.tokens_out if out.tokens_out is not None else row.tokens_out
+                self._record(row, ctx, v)
                 await db.commit()
                 await emitter.emit("step.finished", _step_payload(row))
                 # A Plan step appends the rest of the run. The rows are written
@@ -577,6 +584,25 @@ class TaskRuntime:
             i += 1
         await self._finish_ok(db, emitter, th, v, assistant)
         return "ok"
+
+    # ── what a row spent, and what it recorded ────────────────────────────────
+
+    @staticmethod
+    def _record(row: TaskRun, ctx: TaskContext, v: RunVars) -> None:
+        """Price the row and write its ``result.json`` — at every settle point.
+
+        Both belong to the settled row rather than to the happy path: a step
+        that failed, one that asked back and one that judged the ask out of
+        scope each leave a document behind, because a reader opening any of
+        them is asking the same question (SR38). ``cost_usd`` stays ``None``
+        when the model has no published rate, which is *unknown* and not free
+        (SR40 · observability.md OB4).
+
+        Call it **after** ``finished_at`` and the tokens are set: the document
+        is a snapshot of the row, not a promise about it.
+        """
+        row.cost_usd = cost_usd(v.provider, row.tokens_in, row.tokens_out)
+        row.result = step_result(row, artifacts=ctx.artifacts)
 
     # ── the plan ──────────────────────────────────────────────────────────────
 
@@ -756,6 +782,14 @@ class TaskRuntime:
         # *succeeded* and *cannot_answer*, and those are not the same claim.
         th.outcome = outcome or _OUTCOME_BY_STATUS.get(status.value)
         th.finished_at = _now()
+        # The run's own `result.json` — a roll-up of its tasks, written once the
+        # outcome is known and never before (SR39). Its cost is the sum of the
+        # rows that had one: a run with nothing priced has no cost, rather than
+        # a total of the half it could price.
+        nodes = await TaskRunQuerySet().nodes_of(db, run_id=th.id)
+        priced = [node.cost_usd for node in nodes if node.cost_usd is not None]
+        th.cost_usd = round(sum(priced), 6) if priced else None
+        th.result = run_result(th, nodes)
         rollup = await cost_rollup(db, run_id=th.id)
         agent_kwargs: dict = {"actor_type": ActorType.system, "actor_id": None}
         if th.agent_id and th.on_behalf_of_user_id:

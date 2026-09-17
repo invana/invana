@@ -35,6 +35,20 @@ from invana.runtime.catalogue.contract import (
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
 
 
+def _exchange(outcome) -> dict:
+    """The prompt and the completion, for the step dashboard's Output band.
+
+    **Deliberately undeclared** (SR42). Declaration is what makes an output
+    bindable (`orchestration.md` §0.6), so keeping these two off the entry's
+    ``outputs`` is what keeps a plan out of a step's internals — while leaving
+    them visible to the person reading the trace, which is who they are for.
+    """
+    exchange = getattr(outcome, "exchange", None)
+    if exchange is None or not (exchange.prompt or exchange.completion):
+        return {}
+    return {"prompt": exchange.prompt, "completion": exchange.completion}
+
+
 async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
     """What the ask means here — before a single character of query is written.
 
@@ -77,7 +91,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
         options = await _options(ctx, v, outcome)
         ctx.step.tokens_in = usage.input_tokens if usage else None
         ctx.step.tokens_out = usage.output_tokens if usage else None
-        ctx.step.output = {"question": outcome.question, "options": options}
+        ctx.step.output = {"question": outcome.question, "options": options, **_exchange(outcome)}
         raise NeedsInput(question=outcome.question, options=options)
 
     v.intent = outcome
@@ -86,7 +100,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
     return Out(
         detail=f"{outcome.kind.replace('_', ' ')}" + (f" · {refs}" if refs else ""),
         input={"prompt": v.prompt, "answering": v.answering, "model": v.via},
-        output=outcome.as_dict(),
+        output={**outcome.as_dict(), **_exchange(outcome)},
         tokens_in=usage.input_tokens if usage else None,
         tokens_out=usage.output_tokens if usage else None,
     )
@@ -178,7 +192,12 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
         return Out(
             detail=f"generated · {_plural(len(steps), 'step')}",
             input={"intent": intent_kind, "allowed": sorted(envelope.allow)},
-            output={"source": source, "rationale": proposed.rationale, "steps": [s.as_dict() for s in steps]},
+            output={
+                "source": source,
+                "rationale": proposed.rationale,
+                "steps": [s.as_dict() for s in steps],
+                **_exchange(proposed),
+            },
             tokens_in=usage.input_tokens if usage else None,
             tokens_out=usage.output_tokens if usage else None,
         )
@@ -242,7 +261,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
             "context_turns": turns,
             "model": v.via,
         }
-        ctx.step.output = {"question": generated.question, "options": options}
+        ctx.step.output = {"question": generated.question, "options": options, **_exchange(generated)}
         raise NeedsInput(question=generated.question, options=options)
 
     v.query = generated.query
@@ -289,6 +308,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
             "language": generated.language,
             "rationale": generated.rationale,
             "ask": ask,
+            **_exchange(generated),
         },
         tokens_in=usage.input_tokens,
         tokens_out=usage.output_tokens,
@@ -329,6 +349,7 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
             "node_types": [t["name"] for t in proposal.node_types],
             "edge_types": [t["name"] for t in proposal.edge_types],
             "summary": proposal.summary,
+            **_exchange(proposal),
         },
         tokens_in=usage.input_tokens,
         tokens_out=usage.output_tokens,

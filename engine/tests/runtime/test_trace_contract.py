@@ -50,3 +50,9 @@ def test_the_trace_passes_only_fields_a_step_has() -> None:
 def test_a_step_carries_what_the_step_dashboard_renders() -> None:
     """SR33 — Input, the bound chip, Where it sits and `result.json`."""
     assert {"args", "bound", "step_key", "lane", "result"} <= set(TraceStep.model_fields)
+
+
+def test_the_trace_carries_a_spend_and_the_ceiling_it_is_drawn_against() -> None:
+    """SR41 — a spend without its ceiling is a number nobody can act on (SR20)."""
+    assert "cost_usd" in TraceStep.model_fields
+    assert {"cost_usd", "budget"} <= set(TraceRead.model_fields)

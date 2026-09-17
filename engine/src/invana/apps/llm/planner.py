@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from invana.apps.llm import LLMError, complete_tool
-from invana.apps.llm.schemas import TokenUsage
+from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm_providers.models import LLMProvider
 
 PLAN_TOOL = {
@@ -58,6 +58,9 @@ class ProposedPlan:
     steps: list[dict] = field(default_factory=list)
     rationale: str = ""
     usage: TokenUsage | None = None
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     duration_ms: float = 0.0
 
 
@@ -177,5 +180,6 @@ async def generate_plan(
         steps=steps,
         rationale=str(result.input.get("rationale") or ""),
         usage=result.usage,
+        exchange=result.exchange,
         duration_ms=result.duration_ms,
     )

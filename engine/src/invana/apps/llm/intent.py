@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.grounding import render_model_context
-from invana.apps.llm.schemas import TokenUsage
+from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm.translate import Clarification, _looks_read_only
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import GraphVersion
@@ -112,6 +112,9 @@ class Intent:
     confidence: float = 1.0
     skills_applied: list[str] = field(default_factory=list)
     usage: TokenUsage | None = None
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     duration_ms: float = 0.0
 
     def as_dict(self) -> dict:
@@ -130,6 +133,9 @@ class OutOfScope:
 
     reason: str
     usage: TokenUsage | None = None
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     duration_ms: float = 0.0
 
 
@@ -186,7 +192,7 @@ async def understand(
         reason = str(data.get("reason") or "").strip()
         if not reason:
             raise LLMError("The model said it cannot answer but gave no reason.")
-        return OutOfScope(reason=reason, usage=result.usage, duration_ms=result.duration_ms)
+        return OutOfScope(reason=reason, usage=result.usage, exchange=result.exchange, duration_ms=result.duration_ms)
 
     if action == "clarify":
         question = str(data.get("question") or "").strip()
@@ -200,6 +206,7 @@ async def understand(
             usage=result.usage,
             options=[str(o).strip() for o in (data.get("options") or []) if str(o).strip()],
             options_query=options_query,
+            exchange=result.exchange,
             duration_ms=result.duration_ms,
         )
 
@@ -214,5 +221,6 @@ async def understand(
         confidence=float(data.get("confidence") or 1.0),
         skills_applied=[str(s).strip() for s in (data.get("skills_applied") or []) if str(s).strip()],
         usage=result.usage,
+        exchange=result.exchange,
         duration_ms=result.duration_ms,
     )

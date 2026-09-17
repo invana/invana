@@ -16,6 +16,7 @@ own those.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
@@ -27,7 +28,7 @@ from invana.apps.llm.providers import anthropic as anthropic_provider
 from invana.apps.llm.providers import claude_agent_sdk as claude_agent_sdk_provider
 from invana.apps.llm.providers import ollama as ollama_provider
 from invana.apps.llm.providers import openai as openai_provider
-from invana.apps.llm.schemas import TokenUsage, ToolResult
+from invana.apps.llm.schemas import Exchange, TokenUsage, ToolResult
 from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
 from invana.core.telemetry.recorders import add_llm_in_flight, record_llm_request
 
@@ -124,7 +125,12 @@ async def complete_tool(
         operation=operation,
     )
     if _valid(obj, required):
-        return ToolResult(input=obj, usage=usage, duration_ms=(time.perf_counter() - start) * 1000)
+        return ToolResult(
+            input=obj,
+            usage=usage,
+            exchange=_exchange(system, messages, obj),
+            duration_ms=(time.perf_counter() - start) * 1000,
+        )
 
     # One corrective round-trip, then give up (no unbounded retries).
     repair = [
@@ -154,9 +160,43 @@ async def complete_tool(
         output_tokens=usage.output_tokens + usage2.output_tokens,
     )
     if _valid(obj2, required):
-        return ToolResult(input=obj2, usage=usage, duration_ms=(time.perf_counter() - start) * 1000)
+        # The **repaired** prompt, because that is the one that produced this
+        # answer. Recording the first would show a reader a call that failed.
+        return ToolResult(
+            input=obj2,
+            usage=usage,
+            exchange=_exchange(system, repair, obj2),
+            duration_ms=(time.perf_counter() - start) * 1000,
+        )
 
     raise LLMError("The model did not return a valid structured result.")
+
+
+#: What one side of an exchange may carry on a trace row. Generous enough for a
+#: grounded system prompt, short of the size where a row stops being readable.
+_EXCHANGE_CHARS = 12_000
+
+
+def _cut(text: str) -> str:
+    """Truncate, and **say so in the text** — a silent cut reads as a short prompt."""
+    if len(text) <= _EXCHANGE_CHARS:
+        return text
+    dropped = len(text) - _EXCHANGE_CHARS
+    return f"{text[:_EXCHANGE_CHARS]}\n… truncated · {dropped:,} more characters"
+
+
+def _exchange(system: str, messages: list[dict], obj: dict | None) -> Exchange:
+    """The call as a reader reads it: the system prompt, then the turns, then the answer.
+
+    Assembled here, from what was actually sent, rather than reconstructed by a
+    caller later — a reconstruction is a guess about what the model saw.
+    """
+    parts = [f"<system>\n{system}"] if system else []
+    parts += [f"<{m.get('role', 'user')}>\n{m.get('content', '')}" for m in messages]
+    return Exchange(
+        prompt=_cut("\n\n".join(parts)),
+        completion=_cut(json.dumps(obj, indent=2, ensure_ascii=False) if obj is not None else ""),
+    )
 
 
 async def _invoke(

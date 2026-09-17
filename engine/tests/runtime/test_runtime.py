@@ -170,6 +170,28 @@ class TestRuntime:
         assert kinds[0] == "run.started" and kinds[-1] == "run.done"
         assert kinds.count("step.finished") == 2
 
+    async def test_every_settled_row_records_a_result_json(self, session, session_factory, graph, user, stub_tasks):
+        """SR38 · SR39 — the interpreter writes the document; no task does.
+
+        The stubs are not catalogue entries, so nothing they recorded is a
+        *declared* output — which is the filter doing its job rather than a gap.
+        """
+        runtime = TaskRuntime(session_factory=session_factory, manager=object(), encryption_key="x")
+        _, _, th = await _open(session, graph, user, "stub-ok")
+        await _run(runtime, th.id)
+
+        steps = await _steps(session, th.id)
+        assert all(s.result for s in steps), "every settled row leaves a result.json"
+        assert steps[0].result["status"] == "succeeded"
+        assert steps[0].result["timing"]["duration_ms"] >= 0
+        assert "outputs" not in steps[0].result
+
+        run = await _fresh(session, TaskRun, th.id)
+        assert [task["task_key"] for task in run.result["tasks"]] == [s.task_key for s in steps]
+        assert run.result["status"] == "succeeded"
+        # Nothing was priced and nothing spent tokens, so neither key is there.
+        assert "cost_usd" not in run.result and "tokens" not in run.result
+
     async def test_transient_failure_retries_with_one_row_per_attempt(
         self, session, session_factory, graph, user, stub_tasks
     ):

@@ -12,11 +12,11 @@ symmetric and share the runtime + the clarification UI.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.grounding import render_model_context
-from invana.apps.llm.schemas import TokenUsage
+from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm.translate import Clarification
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import GraphVersion
@@ -110,6 +110,9 @@ class ModelProposal:
     edge_types: list[dict]
     summary: str
     usage: TokenUsage
+    #: The call as a reader reads it — drawn as the step dashboard's Output
+    #: band (SR42). Not a declared output: a plan cannot bind a raw prompt.
+    exchange: Exchange = field(default_factory=Exchange)
     duration_ms: float = 0.0
 
 
@@ -227,6 +230,7 @@ async def propose_model(
             usage=result.usage,
             options=options,
             options_query="",  # nothing to query when authoring a model
+            exchange=result.exchange,
             duration_ms=result.duration_ms,
         )
     node_types = _clean_node_types(data.get("node_types"))
@@ -239,6 +243,7 @@ async def propose_model(
         edge_types=edge_types,
         summary=summary or "Updated the model.",
         usage=result.usage,
+        exchange=result.exchange,
         duration_ms=result.duration_ms,
     )
 

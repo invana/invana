@@ -634,6 +634,7 @@ CREATE TABLE task_runs (
 	error JSON, 
 	tokens_in INTEGER, 
 	tokens_out INTEGER, 
+	cost_usd FLOAT, 
 	skills_offered JSON NOT NULL, 
 	skills_applied JSON NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 

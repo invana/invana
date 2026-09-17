@@ -34,6 +34,8 @@ class TaskRunView(ModelView):
         "started_at",
         "finished_at",
         "error",
+        "result",
+        "cost_usd",
         "stream_seq",
         "cursor",
     ]
@@ -59,8 +61,10 @@ class RunNodeView(ModelView):
         "input",
         "output",
         "error",
+        "result",
         "tokens_in",
         "tokens_out",
+        "cost_usd",
     ]
 
 

@@ -214,9 +214,26 @@ class TaskContext:
     #: Set by the Plan step so the runtime can queue the rows the plan asks
     #: for; the runtime reads it after the step settles.
     planned: list | None = None
+    #: The files this step read or wrote, in the order it touched them — what
+    #: the step dashboard's Artifacts panel lists (SR38). It rides the context
+    #: rather than ``Out`` so a step that raises still keeps what it had already
+    #: read: *needs input* after reading four files read four files.
+    artifacts: list[dict] = field(default_factory=list)
     #: The runtime, so a ``delegate`` step can start its child. Typed loosely
     #: to keep the task layer from importing the adapter it runs under.
     runtime: Any = None
+
+    def artifact(self, name: str, *, direction: str, summary: str | None = None) -> None:
+        """Record one file this step read or wrote.
+
+        ``direction`` is ``read`` or ``written`` — the word the Artifacts panel
+        shows as a chip, so a reader can tell a source from a product without
+        opening either.
+        """
+        entry: dict[str, Any] = {"name": name, "direction": direction}
+        if summary:
+            entry["summary"] = summary
+        self.artifacts.append(entry)
 
     async def emit(self, kind: str, payload: dict | None = None) -> None:
         await self.emitter.emit(kind, payload, idem_key=f"{self.step.id}:{kind}")
