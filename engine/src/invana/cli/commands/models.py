@@ -152,6 +152,46 @@ def export_cmd(graph_ref: str, name: str, version_semver: str | None, out: str |
         click.echo(payload, nl=False)
 
 
+def _refusal(exc: ImportRefused, *, graph_ref: str, file: str | None, starter: str | None) -> str:
+    """An `ImportRefused` as a sentence that names the next command (SM5).
+
+    The route returns ``error`` and its facts as a document, because Studio
+    renders one. A terminal does not, so the code becomes: what happened, that
+    nothing was written, and the command that does what was meant.
+
+    A code with no sentence here falls through to the raw pair — an unhandled
+    refusal stays visible rather than being flattened into a wrong guess.
+    """
+    detail = exc.detail
+    source = f"--file {file}" if file else f"--starter {starter}"
+
+    if exc.error == "model_name_taken":
+        name = detail.get("name")
+        if detail.get("same_package"):
+            return (
+                f"{name!r} is already in this Graph, from the same package. Nothing was imported.\n"
+                f"An import creates a model; bringing a newer version of one in is an upgrade:\n"
+                f"  invana models upgrade --graph {graph_ref} --name {name} {source}"
+            )
+        return (
+            f"{name!r} is already in this Graph, and it is a different package "
+            f"({detail.get('package_id')}) — so this artefact is not a newer version of it. "
+            f"Nothing was imported.\n"
+            f"The name is local, so bring this one in under another:\n"
+            f"  invana models import --graph {graph_ref} {source} --as <name>"
+        )
+
+    if exc.error == "package_mismatch":
+        return (
+            f"This artefact is a different package than the model named here "
+            f"({detail.get('artefact_package_id')} vs {detail.get('model_package_id')}). Nothing was upgraded.\n"
+            f"An upgrade is the same domain moving forward; anything else arrives under a new name:\n"
+            f"  invana models import --graph {graph_ref} {source} --as <name>"
+        )
+
+    return f"{exc.error}: {detail}"
+
+
 @models_cmd.command("import")
 @click.option("--graph", "graph_ref", required=True, help="Graph as <username>/<slug>.")
 @click.option("--file", "file", default=None, type=click.Path(exists=True, dir_okay=False), help="Artefact to import.")
@@ -180,7 +220,7 @@ def import_cmd(graph_ref: str, file: str | None, starter: str | None, local_name
                 import_source="starter" if starter else "file",
             )
         except ImportRefused as exc:
-            raise click.ClickException(f"{exc.error}: {exc.detail}") from exc
+            raise click.ClickException(_refusal(exc, graph_ref=graph_ref, file=file, starter=starter)) from exc
         await session.commit()
         version = await _store.get_version(session, version_id)
         return model.name, version.id, len(version.node_types), len(version.edge_types)
@@ -212,7 +252,7 @@ def upgrade_cmd(graph_ref: str, name: str, file: str | None, starter: str | None
         try:
             version_id = await upgrade_model(session, _store, model=model, artefact=artefact)
         except ImportRefused as exc:
-            raise click.ClickException(f"{exc.error}: {exc.detail}") from exc
+            raise click.ClickException(_refusal(exc, graph_ref=graph_ref, file=file, starter=starter)) from exc
         await session.commit()
         active = await _store.get_active_version(session, model.id)
         draft = await _store.get_version(session, version_id)
