@@ -493,10 +493,15 @@ async def list_runs(
     promoted?* — its **candidates**. Both want the plan and its verdict and
     neither wants the steps, so the steps are not loaded.
 
+    **Roots only** (SR43). A step is not a journal row: it belongs to its run and
+    is read through that run's trace. This was enforced only as a side effect —
+    ``ask_kind`` is null on a child, so naming a ``kind`` already named a root —
+    and the journal names no kind, so it listed every step row in the Graph. The
+    filter is stated here now, because a rule that holds only while an unrelated
+    filter is applied is not being enforced.
+
     ``kind`` is the journal's filter — *what ran* asked of one kind of work
-    (task-model-migration § 6.7). It needs no "roots only" beside it:
-    ``ask_kind`` is null on a child by construction, so naming a kind already
-    names a root.
+    (task-model-migration § 6.7).
 
     ``candidates=True`` is the narrower of the two and is defined negatively on
     purpose: a candidate is a plan the engine *generated* (never one a template
@@ -505,7 +510,9 @@ async def list_runs(
     a person a list of plans to promote that are already promoted, or that
     nobody verified.
     """
-    stmt = select(TaskRun).where(TaskRun.graph_id == graph_id)
+    # A root is what a person or a schedule opened; everything else is a node of
+    # one of them (SR43).
+    stmt = select(TaskRun).where(TaskRun.graph_id == graph_id, TaskRun.parent_run_id.is_(None))
     if agent_id:
         stmt = stmt.where(TaskRun.agent_id == agent_id)
     if task_id:

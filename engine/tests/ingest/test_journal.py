@@ -79,6 +79,38 @@ class TestJournal:
 
         assert [i["body"] for i in items] == ["Import news-tv"]
 
+    async def test_a_runs_steps_are_not_rows_of_their_own(self, session, journal):
+        """SR43 — the journal lists roots; a step is read through its run.
+
+        This held only while a `kind` was named: `ask_kind` is null on a child,
+        so that filter excluded children as a side effect. The drawer names no
+        kind, so it listed every step row in the Graph.
+        """
+        graph, _ = journal
+        root = await _run(session, graph, kind="ask", body="Which routes?", minutes_ago=1)
+        for seq, task_key in enumerate(("understand_intent", "translate_thought", "execute_graph_query")):
+            session.add(
+                TaskRun(
+                    graph_id=graph.id,
+                    parent_run_id=root.id,
+                    seq=seq,
+                    task_key=task_key,
+                    status="succeeded",
+                    author_kind="system",
+                    queued_at=datetime.now(UTC),
+                )
+            )
+        await session.flush()
+
+        items, total = await services.list_runs(session, graph_id=graph.id, limit=50)
+
+        ids = {i["id"] for i in items}
+        assert root.id in ids
+        assert total == 4, "the three steps are not four more rows"
+        assert all(i["body"] for i in items), "a step has no body; a journal row does"
+        # The run still says how many steps it has — read off the row, not listed beside it.
+        assert next(i for i in items if i["id"] == root.id)["step_count"] == 3
+
     async def test_another_graphs_run_is_not_in_this_journal(self, session, journal):
         graph, stray = journal
 
