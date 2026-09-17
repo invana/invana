@@ -1,4 +1,15 @@
-"""`invana datasets ...` — dataset ingestion (docs/for-developers/modules/bring-data-in/features/load-data.md)."""
+"""`invana records ...` — loading records into a model.
+
+docs/for-developers/modules/bring-data-in/features/load-data.md. The group names
+the object, because the verb is already spoken for: `invana models import` brings
+a *model* in. Records are their own noun, so they get their own group.
+
+`restamp` lived here for one upgrade and is gone with the tables it read. It
+remapped `_inv_dataset_id` → `_inv_model_id` and `_inv_job_id` → `_inv_run_id`
+through `datasets` and `import_jobs` — **the value changed with the name**, a job
+id is not a run id — so it could only ever run while those tables existed
+(task-model-migration § 6.6 · § 6.7).
+"""
 
 from __future__ import annotations
 
@@ -10,7 +21,6 @@ from pathlib import Path
 
 import click
 
-from invana.apps.datasets.importer import DatasetImportError
 from invana.apps.graphs.querysets import GraphQuerySet
 
 # A run trace opens a `Thought`, whose `message_id` points at `session_messages`
@@ -20,11 +30,12 @@ from invana.apps.graphs.querysets import GraphQuerySet
 from invana.apps.sessions.models import SessionMessage  # noqa: F401
 from invana.core.auth.querysets import UserQuerySet
 from invana.core.db import create_db_engine, create_session_factory
+from invana.runtime.catalogue.records import LoadRefused
 
 
-@click.group("datasets")
-def datasets_cmd() -> None:
-    """Dataset ingestion."""
+@click.group("records")
+def records_cmd() -> None:
+    """Load records into a model, and check them before you do."""
 
 
 def _progress_renderer():
@@ -70,7 +81,7 @@ def _progress_renderer():
     return render
 
 
-@datasets_cmd.command("import")
+@records_cmd.command("import")
 @click.option("--graph", "graph_ref", required=True, help="Target graph as <username>/<slug>.")
 @click.option("--name", required=True, help="Dataset name.")
 @click.option(
@@ -107,7 +118,7 @@ def import_cmd(
     user_ref: str | None,
     max_rejected: int | None,
 ) -> None:
-    """Validate a dataset against its model, write it with provenance, and report what was not.
+    """Validate records against their model, write them with provenance, and report what was not.
 
     The model is authored first and named here: `--model` is required and nothing
     is derived from the data (docs/for-developers/modules/bring-data-in/features/load-data.md LD1).
@@ -165,7 +176,7 @@ async def _run_import(
                 run = await run_services.open_load_run(
                     session, graph=graph, name=name, path=path, model_name=model_name, actor_id=actor_id
                 )
-            except DatasetImportError as exc:
+            except LoadRefused as exc:
                 raise click.ClickException(str(exc)) from exc
             run_id = run.id
             await session.commit()
@@ -224,7 +235,7 @@ async def _render_frames(frames) -> None:
             click.echo(f"  ✓ {label} — {frame.payload.get('detail') or ''}")
 
 
-@datasets_cmd.command("check")
+@records_cmd.command("check")
 @click.argument("path", type=click.Path(exists=True, file_okay=False))
 @click.option("--json", "as_json", is_flag=True, help="Emit the report as JSON.")
 def check_cmd(path: str, as_json: bool) -> None:
@@ -237,7 +248,7 @@ def check_cmd(path: str, as_json: bool) -> None:
     Exits non-zero when a rule resolves nothing, or when a rule that did not declare
     itself `partial` leaves values unresolved.
     """
-    from invana.apps.datasets.bundle import BundleError, check
+    from invana.runtime.catalogue.bundle import BundleError, check
 
     try:
         report = check(Path(path))
@@ -331,124 +342,3 @@ def check_cmd(path: str, as_json: bool) -> None:
     # code that ignored half the report would pass a broken bundle through CI.
     if not report.passed:
         raise SystemExit(1)
-
-
-# ---------------------------------------------------------------------------
-# Restamping provenance
-# ---------------------------------------------------------------------------
-
-#: What the importer used to stamp, and what it stamps now (§ 6.6). The value is
-#: not the same value — a job id is not a run id — so this remaps through
-#: ``import_jobs.run_id`` rather than renaming the key in place.
-#: The provenance stamps, old → new, and the mapping each remap resolves through.
-#: The **value changes with the name** every time: a job id is not a run id and a
-#: dataset id is not a model id, so neither of these is a rename in place
-#: (task-model-migration § 6.6 · § 6.7).
-_REMAPS = (
-    ("_inv_job_id", "_inv_run_id", "loads"),
-    ("_inv_dataset_id", "_inv_model_id", "sources"),
-)
-
-
-def _restamp_nodes(old: str, new: str) -> str:
-    return f"MATCH (n) WHERE n.`{old}` = $old_id SET n.`{new}` = $new_id REMOVE n.`{old}` RETURN count(n) AS c"
-
-
-def _restamp_edges(old: str, new: str) -> str:
-    return f"MATCH ()-[r]->() WHERE r.`{old}` = $old_id SET r.`{new}` = $new_id REMOVE r.`{old}` RETURN count(r) AS c"
-
-
-def _stranded_nodes(old: str) -> str:
-    return f"MATCH (n) WHERE n.`{old}` IS NOT NULL RETURN count(n) AS c"
-
-
-def _stranded_edges(old: str) -> str:
-    return f"MATCH ()-[r]->() WHERE r.`{old}` IS NOT NULL RETURN count(r) AS c"
-
-
-def _count(result) -> int:
-    records = getattr(result, "records", None) or []
-    return int(records[0]["c"]) if records else 0
-
-
-@datasets_cmd.command("restamp")
-@click.option("--graph", "graph_ref", required=True, help="Target graph as <username>/<slug>.")
-@click.option("--apply", "apply_", is_flag=True, help="Write the changes. Without it, this only reports.")
-def restamp_cmd(graph_ref: str, apply_: bool) -> None:
-    """Point every loaded element at the records that outlive its load.
-
-    Everything a load writes carries provenance (LD4), and two of the four ids
-    in it named rows that are being deleted: an `import_jobs` row and a
-    `datasets` row. The run and the model replace them.
-
-    **Both are remaps, not renames.** A job id is not a run id and a dataset id
-    is not a model id, so each element is resolved through the table that knows
-    the pairing — which is why this runs **before** those tables are dropped,
-    and why dropping them first strands every element written before the
-    upgrade.
-
-    Idempotent: an element already carrying the new stamp is not matched again.
-    """
-    from invana.apps.datasets.querysets import DatasetQuerySet, ImportJobQuerySet
-    from invana.apps.graphs.managers import GraphManager
-    from invana.apps.graphs.pool import build_connector
-    from invana.core.settings import settings
-
-    async def work() -> None:
-        if "/" not in graph_ref:
-            raise click.UsageError("--graph must be <username>/<slug>.")
-        username, slug = graph_ref.split("/", 1)
-        engine = await create_db_engine()
-        factory = create_session_factory(engine)
-        try:
-            async with factory() as session:
-                graph = await GraphQuerySet().get_by_owner_username_and_slug(
-                    session, owner_username=username, slug=slug
-                )
-                if graph is None:
-                    raise click.UsageError(f"Graph {graph_ref!r} not found.")
-                connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
-                if connection is None:
-                    raise click.ClickException("This Graph has no connection.")
-                if apply_ and connection.read_only:
-                    raise click.ClickException("This connection is read-only, and restamping writes properties.")
-
-                mappings = {
-                    "_inv_job_id": await ImportJobQuerySet().run_ids_for_graph(session, graph_id=graph.id),
-                    "_inv_dataset_id": await DatasetQuerySet().model_ids_for_graph(session, graph_id=graph.id),
-                }
-
-                connector = build_connector(connection, settings.encryption_key)
-                await connector.connect()
-                try:
-                    for old, new, noun in _REMAPS:
-                        pairs = mappings[old]
-                        nodes = edges = 0
-                        if apply_:
-                            for old_id, new_id in pairs:
-                                params = {"old_id": old_id, "new_id": new_id}
-                                nodes += _count(await connector.execute(_restamp_nodes(old, new), params))
-                                edges += _count(await connector.execute(_restamp_edges(old, new), params))
-                        left = _count(await connector.execute(_stranded_nodes(old)))
-                        left_edges = _count(await connector.execute(_stranded_edges(old)))
-
-                        if not apply_:
-                            click.echo(
-                                f"{old} → {new}: {len(pairs)} {noun} mappable · "
-                                f"{left} node(s) and {left_edges} edge(s) still stamped"
-                            )
-                            continue
-                        click.echo(f"{old} → {new}: restamped {nodes} node(s) and {edges} edge(s).")
-                        # A remainder is an element whose source row is gone, or
-                        # never named a model (BD19). Saying so beats silence.
-                        if left or left_edges:
-                            click.echo(f"  {left} node(s) and {left_edges} edge(s) carry a stamp nothing claims.")
-                finally:
-                    await connector.disconnect()
-
-                if not apply_:
-                    click.echo("Nothing written. Re-run with --apply.")
-        finally:
-            await engine.dispose()
-
-    asyncio.run(work())

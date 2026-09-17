@@ -6,8 +6,8 @@ the commit **solves** it: one MERGE joining the key on each side (ST44).
 
 What each kind writes (ST45): a keyed relationship writes its own ``edge_type``, an
 anchor writes ``SAME_AS`` — both nodes stay, nothing merges (ST2) — and a
-dataset-sourced relationship writes nothing at all, because its rows are its own fact
-and arrive with the dataset.
+model-sourced relationship writes nothing at all, because its rows are its own fact
+and arrive with the records.
 
 Every edge carries the marks in ``ORIGIN`` (ST46): nobody loaded these, a rule derived
 them, and a withdrawal has to be able to find exactly its own. The write is a MERGE, so
@@ -53,7 +53,7 @@ class Solved:
     edge_type: str
     rule: str
     written: int = 0
-    #: Set when there was nothing to run: a dataset-sourced relationship (ST45).
+    #: Set when there was nothing to run: a model-sourced relationship (ST45).
     skipped: str = ""
 
 
@@ -67,8 +67,8 @@ def edge_of(link: ModelLink) -> str:
 
 
 def solvable(link: ModelLink) -> bool:
-    """A rule with a key on each side. A dataset supplies its own rows (ST45)."""
-    return bool(link.source_property and link.target_property) and not link.dataset_id
+    """A rule with a key on each side. A source model supplies its own rows (ST45)."""
+    return bool(link.source_property and link.target_property) and not link.source_model_id
 
 
 def _label(name: str) -> str:
@@ -152,7 +152,7 @@ async def solve_link(
     """
     solved = Solved(link_id=link.id, edge_type=edge_of(link), rule=rule_of(link))
     if not solvable(link):
-        solved.skipped = "its rows arrive with a dataset" if link.dataset_id else "no key on each side"
+        solved.skipped = "its rows arrive with its records" if link.source_model_id else "no key on each side"
         return solved
 
     params: dict[str, Any] = {"prov": stamp(link)}

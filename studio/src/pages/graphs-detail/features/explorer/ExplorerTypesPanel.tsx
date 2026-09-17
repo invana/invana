@@ -68,7 +68,7 @@ interface Props {
 	/** The open canvas's name, stated in the footer beside the totals. */
 	canvasName?: string;
 	/** Resolves a dataset id to its name for the provenance line. */
-	datasetName?: (datasetId: string) => string | undefined;
+	modelName?: (modelId: string) => string | undefined;
 	/** Collapse the panel, handing the freed width back to the canvas. */
 	onClose?: () => void;
 }
@@ -80,7 +80,7 @@ export function ExplorerTypesPanel({
 	selected,
 	styling,
 	canvasName,
-	datasetName,
+	modelName,
 	onClose,
 }: Props) {
 	const counts = useTypeCountsQuery(username, graphSlug);
@@ -192,7 +192,7 @@ export function ExplorerTypesPanel({
 								content: (
 									<SelectedBlock
 										selected={selected}
-										datasetName={datasetName}
+										modelName={modelName}
 										color={(name) =>
 											typeDotColor(name, styling?.nodeTypes?.[name]?.color)
 										}
@@ -298,11 +298,11 @@ function TypeList({
  */
 function SelectedBlock({
 	selected,
-	datasetName,
+	modelName,
 	color,
 }: {
 	selected: QueryResultItem | null;
-	datasetName?: (datasetId: string) => string | undefined;
+	modelName?: (modelId: string) => string | undefined;
 	color: (name: string) => string;
 }) {
 	if (!selected) {
@@ -332,15 +332,15 @@ function SelectedBlock({
 				</div>
 				{provenance ? (
 					<p className="text-xs text-muted-foreground">
-						From dataset{" "}
+						From model{" "}
 						<span className="text-foreground">
-							{datasetName?.(provenance.datasetId) ?? provenance.datasetId}
+							{modelName?.(provenance.modelId) ?? provenance.modelId}
 						</span>
 						{provenance.file ? ` · ${provenance.file}` : null}
 					</p>
 				) : (
 					<p className="text-xs text-muted-foreground">
-						No dataset recorded on this element.
+						No model recorded on this element.
 					</p>
 				)}
 			</div>

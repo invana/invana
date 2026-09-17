@@ -4,12 +4,12 @@ import {
 	useCreateCanvasMutation,
 	useUpdateCanvasMutation,
 } from "@/hooks/queries/useCanvases";
-import { useDatasetsQuery } from "@/hooks/queries/useDatasets";
 import {
 	useGraphConnectionQuery,
 	useGraphQuery,
 } from "@/hooks/queries/useGraphs";
 import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
+import { useModelsQuery } from "@/hooks/queries/useModels";
 import { useActiveVersionQuery } from "@/hooks/queries/useSchema";
 import { useTaskMutations } from "@/hooks/queries/useWork";
 import { AgentsPanel } from "@/pages/graphs-detail/features/agents/AgentsPanel";
@@ -341,17 +341,15 @@ export function GraphDetailPage() {
 	// without it, and the thread records that (AD2).
 	const [attachmentDetached, setAttachmentDetached] = useState(false);
 	const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
-	// The dataset whose runs the panel is showing; also the target when a node's
-	// provenance line is clicked.
-	const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(
-		null,
-	);
 	// A node carries the id of the dataset that wrote it; the inspector shows the
 	// name. One list, cached, rather than a lookup per selection.
-	const datasetList = useDatasetsQuery(username, graphSlug);
-	const datasetName = useCallback(
-		(id: string) => datasetList.data?.find((d) => d.id === id)?.name,
-		[datasetList.data],
+	// An element's provenance names the model it conforms to, so the name comes
+	// from the models list — there is no second record between a model and its
+	// records (BD16).
+	const modelList = useModelsQuery(username, graphSlug);
+	const modelName = useCallback(
+		(id: string) => modelList.data?.find((m) => m.id === id)?.name,
+		[modelList.data],
 	);
 	const [modelSelection, setModelSelection] = useState<ModelSelection | null>(
 		null,
@@ -1883,11 +1881,12 @@ export function GraphDetailPage() {
 					allItems={canvasData}
 					missingIds={missingIds}
 					onClose={closeInspector}
-					datasetName={datasetName}
-					onOpenDataset={(id) => {
-						// A node's provenance line opens the run that wrote it — the
-						// Runs drawer of the Tasks stack, not an Imports panel (SR7).
-						setSelectedDatasetId(id);
+					modelName={modelName}
+					onOpenModel={() => {
+						// A node's provenance line opens the journal that holds the run
+						// that wrote it — the Runs drawer of the Tasks stack, not a
+						// panel of its own (SR7). There is no model facet to narrow to:
+						// the journal is filtered by kind, never by subject.
 						settingsPanel.setSection("tasks");
 					}}
 				/>
@@ -1961,8 +1960,6 @@ export function GraphDetailPage() {
 			<TasksStackPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				selectedDatasetId={selectedDatasetId}
-				onSelectDataset={setSelectedDatasetId}
 				selectedStepId={selectedStepId}
 				onOpenPlanCanvas={(key) => {
 					setSelectedWorkflowKey(key);
@@ -2033,7 +2030,7 @@ export function GraphDetailPage() {
 				canvasName={
 					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
 				}
-				datasetName={datasetName}
+				modelName={modelName}
 				onClose={closeLeftPanel}
 			/>
 		) : null;

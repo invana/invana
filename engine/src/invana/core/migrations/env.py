@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from invana.apps.agents.models import Agent  # noqa: F401
 from invana.apps.canvases.models import Canvas, CanvasState  # noqa: F401
-from invana.apps.datasets.models import Dataset, ImportJob  # noqa: F401
 from invana.apps.graphs.models import (  # noqa: F401
     Graph,
     GraphConnection,

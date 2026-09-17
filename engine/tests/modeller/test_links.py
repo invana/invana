@@ -160,9 +160,9 @@ class TestDeclaring:
                 **common,
                 source_property="instrument_isin",
                 target_property="isin",
-                dataset_id="orders",
+                source_model_id="orders",
             )
-        assert exc.value.error == "keys_and_dataset"
+        assert exc.value.error == "keys_and_source_model"
 
         # W2 — the foreign key is already a property of the records.
         link = await declare(
@@ -172,7 +172,7 @@ class TestDeclaring:
             source_property="instrument_isin",
             target_property="isin",
         )
-        assert link.dataset_id is None
+        assert link.source_model_id is None
         assert (link.source_property, link.target_property) == ("instrument_isin", "isin")
 
 
@@ -217,7 +217,7 @@ class TestGlobalModel:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
-            dataset_id="mentions-dataset",
+            source_model_id="mentions-model",
         )
         await commit_staged(session, graph_id)
         assert "MENTIONS" in [t.name for t in (await derive_global_model(session, store, graph_id=graph_id)).edge_types]
@@ -244,7 +244,7 @@ class TestStaging:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
-            dataset_id="mentions-dataset",
+            source_model_id="mentions-model",
         )
         assert link.status == "staged"
 
@@ -275,7 +275,7 @@ class TestStaging:
             target_version_id=market.id,
             target_type="Stock",
             edge_type="MENTIONS",
-            dataset_id="mentions-dataset",
+            source_model_id="mentions-model",
         )
         dropped = await discard_staged(session, graph_id)
         assert len(dropped) == 1

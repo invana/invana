@@ -438,10 +438,10 @@ class ModelLink(Base):
     )
 
     # relationship: the edge type declared between the two, and — when the edge
-    # is its own fact rather than a key the records already carry — the dataset
-    # its records arrive with. Keys or a dataset, never both (ST27).
+    # is its own fact rather than a key the records already carry — the model
+    # whose records ship it. Keys or a source model, never both (ST27).
     edge_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    source_model_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

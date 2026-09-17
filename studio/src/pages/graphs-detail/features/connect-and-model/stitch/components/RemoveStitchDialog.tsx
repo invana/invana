@@ -37,15 +37,15 @@ import { Trash2 } from "lucide-react";
 interface Props {
 	/** The stitch being withdrawn; `null` closes the dialog. */
 	link: ModelLink | null;
-	/** The dataset supplying its records, when one does — named, not an id. */
-	datasetName?: string;
+	/** The model whose records ship its rows, when one does — named, not an id. */
+	sourceModel?: string;
 	onConfirm: (link: ModelLink) => void;
 	onOpenChange: (open: boolean) => void;
 }
 
 export function RemoveStitchDialog({
 	link,
-	datasetName,
+	sourceModel,
 	onConfirm,
 	onOpenChange,
 }: Props) {
@@ -72,8 +72,8 @@ export function RemoveStitchDialog({
 							</div>
 							<div className="font-mono text-muted-foreground">
 								{link.source_property && link.target_property
-									? `on ${stitchRule(link, datasetName)}`
-									: stitchRule(link, datasetName)}
+									? `on ${stitchRule(link, sourceModel)}`
+									: stitchRule(link, sourceModel)}
 							</div>
 							<p className="text-muted-foreground">
 								The union stops spanning that pair. A question that crossed from

@@ -4,11 +4,20 @@
 setup that an import ran or a model published, so a step cannot go stale.
 
 Its own app because the derivation is a **cross-app read** (migration-plan §14.1):
-`datasets`, `modeller`, `llm_providers` and `skills` each answer part of it, and
-living in `apps/graphs` made all four import `graphs` back.
+`modeller`, `llm_providers` and `skills` each answer part of it, and living in
+`apps/graphs` made all of them import `graphs` back.
+
+One of the questions is no longer an app's to answer. *Has data landed?* is
+"did a load run and succeed", and a load is a **TaskRun** — a runtime record,
+one band above this one (§ 6.7). So it arrives through a reader the caller
+supplies, the same shape `MembershipReader` uses for the other direction
+(migration-plan §17 step 7): the band stays one-way, and nothing here imports
+upward to ask.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,8 +37,26 @@ from invana.core.errors import ConflictError, ValidationError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
 
+if TYPE_CHECKING:
+    from datetime import datetime
+
+
+class LoadsReader(Protocol):
+    """When records first landed in a Graph, or ``None`` if they never have.
+
+    Implemented in the runtime, where the runs are. Setup asks the question; it
+    does not know what a run is.
+    """
+
+    async def first_succeeded_load_at(self, session: AsyncSession, *, graph_id: str) -> datetime | None: ...
+
 
 class SetupManager:
+    def __init__(self, loads: LoadsReader | None = None) -> None:
+        #: Without one, *data is in* reads as **not yet** rather than guessing —
+        #: a step that cannot be checked is not a step that is done.
+        self._loads = loads
+
     async def graph_read(self, session: AsyncSession, graph: Graph) -> GraphRead:
         """A Graph read with its setup state **derived**, not as stored.
 
@@ -76,7 +103,6 @@ class SetupManager:
         section, plus the instructions stamp, which is the only completion time the
         schema records.
         """
-        from invana.apps.datasets.models import Dataset, ImportJob  # noqa: PLC0415
         from invana.apps.llm_providers.models import LLMProvider  # noqa: PLC0415
         from invana.apps.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition  # noqa: PLC0415
         from invana.apps.skills.models import Skill  # noqa: PLC0415
@@ -114,16 +140,12 @@ class SetupManager:
             )
         ).one()
 
-        # A dataset row means files were registered; a **succeeded** run means records
-        # landed in the graph. Only the second one is "data is in"
-        # (docs/for-developers/modules/bring-data-in/features/inspect-what-landed.md).
-        first_import_at = (
-            await session.execute(
-                select(func.min(ImportJob.finished_at))
-                .join(Dataset, Dataset.id == ImportJob.dataset_id)
-                .where(Dataset.graph_id == graph.id, ImportJob.status == "succeeded"),
-            )
-        ).scalar_one_or_none()
+        # A **succeeded** load means records landed in the graph, and the load is
+        # the run — there is no second row that says files were registered
+        # (§ 6.7). Both kinds count: a bulk load validated nothing, but the
+        # records are in the database either way, and this step asks whether the
+        # Graph has data (inspect-what-landed.md).
+        first_import_at = await self._loads.first_succeeded_load_at(session, graph_id=graph.id) if self._loads else None
 
         # Records already in the database count (SU11). Introspection writes the
         # mirror; a node type in it means the database holds that label, so a Graph

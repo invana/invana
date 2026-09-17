@@ -131,7 +131,7 @@ class ModelLinkView(ModelView):
         "target_property",
         StringField("identity_match", label="Identity Match"),
         "edge_type",
-        "dataset_id",
+        "source_model_id",
         "description",
         "created_at",
     ]

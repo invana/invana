@@ -107,26 +107,6 @@ CREATE TABLE constraint_definitions (
 	FOREIGN KEY(version_id) REFERENCES graph_versions (id) ON DELETE CASCADE
 );
 
-CREATE TABLE datasets (
-	id VARCHAR(36) NOT NULL, 
-	graph_id VARCHAR(36) NOT NULL, 
-	model_id VARCHAR(36), 
-	name VARCHAR(255) NOT NULL, 
-	description TEXT NOT NULL, 
-	storage_uri VARCHAR(2048) NOT NULL, 
-	record_counts JSON NOT NULL, 
-	last_job_id VARCHAR(36), 
-	created_by_id VARCHAR(36), 
-	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	CONSTRAINT uq_dataset_graph_name UNIQUE (graph_id, name), 
-	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	FOREIGN KEY(model_id) REFERENCES graph_models (id) ON DELETE SET NULL
-);
-
-CREATE INDEX ix_datasets_graph_id ON datasets (graph_id);
-
 CREATE TABLE edge_type_definitions (
 	id VARCHAR(36) NOT NULL, 
 	version_id VARCHAR(36) NOT NULL, 
@@ -289,34 +269,6 @@ CREATE TABLE graphs (
 
 CREATE INDEX ix_graphs_created_by_id ON graphs (created_by_id);
 
-CREATE TABLE import_jobs (
-	id VARCHAR(36) NOT NULL, 
-	dataset_id VARCHAR(36) NOT NULL, 
-	status import_job_status_enum NOT NULL, 
-	model_version_id VARCHAR(36), 
-	run_id VARCHAR(36), 
-	records_total INTEGER NOT NULL, 
-	records_processed INTEGER NOT NULL, 
-	error_count INTEGER NOT NULL, 
-	warning_count INTEGER NOT NULL, 
-	report JSON NOT NULL, 
-	logs JSON NOT NULL, 
-	kind VARCHAR(16) NOT NULL, 
-	actor_id VARCHAR(36), 
-	actor_label VARCHAR(255), 
-	invocation TEXT, 
-	started_at TIMESTAMP WITH TIME ZONE, 
-	finished_at TIMESTAMP WITH TIME ZONE, 
-	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(dataset_id) REFERENCES datasets (id) ON DELETE CASCADE, 
-	FOREIGN KEY(model_version_id) REFERENCES graph_versions (id) ON DELETE SET NULL
-);
-
-CREATE INDEX ix_import_jobs_dataset_id ON import_jobs (dataset_id);
-
-CREATE INDEX ix_import_jobs_run_id ON import_jobs (run_id);
-
 CREATE TABLE index_definitions (
 	id VARCHAR(36) NOT NULL, 
 	version_id VARCHAR(36) NOT NULL, 
@@ -365,7 +317,7 @@ CREATE TABLE model_links (
 	target_property VARCHAR(255), 
 	identity_match model_link_match_enum NOT NULL, 
 	edge_type VARCHAR(255), 
-	dataset_id VARCHAR(36), 
+	source_model_id VARCHAR(36), 
 	description TEXT NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 

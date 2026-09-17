@@ -1,25 +1,34 @@
 """Bound: ``ingest`` — the entries that read a source and decide what may land
 (docs/for-developers/orchestration.md §0.6).
 
-This bound was empty until M11, which is why ingestion had nothing to dispatch
-through and wrote its own rows instead
-(task-model-migration.md §6.2). **The keys are the ones already stored** on
-every load's nodes — `validate_records` is not renamed to `import_dataset`
-(§6.4).
+**The keys are the ones already stored** on every load's nodes —
+`validate_records` is not renamed to `import_dataset` (§6.4).
 
 Reading a folder is `ingest`, not `graph_read`: nothing here touches the bound
 database. What lands is `graph_write`, and it is a separate ceiling for exactly
 that reason.
+
+**The bodies are here, not one import away** (the-runtime-package.md § 4a).
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from invana.apps.datasets import bundle, stages
-from invana.apps.datasets.importer import DatasetImportError
+from invana.apps.modeller.store import ModelStore
+from invana.apps.modeller.validator import SchemaValidator
+from invana.runtime.catalogue import bundle
 from invana.runtime.catalogue.contract import Out, RunVars, TaskContext, TaskFailure
+from invana.runtime.catalogue.records import (
+    _read_records,
+    _validate_edges,
+    _validate_nodes,
+    group_report,
+)
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
+
+_store = ModelStore()
 
 
 def _root(ctx: TaskContext, v: RunVars) -> str:
@@ -65,7 +74,7 @@ async def check_bundle(ctx: TaskContext, v: RunVars) -> Out:
     datasets = [d.name for d in report.datasets]
     findings = [{"dataset": d.name, "check": f.check, "detail": f.detail} for d in report.datasets for f in d.findings]
     return Out(
-        detail=f"{len(datasets)} dataset{'' if len(datasets) == 1 else 's'} · {len(findings)} finding(s)",
+        detail=f"{len(datasets)} folder{'' if len(datasets) == 1 else 's'} · {len(findings)} finding(s)",
         input={"root": root},
         output={"datasets": datasets, "findings": findings, "passed": report.passed},
     )
@@ -75,22 +84,48 @@ async def validate_records(ctx: TaskContext, v: RunVars) -> Out:
     """Check every record against the model's published version (LD2).
 
     Per record, never per file: one bad row does not fail a load, and nothing is
-    dropped in silence. The rejections ride the run's report, which
-    `import_report` reads and the run detail shows.
+    dropped in silence. The rejections ride the run's report, which the run
+    detail shows.
     """
     load = _load(v)
     load.root = load.root or _root(ctx, v)
-    try:
-        out = await stages.validate_records(ctx.db, load=load)
-    except DatasetImportError as exc:
+    root = Path(load.root)
+
+    # Optional: it carries identity keys, not a schema. Without one, identity
+    # falls back to `id`.
+    model_json_path = root / "model.json"
+    load.model_json = json.loads(model_json_path.read_text()) if model_json_path.is_file() else {}
+
+    node_records = _read_records(root / "nodes")
+    edge_records = _read_records(root / "edges")
+    load.total = sum(len(r) for r in node_records.values()) + sum(len(r) for r in edge_records.values())
+
+    version = await _store.get_version(ctx.db, load.version_id)
+    model = await _store.get_graph_model(ctx.db, load.model_id)
+    if version is None or model is None:
         raise TaskFailure(
-            cls="blocked", cause="cannot_validate", message=str(exc), short="cannot validate", raw=str(exc)
-        ) from exc
-    reported = out["reported"]
+            cls="blocked",
+            cause="cannot_validate",
+            message="The model this load was opened against is gone.",
+            short="cannot validate",
+        )
+
+    validator = SchemaValidator()
+    validator.load(version, validation_mode=model.validation_mode)
+    known = {nt.name for nt in version.node_types}
+    endpoints = {
+        et.name: (set(et.source_node_types or []), set(et.target_node_types or [])) for et in version.edge_types
+    }
+
+    load.valid_nodes = _validate_nodes(validator, node_records, known, load.report)
+    node_ids = {str(rec["id"]) for records in load.valid_nodes.values() for rec in records}
+    load.valid_edges, load.deferred = _validate_edges(edge_records, endpoints, node_ids, load.report)
+
+    reported = len(load.report)
     return Out(
-        detail=f"against {out['model']}@v{out['version']} · {reported} reported",
-        input={"root": load.root, "model": out["model"]},
-        output=out,
+        detail=f"against {model.name}@v{version.version} · {reported} reported",
+        input={"root": load.root, "model": model.name},
+        output={"total": load.total, "reported": reported, "model": model.name, "version": version.version},
     )
 
 
@@ -100,19 +135,41 @@ async def snapshot_model(ctx: TaskContext, v: RunVars) -> Out:
     **It spends `ingest`, not `schema_write`, because it writes no schema.** It
     pins the version this load *validated against* — rather than reading the
     active one again, so a model published mid-load cannot change what the trace
-    claims — and writes the dataset's counts. An agent allowed to load may stamp
-    what it loaded; changing the model itself is a different ceiling.
+    claims. An agent allowed to load may stamp what it loaded; changing the
+    model itself is a different ceiling.
+
+    **What landed is reported, not stored.** `write_graph` and `stitch` already
+    declare their counts, so a second copy on a row beside them would be a fact
+    with two homes and no rule for which is right (§ 6.7).
     """
     load = _load(v)
-    try:
-        out = await stages.snapshot_model(ctx.db, load=load)
-    except DatasetImportError as exc:
+    version = await _store.get_version(ctx.db, load.version_id)
+    if version is None:
         raise TaskFailure(
-            cls="blocked", cause="no_version", message=str(exc), short="no version", raw=str(exc)
-        ) from exc
+            cls="blocked",
+            cause="no_version",
+            message="The model this load was opened against is gone.",
+            short="no version",
+        )
+
+    # **What landed includes what did not.** The rejections accumulate across
+    # every stage — a bad property is found while validating, an endpoint that
+    # resolves nowhere while stitching — so the grouped report is assembled by
+    # the step that records the outcome, not by the one that found the first of
+    # them. Grouped, because one bad column is one line and not four thousand.
     nodes = sum((load.counts.get("nodes") or {}).values())
     edges = sum((load.counts.get("edges") or {}).values())
-    return Out(detail=f"v{out['version']} · {nodes} node(s) / {edges} edge(s)", input={}, output=out)
+    return Out(
+        detail=f"v{version.version} · {nodes} node(s) / {edges} edge(s)",
+        input={},
+        output={
+            "model_id": load.model_id,
+            "version_id": load.version_id,
+            "version": version.version,
+            "reported": len(load.report),
+            "groups": group_report(load.report),
+        },
+    )
 
 
 ENTRIES = build(

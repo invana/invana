@@ -19,7 +19,6 @@ import {
 	type TaskDrawerUi,
 	taskDrawerSection,
 } from "@/pages/graphs-detail/shared/TaskDrawer";
-import type { JobStatus } from "@/types/datasets";
 import {
 	DropdownMenuRadioGroup,
 	DropdownMenuRadioItem,
@@ -35,10 +34,8 @@ export interface RunsDrawerProps {
 	runId: string | null;
 	onOpenRun: (id: string | null) => void;
 	/** The dataset the inspector's provenance line asked for. */
-	selectedDatasetId: string | null;
-	onSelectDataset: (id: string | null) => void;
-	status: JobStatus | null;
-	onStatus: (s: JobStatus | null) => void;
+	status: string | null;
+	onStatus: (s: string | null) => void;
 	/** Height while this is the focused drawer. */
 	defaultSize?: number | string;
 	defaultCollapsed?: boolean;
@@ -50,8 +47,6 @@ export function runsDrawerSection({
 	ui,
 	runId,
 	onOpenRun,
-	selectedDatasetId,
-	onSelectDataset,
 	status,
 	onStatus,
 	defaultSize,
@@ -72,7 +67,7 @@ export function runsDrawerSection({
 			filterMenu: (
 				<DropdownMenuRadioGroup
 					value={status ?? "all"}
-					onValueChange={(v) => onStatus(v === "all" ? null : (v as JobStatus))}
+					onValueChange={(v) => onStatus(v === "all" ? null : v)}
 				>
 					<DropdownMenuRadioItem value="all">
 						all statuses
@@ -101,8 +96,6 @@ export function runsDrawerSection({
 						graphSlug={graphSlug}
 						runId={runId}
 						onOpenRun={onOpenRun}
-						selectedDatasetId={selectedDatasetId}
-						onSelectDataset={onSelectDataset}
 						status={status}
 					/>
 				),

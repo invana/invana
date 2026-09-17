@@ -1,13 +1,31 @@
-"""Declare a bundle's stitches against a Graph (stitch-models.md ST39-ST43).
+"""Stitching — declaring a bundle's rules against a Graph, and running them.
 
-`stitches.json` states the rules between a bundle's datasets, and
-`invana datasets check` resolves them against the files (load-data.md LD12). This is
-the other half: the same manifest, declared against a Graph, so the rules exist once.
+`stitches.json` states the rules between a bundle's folders, and `invana models
+check` resolves them against the files (load-data.md LD12). This is the other
+half: the same manifest, declared against a Graph, so the rules exist once.
 
-Nothing is inferred here (ST1). Each rule is resolved to two **published versions**
-(ST40) and handed to `modeller.links.declare`, which is the same function the route
-calls — one path into `model_links`, whoever walks it. Every declaration lands
-**staged** (ST21); committing is its own action.
+Nothing is inferred here (ST1). Each rule is resolved to two **published
+versions** (ST40) and handed to `modeller.links.declare`, which is the same
+function the route calls — one path into `model_links`, whoever walks it. Every
+declaration lands **staged** (ST21); committing is its own action.
+
+The second half is the rows themselves. A relationship stitch whose endpoints
+are their own fact has no key pair to join: its edges arrive as records, one row
+per edge, in `stitches/<EDGE_TYPE>.json` under the folder whose records ship them
+— the same shape `edges/` uses:
+
+    {"id": "ABOUT_TWEET_0066", "from": "TWEET_0066", "to": "ART_001",
+     "properties": {"via": "quote"}}
+
+The edge type is in neither model, because a cross-model edge belongs to the
+stitch. So the **stitch is the check**: these rows are written only for a
+declared, active link that names this source model and this edge type. Endpoints
+resolve by id against the whole graph and one that resolves nowhere is rejected
+naming both (LD7), never written as a dangle.
+
+**This is a body, not an entry.** `apply_stitches` and `commit_stitches` are
+declared in `graph_write.py`, which spends the bound; what they do lives here
+(the-runtime-package.md § 4a).
 """
 
 from __future__ import annotations
@@ -15,22 +33,135 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
-
-from invana.apps.datasets.bundle import Rule, read_manifest
-from invana.apps.datasets.models import Dataset
-from invana.apps.datasets.stitch_records import Loaded, dataset_root, load_stitch_rows
 from invana.apps.modeller import links as link_service
 from invana.apps.modeller.links import LinkRefused
-from invana.apps.modeller.solve import Solved, solvable, solve_links
+from invana.apps.modeller.solve import Solved, solvable, solve_links, stamp
+from invana.apps.modeller.store import ModelStore
+from invana.runtime.catalogue.bundle import Rule, read_manifest
+from invana.runtime.querysets import TaskRunQuerySet
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from invana.apps.modeller.models import GraphModel, GraphVersion
-    from invana.apps.modeller.store import ModelStore
+    from invana.apps.modeller.models import GraphModel, GraphVersion, ModelLink
+    from invana.graph.connectors.base.connector import BaseConnector
+
+
+#: Where a folder keeps the rows of a stitch its records supply (LD19).
+FOLDER = "stitches"
+
+
+@dataclass
+class Loaded:
+    """One stitch's rows, written. ``rejected`` is an endpoint that resolved nowhere."""
+
+    link_id: str
+    edge_type: str
+    written: int = 0
+    rejected: int = 0
+    #: Why nothing was read at all — a missing file is the ordinary case, not a failure.
+    skipped: str = ""
+    report: list[dict] = field(default_factory=list)
+
+
+def rows_path(root: Path, edge_type: str) -> Path | None:
+    """`<root>/stitches/<EDGE_TYPE>.json`, or the same file loose in the folder."""
+    for candidate in (root / FOLDER / f"{edge_type}.json", root / f"{edge_type}.json"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _label(name: str) -> str:
+    if "`" in name:
+        raise ValueError(f"Invalid edge type: {name!r}")
+    return f"`{name}`"
+
+
+def write_query(edge_type: str) -> str:
+    """MERGE one row's edge between two nodes already in the graph."""
+    return (
+        "MATCH (a {id: $from_id}), (b {id: $to_id}) "
+        f"MERGE (a)-[r:{_label(edge_type)}]->(b) SET r += $props, r += $prov "
+        "RETURN 1 AS ok"
+    )
+
+
+def _provenance(link: ModelLink, *, model_id: str | None, record_id: str, file: str) -> dict[str, Any]:
+    """Both marks at once (ST52): a record somebody loaded, and a stitch's edge.
+
+    The loaded half names the **model** the rows conform to, like every other
+    written element (BD17) — an edge shipped as data is a record, and a record
+    belongs to a model.
+    """
+    return {
+        **stamp(link),
+        "_inv_model_id": model_id or "",
+        "_inv_record_id": record_id,
+        "_inv_file": file,
+    }
+
+
+async def load_stitch_rows(
+    connector: BaseConnector,
+    link: ModelLink,
+    *,
+    root: Path,
+    model_id: str | None = None,
+) -> Loaded:
+    """Write the rows *root* ships for *link*. The connector is already open.
+
+    A missing file is reported, not raised: a dataset may simply not carry the rows
+    yet, and the import that does carry them writes them then.
+    """
+    result = Loaded(link_id=link.id, edge_type=link.edge_type or "")
+    if not link.edge_type or not link.source_model_id:
+        result.skipped = "not a model-sourced stitch"
+        return result
+
+    path = rows_path(Path(root), link.edge_type)
+    if path is None:
+        result.skipped = f"no {FOLDER}/{link.edge_type}.json in this dataset"
+        return result
+
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        result.skipped = f"{path.name} could not be read: {exc}"
+        return result
+
+    file = f"{FOLDER}/{path.name}"
+    query = write_query(link.edge_type)
+    for index, record in enumerate(records):
+        source, target = record.get("from"), record.get("to")
+        params = {
+            "from_id": source,
+            "to_id": target,
+            "props": dict(record.get("properties") or {}),
+            "prov": _provenance(link, model_id=model_id, record_id=str(record.get("id", "")), file=file),
+        }
+        response = await connector.execute(query, params)
+        rows = getattr(response, "records", None) or getattr(response, "rows", None) or []
+        if rows:
+            result.written += 1
+        else:
+            result.rejected += 1
+            result.report.append(
+                {
+                    "file": file,
+                    "record_index": index,
+                    "record_id": record.get("id"),
+                    "field": None,
+                    "rule": "unresolved_endpoint",
+                    "message": (f"{link.edge_type}: neither this dataset nor the graph holds {source!r} → {target!r}."),
+                }
+            )
+    return result
+
+
+_runs = TaskRunQuerySet()
 
 
 class Unresolvable(Exception):
@@ -43,6 +174,7 @@ class Side:
 
     dataset: str
     model: str
+    model_id: str
     version_id: str
     version: str
 
@@ -119,7 +251,13 @@ async def _model_for(
     root: Path,
     dataset: str,
 ) -> GraphModel:
-    """Package first, then the local name, then the Dataset row of that name (ST40)."""
+    """Package first, then the local name (ST40).
+
+    A folder declares its own model, so nothing else has to remember the binding
+    (**LD23**). There is no third branch: the Dataset row that used to be one was
+    reached only when a bundle shipped no `graph-model.json`, and it is not what
+    `ModelLink.source_model_id` records.
+    """
     package_id, name = _artefact_identity(root, dataset)
     models = await store.list_graph_models(session, graph_id)
 
@@ -131,12 +269,6 @@ async def _model_for(
         by_name = next((m for m in models if m.name.lower() == name.lower()), None)
         if by_name is not None:
             return by_name
-
-    row = await _dataset_row(session, graph_id=graph_id, name=dataset)
-    if row is not None and row.model_id:
-        by_dataset = next((m for m in models if m.id == row.model_id), None)
-        if by_dataset is not None:
-            return by_dataset
 
     wanted = name or dataset
     known = ", ".join(m.name for m in models) or "none"
@@ -157,11 +289,6 @@ async def _published_version(session: AsyncSession, store: ModelStore, model: Gr
     return version
 
 
-async def _dataset_row(session: AsyncSession, *, graph_id: str, name: str) -> Dataset | None:
-    stmt = select(Dataset).where(Dataset.graph_id == graph_id, Dataset.name == name)
-    return (await session.execute(stmt)).scalar_one_or_none()
-
-
 async def _side(
     session: AsyncSession,
     store: ModelStore,
@@ -175,7 +302,9 @@ async def _side(
     if dataset not in cache:
         model = await _model_for(session, store, graph_id=graph_id, root=root, dataset=dataset)
         version = await _published_version(session, store, model)
-        cache[dataset] = Side(dataset=dataset, model=model.name, version_id=version.id, version=version.version)
+        cache[dataset] = Side(
+            dataset=dataset, model=model.name, model_id=model.id, version_id=version.id, version=version.version
+        )
     side = cache[dataset]
     version = await store.get_version(session, side.version_id)
     if version is None or not any(nt.name == type_name for nt in version.node_types):
@@ -201,7 +330,7 @@ def _same_pair(link, *, kind: str, source: Side, source_type: str, target: Side,
 
 async def apply_bundle(
     session: AsyncSession,
-    store: ModelStore,
+    store: ModelStore | None = None,
     *,
     graph_id: str,
     root: Path,
@@ -216,6 +345,7 @@ async def apply_bundle(
     that cannot be resolved is skipped with the reason rather than failing the run
     at the first one — a manifest is read as a whole.
     """
+    store = store or ModelStore()
     root = Path(root).resolve()
     manifest = read_manifest(root)
     run = Applied(name=manifest.name, dry_run=dry_run)
@@ -246,25 +376,10 @@ async def apply_bundle(
             run.outcomes.append(Outcome(rule=rule, status="skipped", detail=str(exc)))
             continue
 
-        # Endpoints are rows, not a key pair (ST42) — the dataset that ships the file.
-        dataset_id: str | None = None
-        if rule.dataset:
-            row = await _dataset_row(session, graph_id=graph_id, name=rule.source_dataset)
-            if row is None:
-                run.outcomes.append(
-                    Outcome(
-                        rule=rule,
-                        status="skipped",
-                        detail=(
-                            f"{rule.dataset} arrives with dataset {rule.source_dataset!r}, "
-                            "which this Graph has not imported"
-                        ),
-                        source=source,
-                        target=target,
-                    )
-                )
-                continue
-            dataset_id = row.id
+        # Endpoints are rows, not a key pair (ST42) — the model that ships the file.
+        # `_side` already refused a folder whose model this Graph does not have,
+        # so there is nothing left to look up here.
+        source_model_id: str | None = source.model_id if rule.rows else None
 
         already = next(
             (
@@ -304,12 +419,12 @@ async def apply_bundle(
                 source_type=rule.source_type,
                 target_version_id=target.version_id,
                 target_type=rule.target_type,
-                # A dataset supplies the endpoints or the keys do, never both (ST27).
-                source_property=None if dataset_id else rule.source_property,
-                target_property=None if dataset_id else rule.target_property,
+                # A source model supplies the endpoints or the keys do, never both (ST27).
+                source_property=None if source_model_id else rule.source_property,
+                target_property=None if source_model_id else rule.target_property,
                 identity_match=rule.identity_match,
                 edge_type=rule.edge_type,
-                dataset_id=dataset_id,
+                source_model_id=source_model_id,
                 description=f"from the {manifest.name} bundle ({rule.id})",
             )
         except LinkRefused as exc:
@@ -347,11 +462,23 @@ class Committed:
         return sum(loaded.rejected for loaded in self.loaded)
 
 
+async def _records_root(session: AsyncSession, source_model_id: str) -> Path | None:
+    """Where the records of *source_model_id* were last loaded from.
+
+    A stitch whose endpoints are rows reads them out of the folder that shipped
+    them (LD19), and the folder is a fact about a load rather than about the
+    model — so it is read back from the load, not stored a second time
+    (task-model-migration § 6.7).
+    """
+    root = await _runs.latest_load_root(session, model_id=source_model_id)
+    return Path(root) if root else None
+
+
 async def commit_stitches(session: AsyncSession, *, graph_id: str, connector) -> Committed:
     """Flip the staged set to active and run every stitch in it (ST21, ST44, ST51).
 
     Two kinds of run, one action: a keyed rule joins its two keys, and a rule whose
-    endpoints are rows loads them from the dataset that ships them. The Stitches
+    endpoints are rows loads them from the folder whose records ship them. The Stitches
     drawer and `invana stitches commit` both come through here, so a commit cannot
     mean two different things.
     """
@@ -364,22 +491,19 @@ async def commit_stitches(session: AsyncSession, *, graph_id: str, connector) ->
     try:
         run.solved = await solve_links(connector, [link for link in committed if solvable(link)])
         for link in committed:
-            if not link.dataset_id:
+            if not link.source_model_id:
                 continue
-            dataset = await session.get(Dataset, link.dataset_id)
-            if dataset is None:
+            root = await _records_root(session, link.source_model_id)
+            if root is None:
                 run.loaded.append(
-                    Loaded(link_id=link.id, edge_type=link.edge_type or "", skipped="its dataset is gone")
+                    Loaded(
+                        link_id=link.id,
+                        edge_type=link.edge_type or "",
+                        skipped="nothing has loaded records into its source model yet",
+                    )
                 )
                 continue
-            run.loaded.append(
-                await load_stitch_rows(
-                    connector,
-                    link,
-                    root=dataset_root(dataset.storage_uri),
-                    dataset_id=dataset.id,
-                )
-            )
+            run.loaded.append(await load_stitch_rows(connector, link, root=root, model_id=link.source_model_id))
     finally:
         await connector.disconnect()
     return run

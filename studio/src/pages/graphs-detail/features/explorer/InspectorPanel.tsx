@@ -26,9 +26,9 @@ interface InspectorPanelProps {
 	 */
 	missingIds?: ReadonlySet<string>;
 	/** Resolves a dataset id to its name, when the list is loaded. */
-	datasetName?: (datasetId: string) => string | undefined;
+	modelName?: (modelId: string) => string | undefined;
 	/** Opens the Datasets panel on the dataset this element came from. */
-	onOpenDataset?: (datasetId: string) => void;
+	onOpenModel?: (modelId: string) => void;
 }
 
 export function InspectorPanel({
@@ -36,8 +36,8 @@ export function InspectorPanel({
 	allItems,
 	onClose,
 	missingIds,
-	datasetName,
-	onOpenDataset,
+	modelName,
+	onOpenModel,
 }: InspectorPanelProps) {
 	// Resolve the full item from allItems using selected.id
 	const item = selected
@@ -107,11 +107,11 @@ export function InspectorPanel({
 					    trace is a value you cannot use (IW1). */}
 					<ProvenanceBlock
 						provenance={readProvenance(item.properties)}
-						datasetName={(() => {
+						modelName={(() => {
 							const p = readProvenance(item.properties);
-							return p ? datasetName?.(p.datasetId) : undefined;
+							return p ? modelName?.(p.modelId) : undefined;
 						})()}
-						onOpenDataset={onOpenDataset}
+						onOpenModel={onOpenModel}
 					/>
 
 					<div>

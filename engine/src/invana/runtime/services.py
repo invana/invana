@@ -8,7 +8,9 @@ commits, then submits), so a subscriber that connects immediately sees the plan
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from http import HTTPStatus
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -17,9 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.envelope import PlanStep
 from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent
-from invana.apps.datasets import stages
+from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
+from invana.apps.modeller.store import ModelStore
 from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import (
     Session,
@@ -37,6 +40,7 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
+from invana.runtime.catalogue.records import LoadRefused
 from invana.runtime.models import RunStatus, TaskRun, TriggeredBy
 from invana.runtime.planning import opening_for, plan_payload, queue_plan_steps, select_plan_by_key
 from invana.runtime.querysets import TaskRunQuerySet
@@ -477,6 +481,7 @@ async def list_runs(
     graph_id: str,
     agent_id: str | None = None,
     task_id: str | None = None,
+    kind: str | None = None,
     candidates: bool = False,
     limit: int = 50,
 ) -> tuple[list[dict], int]:
@@ -487,6 +492,11 @@ async def list_runs(
     the Workflows library asks *which generated plans served and were never
     promoted?* — its **candidates**. Both want the plan and its verdict and
     neither wants the steps, so the steps are not loaded.
+
+    ``kind`` is the journal's filter — *what ran* asked of one kind of work
+    (task-model-migration § 6.7). It needs no "roots only" beside it:
+    ``ask_kind`` is null on a child by construction, so naming a kind already
+    names a root.
 
     ``candidates=True`` is the narrower of the two and is defined negatively on
     purpose: a candidate is a plan the engine *generated* (never one a template
@@ -500,6 +510,8 @@ async def list_runs(
         stmt = stmt.where(TaskRun.agent_id == agent_id)
     if task_id:
         stmt = stmt.where(TaskRun.todo_id == task_id)
+    if kind:
+        stmt = stmt.where(TaskRun.ask_kind == kind)
     if candidates:
         # `generated` only: a run off a template is the library entry already.
         # And it must *have* a plan — promotion copies that document into the
@@ -569,6 +581,11 @@ async def list_runs(
             "id": r.id,
             "workflow_key": r.workflow_key,
             "status": r.status,
+            # What kind of work, and what it was about. A journal row has to say
+            # *what changed my graph* without a second request, and for a load
+            # that is the body — "Import news-tv" (§ 6.7).
+            "kind": r.ask_kind,
+            "body": r.body,
             "plan_origin": r.plan_origin,
             "plan_revision": r.plan_revision,
             "replans": r.replans,
@@ -593,6 +610,83 @@ async def list_runs(
 
 #: The builtin a load runs (BD7 · LB14). Records are imported **into a model**.
 LOAD_PLAN_KEY = "model-import"
+BULK_PLAN_KEY = "bulk-load"
+
+
+_store = ModelStore()
+
+
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """What the prologue settled, before any stage ran."""
+
+    model_id: str
+    model_name: str
+    version_id: str
+    version: int
+    storage_uri: str
+
+    def as_params(self, *, root: str) -> dict:
+        """The root run's ``params`` — what each stage re-resolves itself from."""
+        return {
+            "root": root,
+            "model_id": self.model_id,
+            "model": self.model_name,
+            "version_id": self.version_id,
+            "source": self.storage_uri,
+        }
+
+
+async def open_load(
+    session: AsyncSession,
+    *,
+    graph_id: str,
+    name: str,
+    path: str | Path,
+    model_name: str,
+    actor_id: str | None = None,
+) -> Opened:
+    """Resolve what a load needs before it starts, or refuse it (**LD20**).
+
+    **This is the prologue, and it is not a stage.** It decides whether there is
+    anything to run at all, so a refusal here is a load that never started
+    rather than one that failed at step one — which is why it sits beside the
+    opener that uses it and not in the catalogue.
+
+    Four refusals, all of them *this load never started*: no such model, no
+    published version to validate against, no connection, a read-only one.
+    Invana never writes to a read-only database, here as everywhere.
+
+    **It registers nothing.** The model is the container, so there is no row to
+    create before records can land in it (§ 6.7); what this settles rides on the
+    run's own ``params``, which is also where the folder is read back from.
+    """
+    root = Path(path)
+
+    models = await _store.list_graph_models(session, graph_id=graph_id)
+    model = next((m for m in models if m.name.lower() == model_name.lower()), None)
+    if model is None:
+        known = ", ".join(m.name for m in models) or "none"
+        raise LoadRefused(f"No model named {model_name!r} in this Graph. Models here: {known}.")
+    version = await _store.get_active_version(session, model.id)
+    if version is None:
+        raise LoadRefused(
+            f"{model.name} has no published version. Author and commit the model before importing against it."
+        )
+
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph_id)
+    if connection is None:
+        raise LoadRefused("Graph has no connection — attach one before importing.")
+    if connection.read_only:
+        raise LoadRefused("This connection is marked read-only. Invana never writes to a read-only database.")
+
+    return Opened(
+        model_id=model.id,
+        model_name=model.name,
+        version_id=version.id,
+        version=version.version,
+        storage_uri=f"file://{root.resolve()}",
+    )
 
 
 async def open_load_run(
@@ -616,9 +710,7 @@ async def open_load_run(
     The run is left **queued**. Handing it to the runtime is the caller's, which
     is what lets the CLI await it and a route submit it.
     """
-    opened = await stages.open_load(
-        db, graph_id=graph.id, name=name, path=path, model_name=model_name, actor_id=actor_id
-    )
+    opened = await open_load(db, graph_id=graph.id, name=name, path=path, model_name=model_name, actor_id=actor_id)
     selected = await select_plan_by_key(db, graph_id=graph.id, key=LOAD_PLAN_KEY)
     if selected is None:
         raise RuntimeError(f"The plan library has no populated {LOAD_PLAN_KEY!r}; run a migration before loading.")
@@ -642,6 +734,61 @@ async def open_load_run(
     await db.flush()
     # The plan as it ran, frozen on the run — the same document an ask freezes,
     # so a load replays the way an answer does (SR29).
+    run.plan_revision = 1
+    run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
+    await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)
+    return run
+
+
+async def open_bulk_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    path: str,
+    batch_size: int = 500,
+    skip_on_error: bool = False,
+    keep_source_ids: bool = True,
+    actor_id: str | None = None,
+) -> TaskRun:
+    """Open the run an `invana loader` load runs as (**LD10**).
+
+    **Two kinds of run, one journal.** A bulk load walks a plan like everything
+    else — `bulk-load@1`, one step — so it retries, cancels, streams and shows a
+    trace exactly as an import does. What differs is the kind, and the kind is
+    what says this one validated nothing and carries no provenance.
+
+    There is no prologue: a fast load resolves no model and pins no version,
+    because it checks against neither. The Graph's connection is the only thing
+    it needs, and `bulk_write` asks for that itself.
+    """
+    selected = await select_plan_by_key(db, graph_id=graph.id, key=BULK_PLAN_KEY)
+    if selected is None:
+        raise RuntimeError(f"The plan library has no populated {BULK_PLAN_KEY!r}; run a migration before loading.")
+    steps = [PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps)]
+    root = Path(path).resolve()
+
+    run = TaskRun(
+        graph_id=graph.id,
+        author_id=actor_id,
+        author_kind="user" if actor_id else "system",
+        ask_kind="bulk",
+        body=f"Bulk load {root.name}",
+        params={
+            "root": str(root),
+            "source": f"file://{root}",
+            "batch_size": batch_size,
+            "skip_on_error": skip_on_error,
+            "keep_source_ids": keep_source_ids,
+        },
+        workflow_key=selected.ref,
+        task_plan_id=selected.plan_id,
+        plan_origin=f"template:{selected.ref}",
+        triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
+        on_behalf_of_user_id=actor_id,
+        status=RunStatus.queued.value,
+    )
+    db.add(run)
+    await db.flush()
     run.plan_revision = 1
     run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
     await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)

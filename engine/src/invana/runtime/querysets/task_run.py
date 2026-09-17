@@ -8,7 +8,9 @@ says which it returns without a second class to look up.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.runtime.models import RunStatus, TaskRun
@@ -34,6 +36,42 @@ class TaskRunQuerySet:
             .order_by(TaskRun.queued_at)
         )
         return list((await session.execute(stmt)).scalars().all())
+
+    async def first_succeeded_load_at(self, session: AsyncSession, *, graph_id: str) -> datetime | None:
+        """When records first landed in this Graph — `setup.LoadsReader`.
+
+        **Both kinds count.** A bulk load validated nothing, but the records are
+        in the database either way, and the question this answers is whether the
+        Graph has data (inspect-what-landed.md · § 6.7).
+        """
+        stmt = select(func.min(TaskRun.finished_at)).where(
+            TaskRun.graph_id == graph_id,
+            TaskRun.ask_kind.in_(("import", "bulk")),
+            TaskRun.status == RunStatus.succeeded.value,
+        )
+        return (await session.execute(stmt)).scalar_one_or_none()
+
+    async def latest_load_root(self, session: AsyncSession, *, model_id: str) -> str | None:
+        """Where the records of *model_id* were last loaded from.
+
+        The folder is a fact about a load, not about the model, so it is read
+        back off the run that did the loading rather than stored a second time
+        (task-model-migration § 6.7). Newest first and no status filter: a load
+        that failed at validation still names the folder its files are in, which
+        is the only thing being asked for here.
+        """
+        stmt = (
+            select(TaskRun.params)
+            .where(
+                TaskRun.ask_kind == "import",
+                TaskRun.parent_run_id.is_(None),
+                TaskRun.params["model_id"].as_string() == model_id,
+            )
+            .order_by(TaskRun.queued_at.desc())
+            .limit(1)
+        )
+        params = (await session.execute(stmt)).scalars().first()
+        return str((params or {}).get("root") or "") or None
 
     async def for_graph(self, session: AsyncSession, *, graph_id: str, limit: int) -> list[TaskRun]:
         """The journal: roots only, newest first.

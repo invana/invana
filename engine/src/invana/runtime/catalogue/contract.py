@@ -22,7 +22,6 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.datasets.load import LoadVars
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.graphs.query_service import QueryExecutionError, resolve_query_language
@@ -92,6 +91,40 @@ class CannotAnswer(Exception):
     def __init__(self, *, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+@dataclass(slots=True)
+class LoadVars:
+    """One load's working state. Populated for ``ask_kind = "import"``.
+
+    It lives here because nothing below the runtime describes a load any more:
+    loading owns no records, so there is no app to declare this in
+    (the-runtime-package.md § 4a). A stage hands the next one tens of thousands
+    of parsed records and a plan document is not where that goes — the split
+    `load-data.md` **LD21** keeps is that ``${steps.x.y}`` binds what the
+    catalogue **declares**, which is counts and ids, so those ride the plan and
+    the records ride here.
+    """
+
+    #: Where the records are, and what the run was opened against. The prologue
+    #: settled these before the first node ran (**LD20**).
+    root: str = ""
+    model_id: str = ""
+    version_id: str = ""
+    #: Identity keys, read from `model.json` when the folder ships one.
+    model_json: dict = field(default_factory=dict)
+    # validate_records →
+    valid_nodes: dict[str, list[dict]] = field(default_factory=dict)
+    valid_edges: dict[str, list[dict]] = field(default_factory=dict)
+    #: Edges whose endpoints these records do not carry — `stitch` decides.
+    deferred: list[dict] = field(default_factory=list)
+    #: Accumulated across stages, because a rejection found while stitching
+    #: belongs in the same report as one found while validating.
+    report: list[dict] = field(default_factory=list)
+    total: int = 0
+    # write_graph →
+    counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    written: int = 0
 
 
 @dataclass(slots=True)
@@ -168,7 +201,7 @@ class RunVars:
     proposal: ModelProposal | None = None
     counts: dict[str, int] | None = None
     #: The load this run is carrying out, when it is carrying one out. Owned
-    #: by `apps/datasets` and only carried here (LD21).
+    #: by the catalogue's own body modules and only carried here (LD21).
     load: LoadVars | None = None
 
 

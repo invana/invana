@@ -3,38 +3,32 @@
  *
  * [SR23](docs/for-developers/modules/operate/features/see-what-ran.md): *an
  * import, a chat ask, a stitch commit, a provider ping and a canvas expansion
- * are all TaskRuns … the journal is filtered, not selective.* The drawer used
- * to read `…/imports` alone, so a question answered end to end left no trace
- * anywhere a reader could find it — *what ran* had two answers, and only one
- * of them was on screen.
+ * are all TaskRuns … the journal is filtered, not selective.*
  *
- * Until M3 merges `runs` into `task_runs` there are two endpoints, so the
- * merge happens here: the import journal, plus every run that is **not** an
- * import's own. An import already opens a run and the run detail reads its
- * steps for the Gantt, so listing both unfiltered would show every load twice —
- * once by its dataset and once by its plan.
+ * There is one endpoint now. This used to merge two — the import journal and
+ * the run journal — and de-duplicate between them, because a load was both an
+ * ImportJob row and a TaskRun and listing both showed every load twice. The
+ * Dataset collapse left one record, so the merge went with it
+ * ([§ 6.7](docs/for-developers/building-engine/task-model-migration.md)): a load
+ * is a run, and *what kind* is a column.
  */
 
-import { useImportRunsQuery } from "@/hooks/queries/useDatasets";
 import { runsApi } from "@/services/api/runs";
-import type { ImportRunSummary, JobStatus } from "@/types/datasets";
 import type { TaskRunSummary } from "@/types/work";
 import { useQuery } from "@tanstack/react-query";
 
 /** What a journal row is, whatever kind of work produced it. */
-export type RunKind = "import" | "ask";
+export type RunKind = "import" | "bulk" | "ask";
 
 export interface RunRow {
 	id: string;
 	kind: RunKind;
-	/** What the run acted on — a dataset, or the plan that answered. */
+	/** What the run acted on — the records it loaded, or the plan that answered. */
 	title: string;
 	status: string;
 	startedAt: string | null;
-	/** The import row behind this run, when there is one. */
-	importRun?: ImportRunSummary;
-	/** The run behind this run — every run has one; only asks list by it. */
-	run?: TaskRunSummary;
+	/** The run behind this row. Every row has one; that is the point. */
+	run: TaskRunSummary;
 }
 
 const LIVE = ["queued", "running"];
@@ -49,60 +43,53 @@ function askTitle(t: TaskRunSummary): string {
 }
 
 /**
- * Both journals as one list, newest first.
+ * A row's title: what the run was about, in the words its opener wrote.
  *
- * `status` narrows the import side server-side and the ask side here — the two
- * endpoints do not share a filter vocabulary yet, and a row the reader filtered
- * out of one half must not survive in the other.
+ * A load says `Import news-tv` and an ask says what it was asked, so neither
+ * needs a second request to read — which is why `body` is on the list row.
+ */
+function titleOf(t: TaskRunSummary): string {
+	if (t.kind === "import" || t.kind === "bulk") {
+		return t.body ?? "records removed";
+	}
+	return askTitle(t);
+}
+
+/**
+ * The journal, newest first.
+ *
+ * `status` narrows here rather than server-side: the endpoint filters by kind,
+ * and a status vocabulary shared by every kind of run is the thing S4 settles.
  */
 export function useRunsJournalQuery(
 	username?: string,
 	graphSlug?: string,
-	{ status }: { status?: JobStatus | null } = {},
+	{ status }: { status?: string | null } = {},
 ) {
-	const imports = useImportRunsQuery(
-		username,
-		graphSlug,
-		status ? { status } : {},
-	);
-	const asks = useQuery({
+	const runs = useQuery({
 		queryKey: ["runs", username, graphSlug, "journal"] as const,
 		queryFn: () =>
 			runsApi.list(username as string, graphSlug as string, { limit: 50 }),
 		enabled: !!username && !!graphSlug,
 	});
 
-	const importRuns = imports.data?.runs ?? [];
-	// An import's own run is already on screen as the import row.
-	const claimed = new Set(
-		importRuns.map((r) => r.run_id).filter(Boolean) as string[],
-	);
-
-	const rows: RunRow[] = [
-		...importRuns.map((run) => ({
-			id: run.id,
-			kind: "import" as const,
-			title: run.dataset_name ?? "dataset removed",
-			status: run.status,
-			startedAt: run.started_at ?? run.created_at ?? null,
-			importRun: run,
-		})),
-		...(asks.data?.items ?? [])
-			.filter((t) => !claimed.has(t.id))
-			.filter((t) => !status || t.status === status)
-			.map((t) => ({
-				id: t.id,
-				kind: "ask" as const,
-				title: askTitle(t),
-				status: t.status,
-				startedAt: t.queued_at,
-				run: t,
-			})),
-	].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
+	const rows: RunRow[] = (runs.data?.items ?? [])
+		.filter((t) => !status || t.status === status)
+		.map((t) => ({
+			id: t.id,
+			// A run with no kind predates the column; it is an ask, which is
+			// what every run was before a load became one.
+			kind: (t.kind ?? "ask") as RunKind,
+			title: titleOf(t),
+			status: t.status,
+			startedAt: t.queued_at,
+			run: t,
+		}))
+		.sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
 
 	return {
 		rows,
-		isLoading: imports.isLoading || asks.isLoading,
+		isLoading: runs.isLoading,
 		live: rows.filter((r) => LIVE.includes(r.status)).length,
 	};
 }

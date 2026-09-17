@@ -26,7 +26,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from invana.apps.agents.envelope import Envelope
 from invana.apps.agents.models import Agent
-from invana.apps.datasets.load import LoadVars
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
@@ -40,6 +39,7 @@ from invana.core.events.services import emit_event
 from invana.core.telemetry.recorders import add_message_in_flight, record_session_message
 from invana.runtime.catalogue import (
     CannotAnswer,
+    LoadVars,
     NeedsInput,
     RunVars,
     TaskContext,
@@ -357,7 +357,6 @@ class TaskRuntime:
                 load=(
                     LoadVars(
                         root=str(params.get("root") or ""),
-                        dataset_id=str(params.get("dataset_id") or ""),
                         model_id=str(params.get("model_id") or ""),
                         version_id=str(params.get("version_id") or ""),
                     )

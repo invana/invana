@@ -87,16 +87,19 @@ export const stitchPair = (link: ModelLink, qualified = true): string => {
 /**
  * Where its endpoints come from, in one line.
  *
- * A key on each side reads as the rule itself (ST26); a dataset reads as the
- * dataset (ST27). An anchor adds how the two compare, because *exact* and
- * *case insensitive* are different claims about the same pair of columns.
+ * A key on each side reads as the rule itself (ST26); rows that are their own
+ * fact read as the model that ships them (ST27). An anchor adds how the two
+ * compare, because *exact* and *case insensitive* are different claims about
+ * the same pair of columns.
  */
-export const stitchRule = (link: ModelLink, datasetName?: string): string => {
+export const stitchRule = (link: ModelLink, sourceModel?: string): string => {
 	if (link.source_property && link.target_property) {
 		const rule = `${link.source_type}.${link.source_property} = ${link.target_type}.${link.target_property}`;
 		return link.kind === "anchor" ? `${rule} · ${link.identity_match}` : rule;
 	}
-	return `records from ${datasetName ?? "a"} dataset`;
+	return sourceModel
+		? `rows from ${sourceModel}'s records`
+		: "rows that ship with its records";
 };
 
 /**

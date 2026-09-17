@@ -25,7 +25,6 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, sta
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.datasets.stitches import commit_stitches
 from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.graphs.pool import GraphConnectionManager, GraphUnavailableError
@@ -39,6 +38,7 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions as event_actions
 from invana.core.events.services import emit_event
+from invana.runtime.catalogue.stitching import commit_stitches
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.server.schemas import ActionResponse, action
 
@@ -67,9 +67,10 @@ class LinkDeclare(BaseModel):
     target_property: str | None = None
     identity_match: Literal["exact", "case_insensitive"] = "exact"
     # relationship only — the edge type, and, when the endpoints are not already
-    # on the records, the dataset supplying them. Keys or a dataset (ST27).
+    # on the records, the model whose records supply them. Keys or a source
+    # model (ST27).
     edge_type: str | None = None
-    dataset_id: str | None = None
+    source_model_id: str | None = None
     description: str = ""
 
 
@@ -90,7 +91,7 @@ class LinkResponse(BaseModel):
     target_property: str | None = None
     identity_match: str = "exact"
     edge_type: str | None = None
-    dataset_id: str | None = None
+    source_model_id: str | None = None
     description: str = ""
     # What solving this stitch wrote, when the commit that ran it is what is being
     # answered (ST44). Absent on a list: the number belongs to a run, not to the row.
@@ -215,7 +216,7 @@ async def declare_model_link(
             target_property=payload.target_property,
             identity_match=payload.identity_match,
             edge_type=payload.edge_type,
-            dataset_id=payload.dataset_id,
+            source_model_id=payload.source_model_id,
             description=payload.description,
         )
     except LinkRefused as exc:
@@ -242,8 +243,8 @@ async def declare_model_link(
     rule = f"{payload.source_type}.{payload.source_property} = {payload.target_type}.{payload.target_property}"
     if payload.kind == "anchor":
         pair = f"{payload.source_type} ≡ {payload.target_type} on {rule} — linked, not merged."
-    elif payload.dataset_id:
-        pair = f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type}, records from a dataset."
+    elif payload.source_model_id:
+        pair = f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type}, rows from its own records."
     else:
         pair = f"{payload.source_type} -[{payload.edge_type}]-> {payload.target_type} on {rule}."
     # Say what did *not* happen: the stitch exists, and no answer changed.

@@ -49,7 +49,10 @@ class Rule:
     target_property: str
     identity_match: str = "exact"
     edge_type: str | None = None
-    dataset: str | None = None
+    #: A relationship whose endpoints are their own fact names the file that
+    #: holds them, under the source folder's `stitches/` (W3, LD19). It names a
+    #: **file**; it never named a Dataset.
+    rows: str | None = None
     partial: bool = False
 
     @property
@@ -105,7 +108,7 @@ def read_manifest(root: Path) -> Manifest:
         match = item.get("identity_match", "exact")
         if match not in ("exact", "case_insensitive"):
             raise BundleError(f"{where}: identity_match must be 'exact' or 'case_insensitive', got {match!r}.")
-        if kind == "relationship" and not (item.get("edge_type") or item.get("dataset")):
+        if kind == "relationship" and not (item.get("edge_type") or item.get("rows")):
             raise BundleError(f"{where}: a relationship needs an edge_type.")
         if kind == "anchor" and item.get("edge_type"):
             raise BundleError(f"{where}: an anchor carries no edge_type.")
@@ -128,7 +131,7 @@ def read_manifest(root: Path) -> Manifest:
                 target_property=tp,
                 identity_match=match,
                 edge_type=item.get("edge_type"),
-                dataset=item.get("dataset"),
+                rows=item.get("rows"),
                 partial=bool(item.get("partial")),
             )
         )
@@ -193,7 +196,7 @@ def read_edge_endpoints(root: Path, dataset: str, file_name: str) -> list[dict[s
     if not path.is_file():
         path = root / dataset / file_name
     if not path.is_file():
-        raise BundleError(f"{dataset} has no stitch dataset {file_name!r}.")
+        raise BundleError(f"{dataset} has no stitch rows file {file_name!r}.")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -400,7 +403,7 @@ def check_rule(root: Path, rule: Rule) -> RuleResult:
     return result
 
 
-def check_dataset_rule(root: Path, rule: Rule) -> RuleResult:
+def check_rows_rule(root: Path, rule: Rule) -> RuleResult:
     """A relationship whose endpoints arrive in a dataset (W3).
 
     There is no key pair to join here — each row *is* an edge, naming a node on each
@@ -409,7 +412,7 @@ def check_dataset_rule(root: Path, rule: Rule) -> RuleResult:
     """
     result = RuleResult(rule=rule)
     try:
-        records = read_edge_endpoints(root, rule.source_dataset, rule.dataset or "")
+        records = read_edge_endpoints(root, rule.source_dataset, rule.rows or "")
         sources = read_ids(root, rule.source_dataset, rule.source_type)
         targets = read_ids(root, rule.target_dataset, rule.target_type)
     except BundleError as exc:
@@ -455,5 +458,5 @@ def check(root: Path) -> Report:
         bundle_ids |= {str(r.get("id", "")) for records in nodes.values() for r in records}
 
     datasets = [check_dataset(root, name, bundle_ids) for name in manifest.datasets]
-    rules = [check_dataset_rule(root, rule) if rule.dataset else check_rule(root, rule) for rule in manifest.rules]
+    rules = [check_rows_rule(root, rule) if rule.rows else check_rule(root, rule) for rule in manifest.rules]
     return Report(manifest=manifest, datasets=datasets, rules=rules)

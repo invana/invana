@@ -16,12 +16,17 @@ envelope advisory (building-engine/the-runtime-package.md §1).
 | `registry` | — | the shape of a declaration |
 | `pure` | *none* | `validate_query` · `shape_for_canvas` · `verify_result` · `await_delegations` |
 | `graph_read` | `graph_read` | `execute_graph_query` |
-| `ingest` | `ingest` | `check_bundle` · `validate_records` |
 | `ingest` | `ingest` | `check_bundle` · `validate_records` · `snapshot_model` |
 | `graph_write` | `graph_write` | `write_graph` · `stitch` · `apply_stitches` · `commit_stitches` |
 | `schema_write` | `schema_write` | `understand_ask` · `validate_proposal` |
 | `llm` | `llm` | `understand_intent` · `plan_workflow` · `translate_thought` · `propose_model` |
 | `work_write` | `work_write` | `spawn_agent` · `delegate` · `create_task` |
+
+Three modules in here declare no entry and are **bodies**: `bundle` (the
+manifest's only parser), `records` (validating and writing records) and
+`stitching` (the rules between models). Loading owns no records of its own, so
+there is no app for those entries to be thin against — § 4a of
+building-engine/the-runtime-package.md says where a body goes.
 
 The keys are the plan vocabulary and are **not** module paths: they are stored
 in `run_nodes.task_key` and read by Studio, so they do not change when a
@@ -33,6 +38,7 @@ from __future__ import annotations
 from invana.runtime.catalogue import graph_read, graph_write, ingest, llm, pure, schema_write, work_write
 from invana.runtime.catalogue.contract import (
     CannotAnswer,
+    LoadVars,
     NeedsInput,
     Out,
     RunVars,
@@ -90,6 +96,7 @@ __all__ = [
     "Bound",
     "CannotAnswer",
     "Entry",
+    "LoadVars",
     "NeedsInput",
     "Out",
     "RunVars",

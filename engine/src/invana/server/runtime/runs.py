@@ -65,6 +65,10 @@ def _sse(generator) -> StreamingResponse:
 async def list_runs(
     agent_id: str | None = Query(default=None, description="Runs this agent actually performed."),
     task_id: str | None = Query(default=None, description="Runs opened for this task."),
+    kind: str | None = Query(
+        default=None,
+        description="One kind of work — `ask`, `import`, `bulk`. The journal's filter.",
+    ),
     candidates: bool = Query(
         default=False,
         description="Generated plans that served and were never promoted — the Promote picker's list.",
@@ -79,13 +83,16 @@ async def list_runs(
     The route is deliberately one endpoint with filters rather than
     ``/agents/{id}/plans`` and ``/workflows/candidates``: both questions are
     "which runs match this?", and splitting them would have given *served* two
-    definitions to drift apart.
+    definitions to drift apart. **The journal is the same endpoint**: a load is
+    a run, so *what changed my graph* is ``?kind=import`` rather than a surface
+    of its own (§ 6.7).
     """
     items, total = await services.list_runs(
         session,
         graph_id=graph.id,
         agent_id=agent_id,
         task_id=task_id,
+        kind=kind,
         candidates=candidates,
         limit=limit,
     )

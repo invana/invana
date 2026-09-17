@@ -10,7 +10,6 @@ from starlette_admin.contrib.sqla import Admin
 
 from invana.apps.agents.models import Agent
 from invana.apps.canvases.models import Canvas, CanvasState
-from invana.apps.datasets.models import Dataset, ImportJob
 from invana.apps.graphs.models import Graph, GraphConnection, GraphMember
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import (
@@ -48,10 +47,6 @@ from invana.server.auth.admin import (
     UserView,
 )
 from invana.server.canvases.admin import CanvasStateView, CanvasView
-from invana.server.datasets.admin import (
-    DatasetView,
-    ImportJobView,
-)
 from invana.server.events.admin import EventView
 from invana.server.graphs.admin import (
     GraphConnectionView,
@@ -173,19 +168,6 @@ def mount_admin(app: FastAPI) -> None:
             icon="fa fa-clock-rotate-left",
             views=[
                 EventView(Event, label="Events", icon="fa fa-clock-rotate-left"),
-            ],
-        ),
-    )
-
-    # ── Ingestion (datasets + import jobs — docs/for-developers/modules/bring-data-in/features/load-data.md)
-    # ─────────────────────────
-    admin.add_view(
-        DropDown(
-            label="Ingestion",
-            icon="fa fa-file-import",
-            views=[
-                DatasetView(Dataset, label="Datasets", icon="fa fa-layer-group"),
-                ImportJobView(ImportJob, label="Import jobs", icon="fa fa-file-import"),
             ],
         ),
     )

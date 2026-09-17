@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.datasets.models import Dataset, ImportJob
 from invana.apps.graphs.models import Graph, GraphConnection
 from invana.apps.llm_providers.models import LLMProvider, LLMProviderKind
 from invana.apps.modeller.models import GraphModel, GraphVersion, NodeTypeDefinition
@@ -23,6 +22,8 @@ from invana.apps.skills.models import Skill
 # only builds the tables whose models have been imported by collection time.
 from invana.core.auth.models import User
 from invana.core.errors import ConflictError
+from invana.runtime.models import TaskRun
+from invana.runtime.querysets import TaskRunQuerySet
 
 CONNECTOR = "invana.graph.connectors.neo4j.connector.Neo4jConnector"
 
@@ -47,12 +48,23 @@ async def _publish_model(session: AsyncSession, graph: Graph, *, origin: str = "
     return version
 
 
+def _setup() -> SetupManager:
+    """The manager, with the reader that answers *has data landed* (§ 6.7)."""
+    return SetupManager(TaskRunQuerySet())
+
+
 async def _import_run(session: AsyncSession, graph: Graph, *, status: str) -> None:
-    dataset = Dataset(graph_id=graph.id, name="flights", storage_uri="file:///tmp/flights")
-    session.add(dataset)
-    await session.flush()
-    finished = datetime.now(UTC) if status == "succeeded" else None
-    session.add(ImportJob(dataset_id=dataset.id, status=status, finished_at=finished))
+    """A load is a run, and *data is in* is that run having succeeded (§ 6.7)."""
+    session.add(
+        TaskRun(
+            graph_id=graph.id,
+            ask_kind="import",
+            body="Import flights",
+            status=status,
+            author_kind="system",
+            finished_at=datetime.now(UTC) if status == "succeeded" else None,
+        )
+    )
     await session.flush()
 
 
@@ -60,10 +72,10 @@ async def _import_run(session: AsyncSession, graph: Graph, *, status: str) -> No
 async def test_a_bare_graph_has_nothing_done(session: AsyncSession):
     graph = await _graph(session)
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
 
     assert [s for s, v in state.items() if v["done"]] == []
-    ok, missing = await SetupManager().is_setup_complete(session, graph)
+    ok, missing = await _setup().is_setup_complete(session, graph)
     assert not ok
     assert missing == ["graph_info", "model", "datasets", "providers"]
 
@@ -88,14 +100,14 @@ async def test_the_facts_tick_the_steps(session: AsyncSession):
     await _publish_model(session, graph)
     await _import_run(session, graph, status="succeeded")
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
 
     assert all(state[s]["done"] for s in state), state
     # The timeline needs a moment to draw against, taken from the row itself.
     assert state["graph_info"]["completed_at"] is not None
     assert state["datasets"]["completed_at"] is not None
     assert state["datasets"]["blocked_by"] is None
-    ok, missing = await SetupManager().is_setup_complete(session, graph)
+    ok, missing = await _setup().is_setup_complete(session, graph)
     assert ok
     assert missing == []
 
@@ -109,7 +121,7 @@ async def test_records_already_in_the_database_count(session: AsyncSession):
     session.add(NodeTypeDefinition(version_id=version.id, name="Company"))
     await session.flush()
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
 
     assert state["datasets"]["done"] is True
     # The mirror is not authorship (CM6) — it never ticks "author a model".
@@ -123,7 +135,7 @@ async def test_a_run_that_did_not_succeed_does_not_count_and_data_waits_on_a_mod
     graph = await _graph(session)
     await _import_run(session, graph, status="failed")
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
 
     assert state["datasets"]["done"] is False
     assert state["datasets"]["blocked_by"] == "model"
@@ -143,7 +155,7 @@ async def test_a_provider_is_not_done_until_it_has_pinged(session: AsyncSession)
     session.add(provider)
     await session.flush()
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
     assert state["providers"]["done"] is False
     assert state["providers"]["broken"] is None
 
@@ -152,7 +164,7 @@ async def test_a_provider_is_not_done_until_it_has_pinged(session: AsyncSession)
     provider.last_ping_error = "Incorrect API key provided."
     await session.flush()
 
-    state = await SetupManager().derive_setup_state(session, graph)
+    state = await _setup().derive_setup_state(session, graph)
     assert state["providers"]["done"] is False
     assert state["providers"]["broken"] is None  # broken is a *done* step gone wrong
 
@@ -164,24 +176,20 @@ async def test_a_gate_opens_on_its_own_steps(session: AsyncSession):
     session.add(GraphConnection(graph_id=graph.id, uri="bolt://localhost:7687", connector_class=CONNECTOR))
     await session.flush()
 
-    assert await SetupManager().is_gate_open(session, graph, "connected") == (True, [])
-    assert await SetupManager().is_gate_open(session, graph, "answering") == (False, ["providers"])
-    assert await SetupManager().is_gate_open(session, graph, "grounded") == (False, ["model", "datasets"])
+    assert await _setup().is_gate_open(session, graph, "connected") == (True, [])
+    assert await _setup().is_gate_open(session, graph, "answering") == (False, ["providers"])
+    assert await _setup().is_gate_open(session, graph, "grounded") == (False, ["model", "datasets"])
 
 
 @pytest.mark.asyncio
 async def test_a_skip_is_stored_and_reset_takes_it_back(session: AsyncSession):
     graph = await _graph(session)
 
-    out = await SetupManager().update_setup_section(
-        session, graph=graph, section="skills", action="skip", actor_id=None
-    )
+    out = await _setup().update_setup_section(session, graph=graph, section="skills", action="skip", actor_id=None)
     assert out.setup_state["skills"]["skipped_at"] is not None
     assert out.setup_state["skills"]["done"] is False
 
-    out = await SetupManager().update_setup_section(
-        session, graph=graph, section="skills", action="reset", actor_id=None
-    )
+    out = await _setup().update_setup_section(session, graph=graph, section="skills", action="reset", actor_id=None)
     assert out.setup_state["skills"]["skipped_at"] is None
 
 
@@ -192,4 +200,4 @@ async def test_a_required_section_cannot_be_skipped(session: AsyncSession):
     # A manager raises core.errors; ConflictError is what server/app.py turns
     # into the 409 the API still returns.
     with pytest.raises(ConflictError):
-        await SetupManager().update_setup_section(session, graph=graph, section="model", action="skip", actor_id=None)
+        await _setup().update_setup_section(session, graph=graph, section="model", action="skip", actor_id=None)

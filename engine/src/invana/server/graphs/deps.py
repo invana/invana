@@ -32,6 +32,7 @@ from invana.apps.setup.managers import SetupManager
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
+from invana.runtime.querysets import TaskRunQuerySet
 
 
 def _not_found(detail: str) -> HTTPException:
@@ -101,7 +102,7 @@ def require_graph_gate(gate: str):
         graph: Graph = Depends(resolve_graph_by_username_slug),
         session: AsyncSession = Depends(get_session),
     ) -> Graph:
-        open_, missing = await SetupManager().is_gate_open(session, graph, gate)
+        open_, missing = await SetupManager(TaskRunQuerySet()).is_gate_open(session, graph, gate)
         if not open_:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

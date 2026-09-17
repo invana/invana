@@ -123,6 +123,17 @@ def loader_cmd(
     from invana.core.utils import import_class_from_dotted_path
     from invana.graph.loaders import LoaderConfig
 
+    # **A run you cannot replay is not a run.** Naming a Graph and nothing else
+    # means the connection is the Graph's, so the load can be opened as a
+    # `bulk-load@1` run and re-run from its own record (LD10). Describing the
+    # database on the command line cannot be journaled that way — replaying it
+    # would need credentials, and credentials never ride a run's `params` — so
+    # that stays the direct, unjournaled path, exactly as it is without a Graph.
+    overrides = any(v is not None for v in (uri, database, username, password, connector_path))
+    if graph_ref and not overrides and not dry_run:
+        asyncio.run(_run_bulk(graph_ref, path, user_ref, batch_size, skip_on_error, not no_source_ids))
+        return
+
     if dry_run:
         click.echo(f"DRY RUN — parsing {path} (no DB writes)")
 
@@ -174,14 +185,13 @@ def loader_cmd(
     # A dry run wrote nothing, so there is nothing to account for.
     if dry_run:
         return
-    if target:
-        job = asyncio.run(_journal(target, path, stats))
-        click.echo(f"\n  journaled in {graph_ref} — run {job.id[:8]} (bulk: no validation, no provenance)")
-    else:
-        # Said once, where it can still be acted on. The journal is the place a
-        # person looks for "what did the CLI do to my graph", and this load is
-        # not in it.
-        click.echo("\n  not journaled — pass --graph <username>/<slug> to record this load in Imports.")
+    # Said once, where it can still be acted on. The journal is the place a
+    # person looks for "what did the CLI do to my graph", and this load is not
+    # in it.
+    click.echo(
+        "\n  not journaled — pass --graph <username>/<slug> on its own, with no connection flags, "
+        "to record this load as a run."
+    )
 
 
 @dataclass
@@ -259,28 +269,82 @@ async def _resolve_graph(graph_ref: str, user_ref: str | None) -> _Target:
         await engine.dispose()
 
 
-async def _journal(target: _Target, path: str, stats):
-    """Write the load into the Graph's journal (IW11)."""
-    from pathlib import Path
+async def _run_bulk(
+    graph_ref: str,
+    path: str,
+    user_ref: str | None,
+    batch_size: int,
+    skip_on_error: bool,
+    keep_source_ids: bool,
+) -> None:
+    """Open the bulk run, hand it to the runtime, and report what it did.
 
-    from invana.apps.datasets.bulk import record_bulk_load
-    from invana.cli.principal import invocation
+    **Nothing here knows how a CSV folder is written.** `bulk-load@1` does, and
+    `bulk_write` is the one step in it — the same shape `invana records import`
+    already uses, so both kinds of load are one journal and one trace (LD10).
+    """
+    from invana.apps.graphs.pool import GraphConnectionManager
+    from invana.apps.graphs.querysets import GraphQuerySet
+    from invana.apps.task_plans.models import Task as PlanTask  # noqa: F401
+    from invana.core.auth.querysets import UserQuerySet
     from invana.core.db import create_db_engine, create_session_factory
+    from invana.core.settings import settings
+    from invana.runtime import services as run_services
+    from invana.runtime.interpreter import TaskRuntime
+    from invana.runtime.models import RunStatus, TaskRun
+    from invana.runtime.querysets import TaskRunQuerySet
+
+    if "/" not in graph_ref:
+        raise click.UsageError("--graph must be <username>/<slug>.")
+    username, slug = graph_ref.split("/", 1)
 
     engine = await create_db_engine()
     session_factory = create_session_factory(engine)
+    manager = GraphConnectionManager(session_factory=session_factory, encryption_key=settings.encryption_key)
+    await manager.startup()
+    runtime = TaskRuntime(session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key)
     try:
         async with session_factory() as session:
-            root = Path(path)
-            return await record_bulk_load(
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
+            if graph is None:
+                raise click.UsageError(f"Graph {graph_ref!r} not found.")
+            actor_id: str | None = None
+            if user_ref:
+                actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
+                if actor is None:
+                    raise click.UsageError(f"No user {user_ref!r}.")
+                actor_id = actor.id
+            run = await run_services.open_bulk_run(
                 session,
-                graph_id=target.graph_id,
-                name=root.resolve().name,
-                source=f"file://{root.resolve()}",
-                stats=stats,
-                actor_id=target.actor_id,
-                actor_label=target.actor_label,
-                invocation=invocation(),
+                graph=graph,
+                path=path,
+                batch_size=batch_size,
+                skip_on_error=skip_on_error,
+                keep_source_ids=keep_source_ids,
+                actor_id=actor_id,
             )
+            run_id = run.id
+            await session.commit()
+
+        click.echo(f"run {run_id}")
+        await runtime._run(run_id)
+
+        async with session_factory() as session:
+            root = await session.get(TaskRun, run_id)
+            nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
+            out = next((n.output or {} for n in nodes if n.task_key == "bulk_write"), {})
+            status = root.status
+            fatal = (root.error or {}).get("message")
+
+        click.echo(
+            f"Bulk load {status}: {out.get('nodes', 0)} node(s), {out.get('edges', 0)} edge(s), "
+            f"{out.get('failed', 0)} failed."
+        )
+        # Said every time, because the whole point of the kind is that this load
+        # cannot answer "where did this record come from".
+        click.echo("  bulk: no validation, no provenance.")
+        if status != RunStatus.succeeded.value:
+            raise click.ClickException(fatal or f"The load {status}. Open the run for the trace.")
     finally:
+        await manager.shutdown()
         await engine.dispose()

@@ -38,6 +38,7 @@ from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
 from invana.graph.types.capabilities import CompatibilityStatus, Version
 from invana.graph.types.constants import Capability
+from invana.runtime.querysets import TaskRunQuerySet
 from invana.server.graphs.deps import (
     require_graph_member,
     resolve_graph_by_username_slug,
@@ -84,7 +85,7 @@ async def create_graph(
     session: AsyncSession = Depends(get_session),
 ) -> GraphRead:
     graph = await GraphManager().create_graph(session, owner=user, payload=payload)
-    out = await SetupManager().graph_read(session, graph)
+    out = await SetupManager(TaskRunQuerySet()).graph_read(session, graph)
     await session.commit()
     return out
 
@@ -98,7 +99,7 @@ async def list_graphs(
     session: AsyncSession = Depends(get_session),
 ) -> GraphListResponse:
     rows = await GraphManager().list_graphs_for_user(session, user_id=user.id, include_archived=include_archived)
-    items = await SetupManager().graph_reads(session, rows)
+    items = await SetupManager(TaskRunQuerySet()).graph_reads(session, rows)
     return GraphListResponse(items=items, total=len(items))
 
 
@@ -110,7 +111,7 @@ async def get_graph(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> GraphRead:
-    return await SetupManager().graph_read(session, graph)
+    return await SetupManager(TaskRunQuerySet()).graph_read(session, graph)
 
 
 async def patch_graph(
@@ -121,7 +122,7 @@ async def patch_graph(
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse[GraphRead]:
     await GraphManager().update_graph(session, graph=graph, payload=payload, actor_id=user.id)
-    out = await SetupManager().graph_read(session, graph)
+    out = await SetupManager(TaskRunQuerySet()).graph_read(session, graph)
     await session.commit()
     # Backend owns the toast copy. Archiving toggles status on its own,
     # so distinguish it from a details save for a message that matches the intent.
@@ -275,7 +276,7 @@ async def update_setup_section(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GraphRead:
-    out = await SetupManager().update_setup_section(
+    out = await SetupManager(TaskRunQuerySet()).update_setup_section(
         session, graph=graph, section=section, action=payload.action, actor_id=user.id
     )
     await session.commit()

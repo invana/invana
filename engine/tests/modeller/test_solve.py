@@ -49,9 +49,9 @@ class TestWhatEachKindWrites:
         assert edge_of(anchor) == ANCHOR_EDGE
         assert f"MERGE (a)-[r:`{ANCHOR_EDGE}`]->(b)" in solve_query(anchor)
 
-    def test_a_dataset_sourced_relationship_is_not_solvable(self):
-        # Its rows are its own fact and arrive with the dataset (ST45).
-        assert not solvable(link(source_property=None, target_property=None, dataset_id="ds-1"))
+    def test_a_model_sourced_relationship_is_not_solvable(self):
+        # Its rows are its own fact and arrive with the records (ST45).
+        assert not solvable(link(source_property=None, target_property=None, source_model_id="m-1"))
 
     def test_case_insensitive_folds_both_sides(self):
         query = solve_query(link(identity_match="case_insensitive", target_type="Topic"))

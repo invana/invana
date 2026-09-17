@@ -53,11 +53,9 @@ def _code(p: Path) -> str:
 _QUERY = re.compile(r"\b(?:select|sa_update|sa_delete)\s*\(")
 
 QUERIES_ALLOWED = {
-    # datasets keeps importer/bundle/stitches in the old shape; its views were
-    # moved for the band, not yet converted.
+    # datasets' views were moved for the band, not yet converted. They go with
+    # the /datasets routes (task-model-migration § 6.7).
     "server/datasets/views.py",
-    "apps/datasets/bulk.py",
-    "apps/datasets/stitches.py",
     # the runtime's own split (planner · state · stream) is its own change
     "runtime/services.py",
     "runtime/stream.py",
@@ -130,11 +128,15 @@ COMMIT_ALLOWED = {
     "server/graphs/views.py",
     "server/sessions/views.py",
     "server/admin/auth.py",
-    "apps/datasets/importer.py",
+    "runtime/catalogue/records.py",
     # A CLI command is not serving a request: it opens its own session and owns
     # the transaction itself. §18.1 binds the *request*, and there isn't one.
-    "cli/commands/datasets.py",
+    "cli/commands/records.py",
     "cli/commands/init.py",
+    # `invana loader --graph` opens a `bulk-load@1` run and then dispatches it,
+    # so the row has to be committed before the runtime reads it in its own
+    # session — the same shape `records.py` above already has.
+    "cli/commands/loader.py",
     "cli/commands/models.py",
     "cli/commands/stitches.py",
     "cli/commands/users.py",
@@ -170,10 +172,10 @@ def test_routes_files_define_no_function() -> None:
 # ── 5 · the CLI calls managers, not models ───────────────────────────────────
 CLI_ALLOWED = {
     # `invana init` and the loaders construct rows directly; converting them is
-    # the same work as converting datasets' managers.
+    # the same work as converting the record loaders.
     "cli/commands/init.py",
     "cli/commands/loader.py",
-    "cli/commands/datasets.py",
+    "cli/commands/records.py",
     "cli/commands/stitches.py",
     "cli/commands/models.py",
     "cli/commands/users.py",
@@ -206,8 +208,8 @@ EMIT_ALLOWED = {
     "server/runtime/templates.py",
     "server/datasets/views.py",
     "cli/commands/stitches.py",
-    "apps/datasets/importer.py",
-    "apps/datasets/stitches.py",
+    "runtime/catalogue/records.py",
+    "runtime/catalogue/stitching.py",
     "apps/graphs/pool.py",
     "apps/explorer/managers/explore.py",
     "runtime/services.py",

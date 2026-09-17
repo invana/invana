@@ -2,7 +2,7 @@
 
 A bundle says how its datasets join in one `stitches.json`
 (docs/for-developers/modules/bring-data-in/features/load-data.md LD12).
-`invana datasets check` resolves those rules against the files; these commands declare
+`invana records check` resolves those rules against the files; these commands declare
 the same file against a Graph, so the rules are written once and read twice.
 
     invana stitches apply   --graph ravi/airways --file demos/airways/stitches.json
@@ -25,8 +25,6 @@ from pathlib import Path
 
 import click
 
-from invana.apps.datasets.bundle import MANIFEST, BundleError
-from invana.apps.datasets.stitches import Applied, apply_bundle, commit_stitches
 from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.pool import build_connector
 from invana.apps.graphs.querysets import GraphQuerySet
@@ -39,6 +37,8 @@ from invana.core.events import actions as event_actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import emit_event
 from invana.core.settings import settings
+from invana.runtime.catalogue.bundle import MANIFEST, BundleError
+from invana.runtime.catalogue.stitching import Applied, apply_bundle, commit_stitches
 
 _store = ModelStore()
 
@@ -123,8 +123,8 @@ def _bundle_root(file: str) -> Path:
 def _rule_of(link) -> str:
     if link.kind == "anchor":
         return f"{link.source_type}.{link.source_property} ≡ {link.target_type}.{link.target_property}"
-    if link.dataset_id:
-        return f"{link.source_type} -[{link.edge_type}]-> {link.target_type}  (from a dataset)"
+    if link.source_model_id:
+        return f"{link.source_type} -[{link.edge_type}]-> {link.target_type}  (rows ship with its records)"
     return f"{link.source_type}.{link.source_property} -[{link.edge_type}]-> {link.target_type}.{link.target_property}"
 
 
@@ -180,7 +180,7 @@ def apply_cmd(graph_ref: str, file: str, do_commit: bool, dry_run: bool, user_re
     Each rule lands **staged** (ST21). A rule already declared is reported, never
     declared twice (ST41), and a rule that cannot resolve is skipped with the reason —
     a model with no published version, or a dataset this Graph has not imported.
-    Counting is `invana datasets check`, offline; nothing here opens the database (ST43).
+    Counting is `invana records check`, offline; nothing here opens the database (ST43).
     """
     root = _bundle_root(file)
 

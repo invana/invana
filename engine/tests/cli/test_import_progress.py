@@ -8,7 +8,7 @@ rather than ten thousand carriage returns.
 import io
 from unittest.mock import patch
 
-from invana.cli.commands.datasets import _progress_renderer
+from invana.cli.commands.records import _progress_renderer
 
 
 def _render(events, *, tty):

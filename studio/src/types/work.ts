@@ -376,6 +376,10 @@ export interface TaskRunSummary {
 	id: string;
 	workflow_key: string;
 	status: string;
+	/** What kind of work — `ask` · `import` · `bulk`. Null on a child run. */
+	kind: string | null;
+	/** What it was about, as the opener wrote it — `Import news-tv`. */
+	body: string | null;
 	/** `template:<key>@<v>` · `generated` · `envelope` · `promoted:<key>`. */
 	plan_source: string | null;
 	plan_version: number;

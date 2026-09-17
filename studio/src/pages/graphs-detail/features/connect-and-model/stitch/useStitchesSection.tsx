@@ -1,8 +1,8 @@
-import { useDatasetsQuery } from "@/hooks/queries/useDatasets";
 import {
 	useCommitStitchesMutation,
 	useDiscardStitchesMutation,
 	useModelLinksQuery,
+	useModelsQuery,
 	useRemoveLinkMutation,
 } from "@/hooks/queries/useModels";
 import type { ModelSelection } from "@/pages/graphs-detail/features/connect-and-model/model/types";
@@ -99,11 +99,12 @@ export function useStitchesSection({
 	// nothing to preview — so the confirm is where the consequence is stated.
 	const [removing, setRemoving] = useState<ModelLink | null>(null);
 	const links = useModelLinksQuery(username, graphSlug);
-	// A relationship whose records arrive in a dataset says *which* dataset —
-	// "records from a dataset" names nothing anybody can go and look at.
-	const datasets = useDatasetsQuery(username, graphSlug);
-	const datasetName = (link: ModelLink) =>
-		(datasets.data ?? []).find((d) => d.id === link.dataset_id)?.name;
+	// A relationship whose rows are their own fact says *whose* records ship
+	// them — "rows that ship with its records" names nothing anybody can go and
+	// look at.
+	const models = useModelsQuery(username, graphSlug);
+	const sourceModelName = (link: ModelLink) =>
+		(models.data ?? []).find((m) => m.id === link.source_model_id)?.name;
 	const remove = useRemoveLinkMutation(username, graphSlug);
 	const commit = useCommitStitchesMutation(username, graphSlug);
 	const discard = useDiscardStitchesMutation(username, graphSlug);
@@ -221,7 +222,7 @@ export function useStitchesSection({
 								// this drawer declared it — where it came from, so a
 								// stitch applied from a bundle on the command line is
 								// not an anonymous row nobody remembers making (ST50).
-								subtitle={`${stitchRule(link, datasetName(link))} · ${
+								subtitle={`${stitchRule(link, sourceModelName(link))} · ${
 									link.status === "staged"
 										? "staged · not in the union yet"
 										: "active"
@@ -258,7 +259,7 @@ export function useStitchesSection({
 		<>
 			<RemoveStitchDialog
 				link={removing}
-				datasetName={removing ? datasetName(removing) : undefined}
+				sourceModel={removing ? sourceModelName(removing) : undefined}
 				onConfirm={(link) => {
 					remove.mutate(link.id);
 					setRemoving(null);

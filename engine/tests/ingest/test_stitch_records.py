@@ -7,9 +7,9 @@ provenance says both.
 
 import json
 
-from invana.apps.datasets.stitch_records import dataset_root, rows_path, write_query
 from invana.apps.modeller.models import ModelLink
 from invana.apps.modeller.solve import ORIGIN, ORIGIN_KEY, STITCH_ID_KEY
+from invana.runtime.catalogue.stitching import rows_path, write_query
 
 
 def link(**kwargs) -> ModelLink:
@@ -23,22 +23,19 @@ def link(**kwargs) -> ModelLink:
         "target_version_id": "v2",
         "target_type": "Article",
         "edge_type": "ABOUT",
-        "dataset_id": "ds-twitter",
+        "source_model_id": "m-twitter",
     }
     return ModelLink(**{**base, **kwargs})
 
 
 class TestWhereTheRowsComeFrom:
-    def test_a_dataset_ships_them_under_stitches(self, tmp_path):
+    def test_the_records_ship_them_under_stitches(self, tmp_path):
         (tmp_path / "stitches").mkdir()
         (tmp_path / "stitches" / "ABOUT.json").write_text(json.dumps([]), encoding="utf-8")
         assert rows_path(tmp_path, "ABOUT") == tmp_path / "stitches" / "ABOUT.json"
 
-    def test_a_dataset_that_ships_none_says_nothing_rather_than_failing(self, tmp_path):
+    def test_a_folder_that_ships_none_says_nothing_rather_than_failing(self, tmp_path):
         assert rows_path(tmp_path, "ABOUT") is None
-
-    def test_a_dataset_row_knows_its_folder(self, tmp_path):
-        assert dataset_root(f"file://{tmp_path}") == tmp_path
 
 
 class TestWhatTheWriteCarries:
@@ -48,7 +45,7 @@ class TestWhatTheWriteCarries:
         assert "MERGE (a)-[r:`ABOUT`]->(b)" in query
 
     def test_it_is_both_a_record_and_a_stitch_edge(self):
-        from invana.apps.datasets.stitch_records import _provenance
+        from invana.runtime.catalogue.stitching import _provenance
 
         prov = _provenance(link(), model_id="m-twitter", record_id="ABOUT_1", file="stitches/ABOUT.json")
         assert prov[ORIGIN_KEY] == ORIGIN

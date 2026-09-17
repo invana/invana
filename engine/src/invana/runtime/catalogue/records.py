@@ -1,9 +1,9 @@
-"""Dataset import (docs/for-developers/modules/bring-data-in/features/load-data.md).
+"""Loading records into a model (docs/for-developers/modules/bring-data-in/features/load-data.md).
 
 Invana is a **destination**. Something else extracts and transforms; what arrives
 here is a folder of records that already conforms to a model somebody authored:
 
-    model.json is *not* read as a schema to create — the dataset names the model
+    model.json is *not* read as a schema to create — the folder names the model
     it conforms to, and the load validates against that model's active version.
 
 **This module is the work, never the order.** The four acts are catalogue
@@ -18,7 +18,7 @@ Four rules this file exists to keep:
   is ever dropped in silence — every rejection lands in the report with a reason.
 - **An edge whose endpoint does not resolve is rejected with both endpoints named**
   (LD7). A dangling edge is never written.
-- **Everything written carries provenance** (LD4): the dataset, the record and the
+- **Everything written carries provenance** (LD4): the model, the record and the
   run that wrote it, stamped on the element itself.
 
 Cypher backends (Neo4j / Memgraph) today: writes are identity-keyed `MERGE`, which
@@ -34,10 +34,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from invana.apps.datasets.stitch_records import load_stitch_rows
+from invana.apps.graphs.managers import GraphManager
+from invana.apps.graphs.pool import build_connector
 from invana.apps.modeller.links import list_links
 from invana.apps.modeller.solve import solvable, solve_links
 from invana.apps.modeller.validator import SchemaValidator
+from invana.core.settings import settings
+from invana.runtime.catalogue.stitching import load_stitch_rows
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,8 +50,16 @@ if TYPE_CHECKING:
 _DEFAULT_IDENTITY = ["id"]
 
 
-class DatasetImportError(Exception):
-    """Raised when a dataset can't be imported (no such model, no connection, …)."""
+class LoadRefused(Exception):
+    """Raised when records cannot be loaded (no such model, no connection, …)."""
+
+
+async def connector_for(session: AsyncSession, graph_id: str) -> BaseConnector:
+    """The Graph's connector, or the refusal that says why there is none."""
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph_id)
+    if connection is None:
+        raise LoadRefused("Graph has no connection — attach one before importing.")
+    return build_connector(connection, settings.encryption_key)
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +96,7 @@ def _identity_keys(model_json: dict, type_name: str) -> list[str]:
 def _label(name: str) -> str:
     """Backtick-quote a Cypher label/rel-type; reject backticks (injection guard)."""
     if "`" in name:
-        raise DatasetImportError(f"Invalid type name: {name!r}")
+        raise LoadRefused(f"Invalid type name: {name!r}")
     return f"`{name}`"
 
 
@@ -336,30 +347,28 @@ async def _solve_active_stitches(
     connector: BaseConnector,
     *,
     graph_id: str,
-    # The source whose records ship a supplied stitch's rows. Still the dataset
-    # row's id: `ModelLink.dataset_id` becomes `source_model_id` with the rest
-    # of the collapse (task-model-migration § 6.7), and renaming it here first
-    # would have this match on one id and the link store on another.
-    dataset_id: str,
+    # The model whose records ship a supplied stitch's rows — the one value that
+    # used to be two, because the Dataset row and the model were always the same
+    # container (task-model-migration § 6.7).
     model_id: str,
     run_id: str,
     root: Path,
-    connection,
     report: list[dict],
 ) -> dict[str, int]:
     """Run the Graph's active stitches against this load (ST47, ST51).
 
-    Two halves, both scoped to this dataset: every keyed stitch is solved over the
-    records this import just wrote, and any stitch whose rows *this* dataset ships
+    Two halves, both scoped to this load: every keyed stitch is solved over the
+    records this import just wrote, and any stitch whose rows *this* model ships
     is loaded from `stitches/<EDGE_TYPE>.json` (LD19). Staged stitches are left
     alone — nothing outside the union may write to the graph — and a read-only
     connection writes nothing at all, here as everywhere.
     """
-    if connection.read_only:
+    connection = await GraphManager().get_graph_connection(session, graph_id=graph_id)
+    if connection is None or connection.read_only:
         return {}
     active = await list_links(session, graph_id, status="active")
     joined = [link for link in active if solvable(link)]
-    supplied = [link for link in active if link.dataset_id == dataset_id and link.edge_type]
+    supplied = [link for link in active if link.source_model_id == model_id and link.edge_type]
     if not joined and not supplied:
         return {}
 

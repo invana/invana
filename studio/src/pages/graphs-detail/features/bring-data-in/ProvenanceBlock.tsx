@@ -1,33 +1,33 @@
 /**
- * Where this element came from — dataset · file · record · job.
+ * Where this element came from — model · file · record · run.
  *
  * Every element an import writes carries its source record on itself
  * (docs/for-developers/modules/bring-data-in/features/load-data.md LD4), so this
- * block needs no request: it reads `_inv_dataset_id`, `_inv_file`,
- * `_inv_record_id` and `_inv_job_id` off the node the inspector already has.
+ * block needs no request: it reads `_inv_model_id`, `_inv_file`,
+ * `_inv_record_id` and `_inv_run_id` off the node the inspector already has.
  *
  * That is the whole point of stamping them. "Where did this number come from"
  * ends at a record rather than at a shrug (IW1), and it ends there even when the
  * run that wrote it was months ago.
  *
  * A node with no stamps is not an error: it was written by `invana loader`, the
- * fast path, which produces no run and no provenance. The block says that rather
- * than showing an empty table.
+ * fast path, which validates nothing and stamps nothing. The block says that
+ * rather than showing an empty table.
  */
 
 import { FileText } from "lucide-react";
 
 const KEYS = {
-	dataset: "_inv_dataset_id",
+	model: "_inv_model_id",
 	record: "_inv_record_id",
-	job: "_inv_job_id",
+	run: "_inv_run_id",
 	file: "_inv_file",
 } as const;
 
 export interface Provenance {
-	datasetId: string;
+	modelId: string;
 	recordId: string;
-	jobId: string | null;
+	runId: string | null;
 	file: string | null;
 }
 
@@ -36,16 +36,15 @@ export function readProvenance(
 	properties: Record<string, unknown> | undefined,
 ): Provenance | null {
 	if (!properties) return null;
-	const datasetId = properties[KEYS.dataset];
+	const modelId = properties[KEYS.model];
 	const recordId = properties[KEYS.record];
-	if (typeof datasetId !== "string" || typeof recordId !== "string")
-		return null;
+	if (typeof modelId !== "string" || typeof recordId !== "string") return null;
 	return {
-		datasetId,
+		modelId,
 		recordId,
-		jobId:
-			typeof properties[KEYS.job] === "string"
-				? (properties[KEYS.job] as string)
+		runId:
+			typeof properties[KEYS.run] === "string"
+				? (properties[KEYS.run] as string)
 				: null,
 		file:
 			typeof properties[KEYS.file] === "string"
@@ -61,13 +60,13 @@ export function isProvenanceKey(key: string): boolean {
 
 export function ProvenanceBlock({
 	provenance,
-	datasetName,
-	onOpenDataset,
+	modelName,
+	onOpenModel,
 }: {
 	provenance: Provenance | null;
-	/** Resolved name, when the datasets list is to hand; the id otherwise. */
-	datasetName?: string;
-	onOpenDataset?: (datasetId: string) => void;
+	/** Resolved name, when the models list is to hand; the id otherwise. */
+	modelName?: string;
+	onOpenModel?: (modelId: string) => void;
 }) {
 	if (!provenance) {
 		return (
@@ -75,14 +74,14 @@ export function ProvenanceBlock({
 				<p className="mb-1.5 text-muted-foreground">Provenance</p>
 				<p className="text-muted-foreground italic">
 					No source record. This was written by <code>invana loader</code>, the
-					fast path — it produces no run and no provenance.
+					fast path — it validates nothing and stamps nothing.
 				</p>
 			</div>
 		);
 	}
 
 	const line = [
-		datasetName ?? provenance.datasetId,
+		modelName ?? provenance.modelId,
 		provenance.file,
 		`record #${provenance.recordId}`,
 	]
@@ -94,8 +93,8 @@ export function ProvenanceBlock({
 			<p className="mb-1.5 text-muted-foreground">Provenance</p>
 			<button
 				type="button"
-				disabled={!onOpenDataset}
-				onClick={() => onOpenDataset?.(provenance.datasetId)}
+				disabled={!onOpenModel}
+				onClick={() => onOpenModel?.(provenance.modelId)}
 				className="flex w-full items-start gap-2 text-left"
 			>
 				<FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -103,9 +102,9 @@ export function ProvenanceBlock({
 					<span className="block break-all font-mono text-foreground">
 						{line}
 					</span>
-					{provenance.jobId ? (
+					{provenance.runId ? (
 						<span className="block font-mono text-meta text-muted-foreground">
-							job {provenance.jobId.slice(0, 8)}
+							run {provenance.runId.slice(0, 8)}
 						</span>
 					) : null}
 				</span>

@@ -27,7 +27,6 @@ import {
 	type TasksDrawer,
 	useTasksPanel,
 } from "@/pages/graphs-detail/shell/useTasksPanel";
-import type { JobStatus } from "@/types/datasets";
 import { PanelStack, type PanelStackHandle } from "@invana/ui";
 import { useEffect, useRef, useState } from "react";
 
@@ -35,8 +34,6 @@ export interface TasksStackPanelProps {
 	username: string;
 	graphSlug: string;
 	/** The dataset the inspector's provenance line asked for. */
-	selectedDatasetId: string | null;
-	onSelectDataset: (id: string | null) => void;
 	selectedStepId: string | null;
 	onOpenPlanCanvas?: (key: string) => void;
 	onOpenAgent?: (agentId: string) => void;
@@ -46,8 +43,6 @@ export interface TasksStackPanelProps {
 export function TasksStackPanel({
 	username,
 	graphSlug,
-	selectedDatasetId,
-	onSelectDataset,
 	selectedStepId,
 	onOpenPlanCanvas,
 	onOpenAgent,
@@ -59,7 +54,7 @@ export function TasksStackPanel({
 	// Filters are per drawer and in-memory: they narrow a list, and a narrowed
 	// list is not a place — `?drawer=` and the drill-in keys are what a link
 	// carries (G31).
-	const [runStatus, setRunStatus] = useState<JobStatus | null>(null);
+	const [runStatus, setRunStatus] = useState<string | null>(null);
 	const [planKind, setPlanKind] = useState("");
 	const [planSource, setPlanSource] = useState("");
 
@@ -104,8 +99,6 @@ export function TasksStackPanel({
 					ui,
 					runId: tasks.runId,
 					onOpenRun: tasks.openRun,
-					selectedDatasetId,
-					onSelectDataset,
 					status: runStatus,
 					onStatus: setRunStatus,
 					defaultSize: size("runs"),

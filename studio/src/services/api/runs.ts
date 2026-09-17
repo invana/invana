@@ -137,9 +137,10 @@ export interface ThinkingStreamHandle {
 
 export const runsApi = {
 	/**
-	 * Runs as list rows — an agent's recent plans, or the library's candidates.
-	 * One endpoint with filters, because both questions are "which runs match
-	 * this?" and two endpoints would give *served* two definitions.
+	 * Runs as list rows — an agent's recent plans, the library's candidates, or
+	 * the journal filtered by kind. One endpoint with filters, because every one
+	 * of those is "which runs match this?" and splitting them would give
+	 * *served* two definitions to drift apart.
 	 */
 	list: (
 		username: string,
@@ -147,6 +148,8 @@ export const runsApi = {
 		filters: {
 			agentId?: string;
 			taskId?: string;
+			/** One kind of work — `ask`, `import`, `bulk`. */
+			kind?: string;
 			candidates?: boolean;
 			limit?: number;
 		} = {},
@@ -154,6 +157,7 @@ export const runsApi = {
 		const params = new URLSearchParams();
 		if (filters.agentId) params.set("agent_id", filters.agentId);
 		if (filters.taskId) params.set("task_id", filters.taskId);
+		if (filters.kind) params.set("kind", filters.kind);
 		if (filters.candidates) params.set("candidates", "true");
 		if (filters.limit) params.set("limit", String(filters.limit));
 		const q = params.toString();

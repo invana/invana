@@ -11,7 +11,6 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-import invana.apps.datasets.models
 import invana.apps.graphs.models
 import invana.apps.sessions.models
 import invana.runtime.models  # noqa: F401 — runs, runs and their steps

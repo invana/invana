@@ -10,7 +10,7 @@ and ``target_property``, compared as ``identity_match`` says — because the two
 models were authored apart and almost never spell the same fact the same way.
 The pair means *same entity* on an anchor and *where the edge attaches* on a
 relationship, and a relationship takes its endpoints from that pair **or** from a
-dataset, never both (ST27).
+source model, never both (ST27).
 
 The **global model** is the read-time union of the published versions plus these
 rows (ST3). Nothing here is stored: ``derive_global_model`` computes it on every
@@ -73,7 +73,7 @@ async def declare(
     target_property: str | None = None,
     identity_match: str = "exact",
     edge_type: str | None = None,
-    dataset_id: str | None = None,
+    source_model_id: str | None = None,
     description: str = "",
     status: str = "staged",
 ) -> ModelLink:
@@ -103,20 +103,20 @@ async def declare(
             )
         if edge_type:
             raise LinkRefused("edge_type_on_anchor", {"edge_type": edge_type})
-        if dataset_id:
-            raise LinkRefused("dataset_on_anchor", {"dataset_id": dataset_id})
+        if source_model_id:
+            raise LinkRefused("source_model_on_anchor", {"source_model_id": source_model_id})
     elif kind == "relationship":
         if not edge_type:
             raise LinkRefused("edge_type_required", {"kind": kind})
         from_keys = bool(source_property and target_property)
-        # Keys or a dataset — one edge type with two sources of truth has no rule
-        # for which wins (ST27).
-        if from_keys and dataset_id:
+        # Keys or a source model — one edge type with two sources of truth has no
+        # rule for which wins (ST27).
+        if from_keys and source_model_id:
             raise LinkRefused(
-                "keys_and_dataset",
-                {"edge_type": edge_type, "dataset_id": dataset_id},
+                "keys_and_source_model",
+                {"edge_type": edge_type, "source_model_id": source_model_id},
             )
-        if not from_keys and not dataset_id:
+        if not from_keys and not source_model_id:
             raise LinkRefused(
                 "endpoints_required",
                 {"edge_type": edge_type},
@@ -171,7 +171,7 @@ async def declare(
         target_property=target_property,
         identity_match=identity_match,
         edge_type=edge_type,
-        dataset_id=dataset_id,
+        source_model_id=source_model_id,
         description=description,
         status=status,
     )

@@ -57,11 +57,12 @@ class TaskRunRead(BaseModel):
 class TaskRunSummary(BaseModel):
     """One run, as a **list** row — the plan and its verdict, without the steps.
 
-    Two surfaces read this and they want the same five facts: an agent's
-    *Recent plans* (what has this agent actually run?) and the Workflows
-    library's *candidates* (which generated plans served and were never
-    promoted?). Returning the step rows here would make either list an order of
-    magnitude larger for nothing — the trace is a per-run fetch.
+    Three surfaces read this and they want the same few facts: an agent's
+    *Recent plans* (what has this agent actually run?), the Workflows library's
+    *candidates* (which generated plans served and were never promoted?) and the
+    **journal** (what ran in this Graph, filtered by kind). Returning the step
+    rows here would make any of them an order of magnitude larger for nothing —
+    the trace is a per-run fetch.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -69,6 +70,12 @@ class TaskRunSummary(BaseModel):
     id: str
     workflow_key: str
     status: str
+    #: What kind of work this run is — ``ask`` · ``import`` · ``bulk``. Null on
+    #: a child run, which is what makes it a root-only fact.
+    kind: str | None = None
+    #: What it was about, in the words the opener wrote — *Import news-tv*. A
+    #: journal row names what changed the graph without a second request.
+    body: str | None = None
     #: ``template:<key>@<v>`` · ``generated`` · ``envelope`` · ``promoted:<key>``.
     plan_origin: str | None = None
     plan_revision: int = 0

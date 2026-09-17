@@ -22,7 +22,6 @@
  * promising a change that has not happened.
  */
 
-import { useDatasetsQuery } from "@/hooks/queries/useDatasets";
 import {
 	useDeclareLinkMutation,
 	useModelsQuery,
@@ -105,7 +104,7 @@ export function DeclareStitchPanel({
 	const [match, setMatch] = useState<IdentityMatch>("exact");
 	const [edgeType, setEdgeType] = useState("");
 	const [endpoints, setEndpoints] = useState<EndpointSource>("keys");
-	const [datasetId, setDatasetId] = useState("");
+	const [sourceModelId, setSourceModelId] = useState("");
 	const [preview, setPreview] = useState<StitchPreview | null>(null);
 	const [showUnresolved, setShowUnresolved] = useState(false);
 	// The refusal that names what it refused — its own card, under this one.
@@ -113,7 +112,6 @@ export function DeclareStitchPanel({
 		useState<AlreadyStitched | null>(null);
 
 	const models = useModelsQuery(username, graphSlug);
-	const datasets = useDatasetsQuery(username, graphSlug);
 	// Only published versions are offered — a draft has nothing immutable to
 	// bind (ST8), so it is absent from the pickers rather than refused by them.
 	const published = useMemo(
@@ -204,8 +202,7 @@ export function DeclareStitchPanel({
 	// of a model on the day it is authored.
 	const ruleIsWrong = !!preview && preview.countable && preview.resolved === 0;
 
-	const dataset = (datasets.data ?? []).find((d) => d.id === datasetId) ?? null;
-	const datasetRows = dataset?.record_counts?.edges?.[edgeType] ?? null;
+	const sourceModel = published.find((m) => m.id === sourceModelId) ?? null;
 
 	const ready =
 		!!source &&
@@ -213,7 +210,7 @@ export function DeclareStitchPanel({
 		(kind === "relationship" ? edgeType.trim().length > 0 : true) &&
 		(usesKeys
 			? !!sourceProperty && !!targetProperty && !ruleIsWrong
-			: !!datasetId);
+			: !!sourceModelId);
 
 	const stage = () => {
 		if (!source || !target) return;
@@ -229,7 +226,8 @@ export function DeclareStitchPanel({
 				target_property: usesKeys ? targetProperty : null,
 				identity_match: match,
 				edge_type: kind === "relationship" ? edgeType.trim() : null,
-				dataset_id: kind === "relationship" && !usesKeys ? datasetId : null,
+				source_model_id:
+					kind === "relationship" && !usesKeys ? sourceModelId : null,
 			},
 			{
 				onSuccess: onClose,
@@ -376,7 +374,7 @@ export function DeclareStitchPanel({
 							<div className="pt-0.5 font-medium text-foreground">
 								Endpoints
 							</div>
-							{/* Keys or a dataset, never both (ST27). */}
+							{/* Keys or a source model, never both (ST27). */}
 							<Tabs
 								size="sm"
 								value={endpoints}
@@ -389,8 +387,8 @@ export function DeclareStitchPanel({
 									<TabsTrigger value="keys" className="flex-1">
 										These keys
 									</TabsTrigger>
-									<TabsTrigger value="dataset" className="flex-1">
-										A dataset
+									<TabsTrigger value="records" className="flex-1">
+										Its own rows
 									</TabsTrigger>
 								</TabsList>
 							</Tabs>
@@ -417,15 +415,18 @@ export function DeclareStitchPanel({
 									) : null}
 								</>
 							) : (
-								<Row label="Dataset">
-									<Select value={datasetId} onValueChange={setDatasetId}>
+								<Row label="Rows ship with">
+									<Select
+										value={sourceModelId}
+										onValueChange={setSourceModelId}
+									>
 										<SelectTrigger triggerSize="sm" className="text-meta">
-											<SelectValue placeholder="Pick a dataset" />
+											<SelectValue placeholder="Pick a model" />
 										</SelectTrigger>
 										<SelectContent>
-											{(datasets.data ?? []).map((d) => (
-												<SelectItem key={d.id} value={d.id}>
-													{d.name}
+											{published.map((m) => (
+												<SelectItem key={m.id} value={m.id}>
+													{m.name}
 												</SelectItem>
 											))}
 										</SelectContent>
@@ -444,12 +445,10 @@ export function DeclareStitchPanel({
 							sample={showUnresolved}
 							onShowSample={() => setShowUnresolved(true)}
 						/>
-					) : datasetId ? (
+					) : sourceModelId ? (
 						<div className="border border-border bg-muted/40 p-2">
 							<div className="font-semibold text-foreground">
-								{datasetRows !== null
-									? `${num(datasetRows)} ${edgeType || "edge"} rows`
-									: `${dataset?.name} · no ${edgeType || "edge"} rows yet`}
+								{`${sourceModel?.name} ships the ${edgeType || "edge"} rows`}
 							</div>
 							<p className="mt-0.5 text-muted-foreground">
 								Each row names both ends. A row whose endpoint is missing is

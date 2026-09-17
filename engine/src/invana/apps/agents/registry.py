@@ -182,8 +182,8 @@ MODEL_IMPORT = Template(
     ),
 )
 
-# **`bundle-import@1` and `bulk-load@1` are not seeded yet, and the reason is
-# the same both times: neither can be stated honestly with what exists.**
+# **`bundle-import@1` is not seeded yet, and the reason is that it cannot be
+# stated honestly with what exists.**
 #
 # `bundle-import` needs `map_over` — a lane per model, and **one** stitch after
 # the fan-out rather than one inside each load (load-a-bundle C5). Written flat
@@ -191,11 +191,22 @@ MODEL_IMPORT = Template(
 # and its stitch would resolve over a partial graph. `map_over` is designed and
 # not built (orchestration.md § 12).
 #
-# `bulk-load` needs `bulk_write`. The fast path writes *without* validating —
-# that is what makes it fast and what makes it unauditable — and `write_graph`
-# declares `requires: validate_records`, so a bulk plan naming it would be
-# refused by the validator, correctly. Reusing `write_graph` here would have a
-# bulk load claim a validation it never ran.
+# `bulk-load@1` is seeded now that `bulk_write` exists. It stayed out while it
+# did not: the fast path writes *without* validating — that is what makes it
+# fast and what makes it unauditable — and `write_graph` declares
+# `requires: validate_records`, so a bulk plan naming it would have been refused
+# by the validator, correctly. `bulk_write` declares no `requires` instead of
+# borrowing one, so the plan states what actually happens.
+
+BULK_LOAD = Template(
+    key="bulk-load",
+    version=1,
+    kind="bulk",
+    description="Write a CSV folder straight through the connector — fast, and validating nothing.",
+    intents=(),
+    steps=(step("bulk_write", label="Load"),),
+)
+
 
 STITCH_APPLY = Template(
     key="stitch-apply",
@@ -217,6 +228,7 @@ TEMPLATES: dict[str, Template] = {
         NL_COMPARE,
         MODELLER_PROPOSE,
         MODEL_IMPORT,
+        BULK_LOAD,
         STITCH_APPLY,
     )
 }

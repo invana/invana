@@ -298,8 +298,8 @@ export interface ModelLink {
 	target_property: string | null;
 	identity_match: IdentityMatch;
 	edge_type: string | null;
-	/** Relationship only, and only when the endpoints are not on the records (ST27). */
-	dataset_id: string | null;
+	/** Relationship only — the model whose records ship this edge's rows (ST27). */
+	source_model_id: string | null;
 	/** Where it came from — a bundle applied by the CLI says so here (ST50). */
 	description: string;
 	/** What committing this stitch wrote. Present on a commit's reply only (ST44). */
@@ -316,12 +316,12 @@ export interface ModelLinkDeclare {
 	target_property?: string | null;
 	identity_match?: IdentityMatch;
 	edge_type?: string | null;
-	dataset_id?: string | null;
+	source_model_id?: string | null;
 	description?: string;
 }
 
 /** Where a relationship's endpoints come from — one or the other, never both (ST27). */
-export type EndpointSource = "keys" | "dataset";
+export type EndpointSource = "keys" | "records";
 
 /** How many the rule resolves, counted *before* the stitch is declared. */
 export interface StitchPreview {

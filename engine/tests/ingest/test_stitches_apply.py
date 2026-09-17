@@ -2,7 +2,7 @@
 
 The rules under test: a manifest declares staged rows, applying it again declares
 nothing twice (ST41), a model with only a draft is skipped saying so (ST40/ST8), and a
-relationship whose endpoints are rows needs the dataset that ships them (ST42).
+relationship whose endpoints are rows binds the model whose records ship them (ST42).
 """
 
 import json
@@ -11,12 +11,11 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from invana.apps.datasets.models import Dataset
-from invana.apps.datasets.stitches import apply_bundle
 from invana.apps.graphs.models import Graph
 from invana.apps.modeller.links import list_links
 from invana.apps.modeller.versioner import Versioner
 from invana.core.auth.models import User
+from invana.runtime.catalogue.stitching import apply_bundle
 
 
 @pytest_asyncio.fixture
@@ -72,7 +71,7 @@ DATASETS = {"news-articles": ("pkg-news", "NewsArticles"), "air-routes": ("pkg-r
 
 
 async def _two_models(session, store, graph_id, *, publish_news=True):
-    await _model(
+    news = await _model(
         session,
         store,
         graph_id=graph_id,
@@ -81,7 +80,10 @@ async def _two_models(session, store, graph_id, *, publish_news=True):
         package_id="pkg-news",
         publish=publish_news,
     )
-    await _model(session, store, graph_id=graph_id, name="AirRoutes", types=["country"], package_id="pkg-routes")
+    routes = await _model(
+        session, store, graph_id=graph_id, name="AirRoutes", types=["country"], package_id="pkg-routes"
+    )
+    return news, routes
 
 
 @pytest.mark.asyncio
@@ -118,17 +120,18 @@ class TestApplyingABundle:
 
         assert [link.status for link in await list_links(session, graph_id)] == ["staged"]
 
-    async def test_a_dataset_sourced_rule_binds_the_dataset_that_ships_it(self, session, store, graph_id, tmp_path):
-        await _two_models(session, store, graph_id)
-        session.add(
-            Dataset(graph_id=graph_id, name="news-articles", storage_uri="file:///tmp/news"),
-        )
-        await session.flush()
+    async def test_a_rows_sourced_rule_binds_the_source_model(self, session, store, graph_id, tmp_path):
+        """ST42 — the rows ship with the *source's* records, and nothing was imported first.
+
+        The model is resolved from the folder's own `graph-model.json` (LD23);
+        there is no row anywhere saying what `news-articles` means.
+        """
+        news, _ = await _two_models(session, store, graph_id)
         rule = {
             "id": "R9",
             "kind": "relationship",
             "edge_type": "ABOUT",
-            "dataset": "ABOUT.json",
+            "rows": "ABOUT.json",
             "source": "news-articles:Tweet.tweet_id",
             "target": "air-routes:country.code",
         }
@@ -138,8 +141,10 @@ class TestApplyingABundle:
 
         assert run.declared == 1
         link = (await list_links(session, graph_id))[0]
-        # Keys or a dataset, never both (ST27).
-        assert link.dataset_id is not None
+        # The source ships the file — binding the target would read the rows
+        # out of the wrong folder and resolve every endpoint backwards.
+        assert link.source_model_id == news.id
+        # Keys or a source model, never both (ST27).
         assert (link.source_property, link.target_property) == (None, None)
 
 
@@ -156,22 +161,24 @@ class TestWhatItRefusesToGuess:
         assert "no published version" in run.outcomes[0].detail
         assert await list_links(session, graph_id) == []
 
-    async def test_a_dataset_sourced_rule_without_its_dataset_is_skipped(self, session, store, graph_id, tmp_path):
+    async def test_a_rows_sourced_rule_whose_model_is_not_here_is_skipped(self, session, store, graph_id, tmp_path):
+        """The folder declares a model this Graph does not have, so there is nothing to bind."""
         await _two_models(session, store, graph_id)
+        datasets = {**DATASETS, "twitter": ("pkg-twitter", "Twitter")}
         rule = {
             "id": "R9",
             "kind": "relationship",
             "edge_type": "ABOUT",
-            "dataset": "ABOUT.json",
-            "source": "news-articles:Tweet.tweet_id",
+            "rows": "ABOUT.json",
+            "source": "twitter:Tweet.tweet_id",
             "target": "air-routes:country.code",
         }
-        root = _bundle(tmp_path, [rule], DATASETS)
+        root = _bundle(tmp_path, [rule], datasets)
 
         run = await apply_bundle(session, store, graph_id=graph_id, root=root)
 
         assert run.skipped == 1
-        assert "has not imported" in run.outcomes[0].detail
+        assert "no model 'Twitter' in this Graph" in run.outcomes[0].detail
 
     async def test_a_type_the_version_does_not_carry_is_skipped(self, session, store, graph_id, tmp_path):
         await _two_models(session, store, graph_id)

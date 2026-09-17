@@ -5,7 +5,7 @@ and rejections group by reason so one bad column is one line rather than four
 thousand (IW2).
 """
 
-from invana.apps.datasets.importer import group_report
+from invana.runtime.catalogue.records import group_report
 
 
 class TestGrouping:
