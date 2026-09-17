@@ -207,7 +207,7 @@ function DetailsView({ event }: { event: AuditEvent }) {
 			label: "actor",
 			value: (
 				<>
-					<Badge variant="outline">{event.actor_type}</Badge>{" "}
+					<Badge variant="outline">{event.actor_kind}</Badge>{" "}
 					{event.actor ? (
 						<code className="font-mono">@{event.actor.username}</code>
 					) : (
@@ -275,9 +275,20 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/**
+ * Who did it, in the words that kind of principal is named by.
+ *
+ * An **agent** row carries a null `actor` — the actor is not a user — and its
+ * name arrives as `actor_name`, from the agents table or from the event's own
+ * snapshot when the agent is gone. Without that branch every agent's event
+ * read as `(deleted user)`, which is the one reading it is not.
+ */
 function actorDisplay(event: AuditEvent): string {
-	if (event.actor_type === "system") return "system";
-	if (event.actor_type === "anonymous") return "anonymous";
+	if (event.actor_kind === "system") return "system";
+	if (event.actor_kind === "anonymous") return "anonymous";
+	if (event.actor_kind === "agent" || event.actor_kind === "external") {
+		return event.actor_name ?? event.actor_kind;
+	}
 	return event.actor ? `@${event.actor.username}` : "(deleted user)";
 }
 

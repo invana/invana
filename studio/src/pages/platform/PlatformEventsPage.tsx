@@ -159,14 +159,18 @@ function FilterBar({
 }
 
 function EventRow({ event }: { event: AuditEvent }) {
+	// An agent row carries a null `actor` and its name in `actor_name`, so it
+	// needs its own branch — without it every agent read as `(deleted)`.
 	const actor =
-		event.actor_type === "system"
+		event.actor_kind === "system"
 			? "system"
-			: event.actor_type === "anonymous"
+			: event.actor_kind === "anonymous"
 				? "anonymous"
-				: event.actor
-					? `@${event.actor.username}`
-					: "(deleted)";
+				: event.actor_kind === "agent" || event.actor_kind === "external"
+					? (event.actor_name ?? event.actor_kind)
+					: event.actor
+						? `@${event.actor.username}`
+						: "(deleted)";
 	const time = new Date(event.created_at).toLocaleString();
 	return (
 		<li className="border border-border rounded-md p-2.5 hover:bg-muted/30 transition-colors">

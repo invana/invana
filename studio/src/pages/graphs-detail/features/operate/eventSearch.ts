@@ -13,7 +13,7 @@ export function matchesEventSearch(event: AuditEvent, query: string): boolean {
 		event.action,
 		event.actor?.username,
 		event.actor?.display_name,
-		event.actor_type,
+		event.actor_kind,
 		event.target_kind,
 		event.target_id,
 		JSON.stringify(event.details),
