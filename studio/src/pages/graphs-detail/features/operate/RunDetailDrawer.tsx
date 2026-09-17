@@ -19,12 +19,18 @@
  * engine stamps each line with the `task_key` its trace gave the step — so the
  * debugging loop (*which one was slow → what did it say*) never leaves the
  * column.
+ *
+ * **And it stays an overview.** The task table, the flow, the full log, what
+ * landed and `result.json` are `More`, and `More` opens the **run dashboard**
+ * as a page (SR13 · SR36) — a panel that tried to be the dashboard would be a
+ * dashboard in 420px.
  */
 
 import { formatDuration } from "@/lib/time";
 import { runsApi } from "@/services/api/runs";
 import type { RunNode } from "@/types/run";
 import {
+	Button,
 	Eyebrow,
 	MetricGrid,
 	MetricTile,
@@ -34,6 +40,7 @@ import {
 	type TaskGanttTask,
 } from "@invana/ui";
 import { useQuery } from "@tanstack/react-query";
+import { LayoutDashboard } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const LIVE_STATUSES = new Set(["queued", "running"]);
@@ -42,19 +49,29 @@ export interface RunDetailDrawerProps {
 	username: string;
 	graphSlug: string;
 	runId: string;
+	/** `More` — opens this run's dashboard as a page (SR13). */
+	onOpenDashboard?: (runId: string) => void;
 }
 
 export function RunDetailDrawer({
 	username,
 	graphSlug,
 	runId,
+	onOpenDashboard,
 }: RunDetailDrawerProps) {
 	// **One detail for every kind of run.** There used to be two, chosen by
 	// looking the id up in the journal, because an import job id and a run id
 	// looked alike and only the row knew which was which. There is one record
 	// now, so there is nothing to discriminate
 	// (task-model-migration.md § 6.7).
-	return <RunDetail username={username} graphSlug={graphSlug} id={runId} />;
+	return (
+		<RunDetail
+			username={username}
+			graphSlug={graphSlug}
+			id={runId}
+			onOpenDashboard={onOpenDashboard}
+		/>
+	);
 }
 
 /**
@@ -71,10 +88,12 @@ function RunDetail({
 	username,
 	graphSlug,
 	id,
+	onOpenDashboard,
 }: {
 	username: string;
 	graphSlug: string;
 	id: string;
+	onOpenDashboard?: (runId: string) => void;
 }) {
 	const trace = useQuery({
 		queryKey: ["runs", username, graphSlug, id] as const,
@@ -175,6 +194,20 @@ function RunDetail({
 					</p>
 				)}
 			</div>
+
+			{onOpenDashboard ? (
+				<div className="shrink-0 border-t p-2">
+					<Button
+						variant="outline"
+						size="sm"
+						className="w-full"
+						onClick={() => onOpenDashboard(id)}
+					>
+						<LayoutDashboard className="h-4 w-4" />
+						More
+					</Button>
+				</div>
+			) : null}
 		</div>
 	);
 }

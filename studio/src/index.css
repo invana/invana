@@ -42,6 +42,10 @@
    classes (e.g. data-[state=checked]:translate-x-5) are never generated and
    the controls render visually frozen. Scan the package explicitly. */
 @source "../node_modules/@invana/forms/dist";
+/* Same for @invana/dashboard (the panel bands) and @invana/editor (the
+   code block its `code` panel renders through) — dist JS only, no CSS. */
+@source "../node_modules/@invana/dashboard/dist";
+@source "../node_modules/@invana/editor/dist";
 
 /* No `@theme inline` colour block here any more. It existed because Studio
    imported only the theme files, whose `--color-*` live inside `[data-theme]`

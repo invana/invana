@@ -381,8 +381,8 @@ export interface TaskRunSummary {
 	/** What it was about, as the opener wrote it — `Import news-tv`. */
 	body: string | null;
 	/** `template:<key>@<v>` · `generated` · `envelope` · `promoted:<key>`. */
-	plan_source: string | null;
-	plan_version: number;
+	plan_origin: string | null;
+	plan_revision: number;
 	replans: number;
 	agent_id: string | null;
 	task_id: string | null;

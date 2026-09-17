@@ -27,7 +27,9 @@ import {
 	Boxes,
 	Database,
 	GitBranch,
+	LayoutDashboard,
 	ListTree,
+	SquareActivity,
 	Workflow,
 } from "lucide-react";
 import type { ElementType } from "react";
@@ -169,4 +171,92 @@ export function clickBehaviour(
 	if (nodeKind === "agent") return "select";
 	if (nodeKind === "task") return "navigate";
 	return "inert";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Declared kinds — the boards that are not drawn
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A board is either **drawn** or **declared**, and `renders` is the trait that
+ * says which ([boards-migration § 5](../../../../../docs/for-developers/building-engine/boards-migration.md)).
+ *
+ * The six above are drawn: elements at positions, a camera, layers, a layout
+ * engine. These two are declared: panels from a closed set, bound to one
+ * record, laid out by the spec ([CV12](../../../../../docs/for-developers/modules/explore/features/canvases.md)).
+ * They share the page host, the tab strip and the id shape; they share no
+ * drawing code, which is why `renders` is the **only** thing the host branches
+ * on.
+ *
+ * `kind` stays one flat axis — a declared row simply carries no `nodes`,
+ * `edges`, `footer`, `hasLayers` or `writesFromGesture`, because a dashboard
+ * has no legend and no gesture. That is § 5.1's table, as a union rather than
+ * as six fields nobody fills in.
+ */
+export type DeclaredKind = "run" | "task_run";
+
+export type BoardKind = CanvasKind | DeclaredKind;
+
+export interface DeclaredKindSpec {
+	kind: DeclaredKind;
+	renders: "dashboard";
+	label: string;
+	icon: ElementType;
+	/** Which drawer opens it. */
+	panel: string;
+	/** What `subject_id` names — the record every panel binds to. */
+	subject: string;
+}
+
+export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
+	run: {
+		kind: "run",
+		renders: "dashboard",
+		label: "Run",
+		icon: LayoutDashboard,
+		// `More` on a run in the Runs drawer (SR13).
+		panel: "tasks",
+		subject: "a root task_runs.id",
+	},
+	task_run: {
+		kind: "task_run",
+		renders: "dashboard",
+		label: "Step",
+		icon: SquareActivity,
+		// A task on the run dashboard's flow (SR18) — never a drawer row of its own.
+		panel: "tasks",
+		subject: "one attempt of a task — a child task_runs.id",
+	},
+};
+
+export type BoardKindSpec =
+	| (CanvasKindSpec & { renders: "canvas" })
+	| DeclaredKindSpec;
+
+/** The whole axis, in one table — what the page host reads. */
+export const BOARD_KINDS: Record<BoardKind, BoardKindSpec> = {
+	...(Object.fromEntries(
+		Object.entries(CANVAS_KINDS).map(([kind, spec]) => [
+			kind,
+			{ ...spec, renders: "canvas" as const },
+		]),
+	) as Record<CanvasKind, CanvasKindSpec & { renders: "canvas" }>),
+	...DECLARED_KINDS,
+};
+
+/** `run:9f2c…` — a page's id is its kind and the record it is bound to (SR36). */
+export function boardPageId(kind: BoardKind, subjectId: string): string {
+	return `${kind}:${subjectId}`;
+}
+
+/** The kind and subject behind a page id, for a kind that is declared. */
+export function declaredPage(
+	id: string,
+): { kind: DeclaredKind; subjectId: string } | null {
+	const at = id.indexOf(":");
+	if (at < 0) return null;
+	const kind = id.slice(0, at);
+	return kind in DECLARED_KINDS
+		? { kind: kind as DeclaredKind, subjectId: id.slice(at + 1) }
+		: null;
 }

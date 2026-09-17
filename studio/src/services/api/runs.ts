@@ -412,11 +412,18 @@ export interface TraceRead {
 	run_id: string;
 	workflow_key: string;
 	status: string;
+	/** The ask this run carries — `nl` · `ql` · `import`. */
+	ask_kind: string | null;
+	/** What it was about, in the words the opener wrote — the dashboard's crumb. */
+	body: string | null;
+	/** The run's own `result.json` — null until the runtime writes one (SR34). */
+	result: Record<string, unknown> | null;
 	outcome: string | null;
 	agent_id: string | null;
 	agent_version: number | null;
-	plan_source: string | null;
-	plan_version: number;
+	/** `authored:<id>` · `generated` · `reused:<id>` · `template:<key>@<v>`. */
+	plan_origin: string | null;
+	plan_revision: number;
 	started_at: string | null;
 	finished_at: string | null;
 	duration_ms: number | null;
@@ -443,9 +450,24 @@ export interface TraceStepRead {
 	input: Record<string, unknown> | null;
 	output: Record<string, unknown> | null;
 	error: Record<string, unknown> | null;
+	/** The arguments this attempt ran with, after `${…}` binding (SR33). */
+	args: Record<string, unknown> | null;
+	/** What it spends, from the catalogue entry its `task_key` names. */
+	bound: string | null;
+	/** The plan's own id for this node, and the lane it ran in. */
+	step_key: string | null;
+	lane: string | null;
+	/** This task run's `result.json` — null until the runtime writes one. */
+	result: Record<string, unknown> | null;
 	skills_offered: string[];
 	skills_applied: string[];
-	child_thinking_id: string | null;
+	/**
+	 * The run this node delegated, if it delegated one.
+	 *
+	 * `child_run_id` is the engine's name for it — the field was read as
+	 * `child_thinking_id` here, so the delegated child never rendered.
+	 */
+	child_run_id: string | null;
 }
 
 // ── Projection templates (projections.md § 5 — the templates page) ──────────

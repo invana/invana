@@ -36,7 +36,7 @@ const LIVE = ["queued", "running"];
 /** A plan reads better than an id: `nl-single@1` beats `template:nl-single@1`. */
 function askTitle(t: TaskRunSummary): string {
 	if (t.task_title) return t.task_title;
-	const source = t.plan_source ?? "";
+	const source = t.plan_origin ?? "";
 	if (source.startsWith("template:")) return source.slice("template:".length);
 	if (source === "generated") return `${t.workflow_key} · planned`;
 	return t.workflow_key;

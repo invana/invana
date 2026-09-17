@@ -35,6 +35,8 @@ export interface TasksStackPanelProps {
 	graphSlug: string;
 	/** The dataset the inspector's provenance line asked for. */
 	selectedStepId: string | null;
+	/** `More` on a run — opens its dashboard as a page (SR13 · SR36). */
+	onOpenRunDashboard?: (runId: string) => void;
 	onOpenPlanCanvas?: (key: string) => void;
 	onOpenAgent?: (agentId: string) => void;
 	planExportUrl?: (key: string) => string;
@@ -44,6 +46,7 @@ export function TasksStackPanel({
 	username,
 	graphSlug,
 	selectedStepId,
+	onOpenRunDashboard,
 	onOpenPlanCanvas,
 	onOpenAgent,
 	planExportUrl,
@@ -99,6 +102,7 @@ export function TasksStackPanel({
 					ui,
 					runId: tasks.runId,
 					onOpenRun: tasks.openRun,
+					onOpenDashboard: onOpenRunDashboard,
 					status: runStatus,
 					onStatus: setRunStatus,
 					defaultSize: size("runs"),

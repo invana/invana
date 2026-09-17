@@ -20,6 +20,7 @@ from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime import emissions, services
+from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.interpreter import TaskRuntime
 from invana.runtime.models import RunStatus, TaskPrompt
 from invana.runtime.projections import (
@@ -360,6 +361,13 @@ async def get_trace(
             input=step.input,
             output=step.output,
             error=step.error,
+            args=step.args,
+            # The bound belongs to the catalogue entry, not to the run — read it
+            # where it is declared so the two can never disagree (SR33).
+            bound=_bound_of(step.task_key),
+            step_key=step.step_key,
+            lane=step.lane,
+            result=step.result,
             skills_offered=step.skills_offered or [],
             skills_applied=step.skills_applied or [],
             child_run_id=delegated.get(step.id),
@@ -367,9 +375,16 @@ async def get_trace(
         for step in steps
     ]
     return TraceRead(
-        parent_run_id=run.id,
+        # `run_id`, not `parent_run_id`: this is the run being read, not a
+        # parent of it. The rename to `parent_run_id` landed on the argument
+        # and not on the field, and every call to this route raised a
+        # ValidationError until it was put back.
+        run_id=run.id,
         workflow_key=run.workflow_key,
         status=run.status,
+        ask_kind=run.ask_kind,
+        body=run.body,
+        result=run.result,
         outcome=run.outcome,
         agent_id=run.agent_id,
         agent_version=run.agent_version,
@@ -390,6 +405,17 @@ def _duration_ms(start, end) -> int | None:
     if start is None or end is None:
         return None
     return int((end - start).total_seconds() * 1000)
+
+
+def _bound_of(task_key: str) -> str | None:
+    """What a step spends, from the catalogue entry its ``task_key`` names.
+
+    A root run names a plan rather than an entry, and a generated plan may name
+    a key the catalogue does not carry — both read as ``None`` rather than as
+    ``none``, which is a bound an entry can actually declare.
+    """
+    entry = CATALOGUE.get(task_key)
+    return entry.bound.value if entry else None
 
 
 # ---------------------------------------------------------------------------

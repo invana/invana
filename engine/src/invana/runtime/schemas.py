@@ -175,6 +175,22 @@ class TraceStep(BaseModel):
     input: dict | None = None
     output: dict | None = None
     error: dict | None = None
+    #: The arguments this attempt actually ran with, after ``${…}`` binding —
+    #: what the step dashboard's **Input** band reads (SR33). Distinct from
+    #: ``input``: that is the digest a step chose to record, this is the
+    #: resolved request.
+    args: dict | None = None
+    #: What this step spends, from the catalogue entry its ``task_key`` names.
+    #: Read from ``CATALOGUE`` rather than stored, so a bound never disagrees
+    #: with the entry it belongs to.
+    bound: str | None = None
+    #: Where it sits — the plan's own id for this node, and the lane it ran in
+    #: when its parent fanned out.
+    step_key: str | None = None
+    lane: str | None = None
+    #: ``result.json`` for this task run (SR17). ``None`` until the runtime
+    #: writes one — a band with no record is absent, not zero (SR34).
+    result: dict | None = None
     # Two lists, two certainties: offered is a fact about the prompt, applied is
     # the model's own report (RT3).
     skills_offered: list = Field(default_factory=list)
@@ -191,6 +207,10 @@ class TraceRead(BaseModel):
     run_id: str
     workflow_key: str
     status: str
+    #: The ask this run carries — ``nl`` · ``ql`` · ``import``.
+    ask_kind: str | None = None
+    #: What it was about, in the words the opener wrote — the dashboard's crumb.
+    body: str | None = None
     outcome: str | None = None
     agent_id: str | None = None
     agent_version: int | None = None
@@ -201,6 +221,9 @@ class TraceRead(BaseModel):
     duration_ms: int | None = None
     tokens_in: int = 0
     tokens_out: int = 0
+    #: The run's own ``result.json`` — the merge of its tasks' (SR17). ``None``
+    #: until the runtime writes one.
+    result: dict | None = None
     steps: list[TraceStep] = []
     emissions: list[EmissionRead] = []
     error: dict | None = None

@@ -33,6 +33,8 @@ export interface RunsDrawerProps {
 	/** `&run=` — the run whose detail replaces this drawer's body. */
 	runId: string | null;
 	onOpenRun: (id: string | null) => void;
+	/** `More` on a drilled-in run — opens its dashboard as a page (SR13). */
+	onOpenDashboard?: (runId: string) => void;
 	/** The dataset the inspector's provenance line asked for. */
 	status: string | null;
 	onStatus: (s: string | null) => void;
@@ -47,6 +49,7 @@ export function runsDrawerSection({
 	ui,
 	runId,
 	onOpenRun,
+	onOpenDashboard,
 	status,
 	onStatus,
 	defaultSize,
@@ -89,6 +92,7 @@ export function runsDrawerSection({
 						username={username}
 						graphSlug={graphSlug}
 						runId={runId}
+						onOpenDashboard={onOpenDashboard}
 					/>
 				) : (
 					<ImportsJournalBody

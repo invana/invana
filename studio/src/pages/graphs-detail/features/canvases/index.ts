@@ -29,12 +29,20 @@ export {
 } from "@/pages/graphs-detail/features/canvases/captureBanner";
 
 export {
+	BOARD_KINDS,
 	CANVAS_KINDS,
+	DECLARED_KINDS,
+	boardPageId,
 	clickBehaviour,
+	declaredPage,
 	specFor,
 } from "@/pages/graphs-detail/features/canvases/canvasKinds";
 export type {
+	BoardKind,
+	BoardKindSpec,
 	CanvasKind,
 	CanvasKindSpec,
 	ClickBehaviour,
+	DeclaredKind,
+	DeclaredKindSpec,
 } from "@/pages/graphs-detail/features/canvases/canvasKinds";

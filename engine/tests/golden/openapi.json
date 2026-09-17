@@ -9928,6 +9928,28 @@
             ],
             "title": "Agent Version"
           },
+          "ask_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Kind"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -9998,6 +10020,18 @@
             "title": "Plan Revision",
             "type": "integer"
           },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -10052,9 +10086,32 @@
       "TraceStep": {
         "description": "One step, with everything it is honest to show about how it ran.",
         "properties": {
+          "args": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Args"
+          },
           "attempt": {
             "title": "Attempt",
             "type": "integer"
+          },
+          "bound": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound"
           },
           "child_run_id": {
             "anyOf": [
@@ -10127,6 +10184,17 @@
             "title": "Label",
             "type": "string"
           },
+          "lane": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lane"
+          },
           "output": {
             "anyOf": [
               {
@@ -10138,6 +10206,18 @@
               }
             ],
             "title": "Output"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
           },
           "seq": {
             "title": "Seq",
@@ -10168,6 +10248,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "step_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Key"
           },
           "task_key": {
             "title": "Task Key",

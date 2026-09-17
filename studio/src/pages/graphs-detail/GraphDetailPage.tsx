@@ -22,8 +22,12 @@ import {
 import { useSessions } from "@/pages/graphs-detail/features/ask/assistant/useSessions";
 import { TemplatesPanel } from "@/pages/graphs-detail/features/ask/projections/TemplatesPanel";
 import {
+	BOARD_KINDS,
 	CANVAS_KINDS,
 	type CanvasKind,
+	type DeclaredKind,
+	boardPageId,
+	declaredPage,
 } from "@/pages/graphs-detail/features/canvases";
 import {
 	STATE_THUMB_MAX_EDGE,
@@ -52,6 +56,10 @@ import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
 import { TasksStackPanel } from "@/pages/graphs-detail/features/operate/TasksStackPanel";
+import {
+	RunDashboardPage,
+	StepDashboardPage,
+} from "@/pages/graphs-detail/features/operate/dashboards";
 import { SetupLock } from "@/pages/graphs-detail/features/setup/SetupLock";
 import { useOnboarding } from "@/pages/graphs-detail/features/setup/useOnboarding";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
@@ -140,6 +148,20 @@ import { toast } from "sonner";
 
 /** The page that is always open and can never be closed (graph-detail-page.md G6). */
 const GRAPH_PAGE_ID = "graph";
+
+/**
+ * A declared board the tab strip is holding open.
+ *
+ * `subjectId` is the record every panel on it binds to — a run's id, or one
+ * attempt of a task — and `runId` is the trace both kinds read, which is why a
+ * step board carries it rather than fetching its own
+ * (see-what-ran.md SR30 · SR36).
+ */
+interface OpenBoard {
+	kind: DeclaredKind;
+	subjectId: string;
+	runId: string;
+}
 
 /** The derived union (stitch-models.md ST3) — a page, owned by no model. */
 const GLOBAL_MODEL_PAGE_ID = "global-model";
@@ -314,6 +336,23 @@ export function GraphDetailPage() {
 	// Which of the six kinds the main area is drawing. `data` is the canvas the
 	// Explorer has always shown; the rest are opened from their panel.
 	const [workKind, setWorkKind] = useState<CanvasKind | null>(null);
+	// The **declared** boards that are open — a run dashboard, and a step's
+	// (see-what-ran.md SR36). They are pages like any other, keyed
+	// `<kind>:<subject_id>`, so the tab strip carries them beside the canvases
+	// and `More` opens one rather than growing the drawer (SR13 · CV14).
+	const [boards, setBoards] = useState<OpenBoard[]>([]);
+	const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
+
+	// Opening a board focuses it, the way opening a canvas focuses that tab.
+	const openBoard = useCallback((board: OpenBoard) => {
+		const id = boardPageId(board.kind, board.subjectId);
+		setBoards((open) =>
+			open.some((b) => b.subjectId === board.subjectId)
+				? open
+				: [...open, board],
+		);
+		setActiveBoardId(id);
+	}, []);
 	// Which model the Model panel has open, and which of its types is selected —
 	// the selection drives the form that spans the main column (model-editor.md ME6).
 	// Sessions used to be a left-rail panel. Links carrying `?panel=sessions`
@@ -1961,6 +2000,9 @@ export function GraphDetailPage() {
 				username={username as string}
 				graphSlug={graphSlug as string}
 				selectedStepId={selectedStepId}
+				onOpenRunDashboard={(runId) =>
+					openBoard({ kind: "run", subjectId: runId, runId })
+				}
 				onOpenPlanCanvas={(key) => {
 					setSelectedWorkflowKey(key);
 					setWorkKind("workflow");
@@ -2151,19 +2193,30 @@ export function GraphDetailPage() {
 	// SU19), and the wizard is the graph page's content — so asking for it makes
 	// the graph page active, whatever else was open. Nothing is closed: the other
 	// pages keep their state and their tabs.
+	// A focused board is the active page, the way an open wizard is (G26): it is
+	// what the reader last asked for, and every other page keeps its tab and its
+	// state behind it.
+	const focusedBoard =
+		activeBoardId &&
+		boards.some((b) => boardPageId(b.kind, b.subjectId) === activeBoardId)
+			? activeBoardId
+			: null;
+
 	const activePageId = onboardingOpen
 		? GRAPH_PAGE_ID
-		: allModelsOpen
-			? ALL_MODELS_PAGE_ID
-			: globalModelOpen
-				? GLOBAL_MODEL_PAGE_ID
-				: workKind === "model" && modelPageId
-					? modelPageId
-					: workCanvas && workPageId
-						? workPageId
-						: activeCanvasId
-							? `canvas:${activeCanvasId}`
-							: GRAPH_PAGE_ID;
+		: focusedBoard
+			? focusedBoard
+			: allModelsOpen
+				? ALL_MODELS_PAGE_ID
+				: globalModelOpen
+					? GLOBAL_MODEL_PAGE_ID
+					: workKind === "model" && modelPageId
+						? modelPageId
+						: workCanvas && workPageId
+							? workPageId
+							: activeCanvasId
+								? `canvas:${activeCanvasId}`
+								: GRAPH_PAGE_ID;
 
 	const pages: CanvasPageDef[] = [
 		{
@@ -2248,6 +2301,43 @@ export function GraphDetailPage() {
 					},
 				]
 			: []),
+		// The declared boards — a run dashboard and a step's. `renders` is the
+		// only thing that picks the body (boards-migration § 5); the strip, the
+		// title and the close are the same as every other page's.
+		...boards.map((board) => ({
+			id: boardPageId(board.kind, board.subjectId),
+			title: BOARD_KINDS[board.kind].label,
+			icon: BOARD_KINDS[board.kind].icon,
+			content:
+				board.kind === "run" ? (
+					<RunDashboardPage
+						username={username as string}
+						graphSlug={graphSlug as string}
+						runId={board.runId}
+						onOpenStep={(stepId) =>
+							openBoard({
+								kind: "task_run",
+								subjectId: stepId,
+								runId: board.runId,
+							})
+						}
+					/>
+				) : (
+					<StepDashboardPage
+						username={username as string}
+						graphSlug={graphSlug as string}
+						runId={board.runId}
+						stepId={board.subjectId}
+						onOpenStep={(stepId) =>
+							openBoard({
+								kind: "task_run",
+								subjectId: stepId,
+								runId: board.runId,
+							})
+						}
+					/>
+				),
+		})),
 		...(workPageId && workCanvas && workTarget
 			? [
 					{
@@ -2274,6 +2364,13 @@ export function GraphDetailPage() {
 	// putting the page state that produced it back, which is why this dispatches
 	// rather than setting one id.
 	const selectPage = (id: string) => {
+		// A declared board is reached by its id alone — there is no panel state
+		// behind it to put back, which is what `subject_id` buys.
+		if (declaredPage(id)) {
+			setActiveBoardId(id);
+			return;
+		}
+		setActiveBoardId(null);
 		if (id === GRAPH_PAGE_ID) {
 			setWorkKind(null);
 			setGlobalModelOpen(false);
@@ -2309,6 +2406,14 @@ export function GraphDetailPage() {
 	// Closing a page is closing whatever opened it. The graph page has no close —
 	// it is the resting state of the region, not a tab (G6).
 	const closePage = (id: string) => {
+		const board = declaredPage(id);
+		if (board) {
+			setBoards((open) => open.filter((b) => b.subjectId !== board.subjectId));
+			// Closing the focused board hands the strip back to whatever was
+			// behind it, rather than to the board's own neighbour.
+			setActiveBoardId((current) => (current === id ? null : current));
+			return;
+		}
 		if (id.startsWith("canvas:")) {
 			void closeCanvasTab(id.slice("canvas:".length));
 			return;

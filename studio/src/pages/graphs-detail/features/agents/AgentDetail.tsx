@@ -67,7 +67,7 @@ import { useEffect, useMemo, useState } from "react";
 
 /** `template nl-compare@3 · 7 steps · 1 replan` — where the plan came from. */
 function planProvenance(plan: TaskRunSummary): string {
-	const source = plan.plan_source ?? "no plan recorded";
+	const source = plan.plan_origin ?? "no plan recorded";
 	const bits = [
 		source.startsWith("template:")
 			? `template ${source.slice("template:".length)}`

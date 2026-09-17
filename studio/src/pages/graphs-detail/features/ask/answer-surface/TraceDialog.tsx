@@ -83,8 +83,8 @@ export function TraceDialog({
 								{trace.data.tokens_in || trace.data.tokens_out
 									? ` · ${trace.data.tokens_in} in · ${trace.data.tokens_out} out`
 									: ""}
-								{trace.data.plan_source
-									? ` · plan ${trace.data.plan_source}`
+								{trace.data.plan_origin
+									? ` · plan ${trace.data.plan_origin}`
 									: ""}
 							</>
 						) : (
@@ -223,11 +223,11 @@ function StepDetail({
 			{/* A delegated run nests under the step that spawned it (RT4), collapsed
 			    by default: the parent's trace is the subject, and the child is a
 			    detail of one of its steps rather than a second story beside it. */}
-			{step.child_thinking_id ? (
+			{step.child_run_id ? (
 				<ChildTrace
 					username={username}
 					graphSlug={graphSlug}
-					runId={step.child_thinking_id}
+					runId={step.child_run_id}
 				/>
 			) : null}
 		</div>
