@@ -110,7 +110,7 @@ export interface ComposerConfig {
  * message, so it's read directly — robust even when that reply errored or was a
  * rerun. Older rows predate the field, so it falls back to inferring from `via`
  * ("<provider> · <model>" for NL, "Cypher"/"Gremlin" for QL). Operation turns
- * (expand/load, docs/for-developers/modules/explore/features/canvases.md) carry a ql mode but aren't the user's composer choice,
+ * (expand/load, docs/for-developers/modules/explore/features/boards.md) carry a ql mode but aren't the user's composer choice,
  * so they're skipped. Null until messages load — the composer then keeps the
  * user's current selection.
  */

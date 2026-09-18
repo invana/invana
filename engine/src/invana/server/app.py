@@ -95,7 +95,7 @@ def create_app() -> FastAPI:
     """Build and return the Invana FastAPI application."""
     from invana.server.admin.views import mount_admin
     from invana.server.agents.routes import agents_router, atlas_agent_router
-    from invana.server.canvases.routes import canvases_router
+    from invana.server.boards.routes import boards_router
     from invana.server.explorer.routes import explorer_router
     from invana.server.graphs.routes import graph_router, graphs_collection_router
     from invana.server.health import health_router
@@ -182,7 +182,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(runs_router)
     app.include_router(templates_router)
-    app.include_router(canvases_router)
+    app.include_router(boards_router)
     app.include_router(explorer_router)
     app.include_router(events_router)
     app.include_router(graph_events_router)

@@ -14,7 +14,7 @@
 import type { CanvasProps } from "@invana/canvas-react";
 import { cssColorToNumber } from "@invana/graph";
 
-// `CanvasConfig` isn't re-exported by canvas-react — derive it from `<Canvas config>`.
+// `CanvasConfig` isn't re-exported by canvas-react — derive it from `<Board config>`.
 type CanvasConfig = NonNullable<CanvasProps["config"]>;
 
 // Fallbacks (the `default-dark` grey/green tokens) used only if a var can't be

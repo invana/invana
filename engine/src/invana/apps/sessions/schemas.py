@@ -59,7 +59,7 @@ class SetFeedback(BaseModel):
 
 class RecordOperation(BaseModel):
     """A client-driven canvas operation to log as a session turn
-    (docs/for-developers/modules/explore/features/canvases.md).
+    (docs/for-developers/modules/explore/features/boards.md).
 
     Only ``load`` ("Load to canvas") is accepted here — no query executes, so the
     client supplies the referenced query + counts. ``expand`` is recorded
@@ -104,7 +104,7 @@ class SessionMessageRead(BaseModel):
     content: str
     status: SessionMessageStatus | None = None
     # "expand" | "load" when this turn is a canvas operation, not a composer query
-    # (docs/for-developers/modules/explore/features/canvases.md). Null on a normal NL/QL turn.
+    # (docs/for-developers/modules/explore/features/boards.md). Null on a normal NL/QL turn.
     operation: str | None = None
     # "nl" | "ql" — how the ask was started, so the composer restores the mode on
     # reopen. Null on rows written before this field existed.
@@ -214,7 +214,7 @@ class RerunResponse(BaseModel):
 
 class OperationResponse(BaseModel):
     """The user/assistant pair recorded for a canvas operation
-    (docs/for-developers/modules/explore/features/canvases.md)."""
+    (docs/for-developers/modules/explore/features/boards.md)."""
 
     user_message: SessionMessageRead
     assistant_message: SessionMessageRead

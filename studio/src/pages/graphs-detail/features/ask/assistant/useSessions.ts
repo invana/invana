@@ -465,7 +465,7 @@ export function useSessions(
 		}
 	};
 
-	// Log an explicit "Load to canvas" as an operation turn (docs/for-developers/modules/explore/features/canvases.md), then
+	// Log an explicit "Load to canvas" as an operation turn (docs/for-developers/modules/explore/features/boards.md), then
 	// refetch the thread + list so it shows. No-op without an active session.
 	const recordLoad = async (body: RecordOperationBody) => {
 		if (!activeSessionId) return;

@@ -1,9 +1,9 @@
-import { useCreateCanvasStateMutation } from "@/hooks/queries/useCanvasStates";
+import { useCreateCanvasStateMutation } from "@/hooks/queries/useBoardVersions";
 import {
-	useCanvasesQuery,
+	useBoardsQuery,
 	useCreateCanvasMutation,
 	useUpdateCanvasMutation,
-} from "@/hooks/queries/useCanvases";
+} from "@/hooks/queries/useBoards";
 import {
 	useGraphConnectionQuery,
 	useGraphQuery,
@@ -28,16 +28,16 @@ import {
 	type DeclaredKind,
 	boardPageId,
 	declaredPage,
-} from "@/pages/graphs-detail/features/canvases";
+} from "@/pages/graphs-detail/features/boards";
 import {
 	STATE_THUMB_MAX_EDGE,
 	captureBanner,
-} from "@/pages/graphs-detail/features/canvases";
-import { useCanvasStates } from "@/pages/graphs-detail/features/canvases";
+} from "@/pages/graphs-detail/features/boards";
+import { useBoardVersions } from "@/pages/graphs-detail/features/boards";
 import {
 	type CanvasPageHandle,
-	DataCanvasPage,
-} from "@/pages/graphs-detail/features/canvases";
+	DataBoardPage,
+} from "@/pages/graphs-detail/features/boards";
 import {
 	AllModelsCanvas,
 	GlobalModelPage,
@@ -83,8 +83,8 @@ import {
 	useRightSection,
 } from "@/pages/graphs-detail/shell/useRightSection";
 import { useSettingsPanel } from "@/pages/graphs-detail/shell/useSettingsPanel";
-import { canvasStatesApi } from "@/services/api/canvasStates";
-import { canvasesApi } from "@/services/api/canvases";
+import { boardVersionsApi } from "@/services/api/boardVersions";
+import { boardsApi } from "@/services/api/boards";
 import { ApiError } from "@/services/api/client";
 import { explorerApi } from "@/services/api/explorer";
 import { sessionsApi } from "@/services/api/sessions";
@@ -97,7 +97,7 @@ import {
 	startInteraction,
 	withInteraction,
 } from "@/services/telemetry/tracer";
-import type { Canvas, CanvasStateKind, CanvasStyling } from "@/types/canvas";
+import type { Board, BoardVersionCause, CanvasStyling } from "@/types/board";
 import {
 	type QueryLanguage,
 	hasOutstandingSetup,
@@ -199,7 +199,7 @@ const BACKEND_STORAGE_KEY = "explorer.canvas.backend";
 
 // Banner capture (a GPU image export) isn't free, so it's throttled: at most one
 // fresh capture per this window. Also the cadence of the periodic autosave that
-// keeps the sessions-list preview current (docs/for-developers/modules/explore/features/canvases.md Part A).
+// keeps the sessions-list preview current (docs/for-developers/modules/explore/features/boards.md Part A).
 const BANNER_MIN_INTERVAL_MS = 10_000;
 
 // Map query-result items (vertices / edges) to the canvas engine's GraphData
@@ -478,7 +478,7 @@ export function GraphDetailPage() {
 	// Full current canvas contents — drives the Inspector (`allItems` / `selected`)
 	// and the seed re-fed to a freshly-mounted canvas (e.g. on a backend remount).
 	// A fresh query *replaces* it; a node-expand *appends* to it (docs/for-developers/modules/explore/features/graph-canvas.md).
-	// Held per canvas by `useCanvasStates` (below), not per page — a second
+	// Held per canvas by `useBoardVersions` (below), not per page — a second
 	// canvas can hold its own contents at the same time. Resolved against the
 	// active one, so every caller below reads and writes exactly as before.
 	// Elements the graph no longer holds, found when the canvas reopened (GC5).
@@ -525,7 +525,7 @@ export function GraphDetailPage() {
 	// canvas's layout bridge after the first painted frame.
 	const runRef = useRef<Interaction | null>(null);
 
-	// The live canvas engine, lifted out of <Canvas> by <CanvasBridge>. Null until
+	// The live canvas engine, lifted out of <Board> by <CanvasBridge>. Null until
 	// the graph is fully wired; gates the header toolbar that depends on it.
 	const [canvas, setCanvas] = useState<GraphCanvas | null>(null);
 	const handleReady = useCallback((c: GraphCanvas | null) => setCanvas(c), []);
@@ -554,7 +554,7 @@ export function GraphDetailPage() {
 	// which is exactly the jump this avoids). Only genuine remounts — the
 	// backend switch above, which keys `ExplorerCanvas` on `backend` — reseed.
 
-	// Open canvas tabs (docs/for-developers/modules/explore/features/canvases.md) — the main-section tab strip. Each tab is a
+	// Open canvas tabs (docs/for-developers/modules/explore/features/boards.md) — the main-section tab strip. Each tab is a
 	// canvas backed 1:1 by a session; a tab is "active" when its backing session
 	// is the active query session, so switching tabs switches the session too and
 	// new queries belong to that canvas. `activeCanvasId` is therefore derived.
@@ -595,7 +595,7 @@ export function GraphDetailPage() {
 		setAllModelsOpen(true);
 	}, [settingsSection, selectedModelId]);
 	const createCanvas = useCreateCanvasMutation(username ?? "", graphSlug ?? "");
-	// Version history (docs/for-developers/modules/explore/features/canvases.md): capture a state after each canvas-mutating turn,
+	// Version history (docs/for-developers/modules/explore/features/boards.md): capture a state after each canvas-mutating turn,
 	// and fork a chosen state into a new canvas to "go back in time".
 	const createCanvasState = useCreateCanvasStateMutation(
 		username ?? "",
@@ -603,25 +603,25 @@ export function GraphDetailPage() {
 	);
 	// Used to refresh a canvas' sessions-list banner (and invalidate its cached
 	// preview) whenever we capture a new history state — so the banner always
-	// shows the latest image (docs/for-developers/modules/explore/features/canvases.md).
+	// shows the latest image (docs/for-developers/modules/explore/features/boards.md).
 	const updateCanvas = useUpdateCanvasMutation(username ?? "", graphSlug ?? "");
 	const [isRestoring, setIsRestoring] = useState(false);
 	// Session tutorial (docs/for-developers/modules/explore/features/graph-canvas.md) — auto-open once on a user's first session,
 	// reopenable from the "?" in the canvas header.
 	// Per-type styling (docs/for-developers/modules/explore/features/graph-canvas.md) for the active canvas — hydrated from it on open,
 	// edited in the StylingPanel, applied live by the renderer + persisted.
-	// Canvas list — used to resolve an existing session's canvas when opening it
+	// Board list — used to resolve an existing session's canvas when opening it
 	// from the sessions list (`handleOpenSession`). Titles/purposes for the tabs
 	// and edit dialog come from the session + a direct canvas fetch, not this.
-	const { data: canvasList } = useCanvasesQuery(username, graphSlug, {
+	const { data: canvasList } = useBoardsQuery(username, graphSlug, {
 		limit: 100,
 		includeArchived: true,
 	});
 	const activeCanvasId =
 		openTabs.find((t) => t.sessionId === activeSessionId)?.id ?? null;
 
-	// Canvas contents, per canvas. The five values and five setters below are the
-	// ones the page has always used — `useCanvasStates` just resolves them
+	// Board contents, per canvas. The five values and five setters below are the
+	// ones the page has always used — `useBoardVersions` just resolves them
 	// against the active canvas instead of holding one canvas's worth for the
 	// whole page (the-shell.md).
 	const {
@@ -636,7 +636,7 @@ export function GraphDetailPage() {
 		setSelectedId,
 		setMissingIds,
 		forget: forgetCanvasState,
-	} = useCanvasStates(activeCanvasId);
+	} = useBoardVersions(activeCanvasId);
 
 	// Switching the backend remounts the canvas (ExplorerCanvas keys on `backend`),
 	// which rebuilds the store from the GraphLayer seed. Reseed with the full
@@ -664,12 +664,12 @@ export function GraphDetailPage() {
 	useEffect(() => {
 		activeCanvasIdRef.current = activeCanvasId;
 	}, [activeCanvasId]);
-	// Throttle banner capture (docs/for-developers/modules/explore/features/canvases.md Part A): the last capture's timestamp + URL,
+	// Throttle banner capture (docs/for-developers/modules/explore/features/boards.md Part A): the last capture's timestamp + URL,
 	// so the periodic autosave and per-turn state-capture can reuse a fresh shot
 	// instead of re-extracting from PixiJS on every save.
 	const lastBannerAtRef = useRef(0);
 	const lastBannerUrlRef = useRef<string | null>(null);
-	// sessionId → canvasId for canvases that have a banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md),
+	// sessionId → boardId for canvases that have a banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md),
 	// so the Sessions list can show each session's canvas preview above its title.
 	// Only bannered canvases are mapped; their rows lazy-fetch the (heavy) image.
 	const bannerCanvasIdBySession = useMemo(() => {
@@ -699,7 +699,7 @@ export function GraphDetailPage() {
 		(next: CanvasStyling) => {
 			setStyling(next);
 			if (activeCanvasId && username && graphSlug) {
-				void canvasesApi.update(username, graphSlug, activeCanvasId, {
+				void boardsApi.update(username, graphSlug, activeCanvasId, {
 					styling: next,
 				});
 			}
@@ -799,7 +799,7 @@ export function GraphDetailPage() {
 		[setCanvasData, setSeedData, setSelectedId],
 	);
 
-	// ── Saved canvases + tabs (docs/for-developers/modules/explore/features/canvases.md) ─────────────────────────────────────────
+	// ── Saved canvases + tabs (docs/for-developers/modules/explore/features/boards.md) ─────────────────────────────────────────
 	// Node positions from the live canvas store, keyed by id — captured on save so
 	// a canvas reopens to the exact layout it was left in.
 	const capturePositions = useCallback(() => {
@@ -849,7 +849,7 @@ export function GraphDetailPage() {
 	// each node at its saved position (the force layout then only relaxes),
 	// mirroring the node-expand seeding path. Also restores the magnet toggle.
 	const paintFromCanvas = useCallback(
-		(c: Canvas) => {
+		(c: Board) => {
 			const items = c.snapshot?.items ?? [];
 			setCanvasData(items);
 			setSelectedId(null);
@@ -898,7 +898,7 @@ export function GraphDetailPage() {
 	);
 
 	// Capture a downscaled banner screenshot (docs/for-developers/modules/explore/features/graph-canvas.md), honouring the throttle
-	// (docs/for-developers/modules/explore/features/canvases.md Part A): "force" always captures; "throttle" reuses a shot younger
+	// (docs/for-developers/modules/explore/features/boards.md Part A): "force" always captures; "throttle" reuses a shot younger
 	// than BANNER_MIN_INTERVAL_MS (else captures a fresh one); "off" never does.
 	// Successful captures update the shared last-banner refs so the per-turn state
 	// capture can reuse them instead of re-extracting from PixiJS.
@@ -926,7 +926,7 @@ export function GraphDetailPage() {
 	// Persist the current view (snapshot + positions + latest query) into the
 	// active canvas. Called on blur (tab switch/close — `banner:"force"`), on the
 	// frequent change autosave (`banner:"off"`, cheap), and on the periodic
-	// autosave (`banner:"throttle"`, docs/for-developers/modules/explore/features/canvases.md). Non-fatal on failure so tab
+	// autosave (`banner:"throttle"`, docs/for-developers/modules/explore/features/boards.md). Non-fatal on failure so tab
 	// switching never blocks.
 	const persistActiveCanvas = useCallback(
 		async (opts?: { banner?: "force" | "throttle" | "off" }) => {
@@ -950,7 +950,7 @@ export function GraphDetailPage() {
 				)?.sourceQuery;
 			const banner = await captureBannerThrottled(opts?.banner ?? "force");
 			try {
-				await canvasesApi.update(username, graphSlug, activeCanvasId, {
+				await boardsApi.update(username, graphSlug, activeCanvasId, {
 					snapshot: { items },
 					positions: capturePositions(),
 					...(src ? { source_query: src } : {}),
@@ -974,13 +974,13 @@ export function GraphDetailPage() {
 		],
 	);
 
-	// Capture a version of the canvas after a canvas-mutating turn (docs/for-developers/modules/explore/features/canvases.md). Runs
+	// Capture a version of the canvas after a canvas-mutating turn (docs/for-developers/modules/explore/features/boards.md). Runs
 	// on a short delay so the force layout / render settles before we snapshot the
 	// positions + banner. Best-effort: a failure never disturbs the turn. Reads
 	// the *ref* for the active canvas so a delayed capture targets the right one.
 	const captureCanvasState = useCallback(
 		(
-			kind: CanvasStateKind,
+			kind: BoardVersionCause,
 			opts?: { messageId?: string; immediate?: boolean },
 		): Promise<{ ok: true } | { ok: false; reason: string }> => {
 			// Auto-captures wait for the force layout / render to settle; a manual
@@ -988,14 +988,14 @@ export function GraphDetailPage() {
 			const delay = opts?.immediate ? 0 : 1200;
 			return new Promise((resolve) => {
 				setTimeout(async () => {
-					const canvasId = activeCanvasIdRef.current;
-					if (!canvasId || !username || !graphSlug) {
+					const boardId = activeCanvasIdRef.current;
+					if (!boardId || !username || !graphSlug) {
 						return resolve({ ok: false, reason: "No active canvas." });
 					}
 					if (!canvas) {
 						return resolve({
 							ok: false,
-							reason: "Canvas isn't ready yet — try again in a moment.",
+							reason: "Board isn't ready yet — try again in a moment.",
 						});
 					}
 					// Count straight from the live store — the source of truth for what's
@@ -1045,13 +1045,13 @@ export function GraphDetailPage() {
 						.find(
 							(m) => m.role === "assistant" && m.sourceQuery && !m.operation,
 						)?.sourceQuery;
-					// A small, self-contained thumbnail for the history timeline (docs/for-developers/modules/explore/features/canvases.md
+					// A small, self-contained thumbnail for the history timeline (docs/for-developers/modules/explore/features/boards.md
 					// storage optimisation) — the engine's export sizes it directly via
 					// maxSize, so no separate downscale step.
 					const banner = captureBanner(canvas, STATE_THUMB_MAX_EDGE);
 					try {
 						await createCanvasState.mutateAsync({
-							canvasId,
+							boardId,
 							body: {
 								kind,
 								label,
@@ -1079,7 +1079,7 @@ export function GraphDetailPage() {
 					const listBanner = captureBanner(canvas);
 					if (listBanner) {
 						updateCanvas
-							.mutateAsync({ id: canvasId, data: { banner: listBanner } })
+							.mutateAsync({ id: boardId, data: { banner: listBanner } })
 							.catch(() => {});
 					}
 				}, delay);
@@ -1098,13 +1098,13 @@ export function GraphDetailPage() {
 		],
 	);
 
-	// Explicit "Save current state" (docs/for-developers/modules/explore/features/canvases.md): capture the live canvas now as a
+	// Explicit "Save current state" (docs/for-developers/modules/explore/features/boards.md): capture the live canvas now as a
 	// `manual` state, toasting the outcome. Lets the user snapshot a good layout
 	// on demand, independent of the per-turn auto-captures.
 	const handleSaveState = useCallback(async () => {
 		if (!activeCanvasId) return;
 		const res = await captureCanvasState("manual", { immediate: true });
-		if (res.ok) toast.success("Canvas state saved to history.");
+		if (res.ok) toast.success("Board state saved to history.");
 		else toast.error(res.reason);
 	}, [activeCanvasId, captureCanvasState]);
 
@@ -1117,7 +1117,7 @@ export function GraphDetailPage() {
 			if (id === activeCanvasId) return;
 			await persistActiveCanvas();
 			try {
-				const c = await canvasesApi.get(
+				const c = await boardsApi.get(
 					username as string,
 					graphSlug as string,
 					id,
@@ -1392,7 +1392,7 @@ export function GraphDetailPage() {
 	const runExpand = useCallback(
 		async (req: ExpandRequest): Promise<NeighborExpandResponse | null> => {
 			// Tag the expand with the active session so the engine logs it as a turn
-			// in that session's thread (docs/for-developers/modules/explore/features/canvases.md). No session → just paints, no log.
+			// in that session's thread (docs/for-developers/modules/explore/features/boards.md). No session → just paints, no log.
 			const tagged = activeSessionId
 				? ({
 						...req,
@@ -1405,7 +1405,7 @@ export function GraphDetailPage() {
 				if (res.returned === 0) {
 					toast.info("No more neighbours to load.");
 				} else {
-					// The canvas grew — capture a version (docs/for-developers/modules/explore/features/canvases.md).
+					// The canvas grew — capture a version (docs/for-developers/modules/explore/features/boards.md).
 					void captureCanvasState("expand");
 					if (activeSessionId) {
 						// The engine recorded an expand turn — refetch the thread so it shows.
@@ -1500,7 +1500,7 @@ export function GraphDetailPage() {
 		[paintCanvas],
 	);
 
-	// Explicit "Load to canvas" click (docs/for-developers/modules/explore/features/canvases.md): paint, then log a `load` turn in
+	// Explicit "Load to canvas" click (docs/for-developers/modules/explore/features/boards.md): paint, then log a `load` turn in
 	// the thread referencing the query that produced the result. Only the click
 	// logs — the automatic paints (session create / restore) call
 	// `handleLoadToCanvas` directly and stay silent.
@@ -1517,7 +1517,7 @@ export function GraphDetailPage() {
 				edge_count: result.data?.edges.length ?? 0,
 				execution_time_ms: result.execution_time_ms,
 			});
-			// Capture the loaded canvas as a version (docs/for-developers/modules/explore/features/canvases.md).
+			// Capture the loaded canvas as a version (docs/for-developers/modules/explore/features/boards.md).
 			void captureCanvasState("load", { messageId: message.id });
 		},
 		[handleLoadToCanvas, recordLoad, captureCanvasState],
@@ -1528,7 +1528,7 @@ export function GraphDetailPage() {
 	// so the guard is synchronous across a single run's two calls.
 	const canvasedSessionsRef = useRef<Set<string>>(new Set());
 
-	// A newly-started session gets its own canvas (docs/for-developers/modules/explore/features/canvases.md): create a canvas backed
+	// A newly-started session gets its own canvas (docs/for-developers/modules/explore/features/boards.md): create a canvas backed
 	// by that session (the engine copies its title + latest query) and open it as
 	// the active tab, then paint the result once it lands. Called first the moment
 	// the session is created — so the canvas shows up named after the session right
@@ -1541,7 +1541,7 @@ export function GraphDetailPage() {
 			if (result) {
 				handleLoadToCanvas(result);
 				// First paint of the new session's canvas — capture it as the opening
-				// version (docs/for-developers/modules/explore/features/canvases.md). The canvas tab registers below; the delayed
+				// version (docs/for-developers/modules/explore/features/boards.md). The canvas tab registers below; the delayed
 				// capture reads the (by-then active) canvas from the ref.
 				void captureCanvasState("query");
 			}
@@ -1670,7 +1670,7 @@ export function GraphDetailPage() {
 		if (restoredRef.current === activeSession.id) return;
 		// Restore from the latest real query, skipping expand/load operation turns
 		// (they don't repaint the whole canvas — re-running one would drop the base
-		// graph, docs/for-developers/modules/explore/features/canvases.md).
+		// graph, docs/for-developers/modules/explore/features/boards.md).
 		const latest = [...activeSession.messages]
 			.reverse()
 			.find((m) => m.role === "assistant" && m.sourceQuery && !m.operation);
@@ -1693,7 +1693,7 @@ export function GraphDetailPage() {
 		return () => clearTimeout(t);
 	}, [canvasData, activeCanvasId, persistActiveCanvas]);
 
-	// Periodic autosave (docs/for-developers/modules/explore/features/canvases.md Part A): every ~10s while a canvas is open, save
+	// Periodic autosave (docs/for-developers/modules/explore/features/boards.md Part A): every ~10s while a canvas is open, save
 	// with a throttled banner so the sessions-list preview stays current — not
 	// only on blur. Also catches layout-only changes (node drags) the change
 	// effect above misses (it keys on `canvasData`, not live positions).
@@ -1726,7 +1726,7 @@ export function GraphDetailPage() {
 		backToList();
 	}, [persistActiveCanvas, backToList]);
 
-	// "Go back in time" (docs/for-developers/modules/explore/features/canvases.md): fork the chosen state into a fresh session +
+	// "Go back in time" (docs/for-developers/modules/explore/features/boards.md): fork the chosen state into a fresh session +
 	// canvas (the current one is untouched). We hydrate the *live* canvas from the
 	// saved engine snapshot via `canvas.importState` (faithful — camera / styling /
 	// positions), then let the normal autosave persist it onto the new canvas row
@@ -1735,15 +1735,15 @@ export function GraphDetailPage() {
 	// mutates the store directly, and a competing setData would double-seed the
 	// WebGPU renderer (a known crash).
 	const handleForkState = useCallback(
-		async (stateId: string) => {
+		async (versionId: string) => {
 			if (!activeCanvasId || !canvas || !username || !graphSlug) return;
 			setIsRestoring(true);
 			try {
-				const state = await canvasStatesApi.get(
+				const state = await boardVersionsApi.get(
 					username,
 					graphSlug,
 					activeCanvasId,
-					stateId,
+					versionId,
 				);
 				const session = await sessionsApi.create(username, graphSlug, {});
 				const created = await createCanvas.mutateAsync({
@@ -1805,11 +1805,11 @@ export function GraphDetailPage() {
 	// above it belongs to `CanvasPagesViewPanel` in `mainSection`
 	// (graph-detail-page.md G4), not to this page.
 	const canvasContent = (
-		<DataCanvasPage
+		<DataBoardPage
 			ref={canvasPageRef}
 			username={username as string}
 			graphSlug={graphSlug as string}
-			canvasId={activeCanvasId}
+			boardId={activeCanvasId}
 			canvas={canvas}
 			sessionIdForTab={(id) =>
 				openTabs.find((t) => t.id === id)?.sessionId ?? null
@@ -1830,7 +1830,7 @@ export function GraphDetailPage() {
 			expandSchema={expandSchema}
 			propertyKeys={propertyKeys}
 			onExpand={runExpand}
-			onFork={(stateId) => void handleForkState(stateId)}
+			onFork={(versionId) => void handleForkState(versionId)}
 			isForking={isRestoring}
 			onSave={() => void handleSaveState()}
 			isSaving={createCanvasState.isPending}
@@ -2239,7 +2239,7 @@ export function GraphDetailPage() {
 		},
 		...openTabs.map((tab) => ({
 			id: `canvas:${tab.id}`,
-			title: sessionTitleById.get(tab.sessionId) ?? "Canvas",
+			title: sessionTitleById.get(tab.sessionId) ?? "Board",
 			icon: CANVAS_KINDS.data.icon,
 			// `keepMounted` is off until each canvas owns its own engine
 			// (the-shell.md), so only the active page's body is mounted — which is
@@ -2466,7 +2466,7 @@ export function GraphDetailPage() {
 
 	return (
 		// Lifted context: the live engine reaches the header toolbar, which lives
-		// in GraphDetail's header (a sibling of <Canvas>, outside its own provider).
+		// in GraphDetail's header (a sibling of <Board>, outside its own provider).
 		<CanvasContext.Provider value={canvas}>
 			<GraphDetail
 				// The last crumb is what is open — the canvas you are looking at,
@@ -2603,7 +2603,7 @@ export function GraphDetailPage() {
 					) : null
 				}
 				// The shared message bar — shows whatever was last pushed via
-				// Canvas.showMessage (e.g. a layout's "Running… / ready"); empty when idle.
+				// Board.showMessage (e.g. a layout's "Running… / ready"); empty when idle.
 				footerRightExtras={
 					canvas && activeSessionId ? <CanvasMessageBar /> : null
 				}

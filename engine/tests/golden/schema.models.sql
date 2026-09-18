@@ -35,13 +35,13 @@ CREATE INDEX ix_agents_parent_agent_id ON agents (parent_agent_id);
 
 CREATE INDEX ix_agents_status ON agents (status);
 
-CREATE TABLE canvas_states (
+CREATE TABLE board_versions (
 	id VARCHAR(36) NOT NULL, 
-	canvas_id VARCHAR(36) NOT NULL, 
+	board_id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
 	created_by_id VARCHAR(36) NOT NULL, 
 	message_id VARCHAR(36), 
-	kind VARCHAR(16) NOT NULL, 
+	cause VARCHAR(16) NOT NULL, 
 	label VARCHAR(255) NOT NULL, 
 	snapshot_gz BYTEA NOT NULL, 
 	source_query TEXT, 
@@ -52,47 +52,54 @@ CREATE TABLE canvas_states (
 	edge_count INTEGER NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	FOREIGN KEY(canvas_id) REFERENCES canvases (id) ON DELETE CASCADE, 
+	FOREIGN KEY(board_id) REFERENCES boards (id) ON DELETE CASCADE, 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
 	FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE, 
 	FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL
 );
 
-CREATE INDEX ix_canvas_states_canvas_id ON canvas_states (canvas_id);
+CREATE INDEX ix_board_versions_board_created ON board_versions (board_id, created_at);
 
-CREATE INDEX ix_canvas_states_created_by_id ON canvas_states (created_by_id);
+CREATE INDEX ix_board_versions_board_id ON board_versions (board_id);
 
-CREATE INDEX ix_canvas_states_graph_id ON canvas_states (graph_id);
+CREATE INDEX ix_board_versions_created_by_id ON board_versions (created_by_id);
 
-CREATE TABLE canvases (
+CREATE INDEX ix_board_versions_graph_id ON board_versions (graph_id);
+
+CREATE TABLE boards (
 	id VARCHAR(36) NOT NULL, 
-	session_id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
+	kind VARCHAR(32) NOT NULL, 
+	subject_id VARCHAR(64), 
+	session_id VARCHAR(36), 
 	created_by_id VARCHAR(36) NOT NULL, 
 	title VARCHAR(255) NOT NULL, 
 	instructions TEXT NOT NULL, 
-	snapshot JSON NOT NULL, 
-	source_query TEXT, 
-	view_state JSON NOT NULL, 
-	filters JSON NOT NULL, 
-	positions JSON NOT NULL, 
 	settings JSON NOT NULL, 
 	styling JSON NOT NULL, 
+	view_state JSON NOT NULL, 
+	filters JSON NOT NULL, 
+	snapshot JSON NOT NULL, 
+	positions JSON NOT NULL, 
+	source_query TEXT, 
 	banner TEXT, 
 	pinned BOOLEAN NOT NULL, 
 	archived BOOLEAN NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	CONSTRAINT uq_canvases_session_id UNIQUE (session_id), 
-	FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_boards_session_id UNIQUE (session_id), 
+	CONSTRAINT uq_boards_graph_kind_subject UNIQUE (graph_id, kind, subject_id), 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
 	FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_canvases_created_by_id ON canvases (created_by_id);
+CREATE INDEX ix_boards_created_by_id ON boards (created_by_id);
 
-CREATE INDEX ix_canvases_graph_id ON canvases (graph_id);
+CREATE INDEX ix_boards_graph_id ON boards (graph_id);
+
+CREATE INDEX ix_boards_graph_kind ON boards (graph_id, kind);
 
 CREATE TABLE constraint_definitions (
 	id VARCHAR(36) NOT NULL, 

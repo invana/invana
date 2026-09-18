@@ -30,13 +30,13 @@
 import {
 	CANVAS_KINDS,
 	type CanvasKind,
-} from "@/pages/graphs-detail/features/canvases";
+} from "@/pages/graphs-detail/features/boards";
 import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer";
 import type { Tone } from "@/pages/graphs-detail/shared/statusTone";
-// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// The root is `<GraphCanvas>`, not `<Board>`: only it provides
 // `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
-// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
-// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// canvas 0.0.11 `<Board>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Board>` those hooks throw at render, and nothing
 // at the type level says so.
 import { WorldLayer } from "@invana/canvas";
 import {
@@ -479,7 +479,7 @@ function LayoutBridge({ data, run }: { data: GraphData; run: boolean }) {
 	return null;
 }
 
-/** Canvas colours follow Studio's active theme, like every other canvas. */
+/** Board colours follow Studio's active theme, like every other canvas. */
 function ThemeBridge() {
 	const { variantId, isDark } = useTheme();
 	const update = useGraphCanvasUpdate();
@@ -548,7 +548,7 @@ function SelectionBridge({
 		nodes,
 	};
 
-	// Canvas → panel.
+	// Board → panel.
 	useEffect(() => {
 		const nodeId = selectedNodeIds[0] ?? null;
 		const edgeId = selectedEdgeIds[0] ?? null;

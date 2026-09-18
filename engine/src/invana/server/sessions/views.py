@@ -253,7 +253,7 @@ async def record_operation(
     session: AsyncSession = Depends(get_session),
 ) -> OperationResponse:
     """Log a client-driven canvas operation (currently "Load to canvas") as a
-    session turn (docs/for-developers/modules/explore/features/canvases.md). No query runs — the client supplies the
+    session turn (docs/for-developers/modules/explore/features/boards.md). No query runs — the client supplies the
     referenced
     query + counts. Read-only w.r.t. the graph, so no connection is needed."""
     sess = await sessions.get_or_404(session, session_id=session_id, graph_id=graph.id, user_id=user.id)

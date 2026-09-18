@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 # Import every model whose table the FKs touch so `create_all` builds them.
 from invana.apps.agents.models import Agent
-from invana.apps.canvases.models import Canvas  # noqa: F401
+from invana.apps.boards.models import Board  # noqa: F401
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.llm_providers.models import LLMProvider  # noqa: F401
 from invana.apps.sessions.models import Session, SessionMessage  # noqa: F401

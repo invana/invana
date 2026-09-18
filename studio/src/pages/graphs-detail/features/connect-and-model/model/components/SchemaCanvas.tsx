@@ -3,10 +3,10 @@ import type { ModelEditCtx } from "@/pages/graphs-detail/features/connect-and-mo
 import type { CanvasBackend } from "@/pages/graphs-detail/features/explorer";
 import { readCanvasThemeConfig } from "@/pages/graphs-detail/features/explorer";
 import type { EdgeTypeResponse, NodeTypeResponse } from "@/types/schemas";
-// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// The root is `<GraphCanvas>`, not `<Board>`: only it provides
 // `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
-// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
-// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// canvas 0.0.11 `<Board>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Board>` those hooks throw at render, and nothing
 // at the type level says so.
 import {
 	BackgroundLayer,
@@ -133,7 +133,7 @@ const HINTS: Record<string, string> = {
 };
 
 // Full node/edge style, applied via the <GraphLayer node|edge> props (NOT config).
-// The base `Canvas.update(config)` only styles a layer that already exists
+// The base `Board.update(config)` only styles a layer that already exists
 // (`this.layers.get(id)?.setOptions(...)`), so config-based styling silently drops
 // when the layer isn't registered at config-apply time. Passing the style as the
 // layer's creation options avoids that race — the template carries the circle
@@ -168,7 +168,7 @@ const EDGE_STYLE: ResolvableEdgeStyle<GraphEdge> = {
 	labelFontSize: 10,
 };
 
-// Canvas colours track studio's *active* theme, read live from the CSS tokens
+// Board colours track studio's *active* theme, read live from the CSS tokens
 // by <ThemeBridge> (see `readCanvasThemeConfig`) so switching theme/mode retints
 // the canvas — the authoring canvas has no minimap layer, so `update()` no-ops
 // on that key. The `background`/edge patch merges onto NODE_STYLE (which carries
@@ -286,7 +286,7 @@ const HEADER_TOOLS: { key: GraphTool; icon: LucideIcon; label: string }[] = [
 
 // Drawing-tool switcher for the shell header. Depends ONLY on the lifted
 // `GraphToolProvider` (via `useTool`) — NOT on the canvas engine — so it renders
-// the instant a model is open, independent of when `<Canvas>` publishes its
+// the instant a model is open, independent of when `<Board>` publishes its
 // engine. The in-canvas behaviours read the same tool state. On a read-only
 // version the authoring tools are disabled (a draft is required to edit).
 export function ModellerHeaderToolbar({ editable }: { editable: boolean }) {
@@ -364,9 +364,9 @@ function ThemeBridge() {
 	return null;
 }
 
-// Surfaces the live engine from inside <Canvas> (where useGraphCanvas is
+// Surfaces the live engine from inside <Board> (where useGraphCanvas is
 // guaranteed non-null) up to ModellerPage, so the lifted CanvasContext can feed
-// the header toolbar + footer status bar. Rendered as the LAST <Canvas> child so
+// the header toolbar + footer status bar. Rendered as the LAST <Board> child so
 // it publishes only after every layer / behaviour above it has registered.
 function CanvasBridge({
 	onReady,
@@ -402,7 +402,7 @@ function SelectionBridge({
 			canvas.behaviours.get<graph.ClickSelectBehaviour>("click-select");
 		if (!select) return;
 		if (selected?.kind === "node-type") {
-			// Canvas node ids ARE the type names; map the selected type id → name.
+			// Board node ids ARE the type names; map the selected type id → name.
 			const name = nodeTypes.find((n) => n.id === selected.id)?.name;
 			if (name) select.select(name, "shape");
 			else select.clearSelection();
@@ -943,10 +943,10 @@ interface ModellerToolsProps extends SchemaCanvasProps {
 }
 
 // All tool-gated behaviours + the inline inspector + context menus + the per-tool
-// footer hint. Must live inside `<Canvas>` so it can call `useTool` /
+// footer hint. Must live inside `<Board>` so it can call `useTool` /
 // `useGraphCanvas` / `useInspectTarget`. The active tool comes from the
 // `GraphToolProvider` lifted above the whole shell in ModellerPage (so the header
-// `ModellerHeaderToolbar`, a sibling of `<Canvas>`, shares the same tool state).
+// `ModellerHeaderToolbar`, a sibling of `<Board>`, shares the same tool state).
 function ModellerTools({
 	onSelect,
 	ctx,
@@ -1024,7 +1024,7 @@ function ModellerTools({
 
 	const createEdge = useCallback(
 		(source: string, target: string): GraphEdge | null => {
-			// Canvas node ids ARE node-type names, so they pass straight through to
+			// Board node ids ARE node-type names, so they pass straight through to
 			// the prefilled edge-type dialog. Veto the store insert.
 			cb.current.onRequestAddEdge?.({ source, target });
 			return null;

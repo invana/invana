@@ -18,7 +18,7 @@ import {
 	useProjectPlanQuery,
 	useWorkflowQuery,
 } from "@/hooks/queries/useWork";
-import { CANVAS_KINDS } from "@/pages/graphs-detail/features/canvases";
+import { CANVAS_KINDS } from "@/pages/graphs-detail/features/boards";
 import { cn } from "@invana/ui";
 import { X } from "lucide-react";
 

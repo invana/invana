@@ -1312,26 +1312,8 @@
         "title": "AuthResponse",
         "type": "object"
       },
-      "CancelResponse": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status"
-        ],
-        "title": "CancelResponse",
-        "type": "object"
-      },
-      "CanvasCreate": {
-        "description": "Create a canvas from an existing (backing) session.\n\n``session_id`` is required (the hard 1:1 backing). Everything else is the\nlive canvas state the client captured; ``title`` defaults from the session\nwhen omitted, ``source_query`` from its latest run.",
+      "BoardCreate": {
+        "description": "Create a board.\n\n``kind`` is set here and never changes (B1). ``session_id`` is provenance,\nnot identity \u2014 a ``data`` board is created from a session, every other kind\nfrom its subject (B4).",
         "properties": {
           "filters": {
             "anyOf": [
@@ -1356,6 +1338,22 @@
             ],
             "title": "Instructions"
           },
+          "kind": {
+            "default": "data",
+            "enum": [
+              "data",
+              "model",
+              "plan",
+              "workflow",
+              "envelope",
+              "lineage",
+              "run",
+              "task_run",
+              "plan_runs"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "positions": {
             "anyOf": [
               {
@@ -1369,9 +1367,15 @@
             "title": "Positions"
           },
           "session_id": {
-            "minLength": 1,
-            "title": "Session Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "settings": {
             "anyOf": [
@@ -1420,6 +1424,18 @@
             ],
             "title": "Styling"
           },
+          "subject_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
           "title": {
             "anyOf": [
               {
@@ -1445,14 +1461,11 @@
             "title": "View State"
           }
         },
-        "required": [
-          "session_id"
-        ],
-        "title": "CanvasCreate",
+        "title": "BoardCreate",
         "type": "object"
       },
-      "CanvasDetail": {
-        "description": "Full canvas \u2014 everything needed to hydrate the Explorer canvas.",
+      "BoardDetail": {
+        "description": "Full board \u2014 everything needed to hydrate the surface.",
         "properties": {
           "archived": {
             "title": "Archived",
@@ -1499,6 +1512,10 @@
             "title": "Instructions",
             "type": "string"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "pinned": {
             "title": "Pinned",
             "type": "boolean"
@@ -1508,9 +1525,20 @@
             "title": "Positions",
             "type": "object"
           },
-          "session_id": {
-            "title": "Session Id",
+          "renders": {
+            "title": "Renders",
             "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "settings": {
             "additionalProperties": true,
@@ -1537,6 +1565,17 @@
             "additionalProperties": true,
             "title": "Styling",
             "type": "object"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
           },
           "title": {
             "title": "Title",
@@ -1555,11 +1594,13 @@
         },
         "required": [
           "id",
-          "session_id",
           "graph_id",
+          "kind",
+          "renders",
           "created_by_id",
           "title",
           "instructions",
+          "settings",
           "styling",
           "has_banner",
           "pinned",
@@ -1567,19 +1608,18 @@
           "created_at",
           "updated_at",
           "snapshot",
-          "view_state",
-          "filters",
           "positions",
-          "settings"
+          "view_state",
+          "filters"
         ],
-        "title": "CanvasDetail",
+        "title": "BoardDetail",
         "type": "object"
       },
-      "CanvasListResponse": {
+      "BoardListResponse": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/CanvasSummary"
+              "$ref": "#/components/schemas/BoardSummary"
             },
             "title": "Items",
             "type": "array"
@@ -1593,309 +1633,11 @@
           "items",
           "total"
         ],
-        "title": "CanvasListResponse",
+        "title": "BoardListResponse",
         "type": "object"
       },
-      "CanvasStateCreate": {
-        "description": "Client-captured snapshot of the canvas at a mutating turn.\n\nThe render state (``snapshot``/``positions``/``banner``) only exists in the\nPixiJS renderer, so the client supplies it; ``kind`` + ``label`` describe the\nturn for the timeline; ``message_id`` links back to the producing thread turn.",
-        "properties": {
-          "banner": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Banner"
-          },
-          "edge_count": {
-            "default": 0,
-            "title": "Edge Count",
-            "type": "integer"
-          },
-          "kind": {
-            "enum": [
-              "query",
-              "expand",
-              "load",
-              "manual"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "default": "",
-            "maxLength": 255,
-            "title": "Label",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message Id"
-          },
-          "node_count": {
-            "default": 0,
-            "title": "Node Count",
-            "type": "integer"
-          },
-          "settings": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Settings"
-          },
-          "snapshot": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Snapshot"
-          },
-          "source_query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Query"
-          },
-          "styling": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Styling"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "CanvasStateCreate",
-        "type": "object"
-      },
-      "CanvasStateDetail": {
-        "description": "Full state \u2014 the engine snapshot + metadata needed to restore it.",
-        "properties": {
-          "banner": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Banner"
-          },
-          "canvas_id": {
-            "title": "Canvas Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by_id": {
-            "title": "Created By Id",
-            "type": "string"
-          },
-          "edge_count": {
-            "title": "Edge Count",
-            "type": "integer"
-          },
-          "has_banner": {
-            "title": "Has Banner",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message Id"
-          },
-          "node_count": {
-            "title": "Node Count",
-            "type": "integer"
-          },
-          "settings": {
-            "additionalProperties": true,
-            "title": "Settings",
-            "type": "object"
-          },
-          "snapshot": {
-            "additionalProperties": true,
-            "title": "Snapshot",
-            "type": "object"
-          },
-          "source_query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Query"
-          },
-          "styling": {
-            "additionalProperties": true,
-            "title": "Styling",
-            "type": "object"
-          }
-        },
-        "required": [
-          "id",
-          "canvas_id",
-          "created_by_id",
-          "kind",
-          "label",
-          "node_count",
-          "edge_count",
-          "has_banner",
-          "created_at",
-          "snapshot",
-          "styling",
-          "settings"
-        ],
-        "title": "CanvasStateDetail",
-        "type": "object"
-      },
-      "CanvasStateListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CanvasStateSummary"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "title": "CanvasStateListResponse",
-        "type": "object"
-      },
-      "CanvasStateSummary": {
-        "description": "Timeline-row shape \u2014 omits the heavy render blobs (snapshot/positions/banner).",
-        "properties": {
-          "canvas_id": {
-            "title": "Canvas Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by_id": {
-            "title": "Created By Id",
-            "type": "string"
-          },
-          "edge_count": {
-            "title": "Edge Count",
-            "type": "integer"
-          },
-          "has_banner": {
-            "title": "Has Banner",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message Id"
-          },
-          "node_count": {
-            "title": "Node Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "canvas_id",
-          "created_by_id",
-          "kind",
-          "label",
-          "node_count",
-          "edge_count",
-          "has_banner",
-          "created_at"
-        ],
-        "title": "CanvasStateSummary",
-        "type": "object"
-      },
-      "CanvasSummary": {
-        "description": "List-row shape \u2014 omits the heavy render blobs (snapshot/positions).",
+      "BoardSummary": {
+        "description": "List-row shape \u2014 omits every heavy column (snapshot/positions/banner).",
         "properties": {
           "archived": {
             "title": "Archived",
@@ -1926,18 +1668,49 @@
             "title": "Instructions",
             "type": "string"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "pinned": {
             "title": "Pinned",
             "type": "boolean"
           },
-          "session_id": {
-            "title": "Session Id",
+          "renders": {
+            "title": "Renders",
             "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
           },
           "styling": {
             "additionalProperties": true,
             "title": "Styling",
             "type": "object"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
           },
           "title": {
             "title": "Title",
@@ -1951,11 +1724,13 @@
         },
         "required": [
           "id",
-          "session_id",
           "graph_id",
+          "kind",
+          "renders",
           "created_by_id",
           "title",
           "instructions",
+          "settings",
           "styling",
           "has_banner",
           "pinned",
@@ -1963,11 +1738,11 @@
           "created_at",
           "updated_at"
         ],
-        "title": "CanvasSummary",
+        "title": "BoardSummary",
         "type": "object"
       },
-      "CanvasUpdate": {
-        "description": "Partial update \u2014 any subset. An empty body is a no-op.",
+      "BoardUpdate": {
+        "description": "Partial update \u2014 any subset. An empty body is a no-op.\n\n``kind`` and ``subject_id`` are absent by design: a board's identity is set\nat creation (B1). A recolour sends ``styling`` alone and the drawing is not\nrewritten (\u00a7 3.4).",
         "properties": {
           "archived": {
             "anyOf": [
@@ -2110,7 +1885,324 @@
             "title": "View State"
           }
         },
-        "title": "CanvasUpdate",
+        "title": "BoardUpdate",
+        "type": "object"
+      },
+      "BoardVersionCreate": {
+        "description": "One frozen reading of a board.\n\nThe render state only exists in the client \u2014 a drawn board's\n``canvas.exportState()``, a declared board's resolved ``DashboardSpec`` \u2014\nso the client supplies it already merged, and the server never re-merges it\n(B16).",
+        "properties": {
+          "banner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner"
+          },
+          "cause": {
+            "enum": [
+              "query",
+              "expand",
+              "load",
+              "manual",
+              "report"
+            ],
+            "title": "Cause",
+            "type": "string"
+          },
+          "edge_count": {
+            "default": 0,
+            "title": "Edge Count",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Label",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "node_count": {
+            "default": 0,
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "source_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Query"
+          },
+          "styling": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Styling"
+          }
+        },
+        "required": [
+          "cause"
+        ],
+        "title": "BoardVersionCreate",
+        "type": "object"
+      },
+      "BoardVersionDetail": {
+        "description": "Full version \u2014 the resolved document plus what it needs to stand alone.",
+        "properties": {
+          "banner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner"
+          },
+          "board_id": {
+            "title": "Board Id",
+            "type": "string"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "title": "Created By Id",
+            "type": "string"
+          },
+          "edge_count": {
+            "title": "Edge Count",
+            "type": "integer"
+          },
+          "has_banner": {
+            "title": "Has Banner",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "node_count": {
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
+          },
+          "snapshot": {
+            "additionalProperties": true,
+            "title": "Snapshot",
+            "type": "object"
+          },
+          "source_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Query"
+          },
+          "styling": {
+            "additionalProperties": true,
+            "title": "Styling",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "board_id",
+          "created_by_id",
+          "cause",
+          "label",
+          "node_count",
+          "edge_count",
+          "has_banner",
+          "created_at",
+          "snapshot",
+          "styling",
+          "settings"
+        ],
+        "title": "BoardVersionDetail",
+        "type": "object"
+      },
+      "BoardVersionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BoardVersionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "BoardVersionListResponse",
+        "type": "object"
+      },
+      "BoardVersionSummary": {
+        "description": "Timeline-row shape \u2014 omits the heavy blobs (snapshot/banner).",
+        "properties": {
+          "board_id": {
+            "title": "Board Id",
+            "type": "string"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "title": "Created By Id",
+            "type": "string"
+          },
+          "edge_count": {
+            "title": "Edge Count",
+            "type": "integer"
+          },
+          "has_banner": {
+            "title": "Has Banner",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "node_count": {
+            "title": "Node Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "board_id",
+          "created_by_id",
+          "cause",
+          "label",
+          "node_count",
+          "edge_count",
+          "has_banner",
+          "created_at"
+        ],
+        "title": "BoardVersionSummary",
+        "type": "object"
+      },
+      "CancelResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "CancelResponse",
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -5566,7 +5658,7 @@
         "type": "object"
       },
       "OperationResponse": {
-        "description": "The user/assistant pair recorded for a canvas operation\n(docs/for-developers/modules/explore/features/canvases.md).",
+        "description": "The user/assistant pair recorded for a canvas operation\n(docs/for-developers/modules/explore/features/boards.md).",
         "properties": {
           "assistant_message": {
             "$ref": "#/components/schemas/SessionMessageRead"
@@ -6384,7 +6476,7 @@
         "type": "object"
       },
       "RecordOperation": {
-        "description": "A client-driven canvas operation to log as a session turn\n(docs/for-developers/modules/explore/features/canvases.md).\n\nOnly ``load`` (\"Load to canvas\") is accepted here \u2014 no query executes, so the\nclient supplies the referenced query + counts. ``expand`` is recorded\nserver-side during the expand call, not through this endpoint.",
+        "description": "A client-driven canvas operation to log as a session turn\n(docs/for-developers/modules/explore/features/boards.md).\n\nOnly ``load`` (\"Load to canvas\") is accepted here \u2014 no query executes, so the\nclient supplies the referenced query + counts. ``expand`` is recorded\nserver-side during the expand call, not through this endpoint.",
         "properties": {
           "edge_count": {
             "default": 0,
@@ -6600,7 +6692,7 @@
         "type": "object"
       },
       "ResultMetadata": {
-        "description": "Metadata about a query result.\n\nAttributes:\n    node_count: Number of nodes in the result.\n    edge_count: Number of edges in the result.\n    record_count: Number of raw records returned.\n    duration_ms: Query execution duration in milliseconds.\n    query: The executed query text, when the caller records it\n    (docs/for-developers/modules/explore/features/canvases.md) \u2014\n        e.g. the traversal a node-expand generated, logged into the session.",
+        "description": "Metadata about a query result.\n\nAttributes:\n    node_count: Number of nodes in the result.\n    edge_count: Number of edges in the result.\n    record_count: Number of raw records returned.\n    duration_ms: Query execution duration in milliseconds.\n    query: The executed query text, when the caller records it\n    (docs/for-developers/modules/explore/features/boards.md) \u2014\n        e.g. the traversal a node-expand generated, logged into the session.",
         "properties": {
           "duration_ms": {
             "default": 0.0,
@@ -12735,9 +12827,9 @@
         ]
       }
     },
-    "/api/v1/u/{username}/{graphSlug}/canvases": {
+    "/api/v1/u/{username}/{graphSlug}/boards": {
       "get": {
-        "operationId": "list_canvases_api_v1_u__username___graphSlug__canvases_get",
+        "operationId": "list_boards_api_v1_u__username___graphSlug__boards_get",
         "parameters": [
           {
             "description": "Owner username from the URL prefix.",
@@ -12807,6 +12899,33 @@
               "title": "Include Archived",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "data",
+                    "model",
+                    "plan",
+                    "workflow",
+                    "envelope",
+                    "lineage",
+                    "run",
+                    "task_run",
+                    "plan_runs"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
           }
         ],
         "responses": {
@@ -12814,7 +12933,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasListResponse"
+                  "$ref": "#/components/schemas/BoardListResponse"
                 }
               }
             },
@@ -12836,13 +12955,13 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Canvases",
+        "summary": "List Boards",
         "tags": [
-          "canvases"
+          "boards"
         ]
       },
       "post": {
-        "operationId": "create_canvas_api_v1_u__username___graphSlug__canvases_post",
+        "operationId": "create_board_api_v1_u__username___graphSlug__boards_post",
         "parameters": [
           {
             "description": "Owner username from the URL prefix.",
@@ -12871,7 +12990,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CanvasCreate"
+                "$ref": "#/components/schemas/BoardCreate"
               }
             }
           },
@@ -12882,7 +13001,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasDetail"
+                  "$ref": "#/components/schemas/BoardDetail"
                 }
               }
             },
@@ -12904,22 +13023,22 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Create Canvas",
+        "summary": "Create Board",
         "tags": [
-          "canvases"
+          "boards"
         ]
       }
     },
-    "/api/v1/u/{username}/{graphSlug}/canvases/{canvas_id}": {
+    "/api/v1/u/{username}/{graphSlug}/boards/{board_id}": {
       "delete": {
-        "operationId": "delete_canvas_api_v1_u__username___graphSlug__canvases__canvas_id__delete",
+        "operationId": "delete_board_api_v1_u__username___graphSlug__boards__board_id__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
@@ -12966,20 +13085,20 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Delete Canvas",
+        "summary": "Delete Board",
         "tags": [
-          "canvases"
+          "boards"
         ]
       },
       "get": {
-        "operationId": "get_canvas_api_v1_u__username___graphSlug__canvases__canvas_id__get",
+        "operationId": "get_board_api_v1_u__username___graphSlug__boards__board_id__get",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
@@ -13011,7 +13130,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasDetail"
+                  "$ref": "#/components/schemas/BoardDetail"
                 }
               }
             },
@@ -13033,20 +13152,20 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get Canvas",
+        "summary": "Get Board",
         "tags": [
-          "canvases"
+          "boards"
         ]
       },
       "patch": {
-        "operationId": "update_canvas_api_v1_u__username___graphSlug__canvases__canvas_id__patch",
+        "operationId": "update_board_api_v1_u__username___graphSlug__boards__board_id__patch",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
@@ -13077,7 +13196,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CanvasUpdate"
+                "$ref": "#/components/schemas/BoardUpdate"
               }
             }
           },
@@ -13088,7 +13207,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasDetail"
+                  "$ref": "#/components/schemas/BoardDetail"
                 }
               }
             },
@@ -13110,22 +13229,22 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Update Canvas",
+        "summary": "Update Board",
         "tags": [
-          "canvases"
+          "boards"
         ]
       }
     },
-    "/api/v1/u/{username}/{graphSlug}/canvases/{canvas_id}/states": {
+    "/api/v1/u/{username}/{graphSlug}/boards/{board_id}/versions": {
       "get": {
-        "operationId": "list_canvas_states_api_v1_u__username___graphSlug__canvases__canvas_id__states_get",
+        "operationId": "list_board_versions_api_v1_u__username___graphSlug__boards__board_id__versions_get",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
@@ -13180,7 +13299,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasStateListResponse"
+                  "$ref": "#/components/schemas/BoardVersionListResponse"
                 }
               }
             },
@@ -13202,20 +13321,20 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Canvas States",
+        "summary": "List Board Versions",
         "tags": [
-          "canvases"
+          "boards"
         ]
       },
       "post": {
-        "operationId": "create_canvas_state_api_v1_u__username___graphSlug__canvases__canvas_id__states_post",
+        "operationId": "create_board_version_api_v1_u__username___graphSlug__boards__board_id__versions_post",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
@@ -13246,7 +13365,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CanvasStateCreate"
+                "$ref": "#/components/schemas/BoardVersionCreate"
               }
             }
           },
@@ -13257,7 +13376,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasStateDetail"
+                  "$ref": "#/components/schemas/BoardVersionDetail"
                 }
               }
             },
@@ -13279,31 +13398,31 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Create Canvas State",
+        "summary": "Create Board Version",
         "tags": [
-          "canvases"
+          "boards"
         ]
       }
     },
-    "/api/v1/u/{username}/{graphSlug}/canvases/{canvas_id}/states/{state_id}": {
+    "/api/v1/u/{username}/{graphSlug}/boards/{board_id}/versions/{version_id}": {
       "get": {
-        "operationId": "get_canvas_state_api_v1_u__username___graphSlug__canvases__canvas_id__states__state_id__get",
+        "operationId": "get_board_version_api_v1_u__username___graphSlug__boards__board_id__versions__version_id__get",
         "parameters": [
           {
             "in": "path",
-            "name": "canvas_id",
+            "name": "board_id",
             "required": true,
             "schema": {
-              "title": "Canvas Id",
+              "title": "Board Id",
               "type": "string"
             }
           },
           {
             "in": "path",
-            "name": "state_id",
+            "name": "version_id",
             "required": true,
             "schema": {
-              "title": "State Id",
+              "title": "Version Id",
               "type": "string"
             }
           },
@@ -13335,7 +13454,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CanvasStateDetail"
+                  "$ref": "#/components/schemas/BoardVersionDetail"
                 }
               }
             },
@@ -13357,9 +13476,316 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get Canvas State",
+        "summary": "Get Board Version",
         "tags": [
-          "canvases"
+          "boards"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/boards/{kind}/{subject_id}/versions": {
+      "get": {
+        "operationId": "list_reports_api_v1_u__username___graphSlug__boards__kind___subject_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "data",
+                "model",
+                "plan",
+                "workflow",
+                "envelope",
+                "lineage",
+                "run",
+                "task_run",
+                "plan_runs"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardVersionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Reports",
+        "tags": [
+          "boards"
+        ]
+      },
+      "post": {
+        "operationId": "save_report_api_v1_u__username___graphSlug__boards__kind___subject_id__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "data",
+                "model",
+                "plan",
+                "workflow",
+                "envelope",
+                "lineage",
+                "run",
+                "task_run",
+                "plan_runs"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardVersionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Report",
+        "tags": [
+          "boards"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/boards/{kind}/{subject_id}/versions/{version_id}": {
+      "get": {
+        "operationId": "get_report_api_v1_u__username___graphSlug__boards__kind___subject_id__versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "data",
+                "model",
+                "plan",
+                "workflow",
+                "envelope",
+                "lineage",
+                "run",
+                "task_run",
+                "plan_runs"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Report",
+        "tags": [
+          "boards"
         ]
       }
     },
@@ -20838,7 +21264,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/sessions/{session_id}/operations": {
       "post": {
-        "description": "Log a client-driven canvas operation (currently \"Load to canvas\") as a\nsession turn (docs/for-developers/modules/explore/features/canvases.md). No query runs \u2014 the client supplies the\nreferenced\nquery + counts. Read-only w.r.t. the graph, so no connection is needed.",
+        "description": "Log a client-driven canvas operation (currently \"Load to canvas\") as a\nsession turn (docs/for-developers/modules/explore/features/boards.md). No query runs \u2014 the client supplies the\nreferenced\nquery + counts. Read-only w.r.t. the graph, so no connection is needed.",
         "operationId": "record_operation_api_v1_u__username___graphSlug__sessions__session_id__operations_post",
         "parameters": [
           {

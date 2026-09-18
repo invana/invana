@@ -1,4 +1,4 @@
-import { useCanvasBannerQuery } from "@/hooks/queries/useCanvases";
+import { useCanvasBannerQuery } from "@/hooks/queries/useBoards";
 import { formatRelativeTime } from "@/lib/time";
 import { ListRow } from "@/pages/graphs-detail/shared/ListPanel";
 import type { SessionSort } from "@/services/api/sessions";
@@ -16,7 +16,7 @@ export interface SessionListProps {
 	search: string;
 	username?: string;
 	graphSlug?: string;
-	/** sessionId → canvasId for sessions whose 1:1 canvas has a banner
+	/** sessionId → boardId for sessions whose 1:1 canvas has a banner
 	 *  screenshot (docs/for-developers/modules/explore/features/graph-canvas.md). Rows in this map render the preview above the title. */
 	bannerCanvasIdBySession?: Map<string, string>;
 	onOpen: (id: string) => void;
@@ -27,7 +27,7 @@ export interface SessionListProps {
 }
 
 /**
- * The Sessions panel's list view: past sessions as rail rows (docs/for-developers/modules/explore/features/canvases.md's
+ * The Sessions panel's list view: past sessions as rail rows (docs/for-developers/modules/explore/features/boards.md's
  * `ListRow`), filtered by the header search, with the two most recent showing
  * their canvas banner (docs/for-developers/modules/explore/features/graph-canvas.md) and pin/archive revealing on hover.
  *
@@ -190,16 +190,16 @@ export function SessionList({
 function SessionBanner({
 	username,
 	graphSlug,
-	canvasId,
+	boardId,
 }: {
 	username?: string;
 	graphSlug?: string;
-	canvasId: string;
+	boardId: string;
 }) {
 	const { data: banner, isLoading } = useCanvasBannerQuery(
 		username,
 		graphSlug,
-		canvasId,
+		boardId,
 	);
 
 	if (isLoading) {
@@ -270,7 +270,7 @@ function SessionRow({
 					<SessionBanner
 						username={username}
 						graphSlug={graphSlug}
-						canvasId={bannerCanvasId}
+						boardId={bannerCanvasId}
 					/>
 				) : undefined
 			}

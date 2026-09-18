@@ -77,7 +77,7 @@ export function SessionThread({
 	}, [session.messages]);
 
 	// "Load to canvas" is answered *inside* the reply that offered it, so its
-	// operation turn (docs/for-developers/modules/explore/features/canvases.md) doesn't also start a turn of its own: the
+	// operation turn (docs/for-developers/modules/explore/features/boards.md) doesn't also start a turn of its own: the
 	// `❯ Load to canvas` prompt and its "Loaded N nodes … onto the canvas."
 	// reply fold away, and the reply whose result was painted records it as
 	// `└ you loaded this to canvas` under its Project step. The turn is still

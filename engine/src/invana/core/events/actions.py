@@ -169,11 +169,11 @@ SESSION_CREATE = "session.create"
 SESSION_UPDATE = "session.update"  # agent change, with the diff (docs/for-developers/modules/agents/spec.md)
 SESSION_DELETE = "session.delete"
 
-# ── Explorer canvases (docs/for-developers/modules/explore/features/canvases.md)
+# ── Boards (docs/for-developers/building-engine/boards-migration.md)
 # ───────────────────────────────────────────────
-CANVAS_CREATE = "canvas.create"
-CANVAS_UPDATE = "canvas.update"
-CANVAS_DELETE = "canvas.delete"
+BOARD_CREATE = "board.create"
+BOARD_UPDATE = "board.update"
+BOARD_DELETE = "board.delete"
 
 # ── System-emitted events (actor_type=system) ─────────────────────────────────
 SYSTEM_CONNECTION_HEALTH_CHECK = "system.connection_health_check"
@@ -194,7 +194,7 @@ TARGET_DATASET = "dataset"
 TARGET_USER = "user"
 TARGET_QUERY = "query"
 TARGET_SESSION = "session"
-TARGET_CANVAS = "canvas"
+TARGET_BOARD = "board"
 TARGET_PROJECT = "project"
 TARGET_TASK = "task"
 TARGET_AGENT = "agent"

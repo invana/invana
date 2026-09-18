@@ -4,7 +4,7 @@
  * Reached by clicking a task on the run dashboard's flow, breadcrumbed
  * `run / task`, with `‹ ›` to the task before and after
  * ([SR18](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md) ·
- * [CV15](../../../../../../docs/for-developers/modules/explore/features/canvases.md)).
+ * [CV15](../../../../../../docs/for-developers/modules/explore/features/boards.md)).
  *
  * It reads the **run's** trace, not a step endpoint: a step dashboard needs its
  * neighbours for `‹ ›` and its run for the crumb, and both live in the document

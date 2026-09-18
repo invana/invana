@@ -20,7 +20,7 @@ import {
 	setNodeTypeHidden,
 } from "@/pages/graphs-detail/features/explorer/visibility";
 import { ListPanelChrome } from "@/pages/graphs-detail/shared/ListPanel";
-import type { CanvasStyling } from "@/types/canvas";
+import type { CanvasStyling } from "@/types/board";
 import type { QueryResultItem } from "@/types/query";
 import type { TypeCount } from "@/types/traversal";
 import type { GraphCanvas, GraphLayer, GraphStore } from "@invana/graph";
@@ -361,7 +361,7 @@ function summarise(properties: Record<string, unknown>): string {
 		.join(" · ");
 }
 
-// ── Canvas plumbing ──────────────────────────────────────────────────────────
+// ── Board plumbing ──────────────────────────────────────────────────────────
 
 function graphStoreOf(canvas: GraphCanvas | null): GraphStore | null {
 	return canvas?.layers.get<GraphLayer>("graph")?.store ?? null;

@@ -175,7 +175,7 @@ ignore = [
 # wrong — change migration-plan.md first.
 #
 # 32 two-package cycles were measured (migration-plan §11). 13 of them — `modeller ↔
-# {agents, auth, canvases, events, graphs, llm_providers, projects,
+# {agents, auth, boards, events, graphs, llm_providers, projects,
 # sessions, skills, thinking, work, workflows}` — closed at 1.2, when `Base` and
 # the migrations moved into `core`. The remaining 19 are named below.
 #
@@ -250,7 +250,7 @@ layers = [
     "invana.apps.work",
     "invana.apps.task_plans",
     "invana.apps.explorer",
-    "invana.apps.canvases",
+    "invana.apps.boards",
     "invana.apps.sessions",
     "invana.apps.agents",
     "invana.apps.skills",

@@ -1,4 +1,4 @@
-"""Record canvas operations as session turns (docs/for-developers/modules/explore/features/canvases.md).
+"""Record canvas operations as session turns (docs/for-developers/modules/explore/features/boards.md).
 
 Adds ``session_messages.operation`` (nullable ``"expand"`` | ``"load"``) so a
 node-expand or a "Load to canvas" click can be logged as a message pair

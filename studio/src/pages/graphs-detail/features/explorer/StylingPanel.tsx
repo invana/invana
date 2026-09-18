@@ -2,7 +2,7 @@ import type {
 	CanvasStyling,
 	EdgeTypeStyle,
 	NodeTypeStyle,
-} from "@/types/canvas";
+} from "@/types/board";
 import { Button, ScrollArea } from "@invana/ui";
 import { X } from "lucide-react";
 

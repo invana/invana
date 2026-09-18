@@ -46,7 +46,7 @@ export interface ExpandBase {
 	sort?: SortSpec[];
 	limit?: number;
 	offset?: number;
-	/** The session this expand belongs to (docs/for-developers/modules/explore/features/canvases.md) — when set, the engine logs
+	/** The session this expand belongs to (docs/for-developers/modules/explore/features/boards.md) — when set, the engine logs
 	 *  the expand as a turn in that session's thread. */
 	session_id?: string;
 }

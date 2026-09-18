@@ -1,4 +1,4 @@
-// Reusable left-rail list panel chrome (docs/for-developers/modules/explore/features/canvases.md).
+// Reusable left-rail list panel chrome (docs/for-developers/modules/explore/features/boards.md).
 //
 // The Sessions panel established the shape of every Explorer left rail: a
 // `PanelContent` with a title, an icon-only header (refresh · search ·

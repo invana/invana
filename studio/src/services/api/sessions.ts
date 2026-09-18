@@ -102,7 +102,7 @@ export interface SendMessageBody {
 	timeout_s?: number;
 }
 
-/** A client-driven canvas operation to log as a session turn (docs/for-developers/modules/explore/features/canvases.md). Only
+/** A client-driven canvas operation to log as a session turn (docs/for-developers/modules/explore/features/boards.md). Only
  *  "Load to canvas" today — the engine records expands itself. */
 export interface RecordOperationBody {
 	kind: "load";
@@ -324,7 +324,7 @@ export const sessionsApi = {
 		),
 
 	// Log a client-driven canvas operation ("Load to canvas") as a session turn
-	// (docs/for-developers/modules/explore/features/canvases.md). Returns the recorded user+assistant pair (unused by the caller,
+	// (docs/for-developers/modules/explore/features/boards.md). Returns the recorded user+assistant pair (unused by the caller,
 	// which refetches the thread).
 	recordOperation: async (
 		username: string,

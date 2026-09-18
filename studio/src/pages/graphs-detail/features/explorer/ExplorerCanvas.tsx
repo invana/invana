@@ -3,7 +3,7 @@
 // Modeled on the canvas-react `GraphVisualiserApp` story: a full set of
 // behaviours (pan / drag-node / wheel / pinch / hover / select / view) plus a
 // section-hook-driven toolbar surfaced in the app header (see
-// `ExplorerHeaderToolbar`). The header lives outside the `<Canvas>` subtree (in
+// `ExplorerHeaderToolbar`). The header lives outside the `<Board>` subtree (in
 // GraphDetail's header), so ExplorerPage lifts a `CanvasContext.Provider` above
 // the shell and feeds it the live engine published by `<CanvasBridge>` (the last
 // child here). Every header / inspector control then resolves the same instance.
@@ -18,12 +18,12 @@ import {
 	endInteraction,
 	startChild,
 } from "@/services/telemetry/tracer";
-import type { CanvasStyling } from "@/types/canvas";
+import type { CanvasStyling } from "@/types/board";
 import type { ExpandRequest } from "@/types/traversal";
-// The root is `<GraphCanvas>`, not `<Canvas>`: only it provides
+// The root is `<GraphCanvas>`, not `<Board>`: only it provides
 // `GraphCanvasContext`, which every `useGraphCanvas()` below depends on. Up to
-// canvas 0.0.11 `<Canvas>` provided it too, so this reads like a free swap —
-// it is not. Under a plain `<Canvas>` those hooks throw at render, and nothing
+// canvas 0.0.11 `<Board>` provided it too, so this reads like a free swap —
+// it is not. Under a plain `<Board>` those hooks throw at render, and nothing
 // at the type level says so.
 import {
 	BackgroundLayer,
@@ -138,7 +138,7 @@ export interface ExpandMenuHandlers {
 }
 
 // `CanvasConfig` isn't re-exported by canvas-react@0.0.4 — derive it from the
-// `<Canvas config>` prop so the option objects stay precisely typed.
+// `<Board config>` prop so the option objects stay precisely typed.
 type CanvasConfig = NonNullable<CanvasProps["config"]>;
 
 // PixiJS render backend. The Explorer (see ExplorerPage) defaults to `"webgpu"`
@@ -710,7 +710,7 @@ function CanvasContextMenus({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Bridges (rendered inside <Canvas>, so the hooks resolve the live engine).
+// Bridges (rendered inside <Board>, so the hooks resolve the live engine).
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Publishes the live engine to the lifted context — must be the LAST child. */
@@ -852,7 +852,7 @@ function InspectorSelectionBridge({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Canvas
+// Board
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface ExplorerCanvasProps {
@@ -1037,7 +1037,7 @@ interface ExplorerHeaderToolbarProps {
 }
 
 /**
- * Canvas toolbar for the app header. The history section reads the history
+ * Board toolbar for the app header. The history section reads the history
  * provider, so item assembly lives in a child mounted *inside* it. ExplorerPage
  * only renders this once the engine (and thus the `'graph'` layer) is live, so
  * the provider + hooks resolve immediately. Clipboard ops (cut/copy/paste) live

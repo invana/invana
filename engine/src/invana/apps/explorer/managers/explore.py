@@ -36,7 +36,7 @@ def _expand_summary(nodes: int, edges: int) -> str:
 
 
 def _expand_prompt(req: Any, by: dict[str, str]) -> str:
-    """Human-readable user-turn text for an expand (docs/for-developers/modules/explore/features/canvases.md)."""
+    """Human-readable user-turn text for an expand (docs/for-developers/modules/explore/features/boards.md)."""
     qualifier = ""
     if "edge_label" in by:
         qualifier = f'"{by["edge_label"]}" '
@@ -164,7 +164,7 @@ class ExploreManager:
         language: str,
     ) -> None:
         """Log the expand as a session turn, when it targets a session
-        (docs/for-developers/modules/explore/features/canvases.md).
+        (docs/for-developers/modules/explore/features/boards.md).
 
         Best-effort: an unknown/foreign ``session_id`` is skipped rather than fatal,
         so a bad id never breaks the expand itself. Runs in the route's transaction,

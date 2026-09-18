@@ -113,7 +113,7 @@ export function runDashboardSpec(
 
 	// `spec.json` renders the document it is inside — the same spec, in one code
 	// panel — which is what makes "a dashboard is data" checkable rather than
-	// claimed ([CV13](../../../../../../docs/for-developers/modules/explore/features/canvases.md)).
+	// claimed ([CV13](../../../../../../docs/for-developers/modules/explore/features/boards.md)).
 	return view === VIEW_SPEC
 		? { ...spec, rows: [{ panels: [specPanel(spec)] }] }
 		: spec;

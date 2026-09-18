@@ -1,6 +1,6 @@
 // The Explorer's canvas Layers browser, a card floating over the canvas, opened
 // from the page strip beside Help · Styling · History (graph-detail-page.md G18,
-// canvases.md CV6). Lists every layer registered on the live `GraphCanvas`
+// boards.md CV6). Lists every layer registered on the live `GraphCanvas`
 // (background / graph / minimap …) as a file-tree, top layer first. The Graph
 // layer expands into its painted contents grouped by node/edge type with live
 // counts; each type expands into its individual elements. Each layer row carries
@@ -57,7 +57,7 @@ import {
 interface Props {
 	/** Rendered only while open — the strip's Layers control toggles it. */
 	open: boolean;
-	/** The live canvas engine (null until `<Canvas>` publishes it). */
+	/** The live canvas engine (null until `<Board>` publishes it). */
 	canvas: GraphCanvas | null;
 	/** Dismiss the card. */
 	onClose?: () => void;
@@ -367,7 +367,7 @@ function buildItems(canvas: GraphCanvas | null, ctx: RowCtx): TreeItem[] {
 	});
 }
 
-// ── Canvas actions ───────────────────────────────────────────────────────────
+// ── Board actions ───────────────────────────────────────────────────────────
 
 function graphRefs(canvas: GraphCanvas | null) {
 	const layer = canvas?.layers.get<GraphLayer>("graph") ?? undefined;

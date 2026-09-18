@@ -27,7 +27,7 @@ export interface SessionMessage {
 	content: string;
 	createdAt: Date;
 	status?: SessionMessageStatus;
-	/** A canvas operation this turn records instead of a composer query (docs/for-developers/modules/explore/features/canvases.md):
+	/** A canvas operation this turn records instead of a composer query (docs/for-developers/modules/explore/features/boards.md):
 	 *  "expand" (node-expand / traversal) or "load" ("Load to canvas"). Set on both
 	 *  rows of the pair. Undefined on a normal NL/QL turn. The thread renders these
 	 *  as operation entries and excludes them from restore / composer / context. */

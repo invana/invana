@@ -52,7 +52,7 @@ import { toast } from "sonner";
 
 /**
  * The user's turn as a console prompt row (docs/for-developers/modules/platform/features/design-system.md): a full-bleed band with the
- * "❯" caret in the gutter. A canvas operation (expand / load, docs/for-developers/modules/explore/features/canvases.md) is still
+ * "❯" caret in the gutter. A canvas operation (expand / load, docs/for-developers/modules/explore/features/boards.md) is still
  * a user action, so it keeps the same row — the operation's glyph replaces the
  * caret as the only cue that it came from the canvas rather than being typed.
  */
@@ -95,7 +95,7 @@ export interface AssistantTurnProps {
 	 *  `StepList`'s `clarifications` prop. */
 	clarifications?: Map<string, StepClarification[]>;
 	/** This reply's graph result is already on the canvas — the thread saw a
-	 *  `load` operation turn for it (docs/for-developers/modules/explore/features/canvases.md), so the offer is spent. */
+	 *  `load` operation turn for it (docs/for-developers/modules/explore/features/boards.md), so the offer is spent. */
 	loadedToCanvas?: boolean;
 	onRerun: (messageId: string) => void;
 	onFetchContext: (messageId: string) => Promise<SessionContextTurn[]>;
@@ -276,7 +276,7 @@ function SettledTurn({
 	// nodes and 0 relationships. [Load to canvas]" — answered by clicking, and
 	// the answer is recorded underneath. The click state is page-local (like the
 	// result it acts on, docs/for-developers/modules/ask/spec.md); `loadedToCanvas` is the same fact read back
-	// from the thread's own `load` operation turn (docs/for-developers/modules/explore/features/canvases.md), so a reload still
+	// from the thread's own `load` operation turn (docs/for-developers/modules/explore/features/boards.md), so a reload still
 	// shows it as answered.
 	const graph = loadableGraph(result);
 	const [clicked, setClicked] = useState(false);
@@ -300,7 +300,7 @@ function SettledTurn({
 	// for every nl reply; the disclosure resolves to "this question only" when empty.
 	const hasContext = message.mode === "nl";
 	// 👍/👎 rate a real answer — not canvas operations, which aren't the model's
-	// answer to a question (docs/for-developers/modules/explore/features/canvases.md).
+	// answer to a question (docs/for-developers/modules/explore/features/boards.md).
 	const canVote = !!message.sourceQuery && !message.operation;
 	const sourceQuery = message.sourceQuery ?? view?.query?.query;
 

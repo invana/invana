@@ -40,13 +40,13 @@ CREATE TABLE alembic_version (
 	CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
 
-CREATE TABLE canvas_states (
+CREATE TABLE board_versions (
 	id VARCHAR(36) NOT NULL, 
-	canvas_id VARCHAR(36) NOT NULL, 
+	board_id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
 	created_by_id VARCHAR(36) NOT NULL, 
 	message_id VARCHAR(36), 
-	kind VARCHAR(16) NOT NULL, 
+	cause VARCHAR(16) NOT NULL, 
 	label VARCHAR(255) DEFAULT ''::character varying NOT NULL, 
 	snapshot_gz BYTEA NOT NULL, 
 	source_query TEXT, 
@@ -56,22 +56,24 @@ CREATE TABLE canvas_states (
 	node_count INTEGER DEFAULT 0 NOT NULL, 
 	edge_count INTEGER DEFAULT 0 NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE, 
-	CONSTRAINT canvas_states_pkey PRIMARY KEY (id), 
-	CONSTRAINT canvas_states_canvas_id_fkey FOREIGN KEY(canvas_id) REFERENCES canvases (id) ON DELETE CASCADE, 
-	CONSTRAINT canvas_states_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE, 
-	CONSTRAINT canvas_states_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	CONSTRAINT canvas_states_message_id_fkey FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL
+	CONSTRAINT board_versions_pkey PRIMARY KEY (id), 
+	CONSTRAINT board_versions_board_id_fkey FOREIGN KEY(board_id) REFERENCES boards (id) ON DELETE CASCADE, 
+	CONSTRAINT board_versions_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE, 
+	CONSTRAINT board_versions_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	CONSTRAINT board_versions_message_id_fkey FOREIGN KEY(message_id) REFERENCES session_messages (id) ON DELETE SET NULL
 );
 
-CREATE INDEX ix_canvas_states_canvas_id ON canvas_states (canvas_id);
+CREATE INDEX ix_board_versions_board_created ON board_versions (board_id, created_at);
 
-CREATE INDEX ix_canvas_states_created_by_id ON canvas_states (created_by_id);
+CREATE INDEX ix_board_versions_board_id ON board_versions (board_id);
 
-CREATE INDEX ix_canvas_states_graph_id ON canvas_states (graph_id);
+CREATE INDEX ix_board_versions_created_by_id ON board_versions (created_by_id);
 
-CREATE TABLE canvases (
+CREATE INDEX ix_board_versions_graph_id ON board_versions (graph_id);
+
+CREATE TABLE boards (
 	id VARCHAR(36) NOT NULL, 
-	session_id VARCHAR(36) NOT NULL, 
+	session_id VARCHAR(36), 
 	graph_id VARCHAR(36) NOT NULL, 
 	created_by_id VARCHAR(36) NOT NULL, 
 	title VARCHAR(255) NOT NULL, 
@@ -88,16 +90,21 @@ CREATE TABLE canvases (
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	styling JSON DEFAULT '{}'::json NOT NULL, 
 	banner TEXT, 
-	CONSTRAINT canvases_pkey PRIMARY KEY (id), 
-	CONSTRAINT canvases_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE, 
-	CONSTRAINT canvases_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	CONSTRAINT canvases_session_id_fkey FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
-	CONSTRAINT uq_canvases_session_id UNIQUE NULLS DISTINCT (session_id)
+	kind VARCHAR(32) NOT NULL, 
+	subject_id VARCHAR(64), 
+	CONSTRAINT boards_pkey PRIMARY KEY (id), 
+	CONSTRAINT boards_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE CASCADE, 
+	CONSTRAINT boards_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	CONSTRAINT boards_session_id_fkey FOREIGN KEY(session_id) REFERENCES sessions (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_boards_graph_kind_subject UNIQUE NULLS DISTINCT (graph_id, kind, subject_id), 
+	CONSTRAINT uq_boards_session_id UNIQUE NULLS DISTINCT (session_id)
 );
 
-CREATE INDEX ix_canvases_created_by_id ON canvases (created_by_id);
+CREATE INDEX ix_boards_created_by_id ON boards (created_by_id);
 
-CREATE INDEX ix_canvases_graph_id ON canvases (graph_id);
+CREATE INDEX ix_boards_graph_id ON boards (graph_id);
+
+CREATE INDEX ix_boards_graph_kind ON boards (graph_id, kind);
 
 CREATE TABLE constraint_definitions (
 	id VARCHAR(36) NOT NULL, 

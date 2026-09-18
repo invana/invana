@@ -91,11 +91,10 @@ class Settings(BaseSettings):
     graph_health_interval_s: int = 30  # INVANA_GRAPH_HEALTH_INTERVAL_S
     graph_retry_max_interval_s: int = 60  # INVANA_GRAPH_RETRY_MAX_INTERVAL_S
 
-    # Explorer canvases — version history retention (docs/for-developers/modules/explore/features/canvases.md). Each
-    # canvas keeps
-    # at most this many saved states (newest wins); older ones are pruned when a
-    # new state is captured. 0 disables pruning (keep all).
-    canvas_history_limit: int = 30  # INVANA_CANVAS_HISTORY_LIMIT
+    # Boards — version history retention (docs/for-developers/building-engine/boards-migration.md).
+    # Each board keeps at most this many versions (newest wins); older ones are
+    # pruned when a new one is written. 0 disables pruning (keep all).
+    board_history_limit: int = 30  # INVANA_BOARD_HISTORY_LIMIT
 
     # TaskRuns — each graph keeps its newest N runs (steps + stream), pruned
     # when a new one opens (docs/for-developers/modules/ask/spec.md). 0 keeps all.

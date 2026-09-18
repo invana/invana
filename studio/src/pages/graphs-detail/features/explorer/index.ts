@@ -2,7 +2,7 @@
  * The Explorer's public surface — the canvas, and what is selected on it
  * (4.1 [graph-canvas], 4.3 [selection-and-the-panel], 4.4 [the-console]).
  *
- * This file is the border (code-shape.md §4.1). `features/canvases/` mounts the
+ * This file is the border (code-shape.md §4.1). `features/boards/` mounts the
  * canvas through it, and `connect-and-model/` and `work/` reach the two things
  * every canvas kind shares — the backend and the theme adapter. Nothing outside
  * this folder imports one of its files directly.
@@ -29,7 +29,7 @@ export { InspectorPanel } from "@/pages/graphs-detail/features/explorer/Inspecto
 export { RendererCapabilityBanner } from "@/pages/graphs-detail/features/explorer/RendererCapabilityBanner";
 
 // The two CV6 cards whose subject is what is drawn — Layers and Styling
-// (canvases.md CV8). History and Rename describe the record, so they are
+// (boards.md CV8). History and Rename describe the record, so they are
 // Canvases'.
 export { LayersPanel } from "@/pages/graphs-detail/features/explorer/LayersPanel";
 export { StylingPanel } from "@/pages/graphs-detail/features/explorer/StylingPanel";

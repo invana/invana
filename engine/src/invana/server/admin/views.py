@@ -9,7 +9,7 @@ from starlette_admin import DropDown
 from starlette_admin.contrib.sqla import Admin
 
 from invana.apps.agents.models import Agent
-from invana.apps.canvases.models import Canvas, CanvasState
+from invana.apps.boards.models import Board, BoardVersion
 from invana.apps.graphs.models import Graph, GraphConnection, GraphMember
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import (
@@ -46,7 +46,7 @@ from invana.server.auth.admin import (
     RefreshTokenView,
     UserView,
 )
-from invana.server.canvases.admin import CanvasStateView, CanvasView
+from invana.server.boards.admin import BoardVersionView, BoardView
 from invana.server.events.admin import EventView
 from invana.server.graphs.admin import (
     GraphConnectionView,
@@ -239,15 +239,15 @@ def mount_admin(app: FastAPI) -> None:
         ),
     )
 
-    # ── Explorer canvases (docs/for-developers/modules/explore/features/canvases.md)
+    # ── Boards (docs/for-developers/building-engine/boards-migration.md)
     # ──────────────────────────────────────────
     admin.add_view(
         DropDown(
-            label="Canvases",
+            label="Boards",
             icon="fa fa-diagram-project",
             views=[
-                CanvasView(Canvas, label="Canvases", icon="fa fa-diagram-project"),
-                CanvasStateView(CanvasState, label="Canvas versions", icon="fa fa-clock-rotate-left"),
+                BoardView(Board, label="Boards", icon="fa fa-diagram-project"),
+                BoardVersionView(BoardVersion, label="Board versions", icon="fa fa-clock-rotate-left"),
             ],
         ),
     )

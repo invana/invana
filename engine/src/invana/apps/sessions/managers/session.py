@@ -288,7 +288,7 @@ class SessionManager:
         add_to_totals: bool = False,
     ) -> tuple[SessionMessage, SessionMessage]:
         """Append a canvas-operation turn — a user/assistant pair
-        (docs/for-developers/modules/explore/features/canvases.md)
+        (docs/for-developers/modules/explore/features/boards.md)
         whose
         ``operation`` marks it as an expand/load rather than a composer query.
 
@@ -335,7 +335,7 @@ class SessionManager:
     async def record_load(
         self, session: AsyncSession, *, sess: Session, payload: RecordOperation
     ) -> tuple[SessionMessage, SessionMessage]:
-        """Log a "Load to canvas" click as a session turn (docs/for-developers/modules/explore/features/canvases.md).
+        """Log a "Load to canvas" click as a session turn (docs/for-developers/modules/explore/features/boards.md).
 
         ``add_to_totals`` is false: the loaded query's rows were already counted when
         it first ran, so re-projecting them must not double the session's totals.

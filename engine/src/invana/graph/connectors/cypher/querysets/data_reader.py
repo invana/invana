@@ -61,7 +61,7 @@ class OpenCypherDataReaderQuerySet(BaseDataReaderQuerySet):
         )
         response = await self._connector.execute(query, params)
         # Surface the generated traversal so callers can log it
-        # (docs/for-developers/modules/explore/features/canvases.md — the
+        # (docs/for-developers/modules/explore/features/boards.md — the
         # session records a node-expand's query for explainability).
         response.metadata.query = query
         return response

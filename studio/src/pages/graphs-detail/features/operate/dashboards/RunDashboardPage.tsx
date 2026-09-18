@@ -1,7 +1,7 @@
 /**
  * The run dashboard, as a page — artboard **D1**, and what `More` opens
  * ([SR13](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md) ·
- * [CV14](../../../../../../docs/for-developers/modules/explore/features/canvases.md)).
+ * [CV14](../../../../../../docs/for-developers/modules/explore/features/boards.md)).
  *
  * The drawer stays the light overview; this is the detail, and it is a **page**
  * in `CanvasPagesViewPanel` rather than a longer panel — a panel that tried to

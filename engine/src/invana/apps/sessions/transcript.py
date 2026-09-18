@@ -71,7 +71,7 @@ def _context_turns(rows: list[SessionMessage]) -> list[dict]:
     pending_user: str | None = None
     for m in rows:  # ascending seq
         # Canvas operations (expand/load) are not conversational turns
-        # (docs/for-developers/modules/explore/features/canvases.md) —
+        # (docs/for-developers/modules/explore/features/boards.md) —
         # their generated traversal must never leak into NL translation context.
         # Skipping both rows of the pair also clears any pending user prompt, but
         # a real query's prompt is always immediately followed by its own reply,

@@ -59,7 +59,7 @@ export interface AssistantPanelProps {
 	 *  preview (docs/for-developers/modules/explore/features/graph-canvas.md). Undefined until the route params resolve. */
 	username?: string;
 	graphSlug?: string;
-	/** sessionId → canvasId for sessions whose 1:1 canvas has a banner
+	/** sessionId → boardId for sessions whose 1:1 canvas has a banner
 	 *  screenshot (docs/for-developers/modules/explore/features/graph-canvas.md). Rows in this map render the preview above the title. */
 	bannerCanvasIdBySession?: Map<string, string>;
 	onOpenSession: (id: string) => void;
@@ -73,7 +73,7 @@ export interface AssistantPanelProps {
 	onSetFeedback: (messageId: string, value: "up" | "down" | null) => void;
 	/** Transient per-message query results, keyed by assistant message id (docs/for-developers/modules/ask/features/the-answer-surface.md). */
 	results: Record<string, QueryResponse | null>;
-	/** Project a graph result onto the canvas (logs a `load` turn, docs/for-developers/modules/explore/features/canvases.md). The
+	/** Project a graph result onto the canvas (logs a `load` turn, docs/for-developers/modules/explore/features/boards.md). The
 	 *  message is the reply the result belongs to — its query is what was loaded. */
 	onLoadToCanvas: (result: QueryResponse, message: SessionMessage) => void;
 	/** Refetch sessions from the engine (header refresh control). */
@@ -261,7 +261,7 @@ export function AssistantPanel({
 			activeSession
 				? activeSession.messages
 						// Skip operation prompts ("Expand …", "Load to canvas") — the ↑/↓
-						// history should walk only what the user typed (docs/for-developers/modules/explore/features/canvases.md).
+						// history should walk only what the user typed (docs/for-developers/modules/explore/features/boards.md).
 						.filter((m) => m.role === "user" && !m.operation)
 						.map((m) => m.content)
 						.reverse()

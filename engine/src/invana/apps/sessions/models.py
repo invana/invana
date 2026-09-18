@@ -170,7 +170,7 @@ class SessionMessage(Base):
     # Assistant-only metadata (null on user rows).
     status: Mapped[SessionMessageStatus | None] = mapped_column(_status_enum, nullable=True)
     # A canvas operation this turn records, when it isn't a composer query
-    # (docs/for-developers/modules/explore/features/canvases.md):
+    # (docs/for-developers/modules/explore/features/boards.md):
     # "expand" (node-expand / traversal) or "load" ("Load to canvas"). Set on BOTH
     # rows of the pair so the UI can style the user row as an operation header and
     # exclude these turns from NL context / restore / composer history. Null on a
