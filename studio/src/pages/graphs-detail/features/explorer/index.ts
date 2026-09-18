@@ -9,7 +9,7 @@
  *
  * The dependency runs one way: `canvases → explorer`. The host mounts the
  * canvas; the canvas never reaches for the strip. A strip control that must act
- * on a page body goes through `CanvasPageHandle` (graph-detail-page.md G12).
+ * on a page body goes through `BoardPageHandle` (graph-detail-page.md G12).
  */
 
 export {

@@ -14,12 +14,12 @@
  * props. Moving that down is what turns this from one instance into one per
  * open canvas, and it is deliberately the next step rather than this one.
  *
- * **The strip is not here.** `mainSection` is `CanvasPagesViewPanel`
+ * **The strip is not here.** `mainSection` is `BoardPagesViewPanel`
  * (`docs/for-developers/building-studio/graph-detail-page.md` G4), which owns the
  * tabs for every open page — a canvas, a model, a plan. This page is one body
  * inside it. The five controls that act on *this* canvas — help, layers,
- * styling, history, rename — reach it through {@link CanvasPageHandle}, because
- * `CanvasHeaderAction` is strip-level and carries no page id (G12).
+ * styling, history, rename — reach it through {@link BoardPageHandle}, because
+ * `BoardHeaderAction` is strip-level and carries no page id (G12).
  *
  * Layers, Styling and History are **one at a time**: all three are cards pinned
  * to the canvas's top-right corner, so opening one closes the other
@@ -61,7 +61,7 @@ import {
  * What the strip can ask of the canvas page under it. The shell holds one of
  * these for the active page and builds its `headerActions` from it.
  */
-export interface CanvasPageHandle {
+export interface BoardPageHandle {
 	/** The tutorial — "what can I do here?" */
 	openHelp: () => void;
 	/** This canvas's layers, elements and their visibility. */
@@ -74,7 +74,7 @@ export interface CanvasPageHandle {
 	openRename: (boardId: string) => void;
 }
 
-export interface CanvasPageProps {
+export interface BoardPageProps {
 	username: string;
 	graphSlug: string;
 	/** The canvas this page draws. Null while none is open. */
@@ -119,7 +119,7 @@ export interface CanvasPageProps {
 	onTutorialSeen: () => void;
 }
 
-export const DataBoardPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
+export const DataBoardPage = forwardRef<BoardPageHandle, BoardPageProps>(
 	function DataBoardPage(
 		{
 			username,
@@ -186,7 +186,7 @@ export const DataBoardPage = forwardRef<CanvasPageHandle, CanvasPageProps>(
 			[onFork],
 		);
 
-		// The strip's five canvas controls. `CanvasHeaderAction.onClick` takes no
+		// The strip's five canvas controls. `BoardHeaderAction.onClick` takes no
 		// page id (G12), so the shell cannot address this page by argument — it holds
 		// the handle instead and calls straight into it.
 		useImperativeHandle(

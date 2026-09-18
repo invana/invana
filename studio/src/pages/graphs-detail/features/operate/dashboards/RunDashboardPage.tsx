@@ -4,7 +4,7 @@
  * [CV14](../../../../../../docs/for-developers/modules/explore/features/boards.md)).
  *
  * The drawer stays the light overview; this is the detail, and it is a **page**
- * in `CanvasPagesViewPanel` rather than a longer panel — a panel that tried to
+ * in `BoardPagesViewPanel` rather than a longer panel — a panel that tried to
  * be the dashboard would be a dashboard in 420px.
  *
  * The page fetches and answers actions. It composes nothing and renders no

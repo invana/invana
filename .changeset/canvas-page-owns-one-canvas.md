@@ -2,12 +2,12 @@
 "studio": patch
 ---
 
-Step 1 of rebuilding the Explorer's main region as a page host: `CanvasPage`
+Step 1 of rebuilding the Explorer's main region as a page host: `DataBoardPage`
 now owns one canvas.
 
 The main region is a four-branch ternary — model canvas, work canvas, session
 canvas, or the reason there is none — and only one branch is ever alive. Those
-are four kinds of *page* fighting over one slot. `CanvasPage` is the first kind
+are four kinds of *page* fighting over one slot. `DataBoardPage` is the first kind
 lifted out of the ternary: a session's canvas with its tab strip, its overlays
 and the dialogs that act on it.
 

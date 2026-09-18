@@ -16,7 +16,7 @@ one 2,247-line component. It is now `GraphDetailPage`, and the ten things it hos
 The `@/` alias was registered in Vite and tsconfig but used **zero** times against 310 deep
 relative imports, so every import went onto it first — which is what made the moves free.
 
-**`mainSection` is `CanvasPagesViewPanel`.** It was a four-branch ternary over one slot, and
+**`mainSection` is `BoardPagesViewPanel`.** It was a four-branch ternary over one slot, and
 only one branch could be alive: opening a model unmounted the Explorer canvas entirely. It is
 now a page list — the graph page, one page per open canvas, the model, and whichever work
 canvas a panel drove. `CanvasTabsBar` (269 lines) is deleted; the kit's strip owns the tabs and
@@ -26,8 +26,8 @@ their bodies together, so the two cannot drift.
 active body mounts, as the ternary did. Turning it on is unsafe until each canvas page owns its
 own engine instead of sharing one `useCanvasStates`, and that is the next step.
 
-`DataCanvasPage` stopped owning a strip. It exposes a `DataCanvasPageHandle` —
-`openHelp` · `toggleStyling` · `toggleHistory` · `openRename` — because `CanvasHeaderAction`
+`DataBoardPage` stopped owning a strip. It exposes a `BoardPageHandle` —
+`openHelp` · `toggleStyling` · `toggleHistory` · `openRename` — because `BoardHeaderAction`
 carries no page id, so the shell holds the handle and calls into the active page. A model page
 therefore never offers *Find in canvas*.
 
@@ -50,7 +50,7 @@ with no second mapping table. `DetailStatus` composes `Badge`, `PanelSection` co
 
 Components shadowing a kit export go from **12 to 4**: `ThemeToggle` → `ModeToggle`,
 `GraphStatusBar` → `ConnectionStatusBar`, `SettingsSection` → `GraphSettingsSection`,
-`CanvasPage` → `DataCanvasPage`, `TableBody` → `TableEmissionBody`. The remaining four —
+`DataBoardPage` → `DataBoardPage`, `TableBody` → `TableEmissionBody`. The remaining four —
 `EmissionCard`, `CannotAnswerCard`, `DiagnosisCard`, `InspectorPanel` — are rewrites of the
 answer surface against the kit's own, not renames, and are left for their own change.
 

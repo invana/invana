@@ -24,14 +24,14 @@ importers:
         specifier: ^6.41.0
         version: 6.41.0
       '@invana/canvas':
-        specifier: ^0.0.12
-        version: 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+        specifier: ^0.0.14
+        version: 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
       '@invana/canvas-react':
-        specifier: ^0.0.12
-        version: 0.0.12(95fc4cdf619bd070bb63df89817d413e)
+        specifier: ^0.0.14
+        version: 0.0.14(59ecd1072261d7e207a836724ffa67d0)
       '@invana/canvas-ui':
-        specifier: ^0.0.12
-        version: 0.0.12(df32e4aca66e5ed397be79054218991e)
+        specifier: ^0.0.14
+        version: 0.0.14(d4c8429a50d394650e75e5153eff22a0)
       '@invana/dashboard':
         specifier: ^0.0.28
         version: 0.0.28(@invana/editor@0.0.28(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@invana/forms@0.0.28(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react-hook-form@7.72.1(react@19.2.5))(react@19.2.5))(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
@@ -42,26 +42,26 @@ importers:
         specifier: ^0.0.28
         version: 0.0.28(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react-hook-form@7.72.1(react@19.2.5))(react@19.2.5)
       '@invana/graph':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       '@invana/graph-layer-d3-contour':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)
       '@invana/graph-layer-maplibre':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)
       '@invana/graph-layout-d3-force':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
       '@invana/graph-layout-d3-sankey':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
       '@invana/graph-layout-elkjs':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
       '@invana/renderer-pixijs':
-        specifier: ^0.0.12
-        version: 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/canvas-store@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+        specifier: ^0.0.14
+        version: 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/canvas-store@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       '@invana/styling':
         specifier: ^0.0.28
         version: 0.0.28(tailwindcss@4.2.2)
@@ -560,22 +560,22 @@ packages:
       zod:
         optional: true
 
-  '@invana/canvas-core@0.0.12':
-    resolution: {integrity: sha512-tF5Dzerm9fYnrkGqKZbYVRBnug6TRLe70920ZkdtM316dZn79bN4280/k+dxWWmgPsu+Nvu3bceBLpDgJg5VpQ==}
+  '@invana/canvas-core@0.0.14':
+    resolution: {integrity: sha512-PbsDVDo0lEfwnm91F4x/oZS/9h9AyXXPTq+cw0HfsvkMQ1vB9ngz0rJnMVoJyfIcGhm/HBfRvf6xcIJjPNDA3w==}
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@invana/canvas-react@0.0.12':
-    resolution: {integrity: sha512-1mNQqrqj/HY15f4/TBpe+8kXi773bnZhxN5ALHi+WEk5YvthKAGgkiumACiyAr3QX6rBoQ9kSwbp1oqb3lO9qQ==}
+  '@invana/canvas-react@0.0.14':
+    resolution: {integrity: sha512-j2aYz99lVBwi8e81nxl7KQ0PU1cMLFNGfNuhJaKcSywkMThFN3Frb6ln9q31jKuhgkDnObWeAJgCFmrRuhOltw==}
     peerDependencies:
-      '@invana/canvas': 0.0.12
-      '@invana/graph': 0.0.12
-      '@invana/graph-layer-d3-contour': 0.0.12
-      '@invana/graph-layer-maplibre': 0.0.12
-      '@invana/graph-layout-d3-force': 0.0.12
-      '@invana/graph-layout-d3-sankey': 0.0.12
-      '@invana/graph-layout-elkjs': 0.0.12
-      '@invana/renderer-pixijs': 0.0.12
+      '@invana/canvas': 0.0.14
+      '@invana/graph': 0.0.14
+      '@invana/graph-layer-d3-contour': 0.0.14
+      '@invana/graph-layer-maplibre': 0.0.14
+      '@invana/graph-layout-d3-force': 0.0.14
+      '@invana/graph-layout-d3-sankey': 0.0.14
+      '@invana/graph-layout-elkjs': 0.0.14
+      '@invana/renderer-pixijs': 0.0.14
       pixi.js: ^8.20.1
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -589,19 +589,19 @@ packages:
       '@invana/graph-layout-elkjs':
         optional: true
 
-  '@invana/canvas-store@0.0.12':
-    resolution: {integrity: sha512-JkyszuK3dkdYF2uVjNi/ElEEbc1k2N1GQExD4w0VQxnB13zx+PjjfhN83bXMwyb5QXMKFtbGJrnPH5kxeiGDFA==}
+  '@invana/canvas-store@0.0.14':
+    resolution: {integrity: sha512-/FVh2Droli3v8Fnaba8xORg9db5SvYh9ohNJxB4/j2X7l1aVjQKAlzBZpS3XInlvma1FZ6FL7huqDCS9S855Sw==}
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@invana/canvas-ui@0.0.12':
-    resolution: {integrity: sha512-QgEWzkD9XeDVf6xIORZ6ly5F7j6mX0Ok9PDyzW+MjW62GKBgGE06H/PNoZS9A0nIW4SdoPOWxsW2KcLPF3osOw==}
+  '@invana/canvas-ui@0.0.14':
+    resolution: {integrity: sha512-/2HtGId32msDlE2D6W/9ALbL9/u3pbQomYlEv/Sl8EJJ7x+BCuePJL2AqiqIFMJHHkGAitbHjLqxRNec96T2RQ==}
     peerDependencies:
-      '@invana/canvas': 0.0.12
-      '@invana/canvas-react': 0.0.12
+      '@invana/canvas': 0.0.14
+      '@invana/canvas-react': 0.0.14
       '@invana/forms': '*'
-      '@invana/graph': 0.0.12
-      '@invana/graph-layout-d3-force': 0.0.12
+      '@invana/graph': 0.0.14
+      '@invana/graph-layout-d3-force': 0.0.14
       '@invana/styling': '*'
       '@invana/themes': '*'
       '@invana/ui': '*'
@@ -610,8 +610,8 @@ packages:
       react-dom: ^18.0.0 || ^19.0.0
       react-hook-form: ^7
 
-  '@invana/canvas@0.0.12':
-    resolution: {integrity: sha512-qgMWwm9VT6LDn9Uz6emqlS69PYByJCiSwmUdv1w+IgGjkPwCginpTdx0aW7ZsBxnhNGuQWyHpAvZCuxW/TQEVA==}
+  '@invana/canvas@0.0.14':
+    resolution: {integrity: sha512-XBpqQzSsIFeR02tJHmIJTSil0rDz91+fmSME601hbtE36P+N4ZAnbGirBvEt5kKgKqMXKKjKzEiUt+BqfCirug==}
     peerDependencies:
       typescript: '>=5.0.0'
 
@@ -642,58 +642,58 @@ packages:
       react-dom: ^18 || ^19
       react-hook-form: ^7
 
-  '@invana/graph-layer-d3-contour@0.0.12':
-    resolution: {integrity: sha512-mBFIsjyo6BdYdODRHHsBiCqDI1WHwRgvY3o2pxdI5yfiyM1OgnnvACtfXOWXla/Wb9Dj5+LzviUfEPms6MFoVw==}
+  '@invana/graph-layer-d3-contour@0.0.14':
+    resolution: {integrity: sha512-PfMiQ25TR94/IP/67ANNOxWKfMZImhmgW7umlIpP4k3xI4CoGs6yHonHqz37/M8YH0IIvVLeWkColC+5XJEQeg==}
     peerDependencies:
-      '@invana/canvas': 0.0.12
-      '@invana/graph': 0.0.12
+      '@invana/canvas': 0.0.14
+      '@invana/graph': 0.0.14
       pixi.js: ^8.20.1
 
-  '@invana/graph-layer-maplibre@0.0.12':
-    resolution: {integrity: sha512-MIOWwzB9GjYcUXM1Wd7Z8bjS+4cpZ/ZxdJ0cx1/pWczPQD4FXlES2/KjS5K7H0bCwORPxwFSCPyAwNbYwGBVRA==}
+  '@invana/graph-layer-maplibre@0.0.14':
+    resolution: {integrity: sha512-7m8nfF6V/HFTOfO0DgigpjZq/F8R4noD4mRx5kabeGQfvoqDe40bJoIva+DjgUfiMr0ekW/9zvPPkHSMNCRhDw==}
     peerDependencies:
-      '@invana/canvas': 0.0.12
+      '@invana/canvas': 0.0.14
       pixi.js: ^8.20.1
 
-  '@invana/graph-layout-d3-force@0.0.12':
-    resolution: {integrity: sha512-9NlH+XUctSHy6z6dJGZofHYIJd8PMWN4/aW4Kvf7kA9tdlDz9NC0FwKxht9xWaiQMmyX0TCyrHZNoRCGPnIrJw==}
+  '@invana/graph-layout-d3-force@0.0.14':
+    resolution: {integrity: sha512-w6xTht0bfxusuFU6nWt7WaSYUR1UIKZJMHBASNnN50GifLGsfPFLaZYuZJuyDm8YVi8Z3d/uBbJPxi5lle+xCQ==}
     peerDependencies:
-      '@invana/canvas-core': 0.0.12
-      '@invana/graph': 0.0.12
+      '@invana/canvas-core': 0.0.14
+      '@invana/graph': 0.0.14
 
-  '@invana/graph-layout-d3-sankey@0.0.12':
-    resolution: {integrity: sha512-2xiF/N9VfSPAyLsdLaXlefBw8XlbZtow6C/cyC1lZk6kDqy4F9x8YeVdGLvttmK+50KCySDIHV86LsSxPWATIg==}
+  '@invana/graph-layout-d3-sankey@0.0.14':
+    resolution: {integrity: sha512-6f81f1nRPFhUKCbhiRhYrCMnq/lDJ0Lzb/XTr04t9bgKcHpK/L6i3NcGT8tRAePZgYwd5I4+lHx0d96DDi2lWw==}
     peerDependencies:
-      '@invana/canvas-core': 0.0.12
-      '@invana/graph': 0.0.12
+      '@invana/canvas-core': 0.0.14
+      '@invana/graph': 0.0.14
 
-  '@invana/graph-layout-elkjs@0.0.12':
-    resolution: {integrity: sha512-4+A8qcgIq//bbkM8Oy+QoO9UCUCFPgz9437y9NW34fgpjB1Kx0JmsfBpumy0QfTjwyvnkF0+FXqyUtscH2ecyw==}
+  '@invana/graph-layout-elkjs@0.0.14':
+    resolution: {integrity: sha512-6755aSd150TImBWovkwaC+ldETHNBAq7wb1pwOC3uJHXrCVJAjLI9hE0DqyzjvV23JCmGhw7nWHCXuiWteklFw==}
     peerDependencies:
-      '@invana/canvas-core': 0.0.12
-      '@invana/graph': 0.0.12
+      '@invana/canvas-core': 0.0.14
+      '@invana/graph': 0.0.14
 
-  '@invana/graph@0.0.12':
-    resolution: {integrity: sha512-vZEdlokccpX+c5D4hTkT3/kzK9YjSsyALLMp6P1E1hAVOOJ1kLE/P+mjA075a+IVUhQUeh4Pj3GkSieiW/2Bgg==}
+  '@invana/graph@0.0.14':
+    resolution: {integrity: sha512-pRlJ76axTPo8uPc2+LfjW6QFlqwHEdujLJGZQrQ0ZpWwTGLV04fNfd7VYprInt/yrqZzArdDhgeSmbDNAT8Gzw==}
     peerDependencies:
-      '@invana/canvas': 0.0.12
+      '@invana/canvas': 0.0.14
 
-  '@invana/renderer-pixijs@0.0.12':
-    resolution: {integrity: sha512-YWthUUMC5RQabTS1dcSXIY85BJDNIF5XMN4RmG01XDFKPbGJqR6EfxZrLohyFg7Feyr/knr5UNHYzE+hvrS9mA==}
+  '@invana/renderer-pixijs@0.0.14':
+    resolution: {integrity: sha512-+6tluqNvMosBUDYE+xKY9G1H4D9f9wro7NZy3IQjAvVIReL7zVbvGP26E+IZIM29BlfRHnzojrA3mbdhzH+VMQ==}
     peerDependencies:
-      '@invana/canvas-core': 0.0.12
-      '@invana/canvas-store': 0.0.12
+      '@invana/canvas-core': 0.0.14
+      '@invana/canvas-store': 0.0.14
 
   '@invana/styling@0.0.28':
     resolution: {integrity: sha512-APZPwcljprlUGO1eUZo05mqyssQzrTUUX60lg5E4Lu0D9TyU6KeM3goplCLqDBQlJSTSiUsYHs+buIktnfLS7A==}
     peerDependencies:
       tailwindcss: ^4.1.18
 
-  '@invana/themes@0.0.23':
-    resolution: {integrity: sha512-08PYP76P0f/hd8vQI1fb2K6C06YTb20lbwI852pc/0H3YtMhRa4cIr4+nywNX2T3EDTaty3aFtWx90R6GQXR8w==}
+  '@invana/themes@0.0.24':
+    resolution: {integrity: sha512-90AJkTmh7RrwMdFLAibeUlJmpbY8j7jFQiyMjFIW0Y4/ZaZTjg70W6gW+z8AZAmIcUu10hLYv2SSWlD+yOG9GQ==}
     peerDependencies:
-      '@invana/styling': 0.0.23
-      '@invana/ui': 0.0.23
+      '@invana/styling': 0.0.24
+      '@invana/ui': 0.0.24
       react: ^18 || ^19
       react-dom: ^18 || ^19
 
@@ -2776,27 +2776,27 @@ snapshots:
     optionalDependencies:
       zod: 4.5.4
 
-  '@invana/canvas-core@0.0.12(typescript@6.0.2)':
+  '@invana/canvas-core@0.0.14(typescript@6.0.2)':
     dependencies:
       typescript: 6.0.2
 
-  '@invana/canvas-react@0.0.12(95fc4cdf619bd070bb63df89817d413e)':
+  '@invana/canvas-react@0.0.14(59ecd1072261d7e207a836724ffa67d0)':
     dependencies:
-      '@invana/canvas': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
-      '@invana/canvas-store': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
-      '@invana/graph-layout-d3-force': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
-      '@invana/renderer-pixijs': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/canvas-store@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
-      '@invana/themes': 0.0.23(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@invana/canvas': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/canvas-store': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/graph-layout-d3-force': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+      '@invana/renderer-pixijs': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/canvas-store@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/themes': 0.0.24(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       lucide-react: 0.562.0(react@19.2.5)
       pixi.js: 8.20.1
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
     optionalDependencies:
-      '@invana/graph-layer-d3-contour': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)
-      '@invana/graph-layer-maplibre': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)
-      '@invana/graph-layout-d3-sankey': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
-      '@invana/graph-layout-elkjs': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+      '@invana/graph-layer-d3-contour': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)
+      '@invana/graph-layer-maplibre': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)
+      '@invana/graph-layout-d3-sankey': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+      '@invana/graph-layout-elkjs': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
     transitivePeerDependencies:
       - '@invana/styling'
       - '@invana/ui'
@@ -2804,9 +2804,9 @@ snapshots:
       - typescript
       - use-sync-external-store
 
-  '@invana/canvas-store@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))':
+  '@invana/canvas-store@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
       immer: 11.1.8
       rbush: 4.0.1
       typescript: 6.0.2
@@ -2816,13 +2816,13 @@ snapshots:
       - react
       - use-sync-external-store
 
-  '@invana/canvas-ui@0.0.12(df32e4aca66e5ed397be79054218991e)':
+  '@invana/canvas-ui@0.0.14(d4c8429a50d394650e75e5153eff22a0)':
     dependencies:
-      '@invana/canvas': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
-      '@invana/canvas-react': 0.0.12(95fc4cdf619bd070bb63df89817d413e)
+      '@invana/canvas': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/canvas-react': 0.0.14(59ecd1072261d7e207a836724ffa67d0)
       '@invana/forms': 0.0.28(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react-hook-form@7.72.1(react@19.2.5))(react@19.2.5)
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
-      '@invana/graph-layout-d3-force': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/graph-layout-d3-force': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))
       '@invana/styling': 0.0.28(tailwindcss@4.2.2)
       '@invana/themes': 0.0.28(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@invana/ui': 0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)
@@ -2831,11 +2831,11 @@ snapshots:
       react-dom: 19.2.5(react@19.2.5)
       react-hook-form: 7.72.1(react@19.2.5)
 
-  '@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))':
+  '@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
-      '@invana/canvas-store': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
-      '@invana/renderer-pixijs': 0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/canvas-store@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
+      '@invana/canvas-store': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/renderer-pixijs': 0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/canvas-store@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       typescript: 6.0.2
     transitivePeerDependencies:
       - '@types/react'
@@ -2884,53 +2884,53 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@invana/graph-layer-d3-contour@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)':
+  '@invana/graph-layer-d3-contour@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))(pixi.js@8.20.1)':
     dependencies:
-      '@invana/canvas': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/canvas': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       d3-contour: 4.0.2
       pixi.js: 8.20.1
 
-  '@invana/graph-layer-maplibre@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)':
+  '@invana/graph-layer-maplibre@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))(pixi.js@8.20.1)':
     dependencies:
-      '@invana/canvas': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/canvas': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
       maplibre-gl: 4.7.1
       pixi.js: 8.20.1
 
-  '@invana/graph-layout-d3-force@0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
+  '@invana/graph-layout-d3-force@0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       d3-force: 3.0.0
 
-  '@invana/graph-layout-d3-sankey@0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
+  '@invana/graph-layout-d3-sankey@0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       d3-sankey: 0.12.3
 
-  '@invana/graph-layout-elkjs@0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
+  '@invana/graph-layout-elkjs@0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
-      '@invana/graph': 0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
+      '@invana/graph': 0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))
       elkjs: 0.9.3
 
-  '@invana/graph@0.0.12(@invana/canvas@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))':
+  '@invana/graph@0.0.14(@invana/canvas@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))':
     dependencies:
-      '@invana/canvas': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/canvas': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
       rbush: 4.0.1
 
-  '@invana/renderer-pixijs@0.0.12(@invana/canvas-core@0.0.12(typescript@6.0.2))(@invana/canvas-store@0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))':
+  '@invana/renderer-pixijs@0.0.14(@invana/canvas-core@0.0.14(typescript@6.0.2))(@invana/canvas-store@0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5)))':
     dependencies:
-      '@invana/canvas-core': 0.0.12(typescript@6.0.2)
-      '@invana/canvas-store': 0.0.12(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
+      '@invana/canvas-core': 0.0.14(typescript@6.0.2)
+      '@invana/canvas-store': 0.0.14(@types/react@19.2.14)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.6.0(react@19.2.5))
       pixi.js: 8.20.1
 
   '@invana/styling@0.0.28(tailwindcss@4.2.2)':
     dependencies:
       tailwindcss: 4.2.2
 
-  '@invana/themes@0.0.23(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
+  '@invana/themes@0.0.24(@invana/styling@0.0.28(tailwindcss@4.2.2))(@invana/ui@0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
     dependencies:
       '@invana/styling': 0.0.28(tailwindcss@4.2.2)
       '@invana/ui': 0.0.28(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)

@@ -3,15 +3,15 @@
  * (4.2 [boards]).
  *
  * This file is the border (code-shape.md §4.1). The host in `mainSection` is one
- * `CanvasPagesViewPanel`, and the nine kinds in it are owned by four modules
+ * `BoardPagesViewPanel`, and the nine kinds in it are owned by four modules
  * (boards.md CV7) — so this folder exports the host and the `data` page body,
  * and takes the others as page kinds rather than importing them.
  */
 
 export { DataBoardPage } from "@/pages/graphs-detail/features/boards/DataBoardPage";
 export type {
-	CanvasPageHandle,
-	CanvasPageProps,
+	BoardPageHandle,
+	BoardPageProps,
 } from "@/pages/graphs-detail/features/boards/DataBoardPage";
 
 export { BoardFormDialog } from "@/pages/graphs-detail/features/boards/BoardFormDialog";
@@ -21,7 +21,7 @@ export { BoardFormDialog } from "@/pages/graphs-detail/features/boards/BoardForm
 export { BoardHistoryPanel } from "@/pages/graphs-detail/features/boards/BoardHistoryPanel";
 
 export { useBoardVersions } from "@/pages/graphs-detail/features/boards/useBoardVersions";
-export type { CanvasSlice } from "@/pages/graphs-detail/features/boards/useBoardVersions";
+export type { BoardSlice } from "@/pages/graphs-detail/features/boards/useBoardVersions";
 
 export {
 	STATE_THUMB_MAX_EDGE,
@@ -35,11 +35,14 @@ export {
 	boardPageId,
 	clickBehaviour,
 	declaredPage,
+	isDrawnPage,
+	parseBoardPageId,
 	specFor,
 } from "@/pages/graphs-detail/features/boards/boardKinds";
 export type {
 	BoardKind,
 	BoardKindSpec,
+	BoardPageId,
 	CanvasKind,
 	CanvasKindSpec,
 	ClickBehaviour,

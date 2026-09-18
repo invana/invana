@@ -28,6 +28,7 @@ import {
 	type DeclaredKind,
 	boardPageId,
 	declaredPage,
+	parseBoardPageId,
 } from "@/pages/graphs-detail/features/boards";
 import {
 	STATE_THUMB_MAX_EDGE,
@@ -35,7 +36,7 @@ import {
 } from "@/pages/graphs-detail/features/boards";
 import { useBoardVersions } from "@/pages/graphs-detail/features/boards";
 import {
-	type CanvasPageHandle,
+	type BoardPageHandle,
 	DataBoardPage,
 } from "@/pages/graphs-detail/features/boards";
 import {
@@ -114,10 +115,10 @@ import type { AgentEdge } from "@/types/work";
 import type { CanvasStateSnapshot } from "@invana/canvas";
 import { CanvasContext, canUseWebGPU } from "@invana/canvas-react";
 import {
-	type CanvasHeaderAction,
+	type BoardHeaderAction,
+	type BoardPage as BoardPageDef,
+	BoardPagesViewPanel,
 	CanvasMessageBar,
-	type CanvasPage as CanvasPageDef,
-	CanvasPagesViewPanel,
 	GraphStatusBar as CanvasStatusBar,
 } from "@invana/canvas-ui";
 import type {
@@ -565,10 +566,10 @@ export function GraphDetailPage() {
 		[],
 	);
 	// The active canvas page's handle. The strip's help / styling / history /
-	// rename buttons act on *this* canvas, but `CanvasHeaderAction` carries no
+	// rename buttons act on *this* canvas, but `BoardHeaderAction` carries no
 	// page id (graph-detail-page.md G12), so the shell calls into the page
 	// rather than passing one.
-	const canvasPageRef = useRef<CanvasPageHandle>(null);
+	const boardPageRef = useRef<BoardPageHandle>(null);
 
 	// The derived union, as a page. It belongs to no single model, so it is not a
 	// section in any model's panel (stitch-models.md · Surfaces).
@@ -1802,11 +1803,11 @@ export function GraphDetailPage() {
 
 	// Clicking a node/edge feeds `selectedId` via <InspectorSelectionBridge>; the
 	// derived `selected` (above) drives the right-side InspectorPanel. The strip
-	// above it belongs to `CanvasPagesViewPanel` in `mainSection`
+	// above it belongs to `BoardPagesViewPanel` in `mainSection`
 	// (graph-detail-page.md G4), not to this page.
 	const canvasContent = (
 		<DataBoardPage
-			ref={canvasPageRef}
+			ref={boardPageRef}
 			username={username as string}
 			graphSlug={graphSlug as string}
 			boardId={activeCanvasId}
@@ -2215,10 +2216,10 @@ export function GraphDetailPage() {
 						: workCanvas && workPageId
 							? workPageId
 							: activeCanvasId
-								? `canvas:${activeCanvasId}`
+								? boardPageId("data", activeCanvasId)
 								: GRAPH_PAGE_ID;
 
-	const pages: CanvasPageDef[] = [
+	const pages: BoardPageDef[] = [
 		{
 			id: GRAPH_PAGE_ID,
 			// The page says what it is *showing*. While setup is unfinished the
@@ -2238,7 +2239,7 @@ export function GraphDetailPage() {
 			),
 		},
 		...openTabs.map((tab) => ({
-			id: `canvas:${tab.id}`,
+			id: boardPageId("data", tab.id),
 			title: sessionTitleById.get(tab.sessionId) ?? "Board",
 			icon: CANVAS_KINDS.data.icon,
 			// `keepMounted` is off until each canvas owns its own engine
@@ -2390,17 +2391,13 @@ export function GraphDetailPage() {
 		}
 		setGlobalModelOpen(false);
 		setAllModelsOpen(false);
-		if (id.startsWith("canvas:")) {
+		const page = parseBoardPageId(id);
+		if (page?.kind === "data") {
 			setWorkKind(null);
-			void openCanvasTab(id.slice("canvas:".length));
+			void openCanvasTab(page.id);
 			return;
 		}
-		if (id.startsWith("model:")) {
-			setWorkKind("model");
-			return;
-		}
-		const kind = id.slice(0, id.indexOf(":")) as CanvasKind;
-		if (kind in CANVAS_KINDS) setWorkKind(kind);
+		if (page && page.kind in CANVAS_KINDS) setWorkKind(page.kind as CanvasKind);
 	};
 
 	// Closing a page is closing whatever opened it. The graph page has no close —
@@ -2414,8 +2411,9 @@ export function GraphDetailPage() {
 			setActiveBoardId((current) => (current === id ? null : current));
 			return;
 		}
-		if (id.startsWith("canvas:")) {
-			void closeCanvasTab(id.slice("canvas:".length));
+		const page = parseBoardPageId(id);
+		if (page?.kind === "data") {
+			void closeCanvasTab(page.id);
 			return;
 		}
 		if (id === GLOBAL_MODEL_PAGE_ID) {
@@ -2432,14 +2430,14 @@ export function GraphDetailPage() {
 	// Strip-level, and two owners: the active page's own controls first, then the
 	// shell's region toggles (G12). A model page therefore never offers
 	// "Styling", and the graph page offers none of them.
-	const isCanvasPage = activePageId.startsWith("canvas:");
-	const pageHeaderActions: CanvasHeaderAction[] = isCanvasPage
+	const isDataBoardPage = parseBoardPageId(activePageId)?.kind === "data";
+	const pageHeaderActions: BoardHeaderAction[] = isDataBoardPage
 		? [
 				{
 					id: "help",
 					label: "What can I do here?",
 					icon: HelpCircle,
-					onClick: () => canvasPageRef.current?.openHelp(),
+					onClick: () => boardPageRef.current?.openHelp(),
 				},
 				{
 					// Layers describes the canvas in front of you, so it is a strip
@@ -2447,19 +2445,19 @@ export function GraphDetailPage() {
 					id: "layers",
 					label: "Layers",
 					icon: Layers,
-					onClick: () => canvasPageRef.current?.toggleLayers(),
+					onClick: () => boardPageRef.current?.toggleLayers(),
 				},
 				{
 					id: "styling",
 					label: "Styling",
 					icon: SlidersHorizontal,
-					onClick: () => canvasPageRef.current?.toggleStyling(),
+					onClick: () => boardPageRef.current?.toggleStyling(),
 				},
 				{
 					id: "history",
 					label: "History",
 					icon: History,
-					onClick: () => canvasPageRef.current?.toggleHistory(),
+					onClick: () => boardPageRef.current?.toggleHistory(),
 				},
 			]
 		: [];
@@ -2533,7 +2531,7 @@ export function GraphDetailPage() {
 					// component, so the tabs cannot drift from what they switch
 					// (graph-detail-page.md G4, the-shell.md).
 					content: (
-						<CanvasPagesViewPanel
+						<BoardPagesViewPanel
 							pages={pages}
 							activeId={activePageId}
 							onSelect={selectPage}
@@ -2548,11 +2546,11 @@ export function GraphDetailPage() {
 									id: "rename",
 									label: "Rename",
 									icon: Pencil,
-									disabled: (id) => !id.startsWith("canvas:"),
-									onSelect: (id) =>
-										canvasPageRef.current?.openRename(
-											id.slice("canvas:".length),
-										),
+									disabled: (id) => parseBoardPageId(id)?.kind !== "data",
+									onSelect: (id) => {
+										const page = parseBoardPageId(id);
+										if (page) boardPageRef.current?.openRename(page.id);
+									},
 								},
 								{
 									id: "close",

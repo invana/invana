@@ -25,7 +25,7 @@ import type { QueryResultItem } from "@/types/query";
 import type { GraphData } from "@invana/graph";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-export interface CanvasSlice {
+export interface BoardSlice {
 	/** Everything drawn on this canvas. A query replaces it; an expand appends. */
 	items: QueryResultItem[];
 	/** What `<GraphLayer data>` is seeded with — changes only on a full repaint. */
@@ -38,7 +38,7 @@ export interface CanvasSlice {
 	missingIds: Set<string>;
 }
 
-const EMPTY_SLICE: CanvasSlice = {
+const EMPTY_SLICE: BoardSlice = {
 	items: [],
 	seed: { nodes: [], edges: [] },
 	styling: {},
@@ -56,7 +56,7 @@ function resolve<T>(next: Update<T>, prev: T): T {
 }
 
 export function useBoardVersions(activeCanvasId: string | null) {
-	const [byId, setById] = useState<Record<string, CanvasSlice>>({});
+	const [byId, setById] = useState<Record<string, BoardSlice>>({});
 	const key = activeCanvasId ?? DRAFT;
 
 	// The setters below must be **stable**, because they replace `useState`
@@ -68,7 +68,7 @@ export function useBoardVersions(activeCanvasId: string | null) {
 	keyRef.current = key;
 
 	const patch = useCallback(
-		(k: string, f: (prev: CanvasSlice) => Partial<CanvasSlice>) =>
+		(k: string, f: (prev: BoardSlice) => Partial<BoardSlice>) =>
 			setById((prev) => {
 				const before = prev[k] ?? EMPTY_SLICE;
 				return { ...prev, [k]: { ...before, ...f(before) } };
@@ -128,7 +128,7 @@ export function useBoardVersions(activeCanvasId: string | null) {
 
 	/** Read another canvas's slice — what a second mounted page will need. */
 	const sliceFor = useCallback(
-		(boardId: string): CanvasSlice => byId[boardId] ?? EMPTY_SLICE,
+		(boardId: string): BoardSlice => byId[boardId] ?? EMPTY_SLICE,
 		[byId],
 	);
 

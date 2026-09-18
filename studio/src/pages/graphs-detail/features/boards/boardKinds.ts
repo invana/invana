@@ -24,7 +24,7 @@
  *
  * ## Why this file exists
  *
- * `CanvasPagesViewPanel` switches tools, inspector, legend and footer by kind
+ * `BoardPagesViewPanel` switches tools, inspector, legend and footer by kind
  * (docs/for-developers/modules/explore/spec.md / docs/for-developers/modules/explore/features/selection-and-the-panel.md F4), and the selection handler branches by kind too.
  * Keeping the table here means those two never drift, and adding a kind is one
  * entry rather than a hunt.
@@ -261,19 +261,79 @@ export const BOARD_KINDS: Record<BoardKind, BoardKindSpec> = {
 	...DECLARED_KINDS,
 };
 
-/** `run:9f2c…` — a page's id is its kind and the record it is bound to (SR36). */
-export function boardPageId(kind: BoardKind, subjectId: string): string {
-	return `${kind}:${subjectId}`;
+/**
+ * A page id, parsed ([boards-migration § 5.3](../../../../../../docs/for-developers/building-engine/boards-migration.md)).
+ *
+ * One rule, one parser: **`kind:id` is the live board, `kind:id@version` is a
+ * frozen reading of it** — a version of a drawn board, a report of a declared
+ * one. The `@` suffix is what says *frozen*; a `?frozen=true` beside the id
+ * would be the same fact in two places, and the two would disagree the first
+ * time a link was shared (B12).
+ */
+export interface BoardPageId {
+	kind: BoardKind;
+	/**
+	 * What the page is *of*: the board row for a drawn kind — a drawing is the
+	 * subject of itself — and the subject record for a declared one, which is
+	 * the only address a live dashboard has, because it has no row (B9).
+	 */
+	id: string;
+	/** Set when the page is a frozen reading. */
+	versionId?: string;
+}
+
+/** `run:9f2c…` · `run:9f2c…@v2` — build one. */
+export function boardPageId(
+	kind: BoardKind,
+	id: string,
+	versionId?: string,
+): string {
+	return `${kind}:${id}${versionId ? `@${versionId}` : ""}`;
+}
+
+/**
+ * The scheme before boards, kept for links people already have.
+ *
+ * `?page=canvas:<id>` was a data board under the one prefix every drawn board
+ * shared. A bookmark that 404s is a worse answer than the page it meant, so it
+ * is read as `data:<id>` and never written back.
+ */
+const LEGACY_PREFIX = "canvas:";
+
+/** Read a page id, tolerating the legacy prefix. Null when it names no kind. */
+export function parseBoardPageId(pageId: string): BoardPageId | null {
+	const raw = pageId.startsWith(LEGACY_PREFIX)
+		? `data:${pageId.slice(LEGACY_PREFIX.length)}`
+		: pageId;
+	const at = raw.indexOf(":");
+	if (at < 0) return null;
+	const kind = raw.slice(0, at);
+	if (!(kind in BOARD_KINDS)) return null;
+	const rest = raw.slice(at + 1);
+	if (!rest) return null;
+	// Split on the last `@` — an id never contains one, a version might.
+	const mark = rest.lastIndexOf("@");
+	return mark < 0
+		? { kind: kind as BoardKind, id: rest }
+		: {
+				kind: kind as BoardKind,
+				id: rest.slice(0, mark),
+				versionId: rest.slice(mark + 1),
+			};
+}
+
+/** Whether a page id names a board that is drawn rather than declared. */
+export function isDrawnPage(pageId: string): boolean {
+	const page = parseBoardPageId(pageId);
+	return page ? BOARD_KINDS[page.kind].renders === "canvas" : false;
 }
 
 /** The kind and subject behind a page id, for a kind that is declared. */
 export function declaredPage(
 	id: string,
 ): { kind: DeclaredKind; subjectId: string } | null {
-	const at = id.indexOf(":");
-	if (at < 0) return null;
-	const kind = id.slice(0, at);
-	return kind in DECLARED_KINDS
-		? { kind: kind as DeclaredKind, subjectId: id.slice(at + 1) }
+	const page = parseBoardPageId(id);
+	return page && page.kind in DECLARED_KINDS
+		? { kind: page.kind as DeclaredKind, subjectId: page.id }
 		: null;
 }
