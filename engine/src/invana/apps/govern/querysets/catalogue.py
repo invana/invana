@@ -60,17 +60,30 @@ class CatalogueQuerySet:
         ]
 
     async def stitch_names(self, session: AsyncSession, graph_id: str) -> list[str]:
-        """The declared links, addressed ``graph_data/stitch/<source>_<target>``.
+        """The declared links, addressed ``graph_data/stitch/<source>_<target>``,
+        with ``@<edge_type>`` on a relationship
+        ([GV24](docs/for-developers/modules/govern/spec.md)).
 
-        A stitch is permitted or denied whole. *No links* is a real narrowing —
-        it is what `Nothing leaves` and half the worlds in the design say.
+        The edge type is part of the address because it is part of the identity:
+        ``uq_model_link`` keys a stitch on its endpoints **and** ``edge_type``, so
+        ``Tweet -[LINKS_TO]-> Article`` and ``Tweet -[ABOUT]-> Article`` are two
+        participants. Without it they collapse onto one string, the catalogue
+        returns it twice, and no rule can reach one without reaching the other.
+
+        An anchor carries no edge type and keeps the bare pair. A stitch is
+        permitted or denied whole either way — *no links* is a real narrowing,
+        and it is what `Nothing leaves` and half the worlds in the design say.
         """
         stmt = (
-            select(ModelLink.source_type, ModelLink.target_type)
+            select(ModelLink.source_type, ModelLink.target_type, ModelLink.edge_type)
             .where(ModelLink.graph_id == graph_id, ModelLink.status == "active")
-            .order_by(ModelLink.source_type, ModelLink.target_type)
+            .order_by(ModelLink.source_type, ModelLink.target_type, ModelLink.edge_type)
         )
-        return [f"{source}_{target}".lower() for source, target in (await session.execute(stmt)).all()]
+        rows = (await session.execute(stmt)).all()
+        return [
+            f"{source}_{target}@{edge_type}".lower() if edge_type else f"{source}_{target}".lower()
+            for source, target, edge_type in rows
+        ]
 
     async def provider_models(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str]]:
         """``(provider row name, model id)`` — the two segments after ``llm/``.

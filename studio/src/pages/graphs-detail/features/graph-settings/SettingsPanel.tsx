@@ -127,6 +127,7 @@ type SingleTabSection = Exclude<
 	| "projects"
 	| "runs"
 	| "library"
+	| "govern"
 	| "agents"
 >;
 function isSingleTabSection(s: SettingsSection): s is SingleTabSection {

@@ -235,7 +235,7 @@ def show(graph_ref: str, name: str) -> None:
         verb = "allow" if rule.get("allow") else "deny "
         click.echo(f"    {verb}  {rule['match']}")
         for label, value in (
-            ("properties", (rule.get("properties") or {}).get("exclude")),
+            ("excludes", (rule.get("properties") or {}).get("exclude")),
             ("select", rule.get("select")),
             ("egress", (rule.get("egress") or {}).get("may_send")),
             ("options", rule.get("options")),

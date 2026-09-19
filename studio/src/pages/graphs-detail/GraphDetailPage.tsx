@@ -55,6 +55,7 @@ import {
 import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
+import { GovernStackPanel } from "@/pages/graphs-detail/features/govern";
 import { RunsPanel } from "@/pages/graphs-detail/features/operate/RunsPanel";
 import {
 	RunDashboardPage,
@@ -2063,6 +2064,12 @@ export function GraphDetailPage() {
 					openWorkPanel("agents");
 				}}
 			/>
+		) : settingsPanel.section === "govern" ? (
+			// Govern holds Worlds over Guardrails as two drawers of one panel (GV17),
+			// with no panel header above them — the same stack shape Library and
+			// Projects take. It opens no canvas: a world is a bound the *other*
+			// panels run inside, so it hangs over whatever is already drawn.
+			<GovernStackPanel username={username} graphSlug={graphSlug} />
 		) : settingsPanel.section === "agents" ? (
 			<AgentsPanel
 				username={username as string}
@@ -2143,7 +2150,9 @@ export function GraphDetailPage() {
 							? "Pick an agent to draw who created it and what it has worked on."
 							: settingsSection === "skills"
 								? "A skill has no canvas of its own — open a session, project or agent and the skill panel stays beside it."
-								: "Open a session or start a new one to see its canvas.";
+								: settingsSection === "govern"
+									? "A world has no canvas of its own — it is the bound whatever you open next runs inside."
+									: "Open a session or start a new one to see its canvas.";
 
 	const workCanvas =
 		workKind === "plan" && selectedProjectKey ? (

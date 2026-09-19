@@ -42,6 +42,7 @@ export type SettingsSection =
 	| "projects"
 	| "runs"
 	| "library"
+	| "govern"
 	| "agents";
 
 const DEFAULT_SECTION: SettingsSection = "info";
@@ -74,6 +75,8 @@ const STACK_PARAMS = [
 	"template",
 	"project",
 	"todo",
+	"world",
+	"guardrail",
 ] as const;
 
 // Which stack keys belong to which section. A write names one section, so every
@@ -84,6 +87,11 @@ const STACK_KEYS_OF: Partial<Record<SettingsSection, readonly string[]>> = {
 	runs: ["run"],
 	library: ["drawer", "plan", "entry", "template"],
 	projects: ["drawer", "project", "todo"],
+	// **Govern** is the third stack — Worlds over Guardrails (GV17). Both keys
+	// name a `Lens` id, because a guardrail and a world are one record separated
+	// by `kind` (GV1); they are two keys because reading the ceiling is not
+	// reading the world drawn inside it.
+	govern: ["drawer", "world", "guardrail"],
 };
 
 // A panel whose content is itself tabbed says which tab through `?tab=`. Only
@@ -114,6 +122,7 @@ const KNOWN_SECTIONS: readonly SettingsSection[] = [
 	"projects",
 	"runs",
 	"library",
+	"govern",
 	"agents",
 ];
 
