@@ -6,8 +6,11 @@ query, or natural language), the assistant answers. Each ask/answer is a pair of
 creator**; both FKs hard-CASCADE (graph delete or user delete removes the
 sessions — see docs/for-developers/modules/ask/spec.md).
 
-Only message *metadata* is stored — never the result payload (nodes/edges/rows).
-The canvas is repainted by re-running ``source_query`` (Decision 3).
+Only message *metadata* is stored here — never the result payload
+(nodes/edges/rows). The answer is a record of its own: the ``project`` step
+writes an ``emissions`` row (the-answer-surface.md AS10/AS13) and the canvas is
+a board snapshot, so a reload renders both without re-running anything.
+``source_query`` is what an explicit re-run asks, not what a refresh does.
 """
 
 from __future__ import annotations

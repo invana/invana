@@ -369,16 +369,19 @@ async def rerun_turn(
             status_code=HTTPStatus.CONFLICT,
             detail={"error": "no_source_query", "message": "Message has no query to re-run."},
         )
-    # A rerun is a new run asking the same thing. The ask is columns rather than
-    # a row, so it is copied from the run that answered before — or, for a reply
-    # older than the runtime, read off the message itself.
+    # A rerun is a new run asking the same thing, and the thing it asks is the
+    # **stored query** — never the prior run's body. An `nl` run's body is the
+    # question, and `ql-query` has no translate step to turn one back into a
+    # query, so copying it sends English to the driver. The ambient settings
+    # (language, timeout, provider) are still the ones that answered before, or
+    # the message's own for a reply older than the runtime.
     prev = await TaskRunQuerySet().get(db, message.run_id) if message.run_id else None
     th = TaskRun(
         graph_id=graph.id,
         session_id=sess.id,
         author_id=actor_id,
         ask_kind="ql",
-        body=(prev.body if prev and prev.body else message.source_query),
+        body=message.source_query,
         params=(
             prev.params
             if prev and prev.params

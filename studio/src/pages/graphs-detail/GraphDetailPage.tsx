@@ -1452,6 +1452,11 @@ export function GraphDetailPage() {
 	// Session whose canvas is already painted — skip the auto-restore effect for
 	// it (a fresh send already painted; reopening another session restores it).
 	const restoredRef = useRef<string | null>(null);
+	// Sessions whose board we have already tried to paint from. The restore
+	// effect below opens the board first and re-runs only when that left the
+	// canvas empty; without this the same tab would be opened forever and the
+	// heal path (CV16) would never be reached.
+	const snapshotTriedRef = useRef<Set<string>>(new Set());
 
 	// Open one `explorer.query.run` root per user trigger (run / rerun / restore),
 	// run `work` inside its context, and paint. Graph results flow on to
@@ -1661,8 +1666,13 @@ export function GraphDetailPage() {
 		[runTraced, rerun],
 	);
 
-	// Re-run the latest query-bearing message when a session is opened, to
-	// restore its canvas (docs/for-developers/modules/ask/spec.md — metadata-only, re-run to view).
+	// Restore a session's canvas when it is opened — **from the record first**
+	// (docs/for-developers/modules/ask/features/the-answer-surface.md AS13): the
+	// board's snapshot is what was drawn, and the reply's emissions are what was
+	// answered, so a reload renders both without asking the graph anything. A
+	// re-run is the fallback for a board with no snapshot to paint
+	// (docs/for-developers/modules/explore/features/boards.md CV16) — a board
+	// saved before autosave existed — and never what a refresh does.
 	useEffect(() => {
 		if (!activeSession) {
 			restoredRef.current = null;
@@ -1676,9 +1686,27 @@ export function GraphDetailPage() {
 			.reverse()
 			.find((m) => m.role === "assistant" && m.sourceQuery && !m.operation);
 		if (!latest) return;
+		// Wait for the board list rather than deciding without it — a re-run
+		// started here would race the snapshot it is meant to replace.
+		if (!canvasList) return;
+		const board = canvasList.items.find(
+			(c) => c.sessionId === activeSession.id,
+		);
+		if (
+			board &&
+			!openTabs.some((t) => t.id === board.id) &&
+			!snapshotTriedRef.current.has(activeSession.id)
+		) {
+			// `openCanvasTab` paints the snapshot and marks the session restored; an
+			// empty one leaves it unmarked, and this effect then falls through to the
+			// re-run on its next pass.
+			snapshotTriedRef.current.add(activeSession.id);
+			void openCanvasTab(board.id);
+			return;
+		}
 		restoredRef.current = activeSession.id;
 		void handleRerun(latest.id, "restore");
-	}, [activeSession, handleRerun]);
+	}, [activeSession, canvasList, openTabs, openCanvasTab, handleRerun]);
 
 	// Autosave the live canvas (snapshot + positions) shortly after it changes, so
 	// a query result and every node-expand survive a reopen — the record used to

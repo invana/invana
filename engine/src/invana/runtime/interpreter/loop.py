@@ -340,6 +340,12 @@ class TaskRuntime:
                 assistant_message_id=assistant.id if assistant else "",
                 mode=mode,
                 prompt=(user_msg.content if user_msg else run_ask.body),
+                # A `ql` run **is** its query, and the query is the ask's body —
+                # not the user row's content. On a re-run the reply's user row
+                # still holds the natural-language question that was translated
+                # once, and `ql-query` has no translate step to do it again, so
+                # reading the row here would send English to the driver.
+                query=(run_ask.body if mode == "ql" else None),
                 answering=answering,
                 language=params.get("language"),
                 timeout_s=params.get("timeout_s"),
