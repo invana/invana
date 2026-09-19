@@ -14,15 +14,19 @@ reuses the shared ones under their existing names.
 
 from __future__ import annotations
 
-from fastapi import Depends, Path, Response, status
+from fastapi import Depends, Path, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.schemas import (
+    SkillClarificationAnswer,
     SkillCreate,
+    SkillDraftRead,
+    SkillDrawStarted,
     SkillListResponse,
+    SkillPlanRead,
     SkillRead,
     SkillUpdate,
     SkillVersionDiff,
@@ -33,11 +37,15 @@ from invana.apps.skills.schemas import (
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
-from invana.runtime.managers import SkillUsageManager
+from invana.runtime import services as run_services
+from invana.runtime.managers import SkillDraftManager, SkillUsageManager
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 skills = SkillManager()
 usage = SkillUsageManager()
+#: Skills and plans are two apps, and the composition lives one band up
+#: (`runtime/managers/skill_draft.py`). A view still calls one manager.
+drafts = SkillDraftManager()
 
 
 async def list_skills(
@@ -45,8 +53,7 @@ async def list_skills(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> SkillListResponse:
-    items = await skills.list_for_graph(session, graph_id=graph.id)
-    reads = [SkillRead.model_validate(s) for s in items]
+    reads = await drafts.list_reads(session, graph_id=graph.id)
     return SkillListResponse(items=reads, total=len(reads))
 
 
@@ -57,8 +64,14 @@ async def create_skill(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> SkillRead:
-    skill = await skills.create(session, graph_id=graph.id, payload=payload, actor_id=user.id)
-    return SkillRead.model_validate(skill)
+    """Create a skill. It starts as a **draft** with a one-node plan.
+
+    Nothing is offered a draft: a skill reaches a step through its current
+    version, and there is not one until someone publishes
+    ([SK21 · SK22](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    """
+    skill = await drafts.create(session, graph_id=graph.id, payload=payload, actor_id=user.id)
+    return await drafts.read_for(session, skill=skill)
 
 
 async def get_skill(
@@ -68,7 +81,7 @@ async def get_skill(
     session: AsyncSession = Depends(get_session),
 ) -> SkillRead:
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
-    return SkillRead.model_validate(skill)
+    return await drafts.read_for(session, skill=skill)
 
 
 async def update_skill(
@@ -80,8 +93,8 @@ async def update_skill(
     session: AsyncSession = Depends(get_session),
 ) -> SkillRead:
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
-    updated = await skills.update(session, skill=skill, payload=payload, actor_id=user.id)
-    return SkillRead.model_validate(updated)
+    updated = await drafts.update(session, skill=skill, payload=payload, actor_id=user.id)
+    return await drafts.read_for(session, skill=updated)
 
 
 async def delete_skill(
@@ -123,8 +136,114 @@ async def publish_skill_version(
 ) -> SkillVersionRead:
     """Publish the next version. Fields left out carry over from the current one."""
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
-    version = await skills.publish(session, skill=skill, payload=payload, actor_id=user.id)
+    version = await drafts.publish(session, skill=skill, payload=payload, actor_id=user.id)
     return SkillVersionRead.model_validate(version)
+
+
+async def get_skill_draft(
+    skill_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillDraftRead:
+    """The version being written — its text, its plan, and any open question.
+
+    Opening a draft over a published version **copies that version's plan**, so
+    a redraw is a revision and the diff reads against what was drawn
+    ([SK12](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    return await drafts.draft_read(session, skill=skill)
+
+
+async def update_skill_draft(
+    payload: SkillVersionPublish,
+    skill_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillDraftRead:
+    """Edit the draft's prose. A published version is never touched (SK2)."""
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    return await drafts.write_draft(session, skill=skill, payload=payload)
+
+
+async def discard_skill_draft(
+    skill_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Throw the draft away. Its plan goes with it — nothing ever resolved to it."""
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    await drafts.discard_draft(session, skill=skill)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def draw_skill_draft(
+    request: Request,
+    skill_id: str = Path(...),
+    username: str = Path(...),
+    graphSlug: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SkillDrawStarted:
+    """Draw the draft's playbook as a plan.
+
+    It is an ordinary run with `role = plan`
+    ([SK23](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+    stream it like any other, and read what it did in Runs. If a sentence
+    carries two readings the run **settles** having written nothing and
+    recorded the question against that sentence — the card in the editor is
+    where it is answered.
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    run = await drafts.start_draw(session, graph=graph, skill=skill, actor_id=user.id)
+    await session.commit()
+    request.app.state.task_runtime.submit(run.id)
+    return SkillDrawStarted(run_id=run.id, stream_url=run_services.stream_url(username, graphSlug, run.id))
+
+
+async def answer_clarification(
+    payload: SkillClarificationAnswer,
+    skill_id: str = Path(...),
+    clarification_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SkillDraftRead:
+    """Answer the question the planner stopped on.
+
+    The answer is recorded on the version, so a redraw never re-asks
+    ([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+    and the draw is run again from the sentence it stopped at.
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    return await drafts.answer(
+        session, skill=skill, clarification_id=clarification_id, answer=payload.answer, actor_id=user.id
+    )
+
+
+async def skill_version_plan(
+    skill_id: str = Path(...),
+    version: int = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillPlanRead:
+    """One version's plan, as nodes and edges.
+
+    Each node carries the **band** it sits in and the sentence it was drawn
+    from, so the Flow tab draws the six layers and the Playbook tab can show
+    each sentence beside the step it produced
+    ([SK16 · C11](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    row = await skills.get_version(session, skill=skill, version=version)
+    return await drafts.plan_read(session, version=row)
 
 
 async def get_skill_version(

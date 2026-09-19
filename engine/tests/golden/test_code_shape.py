@@ -127,6 +127,11 @@ COMMIT_ALLOWED = {
     "server/routes/auth.py",
     "server/graphs/views.py",
     "server/sessions/views.py",
+    # Drawing a skill's playbook opens a `role = plan` run and then submits it,
+    # so the rows must be committed before the runtime reads them in its own
+    # session — the same shape `server/sessions/views.py` above already has
+    # (building-engine/skills-draw-as-plans.md).
+    "server/skills/views.py",
     "server/admin/auth.py",
     "runtime/catalogue/records.py",
     # A CLI command is not serving a request: it opens its own session and owns

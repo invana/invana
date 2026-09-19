@@ -17,8 +17,10 @@ from invana.apps.skills.schemas import SkillCreate
 from invana.core.auth.models import User
 from invana.core.errors import ConflictError, NotFoundError
 from invana.core.events.models import Event
+from invana.runtime.managers import SkillDraftManager
 
 skills = SkillManager()
+drafts = SkillDraftManager()
 bindings = SkillBindingManager()
 
 
@@ -30,7 +32,9 @@ async def _agent(session: AsyncSession, graph: Graph, name: str = "Explorer") ->
 
 
 async def test_binding_offers_the_skill_and_records_who_did_it(session: AsyncSession, graph: Graph, user: User) -> None:
-    skill = await skills.create(session, graph_id=graph.id, payload=SkillCreate(name="Escalate"), actor_id=user.id)
+    skill = await drafts.create(
+        session, graph_id=graph.id, payload=SkillCreate(name="Escalate"), actor_id=user.id, publish=True
+    )
     agent = await _agent(session, graph)
 
     await bindings.bind(session, skill=skill, agent_id=agent.id, agent_name=agent.name, actor_id=user.id)
@@ -45,7 +49,9 @@ async def test_binding_offers_the_skill_and_records_who_did_it(session: AsyncSes
 
 async def test_binding_what_is_already_bound_is_refused(session: AsyncSession, graph: Graph, user: User) -> None:
     """Not a silent no-op: the caller believes it is changing the roster."""
-    skill = await skills.create(session, graph_id=graph.id, payload=SkillCreate(name="Twice"), actor_id=user.id)
+    skill = await drafts.create(
+        session, graph_id=graph.id, payload=SkillCreate(name="Twice"), actor_id=user.id, publish=True
+    )
     agent = await _agent(session, graph)
     await bindings.bind(session, skill=skill, agent_id=agent.id, agent_name=agent.name, actor_id=user.id)
 
@@ -54,7 +60,9 @@ async def test_binding_what_is_already_bound_is_refused(session: AsyncSession, g
 
 
 async def test_unbinding_what_was_never_bound_reads_as_absent(session: AsyncSession, graph: Graph, user: User) -> None:
-    skill = await skills.create(session, graph_id=graph.id, payload=SkillCreate(name="Unbound"), actor_id=user.id)
+    skill = await drafts.create(
+        session, graph_id=graph.id, payload=SkillCreate(name="Unbound"), actor_id=user.id, publish=True
+    )
     agent = await _agent(session, graph)
 
     with pytest.raises(NotFoundError):
@@ -65,7 +73,9 @@ async def test_unbinding_leaves_the_skill_and_the_other_agents_alone(
     session: AsyncSession, graph: Graph, user: User
 ) -> None:
     """C4 · the journey — unbound here, still bound elsewhere."""
-    skill = await skills.create(session, graph_id=graph.id, payload=SkillCreate(name="Shared"), actor_id=user.id)
+    skill = await drafts.create(
+        session, graph_id=graph.id, payload=SkillCreate(name="Shared"), actor_id=user.id, publish=True
+    )
     one = await _agent(session, graph, name="One")
     two = await _agent(session, graph, name="Two")
     for agent in (one, two):

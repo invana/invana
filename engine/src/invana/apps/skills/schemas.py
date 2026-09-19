@@ -47,7 +47,12 @@ class SkillVersionRead(BaseModel):
     content: str
     when_to_use: str
     published_by_id: str | None
-    published_at: datetime
+    #: **Null is the draft** — the one mutable version row
+    #: ([SK20](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    published_at: datetime | None
+    #: One version, exactly one plan (SK13). Never null.
+    plan_id: str
+    is_draft: bool = False
 
 
 class SkillVersionListResponse(BaseModel):
@@ -85,6 +90,94 @@ class SkillVersionDiff(BaseModel):
     fields: list[SkillVersionFieldDiff]
 
 
+class SkillPlanSummary(BaseModel):
+    """What the drawer row and the Flow tab's badge need without a second call."""
+
+    plan_id: str
+    #: ``generated`` when the planner drew it, ``authored`` after a hand-edit
+    #: ([SK7](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    origin: str
+    step_count: int
+    #: The bands this playbook will touch, in the strip's order — what the
+    #: bind-time check reads in advance ([SK16](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    layers: list[str] = Field(default_factory=list)
+
+
+class SkillPlanNode(BaseModel):
+    """One node of a skill's plan, with the band it sits in and the sentence it
+    came from."""
+
+    id: str
+    task: str
+    label: str
+    args: dict = Field(default_factory=dict)
+    depth: int = 0
+    form: str = "callable"
+    layer: str = "agent"
+    source_span: str | None = None
+
+
+class SkillPlanEdge(BaseModel):
+    source: str
+    target: str
+    kind: str
+    label: str = ""
+
+
+class SkillPlanRead(BaseModel):
+    """The plan a version owns — the Flow tab, in one response."""
+
+    plan_id: str
+    origin: str
+    nodes: list[SkillPlanNode] = Field(default_factory=list)
+    edges: list[SkillPlanEdge] = Field(default_factory=list)
+    layers: list[str] = Field(default_factory=list)
+
+
+class SkillClarificationRead(BaseModel):
+    """A question the planner asked about one sentence.
+
+    ``options`` are the readings, each naming the step it would write. Never a
+    free-text box (*Not building*).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    skill_version_id: str
+    span: str
+    question: str
+    options: list[dict]
+    answer: str | None
+    answered_at: datetime | None
+
+
+class SkillClarificationAnswer(BaseModel):
+    """One of the offered readings, by its ``step_key`` — or ``none`` for *none
+    of these*, which writes a `form: human` node rather than a guess."""
+
+    answer: str = Field(..., min_length=1, max_length=64)
+
+
+class SkillDraftRead(BaseModel):
+    """What the authoring surface reads: the text being written, the plan being
+    drawn, and the question waiting on an answer."""
+
+    version: SkillVersionRead
+    plan: SkillPlanRead
+    clarifications: list[SkillClarificationRead] = Field(default_factory=list)
+    open_clarification: SkillClarificationRead | None = None
+    #: The run that is drawing it, while one is in flight.
+    drawing_run_id: str | None = None
+
+
+class SkillDrawStarted(BaseModel):
+    """The run that is drawing the draft, and where to watch it."""
+
+    run_id: str
+    stream_url: str
+
+
 class SkillRead(BaseModel):
     """The skill and the text of its current version, flattened.
 
@@ -105,6 +198,16 @@ class SkillRead(BaseModel):
     when_to_use: str
     created_at: datetime
     updated_at: datetime
+    #: ``builtin`` ships with Invana and is re-seeded by name; it is editable
+    #: and cannot be deleted ([SK25](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    origin: str = "authored"
+    #: Never published — the drawer draws it as a draft, and nothing is offered
+    #: it ([SK21](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    is_draft: bool = False
+    #: An unpublished row waiting to be published, whether or not there is a
+    #: published head above it.
+    draft_version_id: str | None = None
+    plan: SkillPlanSummary | None = None
 
 
 class SkillListResponse(BaseModel):

@@ -24,7 +24,10 @@ from fastapi import APIRouter, status
 
 from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.skills.schemas import (
+    SkillDraftRead,
+    SkillDrawStarted,
     SkillListResponse,
+    SkillPlanRead,
     SkillRead,
     SkillVersionDiff,
     SkillVersionListResponse,
@@ -48,6 +51,17 @@ skills_router.post(
     response_model=SkillVersionRead,
     status_code=status.HTTP_201_CREATED,
 )(views.publish_skill_version)
+skills_router.get("/{skill_id}/draft", response_model=SkillDraftRead)(views.get_skill_draft)
+skills_router.patch("/{skill_id}/draft", response_model=SkillDraftRead)(views.update_skill_draft)
+skills_router.delete("/{skill_id}/draft", status_code=status.HTTP_204_NO_CONTENT)(views.discard_skill_draft)
+skills_router.post("/{skill_id}/draft/draw", response_model=SkillDrawStarted, status_code=status.HTTP_202_ACCEPTED)(
+    views.draw_skill_draft
+)
+skills_router.post(
+    "/{skill_id}/draft/clarifications/{clarification_id}",
+    response_model=SkillDraftRead,
+)(views.answer_clarification)
 skills_router.get("/{skill_id}/versions/{version}", response_model=SkillVersionRead)(views.get_skill_version)
+skills_router.get("/{skill_id}/versions/{version}/tasks", response_model=SkillPlanRead)(views.skill_version_plan)
 skills_router.get("/{skill_id}/versions/{version}/diff", response_model=SkillVersionDiff)(views.diff_skill_version)
 skills_router.get("/{skill_id}/usage", response_model=SkillUsageResponse)(views.skill_usage)

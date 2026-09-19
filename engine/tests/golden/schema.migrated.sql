@@ -584,6 +584,23 @@ CREATE INDEX ix_skill_bindings_agent_id ON skill_bindings (agent_id);
 
 CREATE INDEX ix_skill_bindings_skill_id ON skill_bindings (skill_id);
 
+CREATE TABLE skill_version_clarifications (
+	id VARCHAR(36) NOT NULL, 
+	skill_version_id VARCHAR(36) NOT NULL, 
+	span TEXT NOT NULL, 
+	question TEXT DEFAULT ''::text NOT NULL, 
+	options JSON NOT NULL, 
+	answer TEXT, 
+	answered_by_id VARCHAR(36), 
+	answered_at TIMESTAMP WITH TIME ZONE, 
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+	CONSTRAINT skill_version_clarifications_pkey PRIMARY KEY (id), 
+	CONSTRAINT skill_version_clarifications_answered_by_id_fkey FOREIGN KEY(answered_by_id) REFERENCES users (id) ON DELETE SET NULL, 
+	CONSTRAINT skill_version_clarifications_skill_version_id_fkey FOREIGN KEY(skill_version_id) REFERENCES skill_versions (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_skill_version_clarifications_version ON skill_version_clarifications (skill_version_id);
+
 CREATE TABLE skill_versions (
 	id VARCHAR(36) NOT NULL, 
 	skill_id VARCHAR(36) NOT NULL, 
@@ -592,11 +609,15 @@ CREATE TABLE skill_versions (
 	content TEXT DEFAULT ''::text NOT NULL, 
 	when_to_use TEXT DEFAULT ''::text NOT NULL, 
 	published_by_id VARCHAR(36), 
-	published_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	published_at TIMESTAMP WITH TIME ZONE, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	plan_id VARCHAR(36) NOT NULL, 
 	CONSTRAINT skill_versions_pkey PRIMARY KEY (id), 
+	CONSTRAINT fk_skill_versions_plan FOREIGN KEY(plan_id) REFERENCES task_plans (id) ON DELETE RESTRICT, 
 	CONSTRAINT skill_versions_published_by_id_fkey FOREIGN KEY(published_by_id) REFERENCES users (id) ON DELETE SET NULL, 
 	CONSTRAINT skill_versions_skill_id_fkey FOREIGN KEY(skill_id) REFERENCES skills (id) ON DELETE CASCADE, 
-	CONSTRAINT uq_skill_version_number UNIQUE NULLS DISTINCT (skill_id, version)
+	CONSTRAINT uq_skill_version_number UNIQUE NULLS DISTINCT (skill_id, version), 
+	CONSTRAINT uq_skill_version_plan UNIQUE NULLS DISTINCT (plan_id)
 );
 
 CREATE INDEX ix_skill_versions_skill_id ON skill_versions (skill_id);
@@ -608,6 +629,7 @@ CREATE TABLE skills (
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	current_version_id VARCHAR(36), 
+	origin VARCHAR(16) DEFAULT 'authored'::character varying NOT NULL, 
 	CONSTRAINT skills_pkey PRIMARY KEY (id), 
 	CONSTRAINT fk_skills_current_version FOREIGN KEY(current_version_id) REFERENCES skill_versions (id) ON DELETE SET NULL, 
 	CONSTRAINT skills_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 

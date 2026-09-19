@@ -26,7 +26,14 @@ from invana.apps.modeller.models import (
     ValidationRule,
 )
 from invana.apps.sessions.models import Session, SessionMessage
-from invana.apps.skills.models import Rule, RuleVersion, Skill, SkillBinding, SkillVersion
+from invana.apps.skills.models import (
+    Rule,
+    RuleVersion,
+    Skill,
+    SkillBinding,
+    SkillVersion,
+    SkillVersionClarification,
+)
 from invana.apps.task_plans.models import Task as PlanTask
 from invana.apps.task_plans.models import TaskPlan
 from invana.apps.work.models import Project, ProjectAssignment, Task, TaskDependency
@@ -80,7 +87,12 @@ from invana.server.sessions.admin import (
     SessionMessageView,
     SessionView,
 )
-from invana.server.skills.admin import SkillBindingView, SkillVersionView, SkillView
+from invana.server.skills.admin import (
+    SkillBindingView,
+    SkillClarificationView,
+    SkillVersionView,
+    SkillView,
+)
 from invana.server.task_plans.admin import PlanTaskView, TaskPlanView
 from invana.server.work.admin import (
     ProjectAssignmentView,
@@ -158,6 +170,9 @@ def mount_admin(app: FastAPI) -> None:
                 LLMProviderView(LLMProvider, label="LLM providers", icon="fa fa-sparkles"),
                 SkillView(Skill, label="Skills", icon="fa fa-wand-magic-sparkles"),
                 SkillVersionView(SkillVersion, label="Skill versions", icon="fa fa-clock-rotate-left"),
+                SkillClarificationView(
+                    SkillVersionClarification, label="Skill clarifications", icon="fa fa-circle-question"
+                ),
                 SkillBindingView(SkillBinding, label="Skill bindings", icon="fa fa-link"),
                 RuleView(Rule, label="Rules", icon="fa fa-scale-balanced"),
                 RuleVersionView(RuleVersion, label="Rule versions", icon="fa fa-clock-rotate-left"),

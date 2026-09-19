@@ -428,7 +428,10 @@ class TaskRuntime:
         (docs/for-developers/modules/work/spec.md). An authored agent's empty list means *no skills*, and
         is distinguishable because seeded agents ship with none set.
         """
-        stmt = select(Skill).where(Skill.graph_id == graph_id)
+        # **Never a draft** — a skill reaches a step through its current
+        # version, and a draft has not published one
+        # ([SK21](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+        stmt = select(Skill).where(Skill.graph_id == graph_id, Skill.current_version_id.is_not(None))
         if agent is not None and agent.skill_ids:
             stmt = stmt.where(Skill.id.in_(list(agent.skill_ids)))
         return list((await db.execute(stmt.order_by(Skill.name))).scalars().all())

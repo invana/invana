@@ -12,7 +12,6 @@ import { runsApi } from "@/services/api/runs";
 import {
 	agentsApi,
 	projectsApi,
-	skillUsageApi,
 	tasksApi,
 	workflowsApi,
 } from "@/services/api/work";
@@ -362,25 +361,6 @@ export function usePromoteWorkflowMutation(
 			qc.invalidateQueries({ queryKey: ["workflows", username, graphSlug] });
 			qc.invalidateQueries({ queryKey: ["runs", username, graphSlug] });
 		},
-	});
-}
-
-// ── Skill usage ──────────────────────────────────────────────────────────────
-
-export function useSkillUsageQuery(
-	username: string | undefined,
-	graphSlug: string | undefined,
-	skillId: string | undefined,
-) {
-	return useQuery({
-		queryKey: ["skill-usage", username, graphSlug, skillId] as const,
-		queryFn: () =>
-			skillUsageApi.get(
-				username as string,
-				graphSlug as string,
-				skillId as string,
-			),
-		enabled: !!username && !!graphSlug && !!skillId,
 	});
 }
 

@@ -574,6 +574,23 @@ CREATE INDEX ix_skill_bindings_agent_id ON skill_bindings (agent_id);
 
 CREATE INDEX ix_skill_bindings_skill_id ON skill_bindings (skill_id);
 
+CREATE TABLE skill_version_clarifications (
+	id VARCHAR(36) NOT NULL, 
+	skill_version_id VARCHAR(36) NOT NULL, 
+	span TEXT NOT NULL, 
+	question TEXT NOT NULL, 
+	options JSON NOT NULL, 
+	answer TEXT, 
+	answered_by_id VARCHAR(36), 
+	answered_at TIMESTAMP WITH TIME ZONE, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(skill_version_id) REFERENCES skill_versions (id) ON DELETE CASCADE, 
+	FOREIGN KEY(answered_by_id) REFERENCES users (id) ON DELETE SET NULL
+);
+
+CREATE INDEX ix_skill_version_clarifications_skill_version_id ON skill_version_clarifications (skill_version_id);
+
 CREATE TABLE skill_versions (
 	id VARCHAR(36) NOT NULL, 
 	skill_id VARCHAR(36) NOT NULL, 
@@ -581,11 +598,15 @@ CREATE TABLE skill_versions (
 	description TEXT NOT NULL, 
 	content TEXT NOT NULL, 
 	when_to_use TEXT NOT NULL, 
+	plan_id VARCHAR(36) NOT NULL, 
 	published_by_id VARCHAR(36), 
-	published_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	published_at TIMESTAMP WITH TIME ZONE, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_skill_version_number UNIQUE (skill_id, version), 
 	FOREIGN KEY(skill_id) REFERENCES skills (id) ON DELETE CASCADE, 
+	UNIQUE (plan_id), 
+	FOREIGN KEY(plan_id) REFERENCES task_plans (id) ON DELETE RESTRICT, 
 	FOREIGN KEY(published_by_id) REFERENCES users (id) ON DELETE SET NULL
 );
 
@@ -595,6 +616,7 @@ CREATE TABLE skills (
 	id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
 	name VARCHAR(255) NOT NULL, 
+	origin VARCHAR(16) NOT NULL, 
 	current_version_id VARCHAR(36), 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 

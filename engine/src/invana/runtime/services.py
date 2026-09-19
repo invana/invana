@@ -41,7 +41,7 @@ from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
 from invana.core.settings import settings
 from invana.runtime.catalogue.records import LoadRefused
-from invana.runtime.models import RunStatus, TaskRun, TriggeredBy
+from invana.runtime.models import RunRole, RunStatus, TaskRun, TriggeredBy
 from invana.runtime.planning import opening_for, plan_payload, queue_plan_steps, select_plan_by_key
 from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.workflows import MODELLER_GENERATE, NL_QUERY, QL_QUERY, WORKFLOWS, Workflow
@@ -295,6 +295,70 @@ async def open_todo_run(
         actor_id=agent.id,
         on_behalf_of_user_id=on_behalf_of_user_id,
         details={"actor_name": agent.name, "parent_run_id": parent_run_id},
+        trace_id=current_trace_id(),
+    )
+    await db.flush()
+    return th
+
+
+async def open_draft_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    version,
+    skill_name: str,
+    agent: Agent,
+    actor_id: str,
+) -> TaskRun:
+    """The run that draws a skill's playbook — the first ``role = plan`` run.
+
+    One node, ``draft_plan``, against the draft's id. It is an ordinary run for
+    every other purpose: it takes a slot, it records its exchange, it appears in
+    Runs, and what it did is readable months later
+    ([SK23](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+
+    ``workflow_key`` names the act rather than a `WORKFLOWS` entry — the loop
+    reads its steps from the queued rows, and the three keys left in that dict
+    are what a *session* opens against (task-model-migration § 6.5).
+    """
+    th = TaskRun(
+        graph_id=graph.id,
+        author_id=actor_id,
+        author_kind="user",
+        ask_kind="nl",
+        role=RunRole.plan.value,
+        body=f"Draw “{skill_name}” as a plan",
+        workflow_key="skill-draft",
+        agent_id=agent.id,
+        agent_version=agent.version,
+        triggered_by=TriggeredBy.user.value,
+        on_behalf_of_user_id=actor_id,
+    )
+    db.add(th)
+    await db.flush()
+    db.add(
+        TaskRun(
+            graph_id=graph.id,
+            parent_run_id=th.id,
+            seq=0,
+            step_key="draft_plan",
+            task_key="draft_plan",
+            label="Draw",
+            args={"skill_version_id": version.id},
+            attempt=1,
+            status=RunStatus.queued.value,
+        )
+    )
+    await db.flush()
+    await emit_event(
+        db,
+        action=actions.THINKING_OPEN,
+        target_kind=actions.TARGET_THINKING,
+        target_id=th.id,
+        graph_id=graph.id,
+        run_id=th.id,
+        actor_id=actor_id,
+        details={"role": RunRole.plan.value, "skill": skill_name, "skill_version_id": version.id},
         trace_id=current_trace_id(),
     )
     await db.flush()

@@ -12,7 +12,6 @@ import type {
 	ProjectPlan,
 	ProjectUpdate,
 	RetirePreview,
-	SkillUsage,
 	Task,
 	TaskActivity,
 	TaskCreate,
@@ -307,9 +306,4 @@ export const workflowsApi = {
 			method: "POST",
 			...json(data),
 		}),
-};
-
-export const skillUsageApi = {
-	get: (username: string, graphSlug: string, skillId: string) =>
-		request<SkillUsage>(`${base(username, graphSlug)}/skills/${skillId}/usage`),
 };

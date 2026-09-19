@@ -1,19 +1,37 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Skill types — mirrors engine/src/invana/skills/schemas.py
+// Skill and Rule types — mirrors engine/src/invana/apps/skills/schemas.py
 //
-// Per-Graph capability descriptions agents can apply (MVP § 2.4). Configured
-// under /u/:username/:graphSlug/settings (Settings panel → Skills section).
+// What a run is **given** before it runs. A **skill** is a playbook that may be
+// offered; a **rule** is a statement that is always true in its scope. Neither
+// is enforced (skills/spec.md § 2).
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A skill, with the text of its current version flattened onto it.
+ *
+ * `description` · `content` · `when_to_use` read through the head, so a caller
+ * renders a skill without knowing versions exist; `version` and
+ * `current_version_id` say *which* text it got.
+ */
 export interface Skill {
 	id: string;
 	graph_id: string;
 	name: string;
+	version: number;
+	current_version_id: string | null;
 	description: string;
 	content: string;
 	when_to_use: string;
 	created_at: string;
 	updated_at: string;
+	/** `builtin` ships with Invana: editable, re-seeded by name, never deleted (SK25). */
+	origin: string;
+	/** Never published — nothing is offered it, and the drawer says so (SK21). */
+	is_draft: boolean;
+	/** An unpublished row waiting to be published, head or no head. */
+	draft_version_id: string | null;
+	/** The plan that is **offered** — the head's, or the draft's if nothing is published. */
+	plan: SkillPlanSummary | null;
 }
 
 export interface SkillCreate {
@@ -23,6 +41,10 @@ export interface SkillCreate {
 	when_to_use?: string;
 }
 
+/**
+ * A rename, a republish, or both. Changing any text field publishes the next
+ * version; changing only the name does not (SK2).
+ */
 export interface SkillUpdate {
 	name?: string;
 	description?: string;
@@ -33,4 +55,267 @@ export interface SkillUpdate {
 export interface SkillListResponse {
 	items: Skill[];
 	total: number;
+}
+
+// ── the plan a version owns ─────────────────────────────────────────────────
+
+/** The six bands a playbook can touch. `cache` is drawn dark — no catalogue
+ *  entry spends it yet (SK16). */
+export type SkillLayer =
+	| "graph data"
+	| "llm"
+	| "third party"
+	| "cache"
+	| "human"
+	| "agent";
+
+/** What the drawer row and the Flow tab's badge need without a second call. */
+export interface SkillPlanSummary {
+	plan_id: string;
+	/** `generated` when the planner drew it, `authored` after a hand-edit (SK7). */
+	origin: string;
+	step_count: number;
+	layers: SkillLayer[];
+}
+
+export interface SkillPlanNode {
+	id: string;
+	/** The catalogue entry, or `""` on a `human` node. */
+	task: string;
+	label: string;
+	args: Record<string, unknown>;
+	depth: number;
+	/** `callable` · `composite` · `human` */
+	form: string;
+	layer: SkillLayer;
+	/** The sentence this step was drawn from (C11). */
+	source_span: string | null;
+}
+
+export interface SkillPlanEdge {
+	source: string;
+	target: string;
+	/** `order` · `binding` */
+	kind: string;
+	label: string;
+}
+
+export interface SkillPlanRead {
+	plan_id: string;
+	origin: string;
+	nodes: SkillPlanNode[];
+	edges: SkillPlanEdge[];
+	layers: SkillLayer[];
+}
+
+// ── the draft, and the question it is waiting on ────────────────────────────
+
+/** One reading the planner offered, naming the step it would write. */
+export interface SkillClarificationOption {
+	step_key: string;
+	label: string;
+	why: string;
+}
+
+export interface SkillClarification {
+	id: string;
+	skill_version_id: string;
+	/** The sentence, verbatim — what the card quotes. */
+	span: string;
+	question: string;
+	options: SkillClarificationOption[];
+	answer: string | null;
+	answered_at: string | null;
+}
+
+/**
+ * The version being written, the plan being drawn, and the question waiting on
+ * an answer. A draft is a version row with no `published_at` (SK20).
+ */
+export interface SkillDraft {
+	version: SkillVersion;
+	plan: SkillPlanRead;
+	clarifications: SkillClarification[];
+	open_clarification: SkillClarification | null;
+	drawing_run_id: string | null;
+}
+
+/** The `role = plan` run that is drawing the draft, and where to watch it. */
+export interface SkillDrawStarted {
+	run_id: string;
+	stream_url: string;
+}
+
+// ── versions ─────────────────────────────────────────────────────────────────
+
+/** One published version. **Immutable** — editing publishes the next one. */
+export interface SkillVersion {
+	id: string;
+	skill_id: string;
+	version: number;
+	description: string;
+	content: string;
+	when_to_use: string;
+	published_by_id: string | null;
+	/** **Null is the draft** — the one mutable version row (SK20). */
+	published_at: string | null;
+	/** One version, exactly one plan (SK13). Never null. */
+	plan_id: string;
+	is_draft: boolean;
+}
+
+export interface SkillVersionListResponse {
+	items: SkillVersion[];
+	total: number;
+}
+
+/** The next version's text. Anything omitted carries over from the head. */
+export interface SkillVersionPublish {
+	description?: string;
+	content?: string;
+	when_to_use?: string;
+}
+
+export interface SkillVersionFieldDiff {
+	field: string;
+	changed: boolean;
+	/** Unified diff lines, computed by the engine so every surface agrees. */
+	lines: string[];
+}
+
+export interface SkillVersionDiff {
+	skill_id: string;
+	version: number;
+	/** Null on v1 — a first version is compared against nothing. */
+	against_version: number | null;
+	fields: SkillVersionFieldDiff[];
+}
+
+// ── usage ────────────────────────────────────────────────────────────────────
+
+/**
+ * `enough_to_read` is false below a floor the engine owns. Below it the surface
+ * says *too few to read* rather than drawing a percentage (US6).
+ */
+export interface SkillUsageVersion {
+	skill_version_id: string;
+	version: number;
+	offered: number;
+	applied: number;
+	gap: number;
+	enough_to_read: boolean;
+}
+
+export interface SkillUsageByAgent {
+	agent_id: string | null;
+	agent_name: string | null;
+	offered: number;
+	applied: number;
+	gap: number;
+	enough_to_read: boolean;
+}
+
+export interface SkillUsageByOutcome {
+	/** The **run's** outcome — answered · cannot_answer · failed · cancelled. */
+	outcome: string | null;
+	offered: number;
+	applied: number;
+	gap: number;
+	enough_to_read: boolean;
+}
+
+export interface SkillUsageStep {
+	run_id: string | null;
+	step_id: string;
+	label: string;
+	task_key: string;
+	skill_version_id: string;
+	version: number;
+	/** The model's own claim that it followed the prose. Never *used*. */
+	reported: boolean;
+	finished_at: string | null;
+}
+
+export interface SkillUsageResponse {
+	skill_id: string;
+	current_version_id: string | null;
+	versions: SkillUsageVersion[];
+	by_agent: SkillUsageByAgent[];
+	by_outcome: SkillUsageByOutcome[];
+	used_by: { id: string; name: string; status: string }[];
+	recent_steps: SkillUsageStep[];
+}
+
+// ── rules ────────────────────────────────────────────────────────────────────
+
+/**
+ * One statement that is always true in its scope. `scope` and `kind` are
+ * derived from `project_id` by the engine, never stored twice (RU6).
+ */
+export interface Rule {
+	id: string;
+	graph_id: string;
+	project_id: string | null;
+	/** `graph` · `project` */
+	scope: string;
+	/** `invariant` · `working` */
+	kind: string;
+	active: boolean;
+	order: number;
+	version: number;
+	current_version_id: string | null;
+	statement: string;
+	/** Steps that cited any version of it. */
+	citations: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface RuleCreate {
+	statement: string;
+	order?: number;
+}
+
+export interface RuleUpdate {
+	statement?: string;
+	order?: number;
+}
+
+export interface RuleListResponse {
+	items: Rule[];
+	total: number;
+	/** On a Project's list: the Graph invariants it inherits, read-only (C3). */
+	inherited: Rule[];
+}
+
+export interface RuleVersion {
+	id: string;
+	rule_id: string;
+	version: number;
+	statement: string;
+	published_by_id: string | null;
+	published_at: string;
+}
+
+export interface RuleVersionListResponse {
+	items: RuleVersion[];
+	total: number;
+}
+
+export interface RuleCitation {
+	run_id: string | null;
+	step_id: string;
+	label: string;
+	task_key: string;
+	rule_version_id: string;
+	version: number;
+	/** The wording the step actually read, not the rule's wording today. */
+	statement: string;
+	finished_at: string | null;
+}
+
+export interface RuleCitationsResponse {
+	rule_id: string;
+	total: number;
+	items: RuleCitation[];
 }

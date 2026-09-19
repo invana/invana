@@ -365,6 +365,84 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
     )
 
 
+async def draft_plan(ctx: TaskContext, v: RunVars) -> Out:
+    """Draw a skill's playbook as its plan — one sentence at a time.
+
+    **Nothing is guessed.** The model returns the candidates each sentence has,
+    and the three cases are counted rather than judged
+    ([SK24](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+    one candidate is a step, none is a `form: human` step, and two or more
+    **stops** — the question is recorded against the sentence and no plan is
+    written until it is answered.
+
+    The question is a row on the version, not a prompt on the run: it sits
+    against the sentence in the editor, which is where the person who can
+    answer it is looking, and it survives everything a reload takes with it
+    ([SK26](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+
+    The rows are written by one manager — ``SkillDraftManager``, which is where
+    skills and plans are composed. This entry does the LLM call and nothing
+    else, which is what keeps an entry to *one act*.
+    """
+    from invana.apps.llm.draft import draft_skill_plan
+    from invana.runtime.managers.skill_draft import SkillDraftManager
+    from invana.runtime.planning import resolve_plan
+
+    envelope = v.envelope
+    assert envelope is not None
+    drafts = SkillDraftManager()
+    version_id = str((ctx.step.args or {}).get("skill_version_id") or "")
+
+    subject = await drafts.drawing(ctx.db, version_id=version_id)
+    if subject is None:
+        raise TaskFailure(cls="defect", cause="no_version", message="That draft no longer exists.", short="no draft")
+    if v.provider is None:
+        raise TaskFailure(
+            cls="blocked",
+            cause="no_provider",
+            message="No LLM provider is bound to this agent, so the playbook cannot be drawn.",
+            short="no provider",
+        )
+
+    await ctx.progress(f"{_provider_label(v.provider)} · reading the playbook")
+    try:
+        drafted = await draft_skill_plan(
+            provider=v.provider,
+            name=subject.name,
+            when_to_use=subject.when_to_use,
+            content=subject.content,
+            vocabulary=_vocabulary(envelope),
+            answered=subject.answered,
+            encryption_key=v.encryption_key,
+            **({"timeout_s": v.timeout_s} if v.timeout_s is not None else {}),
+        )
+    except LLMError as exc:
+        raise TaskFailure(
+            cls="blocked", cause="llm_failed", message=exc.message, short="model error", raw=exc.message
+        ) from exc
+    v.llm_ms = (v.llm_ms or 0) + drafted.duration_ms
+
+    outcome = await drafts.apply_drawing(
+        ctx.db, version_id=version_id, drafted=drafted, envelope=envelope, validate=resolve_plan
+    )
+    usage = drafted.usage
+    if outcome.rejected:
+        raise TaskFailure(
+            cls="repairable",
+            cause="plan_invalid",
+            message="The playbook draws steps this agent may not run.",
+            short="plan rejected",
+            evidence={"errors": outcome.rejected},
+        )
+    return Out(
+        detail=outcome.detail,
+        input={"skill_version_id": version_id},
+        output={**outcome.output, **_exchange(drafted)},
+        tokens_in=usage.input_tokens if usage else None,
+        tokens_out=usage.output_tokens if usage else None,
+    )
+
+
 def _vocabulary(envelope) -> list[dict]:
     """What this envelope lets the planner name, as the catalogue declares it.
 
@@ -457,6 +535,24 @@ ENTRIES = build(
             "rationale": Type.str_,
             "ask": Type.str_,
             "question": Type.str_,
+            "options": Type.list_,
+        },
+    ),
+    Entry(
+        key="draft_plan",
+        bound=Bound.llm,
+        run=draft_plan,
+        args={"skill_version_id": Arg(Type.str_, required=True)},
+        # `question`, `span` and `options` are declared because a surface reads
+        # them off the step row: an output a surface consumes is an API whether
+        # or not a plan binds it.
+        outputs={
+            "plan_id": Type.str_,
+            "steps": Type.int_,
+            "unmapped": Type.list_,
+            "question": Type.str_,
+            "span": Type.str_,
+            "clarification_id": Type.str_,
             "options": Type.list_,
         },
     ),

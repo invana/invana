@@ -352,23 +352,6 @@ export interface TaskPlanListResponse {
 	authoring: string;
 }
 
-// ── Skill usage ──────────────────────────────────────────────────────────────
-
-export interface SkillUsageStep {
-	run_id: string;
-	step_id: string;
-	label: string;
-	task_key: string;
-	reported: boolean;
-	finished_at: string | null;
-}
-
-export interface SkillUsage {
-	skill_id: string;
-	used_by: Agent[];
-	recent_steps: SkillUsageStep[];
-}
-
 // ── Thinkings as list rows ───────────────────────────────────────────────────
 
 /**
