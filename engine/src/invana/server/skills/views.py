@@ -21,6 +21,8 @@ from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.schemas import (
+    SkillAgentsResponse,
+    SkillAgentStanding,
     SkillClarificationAnswer,
     SkillCreate,
     SkillDraftRead,
@@ -39,7 +41,7 @@ from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime import services as run_services
-from invana.runtime.managers import SkillDraftManager, SkillUsageManager
+from invana.runtime.managers import SkillBindManager, SkillDraftManager, SkillUsageManager
 from invana.runtime.planning import resolve_plan
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
@@ -48,6 +50,8 @@ usage = SkillUsageManager()
 #: Skills and plans are two apps, and the composition lives one band up
 #: (`runtime/managers/skill_draft.py`). A view still calls one manager.
 drafts = SkillDraftManager()
+#: Both halves of the bind check, and the dry run the Bindings tab reads (BN10).
+binds = SkillBindManager()
 
 
 async def list_skills(
@@ -244,8 +248,13 @@ async def answer_clarification(
     """Answer the question the planner stopped on.
 
     The answer is recorded on the version, so a redraw never re-asks
-    ([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
-    and the draw is run again from the sentence it stopped at.
+    ([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+
+    It opens **no** run. The draw that asked has already settled
+    ([SK26](docs/for-developers/modules/skills/features/authoring-a-skill.md)) —
+    there is nothing to resume — so this records and returns the draft, and the
+    surface opens the next draw with what comes back
+    ([SK30](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
     """
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
     return await drafts.answer(
@@ -298,6 +307,24 @@ async def diff_skill_version(
     """
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
     return await skills.diff_version(session, skill=skill, version=version)
+
+
+async def skill_agents(
+    skill_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillAgentsResponse:
+    """Where this skill stands with every agent — bound, refused, not bound.
+
+    The refusals are the bind checks run as a **dry run**, not a prediction the
+    surface makes ([BN10](docs/for-developers/modules/skills/features/bindings.md)):
+    the agents a skill cannot be offered are worth seeing before a click, and
+    the only reading of the rules that cannot go stale is the one that refuses.
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    standings = await binds.standings(session, skill=skill)
+    return SkillAgentsResponse(items=[SkillAgentStanding(**row) for row in standings])
 
 
 async def skill_usage(

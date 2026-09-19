@@ -218,6 +218,40 @@ class SkillStepChoice(BaseModel):
     requires: list[str] = Field(default_factory=list)
 
 
+class SkillAgentStanding(BaseModel):
+    """Where this skill stands with one agent — the Bindings tab's three sections.
+
+    ``refusal`` is the refusal the bind **would** raise, run as a dry run rather
+    than predicted by the surface
+    ([BN10](docs/for-developers/modules/skills/features/bindings.md)): a second
+    reading of the same rules in TypeScript is a copy to keep in step, and the
+    copy is what goes stale. It is null for an agent already bound — a bind that
+    happened is not re-litigated by a later guardrail; unbinding is.
+    """
+
+    agent_id: str
+    agent_name: str
+    bound: bool
+    refusal: dict | None = None
+
+
+class SkillAgentsResponse(BaseModel):
+    items: list[SkillAgentStanding] = Field(default_factory=list)
+
+
+class SkillDrawRefusal(BaseModel):
+    """Why the last draw wrote nothing.
+
+    It settles rather than fails ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+    so the author reads it where the flow would have been rather than in a run
+    that died. ``reasons`` are the validator's, verbatim — a plan that does not
+    hold together is refused **on what was checked**.
+    """
+
+    run_id: str
+    reasons: list[str] = Field(default_factory=list)
+
+
 class SkillDraftRead(BaseModel):
     """What the authoring surface reads: the text being written, the plan being
     drawn, and the question waiting on an answer."""
@@ -228,6 +262,10 @@ class SkillDraftRead(BaseModel):
     open_clarification: SkillClarificationRead | None = None
     #: The run that is drawing it, while one is in flight.
     drawing_run_id: str | None = None
+    #: Set when the last draw settled having written nothing, because what the
+    #: prose named does not hold together as a plan (SK31). Cleared by the next
+    #: draw that writes rows.
+    refusal: SkillDrawRefusal | None = None
     #: What a hand-edit may name (SK28). Sent with the draft, because the draft
     #: is the only surface that authors rows.
     vocabulary: list[SkillStepChoice] = Field(default_factory=list)

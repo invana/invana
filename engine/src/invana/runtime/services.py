@@ -329,6 +329,11 @@ async def open_draft_run(
         role=RunRole.plan.value,
         body=f"Draw “{skill_name}” as a plan",
         workflow_key="skill-draft",
+        # Which draft this run is drawing, on the **root** as well as on the
+        # step's args: the authoring surface asks *is a draw in flight for this
+        # draft* on every read, and a draw has to be recognisable after a
+        # reload — the draft is a row, and so is the run drawing it (SK20).
+        params={"skill_version_id": version.id},
         agent_id=agent.id,
         agent_version=agent.version,
         triggered_by=TriggeredBy.user.value,

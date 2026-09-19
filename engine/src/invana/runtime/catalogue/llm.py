@@ -426,14 +426,12 @@ async def draft_plan(ctx: TaskContext, v: RunVars) -> Out:
         ctx.db, version_id=version_id, drafted=drafted, envelope=envelope, validate=resolve_plan
     )
     usage = drafted.usage
-    if outcome.rejected:
-        raise TaskFailure(
-            cls="repairable",
-            cause="plan_invalid",
-            message="The playbook draws steps this agent may not run.",
-            short="plan rejected",
-            evidence={"errors": outcome.rejected},
-        )
+    # A refusal **settles**, exactly as a question does
+    # ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    # The draw did its job: it read the prose and found that what it names does
+    # not hold together. Raising would put the reasons in a failure payload the
+    # authoring surface never reads, and leave the author with a dead run and a
+    # draft that silently drew nothing.
     return Out(
         detail=outcome.detail,
         input={"skill_version_id": version_id},

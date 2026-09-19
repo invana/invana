@@ -135,8 +135,62 @@ async def test_a_step_the_envelope_forbids_is_rejected_rather_than_written(
     )
 
     assert out.rejected, "a plan the envelope forbids is refused before a row is written"
+    # It settles carrying its reasons rather than raising, so the draft can show
+    # them where the flow would have been (SK31).
+    assert out.output["steps"] == 0
+    assert out.output["refused"] == out.rejected
     plan = await drafts.plan_read(session, version=draft)
     assert len(plan.nodes) == 1 and plan.nodes[0].form == "human"
+
+
+async def test_a_prerequisite_the_prose_never_named_is_refused_by_name(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK31 — the refusal a real playbook actually hits.
+
+    *Read it, run it* draws two allowed steps, and still does not hold together:
+    ``execute_graph_query`` requires ``validate_query``, which the catalogue
+    declares and the prose never said. The reason names the step, so rewriting
+    the sentence is something the author can actually do.
+    """
+    _skill, draft = await _draft_of(session, graph, user, "No check", "Read it. Run it.")
+    drafted = _drafted(
+        DraftedSentence(
+            span="Turn the question into a query.",
+            kind="step",
+            candidates=(Candidate(task="translate_thought", label="Translate"),),
+        ),
+        DraftedSentence(
+            span="Run it against the graph.",
+            kind="step",
+            candidates=(Candidate(task="execute_graph_query", label="Run"),),
+        ),
+    )
+
+    out = await drafts.apply_drawing(
+        session, version_id=draft.id, drafted=drafted, envelope=ENVELOPE, validate=resolve_plan
+    )
+
+    assert out.rejected and any("requires 'validate_query'" in reason for reason in out.rejected)
+    assert out.output["refused"] == out.rejected
+    plan = await drafts.plan_read(session, version=draft)
+    assert len(plan.nodes) == 1, "a refused draw leaves the plan that was there untouched"
+
+
+async def test_a_drafts_plan_is_born_generated_so_authored_means_a_person_wrote_it(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK29 — nobody wrote the one node a draft starts with.
+
+    Calling it ``authored`` made the surface warn that a draw would discard
+    work that does not exist, and left it unable to tell a correction from a
+    plan nothing has touched.
+    """
+    _skill, draft = await _draft_of(session, graph, user, "Born", "Read it.")
+
+    born = await drafts.plan_read(session, version=draft)
+    assert born.origin == "generated"
+    assert [n.source_span for n in born.nodes] == [None], "nothing drew it, so no sentence claims it"
 
 
 # ── the hand-edit (SK7 · SK28) ───────────────────────────────────────────────
@@ -148,7 +202,9 @@ async def test_a_hand_edit_replaces_the_rows_and_takes_ownership_of_the_plan(
     """SK7 — writing the rows flips `origin` to `authored`, and the spans stay."""
     skill, draft = await _draft_of(session, graph, user, "By hand", "Read it. Run it.")
     before = await drafts.plan_read(session, version=draft)
-    assert before.origin == "authored" and before.nodes[0].form == "human"
+    # Born `generated` (SK29), so the flip below is caused by the hand-edit and
+    # by nothing else.
+    assert before.origin == "generated" and before.nodes[0].form == "human"
 
     read = await drafts.write_tasks(
         session,

@@ -64,9 +64,7 @@ async def create_agent(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AgentRead:
-    agent = await agents.create_agent(
-        session, graph=graph, payload=payload, actor=user, bind_check=binds.envelope_check
-    )
+    agent = await agents.create_agent(session, graph=graph, payload=payload, actor=user, bind_check=binds.check)
     return AgentRead.model_validate(agent)
 
 
@@ -232,7 +230,7 @@ async def bind_skill(
         agent_id=agent.id,
         agent_name=agent.name,
         actor_id=user.id,
-        check=binds.envelope_check,
+        check=binds.check,
     )
     await session.refresh(agent, ["bound_skills"])
     return AgentRead.model_validate(agent)

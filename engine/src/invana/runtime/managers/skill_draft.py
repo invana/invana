@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.envelope import Envelope
 from invana.apps.agents.registry import LABELS
+from invana.apps.govern.addressing import Layer
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.models import Skill, SkillVersion, SkillVersionClarification
 from invana.apps.skills.querysets import SkillClarificationQuerySet
@@ -40,6 +41,7 @@ from invana.apps.skills.schemas import (
     SkillCreate,
     SkillDraftRead,
     SkillDraftTaskWrite,
+    SkillDrawRefusal,
     SkillPlanRead,
     SkillPlanSummary,
     SkillRead,
@@ -56,25 +58,48 @@ from invana.core.errors import NotFoundError, ValidationError
 from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.catalogue.registry import Bound
 from invana.runtime.managers.skill_seed import BuiltinSkillSeeder
+from invana.runtime.querysets import TaskRunQuerySet
 
 #: What a node's bound means on the **six-band** strip the Flow tab draws
 #: ([SK16](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
 #: One mapping, sent on the node — never computed in Studio, which would be a
 #: second place to keep in step with the catalogue.
-LAYER_OF_BOUND: dict[str, str] = {
-    Bound.graph_read.value: "graph data",
-    Bound.graph_write.value: "graph data",
-    Bound.schema_write.value: "graph data",
-    Bound.ingest.value: "graph data",
-    Bound.llm.value: "llm",
-    Bound.network.value: "third party",
-    Bound.plan_write.value: "agent",
-    Bound.work_write.value: "agent",
-    Bound.none.value: "agent",
+#:
+#: The band is a governed :class:`~invana.apps.govern.addressing.Layer`, not a
+#: string of its own. The strip and the lens are the same six bands read in two
+#: tenses — *declared* here, *governed* there
+#: ([BN10](docs/for-developers/modules/skills/features/bindings.md)) — and two
+#: spellings of one idea is the drift that lets a bind check and a Flow tab
+#: disagree about what a step touches.
+LAYER_OF_BOUND: dict[str, Layer] = {
+    Bound.graph_read.value: Layer.graph_data,
+    Bound.graph_write.value: Layer.graph_data,
+    Bound.schema_write.value: Layer.graph_data,
+    Bound.ingest.value: Layer.graph_data,
+    Bound.llm.value: Layer.llm,
+    Bound.network.value: Layer.third_party,
+    Bound.plan_write.value: Layer.agent,
+    Bound.work_write.value: Layer.agent,
+    Bound.none.value: Layer.agent,
+}
+
+#: How a band is written where a person reads it. The address grammar's
+#: underscores are an identifier's, not a label's.
+LAYER_LABEL: dict[Layer, str] = {
+    Layer.graph_data: "graph data",
+    Layer.llm: "llm",
+    Layer.third_party: "third party",
+    Layer.cache: "cache",
+    Layer.human: "human",
+    Layer.agent: "agent",
 }
 
 #: The key of the node a plan starts life with.
 FALLBACK_KEY = "do-it"
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,8 +165,8 @@ class PlanView:
     edges: list[dict]
 
 
-def layer_for(*, form: str, step_key: str | None) -> str:
-    """The band a node sits in.
+def band_for(*, form: str, step_key: str | None) -> Layer:
+    """The governed band a node sits in.
 
     ``human`` is a **form**, not a bound — a person is not something the
     envelope ceilings — so it is read first. An unknown step key falls to the
@@ -149,15 +174,23 @@ def layer_for(*, form: str, step_key: str | None) -> str:
     only happen to a plan written against a step that has since been removed.
     """
     if form == TaskForm.human.value:
-        return "human"
+        return Layer.human
     entry = CATALOGUE.get(step_key or "")
     if entry is None:
-        return "agent"
-    return LAYER_OF_BOUND.get(entry.bound.value, "agent")
+        return Layer.agent
+    return LAYER_OF_BOUND.get(entry.bound.value, Layer.agent)
+
+
+def layer_for(*, form: str, step_key: str | None) -> str:
+    """The same band, spelled for the strip that draws it."""
+    return LAYER_LABEL[band_for(form=form, step_key=step_key)]
 
 
 #: The strip's order, so two surfaces never disagree about which band is first.
-LAYER_ORDER = ("graph data", "llm", "third party", "cache", "human", "agent")
+LAYER_ORDER: tuple[str, ...] = tuple(
+    LAYER_LABEL[layer]
+    for layer in (Layer.graph_data, Layer.llm, Layer.third_party, Layer.cache, Layer.human, Layer.agent)
+)
 
 
 def _ordered_layers(layers) -> list[str]:
@@ -191,6 +224,7 @@ class SkillDraftManager:
     skills = SkillManager()
     plans = TaskPlanQuerySet()
     clarifications = SkillClarificationQuerySet()
+    runs = TaskRunQuerySet()
     seeder = BuiltinSkillSeeder()
 
     # ── reading a drawer ─────────────────────────────────────────────────────
@@ -271,13 +305,18 @@ class SkillDraftManager:
         *,
         graph_id: str,
         name: str,
+        origin: str,
         description: str = "",
-        origin: str = PlanOrigin.authored.value,
         key: str | None = None,
     ) -> TaskPlan:
         """A plan a skill version owns: never listed in the library, never
         selected by an intent — ``reusable = False``, which is what keeps the
-        Library a place of plans a person can choose (LB6)."""
+        Library a place of plans a person can choose (LB6).
+
+        ``origin`` has no default on purpose: it is the fact the redraw warning
+        rests on ([SK29](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+        so every caller states which of the three it is writing.
+        """
         return await self.plans.add(
             session,
             TaskPlan(
@@ -297,8 +336,15 @@ class SkillDraftManager:
         )
 
     async def fallback_plan(self, session: AsyncSession, *, graph_id: str, name: str) -> TaskPlan:
-        """One node, and it is a person's (SK15 · SK22)."""
-        plan = await self._new_plan(session, graph_id=graph_id, name=name)
+        """One node, and it is a person's (SK15 · SK22).
+
+        It is born ``generated``, not ``authored``
+        ([SK29](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+        nobody wrote this node, and ``authored`` has to keep meaning *a person
+        corrected these rows* — it is what the redraw warning claims when it
+        says how many steps a draw would discard.
+        """
+        plan = await self._new_plan(session, graph_id=graph_id, name=name, origin=PlanOrigin.generated.value)
         await self.plans.add_tasks(
             session,
             [
@@ -324,7 +370,7 @@ class SkillDraftManager:
             session,
             graph_id=graph_id,
             name=name,
-            origin=(origin.origin if origin is not None else PlanOrigin.authored.value),
+            origin=(origin.origin if origin is not None else PlanOrigin.generated.value),
         )
         await self.plans.add_tasks(
             session,
@@ -713,7 +759,15 @@ class SkillDraftManager:
             errors = getattr(rejected, "errors", None)
             if errors is None:
                 raise
-            return Drawn(detail="rejected", output={"plan_id": version.plan_id, "steps": 0}, rejected=errors)
+            # Nothing is written, and the reasons ride out on the result rather
+            # than on a failure ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+            # the draft is what the author is looking at, and this is the only
+            # way the refusal reaches it.
+            return Drawn(
+                detail="refused · " + _plural(len(errors), "reason"),
+                output={"plan_id": version.plan_id, "steps": 0, "refused": errors},
+                rejected=errors,
+            )
 
         exploded = {t.key: t for t in explode("", [s.as_dict() for s in validated], requires=_requires())}
         rows: list[Task] = []
@@ -795,13 +849,38 @@ class SkillDraftManager:
         plan = await self.plan_read(session, version=draft)
         rows = await self.clarifications.list_for_version(session, draft.id)
         reads = [SkillClarificationRead.model_validate(r) for r in rows]
+        skill = await self.skills.querysets.get(session, draft.skill_id)
+        drawing, refusal = None, None
+        if skill is not None:
+            drawing = await self.runs.drawing_skill_version(session, graph_id=skill.graph_id, version_id=draft.id)
+            if drawing is None:
+                refusal = await self._refusal(session, graph_id=skill.graph_id, version_id=draft.id)
         return SkillDraftRead(
             version=SkillVersionRead.model_validate(draft),
             plan=plan,
             clarifications=reads,
             open_clarification=next((r for r in reads if r.answer is None), None),
+            drawing_run_id=drawing,
+            refusal=refusal,
             vocabulary=vocabulary(),
         )
+
+    async def _refusal(self, session: AsyncSession, *, graph_id: str, version_id: str) -> SkillDrawRefusal | None:
+        """What the last draw refused, if it refused.
+
+        Read off the draw itself rather than kept on the draft: the reasons
+        belong to the reading that produced them, and the next draw that writes
+        rows is a newer run, so this clears itself
+        ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+        """
+        run = await self.runs.last_draw_of_skill_version(session, graph_id=graph_id, version_id=version_id)
+        if run is None:
+            return None
+        for node in await self.runs.nodes_of(session, run_id=run.id):
+            reasons = (node.output or {}).get("refused") if node.step_key == "draft_plan" else None
+            if reasons:
+                return SkillDrawRefusal(run_id=run.id, reasons=[str(r) for r in reasons])
+        return None
 
     async def discard_draft(self, session: AsyncSession, *, skill: Skill) -> None:
         """Throw away what was being written. The plan goes with it — it was

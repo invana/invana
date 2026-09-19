@@ -87,6 +87,25 @@ export function useSkillDraftQuery(
 	});
 }
 
+/**
+ * Where this skill stands with every agent — bound, refused, not bound.
+ *
+ * The refusals come from the engine running both bind checks as a dry run
+ * (BN10), so the tab can draw the agents a skill **cannot** be offered instead
+ * of finding out one click at a time.
+ */
+export function useSkillAgentsQuery(
+	username: string,
+	graphSlug: string,
+	skillId: string | null,
+) {
+	return useQuery({
+		queryKey: [...key(username, graphSlug), skillId, "agents"] as const,
+		queryFn: () => skillsApi.agents(username, graphSlug, skillId as string),
+		enabled: !!skillId,
+	});
+}
+
 /** One version's plan — what the Flow tab draws, and where Playbook's spans come from. */
 export function useSkillPlanQuery(
 	username: string,

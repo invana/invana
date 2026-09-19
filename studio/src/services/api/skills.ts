@@ -7,6 +7,7 @@ import type {
 	RuleUpdate,
 	RuleVersionListResponse,
 	Skill,
+	SkillAgentsResponse,
 	SkillCreate,
 	SkillDraft,
 	SkillDraftTaskWrite,
@@ -114,6 +115,10 @@ export const skillsApi = {
 			`${base(username, graphSlug)}/${id}/draft/clarifications/${clarificationId}`,
 			{ method: "POST", body: JSON.stringify({ answer }) },
 		),
+
+	/** Bound, refused and not bound — the refusals are the engine's dry run (BN10). */
+	agents: (username: string, graphSlug: string, id: string) =>
+		request<SkillAgentsResponse>(`${base(username, graphSlug)}/${id}/agents`),
 
 	/** One version's plan — nodes carry their band and the sentence they came from. */
 	plan: (username: string, graphSlug: string, id: string, version: number) =>

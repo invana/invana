@@ -1,8 +1,9 @@
 """Binding — the one write path that offers a skill to an agent.
 
 The bind and its event, the two refusals, what unbinding leaves behind — and
-the envelope check (BN5), which refuses a skill whose plan names a callable the
-agent may never call.
+both halves of the bind check (BN5): the **envelope**, which refuses a skill
+whose plan names a callable the agent may never call, and the **lens**, which
+refuses one whose plan reaches a band the agent's guardrails have shut (BN10).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.models import Agent
+from invana.apps.govern.models import Lens, LensKind
 from invana.apps.graphs.models import Graph
 from invana.apps.skills.managers import SkillBindingManager, SkillManager
 from invana.apps.skills.schemas import SkillCreate
@@ -135,7 +137,7 @@ async def test_a_skill_the_envelope_could_never_run_is_refused_at_bind_time(
             agent_id=agent.id,
             agent_name=agent.name,
             actor_id=user.id,
-            check=binds.envelope_check,
+            check=binds.check,
         )
 
     detail = refused.value.detail
@@ -144,8 +146,9 @@ async def test_a_skill_the_envelope_could_never_run_is_refused_at_bind_time(
     assert detail["step_key"] == "translate_thought"
     assert detail["bound"] == "llm"
     assert detail["skill_version_id"] == skill.current_version_id
-    # BN7 — a bind is never refused on grounds it did not check.
-    assert detail["checked"] == ["envelope"] and detail["not_checked"] == ["lens"]
+    # BN7 — a bind is never refused on grounds it did not check. Both halves
+    # run now (BN10), and the refusal still says which.
+    assert detail["checked"] == ["envelope", "lens"] and detail["not_checked"] == []
 
     # Nothing was written: a refused bind leaves the roster as it was.
     await session.refresh(agent, ["bound_skills"])
@@ -162,7 +165,7 @@ async def test_an_envelope_that_allows_the_plan_binds(session: AsyncSession, gra
         agent_id=agent.id,
         agent_name=agent.name,
         actor_id=user.id,
-        check=binds.envelope_check,
+        check=binds.check,
     )
     await session.refresh(agent, ["bound_skills"])
 
@@ -190,7 +193,7 @@ async def test_a_human_plan_binds_anywhere_and_an_agent_without_an_envelope_is_n
         agent_id=narrow.id,
         agent_name=narrow.name,
         actor_id=user.id,
-        check=binds.envelope_check,
+        check=binds.check,
     )
     await bindings.bind(
         session,
@@ -198,10 +201,206 @@ async def test_a_human_plan_binds_anywhere_and_an_agent_without_an_envelope_is_n
         agent_id=unconfigured.id,
         agent_name=unconfigured.name,
         actor_id=user.id,
-        check=binds.envelope_check,
+        check=binds.check,
     )
 
     await session.refresh(narrow, ["bound_skills"])
     await session.refresh(unconfigured, ["bound_skills"])
     assert narrow.skill_ids == [fallback.id]
     assert len(unconfigured.skill_ids) == 1
+
+
+# ── the lens check (BN10) ────────────────────────────────────────────────────
+
+
+async def _guardrail(
+    session: AsyncSession,
+    graph: Graph,
+    *,
+    rules: list[dict] | None = None,
+    closed: list[str] | None = None,
+    scope: str = "graph",
+) -> Lens:
+    """A guardrail, written as a row — the grammar is tested where it lives."""
+    lens = Lens(
+        graph_id=graph.id,
+        kind=LensKind.guardrail.value,
+        key=f"bounds-{scope}",
+        name="Bounds",
+        scope=scope,
+        rules=rules or [],
+        closed_layers=closed or [],
+    )
+    session.add(lens)
+    await session.flush()
+    return lens
+
+
+async def test_a_band_the_guardrails_shut_refuses_the_bind_and_names_its_rule(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """BN10 — the playbook's plan reaches `llm`, and this Graph has closed it.
+
+    The refusal names the band and the rule, because a bound a person cannot
+    point at is not something they can argue with.
+    """
+    skill = await _builtin(session, graph)
+    agent = await _agent(session, graph, name="Analyst", spec=PLANNING_SPEC)
+    await _guardrail(session, graph, rules=[{"match": "llm/**", "allow": False}])
+
+    with pytest.raises(ConflictError) as refused:
+        await bindings.bind(
+            session,
+            skill=skill,
+            agent_id=agent.id,
+            agent_name=agent.name,
+            actor_id=user.id,
+            check=binds.check,
+        )
+
+    detail = refused.value.detail
+    assert detail["check"] == "lens"
+    assert detail["layer"] == "llm"
+    assert detail["reason"] == "denied_outright"
+    assert detail["rule"] == "llm/**"
+    assert detail["checked"] == ["envelope", "lens"] and detail["not_checked"] == []
+
+    await session.refresh(agent, ["bound_skills"])
+    assert agent.skill_ids == []
+
+
+async def test_a_closed_band_that_names_nothing_refuses_where_a_narrower_denial_does_not(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """BN10 — the two ends of the same rule.
+
+    A closed band admitting nothing is shut, so a plan that reaches it can
+    never run. One denied participant beside others that are permitted is
+    **not** a binding error: which one a run picks is decided inside the run,
+    and refusing here would refuse on grounds the check cannot read (BN7).
+    """
+    skill = await _builtin(session, graph)
+    narrow = await _agent(session, graph, name="Narrow", spec=PLANNING_SPEC)
+    # Pinned on this agent alone, so the other one is bound under the Graph's
+    # guardrails only — which say nothing.
+    await _guardrail(session, graph, closed=["graph_data"], scope=f"agent:{narrow.id}")
+
+    with pytest.raises(ConflictError) as refused:
+        await bindings.bind(
+            session,
+            skill=skill,
+            agent_id=narrow.id,
+            agent_name=narrow.name,
+            actor_id=user.id,
+            check=binds.check,
+        )
+    assert refused.value.detail["reason"] == "closed_layer"
+    assert refused.value.detail["layer"] == "graph data"
+
+    wide = await _agent(session, graph, name="Wide", spec=PLANNING_SPEC)
+    await _guardrail(
+        session,
+        graph,
+        rules=[{"match": "graph_data/model/Deals", "allow": False}],
+        scope=f"agent:{wide.id}",
+    )
+    await bindings.bind(
+        session,
+        skill=skill,
+        agent_id=wide.id,
+        agent_name=wide.name,
+        actor_id=user.id,
+        check=binds.check,
+    )
+    await session.refresh(wide, ["bound_skills"])
+    assert wide.skill_ids == [skill.id]
+
+
+async def test_a_band_the_plan_never_reaches_is_not_checked(session: AsyncSession, graph: Graph, user: User) -> None:
+    """BN7 — `third_party/**` is denied, and the playbook goes nowhere near it."""
+    skill = await _builtin(session, graph)
+    agent = await _agent(session, graph, name="Analyst", spec=PLANNING_SPEC)
+    await _guardrail(session, graph, rules=[{"match": "third_party/**", "allow": False}])
+
+    await bindings.bind(
+        session,
+        skill=skill,
+        agent_id=agent.id,
+        agent_name=agent.name,
+        actor_id=user.id,
+        check=binds.check,
+    )
+    await session.refresh(agent, ["bound_skills"])
+    assert agent.skill_ids == [skill.id]
+
+
+async def test_a_band_whose_every_participant_is_denied_is_shut_even_without_a_layer_rule(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """BN10 — the exhaustive reading, which is the one that needs the catalogue.
+
+    No rule names the `human` band as a whole and it is not closed; the three
+    roles that exist are simply all denied. A plan whose only step is a person's
+    can then never run, so binding it is refused.
+    """
+    fallback = await drafts.create(
+        session,
+        graph_id=graph.id,
+        payload=SkillCreate(name="A person does it"),
+        actor_id=user.id,
+        publish=True,
+    )
+    agent = await _agent(session, graph, name="Analyst", spec=PLANNING_SPEC)
+    await _guardrail(
+        session,
+        graph,
+        rules=[{"match": f"human/role/{role}", "allow": False} for role in ("analyst", "owner", "member")],
+    )
+
+    with pytest.raises(ConflictError) as refused:
+        await bindings.bind(
+            session,
+            skill=fallback,
+            agent_id=agent.id,
+            agent_name=agent.name,
+            actor_id=user.id,
+            check=binds.check,
+        )
+
+    detail = refused.value.detail
+    assert detail["reason"] == "every_participant_denied"
+    assert detail["layer"] == "human"
+    assert detail["participant"] == "human/role/analyst"
+    assert detail["rule"] == "human/role/analyst"
+
+
+async def test_standings_run_the_checks_rather_than_predicting_them(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """BN10 — the three sections the Bindings tab draws, from one read.
+
+    An agent the envelope refuses, one the guardrails refuse, and one that
+    binds — each carrying the refusal the bind *would* raise, so the surface
+    never has to re-read the rules itself.
+    """
+    skill = await _builtin(session, graph)
+    narrow = await _agent(session, graph, name="Modeller", spec=MODELLER_SPEC)
+    shut = await _agent(session, graph, name="Shut", spec=PLANNING_SPEC)
+    fine = await _agent(session, graph, name="Analyst", spec=PLANNING_SPEC)
+    await _guardrail(session, graph, rules=[{"match": "llm/**", "allow": False}], scope=f"agent:{shut.id}")
+
+    await bindings.bind(
+        session,
+        skill=skill,
+        agent_id=fine.id,
+        agent_name=fine.name,
+        actor_id=user.id,
+        check=binds.check,
+    )
+
+    standings = {row["agent_id"]: row for row in await binds.standings(session, skill=skill)}
+
+    assert standings[fine.id]["bound"] is True and standings[fine.id]["refusal"] is None
+    assert standings[narrow.id]["refusal"]["check"] == "envelope"
+    assert standings[shut.id]["refusal"]["check"] == "lens"
+    assert standings[shut.id]["refusal"]["layer"] == "llm"

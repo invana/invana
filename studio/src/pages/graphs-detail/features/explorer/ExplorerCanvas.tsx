@@ -88,7 +88,6 @@ import {
 	ToggleGroupItem,
 	Tooltip,
 	TooltipContent,
-	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
 // Vite's worker idiom — see LAYOUTS below.
@@ -1192,38 +1191,38 @@ function HeaderToolbarItems({
 			// background.
 			type: "custom",
 			key: "layout",
+			// No `TooltipProvider` here: the shell mounts one for the whole app
+			// (`main.tsx`), and a second would be a second delay to keep in step.
 			render: () => (
-				<TooltipProvider delayDuration={300}>
-					<ToggleGroup
-						type="single"
-						size="sm"
-						value={layout}
-						// Radix fires `""` when the active item is re-clicked; ignore that
-						// so a layout is always selected.
-						onValueChange={(v) => v && applyLayout(v)}
-					>
-						{Object.entries(layoutOptions).map(([value, label]) => {
-							const Icon = LAYOUT_ICON[value] ?? Share2;
-							// Keep the item itself the (clean) ToggleGroup child so it
-							// keeps its `data-state="on"` highlight — wrapping it in
-							// `TooltipTrigger asChild` would clobber that with the
-							// tooltip's own `data-state`. The trigger lives on an inner
-							// span instead.
-							return (
-								<ToggleGroupItem key={value} value={value} aria-label={label}>
-									<Tooltip>
-										<TooltipTrigger asChild>
-											<span className="flex size-full items-center justify-center">
-												<Icon className="size-4" />
-											</span>
-										</TooltipTrigger>
-										<TooltipContent>{label}</TooltipContent>
-									</Tooltip>
-								</ToggleGroupItem>
-							);
-						})}
-					</ToggleGroup>
-				</TooltipProvider>
+				<ToggleGroup
+					type="single"
+					size="sm"
+					value={layout}
+					// Radix fires `""` when the active item is re-clicked; ignore that
+					// so a layout is always selected.
+					onValueChange={(v) => v && applyLayout(v)}
+				>
+					{Object.entries(layoutOptions).map(([value, label]) => {
+						const Icon = LAYOUT_ICON[value] ?? Share2;
+						// Keep the item itself the (clean) ToggleGroup child so it
+						// keeps its `data-state="on"` highlight — wrapping it in
+						// `TooltipTrigger asChild` would clobber that with the
+						// tooltip's own `data-state`. The trigger lives on an inner
+						// span instead.
+						return (
+							<ToggleGroupItem key={value} value={value} aria-label={label}>
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<span className="flex size-full items-center justify-center">
+											<Icon className="size-4" />
+										</span>
+									</TooltipTrigger>
+									<TooltipContent>{label}</TooltipContent>
+								</Tooltip>
+							</ToggleGroupItem>
+						);
+					})}
+				</ToggleGroup>
 			),
 		},
 		div("d2"),

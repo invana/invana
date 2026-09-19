@@ -126,17 +126,7 @@ export function SkillsPanel({
 	 */
 	const skillsTitle = selected ? (
 		<span className="flex min-w-0 items-center gap-1">
-			<button
-				type="button"
-				onClick={() => {
-					setEditing(false);
-					onSelectSkill(null);
-				}}
-				className="flex items-center gap-0.5 text-muted-foreground uppercase hover:text-foreground"
-			>
-				<ChevronLeft className="size-3.5" />
-				Skills
-			</button>
+			<span className="text-muted-foreground uppercase">Skills</span>
 			<span className="text-muted-foreground opacity-60">/</span>
 			<span className="truncate font-medium">{selected.name}</span>
 			<Badge variant="secondary" className="shrink-0">
@@ -151,10 +141,24 @@ export function SkillsPanel({
 		{
 			id: "skills",
 			title: skillsTitle,
-			// The `+` lives on the right of the drawer's own header — the header
-			// has one action area, and creating is the act this drawer is for.
+			// The header has one action area, and it carries the act the drawer
+			// is for: creating, in the list; going back, once drilled in. The
+			// trail itself is text — a PanelStack header **is** the collapse
+			// control, so an interactive crumb inside it would be a button in a
+			// button, which is invalid and steals the collapse click. `TaskDrawer`
+			// drills in the same way.
 			headerActions: selected
-				? []
+				? [
+						{
+							key: "back",
+							name: "Back to skills",
+							icon: ChevronLeft,
+							onClick: () => {
+								setEditing(false);
+								onSelectSkill(null);
+							},
+						},
+					]
 				: [
 						{
 							name: "New skill",
@@ -168,17 +172,10 @@ export function SkillsPanel({
 		{
 			id: "rules",
 			// The same rule the Skills drawer follows: the drill-in **is** the
-			// header, and the act this drawer is for sits on its right.
+			// header — the trail as text, and the act on the right.
 			title: openRule ? (
 				<span className="flex min-w-0 items-center gap-1">
-					<button
-						type="button"
-						onClick={() => setOpenRuleId(null)}
-						className="flex items-center gap-0.5 text-muted-foreground uppercase hover:text-foreground"
-					>
-						<ChevronLeft className="size-3.5" />
-						Rules
-					</button>
+					<span className="text-muted-foreground uppercase">Rules</span>
 					<span className="text-muted-foreground opacity-60">/</span>
 					<Badge variant="secondary" className="shrink-0">
 						{openRule.kind} · v{openRule.version}
@@ -189,8 +186,16 @@ export function SkillsPanel({
 					Rules
 				</SectionTitle>
 			),
-			headerActions:
-				openRule || composingRule
+			headerActions: openRule
+				? [
+						{
+							key: "back",
+							name: "Back to rules",
+							icon: ChevronLeft,
+							onClick: () => setOpenRuleId(null),
+						},
+					]
+				: composingRule
 					? []
 					: [
 							{

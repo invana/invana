@@ -14,7 +14,7 @@ from sqlalchemy import Text, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from invana.runtime.models import RunStatus, TaskRun
+from invana.runtime.models import RunRole, RunStatus, TaskRun
 
 
 class TaskRunQuerySet:
@@ -140,6 +140,55 @@ class TaskRunQuerySet:
             TaskRun.status.in_([RunStatus.queued.value, RunStatus.running.value]),
         )
         return list((await session.execute(stmt)).scalars().all())
+
+    async def last_draw_of_skill_version(
+        self, session: AsyncSession, *, graph_id: str, version_id: str
+    ) -> TaskRun | None:
+        """The newest draw of this draft, whatever became of it.
+
+        What it *refused* is read off it, so a refusal needs no column of its
+        own: it belongs to the draw that produced it, which is the same row
+        Runs opens ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+        """
+        stmt = (
+            select(TaskRun)
+            .where(
+                TaskRun.graph_id == graph_id,
+                TaskRun.parent_run_id.is_(None),
+                TaskRun.role == RunRole.plan.value,
+                TaskRun.workflow_key == "skill-draft",
+            )
+            .order_by(TaskRun.queued_at.desc())
+            .limit(25)
+        )
+        for run in (await session.execute(stmt)).scalars().all():
+            if (run.params or {}).get("skill_version_id") == version_id:
+                return run
+        return None
+
+    async def drawing_skill_version(self, session: AsyncSession, *, graph_id: str, version_id: str) -> str | None:
+        """The draw in flight for this draft, if there is one.
+
+        The authoring surface asks it on every read, so *a draw is running* is
+        a fact about rows rather than a flag the browser holds: a reload lands
+        back in **Drawing…**, and pressing *Draw this* twice is visible.
+
+        ``params`` is JSON, and the dialects do not agree on how to reach into
+        it — so the filter is the three indexed columns, and the match on the
+        version id happens in Python over what is left: the draws queued or
+        running in one Graph, which concurrency already keeps small.
+        """
+        stmt = select(TaskRun).where(
+            TaskRun.graph_id == graph_id,
+            TaskRun.parent_run_id.is_(None),
+            TaskRun.role == RunRole.plan.value,
+            TaskRun.workflow_key == "skill-draft",
+            TaskRun.status.in_([RunStatus.queued.value, RunStatus.running.value]),
+        )
+        for run in (await session.execute(stmt)).scalars().all():
+            if (run.params or {}).get("skill_version_id") == version_id:
+                return run.id
+        return None
 
     # ── nodes ────────────────────────────────────────────────────────────────
     async def nodes_of(self, session: AsyncSession, *, run_id: str) -> list[TaskRun]:

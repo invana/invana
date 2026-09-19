@@ -168,8 +168,57 @@ export interface SkillDraft {
 	clarifications: SkillClarification[];
 	open_clarification: SkillClarification | null;
 	drawing_run_id: string | null;
+	/**
+	 * Why the last draw wrote nothing. A refusal settles rather than fails
+	 * (SK31), so it is read here — where the flow would have been — and not in
+	 * a run that died. The next draw that writes rows clears it.
+	 */
+	refusal: SkillDrawRefusal | null;
 	/** What a hand-edit may name — the catalogue, in the drawer's words (SK28). */
 	vocabulary: SkillStepChoice[];
+}
+
+/**
+ * Where this skill stands with one agent — the Bindings tab's three sections.
+ *
+ * `refusal` is the refusal a bind **would** raise, run as a dry run by the
+ * engine (BN10). Studio never re-reads the rules to predict one: a second
+ * reading of a bound is a copy to keep in step, and the copy goes stale.
+ */
+export interface SkillAgentStanding {
+	agent_id: string;
+	agent_name: string;
+	bound: boolean;
+	refusal: BindRefusal | null;
+}
+
+/**
+ * What a bind refused on, and what it did **not** check.
+ *
+ * The engine sends the facts unflattened, so the card draws them rather than
+ * printing a sentence. The envelope half names a `step_key` and its `bound`;
+ * the lens half names the `layer`, one `participant` it checked and the `rule`
+ * that denied it (BN10).
+ */
+export interface BindRefusal {
+	check: string;
+	message?: string;
+	checked?: string[];
+	not_checked?: string[];
+	/** The envelope half. */
+	step_key?: string;
+	bound?: string;
+	/** The lens half. */
+	layer?: string;
+	reason?: string;
+	participant?: string | null;
+	rule?: string | null;
+}
+
+/** What the last draw refused, in the validator's own words (SK31). */
+export interface SkillDrawRefusal {
+	run_id: string;
+	reasons: string[];
 }
 
 /** The `role = plan` run that is drawing the draft, and where to watch it. */
@@ -350,4 +399,9 @@ export interface RuleCitationsResponse {
 	rule_id: string;
 	total: number;
 	items: RuleCitation[];
+}
+
+/** The Bindings tab's one read (BN10). */
+export interface SkillAgentsResponse {
+	items: SkillAgentStanding[];
 }

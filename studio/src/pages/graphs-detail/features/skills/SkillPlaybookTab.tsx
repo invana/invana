@@ -35,6 +35,7 @@ import { SkillPlanEditor } from "@/pages/graphs-detail/features/skills/SkillPlan
 import type {
 	Skill,
 	SkillClarification,
+	SkillDrawRefusal,
 	SkillPlanNode,
 	SkillPlanRead,
 } from "@/types/skills";
@@ -94,14 +95,44 @@ export function SkillPlaybookTab({
 
 	const open = draft.data?.open_clarification ?? null;
 	const drawn = draft.data?.plan;
-	const authored =
-		drawn?.origin === "authored" && (drawn?.nodes.length ?? 0) > 0;
+	// Only a hand-edit flips `origin` (SK29), so this is the one fact that
+	// claims somebody's rows are at stake — the plan a draft is born with is
+	// `generated`, and nobody wrote it.
+	const handEdited = drawn?.origin === "authored";
+	// A node carries a `source_span` only because a draw wrote it, so this is
+	// *has this ever been drawn* — which is what turns the action into Redraw.
+	const everDrawn = (drawn?.nodes ?? []).some((n) => !!n.source_span);
 
-	// The draw is over when it asked, or when the plan it wrote came back.
+	// Whether a draw is in flight is the engine's answer, not the browser's: a
+	// reload during a draw lands back in **Drawing…** rather than on a button
+	// that invites a second one.
+	const inFlight = !!draft.data?.drawing_run_id;
+	const refusal = draft.data?.refusal ?? null;
+	const busy = drawing || inFlight || draw.isPending;
+
 	useEffect(() => {
-		if (!drawing) return;
-		if (open || drawn?.origin === "generated") setDrawing(false);
-	}, [drawing, open, drawn?.origin]);
+		// A draw already running — this tab was reopened, or reloaded, while it
+		// went on. Pick it up rather than offering to start a second one.
+		if (inFlight && !drawing) {
+			setDrawing(true);
+			return;
+		}
+		// And it is over only when nothing can still be carrying it: no run, no
+		// request out, no read in the air. A draw that settles between two polls
+		// is then as finished as one we watched.
+		if (drawing && !inFlight && !draw.isPending && !draft.isFetching) {
+			setDrawing(false);
+		}
+	}, [drawing, inFlight, draw.isPending, draft.isFetching]);
+
+	// Answering continues the drawing (SK30): the run that asked has settled,
+	// so the next draw is opened here. A hand-edited plan is the exception —
+	// there a draw discards rows somebody wrote, so it stays an offer (SK7).
+	const startDraw = () => {
+		setConfirmRedraw(false);
+		setDrawing(true);
+		draw.mutate(undefined, { onError: () => setDrawing(false) });
+	};
 
 	if (!editing) {
 		return (
@@ -139,7 +170,7 @@ export function SkillPlaybookTab({
 								size="sm"
 								variant="ghost"
 								className="h-6 text-sm"
-								disabled={!!open}
+								disabled={!!open || busy}
 								onClick={() => {
 									setConfirmRedraw(false);
 									setEditingPlan(true);
@@ -152,25 +183,23 @@ export function SkillPlaybookTab({
 								size="sm"
 								variant="outline"
 								className="h-6 text-sm"
-								disabled={drawing || draw.isPending}
+								disabled={busy}
 								onClick={() => {
 									// An authored plan is somebody's correction, so drawing over
 									// it asks first and says what it would throw away (SK7).
-									if (authored && !confirmRedraw) {
+									if (handEdited && !confirmRedraw) {
 										setConfirmRedraw(true);
 										return;
 									}
-									setConfirmRedraw(false);
-									setDrawing(true);
-									draw.mutate(undefined, { onError: () => setDrawing(false) });
+									startDraw();
 								}}
 							>
 								<Sparkles className="size-3" />
-								{drawing
+								{busy
 									? "Drawing…"
 									: confirmRedraw
 										? "Discard and redraw"
-										: authored
+										: everDrawn || handEdited
 											? "Redraw"
 											: "Draw this"}
 							</Button>
@@ -198,10 +227,17 @@ export function SkillPlaybookTab({
 						clarification={open}
 						pending={answer.isPending}
 						onAnswer={(value) =>
-							answer.mutate({
-								clarificationId: open.id,
-								answer: value,
-							})
+							answer.mutate(
+								{ clarificationId: open.id, answer: value },
+								{
+									// The answer was given to get the flow drawn, so the next
+									// draw opens on it (SK30) — unless it would discard a
+									// hand-edit, which stays an offer (SK7).
+									onSuccess: (next) => {
+										if (next.plan.origin !== "authored") startDraw();
+									},
+								},
+							)
 						}
 					/>
 				) : editingPlan && drawn ? (
@@ -228,7 +264,10 @@ export function SkillPlaybookTab({
 						}}
 					/>
 				) : (
-					<DrawnSteps plan={drawn} drawing={drawing} />
+					<>
+						{refusal && !busy ? <RefusalCard refusal={refusal} /> : null}
+						<DrawnSteps plan={drawn} drawing={busy} />
+					</>
 				)}
 			</PanelSection>
 
@@ -456,6 +495,38 @@ function DraftFields({
 				</div>
 			</div>
 		</PanelSection>
+	);
+}
+
+/**
+ * What the last draw refused, where the flow would have been.
+ *
+ * A refusal settles rather than fails (SK31), so it is shown here rather than
+ * left in a run nobody opens. The reasons are the validator's own — a plan is
+ * refused **on what was checked** — and the two acts that can answer them are
+ * the two the Seams table already names: rewrite the sentence, or edit by hand.
+ */
+function RefusalCard({ refusal }: { refusal: SkillDrawRefusal }) {
+	return (
+		<div className="rounded-sm border border-destructive/40 bg-destructive/5 p-2.5">
+			<p className="font-medium text-sm">
+				That playbook does not hold together as a plan, so nothing was written.
+			</p>
+			<ul className="mt-1.5 space-y-1">
+				{refusal.reasons.map((reason) => (
+					<li
+						key={reason}
+						className="border-destructive/40 border-l-2 pl-2 text-sm"
+					>
+						{reason}
+					</li>
+				))}
+			</ul>
+			<p className="mt-2 text-muted-foreground text-sm">
+				Rewrite the sentence it names and draw again, or <b>Edit by hand</b> —
+				the plan you had is untouched.
+			</p>
+		</div>
 	);
 }
 

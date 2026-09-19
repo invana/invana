@@ -9151,6 +9151,55 @@
         "title": "SetupSectionUpdate",
         "type": "object"
       },
+      "SkillAgentStanding": {
+        "description": "Where this skill stands with one agent \u2014 the Bindings tab's three sections.\n\n``refusal`` is the refusal the bind **would** raise, run as a dry run rather\nthan predicted by the surface\n([BN10](docs/for-developers/modules/skills/features/bindings.md)): a second\nreading of the same rules in TypeScript is a copy to keep in step, and the\ncopy is what goes stale. It is null for an agent already bound \u2014 a bind that\nhappened is not re-litigated by a later guardrail; unbinding is.",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "bound": {
+            "title": "Bound",
+            "type": "boolean"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          }
+        },
+        "required": [
+          "agent_id",
+          "agent_name",
+          "bound"
+        ],
+        "title": "SkillAgentStanding",
+        "type": "object"
+      },
+      "SkillAgentsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillAgentStanding"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "SkillAgentsResponse",
+        "type": "object"
+      },
       "SkillClarificationAnswer": {
         "description": "One of the offered readings, by its ``step_key`` \u2014 or ``none`` for *none\nof these*, which writes a `form: human` node rather than a guess.",
         "properties": {
@@ -9294,6 +9343,16 @@
           "plan": {
             "$ref": "#/components/schemas/SkillPlanRead"
           },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillDrawRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version": {
             "$ref": "#/components/schemas/SkillVersionRead"
           },
@@ -9382,6 +9441,27 @@
           }
         },
         "title": "SkillDraftTasksWrite",
+        "type": "object"
+      },
+      "SkillDrawRefusal": {
+        "description": "Why the last draw wrote nothing.\n\nIt settles rather than fails ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)),\nso the author reads it where the flow would have been rather than in a run\nthat died. ``reasons`` are the validator's, verbatim \u2014 a plan that does not\nhold together is refused **on what was checked**.",
+        "properties": {
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "SkillDrawRefusal",
         "type": "object"
       },
       "SkillDrawStarted": {
@@ -25768,6 +25848,76 @@
         ]
       }
     },
+    "/api/v1/u/{username}/{graphSlug}/skills/{skill_id}/agents": {
+      "get": {
+        "description": "Where this skill stands with every agent \u2014 bound, refused, not bound.\n\nThe refusals are the bind checks run as a **dry run**, not a prediction the\nsurface makes ([BN10](docs/for-developers/modules/skills/features/bindings.md)):\nthe agents a skill cannot be offered are worth seeing before a click, and\nthe only reading of the rules that cannot go stale is the one that refuses.",
+        "operationId": "skill_agents_api_v1_u__username___graphSlug__skills__skill_id__agents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_id",
+            "required": true,
+            "schema": {
+              "title": "Skill Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillAgentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Skill Agents",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
     "/api/v1/u/{username}/{graphSlug}/skills/{skill_id}/draft": {
       "delete": {
         "description": "Throw the draft away. Its plan goes with it \u2014 nothing ever resolved to it.",
@@ -25979,7 +26129,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/skills/{skill_id}/draft/clarifications/{clarification_id}": {
       "post": {
-        "description": "Answer the question the planner stopped on.\n\nThe answer is recorded on the version, so a redraw never re-asks\n([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)),\nand the draw is run again from the sentence it stopped at.",
+        "description": "Answer the question the planner stopped on.\n\nThe answer is recorded on the version, so a redraw never re-asks\n([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)).\n\nIt opens **no** run. The draw that asked has already settled\n([SK26](docs/for-developers/modules/skills/features/authoring-a-skill.md)) \u2014\nthere is nothing to resume \u2014 so this records and returns the draft, and the\nsurface opens the next draw with what comes back\n([SK30](docs/for-developers/modules/skills/features/authoring-a-skill.md)).",
         "operationId": "answer_clarification_api_v1_u__username___graphSlug__skills__skill_id__draft_clarifications__clarification_id__post",
         "parameters": [
           {

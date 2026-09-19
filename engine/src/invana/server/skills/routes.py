@@ -12,6 +12,7 @@ POST          ``/{id}/versions``  publish the next version
 GET           ``/{id}/versions/{version}``  one version by number
 GET           ``/{id}/versions/{version}/diff``  against the one before it
 PATCH         ``/{id}/draft/tasks``  hand-edit the draft's plan
+GET           ``/{id}/agents``  bound · refused · not bound, refusals dry-run
 GET           ``/{id}/usage``  carried · offered · reported
 ============  ==========  =================
 
@@ -25,6 +26,7 @@ from fastapi import APIRouter, status
 
 from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.skills.schemas import (
+    SkillAgentsResponse,
     SkillDraftRead,
     SkillDrawStarted,
     SkillListResponse,
@@ -66,4 +68,5 @@ skills_router.post(
 skills_router.get("/{skill_id}/versions/{version}", response_model=SkillVersionRead)(views.get_skill_version)
 skills_router.get("/{skill_id}/versions/{version}/tasks", response_model=SkillPlanRead)(views.skill_version_plan)
 skills_router.get("/{skill_id}/versions/{version}/diff", response_model=SkillVersionDiff)(views.diff_skill_version)
+skills_router.get("/{skill_id}/agents", response_model=SkillAgentsResponse)(views.skill_agents)
 skills_router.get("/{skill_id}/usage", response_model=SkillUsageResponse)(views.skill_usage)

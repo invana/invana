@@ -20,15 +20,21 @@
  */
 
 import {
+	useSkillAgentsQuery,
 	useSkillDiffQuery,
 	useSkillPlanQuery,
 	useSkillUsageQuery,
 	useSkillVersionsQuery,
 } from "@/hooks/queries/useSkills";
-import { useAgentMutations, useAgentsQuery } from "@/hooks/queries/useWork";
+import { useAgentMutations } from "@/hooks/queries/useWork";
 import { SkillFlowTab } from "@/pages/graphs-detail/features/skills/SkillFlowTab";
 import { SkillPlaybookTab } from "@/pages/graphs-detail/features/skills/SkillPlaybookTab";
-import type { Skill, SkillUsageVersion } from "@/types/skills";
+import type {
+	BindRefusal,
+	Skill,
+	SkillAgentStanding,
+	SkillUsageVersion,
+} from "@/types/skills";
 import { PanelSection } from "@/ui/PanelSection";
 import {
 	Badge,
@@ -256,17 +262,19 @@ function VersionDiff({
 }
 
 /**
- * Bound, and not bound. The drawn tab has a third section — **refused** — and it
- * is still absent, on purpose: a *refused* heading with nothing under it reads
- * as *nothing was refused*, and only half the check runs.
+ * **Bound · refused · not bound** — the three sections, now that both halves of
+ * the check run ([BN10](docs/for-developers/modules/skills/features/bindings.md)).
  *
- * What does run is the **envelope** half
- * ([BN5](docs/for-developers/modules/skills/features/bindings.md)): binding a
- * skill whose plan names a `step_key` the agent may never call is refused, and
- * the refusal is drawn **where the click was**, naming the step, its bound, and
- * which checks it ran. The **lens** half waits on the lens migration, so the
- * card says so rather than implying both were checked
+ * The **envelope** half refuses a skill whose plan names a `step_key` the agent
+ * may never call; the **lens** half refuses one whose plan reaches a band the
+ * agent's guardrails have shut. Which ran is stated on the card, because a bind
+ * is never refused on grounds it did not check
  * ([BN7](docs/for-developers/modules/skills/features/bindings.md)).
+ *
+ * The refusals are the engine's, run as a dry run and read with the roster —
+ * Studio never predicts one. A refusal that arrives from a *click* is still
+ * drawn where the click was (BN8), and it agrees with the section because both
+ * are the same check.
  */
 function BindingsTab({
 	username,
@@ -279,56 +287,63 @@ function BindingsTab({
 	skill: Skill;
 	onOpenAgent?: (id: string) => void;
 }) {
-	const agents = useAgentsQuery(username, graphSlug);
+	const standings = useSkillAgentsQuery(username, graphSlug, skill.id);
 	const mutations = useAgentMutations(username, graphSlug);
-	const items = agents.data?.items ?? [];
+	const items = standings.data?.items ?? [];
 	const busy = mutations.bindSkill.isPending || mutations.unbindSkill.isPending;
 	// The refusal belongs against the agent whose bind raised it — a message
 	// floating above the list could not say which row it was about (BN8).
 	const [refusedFor, setRefusedFor] = useState<string | null>(null);
-	const refusal = asRefusal(mutations.bindSkill.error);
+	const clicked = asRefusal(mutations.bindSkill.error);
 
-	const bound = items.filter((a) => (a.skill_ids ?? []).includes(skill.id));
-	const notBound = items.filter((a) => !(a.skill_ids ?? []).includes(skill.id));
+	const bound = items.filter((a) => a.bound);
+	const refused = items.filter((a) => !a.bound && a.refusal);
+	const notBound = items.filter((a) => !a.bound && !a.refusal);
 
-	const row = (agent: (typeof items)[number], isBound: boolean) => (
-		<div key={agent.id} className="border-b px-3 py-1.5 last:border-b-0">
+	const row = (agent: SkillAgentStanding, isBound: boolean) => (
+		<div key={agent.agent_id} className="border-b px-3 py-1.5 last:border-b-0">
 			<div className="flex items-center gap-2 text-sm">
 				<button
 					type="button"
-					onClick={() => onOpenAgent?.(agent.id)}
+					onClick={() => onOpenAgent?.(agent.agent_id)}
 					className="min-w-0 flex-1 truncate text-left hover:text-primary"
 				>
-					{agent.name}
+					{agent.agent_name}
 				</button>
 				<Button
 					size="sm"
 					variant={isBound ? "ghost" : "outline"}
 					className="h-6 shrink-0 text-sm"
-					disabled={busy}
+					disabled={busy || (!isBound && !!agent.refusal)}
 					onClick={() => {
 						if (isBound) {
 							mutations.unbindSkill.mutate({
-								id: agent.id,
+								id: agent.agent_id,
 								skillId: skill.id,
 							});
 							return;
 						}
 						mutations.bindSkill.reset();
-						setRefusedFor(agent.id);
-						mutations.bindSkill.mutate({ id: agent.id, skillId: skill.id });
+						setRefusedFor(agent.agent_id);
+						mutations.bindSkill.mutate({
+							id: agent.agent_id,
+							skillId: skill.id,
+						});
 					}}
 				>
-					{isBound ? "Unbind" : "Bind"}
+					{isBound ? "Unbind" : agent.refusal ? "Refused" : "Bind"}
 				</Button>
 			</div>
-			{refusal && refusedFor === agent.id ? (
-				<RefusalCard refusal={refusal} agentName={agent.name} />
+			{agent.refusal || (clicked && refusedFor === agent.agent_id) ? (
+				<RefusalCard
+					refusal={agent.refusal ?? (clicked as BindRefusal)}
+					agentName={agent.agent_name}
+				/>
 			) : null}
 		</div>
 	);
 
-	if (agents.isLoading) return <Spinner />;
+	if (standings.isLoading) return <Spinner />;
 
 	return (
 		<div className="pb-3">
@@ -345,6 +360,15 @@ function BindingsTab({
 				)}
 			</PanelSection>
 
+			{refused.length > 0 ? (
+				<PanelSection
+					title={`Refused (${refused.length})`}
+					hint="checked now, so the bind cannot fail inside a run instead"
+				>
+					<div className="-mx-3">{refused.map((a) => row(a, false))}</div>
+				</PanelSection>
+			) : null}
+
 			<PanelSection title={`Not bound (${notBound.length})`}>
 				{notBound.length === 0 ? (
 					<p className="text-sm text-muted-foreground">
@@ -356,24 +380,6 @@ function BindingsTab({
 			</PanelSection>
 		</div>
 	);
-}
-
-/**
- * What a bind refused on, and what it did **not** check.
- *
- * The engine sends the facts unflattened, so this draws them rather than
- * printing a sentence: which check failed, the step it found, and the bound
- * that step spends. `not_checked` is the honest half — a bind is never refused
- * on grounds it did not check (BN7), and saying which grounds those were is how
- * a half-built check stays trustworthy.
- */
-interface BindRefusal {
-	check: string;
-	step_key?: string;
-	bound?: string;
-	message?: string;
-	checked?: string[];
-	not_checked?: string[];
 }
 
 function asRefusal(error: unknown): BindRefusal | null {
@@ -402,13 +408,18 @@ function RefusalCard({
 					{refusal.bound ? ` · bound: ${refusal.bound}` : null}
 				</p>
 			) : null}
-			{refusal.not_checked?.length ? (
-				<p className="mt-1 text-sm text-muted-foreground">
-					Checked {refusal.checked?.join(" · ")}. Not checked:{" "}
-					{refusal.not_checked.join(" · ")} — so this bind was refused on what
-					it read, and nothing else.
+			{refusal.layer ? (
+				<p className="mt-1 font-mono text-sm text-muted-foreground">
+					{refusal.layer}
+					{refusal.rule ? ` · ${refusal.rule}` : null}
+					{refusal.participant ? ` · ${refusal.participant}` : null}
 				</p>
 			) : null}
+			<p className="mt-1 text-sm text-muted-foreground">
+				{refusal.not_checked?.length
+					? `Checked ${refusal.checked?.join(" · ")}. Not checked: ${refusal.not_checked.join(" · ")} — so this bind was refused on what it read, and nothing else.`
+					: `Both checks ran — ${refusal.checked?.join(" · ")} — so this is everything a bind can be refused on.`}
+			</p>
 		</div>
 	);
 }
