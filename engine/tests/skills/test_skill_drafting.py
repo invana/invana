@@ -15,8 +15,10 @@ from invana.apps.graphs.models import Graph
 from invana.apps.llm.draft import Candidate, DraftedPlaybook, DraftedSentence
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.schemas import SkillCreate, SkillDraftTaskWrite
+from invana.apps.task_plans.managers import TaskPlanManager
 from invana.core.auth.models import User
 from invana.core.errors import ValidationError
+from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.managers import SkillDraftManager
 from invana.runtime.planning import resolve_plan
 
@@ -24,6 +26,9 @@ pytestmark = pytest.mark.asyncio
 
 skills = SkillManager()
 drafts = SkillDraftManager()
+plans = TaskPlanManager()
+#: The catalogue's `requires`, handed down — an app may not read band 3.
+_REQUIRES = {key: entry.requires for key, entry in CATALOGUE.items()}
 
 ENVELOPE = Envelope.from_spec(
     {"allow": ["translate_thought", "validate_query", "execute_graph_query", "shape_for_canvas"]}
@@ -274,3 +279,65 @@ async def test_a_hand_edit_is_bounded_by_the_catalogue_and_never_by_no_steps(
         validate=resolve_plan,
     )
     assert [n.task for n in read.plan.nodes] == ["validate_records", "write_graph"]
+
+
+# ── inlining a library plan (SK32 · SK33 · LB19 · LB20) ──────────────────────
+
+
+async def test_a_uses_row_becomes_the_plans_rows_flat_and_tuned(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK32 · SK33 — the rows are copied in, flat, each naming where it came from.
+
+    `nl-single@1` declares `read_only`, and this skill wants the other value.
+    Tuning it is a property of the call, so neither plan is edited and neither
+    is a fork (LB19).
+    """
+    skill, _draft = await _draft_of(session, graph, user, "Inlined", "Answer it.")
+    await plans.ensure_seeded(session, graph_id=graph.id, requires=_REQUIRES)
+
+    read = await drafts.write_tasks(
+        session,
+        skill=skill,
+        tasks=[
+            SkillDraftTaskWrite(key="answer", form="uses", uses="nl-single@2", uses_args={"read_only": False}),
+            SkillDraftTaskWrite(form="human", title="Tell the desk."),
+        ],
+        validate=resolve_plan,
+    )
+
+    steps = [n for n in read.plan.nodes if n.form == "callable"]
+    assert [n.id for n in steps] == [
+        "answer_translate_thought",
+        "answer_validate_query",
+        "answer_execute_graph_query",
+        "answer_shape_for_canvas",
+        "answer_verify_result",
+    ], "flat siblings, prefixed so two inlined plans cannot collide"
+    execute = next(n for n in steps if n.task == "execute_graph_query")
+    assert execute.args["read_only"] is False, "the tuned value, not the declared default"
+    # The copied plan's own binding follows its rows rather than pointing at
+    # whatever the skill happens to call `translate_thought`.
+    assert execute.args["query"] == "${steps.answer_translate_thought.query}"
+
+    plan = await drafts.plans.get(session, read.version.plan_id)
+    assert plan.uses == [{"key": "nl-single", "version": 2, "args": {"read_only": False}}]
+    rows = await drafts.plans.tasks_for(session, plan_id=plan.id)
+    assert {r.source_plan_key for r in rows} == {"nl-single@2", None}
+
+
+async def test_an_argument_the_plan_does_not_declare_is_refused_by_name(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """LB20 — an argument nothing offers is a typo, and it is named as one."""
+    skill, _draft = await _draft_of(session, graph, user, "Typo", "Answer it.")
+    await plans.ensure_seeded(session, graph_id=graph.id, requires=_REQUIRES)
+
+    with pytest.raises(ValidationError) as refused:
+        await drafts.write_tasks(
+            session,
+            skill=skill,
+            tasks=[SkillDraftTaskWrite(form="uses", uses="nl-single@2", uses_args={"read_onyl": True})],
+            validate=resolve_plan,
+        )
+    assert "read_onyl" in str(refused.value) and "read_only" in str(refused.value)

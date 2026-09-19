@@ -133,6 +133,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
             envelope=envelope,
             raw_steps=[dict(s) for s in selected.steps],
             source=f"template:{selected.ref}",
+            declares=selected.declares,
         )
         v.plan_steps, v.plan_origin = steps, source
         # The run records *which plan*, not only which flavour of provenance —

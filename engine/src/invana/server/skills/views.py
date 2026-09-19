@@ -21,6 +21,7 @@ from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.schemas import (
+    InlinablePlanListResponse,
     SkillAgentsResponse,
     SkillAgentStanding,
     SkillClarificationAnswer,
@@ -307,6 +308,20 @@ async def diff_skill_version(
     """
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
     return await skills.diff_version(session, skill=skill, version=version)
+
+
+async def inlinable_plans(
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> InlinablePlanListResponse:
+    """The library plans a skill may inline, each with what it offers a caller.
+
+    One read for the picker **and** the tuning, because they are one act: a
+    person who inlines `nl-single@1` decides its `read_only` in the same breath
+    ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+    """
+    return InlinablePlanListResponse(items=await drafts.inlinable(session, graph_id=graph.id))
 
 
 async def skill_agents(

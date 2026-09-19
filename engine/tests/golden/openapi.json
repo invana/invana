@@ -4636,6 +4636,75 @@
         "title": "IndexResponse",
         "type": "object"
       },
+      "InlinablePlan": {
+        "description": "A library plan a skill may inline, and what it offers a caller.\n\nThe picker's one read. `args_schema` comes with the row because tuning is\nthe same act as picking \u2014 a person who inlines `nl-single@1` decides\n`read_only` in the same breath\n([LB19](docs/for-developers/modules/workflows/features/the-library.md)).",
+        "properties": {
+          "args_schema": {
+            "additionalProperties": true,
+            "title": "Args Schema",
+            "type": "object"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "step_count": {
+            "default": 0,
+            "title": "Step Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "version",
+          "ref",
+          "name"
+        ],
+        "title": "InlinablePlan",
+        "type": "object"
+      },
+      "InlinablePlanListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InlinablePlan"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "InlinablePlanListResponse",
+        "type": "object"
+      },
       "LLMCredentialKind": {
         "description": "Disambiguates what ``api_key_encrypted`` holds for ``claude_agent_sdk`` rows\n(docs/for-developers/modules/agents/features/providers-and-models.md).\n\nMeaningless for every other provider kind, where the column is always an API key.",
         "enum": [
@@ -9381,7 +9450,7 @@
           },
           "form": {
             "default": "callable",
-            "pattern": "^(callable|human)$",
+            "pattern": "^(callable|human|uses)$",
             "title": "Form",
             "type": "string"
           },
@@ -9424,6 +9493,23 @@
             "maxLength": 250,
             "title": "Title",
             "type": "string"
+          },
+          "uses": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uses"
+          },
+          "uses_args": {
+            "additionalProperties": true,
+            "title": "Uses Args",
+            "type": "object"
           }
         },
         "title": "SkillDraftTaskWrite",
@@ -9563,6 +9649,17 @@
             "title": "Layer",
             "type": "string"
           },
+          "source_plan_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Plan Key"
+          },
           "source_span": {
             "anyOf": [
               {
@@ -9618,6 +9715,14 @@
           "plan_id": {
             "title": "Plan Id",
             "type": "string"
+          },
+          "uses": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Uses",
+            "type": "array"
           }
         },
         "required": [
@@ -25637,6 +25742,67 @@
           }
         ],
         "summary": "Create Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/skills/inlinable": {
+      "get": {
+        "description": "The library plans a skill may inline, each with what it offers a caller.\n\nOne read for the picker **and** the tuning, because they are one act: a\nperson who inlines `nl-single@1` decides its `read_only` in the same breath\n([LB19](docs/for-developers/modules/workflows/features/the-library.md)).",
+        "operationId": "inlinable_plans_api_v1_u__username___graphSlug__skills_inlinable_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InlinablePlanListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inlinable Plans",
         "tags": [
           "skills"
         ]

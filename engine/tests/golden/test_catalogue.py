@@ -125,7 +125,15 @@ class TestBindings:
 
         for template in TEMPLATES.values():
             envelope = Envelope.from_spec({"allow": [s["task"] for s in template.steps]})
-            resolve_plan(envelope=envelope, raw_steps=[dict(s) for s in template.steps], source="test")
+            # A template that declares arguments is validated against what it
+            # declares: its rows still hold `${args.N}` here, because nothing
+            # has composed or selected it yet (LB20).
+            resolve_plan(
+                envelope=envelope,
+                raw_steps=[dict(s) for s in template.steps],
+                source="test",
+                declares=template.args_schema,
+            )
 
         for agent in SEEDED_AGENTS:
             steps = (agent.workflow_spec or {}).get("steps") or []

@@ -12,6 +12,7 @@ POST          ``/{id}/versions``  publish the next version
 GET           ``/{id}/versions/{version}``  one version by number
 GET           ``/{id}/versions/{version}/diff``  against the one before it
 PATCH         ``/{id}/draft/tasks``  hand-edit the draft's plan
+GET           ``/inlinable``  the library plans a skill may inline
 GET           ``/{id}/agents``  bound · refused · not bound, refusals dry-run
 GET           ``/{id}/usage``  carried · offered · reported
 ============  ==========  =================
@@ -26,6 +27,7 @@ from fastapi import APIRouter, status
 
 from invana.apps.agents.schemas import SkillUsageResponse
 from invana.apps.skills.schemas import (
+    InlinablePlanListResponse,
     SkillAgentsResponse,
     SkillDraftRead,
     SkillDrawStarted,
@@ -45,6 +47,8 @@ skills_router = APIRouter(
 
 skills_router.get("", response_model=SkillListResponse)(views.list_skills)
 skills_router.post("", response_model=SkillRead, status_code=status.HTTP_201_CREATED)(views.create_skill)
+# Before `/{skill_id}`-shaped paths would swallow it: `inlinable` is a word, not an id.
+skills_router.get("/inlinable", response_model=InlinablePlanListResponse)(views.inlinable_plans)
 skills_router.get("/{skill_id}", response_model=SkillRead)(views.get_skill)
 skills_router.patch("/{skill_id}", response_model=SkillRead)(views.update_skill)
 skills_router.delete("/{skill_id}", status_code=status.HTTP_204_NO_CONTENT)(views.delete_skill)

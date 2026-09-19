@@ -115,6 +115,9 @@ class SkillPlanNode(BaseModel):
     form: str = "callable"
     layer: str = "agent"
     source_span: str | None = None
+    #: `nl-single@1` when this row was inlined from a library plan, null when
+    #: somebody wrote it ([SK33](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    source_plan_key: str | None = None
 
 
 class SkillPlanEdge(BaseModel):
@@ -132,6 +135,10 @@ class SkillPlanRead(BaseModel):
     nodes: list[SkillPlanNode] = Field(default_factory=list)
     edges: list[SkillPlanEdge] = Field(default_factory=list)
     layers: list[str] = Field(default_factory=list)
+    #: `[{key, version, args}]` — the library plans this plan inlined and what
+    #: it tuned on each, so *what will this do for me* is answerable without
+    #: opening them ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+    uses: list[dict] = Field(default_factory=list)
 
 
 class SkillClarificationRead(BaseModel):
@@ -176,8 +183,16 @@ class SkillDraftTaskWrite(BaseModel):
     #: ``callable`` names a catalogue entry; ``human`` names none, because a
     #: person is the universal fallback
     #: ([SK15](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
-    form: str = Field(default="callable", pattern="^(callable|human)$")
+    #: ``uses`` names a library plan instead of a step: the row is replaced by
+    #: that plan's rows before anything is validated
+    #: ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    form: str = Field(default="callable", pattern="^(callable|human|uses)$")
     step_key: str | None = None
+    #: ``uses`` rows only — ``nl-single@1``, or ``nl-single`` for its newest.
+    uses: str | None = Field(default=None, max_length=80)
+    #: ``uses`` rows only — the arguments this composition tunes, over the
+    #: plan's declared defaults ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+    uses_args: dict = Field(default_factory=dict)
     title: str = Field(default="", max_length=250)
     args: dict = Field(default_factory=dict)
     #: The sentence this step answers to, kept so the Playbook tab still maps
@@ -216,6 +231,35 @@ class SkillStepChoice(BaseModel):
     #: Steps that must be ordered before it. The editor says so before the
     #: write is refused for it.
     requires: list[str] = Field(default_factory=list)
+
+
+class InlinablePlan(BaseModel):
+    """A library plan a skill may inline, and what it offers a caller.
+
+    The picker's one read. `args_schema` comes with the row because tuning is
+    the same act as picking — a person who inlines `nl-single@1` decides
+    `read_only` in the same breath
+    ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+    """
+
+    key: str
+    version: int
+    #: `nl-single@1` — what a `uses` row names, and what each copied row carries.
+    ref: str
+    name: str
+    description: str = ""
+    kind: str = ""
+    step_count: int = 0
+    #: The bands this plan will touch, in the strip's order — the same reading
+    #: the Flow tab and the bind check give
+    #: ([SK16](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    layers: list[str] = Field(default_factory=list)
+    #: `{name: {type, default, label}}` — what a caller may tune.
+    args_schema: dict = Field(default_factory=dict)
+
+
+class InlinablePlanListResponse(BaseModel):
+    items: list[InlinablePlan] = Field(default_factory=list)
 
 
 class SkillAgentStanding(BaseModel):

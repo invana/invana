@@ -25,6 +25,7 @@ What it holds:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -37,6 +38,7 @@ from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.models import Skill, SkillVersion, SkillVersionClarification
 from invana.apps.skills.querysets import SkillClarificationQuerySet
 from invana.apps.skills.schemas import (
+    InlinablePlan,
     SkillClarificationRead,
     SkillCreate,
     SkillDraftRead,
@@ -50,8 +52,10 @@ from invana.apps.skills.schemas import (
     SkillVersionPublish,
     SkillVersionRead,
 )
+from invana.apps.task_plans.args import ArgError, check_tuning
+from invana.apps.task_plans.args import resolve as resolve_args
 from invana.apps.task_plans.dag import dag_for
-from invana.apps.task_plans.managers.task_plan import explode
+from invana.apps.task_plans.managers.task_plan import TaskPlanManager, explode
 from invana.apps.task_plans.models import PlanKind, PlanOrigin, Task, TaskForm, TaskPlan
 from invana.apps.task_plans.querysets import TaskPlanQuerySet
 from invana.core.errors import NotFoundError, ValidationError
@@ -96,6 +100,10 @@ LAYER_LABEL: dict[Layer, str] = {
 
 #: The key of the node a plan starts life with.
 FALLBACK_KEY = "do-it"
+
+#: What an inlined plan's internal bindings look like, so they can be pointed at
+#: the copies rather than at the originals.
+_STEP_BINDING = re.compile(r"^\$\{steps\.([A-Za-z0-9_.]+)\.([A-Za-z0-9_.]+)\}$")
 
 
 def _plural(n: int, word: str) -> str:
@@ -226,6 +234,7 @@ class SkillDraftManager:
     clarifications = SkillClarificationQuerySet()
     runs = TaskRunQuerySet()
     seeder = BuiltinSkillSeeder()
+    library = TaskPlanManager()
 
     # ── reading a drawer ─────────────────────────────────────────────────────
 
@@ -295,6 +304,7 @@ class SkillDraftManager:
             nodes=view.nodes,
             edges=view.edges,
             layers=_ordered_layers(n["layer"] for n in view.nodes),
+            uses=list(view.plan.uses or []),
         )
 
     # ── plans ────────────────────────────────────────────────────────────────
@@ -414,6 +424,138 @@ class SkillDraftManager:
             plan.origin = PlanOrigin.authored.value
             await session.flush()
 
+    async def inlinable(self, session: AsyncSession, *, graph_id: str) -> list[InlinablePlan]:
+        """The library plans a skill may inline, newest version of each.
+
+        Reusable only ([LB6](docs/for-developers/modules/workflows/features/the-library.md)):
+        a one-off plan belongs to the Todo it was drafted for, and offering it
+        here would make the library a log. Each row carries the bands it will
+        touch and what it offers a caller, so picking and tuning are one read.
+        """
+        # Seeded on read, like every other reader of the library
+        # (`select_plan_by_key`): a Graph whose library has never been listed
+        # has no rows to offer, and a row seeded before its template declared
+        # an argument holds `{}` while its own steps bind it.
+        await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
+
+        plans = await self.plans.list_for_graph(session, graph_id=graph_id)
+        newest: dict[str, TaskPlan] = {}
+        for plan in plans:
+            if not plan.reusable or not plan.key:
+                continue
+            held = newest.get(plan.key)
+            if held is None or plan.version > held.version:
+                newest[plan.key] = plan
+
+        rows = await self.plans.tasks_for_plans(session, plan_ids=[p.id for p in newest.values()])
+        out: list[InlinablePlan] = []
+        for plan in sorted(newest.values(), key=lambda p: p.key or ""):
+            tasks = rows.get(plan.id) or []
+            if not tasks:
+                # LB11 — present is not populated, and an empty plan is not a
+                # plan. Offering one would be offering a step count of zero.
+                continue
+            out.append(
+                InlinablePlan(
+                    key=plan.key,
+                    version=plan.version,
+                    ref=f"{plan.key}@{plan.version}",
+                    name=plan.name or plan.key,
+                    description=plan.description or "",
+                    kind=plan.kind or "",
+                    step_count=len(tasks),
+                    layers=_ordered_layers(layer_for(form=t.form, step_key=t.step_key) for t in tasks),
+                    args_schema=dict(plan.args_schema or {}),
+                )
+            )
+        return out
+
+    async def _expand_uses(
+        self, session: AsyncSession, *, graph_id: str, tasks: list[SkillDraftTaskWrite]
+    ) -> tuple[list[SkillDraftTaskWrite], list[dict]]:
+        """Replace every ``uses`` row with the rows of the plan it names.
+
+        **Copied, not linked** ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+        the library may publish `@2` tomorrow and this skill still does what it
+        said it did today. The copies land **flat**
+        ([SK33](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+        each carrying the plan version it came from, so the validator sees one
+        graph and the Flow tab can still group them.
+
+        Keys are prefixed with the row's own key — ``answer_translate_thought``
+        — because two plans may both name ``validate_query`` and a plan whose
+        sibling keys collide is one whose bindings mean two things. An
+        underscore and not a dot: a step id is ``[A-Za-z0-9_]`` in the binding
+        grammar, and a dotted one would parse as *step ``answer``, output
+        ``translate_thought.query``*. The ``${steps.X.y}`` bindings inside the
+        copied plan are rewritten to match, so a plan that bound its own steps
+        still does.
+        """
+        out: list[SkillDraftTaskWrite] = []
+        composed: list[dict] = []
+        for index, row in enumerate(tasks):
+            if row.form != "uses":
+                out.append(row)
+                continue
+            if not row.uses:
+                raise ValidationError(f"Step {index + 1} inlines a plan but does not say which one.")
+
+            key, _, raw_version = row.uses.partition("@")
+            version = int(raw_version) if raw_version.isdigit() else None
+            plan = await self.plans.find_by_key(session, graph_id=graph_id, key=key, version=version)
+            if plan is None:
+                raise ValidationError(
+                    f"Step {index + 1} inlines '{row.uses}', which is not a plan this Graph can offer. "
+                    f"Pick one from the library."
+                )
+            if not plan.reusable:
+                raise ValidationError(
+                    f"'{row.uses}' belongs to the Todo it was drafted for, so it is not something to reuse. "
+                    f"Promote it to the library first."
+                )
+
+            declared = dict(plan.args_schema or {})
+            try:
+                check_tuning(declared, row.uses_args or {})
+            except ArgError as wrong:
+                raise ValidationError(f"Step {index + 1} inlines '{row.uses}': {wrong}") from None
+
+            inlined = await self.plans.tasks_for(session, plan_id=plan.id)
+            if not inlined:
+                raise ValidationError(f"'{row.uses}' has no steps, and an empty plan is not a plan.")
+
+            prefix = row.key or key.replace("-", "_")
+            ref = f"{plan.key}@{plan.version}"
+            renamed = {task.key: f"{prefix}_{task.key}" for task in inlined}
+            steps = resolve_args(
+                [
+                    {
+                        "key": renamed[task.key],
+                        "step_key": task.step_key,
+                        "form": task.form,
+                        "title": task.title,
+                        "args": _rebind(dict(task.args or {}), renamed),
+                    }
+                    for task in inlined
+                ],
+                declared=declared,
+                tuned=row.uses_args or {},
+            )
+            out.extend(
+                SkillDraftTaskWrite(
+                    key=step["key"],
+                    form=step["form"],
+                    step_key=step["step_key"],
+                    title=step["title"],
+                    args=step["args"],
+                    source_span=row.source_span,
+                    uses=ref,
+                )
+                for step in steps
+            )
+            composed.append({"key": plan.key, "version": plan.version, "args": dict(row.uses_args or {})})
+        return out, composed
+
     async def write_tasks(
         self,
         session: AsyncSession,
@@ -446,8 +588,16 @@ class SkillDraftManager:
                 "Write it as a rule instead, or give this one a step."
             )
 
+        # A `uses` row is replaced by the rows of the plan it names **before**
+        # anything else reads the list ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+        # From here down there are only ordinary steps, which is what keeps one
+        # promise LB18 makes: the envelope validates every step, because after
+        # this there is no step it cannot see.
+        tasks, composed = await self._expand_uses(session, graph_id=skill.graph_id, tasks=tasks)
+
         raw_steps: list[dict] = []
         spans: dict[str, str | None] = {}
+        sources: dict[str, str | None] = {}
         human: dict[str, SkillDraftTaskWrite] = {}
         order: list[str] = []
         seen: set[str] = set()
@@ -480,6 +630,7 @@ class SkillDraftManager:
                 }
             )
             spans[key] = row.source_span
+            sources[key] = row.uses
             order.append(key)
 
         try:
@@ -502,6 +653,7 @@ class SkillDraftManager:
             task = exploded.get(key)
             if task is not None:
                 task.source_span = spans.get(key)
+                task.source_plan_key = sources.get(key)
                 rows.append(task)
                 continue
             row = human[key]
@@ -515,11 +667,19 @@ class SkillDraftManager:
                     args={},
                     depends_on=[],
                     source_span=row.source_span,
+                    source_plan_key=row.uses,
                 )
             )
 
         await self.rewrite(session, version=draft, tasks=rows)
         await self.mark_authored(session, version=draft)
+        plan = await self.plans.get(session, draft.plan_id)
+        if plan is not None:
+            # What this plan **spent**, beside what each row came from, so
+            # *what will this do for me* is answerable without opening the
+            # library ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+            plan.uses = composed
+            await session.flush()
         return await self._draft_read(session, draft=draft)
 
     async def view(self, session: AsyncSession, *, version: SkillVersion) -> PlanView:
@@ -530,11 +690,15 @@ class SkillDraftManager:
             raise NotFoundError("This version has no plan.")
         tasks = await self.plans.tasks_for(session, plan_id=plan.id)
         nodes, edges = dag_for(tasks)
-        spans = {t.key: (t.source_span, t.form) for t in tasks}
+        spans = {t.key: (t.source_span, t.form, t.source_plan_key) for t in tasks}
         for node in nodes:
-            span, form = spans.get(node["id"], (None, TaskForm.callable.value))
+            span, form, source_plan = spans.get(node["id"], (None, TaskForm.callable.value, None))
             node["form"] = form
             node["source_span"] = span
+            # Which library plan this row arrived with, so the Flow tab groups
+            # five rows under the plan they came from rather than drawing five
+            # unrelated steps ([SK33](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+            node["source_plan_key"] = source_plan
             node["layer"] = layer_for(form=form, step_key=node["task"] or None)
         return PlanView(plan=plan, nodes=nodes, edges=edges)
 
@@ -899,3 +1063,20 @@ class SkillDraftManager:
     @staticmethod
     def stamp(version: SkillVersion) -> datetime:
         return version.published_at or datetime.now(UTC)
+
+
+def _rebind(args: dict, renamed: dict[str, str]) -> dict:
+    """Point an inlined plan's own ``${steps.X.y}`` at its renamed copies.
+
+    Without this, a copied ``validate_query`` would still bind
+    ``${steps.translate_thought.query}`` — which now names either nothing or,
+    worse, a *different* step the skill happens to have called that.
+    """
+    out = {}
+    for key, value in args.items():
+        match = _STEP_BINDING.match(value) if isinstance(value, str) else None
+        if match is not None and match.group(1) in renamed:
+            out[key] = f"${{steps.{renamed[match.group(1)]}.{match.group(2)}}}"
+        else:
+            out[key] = value
+    return out

@@ -92,6 +92,11 @@ class TaskPlanManager:
                     kind=template.kind,
                     origin=PlanOrigin.builtin.value,
                     intent=list(template.intents),
+                    # What this plan offers a caller that inlines it. Seeded
+                    # with the rows, because a row binding `${args.N}` and a
+                    # plan that does not declare `N` is a plan that cannot be
+                    # read ([LB20](docs/for-developers/modules/workflows/features/the-library.md)).
+                    args_schema=dict(template.args_schema),
                     reusable=True,
                     created_by_kind="system",
                 ),

@@ -27,6 +27,7 @@ import {
 	useAnswerClarificationMutation,
 	useDiscardDraftMutation,
 	useDrawDraftMutation,
+	useInlinablePlansQuery,
 	useSaveDraftMutation,
 	useSkillDraftQuery,
 	useWriteDraftTasksMutation,
@@ -89,6 +90,9 @@ export function SkillPlaybookTab({
 	const draw = useDrawDraftMutation(username, graphSlug, skill.id);
 	const answer = useAnswerClarificationMutation(username, graphSlug, skill.id);
 	const writeTasks = useWriteDraftTasksMutation(username, graphSlug, skill.id);
+	// The Graph's library, read only while the rows are open: a plan a skill may
+	// inline instead of redrawing its steps (SK32).
+	const inlinable = useInlinablePlansQuery(username, graphSlug, editing);
 	const [editingPlan, setEditingPlan] = useState(false);
 	// A redraw over an authored plan is offered, never automatic (SK7).
 	const [confirmRedraw, setConfirmRedraw] = useState(false);
@@ -244,6 +248,7 @@ export function SkillPlaybookTab({
 					<SkillPlanEditor
 						plan={drawn}
 						vocabulary={draft.data.vocabulary ?? []}
+						inlinable={inlinable.data?.items ?? []}
 						saving={writeTasks.isPending}
 						error={
 							writeTasks.error

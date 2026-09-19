@@ -17,9 +17,9 @@ from invana.runtime.catalogue import CATALOGUE
 ENVELOPE = Envelope.from_spec(EXPLORER.workflow_spec)
 
 
-def check(plan_steps, envelope=ENVELOPE):
+def check(plan_steps, envelope=ENVELOPE, declares=None):
     """``validate_plan`` with the real catalogue handed down from band 3."""
-    return validate_plan(plan_steps, envelope, catalogue=CATALOGUE)
+    return validate_plan(plan_steps, envelope, catalogue=CATALOGUE, declares=declares)
 
 
 def step(task: str, *, id: str | None = None, **args):
@@ -28,7 +28,9 @@ def step(task: str, *, id: str | None = None, **args):
 
 class TestAccepts:
     def test_a_seeded_template_validates_against_the_seeded_envelope(self):
-        steps = check([dict(s) for s in NL_SINGLE.steps])
+        # Its own `args_schema` comes with it: a plan that binds `${args.N}` is
+        # validated against what it declares (LB20).
+        steps = check([dict(s) for s in NL_SINGLE.steps], declares=NL_SINGLE.args_schema)
         assert [s.task for s in steps] == [
             "translate_thought",
             "validate_query",

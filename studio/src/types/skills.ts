@@ -90,6 +90,12 @@ export interface SkillPlanNode {
 	layer: SkillLayer;
 	/** The sentence this step was drawn from (C11). */
 	source_span: string | null;
+	/**
+	 * `nl-single@1` when this row was inlined from a library plan, null when
+	 * somebody wrote it. What the editor groups consecutive rows by, so five
+	 * inlined steps read as the one plan they came from (SK33).
+	 */
+	source_plan_key: string | null;
 }
 
 export interface SkillPlanEdge {
@@ -106,6 +112,40 @@ export interface SkillPlanRead {
 	nodes: SkillPlanNode[];
 	edges: SkillPlanEdge[];
 	layers: SkillLayer[];
+	/** The library plans this plan inlined, and what it tuned on each (LB19). */
+	uses: PlanUse[];
+}
+
+/** One composition: which plan, which version, and the arguments it tuned. */
+export interface PlanUse {
+	key: string;
+	version: number;
+	args: Record<string, unknown>;
+}
+
+/** A library plan a skill may inline, and what it offers a caller (LB19). */
+export interface InlinablePlan {
+	key: string;
+	version: number;
+	/** `nl-single@1` — what a `uses` row names. */
+	ref: string;
+	name: string;
+	description: string;
+	kind: string;
+	step_count: number;
+	layers: SkillLayer[];
+	args_schema: Record<string, PlanArg>;
+}
+
+/** One declared argument — what it is, and what it is unless a caller says. */
+export interface PlanArg {
+	type: "str" | "int" | "bool";
+	default?: unknown;
+	label?: string;
+}
+
+export interface InlinablePlanListResponse {
+	items: InlinablePlan[];
 }
 
 // ── the draft, and the question it is waiting on ────────────────────────────
@@ -149,13 +189,20 @@ export interface SkillStepChoice {
  */
 export interface SkillDraftTaskWrite {
 	key?: string | null;
-	/** `callable` names a catalogue entry; `human` names none (SK15). */
-	form: "callable" | "human";
+	/**
+	 * `callable` names a catalogue entry; `human` names none (SK15); `uses`
+	 * names a library **plan**, whose rows the engine copies in before it
+	 * validates anything (SK32).
+	 */
+	form: "callable" | "human" | "uses";
 	step_key?: string | null;
 	title?: string;
 	args?: Record<string, unknown>;
 	/** Kept so the Playbook tab still maps prose to steps after an edit (C11). */
 	source_span?: string | null;
+	/** `uses` rows only: which plan, and what this composition tunes. */
+	uses?: string | null;
+	uses_args?: Record<string, unknown>;
 }
 
 /**

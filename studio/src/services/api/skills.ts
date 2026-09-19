@@ -1,5 +1,6 @@
 import { request } from "@/services/api/client";
 import type {
+	InlinablePlanListResponse,
 	Rule,
 	RuleCitationsResponse,
 	RuleCreate,
@@ -114,6 +115,12 @@ export const skillsApi = {
 		request<SkillDraft>(
 			`${base(username, graphSlug)}/${id}/draft/clarifications/${clarificationId}`,
 			{ method: "POST", body: JSON.stringify({ answer }) },
+		),
+
+	/** The library plans a skill may inline, each with what it offers (LB19). */
+	inlinable: (username: string, graphSlug: string) =>
+		request<InlinablePlanListResponse>(
+			`${base(username, graphSlug)}/inlinable`,
 		),
 
 	/** Bound, refused and not bound — the refusals are the engine's dry run (BN10). */

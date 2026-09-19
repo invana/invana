@@ -88,6 +88,22 @@ export function useSkillDraftQuery(
 }
 
 /**
+ * The library plans a skill may inline. A Graph-level list, not a skill's, so
+ * it is keyed above the skill and shared by every editor open on one.
+ */
+export function useInlinablePlansQuery(
+	username: string,
+	graphSlug: string,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: [...key(username, graphSlug), "inlinable"] as const,
+		queryFn: () => skillsApi.inlinable(username, graphSlug),
+		enabled,
+	});
+}
+
+/**
  * Where this skill stands with every agent — bound, refused, not bound.
  *
  * The refusals come from the engine running both bind checks as a dry run
