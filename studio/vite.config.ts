@@ -25,9 +25,19 @@ const dk = (...segments: string[]) =>
 
 // Order matters: `@invana/ui` also matches `@invana/ui/styles.css`, so the
 // specific subpaths are listed first and win.
+//
+// **A bare specifier must alias to a FILE, not a folder.** An alias is a prefix
+// rewrite, not a resolver: it never consults the package's `exports`, so
+// `@invana/styling` → `packages/styling/src` hands Tailwind a directory and the
+// dev server 500s with `EISDIR` on the very first `@import`. The bare id gets
+// the entry file, and each subpath group keeps its own folder entry above it.
 const designKitAlias: Record<string, string> = designKitRoot
 	? {
-			"@invana/styling": dk("packages/styling/src"),
+			"@invana/styling/themes.config": dk(
+				"packages/styling/src/themes.config.ts",
+			),
+			"@invana/styling/themes": dk("packages/styling/src/themes"),
+			"@invana/styling": dk("packages/styling/src/index.css"),
 			"@invana/ui/styles.css": dk("packages/ui/dist/styles.css"),
 			"@invana/ui/lib/utils": dk("packages/ui/dist/index.js"),
 			"@invana/ui": dk("packages/ui/dist/index.js"),
@@ -98,7 +108,12 @@ export default defineConfig({
 		// were peers before), so ensure the app only ever loads ONE PixiJS instance.
 		// Two copies break the renderer's batch system (null `batcher.geometry` /
 		// `textureBatch.clear`).
-		dedupe: ["pixi.js", "pixi-viewport"],
+		// React is here for the two local-checkout hatches below: a linked
+		// `design-kit` or `canvas` resolves `react` from **its own**
+		// `node_modules`, and two React copies mean every kit component throws
+		// "Invalid hook call" the moment it uses a hook. Without a hatch it is a
+		// no-op — Studio has exactly one copy either way.
+		dedupe: ["react", "react-dom", "pixi.js", "pixi-viewport"],
 		alias: {
 			// `@/` is `src/`. Deep relative imports are positional — a file move
 			// rewrites every neighbour that pointed at it — so cross-module imports
