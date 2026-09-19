@@ -14,6 +14,7 @@ CREATE TABLE agents (
 	spawned_in_run_id VARCHAR(36), 
 	budget JSON NOT NULL, 
 	policy JSON NOT NULL, 
+	lens_id VARCHAR(36), 
 	version INTEGER NOT NULL, 
 	created_by_kind VARCHAR(16) NOT NULL, 
 	created_by_id VARCHAR(36), 
@@ -23,12 +24,15 @@ CREATE TABLE agents (
 	CONSTRAINT uq_agent_graph_name UNIQUE (graph_id, name), 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
 	FOREIGN KEY(llm_config_id) REFERENCES llm_providers (id) ON DELETE SET NULL, 
-	FOREIGN KEY(parent_agent_id) REFERENCES agents (id) ON DELETE SET NULL
+	FOREIGN KEY(parent_agent_id) REFERENCES agents (id) ON DELETE SET NULL, 
+	FOREIGN KEY(lens_id) REFERENCES lenses (id) ON DELETE RESTRICT
 );
 
 CREATE INDEX ix_agents_graph_id ON agents (graph_id);
 
 CREATE INDEX ix_agents_key ON agents (key);
+
+CREATE INDEX ix_agents_lens_id ON agents (lens_id);
 
 CREATE INDEX ix_agents_parent_agent_id ON agents (parent_agent_id);
 
@@ -211,6 +215,7 @@ CREATE UNIQUE INDEX ix_graph_connections_graph_id ON graph_connections (graph_id
 CREATE TABLE graph_members (
 	graph_id VARCHAR(36) NOT NULL, 
 	user_id VARCHAR(36) NOT NULL, 
+	can_edit_guardrails BOOLEAN DEFAULT 'false' NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (graph_id, user_id), 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
@@ -245,6 +250,7 @@ CREATE TABLE graph_versions (
 	status version_status_enum NOT NULL, 
 	change_summary TEXT NOT NULL, 
 	content_hash VARCHAR(64), 
+	axes JSON DEFAULT '{}' NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	activated_at TIMESTAMP WITH TIME ZONE, 
 	PRIMARY KEY (id), 
@@ -265,6 +271,7 @@ CREATE TABLE graphs (
 	default_agent_id VARCHAR(36), 
 	max_concurrent_runs INTEGER DEFAULT '4' NOT NULL, 
 	concurrency_policy VARCHAR(8) DEFAULT 'queue' NOT NULL, 
+	pools JSON DEFAULT '{"llm": 20, "graphdb": 50, "heavy": 4}' NOT NULL, 
 	created_by_id VARCHAR(36) NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
@@ -288,6 +295,35 @@ CREATE TABLE index_definitions (
 	CONSTRAINT uq_version_index UNIQUE (version_id, name), 
 	FOREIGN KEY(version_id) REFERENCES graph_versions (id) ON DELETE CASCADE
 );
+
+CREATE TABLE lenses (
+	id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	kind VARCHAR(16) NOT NULL, 
+	key VARCHAR(128), 
+	name VARCHAR(255), 
+	scope VARCHAR(64), 
+	rules JSON NOT NULL, 
+	"cast" JSON NOT NULL, 
+	closed_layers JSON NOT NULL, 
+	as_of TIMESTAMP WITH TIME ZONE, 
+	created_in_run_id VARCHAR(36), 
+	created_by_id VARCHAR(36), 
+	version INTEGER NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_lens_graph_key UNIQUE (graph_id, key), 
+	CONSTRAINT ck_lens_kind_shape CHECK ((kind = 'guardrail' AND scope IS NOT NULL AND key IS NOT NULL) OR (kind = 'world' AND scope IS NULL)), 
+	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE SET NULL
+);
+
+CREATE INDEX ix_lens_graph_kind ON lenses (graph_id, kind);
+
+CREATE INDEX ix_lenses_created_in_run_id ON lenses (created_in_run_id);
+
+CREATE INDEX ix_lenses_graph_id ON lenses (graph_id);
 
 CREATE TABLE llm_providers (
 	id VARCHAR(36) NOT NULL, 
@@ -482,6 +518,41 @@ CREATE TABLE rules (
 CREATE INDEX ix_rules_graph_id ON rules (graph_id);
 
 CREATE INDEX ix_rules_project_id ON rules (project_id);
+
+CREATE TABLE run_touches (
+	id VARCHAR(36) NOT NULL, 
+	run_id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	seq INTEGER NOT NULL, 
+	step_key VARCHAR(64), 
+	address VARCHAR(512) NOT NULL, 
+	layer VARCHAR(16) NOT NULL, 
+	sublayer VARCHAR(64) NOT NULL, 
+	participant VARCHAR(255) NOT NULL, 
+	direction VARCHAR(16) NOT NULL, 
+	rule_matched VARCHAR(512), 
+	why VARCHAR(255), 
+	volume JSON NOT NULL, 
+	applied JSON NOT NULL, 
+	sent JSON NOT NULL, 
+	query JSON NOT NULL, 
+	cost_usd FLOAT, 
+	duration_ms INTEGER, 
+	at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_run_touch_seq UNIQUE (run_id, seq), 
+	FOREIGN KEY(run_id) REFERENCES task_runs (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_run_touch_graph_address ON run_touches (graph_id, address);
+
+CREATE INDEX ix_run_touch_run_direction ON run_touches (run_id, direction);
+
+CREATE INDEX ix_run_touches_address ON run_touches (address);
+
+CREATE INDEX ix_run_touches_graph_id ON run_touches (graph_id);
+
+CREATE INDEX ix_run_touches_run_id ON run_touches (run_id);
 
 CREATE TABLE schema_projections (
 	id VARCHAR(36) NOT NULL, 

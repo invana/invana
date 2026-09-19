@@ -2199,6 +2199,47 @@
         "title": "CancelResponse",
         "type": "object"
       },
+      "CatalogueRead": {
+        "description": "What this Graph can address, and \u2014 with ``match`` \u2014 what a rule would bite.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "layers_present": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers Present",
+            "type": "array"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "layers_present"
+        ],
+        "title": "CatalogueRead",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -2263,6 +2304,104 @@
           "version"
         ],
         "title": "CommitResult",
+        "type": "object"
+      },
+      "CompareRead": {
+        "description": "Two runs, side by side. **The diff is the deliverable**, not the answers.\n\nNothing is simulated and no answer is synthesised from another\n([WO4](docs/for-developers/modules/govern/features/worlds.md)) \u2014 which is\nalso why comparing costs money and says so.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/CompareSideRead"
+          },
+          "b": {
+            "$ref": "#/components/schemas/CompareSideRead"
+          },
+          "only_in_a": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Only In A",
+            "type": "array"
+          },
+          "only_in_b": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Only In B",
+            "type": "array"
+          },
+          "shared": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "only_in_a",
+          "only_in_b",
+          "shared"
+        ],
+        "title": "CompareRead",
+        "type": "object"
+      },
+      "CompareSideRead": {
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
+          },
+          "lens_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Name"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "touched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Touched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "lens_id",
+          "lens_name",
+          "touched",
+          "cost_usd"
+        ],
+        "title": "CompareSideRead",
         "type": "object"
       },
       "ConstraintCreate": {
@@ -2480,6 +2619,37 @@
           "args"
         ],
         "title": "DagNode",
+        "type": "object"
+      },
+      "DeclaredAxes": {
+        "description": "Which of this version's properties may be narrowed along.\n\nA published version declares which property carries **valid time**, which\ncarries **geography**, and which named properties are selectable\n**dimensions** (docs/for-developers/modules/connect-and-model/features/domain-models.md\nDM6). A [world](../../../docs/for-developers/modules/govern/features/worlds.md)\nmay slice along these and nothing else \u2014 asking for an axis a model never\ndeclared is refused naming the model and the axis (GV14).\n\nEmpty is the default and means *nothing is selectable*: the model can still\nbe allowed or denied whole, it simply cannot be narrowed. Nothing is\ninferred from a property's name or type, because that would make *which rows\ndid this run see* depend on a guess (DM7).",
+        "properties": {
+          "dims": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dims",
+            "type": "array"
+          },
+          "geo": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Geo",
+            "type": "object"
+          },
+          "time": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Time",
+            "type": "object"
+          }
+        },
+        "title": "DeclaredAxes",
         "type": "object"
       },
       "DefaultAgentRequest": {
@@ -4305,6 +4475,53 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImpactRead": {
+        "description": "*Saving this would change 2 of 4 worlds*, and what each one loses.",
+        "properties": {
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "worlds": {
+            "items": {
+              "$ref": "#/components/schemas/WorldImpactRead"
+            },
+            "title": "Worlds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "headline",
+          "worlds"
+        ],
+        "title": "ImpactRead",
+        "type": "object"
+      },
+      "ImpactRequest": {
+        "properties": {
+          "closed_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Closed Layers",
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleIn"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "scope": {
+            "default": "graph",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "ImpactRequest",
+        "type": "object"
+      },
       "IndexCreate": {
         "properties": {
           "index_options": {
@@ -4712,6 +4929,403 @@
           }
         },
         "title": "LLMProviderUpdate",
+        "type": "object"
+      },
+      "Layer": {
+        "description": "The five governed classes of participant, plus the spine.\n\n``agent`` is the **spine** \u2014 the runtime itself, which does the\nparticipating rather than being a participant\n([govern \u00a7 1](docs/for-developers/modules/govern/spec.md)). It is addressed\nand recorded like the rest so the ledger has one shape, and it is never\ngoverned: a rule that denies it would deny the run its own dispatches.",
+        "enum": [
+          "graph_data",
+          "llm",
+          "third_party",
+          "cache",
+          "human",
+          "agent"
+        ],
+        "title": "Layer",
+        "type": "string"
+      },
+      "LensCreate": {
+        "description": "A new lens. **Unnamed by default** \u2014 naming is a separate act, because\nnaming is what shares it ([WO1]).",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cast": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "closed_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Closed Layers",
+            "type": "array"
+          },
+          "created_in_run_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created In Run Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LensKind",
+            "default": "world"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleIn"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "title": "LensCreate",
+        "type": "object"
+      },
+      "LensKind": {
+        "description": "The only thing that tells a world from a guardrail.",
+        "enum": [
+          "world",
+          "guardrail"
+        ],
+        "title": "LensKind",
+        "type": "string"
+      },
+      "LensListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LensRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "LensListResponse",
+        "type": "object"
+      },
+      "LensPromote": {
+        "description": "One field, and no re-authoring ([GV3]).",
+        "properties": {
+          "scope": {
+            "default": "graph",
+            "maxLength": 64,
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "LensPromote",
+        "type": "object"
+      },
+      "LensRead": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cast": {
+            "additionalProperties": true,
+            "title": "Cast",
+            "type": "object"
+          },
+          "closed_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Closed Layers",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_in_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created In Run Id"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_named": {
+            "title": "Is Named",
+            "type": "boolean"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LensUsageRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "graph_id",
+          "kind",
+          "key",
+          "name",
+          "display_name",
+          "scope",
+          "rules",
+          "cast",
+          "closed_layers",
+          "as_of",
+          "created_in_run_id",
+          "version",
+          "is_named",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LensRead",
+        "type": "object"
+      },
+      "LensUpdate": {
+        "description": "Every field optional. Setting ``name`` on an unnamed lens **publishes it**.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cast": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cast"
+          },
+          "closed_layers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed Layers"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RuleIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules"
+          }
+        },
+        "title": "LensUpdate",
+        "type": "object"
+      },
+      "LensUsageRead": {
+        "properties": {
+          "actor_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actor Ids",
+            "type": "array"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "runs": {
+            "default": 0,
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "title": "LensUsageRead",
         "type": "object"
       },
       "LinkDeclare": {
@@ -5668,6 +6282,56 @@
         "title": "OperationResponse",
         "type": "object"
       },
+      "ParticipantRead": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "axes": {
+            "additionalProperties": true,
+            "title": "Axes",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "properties": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "sublayer": {
+            "title": "Sublayer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "layer",
+          "sublayer",
+          "name",
+          "label"
+        ],
+        "title": "ParticipantRead",
+        "type": "object"
+      },
       "PersonalAccessTokenCreateRequest": {
         "properties": {
           "expires_in_days": {
@@ -6552,6 +7216,40 @@
         "title": "RefreshRequest",
         "type": "object"
       },
+      "RefusalRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "recourse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recourse"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "rule",
+          "message"
+        ],
+        "title": "RefusalRead",
+        "type": "object"
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -6915,6 +7613,47 @@
           "statement"
         ],
         "title": "RuleCreate",
+        "type": "object"
+      },
+      "RuleIn": {
+        "description": "One statement. ``allow`` is the only required field beside the match.",
+        "properties": {
+          "allow": {
+            "title": "Allow",
+            "type": "boolean"
+          },
+          "egress": {
+            "additionalProperties": true,
+            "title": "Egress",
+            "type": "object"
+          },
+          "match": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Match",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "select": {
+            "additionalProperties": true,
+            "title": "Select",
+            "type": "object"
+          }
+        },
+        "required": [
+          "match",
+          "allow"
+        ],
+        "title": "RuleIn",
         "type": "object"
       },
       "RuleListResponse": {
@@ -7445,6 +8184,14 @@
       "SchemaExport-Input": {
         "description": "Full JSON representation of a schema version for export/import.",
         "properties": {
+          "axes": {
+            "$ref": "#/components/schemas/DeclaredAxes",
+            "default": {
+              "dims": [],
+              "geo": {},
+              "time": {}
+            }
+          },
           "constraints": {
             "default": [],
             "items": {
@@ -7520,6 +8267,14 @@
       "SchemaExport-Output": {
         "description": "Full JSON representation of a schema version for export/import.",
         "properties": {
+          "axes": {
+            "$ref": "#/components/schemas/DeclaredAxes",
+            "default": {
+              "dims": [],
+              "geo": {},
+              "time": {}
+            }
+          },
           "constraints": {
             "default": [],
             "items": {
@@ -11160,6 +11915,191 @@
         "title": "ThemePreference",
         "type": "object"
       },
+      "TouchRead": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "applied": {
+            "additionalProperties": true,
+            "title": "Applied",
+            "type": "object"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "participant": {
+            "title": "Participant",
+            "type": "string"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "rule_matched": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Matched"
+          },
+          "sent": {
+            "additionalProperties": true,
+            "title": "Sent",
+            "type": "object"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "step_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Key"
+          },
+          "sublayer": {
+            "title": "Sublayer",
+            "type": "string"
+          },
+          "volume": {
+            "additionalProperties": true,
+            "title": "Volume",
+            "type": "object"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "seq",
+          "step_key",
+          "address",
+          "layer",
+          "sublayer",
+          "participant",
+          "direction",
+          "rule_matched",
+          "why",
+          "volume",
+          "applied",
+          "sent",
+          "query",
+          "cost_usd",
+          "duration_ms"
+        ],
+        "title": "TouchRead",
+        "type": "object"
+      },
+      "TouchesRead": {
+        "description": "One run's ledger, and the three numbers the dashboard leads with.\n\n``allowed`` is what the frozen lens permits across the catalogue; ``touched``\nis what actually happened. The **difference between the two** is what a\nperson reads when they retune \u2014 three allowed and never touched is *narrow?*,\ntwo refused is *widen, or accept cannot answer deliberately*.",
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed",
+            "type": "array"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TouchRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "never_touched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Never Touched",
+            "type": "array"
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "touched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Touched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "items",
+          "total",
+          "counts"
+        ],
+        "title": "TouchesRead",
+        "type": "object"
+      },
       "TraceRead": {
         "description": "The whole run, after the fact \u2014 part of the answer, not an admin view (RT1).",
         "properties": {
@@ -11827,6 +12767,52 @@
         "title": "UsernameAvailabilityResponse",
         "type": "object"
       },
+      "ValidateRequest": {
+        "description": "Dry-run a draft. Same shape as a create, minus the naming.",
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "cast": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "closed_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Closed Layers",
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleIn"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "title": "ValidateRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -11865,6 +12851,34 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValidationRead": {
+        "description": "What a save would be refused for \u2014 returned before the write.",
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "refusals": {
+            "items": {
+              "$ref": "#/components/schemas/RefusalRead"
+            },
+            "title": "Refusals",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/WarningRead"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ValidationRead",
         "type": "object"
       },
       "ValidationRuleResponse": {
@@ -12157,6 +13171,73 @@
           "label"
         ],
         "title": "Vertex",
+        "type": "object"
+      },
+      "WarningRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "rule",
+          "message"
+        ],
+        "title": "WarningRead",
+        "type": "object"
+      },
+      "WorldImpactRead": {
+        "properties": {
+          "cast_denied": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cast Denied",
+            "type": "array"
+          },
+          "changes": {
+            "title": "Changes",
+            "type": "boolean"
+          },
+          "lens_id": {
+            "title": "Lens Id",
+            "type": "string"
+          },
+          "loses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Loses",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lens_id",
+          "name",
+          "loses",
+          "cast_denied",
+          "changes",
+          "summary"
+        ],
+        "title": "WorldImpactRead",
         "type": "object"
       }
     },
@@ -16491,6 +17572,904 @@
         "summary": "Get Global Model",
         "tags": [
           "model-links"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/compare": {
+      "get": {
+        "description": "Two runs that each happened for real, placed side by side.\n\n**Compare is two runs, not a diff engine** ([WO4]) \u2014 nothing here simulates\nanything or synthesises one answer from another. What B touched that A did\nnot is the part a person cannot reconstruct by reading both.",
+        "operationId": "compare_runs_api_v1_u__username___graphSlug__govern_compare_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "a",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "b",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "B",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare Runs",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses": {
+      "get": {
+        "description": "The Worlds drawer, or the Guardrails one.\n\nA guardrail **never appears under ``kind=world``**\n([GR1](docs/for-developers/modules/govern/features/guardrails.md)) \u2014 that is\nwhat the filter is for, and why it is not one list with a badge.",
+        "operationId": "list_lenses_api_v1_u__username___graphSlug__govern_lenses_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LensKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unnamed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unnamed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Lenses",
+        "tags": [
+          "govern"
+        ]
+      },
+      "post": {
+        "operationId": "create_lens_api_v1_u__username___graphSlug__govern_lenses_post",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LensCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Lens",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses/impact": {
+      "post": {
+        "description": "*Saving this would change 2 of 4 worlds* \u2014 and what each one loses.\n\nRead **before** the write ([GR2]): a guardrail that silently invalidates six\nworlds is one whose effect nobody saw at the moment they took\nresponsibility for it.",
+        "operationId": "guardrail_impact_api_v1_u__username___graphSlug__govern_lenses_impact_post",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Guardrail Impact",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses/validate": {
+      "post": {
+        "description": "Dry-run a draft against the guardrails it must live inside.\n\nThe same check the save performs, offered before it \u2014 so the two refusals\nthe design draws (*a world cannot widen a guardrail*, *only declared axes\nare selectable*) land while somebody is still looking at the form.",
+        "operationId": "validate_lens_api_v1_u__username___graphSlug__govern_lenses_validate_post",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Validate Lens",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses/{lens_id}": {
+      "delete": {
+        "description": "Refused while an agent carries it, naming the agents.\n\nThe holders are gathered here because ``agents.lens_id`` belongs to a band\nGovern may not read back into; the refusal itself is the manager's.",
+        "operationId": "delete_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lens_id",
+            "required": true,
+            "schema": {
+              "title": "Lens Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Lens",
+        "tags": [
+          "govern"
+        ]
+      },
+      "get": {
+        "operationId": "get_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lens_id",
+            "required": true,
+            "schema": {
+              "title": "Lens Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Lens",
+        "tags": [
+          "govern"
+        ]
+      },
+      "patch": {
+        "description": "Naming it here is the write that publishes it ([WO1]).",
+        "operationId": "update_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lens_id",
+            "required": true,
+            "schema": {
+              "title": "Lens Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LensUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Lens",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses/{lens_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lens_id",
+            "required": true,
+            "schema": {
+              "title": "Lens Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Duplicate Lens",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/lenses/{lens_id}/promote": {
+      "post": {
+        "operationId": "promote_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__promote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lens_id",
+            "required": true,
+            "schema": {
+              "title": "Lens Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LensPromote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LensRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Promote Lens",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/participants": {
+      "get": {
+        "description": "What this Graph can address \u2014 and with ``match``, what a rule would bite.\n\nThe builder reads this as the pattern is typed\n([GR9](docs/for-developers/modules/govern/features/guardrails.md)). A layer\nwith nothing configured comes back empty *and says so* through\n``layers_present``, so the form can tell *nothing is set up* from *nothing\nmatched*.",
+        "operationId": "list_participants_api_v1_u__username___graphSlug__govern_participants_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "layer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Layer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Layer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Participants",
+        "tags": [
+          "govern"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/govern/runs/{run_id}/touches": {
+      "get": {
+        "description": "One run's ledger, in ``seq`` order, refusals struck in place.\n\n``allowed`` comes from the lens the run **froze**, not from the lens as it\nstands now: a guardrail tightened since must not rewrite what a past answer\nwas allowed to rest on ([GR3]).",
+        "operationId": "list_touches_api_v1_u__username___graphSlug__govern_runs__run_id__touches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TouchesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Touches",
+        "tags": [
+          "govern"
         ]
       }
     },

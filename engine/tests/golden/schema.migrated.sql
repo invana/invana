@@ -19,16 +19,20 @@ CREATE TABLE agents (
 	created_by_id VARCHAR(36), 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	lens_id VARCHAR(36), 
 	CONSTRAINT agents_pkey PRIMARY KEY (id), 
 	CONSTRAINT agents_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
 	CONSTRAINT agents_llm_config_id_fkey FOREIGN KEY(llm_config_id) REFERENCES llm_providers (id) ON DELETE SET NULL, 
 	CONSTRAINT agents_parent_agent_id_fkey FOREIGN KEY(parent_agent_id) REFERENCES agents (id) ON DELETE SET NULL, 
+	CONSTRAINT fk_agents_lens_id FOREIGN KEY(lens_id) REFERENCES lenses (id) ON DELETE RESTRICT, 
 	CONSTRAINT uq_agent_graph_name UNIQUE NULLS DISTINCT (graph_id, name)
 );
 
 CREATE INDEX ix_agents_graph_id ON agents (graph_id);
 
 CREATE INDEX ix_agents_key ON agents (key);
+
+CREATE INDEX ix_agents_lens_id ON agents (lens_id);
 
 CREATE INDEX ix_agents_parent_agent_id ON agents (parent_agent_id);
 
@@ -218,6 +222,7 @@ CREATE TABLE graph_members (
 	graph_id VARCHAR(36) NOT NULL, 
 	user_id VARCHAR(36) NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	can_edit_guardrails BOOLEAN DEFAULT false NOT NULL, 
 	CONSTRAINT pk_graph_members PRIMARY KEY (graph_id, user_id), 
 	CONSTRAINT graph_members_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
 	CONSTRAINT graph_members_user_id_fkey FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
@@ -253,6 +258,7 @@ CREATE TABLE graph_versions (
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	activated_at TIMESTAMP WITH TIME ZONE, 
 	content_hash VARCHAR(64), 
+	axes JSON DEFAULT '{}'::json NOT NULL, 
 	CONSTRAINT graph_versions_pkey PRIMARY KEY (id), 
 	CONSTRAINT graph_versions_model_id_fkey FOREIGN KEY(model_id) REFERENCES graph_models (id) ON DELETE CASCADE, 
 	CONSTRAINT uq_graph_version UNIQUE NULLS DISTINCT (model_id, version)
@@ -274,6 +280,7 @@ CREATE TABLE graphs (
 	default_agent_id VARCHAR(36), 
 	max_concurrent_runs INTEGER DEFAULT 4 NOT NULL, 
 	concurrency_policy VARCHAR(8) DEFAULT 'queue'::character varying NOT NULL, 
+	pools JSON DEFAULT '{"llm": 20, "graphdb": 50, "heavy": 4}'::json NOT NULL, 
 	CONSTRAINT graphs_pkey PRIMARY KEY (id), 
 	CONSTRAINT graphs_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE RESTRICT, 
 	CONSTRAINT uq_graphs_owner_slug UNIQUE NULLS DISTINCT (created_by_id, slug)
@@ -294,6 +301,35 @@ CREATE TABLE index_definitions (
 	CONSTRAINT index_definitions_version_id_fkey FOREIGN KEY(version_id) REFERENCES graph_versions (id) ON DELETE CASCADE, 
 	CONSTRAINT uq_version_index UNIQUE NULLS DISTINCT (version_id, name)
 );
+
+CREATE TABLE lenses (
+	id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	kind VARCHAR(16) DEFAULT 'world'::character varying NOT NULL, 
+	key VARCHAR(128), 
+	name VARCHAR(255), 
+	scope VARCHAR(64), 
+	rules JSON DEFAULT '[]'::json NOT NULL, 
+	"cast" JSON DEFAULT '{}'::json NOT NULL, 
+	closed_layers JSON DEFAULT '[]'::json NOT NULL, 
+	as_of TIMESTAMP WITH TIME ZONE, 
+	created_in_run_id VARCHAR(36), 
+	created_by_id VARCHAR(36), 
+	version INTEGER DEFAULT 1 NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	CONSTRAINT lenses_pkey PRIMARY KEY (id), 
+	CONSTRAINT lenses_created_by_id_fkey FOREIGN KEY(created_by_id) REFERENCES users (id) ON DELETE SET NULL, 
+	CONSTRAINT lenses_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_lens_graph_key UNIQUE NULLS DISTINCT (graph_id, key), 
+	CONSTRAINT ck_lens_kind_shape CHECK (kind::text = 'guardrail'::text AND scope IS NOT NULL AND key IS NOT NULL OR kind::text = 'world'::text AND scope IS NULL)
+);
+
+CREATE INDEX ix_lens_graph_kind ON lenses (graph_id, kind);
+
+CREATE INDEX ix_lenses_created_in_run_id ON lenses (created_in_run_id);
+
+CREATE INDEX ix_lenses_graph_id ON lenses (graph_id);
 
 CREATE TABLE llm_providers (
 	id VARCHAR(36) NOT NULL, 
@@ -492,6 +528,41 @@ CREATE TABLE rules (
 CREATE INDEX ix_rules_graph_id ON rules (graph_id);
 
 CREATE INDEX ix_rules_project_id ON rules (project_id);
+
+CREATE TABLE run_touches (
+	id VARCHAR(36) NOT NULL, 
+	run_id VARCHAR(36) NOT NULL, 
+	graph_id VARCHAR(36) NOT NULL, 
+	seq INTEGER NOT NULL, 
+	step_key VARCHAR(64), 
+	address VARCHAR(512) NOT NULL, 
+	layer VARCHAR(16) NOT NULL, 
+	sublayer VARCHAR(64) NOT NULL, 
+	participant VARCHAR(255) NOT NULL, 
+	direction VARCHAR(16) NOT NULL, 
+	rule_matched VARCHAR(512), 
+	why VARCHAR(255), 
+	volume JSON DEFAULT '{}'::json NOT NULL, 
+	applied JSON DEFAULT '{}'::json NOT NULL, 
+	sent JSON DEFAULT '{}'::json NOT NULL, 
+	query JSON DEFAULT '{}'::json NOT NULL, 
+	cost_usd DOUBLE PRECISION, 
+	duration_ms INTEGER, 
+	at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	CONSTRAINT run_touches_pkey PRIMARY KEY (id), 
+	CONSTRAINT run_touches_run_id_fkey FOREIGN KEY(run_id) REFERENCES task_runs (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_run_touch_seq UNIQUE NULLS DISTINCT (run_id, seq)
+);
+
+CREATE INDEX ix_run_touch_graph_address ON run_touches (graph_id, address);
+
+CREATE INDEX ix_run_touch_run_direction ON run_touches (run_id, direction);
+
+CREATE INDEX ix_run_touches_address ON run_touches (address);
+
+CREATE INDEX ix_run_touches_graph_id ON run_touches (graph_id);
+
+CREATE INDEX ix_run_touches_run_id ON run_touches (run_id);
 
 CREATE TABLE schema_projections (
 	id VARCHAR(36) NOT NULL, 

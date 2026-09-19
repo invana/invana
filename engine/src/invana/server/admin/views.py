@@ -10,6 +10,7 @@ from starlette_admin.contrib.sqla import Admin
 
 from invana.apps.agents.models import Agent
 from invana.apps.boards.models import Board, BoardVersion
+from invana.apps.govern.models import Lens, RunTouch
 from invana.apps.graphs.models import Graph, GraphConnection, GraphMember
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import (
@@ -55,6 +56,7 @@ from invana.server.auth.admin import (
 )
 from invana.server.boards.admin import BoardVersionView, BoardView
 from invana.server.events.admin import EventView
+from invana.server.govern.admin import LensView, RunTouchView
 from invana.server.graphs.admin import (
     GraphConnectionView,
     GraphContainerView,
@@ -176,6 +178,19 @@ def mount_admin(app: FastAPI) -> None:
                 SkillBindingView(SkillBinding, label="Skill bindings", icon="fa fa-link"),
                 RuleView(Rule, label="Rules", icon="fa fa-scale-balanced"),
                 RuleVersionView(RuleVersion, label="Rule versions", icon="fa fa-clock-rotate-left"),
+            ],
+        ),
+    )
+
+    # ── Govern (docs/for-developers/modules/govern/spec.md — the lens, and what a run touched)
+    # ─────────────────────
+    admin.add_view(
+        DropDown(
+            label="Govern",
+            icon="fa fa-filter",
+            views=[
+                LensView(Lens, label="Lenses", icon="fa fa-filter"),
+                RunTouchView(RunTouch, label="Run touches", icon="fa fa-fingerprint"),
             ],
         ),
     )

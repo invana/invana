@@ -21,6 +21,50 @@ class TaskRunQuerySet:
     async def get(self, session: AsyncSession, run_id: str) -> TaskRun | None:
         return await session.get(TaskRun, run_id)
 
+    # ── what a world was used for ────────────────────────────────────────────
+    async def lens_usage(self, session: AsyncSession, lens_id: str) -> tuple[int, datetime | None, list[str]]:
+        """``(runs, last used, who)`` for one lens.
+
+        *Used in 34 runs · last 2h ago · by ravi, sam and 2 others* is a grouped
+        read and not a counter column: a counter can disagree with the runs it
+        counts, and this cannot (govern/spec.md GV20).
+        """
+        runs, last = (
+            await session.execute(
+                select(func.count(TaskRun.id), func.max(TaskRun.queued_at)).where(TaskRun.lens_id == lens_id)
+            )
+        ).one()
+        if not runs:
+            return 0, None, []
+
+        actors = (
+            (
+                await session.execute(
+                    select(TaskRun.author_id)
+                    .where(TaskRun.lens_id == lens_id, TaskRun.author_id.is_not(None))
+                    .group_by(TaskRun.author_id)
+                    .order_by(func.count(TaskRun.id).desc())
+                    .limit(8)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return runs, last, list(actors)
+
+    async def usage_for_lenses(
+        self, session: AsyncSession, lens_ids: list[str]
+    ) -> dict[str, tuple[int, datetime | None]]:
+        """The same reading for a whole drawer, in one query rather than N."""
+        if not lens_ids:
+            return {}
+        stmt = (
+            select(TaskRun.lens_id, func.count(TaskRun.id), func.max(TaskRun.queued_at))
+            .where(TaskRun.lens_id.in_(lens_ids))
+            .group_by(TaskRun.lens_id)
+        )
+        return {lens_id: (runs, last) for lens_id, runs, last in (await session.execute(stmt)).all()}
+
     # ── roots ────────────────────────────────────────────────────────────────
     async def for_todo(self, session: AsyncSession, *, todo_id: str) -> list[TaskRun]:
         stmt = (

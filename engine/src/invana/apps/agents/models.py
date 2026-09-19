@@ -6,7 +6,13 @@ One row = one named actor in a graph. The columns split into four groups:
 *identity* (``name`` · ``description`` · ``kind`` · ``status``) — what the trace
 prints; *bindings* (``llm_config_id`` · ``skill_ids`` · ``workflow_spec``) — how
 it thinks; *lineage* (``lifetime`` · ``parent_agent_id`` · ``spawned_in_run_id``)
-— why it exists; and *bounds* (``budget`` · ``policy``) — what it may do.
+— why it exists; and *bounds* (``workflow_spec`` · ``budget`` · ``lens_id``) —
+what it may do, what it may spend, and what it may see.
+
+Those last three are **the three bounds** the roster reads together
+(docs/for-developers/modules/agents/features/the-roster.md RO2 · RO6): they are
+what a refusal names, so a surface showing two of them explains two-thirds of
+why a run was turned away.
 
 Every JSON column is ``sqlalchemy.JSON`` (never JSONB) so SQLite dev keeps
 working; ids are ``String(36)`` UUIDs like every other table.
@@ -25,6 +31,9 @@ from invana.core.models import Base
 
 # ``agents.llm_config_id`` FKs this table — see the note in ``work/models.py``.
 from invana.apps.llm_providers.models import LLMProvider  # noqa: F401  isort: skip
+
+# ``agents.lens_id`` FKs ``lenses``; imported for the same reason.
+from invana.apps.govern.models import Lens  # noqa: F401  isort: skip
 
 
 def _utcnow() -> datetime:
@@ -129,6 +138,18 @@ class Agent(Base):
     # ── bounds ───────────────────────────────────────────────────────────────
     budget: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     policy: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # The third bound, beside the envelope and the budget: what this agent may
+    # see, use and send (docs/for-developers/modules/agents/features/the-roster.md RO2).
+    # NULL reads *Everything*, inside the Graph's guardrails — never blank, because
+    # "nothing set" and "nothing permitted" must not look alike (RO5).
+    #
+    # RESTRICT, not SET NULL: silently widening an agent because somebody deleted
+    # the world it worked in is the opposite of what a bound is for. Deleting a
+    # lens an agent carries is refused and names the agent, the same seam a
+    # schedule's lens already has (WO6).
+    lens_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("lenses.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
 
     # Bumped on every envelope / binding change so a run can record which
     # version of the agent it ran under (``runs.agent_version``).

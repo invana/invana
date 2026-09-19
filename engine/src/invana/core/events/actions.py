@@ -48,6 +48,24 @@ LLM_SET_DEFAULT = "llm.set_default"
 # NL → query mapping (docs/for-developers/modules/ask/features/ask-in-natural-language.md); target = session
 LLM_TRANSLATE = "llm.translate"
 
+# ── Govern — the lens (docs/for-developers/modules/govern/spec.md) ───────────
+#
+# A guardrail edit is an **ordinary audited write**, here with every other one:
+# there is no separate governance log to keep in step with the real one (GR7).
+# `before` and `after` ride on the payload, so *who loosened what, when, and what
+# it was before* is a question this answers by itself.
+LENS_CREATE = "lens.create"
+LENS_UPDATE = "lens.update"
+# The write that publishes — naming a lens is what puts it in the Worlds list,
+# and it is worth telling apart from any other update (GV2).
+LENS_NAME = "lens.name"
+# A world became a guardrail. One field, never a re-authoring (GV3).
+LENS_PROMOTE = "lens.promote"
+LENS_DELETE = "lens.delete"
+# The one field-level permission in the product, granted or taken back (GV22).
+GUARDRAIL_PERMISSION_GRANT = "guardrail_permission.grant"
+GUARDRAIL_PERMISSION_REVOKE = "guardrail_permission.revoke"
+
 # ── Skills ────────────────────────────────────────────────────────────────────
 SKILL_CREATE = "skill.create"
 SKILL_UPDATE = "skill.update"
@@ -204,6 +222,10 @@ TARGET_GRAPH = "graph"
 TARGET_CONNECTION = "connection"
 TARGET_MEMBER = "member"
 TARGET_LLM = "llm_provider"
+# One kind for both a world and a guardrail — they are one row separated by
+# `kind`, and an auditor reading the history of a promoted world should not have
+# to follow it across two target kinds (GV1).
+TARGET_LENS = "lens"
 TARGET_SKILL = "skill"
 TARGET_RULE = "rule"
 TARGET_MODEL = "graph_model"

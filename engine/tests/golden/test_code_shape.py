@@ -145,6 +145,9 @@ COMMIT_ALLOWED = {
     "cli/commands/models.py",
     "cli/commands/stitches.py",
     "cli/commands/users.py",
+    # `invana govern apply` declares a Graph's guardrails and worlds from a
+    # file, in one transaction — the same shape as `stitches apply` above.
+    "cli/commands/govern.py",
     # the app factory commits during startup wiring, before any request exists
     "server/app.py",
 }
@@ -184,6 +187,9 @@ CLI_ALLOWED = {
     "cli/commands/stitches.py",
     "cli/commands/models.py",
     "cli/commands/users.py",
+    # Resolves the Graph from `<username>/<slug>` the same way every command
+    # above does. It closes with them, on one `GraphManager.get_by_ref`.
+    "cli/commands/govern.py",
     "cli/principal.py",
     # `invana migrate` and friends name models to register metadata
     "cli/main.py",
