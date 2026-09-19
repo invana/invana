@@ -14,8 +14,9 @@ from invana.apps.agents.envelope import Envelope
 from invana.apps.graphs.models import Graph
 from invana.apps.llm.draft import Candidate, DraftedPlaybook, DraftedSentence
 from invana.apps.skills.managers import SkillManager
-from invana.apps.skills.schemas import SkillCreate
+from invana.apps.skills.schemas import SkillCreate, SkillDraftTaskWrite
 from invana.core.auth.models import User
+from invana.core.errors import ValidationError
 from invana.runtime.managers import SkillDraftManager
 from invana.runtime.planning import resolve_plan
 
@@ -136,3 +137,84 @@ async def test_a_step_the_envelope_forbids_is_rejected_rather_than_written(
     assert out.rejected, "a plan the envelope forbids is refused before a row is written"
     plan = await drafts.plan_read(session, version=draft)
     assert len(plan.nodes) == 1 and plan.nodes[0].form == "human"
+
+
+# ── the hand-edit (SK7 · SK28) ───────────────────────────────────────────────
+
+
+async def test_a_hand_edit_replaces_the_rows_and_takes_ownership_of_the_plan(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK7 — writing the rows flips `origin` to `authored`, and the spans stay."""
+    skill, draft = await _draft_of(session, graph, user, "By hand", "Read it. Run it.")
+    before = await drafts.plan_read(session, version=draft)
+    assert before.origin == "authored" and before.nodes[0].form == "human"
+
+    read = await drafts.write_tasks(
+        session,
+        skill=skill,
+        tasks=[
+            SkillDraftTaskWrite(step_key="translate_thought", title="Understand", source_span="Read it."),
+            SkillDraftTaskWrite(
+                step_key="validate_query",
+                title="Check",
+                args={"query": "${steps.translate_thought.query}"},
+                source_span="Run it.",
+            ),
+            SkillDraftTaskWrite(form="human", title="Telephone the supplier."),
+        ],
+        validate=resolve_plan,
+    )
+
+    assert read.plan.origin == "authored"
+    assert [n.task for n in read.plan.nodes] == ["translate_thought", "validate_query", ""]
+    # The bands the Flow tab draws, and the sentence each step answers to (C11).
+    assert read.plan.layers == ["llm", "human", "agent"]
+    assert [n.source_span for n in read.plan.nodes[:2]] == ["Read it.", "Run it."]
+    # The binding is an edge, not a guess.
+    assert any(e.source == "translate_thought" and e.kind == "binding" for e in read.plan.edges)
+
+
+async def test_a_hand_edit_is_bounded_by_the_catalogue_and_never_by_no_steps(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK28 — the closed set is the bound here; the envelope is the agent's, at
+    bind time. And a playbook with no steps is a rule, not a skill."""
+    skill, _draft = await _draft_of(session, graph, user, "Nowhere", "…")
+
+    with pytest.raises(ValidationError) as unknown:
+        await drafts.write_tasks(
+            session,
+            skill=skill,
+            tasks=[SkillDraftTaskWrite(step_key="telephone_the_supplier", title="Call")],
+            validate=resolve_plan,
+        )
+    assert "telephone_the_supplier" in str(unknown.value.detail)
+
+    with pytest.raises(ValidationError) as empty:
+        await drafts.write_tasks(session, skill=skill, tasks=[], validate=resolve_plan)
+    assert "rule" in str(empty.value.detail)
+
+    # The plan is still checked as a plan: `write_graph` declares what must run
+    # before it, and a hand-edit cannot write an order the runtime would refuse.
+    with pytest.raises(ValidationError) as unordered:
+        await drafts.write_tasks(
+            session,
+            skill=skill,
+            tasks=[SkillDraftTaskWrite(step_key="write_graph", title="Write")],
+            validate=resolve_plan,
+        )
+    assert "validate_records" in str(unordered.value.detail)
+
+    # And `write_graph` is outside every seeded envelope yet in the catalogue,
+    # so authoring it is allowed — binding it is where an agent refuses (BN5).
+    read = await drafts.write_tasks(
+        session,
+        skill=skill,
+        tasks=[
+            SkillDraftTaskWrite(step_key="validate_records", title="Check the records"),
+            SkillDraftTaskWrite(step_key="write_graph", title="Write"),
+        ],
+        validate=resolve_plan,
+    )
+    assert [n.task for n in read.plan.nodes] == ["validate_records", "write_graph"]

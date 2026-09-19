@@ -108,9 +108,11 @@ export function SkillFlowTab({
 			})}
 
 			<p className="px-3 py-2 text-sm text-muted-foreground">
-				Declared, not touched. This is what the playbook <b>will</b> engage — a
-				run's own strip says what it did, and a binding is refused when an
-				agent's envelope or world cannot reach one of these bands.
+				Declared, not touched. This is what the playbook <b>will</b> engage, and
+				a run's own strip says what it did. Binding it to an agent whose
+				envelope forbids one of these steps is refused at bind time, naming the
+				step — the world half of that check is not built yet, and a refusal says
+				which grounds it read.
 			</p>
 		</div>
 	);

@@ -24,7 +24,7 @@ from invana.apps.agents.schemas import (
 )
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
-from invana.apps.skills.managers import SkillBindingManager, SkillManager
+from invana.apps.skills.managers import BindCheck, SkillBindingManager, SkillManager
 from invana.apps.work.models import Task, TaskStatus
 from invana.apps.work.querysets import TaskQuerySet
 from invana.core.auth.models import User
@@ -151,7 +151,15 @@ class AgentManager:
             raise ConflictError(f"'{agent.name}' is {agent.status}. Pick another agent, or resume this one.")
         return agent
 
-    async def create_agent(self, session: AsyncSession, *, graph: Graph, payload: AgentCreate, actor: User) -> Agent:
+    async def create_agent(
+        self,
+        session: AsyncSession,
+        *,
+        graph: Graph,
+        payload: AgentCreate,
+        actor: User,
+        bind_check: BindCheck | None = None,
+    ) -> Agent:
         spec = payload.workflow_spec
         if spec is None and payload.envelope_from:
             seeded = next((s for s in SEEDED_AGENTS if s.key == payload.envelope_from), None)
@@ -178,8 +186,9 @@ class AgentManager:
             raise ConflictError(f"An agent named '{payload.name}' already exists in this graph.") from exc
 
         # The roster this agent starts with, bound as part of creating it. Each
-        # one goes through the binding manager, so a skill the envelope refuses
-        # refuses the create rather than slipping in through a back door.
+        # one goes through the binding manager carrying the same `bind_check`
+        # the standalone bind route uses, so a skill the envelope refuses
+        # refuses the create rather than slipping in through a back door (BN5).
         for skill_id in dict.fromkeys(payload.skill_ids):
             skill = await self.skills.get(session, skill_id=skill_id, graph_id=graph.id)
             await self.bindings.bind(
@@ -188,6 +197,7 @@ class AgentManager:
                 agent_id=agent.id,
                 agent_name=agent.name,
                 actor_id=actor.id,
+                check=bind_check,
             )
         await session.refresh(agent, ["bound_skills"])
 

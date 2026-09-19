@@ -129,6 +129,36 @@ export interface SkillClarification {
 }
 
 /**
+ * One step a hand-edit may name. The engine sends the set with the draft: the
+ * catalogue is closed and Studio cannot see it, so a list of step keys written
+ * here would be a second copy to keep in step (SK28).
+ */
+export interface SkillStepChoice {
+	step_key: string;
+	label: string;
+	bound: string;
+	layer: SkillLayer;
+	/** Steps that must be ordered before it. */
+	requires: string[];
+}
+
+/**
+ * One row of a hand-edited plan. Row-level, not a flow editor: which step, what
+ * it is called, what it takes. The edges are materialised by the engine from
+ * the bindings and the catalogue's `requires`.
+ */
+export interface SkillDraftTaskWrite {
+	key?: string | null;
+	/** `callable` names a catalogue entry; `human` names none (SK15). */
+	form: "callable" | "human";
+	step_key?: string | null;
+	title?: string;
+	args?: Record<string, unknown>;
+	/** Kept so the Playbook tab still maps prose to steps after an edit (C11). */
+	source_span?: string | null;
+}
+
+/**
  * The version being written, the plan being drawn, and the question waiting on
  * an answer. A draft is a version row with no `published_at` (SK20).
  */
@@ -138,6 +168,8 @@ export interface SkillDraft {
 	clarifications: SkillClarification[];
 	open_clarification: SkillClarification | null;
 	drawing_run_id: string | null;
+	/** What a hand-edit may name — the catalogue, in the drawer's words (SK28). */
+	vocabulary: SkillStepChoice[];
 }
 
 /** The `role = plan` run that is drawing the draft, and where to watch it. */

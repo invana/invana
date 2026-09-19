@@ -30,6 +30,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.agents.envelope import Envelope
+from invana.apps.agents.registry import LABELS
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.models import Skill, SkillVersion, SkillVersionClarification
 from invana.apps.skills.querysets import SkillClarificationQuerySet
@@ -37,9 +39,11 @@ from invana.apps.skills.schemas import (
     SkillClarificationRead,
     SkillCreate,
     SkillDraftRead,
+    SkillDraftTaskWrite,
     SkillPlanRead,
     SkillPlanSummary,
     SkillRead,
+    SkillStepChoice,
     SkillUpdate,
     SkillVersionPublish,
     SkillVersionRead,
@@ -108,6 +112,25 @@ def _requires() -> dict[str, tuple[str, ...]]:
     return {key: entry.requires for key, entry in CATALOGUE.items()}
 
 
+def _authoring_envelope() -> Envelope:
+    """What bounds a **hand-edited** plan: the catalogue, and nothing else
+    ([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+
+    An envelope belongs to an agent, and a skill belongs to none — it is
+    offered to whichever agents are bound to it. So authoring is checked
+    against the closed set of steps that exist, and *may this agent call this
+    step* is checked where the agent is known: at bind time
+    ([BN5](docs/for-developers/modules/skills/features/bindings.md)). Validating
+    here against some agent's envelope would let the Graph's default agent
+    decide what every other agent's skills may say.
+
+    Everything else ``validate_plan`` checks still runs, and it is the part
+    that matters for a hand-edit: duplicate keys, a binding to a step that does
+    not run first, and a binding to an output its source does not declare.
+    """
+    return Envelope.from_spec({"allow": sorted(CATALOGUE)})
+
+
 @dataclass(frozen=True, slots=True)
 class PlanView:
     """What the Flow tab draws, and what the Playbook tab reads its spans from."""
@@ -140,6 +163,26 @@ LAYER_ORDER = ("graph data", "llm", "third party", "cache", "human", "agent")
 def _ordered_layers(layers) -> list[str]:
     seen = set(layers)
     return [layer for layer in LAYER_ORDER if layer in seen]
+
+
+def vocabulary() -> list[SkillStepChoice]:
+    """The steps a hand-edit may name — the catalogue, in the drawer's words.
+
+    Sent with the draft rather than looked up by the surface: the catalogue is
+    closed and Studio cannot see it, so a picker built from a list in
+    TypeScript would be a second copy to keep in step
+    ([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    """
+    return [
+        SkillStepChoice(
+            step_key=key,
+            label=LABELS.get(key, key),
+            bound=entry.bound.value,
+            layer=layer_for(form=TaskForm.callable.value, step_key=key),
+            requires=list(entry.requires),
+        )
+        for key, entry in sorted(CATALOGUE.items())
+    ]
 
 
 class SkillDraftManager:
@@ -324,6 +367,114 @@ class SkillDraftManager:
         if plan is not None:
             plan.origin = PlanOrigin.authored.value
             await session.flush()
+
+    async def write_tasks(
+        self,
+        session: AsyncSession,
+        *,
+        skill: Skill,
+        tasks: list[SkillDraftTaskWrite],
+        validate,
+    ) -> SkillDraftRead:
+        """Hand-edit the draft's plan — the correction the prose could not make.
+
+        A drawn plan is usually corrected by rewriting the sentence and drawing
+        again. This is for the case where the prose is right and the reading
+        is not, and for the dead end the planner names: *no entry matches this*
+        is not rewritable, so hand-authoring is what is offered instead
+        (Seams).
+
+        Writing here flips ``origin`` to ``authored``
+        ([SK7](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+        which is what makes a later redraw an offer that says what it discards
+        rather than something that happens.
+
+        ``validate`` is handed in for the reason it is in
+        :meth:`apply_drawing` — it is ``runtime.planning.resolve_plan``, and
+        importing it here would close a cycle through the catalogue.
+        """
+        draft = await self.ensure_draft(session, skill=skill)
+        if not tasks:
+            raise ValidationError(
+                "A playbook with no steps is not a skill — it is a rule. "
+                "Write it as a rule instead, or give this one a step."
+            )
+
+        raw_steps: list[dict] = []
+        spans: dict[str, str | None] = {}
+        human: dict[str, SkillDraftTaskWrite] = {}
+        order: list[str] = []
+        seen: set[str] = set()
+
+        for index, row in enumerate(tasks):
+            if row.form == TaskForm.human.value:
+                if row.step_key:
+                    raise ValidationError(
+                        f"Step {index + 1} is a person's, so it names no task. "
+                        f"Drop '{row.step_key}', or make it a callable step."
+                    )
+                key = _unique(row.key or f"do-{len(human) + 1}", seen)
+                human[key] = row
+                order.append(key)
+                continue
+            if not row.step_key or row.step_key not in CATALOGUE:
+                # The catalogue is closed, so this is nameable rather than
+                # vague: a step nothing can dispatch is a plan that cannot run.
+                raise ValidationError(
+                    f"Step {index + 1} names '{row.step_key or ''}', which is not a task Invana can run. "
+                    f"Pick one it declares, or make it a step a person does."
+                )
+            key = _unique(row.key or row.step_key, seen)
+            raw_steps.append(
+                {
+                    "id": key,
+                    "task": row.step_key,
+                    "label": row.title or LABELS.get(row.step_key, row.step_key),
+                    "args": dict(row.args or {}),
+                }
+            )
+            spans[key] = row.source_span
+            order.append(key)
+
+        try:
+            validated, _source = validate(envelope=_authoring_envelope(), raw_steps=raw_steps, source="skill")
+        except Exception as rejected:  # PlanRejected, raised from band 2
+            errors = getattr(rejected, "errors", None)
+            if errors is None:
+                raise
+            raise ValidationError(
+                {
+                    "error": "plan_rejected",
+                    "errors": errors,
+                    "message": "This plan does not hold together: " + "; ".join(errors),
+                }
+            ) from rejected
+
+        exploded = {t.key: t for t in explode("", [s.as_dict() for s in validated], requires=_requires())}
+        rows: list[Task] = []
+        for key in order:
+            task = exploded.get(key)
+            if task is not None:
+                task.source_span = spans.get(key)
+                rows.append(task)
+                continue
+            row = human[key]
+            rows.append(
+                Task(
+                    task_plan_id="",
+                    key=key,
+                    form=TaskForm.human.value,
+                    step_key=None,
+                    title=(row.title or (row.source_span or "")[:250] or "A person does this"),
+                    args={},
+                    depends_on=[],
+                    source_span=row.source_span,
+                )
+            )
+
+        await self.rewrite(session, version=draft, tasks=rows)
+        await self.mark_authored(session, version=draft)
+        return await self._draft_read(session, draft=draft)
 
     async def view(self, session: AsyncSession, *, version: SkillVersion) -> PlanView:
         """The plan as nodes and edges, each node carrying its **layer** and the
@@ -649,6 +800,7 @@ class SkillDraftManager:
             plan=plan,
             clarifications=reads,
             open_clarification=next((r for r in reads if r.answer is None), None),
+            vocabulary=vocabulary(),
         )
 
     async def discard_draft(self, session: AsyncSession, *, skill: Skill) -> None:

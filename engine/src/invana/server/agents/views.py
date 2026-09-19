@@ -29,13 +29,17 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events.schemas import EventListResponse
 from invana.core.events.store import EventFilter, EventStore
-from invana.runtime.managers import AgentLifecycleManager
+from invana.runtime.managers import AgentLifecycleManager, SkillBindManager
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 agents = AgentManager()
 lifecycle = AgentLifecycleManager()
 skills = SkillManager()
 bindings = SkillBindingManager()
+#: The bind-time checks. Skills and plans are two apps, so the check that reads
+#: both is composed one band up (`runtime/managers/skill_bind.py`) and handed to
+#: the binding manager (BN5).
+binds = SkillBindManager()
 
 
 async def list_agents(
@@ -60,7 +64,9 @@ async def create_agent(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AgentRead:
-    agent = await agents.create_agent(session, graph=graph, payload=payload, actor=user)
+    agent = await agents.create_agent(
+        session, graph=graph, payload=payload, actor=user, bind_check=binds.envelope_check
+    )
     return AgentRead.model_validate(agent)
 
 
@@ -210,10 +216,24 @@ async def bind_skill(
     skill and one agent — which is what gives a refusal something to name.
     Binding what is already bound is a 409: the caller believes it is changing
     the roster, and it is not.
+
+    A skill this agent could **never** run is refused here rather than inside a
+    run ([BN5](docs/for-developers/modules/skills/features/bindings.md)): if the
+    plan its current version draws names a `step_key` the agent's envelope does
+    not allow, the 409 body names the step, its bound, and which checks ran —
+    `checked` and `not_checked`, because a bind is never refused on grounds it
+    did not check ([BN7](docs/for-developers/modules/skills/features/bindings.md)).
     """
     agent = await agents.get_or_404(session, agent_id=agent_id, graph_id=graph.id)
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
-    await bindings.bind(session, skill=skill, agent_id=agent.id, agent_name=agent.name, actor_id=user.id)
+    await bindings.bind(
+        session,
+        skill=skill,
+        agent_id=agent.id,
+        agent_name=agent.name,
+        actor_id=user.id,
+        check=binds.envelope_check,
+    )
     await session.refresh(agent, ["bound_skills"])
     return AgentRead.model_validate(agent)
 

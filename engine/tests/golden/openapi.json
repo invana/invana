@@ -8541,6 +8541,13 @@
           },
           "version": {
             "$ref": "#/components/schemas/SkillVersionRead"
+          },
+          "vocabulary": {
+            "items": {
+              "$ref": "#/components/schemas/SkillStepChoice"
+            },
+            "title": "Vocabulary",
+            "type": "array"
           }
         },
         "required": [
@@ -8548,6 +8555,78 @@
           "plan"
         ],
         "title": "SkillDraftRead",
+        "type": "object"
+      },
+      "SkillDraftTaskWrite": {
+        "description": "One row of a hand-edited plan.\n\nRow-level on purpose ([\u00a7 9](docs/for-developers/building-engine/skills-draw-as-plans.md)):\nthis is not a flow editor. A person says **which step**, what it is called\nand what it takes; the edges are materialised from what actually constrains\neach node \u2014 its `${steps.X.y}` bindings and the catalogue's `requires` \u2014 so\nan order nobody reviewed is never written down\n(`apps/task_plans/dag.py`).",
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "form": {
+            "default": "callable",
+            "pattern": "^(callable|human)$",
+            "title": "Form",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "source_span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Span"
+          },
+          "step_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Key"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 250,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "SkillDraftTaskWrite",
+        "type": "object"
+      },
+      "SkillDraftTasksWrite": {
+        "description": "The draft's plan, replaced wholesale.\n\nThe rows go and come back rather than being patched, for the same reason a\nredraw does ([SK12](docs/for-developers/modules/skills/features/authoring-a-skill.md)):\nan edit is a revision of the whole shape, and the diff a person reads is\nagainst what was there.",
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/SkillDraftTaskWrite"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "title": "SkillDraftTasksWrite",
         "type": "object"
       },
       "SkillDrawStarted": {
@@ -8841,6 +8920,42 @@
           "updated_at"
         ],
         "title": "SkillRead",
+        "type": "object"
+      },
+      "SkillStepChoice": {
+        "description": "One step a hand-edit may name.\n\nThe catalogue is what bounds authoring\n([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md)),\nso the surface that offers the choice is sent the set rather than carrying a\ncopy of it \u2014 a second list of step keys in TypeScript is a second thing to\nkeep in step with a closed set it cannot see.",
+        "properties": {
+          "bound": {
+            "title": "Bound",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_key",
+          "label",
+          "bound",
+          "layer"
+        ],
+        "title": "SkillStepChoice",
         "type": "object"
       },
       "SkillUpdate": {
@@ -13956,7 +14071,7 @@
         ]
       },
       "post": {
-        "description": "Offer a skill to this agent.\n\nA skill reaches a step only through a binding, and a binding names one\nskill and one agent \u2014 which is what gives a refusal something to name.\nBinding what is already bound is a 409: the caller believes it is changing\nthe roster, and it is not.",
+        "description": "Offer a skill to this agent.\n\nA skill reaches a step only through a binding, and a binding names one\nskill and one agent \u2014 which is what gives a refusal something to name.\nBinding what is already bound is a 409: the caller believes it is changing\nthe roster, and it is not.\n\nA skill this agent could **never** run is refused here rather than inside a\nrun ([BN5](docs/for-developers/modules/skills/features/bindings.md)): if the\nplan its current version draws names a `step_key` the agent's envelope does\nnot allow, the 409 body names the step, its bound, and which checks ran \u2014\n`checked` and `not_checked`, because a bind is never refused on grounds it\ndid not check ([BN7](docs/for-developers/modules/skills/features/bindings.md)).",
         "operationId": "bind_skill_api_v1_u__username___graphSlug__agents__agent_id__skills__skill_id__post",
         "parameters": [
           {
@@ -24037,6 +24152,86 @@
           }
         ],
         "summary": "Draw Skill Draft",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/skills/{skill_id}/draft/tasks": {
+      "patch": {
+        "description": "Hand-edit the draft's plan, and take ownership of it.\n\nThe rows are replaced wholesale, and `task_plans.origin` flips to\n`authored` \u2014 after which redrawing from the prose is **offered, never\nautomatic**, and says what it would discard\n([SK7](docs/for-developers/modules/skills/features/authoring-a-skill.md)).\n\nWhat is checked is the **catalogue**, not an agent's envelope: a skill\nbelongs to no agent, so *may this agent call this step* is checked where\nthe agent is known \u2014 at bind time\n([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md) \u00b7\n[BN5](docs/for-developers/modules/skills/features/bindings.md)).",
+        "operationId": "write_skill_draft_tasks_api_v1_u__username___graphSlug__skills__skill_id__draft_tasks_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_id",
+            "required": true,
+            "schema": {
+              "title": "Skill Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillDraftTasksWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDraftRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Write Skill Draft Tasks",
         "tags": [
           "skills"
         ]

@@ -159,6 +159,65 @@ class SkillClarificationAnswer(BaseModel):
     answer: str = Field(..., min_length=1, max_length=64)
 
 
+class SkillDraftTaskWrite(BaseModel):
+    """One row of a hand-edited plan.
+
+    Row-level on purpose ([§ 9](docs/for-developers/building-engine/skills-draw-as-plans.md)):
+    this is not a flow editor. A person says **which step**, what it is called
+    and what it takes; the edges are materialised from what actually constrains
+    each node — its `${steps.X.y}` bindings and the catalogue's `requires` — so
+    an order nobody reviewed is never written down
+    (`apps/task_plans/dag.py`).
+    """
+
+    #: The sibling key. Minted from the step when absent; made unique when a
+    #: playbook names one step twice.
+    key: str | None = Field(default=None, max_length=200)
+    #: ``callable`` names a catalogue entry; ``human`` names none, because a
+    #: person is the universal fallback
+    #: ([SK15](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    form: str = Field(default="callable", pattern="^(callable|human)$")
+    step_key: str | None = None
+    title: str = Field(default="", max_length=250)
+    args: dict = Field(default_factory=dict)
+    #: The sentence this step answers to, kept so the Playbook tab still maps
+    #: prose to steps after a hand-edit ([C11](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    source_span: str | None = None
+
+
+class SkillDraftTasksWrite(BaseModel):
+    """The draft's plan, replaced wholesale.
+
+    The rows go and come back rather than being patched, for the same reason a
+    redraw does ([SK12](docs/for-developers/modules/skills/features/authoring-a-skill.md)):
+    an edit is a revision of the whole shape, and the diff a person reads is
+    against what was there.
+    """
+
+    tasks: list[SkillDraftTaskWrite] = Field(default_factory=list)
+
+
+class SkillStepChoice(BaseModel):
+    """One step a hand-edit may name.
+
+    The catalogue is what bounds authoring
+    ([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+    so the surface that offers the choice is sent the set rather than carrying a
+    copy of it — a second list of step keys in TypeScript is a second thing to
+    keep in step with a closed set it cannot see.
+    """
+
+    step_key: str
+    label: str
+    bound: str
+    #: The band this step sits in, so the picker reads in the same six bands the
+    #: Flow tab draws ([SK16](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    layer: str
+    #: Steps that must be ordered before it. The editor says so before the
+    #: write is refused for it.
+    requires: list[str] = Field(default_factory=list)
+
+
 class SkillDraftRead(BaseModel):
     """What the authoring surface reads: the text being written, the plan being
     drawn, and the question waiting on an answer."""
@@ -169,6 +228,9 @@ class SkillDraftRead(BaseModel):
     open_clarification: SkillClarificationRead | None = None
     #: The run that is drawing it, while one is in flight.
     drawing_run_id: str | None = None
+    #: What a hand-edit may name (SK28). Sent with the draft, because the draft
+    #: is the only surface that authors rows.
+    vocabulary: list[SkillStepChoice] = Field(default_factory=list)
 
 
 class SkillDrawStarted(BaseModel):

@@ -3,6 +3,7 @@ import type {
 	RuleCreate,
 	RuleUpdate,
 	SkillCreate,
+	SkillDraftTaskWrite,
 	SkillUpdate,
 	SkillVersionPublish,
 } from "@/types/skills";
@@ -124,6 +125,28 @@ export function useDiscardDraftMutation(
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: () => skillsApi.discardDraft(username, graphSlug, skillId),
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: key(username, graphSlug) });
+		},
+	});
+}
+
+/**
+ * Hand-edit the draft's plan — the correction the prose cannot make.
+ *
+ * The plan becomes `authored`, so the drawer row's origin badge moves and a
+ * redraw becomes an offer that says what it discards (SK7). The whole subtree
+ * is invalidated because the list row carries the plan summary too.
+ */
+export function useWriteDraftTasksMutation(
+	username: string,
+	graphSlug: string,
+	skillId: string,
+) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (tasks: SkillDraftTaskWrite[]) =>
+			skillsApi.writeDraftTasks(username, graphSlug, skillId, tasks),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: key(username, graphSlug) });
 		},

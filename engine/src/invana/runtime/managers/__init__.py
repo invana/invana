@@ -2,6 +2,7 @@
 
 from invana.runtime.managers.agent_lifecycle import AgentLifecycleManager
 from invana.runtime.managers.rule_citations import RuleCitationManager
+from invana.runtime.managers.skill_bind import SkillBindManager
 from invana.runtime.managers.skill_draft import SkillDraftManager
 from invana.runtime.managers.skill_seed import BuiltinSkillSeeder
 from invana.runtime.managers.skill_usage import SkillUsageManager
@@ -11,6 +12,7 @@ __all__ = [
     "AgentLifecycleManager",
     "BuiltinSkillSeeder",
     "RuleCitationManager",
+    "SkillBindManager",
     "SkillDraftManager",
     "SkillUsageManager",
     "TaskPlanRunsManager",

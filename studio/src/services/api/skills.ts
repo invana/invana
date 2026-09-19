@@ -9,6 +9,7 @@ import type {
 	Skill,
 	SkillCreate,
 	SkillDraft,
+	SkillDraftTaskWrite,
 	SkillDrawStarted,
 	SkillListResponse,
 	SkillPlanRead,
@@ -76,6 +77,23 @@ export const skillsApi = {
 	discardDraft: (username: string, graphSlug: string, id: string) =>
 		request<void>(`${base(username, graphSlug)}/${id}/draft`, {
 			method: "DELETE",
+		}),
+
+	/**
+	 * Hand-edit the draft's plan. The rows are replaced wholesale and the plan
+	 * becomes `authored`, after which redrawing from the prose is offered rather
+	 * than automatic (SK7). Bounded by the catalogue, not by an agent's envelope
+	 * — an agent refuses at bind time (SK28 · BN5).
+	 */
+	writeDraftTasks: (
+		username: string,
+		graphSlug: string,
+		id: string,
+		tasks: SkillDraftTaskWrite[],
+	) =>
+		request<SkillDraft>(`${base(username, graphSlug)}/${id}/draft/tasks`, {
+			method: "PATCH",
+			body: JSON.stringify({ tasks }),
 		}),
 
 	/** Draw the playbook as a plan — a `role = plan` run (SK23). */

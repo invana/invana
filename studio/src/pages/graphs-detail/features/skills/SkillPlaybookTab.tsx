@@ -14,6 +14,13 @@
  * options — each naming the step it would write — and never a free-text box,
  * because that is a second way to write the playbook in a box that is not the
  * playbook.
+ *
+ * ## And when the prose cannot fix it
+ *
+ * **Edit by hand** opens the rows themselves (SK7). After that the plan is
+ * `authored`, so drawing again stops being a button and becomes an offer that
+ * names what it would discard — because editing the prose must never silently
+ * throw away a correction somebody made deliberately.
  */
 
 import {
@@ -22,7 +29,9 @@ import {
 	useDrawDraftMutation,
 	useSaveDraftMutation,
 	useSkillDraftQuery,
+	useWriteDraftTasksMutation,
 } from "@/hooks/queries/useSkills";
+import { SkillPlanEditor } from "@/pages/graphs-detail/features/skills/SkillPlanEditor";
 import type {
 	Skill,
 	SkillClarification,
@@ -32,7 +41,7 @@ import type {
 import { PanelSection } from "@/ui/PanelSection";
 import { Input, Label, Textarea } from "@invana/forms";
 import { Badge, Button, Spinner } from "@invana/ui";
-import { PencilLine, Sparkles, Trash2 } from "lucide-react";
+import { PencilLine, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /** One line of the playbook, and what it drew. */
@@ -78,9 +87,15 @@ export function SkillPlaybookTab({
 	const discard = useDiscardDraftMutation(username, graphSlug, skill.id);
 	const draw = useDrawDraftMutation(username, graphSlug, skill.id);
 	const answer = useAnswerClarificationMutation(username, graphSlug, skill.id);
+	const writeTasks = useWriteDraftTasksMutation(username, graphSlug, skill.id);
+	const [editingPlan, setEditingPlan] = useState(false);
+	// A redraw over an authored plan is offered, never automatic (SK7).
+	const [confirmRedraw, setConfirmRedraw] = useState(false);
 
 	const open = draft.data?.open_clarification ?? null;
 	const drawn = draft.data?.plan;
+	const authored =
+		drawn?.origin === "authored" && (drawn?.nodes.length ?? 0) > 0;
 
 	// The draw is over when it asked, or when the plan it wrote came back.
 	useEffect(() => {
@@ -118,21 +133,66 @@ export function SkillPlaybookTab({
 				title="The flow it draws"
 				hint="drafted automatically, published deliberately — editing prose never silently changes what runs"
 				action={
-					<Button
-						size="sm"
-						variant="outline"
-						className="h-6 text-sm"
-						disabled={drawing || draw.isPending}
-						onClick={() => {
-							setDrawing(true);
-							draw.mutate(undefined, { onError: () => setDrawing(false) });
-						}}
-					>
-						<Sparkles className="size-3" />
-						{drawing ? "Drawing…" : "Draw this"}
-					</Button>
+					editingPlan ? null : (
+						<span className="flex items-center gap-1">
+							<Button
+								size="sm"
+								variant="ghost"
+								className="h-6 text-sm"
+								disabled={!!open}
+								onClick={() => {
+									setConfirmRedraw(false);
+									setEditingPlan(true);
+								}}
+							>
+								<SquarePen className="size-3" />
+								Edit by hand
+							</Button>
+							<Button
+								size="sm"
+								variant="outline"
+								className="h-6 text-sm"
+								disabled={drawing || draw.isPending}
+								onClick={() => {
+									// An authored plan is somebody's correction, so drawing over
+									// it asks first and says what it would throw away (SK7).
+									if (authored && !confirmRedraw) {
+										setConfirmRedraw(true);
+										return;
+									}
+									setConfirmRedraw(false);
+									setDrawing(true);
+									draw.mutate(undefined, { onError: () => setDrawing(false) });
+								}}
+							>
+								<Sparkles className="size-3" />
+								{drawing
+									? "Drawing…"
+									: confirmRedraw
+										? "Discard and redraw"
+										: authored
+											? "Redraw"
+											: "Draw this"}
+							</Button>
+						</span>
+					)
 				}
 			>
+				{confirmRedraw && !editingPlan ? (
+					<p className="mb-1.5 rounded-sm border border-warning/40 bg-warning/5 px-2 py-1.5 text-sm">
+						Drawing again replaces the {drawn?.nodes.length} step
+						{drawn?.nodes.length === 1 ? "" : "s"} you edited by hand with what
+						the prose reads as.{" "}
+						<button
+							type="button"
+							className="underline"
+							onClick={() => setConfirmRedraw(false)}
+						>
+							Keep what I wrote
+						</button>
+					</p>
+				) : null}
+
 				{open ? (
 					<ClarificationCard
 						clarification={open}
@@ -143,6 +203,29 @@ export function SkillPlaybookTab({
 								answer: value,
 							})
 						}
+					/>
+				) : editingPlan && drawn ? (
+					<SkillPlanEditor
+						plan={drawn}
+						vocabulary={draft.data.vocabulary ?? []}
+						saving={writeTasks.isPending}
+						error={
+							writeTasks.error
+								? String((writeTasks.error as Error).message)
+								: null
+						}
+						onSave={(tasks) =>
+							writeTasks.mutate(tasks, {
+								onSuccess: () => {
+									writeTasks.reset();
+									setEditingPlan(false);
+								},
+							})
+						}
+						onCancel={() => {
+							writeTasks.reset();
+							setEditingPlan(false);
+						}}
 					/>
 				) : (
 					<DrawnSteps plan={drawn} drawing={drawing} />

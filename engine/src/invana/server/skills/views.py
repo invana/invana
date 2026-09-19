@@ -24,6 +24,7 @@ from invana.apps.skills.schemas import (
     SkillClarificationAnswer,
     SkillCreate,
     SkillDraftRead,
+    SkillDraftTasksWrite,
     SkillDrawStarted,
     SkillListResponse,
     SkillPlanRead,
@@ -39,6 +40,7 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.runtime import services as run_services
 from invana.runtime.managers import SkillDraftManager, SkillUsageManager
+from invana.runtime.planning import resolve_plan
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 skills = SkillManager()
@@ -178,6 +180,30 @@ async def discard_skill_draft(
     skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
     await drafts.discard_draft(session, skill=skill)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def write_skill_draft_tasks(
+    payload: SkillDraftTasksWrite,
+    skill_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> SkillDraftRead:
+    """Hand-edit the draft's plan, and take ownership of it.
+
+    The rows are replaced wholesale, and `task_plans.origin` flips to
+    `authored` — after which redrawing from the prose is **offered, never
+    automatic**, and says what it would discard
+    ([SK7](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+
+    What is checked is the **catalogue**, not an agent's envelope: a skill
+    belongs to no agent, so *may this agent call this step* is checked where
+    the agent is known — at bind time
+    ([SK28](docs/for-developers/modules/skills/features/authoring-a-skill.md) ·
+    [BN5](docs/for-developers/modules/skills/features/bindings.md)).
+    """
+    skill = await skills.get(session, skill_id=skill_id, graph_id=graph.id)
+    return await drafts.write_tasks(session, skill=skill, tasks=payload.tasks, validate=resolve_plan)
 
 
 async def draw_skill_draft(

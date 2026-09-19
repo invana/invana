@@ -11,6 +11,7 @@ GET           ``/{id}/versions``  the published history, newest first
 POST          ``/{id}/versions``  publish the next version
 GET           ``/{id}/versions/{version}``  one version by number
 GET           ``/{id}/versions/{version}/diff``  against the one before it
+PATCH         ``/{id}/draft/tasks``  hand-edit the draft's plan
 GET           ``/{id}/usage``  carried · offered · reported
 ============  ==========  =================
 
@@ -54,6 +55,7 @@ skills_router.post(
 skills_router.get("/{skill_id}/draft", response_model=SkillDraftRead)(views.get_skill_draft)
 skills_router.patch("/{skill_id}/draft", response_model=SkillDraftRead)(views.update_skill_draft)
 skills_router.delete("/{skill_id}/draft", status_code=status.HTTP_204_NO_CONTENT)(views.discard_skill_draft)
+skills_router.patch("/{skill_id}/draft/tasks", response_model=SkillDraftRead)(views.write_skill_draft_tasks)
 skills_router.post("/{skill_id}/draft/draw", response_model=SkillDrawStarted, status_code=status.HTTP_202_ACCEPTED)(
     views.draw_skill_draft
 )
