@@ -13,6 +13,7 @@ import type { Emission, EmissionKind, TemplateOffer } from "@/types/emission";
 import type { QueryResponse } from "@/types/query";
 import type { AskFrame, RunNode, RunNodeStatus, RunStatus } from "@/types/run";
 import type { SessionMessage } from "@/types/session";
+import type { OfferedRule } from "@/types/skills";
 import type { ThinkingListResponse } from "@/types/work";
 
 // ── Wire DTOs ────────────────────────────────────────────────────────────────
@@ -481,6 +482,9 @@ export interface TraceStepRead {
 	result: Record<string, unknown> | null;
 	skills_offered: string[];
 	skills_applied: string[];
+	/** The statements this step was offered, and the ones it claims it cited (RU12). */
+	rules_offered: OfferedRule[];
+	rules_cited: OfferedRule[];
 	/**
 	 * The run this node delegated, if it delegated one.
 	 *

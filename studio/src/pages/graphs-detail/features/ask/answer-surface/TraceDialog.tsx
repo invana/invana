@@ -11,12 +11,16 @@
  *
  * - **Offered and applied stay two lists** (RT3). `offered` is a fact about the
  *   prompt; `applied` is the model's own report. Showing one number would be a
- *   claim we cannot make.
+ *   claim we cannot make. Rules carry the same pair, drawn as the statements
+ *   themselves rather than as counts — a rule is only readable as its wording
+ *   (RU12). Nothing here links: a board opens behind this dialog, so the
+ *   statement is shown and the drill-in belongs to the activity tree.
  * - **The generated query is verbatim and copyable** (RT2), so the check on the
  *   answer is running the query yourself, not trusting the prose around it.
  */
 
 import { formatDuration } from "@/lib/time";
+import { StepRules } from "@/pages/graphs-detail/features/work/StepRules";
 import { stepTone } from "@/pages/graphs-detail/shared/statusTone";
 import { type TraceStepRead, traceApi } from "@/services/api/runs";
 import {
@@ -201,6 +205,17 @@ function StepDetail({
 							</span>
 						</p>
 					</div>
+				)}
+			</Section>
+
+			{/* The other pair, and the wording rather than a count (RU12). */}
+			<Section title="Rules">
+				{step.rules_offered.length === 0 ? (
+					<p className="text-xs text-muted-foreground">
+						None offered on this step.
+					</p>
+				) : (
+					<StepRules offered={step.rules_offered} cited={step.rules_cited} />
 				)}
 			</Section>
 

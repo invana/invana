@@ -7,18 +7,26 @@
  * - **The `on behalf of` line under every agent row.** It is written by the
  *   engine from the root run, never from task input — so it is the one
  *   thing in the tree a prompt cannot influence.
- * - **Skills are labelled by certainty.** *offered* is a fact about the prompt;
- *   *reported* is the model's own claim, and the badge says so. Nothing here
- *   says "used" (docs/for-developers/modules/work/spec.md).
+ * - **Skills and rules are labelled by certainty.** *offered* is a fact about
+ *   the prompt; *reported* / *cited* is the model's own claim, and the badge
+ *   says so. Nothing here says "used" (docs/for-developers/modules/work/spec.md).
+ *   A rule is drawn as its statement and opens its board (RU12).
  */
 
+import { StepRules } from "@/pages/graphs-detail/features/work/StepRules";
 import { stepTone } from "@/pages/graphs-detail/shared/statusTone";
 import type { ActivityNode } from "@/types/work";
 import { cn } from "@invana/ui";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-export function TaskActivityTree({ nodes }: { nodes: ActivityNode[] }) {
+export interface TaskActivityTreeProps {
+	nodes: ActivityNode[];
+	/** A cited statement opens its rule's board (RU11 · RU12). */
+	onOpenRule?: (ruleId: string) => void;
+}
+
+export function TaskActivityTree({ nodes, onOpenRule }: TaskActivityTreeProps) {
 	if (!nodes.length) {
 		return (
 			<p className="p-4 text-sm text-muted-foreground">
@@ -29,13 +37,21 @@ export function TaskActivityTree({ nodes }: { nodes: ActivityNode[] }) {
 	return (
 		<div className="py-1 font-mono text-sm leading-relaxed">
 			{nodes.map((node) => (
-				<Row key={node.id} node={node} depth={0} />
+				<Row key={node.id} node={node} depth={0} onOpenRule={onOpenRule} />
 			))}
 		</div>
 	);
 }
 
-function Row({ node, depth }: { node: ActivityNode; depth: number }) {
+function Row({
+	node,
+	depth,
+	onOpenRule,
+}: {
+	node: ActivityNode;
+	depth: number;
+	onOpenRule?: (ruleId: string) => void;
+}) {
 	const [open, setOpen] = useState(true);
 	const hasChildren = node.children.length > 0;
 	const Chevron = open ? ChevronDown : ChevronRight;
@@ -124,12 +140,24 @@ function Row({ node, depth }: { node: ActivityNode; depth: number }) {
 							})}
 						</div>
 					) : null}
+
+					{/* The other pair, and the same two certainties (RU12). */}
+					<StepRules
+						offered={node.rules_offered}
+						cited={node.rules_cited}
+						onOpenRule={onOpenRule}
+					/>
 				</div>
 			</div>
 
 			{open && hasChildren
 				? node.children.map((child) => (
-						<Row key={child.id} node={child} depth={depth + 1} />
+						<Row
+							key={child.id}
+							node={child}
+							depth={depth + 1}
+							onOpenRule={onOpenRule}
+						/>
 					))
 				: null}
 		</div>

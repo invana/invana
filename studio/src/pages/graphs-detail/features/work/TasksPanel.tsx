@@ -97,6 +97,8 @@ interface Props {
 	/** Prefill a new task into this project. */
 	projectKey?: string | null;
 	onOpenAgent?: (agentId: string) => void;
+	/** A statement on a step row opens that rule's board (RU12). */
+	onOpenRule?: (ruleId: string) => void;
 	/**
 	 * The selected task's project, reported up as soon as the detail loads.
 	 *
@@ -118,6 +120,7 @@ export function TodosDrawerBody({
 	onSelectTask,
 	projectKey,
 	onOpenAgent,
+	onOpenRule,
 	onProjectContext,
 }: Props) {
 	const [title, setTitle] = useState("");
@@ -217,6 +220,7 @@ export function TodosDrawerBody({
 						agents={agents.data?.items ?? []}
 						onBack={() => onSelectTask(null)}
 						onOpenAgent={onOpenAgent}
+						onOpenRule={onOpenRule}
 						mutations={mutations}
 					/>
 				) : (
@@ -323,6 +327,7 @@ function TaskDetail({
 	agents,
 	onBack,
 	onOpenAgent,
+	onOpenRule,
 	mutations,
 }: {
 	username: string;
@@ -331,6 +336,7 @@ function TaskDetail({
 	agents: { id: string; name: string; status: string }[];
 	onBack: () => void;
 	onOpenAgent?: (id: string) => void;
+	onOpenRule?: (ruleId: string) => void;
 	mutations: ReturnType<typeof useTaskMutations>;
 }) {
 	const [tab, setTab] = useState<TaskTab>("work");
@@ -537,7 +543,10 @@ function TaskDetail({
 							<Spinner />
 						</div>
 					) : (
-						<TaskActivityTree nodes={activity.data?.nodes ?? []} />
+						<TaskActivityTree
+							nodes={activity.data?.nodes ?? []}
+							onOpenRule={onOpenRule}
+						/>
 					)}
 				</TabsContent>
 

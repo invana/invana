@@ -14,6 +14,7 @@
  */
 
 import { useRunTouchesQuery } from "@/hooks/queries/useGovern";
+import { useReport } from "@/pages/graphs-detail/features/boards";
 import { CompareDialog } from "@/pages/graphs-detail/features/govern/CompareDialog";
 import { RunLayersPanel } from "@/pages/graphs-detail/features/govern/RunLayersPanel";
 import { RunLensPanel } from "@/pages/graphs-detail/features/govern/RunLensPanel";
@@ -88,6 +89,10 @@ export function RunDashboardPage({
 		[trace.data, view, selectedKey, engaged],
 	);
 
+	// `Save report` on the header, and the act behind it (B6). The document
+	// it keeps is `spec` — this page's reading, resolved — never the subject.
+	const report = useReport(spec);
+
 	if (trace.isLoading) {
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -95,7 +100,7 @@ export function RunDashboardPage({
 			</div>
 		);
 	}
-	if (!trace.data || !spec) {
+	if (!trace.data || !spec || !report) {
 		return (
 			<EmptyState
 				className="h-full"
@@ -111,7 +116,7 @@ export function RunDashboardPage({
 		<>
 			<Dashboard
 				className="h-full min-h-0 overflow-y-auto p-3"
-				spec={spec}
+				spec={report.spec}
 				registry={{
 					flow: TaskFlowPanel,
 					layers: RunLayersPanel,
@@ -119,6 +124,7 @@ export function RunDashboardPage({
 				}}
 				icons={DASHBOARD_ICONS}
 				onAction={(id, ctx) => {
+					if (report.handle(id)) return;
 					switch (id) {
 						case RUN_ACTIONS.view:
 							if (ctx?.option) setView(ctx.option);

@@ -13,6 +13,7 @@
  */
 
 import { useRunTouchesQuery } from "@/hooks/queries/useGovern";
+import { useReport } from "@/pages/graphs-detail/features/boards";
 import { StepTouchPanel } from "@/pages/graphs-detail/features/govern/StepTouchPanel";
 import { DASHBOARD_ICONS } from "@/pages/graphs-detail/features/operate/dashboards/icons";
 import { VIEW_DASHBOARD } from "@/pages/graphs-detail/features/operate/dashboards/shared";
@@ -63,6 +64,10 @@ export function StepDashboardPage({
 		[trace.data, context, view, engaged],
 	);
 
+	// `Save report` on the header, and the act behind it (B6). The document
+	// it keeps is `spec` — this page's reading, resolved — never the subject.
+	const report = useReport(spec);
+
 	if (trace.isLoading) {
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -70,7 +75,7 @@ export function StepDashboardPage({
 			</div>
 		);
 	}
-	if (!trace.data || !context || !spec) {
+	if (!trace.data || !context || !spec || !report) {
 		return (
 			<EmptyState
 				className="h-full"
@@ -85,12 +90,13 @@ export function StepDashboardPage({
 	return (
 		<Dashboard
 			className="h-full min-h-0 overflow-y-auto p-3"
-			spec={spec}
+			spec={report.spec}
 			// Govern's, not Studio's — the step dashboard *hosts* R2, it does not
 			// own what a touch means.
 			registry={{ stepTouch: StepTouchPanel }}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
+				if (report.handle(id)) return;
 				switch (id) {
 					case STEP_ACTIONS.view:
 						if (ctx?.option) setView(ctx.option);

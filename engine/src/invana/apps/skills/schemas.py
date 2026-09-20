@@ -7,6 +7,26 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class OfferedRule(BaseModel):
+    """One rule as it reached a step — the wording, and the rule to open.
+
+    ``statement`` is the **version's** wording, resolved from the
+    ``rule_version_id`` the step recorded, so rewording or deactivating the rule
+    never rewrites what a past step was given
+    ([RU4 · RU12](docs/for-developers/modules/skills/features/rules.md)).
+    ``rule_id`` rides beside it because a board is bound to the rule, not to one
+    of its versions — a step row shows the statement and opens the rule
+    ([RU11](docs/for-developers/modules/skills/features/rules.md)).
+
+    It lives here rather than beside the step schemas that carry it: a step is a
+    ``runtime`` row and a rule is this app's record, and **an app may not import
+    the runtime** (migration-plan §18.1.1 S1). The runtime reads down to it.
+    """
+
+    rule_id: str
+    statement: str
+
+
 class SkillCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: str = Field(default="")

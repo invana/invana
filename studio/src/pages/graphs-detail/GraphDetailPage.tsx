@@ -24,6 +24,7 @@ import {
 	BOARD_KINDS,
 	CANVAS_KINDS,
 	type CanvasKind,
+	DECLARED_KINDS,
 	type DeclaredKind,
 	boardPageId,
 	declaredPage,
@@ -34,6 +35,10 @@ import {
 	captureBanner,
 } from "@/pages/graphs-detail/features/boards";
 import { useBoardVersions } from "@/pages/graphs-detail/features/boards";
+import {
+	DeclaredBoardContext,
+	FrozenBoardPage,
+} from "@/pages/graphs-detail/features/boards";
 import {
 	type BoardPageHandle,
 	DataBoardPage,
@@ -90,6 +95,7 @@ import { LibraryStackPanel } from "@/pages/graphs-detail/features/workflows/Libr
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
 import { useActiveWorld } from "@/pages/graphs-detail/shell/useActiveWorld";
+import { useBoardPage } from "@/pages/graphs-detail/shell/useBoardPage";
 import { useLibraryPanel } from "@/pages/graphs-detail/shell/useLibraryPanel";
 import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
 import {
@@ -179,6 +185,13 @@ interface OpenBoard {
 	kind: DeclaredKind;
 	subjectId: string;
 	runId?: string;
+	/**
+	 * Set when the page is a **report** — a frozen reading of this board
+	 * ([B12](../../../docs/for-developers/building-engine/boards-migration.md)).
+	 * `kind:id` is live, `kind:id@version` is frozen: one parser, and the page
+	 * id carries which you are looking at rather than a flag beside it.
+	 */
+	versionId?: string;
 }
 
 /** The derived union (stitch-models.md ST3) — a page, owned by no model. */
@@ -379,6 +392,45 @@ export function GraphDetailPage() {
 	// and `More` opens one rather than growing the drawer (SR13 · CV14).
 	const [boards, setBoards] = useState<OpenBoard[]>([]);
 	const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
+	// `?page=` — the focused declared board, so a link and a reload both land on
+	// it (B12). Without it a saved report is unreachable the moment the tab
+	// closes, and B6's criterion is *reopening it an hour later*.
+	const boardPage = useBoardPage();
+	const { setPageId } = boardPage;
+
+	// Reopen what the URL names, once, on the way in. `openBoard` below is what
+	// writes the key, so this only ever runs for a page nothing has opened yet —
+	// a cold link, or a reload.
+	//
+	// `runId` is not in a page id, and the two trace-reading kinds need one: a
+	// live `task_run` restored cold refuses by name (B17), which is the honest
+	// answer rather than a placeholder run. A **frozen** page needs none at all,
+	// because the blob is the document.
+	const restored = useRef(false);
+	useEffect(() => {
+		if (restored.current) return;
+		const id = boardPage.pageId;
+		if (!id) return;
+		const page = parseBoardPageId(id);
+		if (!page || !(page.kind in DECLARED_KINDS)) return;
+		restored.current = true;
+		setBoards((open) =>
+			open.some((b) => b.kind === page.kind && b.subjectId === page.id)
+				? open
+				: [
+						...open,
+						{
+							kind: page.kind as DeclaredKind,
+							subjectId: page.id,
+							versionId: page.versionId,
+							// A run is the subject of itself; every other kind that
+							// needs one has to be opened from the surface that has it.
+							runId: page.kind === "run" ? page.id : undefined,
+						},
+					],
+		);
+		setActiveBoardId(id);
+	}, [boardPage.pageId]);
 
 	// Opening a board focuses it, the way opening a canvas focuses that tab.
 	//
@@ -386,15 +438,29 @@ export function GraphDetailPage() {
 	// `skill_usage:abc` name one skill and are two pages (SD2), so a board is
 	// already open only when its *kind* and its subject both match — keying on
 	// the subject alone made opening the second one a silent no-op.
-	const openBoard = useCallback((board: OpenBoard) => {
-		const id = boardPageId(board.kind, board.subjectId);
-		setBoards((open) =>
-			open.some((b) => b.kind === board.kind && b.subjectId === board.subjectId)
-				? open
-				: [...open, board],
-		);
-		setActiveBoardId(id);
-	}, []);
+	const openBoard = useCallback(
+		(board: OpenBoard) => {
+			const id = boardPageId(board.kind, board.subjectId, board.versionId);
+			// Saving a report replaces the live page with the frozen one rather than
+			// opening a second tab of the same board: it is the same reading, kept.
+			setBoards((open) =>
+				open.some(
+					(b) => b.kind === board.kind && b.subjectId === board.subjectId,
+				)
+					? open.map((b) =>
+							b.kind === board.kind && b.subjectId === board.subjectId
+								? board
+								: b,
+						)
+					: [...open, board],
+			);
+			setActiveBoardId(id);
+			// The focused page is what the URL names, so a report saved now is a
+			// link that still opens it later (B12).
+			setPageId(id);
+		},
+		[setPageId],
+	);
 	// Which model the Model panel has open, and which of its types is selected —
 	// the selection drives the form that spans the main column (model-editor.md ME6).
 	// Sessions used to be a left-rail panel. Links carrying `?panel=sessions`
@@ -1095,7 +1161,7 @@ export function GraphDetailPage() {
 						await createCanvasState.mutateAsync({
 							boardId,
 							body: {
-								kind,
+								cause: kind,
 								label,
 								// Engine-native state (positions live inside it, so no separate
 								// `positions`); restored via importState.
@@ -2055,6 +2121,9 @@ export function GraphDetailPage() {
 					setWorkKind("lineage");
 					openWorkPanel("agents");
 				}}
+				// A statement on a step row opens the rule's board beside the
+				// drawer, the same way `More` does from Rules (RU11 · RU12).
+				onOpenRule={(ruleId) => openBoard({ kind: "rule", subjectId: ruleId })}
 			/>
 		) : settingsPanel.section === "runs" ? (
 			// **Runs is execution** — the journal, and nothing else, as one list
@@ -2288,7 +2357,9 @@ export function GraphDetailPage() {
 	// state behind it.
 	const focusedBoard =
 		activeBoardId &&
-		boards.some((b) => boardPageId(b.kind, b.subjectId) === activeBoardId)
+		boards.some(
+			(b) => boardPageId(b.kind, b.subjectId, b.versionId) === activeBoardId,
+		)
 			? activeBoardId
 			: null;
 
@@ -2395,10 +2466,25 @@ export function GraphDetailPage() {
 		// only thing that picks the body (boards-migration § 5); the strip, the
 		// title and the close are the same as every other page's.
 		...boards.map((board) => ({
-			id: boardPageId(board.kind, board.subjectId),
+			id: boardPageId(board.kind, board.subjectId, board.versionId),
 			title: BOARD_KINDS[board.kind].label,
 			icon: BOARD_KINDS[board.kind].icon,
-			content: declaredBoardContent(board),
+			// Which board this is belongs to the host, so every declared page can
+			// offer `Save report` without six components threading a `kind` and a
+			// `subjectId` they have no other use for (B6).
+			content: (
+				<DeclaredBoardContext.Provider
+					value={{
+						username: username as string,
+						graphSlug: graphSlug as string,
+						kind: board.kind,
+						subjectId: board.subjectId,
+						onSaved: (versionId) => openBoard({ ...board, versionId }),
+					}}
+				>
+					{declaredBoardContent(board)}
+				</DeclaredBoardContext.Provider>
+			),
 		})),
 		...(workPageId && workCanvas && workTarget
 			? [
@@ -2428,6 +2514,22 @@ export function GraphDetailPage() {
 	function declaredBoardContent(board: OpenBoard) {
 		const openStep = (stepId: string) =>
 			openBoard({ kind: "task_run", subjectId: stepId, runId: board.runId });
+
+		// **A frozen reading branches before the kind does** (B16). The stored
+		// blob is the document, so there is nothing for a composer to do and no
+		// kind to pick a body by — one page renders every report.
+		if (board.versionId) {
+			return (
+				<FrozenBoardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					kind={board.kind}
+					subjectId={board.subjectId}
+					versionId={board.versionId}
+					onOpenLive={() => openBoard({ ...board, versionId: undefined })}
+				/>
+			);
+		}
 
 		if (board.kind === "run" || board.kind === "task_run") {
 			// The two bodies that read a trace. `runId` is optional on the record
@@ -2564,9 +2666,11 @@ export function GraphDetailPage() {
 		// behind it to put back, which is what `subject_id` buys.
 		if (declaredPage(id)) {
 			setActiveBoardId(id);
+			boardPage.setPageId(id);
 			return;
 		}
 		setActiveBoardId(null);
+		boardPage.setPageId(null);
 		if (id === GRAPH_PAGE_ID) {
 			setWorkKind(null);
 			setGlobalModelOpen(false);
@@ -2610,6 +2714,7 @@ export function GraphDetailPage() {
 			// Closing the focused board hands the strip back to whatever was
 			// behind it, rather than to the board's own neighbour.
 			setActiveBoardId((current) => (current === id ? null : current));
+			if (boardPage.pageId === id) boardPage.setPageId(null);
 			return;
 		}
 		const page = parseBoardPageId(id);

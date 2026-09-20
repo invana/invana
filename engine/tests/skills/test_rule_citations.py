@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph
@@ -16,6 +17,7 @@ from invana.apps.skills.managers import RuleManager
 from invana.apps.skills.schemas import RuleCreate, RuleUpdate
 from invana.core.auth.models import User
 from invana.runtime.managers import RuleCitationManager
+from invana.runtime.managers.rule_citations import offered_rules
 from invana.runtime.models import TaskRun
 
 rules = RuleManager()
@@ -126,3 +128,61 @@ async def test_a_rule_nobody_was_offered_reads_zero_on_both(session: AsyncSessio
     assert report.total == 0
     assert [v.cited for v in report.versions] == [0]
     assert report.items == []
+
+
+async def test_a_step_row_resolves_both_halves_to_statements(session: AsyncSession, graph: Graph, user: User) -> None:
+    """RU12 — offered and cited each come back as the wording, beside the rule to open."""
+    rule = await rules.create(
+        session,
+        graph_id=graph.id,
+        project_id=None,
+        payload=RuleCreate(statement="Prices are in rupees."),
+        actor_id=user.id,
+    )
+    ignored = await rules.create(
+        session,
+        graph_id=graph.id,
+        project_id=None,
+        payload=RuleCreate(statement="Offered, never cited."),
+        actor_id=user.id,
+    )
+    v1 = rule.current_version_id
+    await _cite(session, graph, [v1], offered=[v1, ignored.current_version_id])
+    step = await _steps_of(session, graph)
+
+    resolved = await offered_rules(session, steps=step)
+
+    offered = [resolved[i] for i in step[0].rules_offered]
+    assert [r.statement for r in offered] == ["Prices are in rupees.", "Offered, never cited."]
+    # The rule, not the version — a step row shows the statement and opens the board.
+    assert [r.rule_id for r in offered] == [rule.id, ignored.id]
+
+    # Rewording afterwards leaves the row saying what the step was actually given.
+    await rules.update(session, rule=rule, payload=RuleUpdate(statement="Prices are in INR."), actor_id=user.id)
+    again = await offered_rules(session, steps=step)
+    assert again[v1].statement == "Prices are in rupees."
+
+
+async def test_a_version_whose_rule_is_gone_resolves_to_nothing(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """The negative: an id that resolves to no statement is dropped, never drawn as an id."""
+    rule = await rules.create(
+        session, graph_id=graph.id, project_id=None, payload=RuleCreate(statement="Gone."), actor_id=user.id
+    )
+    v1 = rule.current_version_id
+    await _cite(session, graph, [v1])
+    await session.delete(rule)
+    await session.flush()
+    step = await _steps_of(session, graph)
+
+    resolved = await offered_rules(session, steps=step)
+
+    assert resolved == {}
+    assert [resolved[i] for i in step[0].rules_cited if i in resolved] == []
+
+
+async def _steps_of(session: AsyncSession, graph: Graph) -> list[TaskRun]:
+    """The step rows of this graph — what a tree or a trace hands the resolver."""
+    stmt = select(TaskRun).where(TaskRun.graph_id == graph.id, TaskRun.parent_run_id.is_not(None))
+    return list((await session.execute(stmt)).scalars().all())

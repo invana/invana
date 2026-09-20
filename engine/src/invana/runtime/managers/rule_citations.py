@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.skills.managers import RuleManager
 from invana.apps.skills.models import Rule
-from invana.apps.skills.schemas import RuleCitation, RuleCitationsResponse, RuleVersionCitations
+from invana.apps.skills.querysets import RuleVersionQuerySet
+from invana.apps.skills.schemas import (
+    OfferedRule,
+    RuleCitation,
+    RuleCitationsResponse,
+    RuleVersionCitations,
+)
 from invana.runtime.querysets import TaskRunQuerySet
 
 
@@ -85,3 +91,27 @@ class RuleCitationManager:
             ],
             items=items,
         )
+
+
+async def offered_rules(session: AsyncSession, *, steps) -> dict[str, OfferedRule]:
+    """``rule_version_id`` → the statement that was offered, and the rule to open.
+
+    One resolve for both halves of [RU7](docs/for-developers/modules/skills/features/rules.md)'s
+    pair, over every step of a tree or a trace, so the two surfaces that draw a
+    step row ask the same question once each rather than once per row
+    ([RU12](docs/for-developers/modules/skills/features/rules.md)).
+
+    A version whose rule has been deleted resolves to nothing, and the caller
+    drops it: a step row shows statements, and an id is not one.
+    """
+    ids: set[str] = set()
+    for step in steps:
+        ids.update(step.rules_offered or [])
+        ids.update(step.rules_cited or [])
+    if not ids:
+        return {}
+    rows = await RuleVersionQuerySet().statements_by_id(session, list(ids))
+    return {
+        version_id: OfferedRule(rule_id=rule_id, statement=statement)
+        for version_id, (rule_id, statement) in rows.items()
+    }

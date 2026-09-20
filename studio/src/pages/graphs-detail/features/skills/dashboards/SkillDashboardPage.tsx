@@ -19,6 +19,7 @@ import {
 	useSkillVersionsQuery,
 	useSkillsQuery,
 } from "@/hooks/queries/useSkills";
+import { useReport } from "@/pages/graphs-detail/features/boards";
 import { SkillFlowPanel } from "@/pages/graphs-detail/features/skills/dashboards/SkillFlowPanel";
 import { SKILL_ACTIONS } from "@/pages/graphs-detail/features/skills/dashboards/shared";
 import {
@@ -94,6 +95,10 @@ export function SkillDashboardPage({
 		],
 	);
 
+	// `Save report` on the header, and the act behind it (B6). The document
+	// it keeps is `spec` — this page's reading, resolved — never the subject.
+	const report = useReport(spec);
+
 	if (skills.isLoading) {
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -101,7 +106,7 @@ export function SkillDashboardPage({
 			</div>
 		);
 	}
-	if (!skill || !spec) {
+	if (!skill || !spec || !report) {
 		return (
 			<EmptyState
 				className="h-full"
@@ -114,12 +119,13 @@ export function SkillDashboardPage({
 	return (
 		<Dashboard<SkillPanels>
 			className="h-full min-h-0 overflow-y-auto p-3"
-			spec={spec}
+			spec={report.spec}
 			// Skills' own strip, mounted rather than redrawn: the drawer and the
 			// board would otherwise be two drawings of one plan (SK16).
 			registry={{ skillFlow: SkillFlowPanel }}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
+				if (report.handle(id)) return;
 				switch (id) {
 					case SKILL_ACTIONS.view:
 						if (ctx?.option) setView(ctx.option);

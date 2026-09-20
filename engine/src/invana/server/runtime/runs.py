@@ -23,6 +23,7 @@ from invana.core.db import get_session
 from invana.runtime import emissions, services
 from invana.runtime.catalogue import CATALOGUE
 from invana.runtime.interpreter import TaskRuntime
+from invana.runtime.managers.rule_citations import offered_rules
 from invana.runtime.models import RunStatus, TaskPrompt
 from invana.runtime.projections import (
     Shape,
@@ -372,6 +373,9 @@ async def get_trace(
                 )
             }
     priced = [step.cost_usd for step in steps if step.cost_usd is not None]
+    # A statement, never an id: the wording each step was given, resolved once
+    # for the whole trace (RU12).
+    rules = await offered_rules(session, steps=steps)
 
     trace_steps = [
         TraceStep(
@@ -399,6 +403,8 @@ async def get_trace(
             result=step.result,
             skills_offered=step.skills_offered or [],
             skills_applied=step.skills_applied or [],
+            rules_offered=[rules[r] for r in (step.rules_offered or []) if r in rules],
+            rules_cited=[rules[r] for r in (step.rules_cited or []) if r in rules],
             child_run_id=delegated.get(step.id),
         )
         for step in steps

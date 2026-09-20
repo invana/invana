@@ -7,6 +7,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from invana.apps.skills.schemas import OfferedRule
+
 
 class RunNodeRead(BaseModel):
     """One node of a run, read as a row of the trace."""
@@ -198,6 +200,10 @@ class TraceStep(BaseModel):
     # the model's own report (RT3).
     skills_offered: list = Field(default_factory=list)
     skills_applied: list = Field(default_factory=list)
+    #: The same pair for rules, already resolved to the statements the step was
+    #: given — a rule is only readable as its wording, never as an id (RU12).
+    rules_offered: list[OfferedRule] = Field(default_factory=list)
+    rules_cited: list[OfferedRule] = Field(default_factory=list)
     #: The run this node delegated, if it delegated one. **Derived** — a child
     #: names its delegating node in `parent_run_id`, so the id is read from the
     #: tree rather than stored a second time where it could disagree.

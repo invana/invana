@@ -9,6 +9,8 @@
 //           in code; the word *task* never means this in the UI.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { OfferedRule } from "@/types/skills";
+
 // ── Agents ───────────────────────────────────────────────────────────────────
 
 export type AgentKind = "seeded" | "authored" | "spawned";
@@ -274,6 +276,10 @@ export interface ActivityNode {
 	skills_offered: string[];
 	/** A self-report: the model says it followed these. The badge says *reported*. */
 	skills_applied: string[];
+	/** A fact: these statements were in the prompt (RU7). */
+	rules_offered: OfferedRule[];
+	/** A self-report: the model says it followed these. A subset of the above (RU12). */
+	rules_cited: OfferedRule[];
 	tokens_in: number | null;
 	tokens_out: number | null;
 	at: string | null;

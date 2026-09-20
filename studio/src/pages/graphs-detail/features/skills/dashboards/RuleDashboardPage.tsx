@@ -11,6 +11,7 @@ import {
 	useRuleCitationsQuery,
 	useRulesQuery,
 } from "@/hooks/queries/useSkills";
+import { useReport } from "@/pages/graphs-detail/features/boards";
 import { ruleDashboardSpec } from "@/pages/graphs-detail/features/skills/dashboards/ruleDashboardSpec";
 import { SKILL_ACTIONS } from "@/pages/graphs-detail/features/skills/dashboards/shared";
 import { DASHBOARD_ICONS } from "@/pages/graphs-detail/shared/dashboardIcons";
@@ -47,6 +48,10 @@ export function RuleDashboardPage({
 		[rule, citations.data, view],
 	);
 
+	// `Save report` on the header, and the act behind it (B6). The document
+	// it keeps is `spec` — this page's reading, resolved — never the subject.
+	const report = useReport(spec);
+
 	if (rules.isLoading) {
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -54,7 +59,7 @@ export function RuleDashboardPage({
 			</div>
 		);
 	}
-	if (!rule || !spec) {
+	if (!rule || !spec || !report) {
 		return (
 			<EmptyState
 				className="h-full"
@@ -67,9 +72,10 @@ export function RuleDashboardPage({
 	return (
 		<Dashboard
 			className="h-full min-h-0 overflow-y-auto p-3"
-			spec={spec}
+			spec={report.spec}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
+				if (report.handle(id)) return;
 				switch (id) {
 					case SKILL_ACTIONS.view:
 						if (ctx?.option) setView(ctx.option);

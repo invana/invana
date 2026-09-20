@@ -49,3 +49,16 @@ export type {
 	DeclaredKind,
 	DeclaredKindSpec,
 } from "@/pages/graphs-detail/features/boards/boardKinds";
+
+// A report — the act that keeps a live dashboard's numbers, and the page that
+// reads one back (boards-migration.md B6).
+export { FrozenBoardPage } from "@/pages/graphs-detail/features/boards/FrozenBoardPage";
+export {
+	DeclaredBoardContext,
+	SAVE_REPORT_ACTION,
+	useReport,
+} from "@/pages/graphs-detail/features/boards/useReport";
+export type {
+	DeclaredBoardValue,
+	Report,
+} from "@/pages/graphs-detail/features/boards/useReport";

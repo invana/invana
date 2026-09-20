@@ -417,6 +417,20 @@ export interface Rule {
 	updated_at: string;
 }
 
+/**
+ * One rule as it reached a step — the wording, and the rule to open
+ * ([RU12](../../../docs/for-developers/modules/skills/features/rules.md)).
+ *
+ * `statement` is the **version's** wording, resolved by the engine from the
+ * `rule_version_id` the step recorded, so rewording the rule never rewrites
+ * what a past step was given. `rule_id` is what `More` opens, because a board
+ * is bound to the rule rather than to one of its versions.
+ */
+export interface OfferedRule {
+	rule_id: string;
+	statement: string;
+}
+
 export interface RuleCreate {
 	statement: string;
 	order?: number;

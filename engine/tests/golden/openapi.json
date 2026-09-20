@@ -458,9 +458,17 @@
           "rules_cited": {
             "default": [],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/OfferedRule"
             },
             "title": "Rules Cited",
+            "type": "array"
+          },
+          "rules_offered": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OfferedRule"
+            },
+            "title": "Rules Offered",
             "type": "array"
           },
           "run_id": {
@@ -5634,6 +5642,85 @@
         "title": "LensUsageRead",
         "type": "object"
       },
+      "LifecycleAct": {
+        "description": "The two acts that disturb open work. Resume takes nothing away, so it has\nno preview ([LC10](docs/for-developers/modules/agents/features/lifecycle.md)).",
+        "enum": [
+          "pause",
+          "retire"
+        ],
+        "title": "LifecycleAct",
+        "type": "string"
+      },
+      "LifecycleEffect": {
+        "description": "What an act does to one piece of open work.\n\nA closed vocabulary, because a sentence per row is a sentence nobody can\ncompare ([LC9](docs/for-developers/modules/agents/features/lifecycle.md)).",
+        "enum": [
+          "finishes",
+          "blocked",
+          "unchanged",
+          "refused"
+        ],
+        "title": "LifecycleEffect",
+        "type": "string"
+      },
+      "LifecycleItem": {
+        "description": "One piece of open work, and what the act would do to it.",
+        "properties": {
+          "effect": {
+            "$ref": "#/components/schemas/LifecycleEffect"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "effect",
+          "note"
+        ],
+        "title": "LifecycleItem",
+        "type": "object"
+      },
+      "LifecyclePreview": {
+        "description": "What `Pause` or `Retire` has to name before it happens.\n\nOne shape for both acts ([LC8](docs/for-developers/modules/agents/features/lifecycle.md)):\nthe same open work, carrying the effect *this* act would have on it.",
+        "properties": {
+          "act": {
+            "$ref": "#/components/schemas/LifecycleAct"
+          },
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LifecycleItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent_id",
+          "act",
+          "items"
+        ],
+        "title": "LifecyclePreview",
+        "type": "object"
+      },
       "LinkDeclare": {
         "properties": {
           "description": {
@@ -6545,6 +6632,25 @@
           }
         },
         "title": "NodeTypeUpdate",
+        "type": "object"
+      },
+      "OfferedRule": {
+        "description": "One rule as it reached a step \u2014 the wording, and the rule to open.\n\n``statement`` is the **version's** wording, resolved from the\n``rule_version_id`` the step recorded, so rewording or deactivating the rule\nnever rewrites what a past step was given\n([RU4 \u00b7 RU12](docs/for-developers/modules/skills/features/rules.md)).\n``rule_id`` rides beside it because a board is bound to the rule, not to one\nof its versions \u2014 a step row shows the statement and opens the rule\n([RU11](docs/for-developers/modules/skills/features/rules.md)).\n\nIt lives here rather than beside the step schemas that carry it: a step is a\n``runtime`` row and a rule is this app's record, and **an app may not import\nthe runtime** (migration-plan \u00a718.1.1 S1). The runtime reads down to it.",
+        "properties": {
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "statement"
+        ],
+        "title": "OfferedRule",
         "type": "object"
       },
       "OnBehalfOfRef": {
@@ -7769,41 +7875,6 @@
           "answer"
         ],
         "title": "ResumeTaskRun",
-        "type": "object"
-      },
-      "RetirePreview": {
-        "description": "What `Retire` has to name before it happens \u2014 the open tasks.",
-        "properties": {
-          "agent_id": {
-            "title": "Agent Id",
-            "type": "string"
-          },
-          "open_task_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Open Task Ids",
-            "type": "array"
-          },
-          "open_task_titles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Open Task Titles",
-            "type": "array"
-          },
-          "session_count": {
-            "title": "Session Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "agent_id",
-          "open_task_ids",
-          "open_task_titles",
-          "session_count"
-        ],
-        "title": "RetirePreview",
         "type": "object"
       },
       "RetireRequest": {
@@ -13003,6 +13074,20 @@
             ],
             "title": "Result"
           },
+          "rules_cited": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedRule"
+            },
+            "title": "Rules Cited",
+            "type": "array"
+          },
+          "rules_offered": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedRule"
+            },
+            "title": "Rules Offered",
+            "type": "array"
+          },
           "seq": {
             "title": "Seq",
             "type": "integer"
@@ -15335,6 +15420,74 @@
       }
     },
     "/api/v1/u/{username}/{graphSlug}/agents/{agent_id}/pause": {
+      "get": {
+        "description": "What pausing would do. Pausing blocks the same todos retiring blocks, so\nit names them the same way before it happens (LC10).",
+        "operationId": "preview_pause_api_v1_u__username___graphSlug__agents__agent_id__pause_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Pause",
+        "tags": [
+          "agents"
+        ]
+      },
       "post": {
         "operationId": "pause_agent_api_v1_u__username___graphSlug__agents__agent_id__pause_post",
         "parameters": [
@@ -15474,7 +15627,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/agents/{agent_id}/retire": {
       "get": {
-        "description": "What retiring would do. The confirm dialog **names the open tasks** \u2014\na count is not enough to decide with.",
+        "description": "What retiring would do. The confirm dialog **names the open work item by\nitem** \u2014 a count is not enough to decide with (LC6).",
         "operationId": "preview_retire_api_v1_u__username___graphSlug__agents__agent_id__retire_get",
         "parameters": [
           {
@@ -15514,7 +15667,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RetirePreview"
+                  "$ref": "#/components/schemas/LifecyclePreview"
                 }
               }
             },

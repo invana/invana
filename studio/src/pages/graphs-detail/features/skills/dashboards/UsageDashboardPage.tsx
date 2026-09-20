@@ -9,6 +9,7 @@
  */
 
 import { useSkillUsageQuery, useSkillsQuery } from "@/hooks/queries/useSkills";
+import { useReport } from "@/pages/graphs-detail/features/boards";
 import { SKILL_ACTIONS } from "@/pages/graphs-detail/features/skills/dashboards/shared";
 import { usageDashboardSpec } from "@/pages/graphs-detail/features/skills/dashboards/usageDashboardSpec";
 import { DASHBOARD_ICONS } from "@/pages/graphs-detail/shared/dashboardIcons";
@@ -49,6 +50,10 @@ export function UsageDashboardPage({
 		[skill, usage.data, view, version],
 	);
 
+	// `Save report` on the header, and the act behind it (B6). The document
+	// it keeps is `spec` — this page's reading, resolved — never the subject.
+	const report = useReport(spec);
+
 	if (skills.isLoading || usage.isLoading) {
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -56,7 +61,7 @@ export function UsageDashboardPage({
 			</div>
 		);
 	}
-	if (!skill || !spec) {
+	if (!skill || !spec || !report) {
 		return (
 			<EmptyState
 				className="h-full"
@@ -69,9 +74,10 @@ export function UsageDashboardPage({
 	return (
 		<Dashboard
 			className="h-full min-h-0 overflow-y-auto p-3"
-			spec={spec}
+			spec={report.spec}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
+				if (report.handle(id)) return;
 				switch (id) {
 					case SKILL_ACTIONS.view:
 						if (ctx?.option) setView(ctx.option);
