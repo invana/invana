@@ -13,14 +13,18 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import (
+    EdgeTypeDefinition,
     GraphModel,
     GraphVersion,
     ModelLink,
+    NodeTypeDefinition,
     PropertyKeyDefinition,
 )
+from invana.apps.modeller.solve import ANCHOR_EDGE
 
 
 class CatalogueQuerySet:
@@ -59,6 +63,50 @@ class CatalogueQuerySet:
             for version_id, model_name, version_label, axes in rows
         ]
 
+    async def published_type_names(
+        self, session: AsyncSession, graph_id: str
+    ) -> list[tuple[str, str | None, dict[str, Any], list[str]]]:
+        """``(model name, version label, axes, type names)`` per active version.
+
+        The types are what makes an authored model a **bound** rather than a
+        label: a rule naming ``Deals@*`` narrows the types ``Deals`` declares,
+        applied to the version the run is actually grounded on
+        ([GV33](docs/for-developers/modules/govern/spec.md)). Node and edge
+        types come back in one list because the connector bounds both and a
+        lens that reached only nodes would be a bound with a hole in it.
+
+        Separate from :meth:`published_versions`, which reads *property* names
+        for the exclusion picker. Two reads rather than one wide join, because
+        the picker wants properties per version and this wants types, and a
+        row-multiplying join of both is the sort of read that is cheap until a
+        Graph has thirty models.
+        """
+        stmt = (
+            select(GraphVersion.id, GraphModel.name, GraphVersion.version, GraphVersion.axes)
+            .join(GraphModel, GraphModel.id == GraphVersion.model_id)
+            .where(GraphModel.graph_id == graph_id, GraphVersion.status == "active")
+            .order_by(GraphModel.name, GraphVersion.created_at)
+        )
+        rows = (await session.execute(stmt)).all()
+        if not rows:
+            return []
+
+        version_ids = [row[0] for row in rows]
+        by_version: dict[str, list[str]] = {}
+        for model in (NodeTypeDefinition, EdgeTypeDefinition):
+            found = (
+                await session.execute(
+                    select(model.version_id, model.name).where(model.version_id.in_(version_ids)).order_by(model.name)
+                )
+            ).all()
+            for version_id, name in found:
+                by_version.setdefault(version_id, []).append(name)
+
+        return [
+            (model_name, version_label, axes or {}, by_version.get(version_id, []))
+            for version_id, model_name, version_label, axes in rows
+        ]
+
     async def version_label(self, session: AsyncSession, version_id: str) -> tuple[str, str | None] | None:
         """``(model name, version label)`` for one version — the address's two parts.
 
@@ -90,16 +138,54 @@ class CatalogueQuerySet:
         permitted or denied whole either way — *no links* is a real narrowing,
         and it is what `Nothing leaves` and half the worlds in the design say.
         """
+        return [name for name, _ in await self.stitch_bindings(session, graph_id)]
+
+    async def stitch_bindings(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str]]:
+        """``(stitch name, the edge type it writes)`` — the address and what it bounds.
+
+        **Only stitches whose endpoint versions are both still active.** A model
+        that republishes leaves its old stitches behind, bound to versions
+        nothing is grounded on any more: they are declarations a run can never
+        engage, and offering one in the picker is offering a bound that cannot
+        bind. It is also the second way two rows reach one address —
+        [GV24](docs/for-developers/modules/govern/spec.md) removed the first by
+        putting the edge type in the address, and the address carries no
+        version, so the same stitch re-declared against a new version collides
+        with its predecessor. Filtering to live endpoints removes both, and the
+        ``dict`` below removes any that are left.
+
+        An anchor writes ``SAME_AS`` (``modeller.solve.ANCHOR_EDGE``), so naming
+        one anchor bounds the type every anchor writes. That is the type grain
+        being coarser than the stitch grain rather than a mistake — the
+        connector bounds types, and a finer bound would need an edge property
+        no anchor carries.
+        """
+        source = aliased(GraphVersion)
+        target = aliased(GraphVersion)
         stmt = (
             select(ModelLink.source_type, ModelLink.target_type, ModelLink.edge_type)
-            .where(ModelLink.graph_id == graph_id, ModelLink.status == "active")
+            .join(source, source.id == ModelLink.source_version_id)
+            .join(target, target.id == ModelLink.target_version_id)
+            .where(
+                ModelLink.graph_id == graph_id,
+                ModelLink.status == "active",
+                source.status == "active",
+                target.status == "active",
+            )
             .order_by(ModelLink.source_type, ModelLink.target_type, ModelLink.edge_type)
         )
         rows = (await session.execute(stmt)).all()
-        return [
-            f"{source}_{target}@{edge_type}".lower() if edge_type else f"{source}_{target}".lower()
-            for source, target, edge_type in rows
-        ]
+        # A dict rather than a set: the order the query gave is what the picker
+        # lists, and a set would reshuffle it on every call.
+        out: dict[str, str] = {}
+        for source_type, target_type, edge_type in rows:
+            name = (
+                f"{source_type}_{target_type}@{edge_type}".lower()
+                if edge_type
+                else f"{source_type}_{target_type}".lower()
+            )
+            out.setdefault(name, edge_type or ANCHOR_EDGE)
+        return list(out.items())
 
     async def provider_models(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str]]:
         """``(provider row name, model id)`` — the two segments after ``llm/``."""

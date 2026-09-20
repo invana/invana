@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.govern.addressing import GOVERNED_LAYERS, Layer, matches
-from invana.apps.govern.query_lens import model_address
+from invana.apps.govern.query_lens import ModelBinding, model_address
 from invana.apps.govern.querysets.catalogue import CatalogueQuerySet
 
 #: Fixed vocabularies. These are not configuration — they are the kinds of
@@ -163,6 +163,40 @@ class CatalogueResolver:
             if row_id == provider_id:
                 return f"{Layer.llm.value}/{name}/{model_id}"
         return None
+
+    async def model_bindings(
+        self, session: AsyncSession, *, graph_id: str, excluding: str | None = None
+    ) -> tuple[ModelBinding, ...]:
+        """Every published version a rule could name, with the types it declares.
+
+        What makes an authored model a **bound** and not only something the
+        picker offers ([GV33](docs/for-developers/modules/govern/spec.md)): a
+        run is grounded on the introspected mirror, and a rule naming
+        ``Deals@*`` narrows the types ``Deals`` declares, sliced along that
+        model's axes.
+
+        ``excluding`` drops the grounding version's own address — it is the
+        fallback the resolution starts from, and reading it a second time would
+        let its own *not narrowed* verdict widen a bound another model named.
+        """
+        out: list[ModelBinding] = []
+        for model_name, version_label, axes, type_names in await self.querysets.published_type_names(session, graph_id):
+            address = model_address(model_name=model_name, version_label=version_label)
+            if address == excluding:
+                continue
+            out.append(ModelBinding(address=address, types=tuple(type_names), axes=axes or {}))
+
+        # The stitches too, and for the same reason. The edges that cross two
+        # models belong to neither of them, so a world naming all four of a
+        # Graph's models still could not traverse between them — the crossing
+        # edge types would fall to the grounding version, and a closed layer
+        # would leave them out. A stitch is its own participant
+        # ([GV24](docs/for-developers/modules/govern/spec.md)), so it is its own
+        # binding, bounding the one edge type it writes. It carries no axes: a
+        # stitch is permitted or denied whole, never sliced.
+        for stitch_name, edge_type in await self.querysets.stitch_bindings(session, graph_id):
+            out.append(ModelBinding(address=f"{Layer.graph_data.value}/stitch/{stitch_name}", types=(edge_type,)))
+        return tuple(out)
 
     async def version_address(self, session: AsyncSession, *, version_id: str) -> str | None:
         """``graph_data/model/AirRoutes@1.0.1`` for the version a run is grounded on.

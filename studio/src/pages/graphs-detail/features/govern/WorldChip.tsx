@@ -42,6 +42,12 @@ import { AlertTriangle } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
+/**
+ * The rules GR13 resolves — a model version is the one participant a world can
+ * name that the Graph can stop publishing underneath it.
+ */
+const MODEL_PREFIX = "graph_data/model/";
+
 export interface WorldChipProps {
 	username?: string;
 	graphSlug?: string;
@@ -70,13 +76,25 @@ export function WorldChip({
 	// What each world names that the Graph no longer has. Resolved against the
 	// live catalogue (GV21) rather than stored, because a version is unpublished
 	// long after the world that named it was written.
+	//
+	// **A wildcard is checked like any other pattern.** `Deals@*` is the form
+	// the picker teaches — *every published version, survives the next publish*
+	// ([addressing.ts](./addressing.ts)) — so exempting patterns that contain a
+	// `*` would exempt almost every world anyone authors, and GR13 would refuse
+	// nothing. It is the *resolution* that decides: a pattern reaching no live
+	// participant names something this Graph no longer publishes.
+	//
+	// **Scoped to `graph_data/model/…`**, which is what GR13 is about. A layer
+	// with nothing configured is not a stale world: `third_party` is
+	// deliberately empty until endpoints are rows of their own, so an allow that
+	// reaches into it matches nothing and is still perfectly askable.
 	const stale = useMemo(() => {
 		const addresses = (catalogue.data?.items ?? []).map((p) => p.address);
 		if (!addresses.length) return new Map<string, string[]>();
 		const out = new Map<string, string[]>();
 		for (const world of worlds) {
 			const missing = (world.rules ?? [])
-				.filter((r) => r.allow && !r.match.includes("*"))
+				.filter((r) => r.allow && r.match.startsWith(MODEL_PREFIX))
 				.map((r) => r.match)
 				.filter((match) => !addresses.some((a) => matches(match, a)));
 			if (missing.length) out.set(world.id, missing);

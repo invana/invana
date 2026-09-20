@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from invana.apps.govern.managers.touch import TouchManager
 from invana.apps.govern.models import TouchDirection
-from invana.apps.govern.query_lens import build_query_lens, model_address
+from invana.apps.govern.query_lens import ModelBinding, build_query_lens, model_address
 from invana.apps.govern.rules import Closure, Effective, Layer, Rule, compose, from_snapshot
 from invana.apps.graphs.models import Graph
 from invana.apps.llm.grounding import render_model_context
@@ -310,3 +310,98 @@ def test_the_address_is_the_one_the_catalogue_lists() -> None:
     """A second spelling of an address would be a second participant (GV4)."""
     assert model_address(model_name="Airways", version_label="1.0.0") == ADDRESS
     assert model_address(model_name="Airways", version_label=None) == "graph_data/model/Airways"
+
+
+# ── a rule names one model, the run is grounded on another ───────────────────
+
+
+class TestAModelNamedByARuleBindsTheTypesItDeclares:
+    """[GV33] — the half that made every four-model world answer *cannot answer*.
+
+    A run is grounded on the introspected mirror, because it is the one model
+    whose types cover what an arbitrary query can reach. A world names the
+    **authored** models, so its rules match an address the run never engages:
+    before this, `Deals@*` froze into the snapshot and narrowed nothing, and a
+    world that closed `graph_data` refused every read.
+
+    ``version`` here stands in for the mirror — the run's grounding — and the
+    bindings for what the Graph publishes beside it.
+    """
+
+    DEALS = ModelBinding(
+        address="graph_data/model/Deals@1.0.0",
+        types=("Route",),
+        axes={"time": {"property": "observed_at"}},
+    )
+
+    def test_a_rule_on_another_model_excludes_that_models_types(self, version: GraphVersion) -> None:
+        """*Price-blind* — the exclusion reaches `Route` although the rule never
+        names the version the run is grounded on."""
+        lens = Effective(
+            rules=[Rule(match="graph_data/model/Deals@*", allow=True, properties={"exclude": ["revenue"]})]
+        )
+
+        compiled = build_query_lens(lens, version=version, verdict=lens.decide(ADDRESS), bindings=[self.DEALS])
+
+        route = compiled.bound_for("Route")
+        assert route is not None and route.narrows_structure
+        assert "revenue" not in route.permitted
+        # `Airport` is not one of the named model's types, so nothing reached it.
+        airport = compiled.bound_for("Airport")
+        assert airport is not None and not airport.narrows_structure
+
+    def test_a_closed_layer_admits_the_named_models_types_and_no_others(self, version: GraphVersion) -> None:
+        """*EU · H1 2026* — closing the layer and naming one model is a bound,
+        not a refusal, and it admits exactly what that model declares."""
+        lens = to_effective_like(
+            rules=[Rule(match="graph_data/model/Deals@*", allow=True, select={"time": {"from": "2026-01-01"}})],
+            closed={Layer.graph_data},
+        )
+
+        compiled = build_query_lens(lens, version=version, verdict=lens.decide(ADDRESS), bindings=[self.DEALS])
+
+        assert compiled.allowed_types == frozenset({"Route"})
+        assert not compiled.allows_type("Airport")
+        route = compiled.bound_for("Route")
+        assert route is not None and route.predicates is not None
+        assert [c.property for c in route.predicates.conditions] == ["observed_at"]
+
+    def test_the_slice_compiles_against_the_named_models_axes(self, version: GraphVersion) -> None:
+        """The mirror declares no axes, so resolving the slice against it would
+        compile to nothing and read as *nobody narrowed it* ([GV14])."""
+        mirror_without_axes = version
+        mirror_without_axes.axes = {}
+        lens = Effective(
+            rules=[Rule(match="graph_data/model/Deals@*", allow=True, select={"time": {"to": "2026-06-30"}})]
+        )
+
+        compiled = build_query_lens(
+            lens, version=mirror_without_axes, verdict=lens.decide(ADDRESS), bindings=[self.DEALS]
+        )
+
+        route = compiled.bound_for("Route")
+        assert route is not None and route.predicates is not None
+        assert [c.property for c in route.predicates.conditions] == ["observed_at"]
+
+    def test_a_model_no_rule_reached_says_nothing_about_its_types(self, version: GraphVersion) -> None:
+        """A binding nobody wrote a rule about must not narrow, and must not
+        widen — it is simply silent ([GV7])."""
+        lens = Effective(
+            rules=[Rule(match="graph_data/model/Elsewhere@*", allow=True, properties={"exclude": ["revenue"]})]
+        )
+
+        compiled = build_query_lens(lens, version=version, verdict=lens.decide(ADDRESS), bindings=[self.DEALS])
+
+        assert compiled.is_empty
+
+    def test_a_deny_on_a_named_model_removes_its_types(self, version: GraphVersion) -> None:
+        """Deny wins at any specificity ([GV5]), one grain down: the type goes."""
+        lens = to_effective_like(
+            rules=[Rule(match=ADDRESS, allow=True), Rule(match="graph_data/model/Deals@*", allow=False)],
+            closed={Layer.graph_data},
+        )
+
+        compiled = build_query_lens(lens, version=version, verdict=lens.decide(ADDRESS), bindings=[self.DEALS])
+
+        assert not compiled.allows_type("Route")
+        assert compiled.allows_type("Airport")

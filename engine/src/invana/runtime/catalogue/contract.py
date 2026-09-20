@@ -311,10 +311,22 @@ async def engage(ctx: TaskContext, v: RunVars, *, address: str) -> Verdict:
     if v.governor is None:
         return Verdict(decision=Decision.allowed, why="not narrowed")
 
-    verdict = v.governor.check(address)
+    return await engaged(ctx, v, address=address, verdict=v.governor.check(address))
+
+
+async def engaged(ctx: TaskContext, v: RunVars, *, address: str, verdict: Verdict) -> Verdict:
+    """:func:`engage`'s tail, for a caller that has already decided.
+
+    A graph read resolves the models a world named before it can say whether
+    there is anything left to read ([GV33]), so it arrives here holding a
+    verdict rather than an address to check. The recording and the refusal are
+    the same either way — and they are here, once, because two places that end
+    a run in *cannot answer* would be two places to forget the ledger.
+    """
     if verdict.allowed:
         return verdict
 
+    assert v.governor is not None
     await v.governor.record(
         ctx.db,
         ctx.emitter,
@@ -482,6 +494,11 @@ class GraphCrossing:
     #: projection **before** execution. ``None`` narrows nothing, and the query
     #: then runs byte-identical ([GV7]).
     lens: QueryLens | None = None
+    #: The authored model versions whose rules reached this read
+    #: ([GV33](docs/for-developers/modules/govern/spec.md)). Recorded on the
+    #: touch, so a run can answer *what bound me* months later without
+    #: ``lens_snapshot`` carrying a copy of the schema.
+    bound_by: tuple[str, ...] = ()
 
     @property
     def governed(self) -> bool:
@@ -510,10 +527,58 @@ async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
             )
         return GraphCrossing()
 
-    verdict = await engage(ctx, v, address=address)
     assert v.grounding is not None
-    lens = build_query_lens(governor.effective, version=v.grounding, verdict=verdict) if governor else None
-    return GraphCrossing(address=address, verdict=verdict, lens=(lens if lens and not lens.is_empty else None))
+    if governor is None:
+        verdict = await engage(ctx, v, address=address)
+        return GraphCrossing(address=address, verdict=verdict)
+
+    # The authored models first: a rule naming one of them bounds the types it
+    # declares, and that is what decides whether this read has anything left
+    # ([GV33]). Compiling before deciding is the whole of the change — the
+    # grounding version's own address is often *not* what a world names.
+    bindings = await _catalogue.model_bindings(ctx.db, graph_id=v.graph.id, excluding=address)
+    own = governor.check(address)
+    lens = build_query_lens(governor.effective, version=v.grounding, verdict=own, bindings=bindings)
+    bound_by = tuple(b.address for b in bindings if governor.check(b.address).rule_matched is not None)
+
+    verdict = _graph_verdict(own, lens, bound_by)
+    await engaged(ctx, v, address=address, verdict=verdict)
+    return GraphCrossing(
+        address=address,
+        verdict=verdict,
+        lens=(lens if not lens.is_empty else None),
+        bound_by=bound_by,
+    )
+
+
+def _graph_verdict(own: Verdict, lens: QueryLens, bound_by: tuple[str, ...]) -> Verdict:
+    """The decision for the read, once the named models have been resolved.
+
+    A world that closes ``graph_data`` and names four authored models does not
+    name the mirror the run is grounded on, so ``own`` is a refusal — and taking
+    it at face value is what made every such world answer *cannot answer*
+    ([GV33]). What the world actually said is *these types and no others*, and
+    that is a bound, not a refusal.
+
+    **Only a closed-layer refusal is rescued.** ``rule_matched`` set means a
+    rule denied the grounding version by name, and deny wins at any specificity
+    ([GV5]) — a named model must not punch through it. And a rescue needs
+    something admitted: an allow-list that admits no type is a world with
+    nothing in view, which is a refusal however it was written.
+    """
+    if own.allowed or own.rule_matched is not None:
+        return own
+    if not lens.allowed_types:
+        return own
+    count = len(bound_by)
+    named = f"{count} participant{'' if count == 1 else 's'} this world names" if count else "this world"
+    return Verdict(
+        decision=Decision.allowed,
+        rule_matched=own.rule_matched,
+        # The count, not the list: `bound_by` rides the touch, and a `why` that
+        # names seventeen addresses is a sentence nobody reads.
+        why=f"bound to {len(lens.allowed_types)} type(s) by {named}",
+    )
 
 
 async def close_graph(
@@ -541,21 +606,28 @@ async def close_graph(
         verdict=crossing.verdict,
         direction=TouchDirection.into,
         volume={"rows": result.row_count},
-        applied=_applied(crossing.verdict, result),
+        applied=_applied(crossing.verdict, result, bound_by=crossing.bound_by),
         query={"generated_sha256": digests["generated"], "executed_sha256": digests["executed"]},
         duration_ms=result.execution_time_ms,
     )
 
 
-def _applied(verdict: Verdict, result) -> dict:
+def _applied(verdict: Verdict, result, *, bound_by: tuple[str, ...] = ()) -> dict:
     """What the lens did to this query, as the step dashboard reads it back.
 
     ``select`` is the slice the connector composed; ``properties_excluded`` is
     what the projection was rewritten to leave out, and ``projected`` names the
     returns it rewrote. Empty keys are dropped, so *nothing was narrowed* is an
     empty object rather than three empty lists claiming three narrowings.
+
+    ``models`` is what [GV33](docs/for-developers/modules/govern/spec.md) wants
+    kept: the authored versions whose rules reached this read. The resolution
+    happens at run open against the live catalogue, so recording the answer is
+    what lets a run say *what bound me* after one of those versions is archived.
     """
     out: dict = {}
+    if bound_by:
+        out["models"] = list(bound_by)
     if verdict.select:
         out["select"] = dict(verdict.select)
     if verdict.properties_excluded:

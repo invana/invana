@@ -20,6 +20,8 @@ to, and **records**, as the predicate composed into the query. The third,
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from invana.apps.govern.addressing import Layer
@@ -41,42 +43,163 @@ def model_address(*, model_name: str, version_label: str | None) -> str:
     return f"{Layer.graph_data.value}/model/{label}"
 
 
-def build_query_lens(effective: Effective, *, version: GraphVersion, verdict: Verdict) -> QueryLens:
+@dataclass(frozen=True, slots=True)
+class ModelBinding:
+    """One published version a rule can name — its address, its types, its axes.
+
+    A Graph's runs are grounded on the introspected ``global`` model, because it
+    is the one model whose types cover everything an arbitrary query can reach.
+    The authored models layered on top of it are still addressable, and
+    [GV33](docs/for-developers/modules/govern/spec.md) is what makes them
+    **bindable**: a rule naming ``Deals@*`` narrows the types ``Deals`` declares,
+    and slices them along *that* version's axes rather than the mirror's.
+    """
+
+    address: str
+    #: Node and edge types together — the connector bounds both.
+    types: tuple[str, ...] = ()
+    axes: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class _Governed:
+    """What ended up governing one type, and along which model's axes."""
+
+    verdict: Verdict
+    axes: dict[str, Any]
+    #: The model addresses whose rules reached this type — recorded on the touch
+    #: so a run can say what bound it without the snapshot copying the schema.
+    named_by: tuple[str, ...] = ()
+
+
+def build_query_lens(
+    effective: Effective,
+    *,
+    version: GraphVersion,
+    verdict: Verdict,
+    bindings: Sequence[ModelBinding] = (),
+) -> QueryLens:
     """What this lens lets a query on ``version`` read.
 
-    ``verdict`` is the decision already taken about the version's address, so
-    the check and the compilation cannot disagree about which rules matched.
+    ``verdict`` is the decision already taken about the grounding version's own
+    address, so the check and the compilation cannot disagree about which rules
+    matched. ``bindings`` are the **other** published versions of this Graph:
+    a rule naming one of them bounds the types it declares
+    ([GV33](docs/for-developers/modules/govern/spec.md)), which is what makes an
+    authored model a bound and not only something the picker offers.
 
     **A lens that narrows nothing returns an empty one**, and the query then
     executes byte-identical ([GV7]). That is not an optimisation: a rewritten
     query on an ungoverned Graph would change what every existing run does, and
     *nothing was narrowed* has to be visible as two equal digests.
     """
-    excluded = frozenset(verdict.properties_excluded)
-    slices = _predicates(verdict.select, axes=version.axes or {})
-    narrows = bool(excluded or slices) or Layer.graph_data in effective.closed_layers
+    declared = _declared_properties(version)
+    governed = resolve_types(effective, declared=tuple(declared), verdict=verdict, version=version, bindings=bindings)
 
+    closed = Layer.graph_data in effective.closed_layers
+    narrows = closed or any(g.verdict.properties_excluded or g.verdict.select for g in governed.values())
     if not narrows:
         return QueryLens()
 
-    declared = _declared_properties(version)
-    bounds = {
-        type_name: TypeBound(
+    bounds = {}
+    for type_name, properties in declared.items():
+        here = governed[type_name]
+        excluded = frozenset(here.verdict.properties_excluded) & frozenset(properties)
+        slices = _predicates(here.verdict.select, axes=here.axes)
+        bounds[type_name] = TypeBound(
             type_name=type_name,
             declared=frozenset(properties),
-            excluded=excluded & frozenset(properties),
+            excluded=excluded,
             # A type that does not carry the axis is not *on* the axis, so it is
             # left unsliced rather than predicated on a property it lacks — which
             # would return nothing and read as an empty world.
             predicates=_group([c for prop, c in slices if prop in properties]),
         )
-        for type_name, properties in declared.items()
-    }
+
     # Closing `graph_data` is what picking four models out of six means ([GV23]):
-    # only what the lens names is in view, and this run is grounded on one
-    # version, so its types are the whole of what it may read.
-    allowed = frozenset(declared) if Layer.graph_data in effective.closed_layers else None
+    # only what the lens names is in view. A type is in view when whatever
+    # governs it allows it — the model that named it, or the grounding version
+    # itself where no rule reached the type at all ([GV33]).
+    allowed = frozenset(name for name, g in governed.items() if g.verdict.allowed) if closed else None
     return QueryLens(bounds=bounds, allowed_types=allowed)
+
+
+def resolve_types(
+    effective: Effective,
+    *,
+    declared: Sequence[str],
+    verdict: Verdict,
+    version: GraphVersion,
+    bindings: Sequence[ModelBinding] = (),
+) -> dict[str, _Governed]:
+    """Which rule governs each type of the grounding version, and along whose axes.
+
+    A run is grounded on the introspected mirror, so every type it can reach is
+    one of *its* types. A rule that named an authored model reaches the types
+    **that** model declares, and brings that model's axes with it — the mirror
+    declares none, so a slice resolved against it would compile to nothing and
+    read as *nobody narrowed it* ([GV33] · [GV14]).
+
+    ``bindings`` must not include the grounding version itself: it is already
+    the fallback, and reading it twice would let its own *not narrowed* verdict
+    widen a bound some other model named.
+    """
+    fallback = _Governed(verdict=verdict, axes=version.axes or {})
+    out: dict[str, _Governed] = dict.fromkeys(declared, fallback)
+
+    for binding in bindings:
+        decided = effective.decide(binding.address)
+        if decided.allowed and decided.rule_matched is None:
+            # No rule reached this model, so it says nothing about its types.
+            # A denial with no rule is a closed layer speaking, and that is the
+            # grounding verdict's business rather than this model's.
+            continue
+        for type_name in binding.types:
+            current = out.get(type_name)
+            if current is None:
+                # A type the authored model declares and the mirror does not.
+                # The run cannot reach it, so there is nothing here to bound.
+                continue
+            out[type_name] = _first(decided, binding) if current is fallback else _merge(current, decided, binding)
+    return out
+
+
+def _first(decided: Verdict, binding: ModelBinding) -> _Governed:
+    return _Governed(verdict=decided, axes=binding.axes or {}, named_by=(binding.address,))
+
+
+def _merge(current: _Governed, decided: Verdict, binding: ModelBinding) -> _Governed:
+    """Two models declaring one type — narrowing accumulates, and deny wins.
+
+    The same reading [GV5](docs/for-developers/modules/govern/spec.md) and
+    [GV6](docs/for-developers/modules/govern/spec.md) already give a rule list.
+    Picking a winner between two bounds is the one resolution that could widen,
+    so there is no precedence here: the exclusions union, the selects merge, and
+    a denial on either side denies the type.
+    """
+    kept = current.verdict
+    if not decided.allowed:
+        winner = decided
+    elif not kept.allowed:
+        winner = kept
+    else:
+        winner = Verdict(
+            decision=kept.decision,
+            rule_matched=kept.rule_matched or decided.rule_matched,
+            why=kept.why,
+            properties_excluded=sorted({*kept.properties_excluded, *decided.properties_excluded}),
+            select={**decided.select, **kept.select},
+            may_send=kept.may_send,
+            egress_stated=kept.egress_stated,
+            options=kept.options,
+        )
+    return _Governed(
+        verdict=winner,
+        # The axes already in hand win: a type reached by two models keeps the
+        # first model's declaration rather than having it silently replaced.
+        axes={**(binding.axes or {}), **current.axes},
+        named_by=(*current.named_by, binding.address),
+    )
 
 
 def _declared_properties(version: GraphVersion) -> dict[str, tuple[str, ...]]:
