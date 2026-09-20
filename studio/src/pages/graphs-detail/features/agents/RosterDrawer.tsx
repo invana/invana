@@ -114,7 +114,7 @@ export function rosterDrawerSection(
 	return taskDrawerSection(
 		{
 			id: "roster",
-			label: "Roster",
+			label: "Agents",
 			icon: Bot,
 			trail: agentId ? <RosterTrail {...props} /> : undefined,
 			onBack: () => onOpenAgent(null),
@@ -479,7 +479,7 @@ function RosterBody({
 			<PanelStatusBar
 				left={
 					<>
-						<StatusCrumb active>Roster</StatusCrumb>
+						<StatusCrumb active>Agents</StatusCrumb>
 						<StatusCrumb
 							onClick={
 								selected && onOpenLineage

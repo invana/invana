@@ -3,7 +3,7 @@
  * ([PM6](../../../../../docs/for-developers/modules/agents/features/providers-and-models.md) ·
  * [GV18](../../../../../docs/for-developers/modules/govern/spec.md) · G32 · G33).
  *
- * `Roster` over `LLMs`, stacked, with no panel header above them: the first
+ * `Agents` over `LLMs`, stacked, with no panel header above them: the first
  * drawer header is the top of the column, and the breadcrumb already says which
  * panel is open (G16).
  *
