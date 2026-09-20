@@ -34,10 +34,12 @@ from invana.apps.govern.schemas import (
     LensUpdate,
     LensUsageRead,
     ParticipantRead,
+    RefusalRead,
     TouchesRead,
     TouchRead,
     ValidateRequest,
     ValidationRead,
+    WarningRead,
     WorldImpactRead,
 )
 from invana.apps.govern.validate import validate_draft
@@ -236,10 +238,16 @@ async def validate_lens(
         guardrails=await lenses.effective_guardrails(session, graph_id=graph.id, agent_id=payload.agent_id),
         catalogue=await catalogue_resolver.resolve(session, graph_id=graph.id),
     )
+    # Built field by field. `Refusal` and `Warning_` are `slots=True`
+    # dataclasses, so they carry no `__dict__` at all and reading one raises —
+    # which is what this route did on every call, refusal or not. The resolver
+    # behind it has 45 tests; none of them went through the view.
     return ValidationRead(
         ok=result.ok,
-        refusals=[r.__dict__ for r in result.refusals],  # type: ignore[arg-type]
-        warnings=[w.__dict__ for w in result.warnings],  # type: ignore[arg-type]
+        refusals=[
+            RefusalRead(code=r.code, rule=r.rule, message=r.message, recourse=r.recourse) for r in result.refusals
+        ],
+        warnings=[WarningRead(code=w.code, rule=w.rule, message=w.message) for w in result.warnings],
     )
 
 
