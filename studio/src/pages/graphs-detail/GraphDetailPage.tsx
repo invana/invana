@@ -36,8 +36,10 @@ import {
 } from "@/pages/graphs-detail/features/boards";
 import { useBoardVersions } from "@/pages/graphs-detail/features/boards";
 import {
-	DeclaredBoardContext,
+	DeclaredBoard,
 	FrozenBoardPage,
+	OpenBoardContext,
+	type RecordBoardKind,
 } from "@/pages/graphs-detail/features/boards";
 import {
 	type BoardPageHandle,
@@ -107,6 +109,7 @@ import { boardVersionsApi } from "@/services/api/boardVersions";
 import { boardsApi } from "@/services/api/boards";
 import { ApiError } from "@/services/api/client";
 import { explorerApi } from "@/services/api/explorer";
+import { runsApi } from "@/services/api/runs";
 import { sessionsApi } from "@/services/api/sessions";
 import { workflowsApi } from "@/services/api/work";
 import {
@@ -145,7 +148,7 @@ import type {
 	GraphCanvas,
 	GraphLayer,
 } from "@invana/graph";
-import { Button, EmptyState, cn } from "@invana/ui";
+import { Button, EmptyState, Spinner, cn } from "@invana/ui";
 import {
 	Boxes,
 	HelpCircle,
@@ -192,6 +195,15 @@ interface OpenBoard {
 	 * id carries which you are looking at rather than a flag beside it.
 	 */
 	versionId?: string;
+	/**
+	 * A step board opened **cold** — a reload, or a link — while it reads which
+	 * run it belongs to ([SR44](../../../docs/for-developers/modules/operate/features/see-what-ran.md)).
+	 * The tab is there immediately and says it is loading; without the flag the
+	 * page would draw [B17](../../../docs/for-developers/building-engine/boards-migration.md)'s
+	 * refusal for the half-second before the answer arrives, which is a refusal
+	 * that is not true yet.
+	 */
+	resolvingRun?: boolean;
 }
 
 /** The derived union (stitch-models.md ST3) — a page, owned by no model. */
@@ -402,10 +414,11 @@ export function GraphDetailPage() {
 	// writes the key, so this only ever runs for a page nothing has opened yet —
 	// a cold link, or a reload.
 	//
-	// `runId` is not in a page id, and the two trace-reading kinds need one: a
-	// live `task_run` restored cold refuses by name (B17), which is the honest
-	// answer rather than a placeholder run. A **frozen** page needs none at all,
-	// because the blob is the document.
+	// `runId` is not in a page id, and the two trace-reading kinds need one. A
+	// run is the subject of itself. A **step** is not: it names the run it is
+	// in on its own row, so a cold open reads it rather than carrying it in the
+	// id, which would put a fetched fact inside an identity (SR44). A **frozen**
+	// page needs none at all, because the blob is the document.
 	const restored = useRef(false);
 	useEffect(() => {
 		if (restored.current) return;
@@ -414,6 +427,10 @@ export function GraphDetailPage() {
 		const page = parseBoardPageId(id);
 		if (!page || !(page.kind in DECLARED_KINDS)) return;
 		restored.current = true;
+		// A live step board is the one page that cannot be drawn from its id
+		// alone. The tab opens now and says it is loading; the read below fills
+		// in the run, or leaves it absent for B17 to refuse honestly.
+		const coldStep = page.kind === "task_run" && !page.versionId;
 		setBoards((open) =>
 			open.some((b) => b.kind === page.kind && b.subjectId === page.id)
 				? open
@@ -423,14 +440,37 @@ export function GraphDetailPage() {
 							kind: page.kind as DeclaredKind,
 							subjectId: page.id,
 							versionId: page.versionId,
-							// A run is the subject of itself; every other kind that
-							// needs one has to be opened from the surface that has it.
 							runId: page.kind === "run" ? page.id : undefined,
+							resolvingRun: coldStep,
 						},
 					],
 		);
 		setActiveBoardId(id);
-	}, [boardPage.pageId]);
+		if (!coldStep) return;
+		// `task_runs` is one table, so the step's own row answers this (SR44).
+		void runsApi
+			.get(username as string, graphSlug as string, page.id)
+			.then((step) =>
+				setBoards((open) =>
+					open.map((b) =>
+						b.kind === "task_run" && b.subjectId === page.id
+							? { ...b, runId: step.parentRunId, resolvingRun: false }
+							: b,
+					),
+				),
+			)
+			.catch(() =>
+				// The step is gone, or its run is. Clearing the flag hands the page
+				// back to B17's refusal, which is what "no run to read" looks like.
+				setBoards((open) =>
+					open.map((b) =>
+						b.kind === "task_run" && b.subjectId === page.id
+							? { ...b, resolvingRun: false }
+							: b,
+					),
+				),
+			);
+	}, [boardPage.pageId, username, graphSlug]);
 
 	// Opening a board focuses it, the way opening a canvas focuses that tab.
 	//
@@ -461,6 +501,16 @@ export function GraphDetailPage() {
 		},
 		[setPageId],
 	);
+	// What `OpenBoardContext` publishes — a record's board, opened from wherever
+	// a link to one is drawn (RU13). Narrower than `openBoard` on purpose: these
+	// three kinds bind to a record and read no trace, so there is no `runId` to
+	// forget (SD3).
+	const openRecordBoard = useCallback(
+		(kind: RecordBoardKind, subjectId: string) =>
+			openBoard({ kind, subjectId }),
+		[openBoard],
+	);
+
 	// Which model the Model panel has open, and which of its types is selected —
 	// the selection drives the form that spans the main column (model-editor.md ME6).
 	// Sessions used to be a left-rail panel. Links carrying `?panel=sessions`
@@ -2470,20 +2520,20 @@ export function GraphDetailPage() {
 			title: BOARD_KINDS[board.kind].label,
 			icon: BOARD_KINDS[board.kind].icon,
 			// Which board this is belongs to the host, so every declared page can
-			// offer `Save report` without six components threading a `kind` and a
-			// `subjectId` they have no other use for (B6).
+			// offer `Save report` and `Reports` without six components threading a
+			// `kind` and a `subjectId` they have no other use for (B6 · B21).
 			content: (
-				<DeclaredBoardContext.Provider
-					value={{
-						username: username as string,
-						graphSlug: graphSlug as string,
-						kind: board.kind,
-						subjectId: board.subjectId,
-						onSaved: (versionId) => openBoard({ ...board, versionId }),
-					}}
+				<DeclaredBoard
+					username={username as string}
+					graphSlug={graphSlug as string}
+					kind={board.kind}
+					subjectId={board.subjectId}
+					// Saving a reading and opening a kept one are the same move: the
+					// page becomes `kind:id@version` (B12 · B22).
+					onOpenVersion={(versionId) => openBoard({ ...board, versionId })}
 				>
 					{declaredBoardContent(board)}
-				</DeclaredBoardContext.Provider>
+				</DeclaredBoard>
 			),
 		})),
 		...(workPageId && workCanvas && workTarget
@@ -2532,6 +2582,15 @@ export function GraphDetailPage() {
 		}
 
 		if (board.kind === "run" || board.kind === "task_run") {
+			// A step board opened cold is still reading which run it is in (SR44).
+			// It has no run *yet*, which is not the same as having none.
+			if (board.resolvingRun) {
+				return (
+					<div className="flex h-full items-center justify-center">
+						<Spinner />
+					</div>
+				);
+			}
 			// The two bodies that read a trace. `runId` is optional on the record
 			// because a skill has no run (SD3), so they **check** it rather than
 			// cast it — a fifth kind that forgot to pass one refuses here instead
@@ -2772,159 +2831,166 @@ export function GraphDetailPage() {
 		// Lifted context: the live engine reaches the header toolbar, which lives
 		// in GraphDetail's header (a sibling of <Board>, outside its own provider).
 		<CanvasContext.Provider value={canvas}>
-			<GraphDetail
-				// C1 · WO5 — the world the next question is asked under, in
-				// `header.right` rather than in the composer: it is the run's
-				// circumstances, and it has to read on a surface that has no
-				// composer at all.
-				headerRightExtras={
-					<WorldChip
-						username={username}
-						graphSlug={graphSlug}
-						lensId={activeWorld.lensId}
-						onPick={activeWorld.setWorld}
-						onManage={() => settingsPanel.setSection("govern")}
-					/>
-				}
-				// The last crumb is what is open — the canvas you are looking at,
-				// named by its session: `ravi › finance › Defence theme — Sep 2026`.
-				// There is no screen crumb before it. `Explorer` used to sit there,
-				// which named the page after one of its eight `leftNav` items
-				// (graph-detail-page.md G15).
-				objectLabel={
-					activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
-				}
-				// One assistant, reachable from every surface (AD1). The trigger sits
-				// in the header's panel controls, after fullscreen — a persistent
-				// control, so it keeps one name wherever you are.
-				headerPanelControls={
-					<Button
-						variant="ghost"
-						size="icon"
-						className={cn("h-7 w-7", right.is("assistant") && "text-primary")}
-						onClick={() => right.toggle("assistant")}
-						title={
-							right.is("assistant") ? "Close the assistant" : "Ask about this"
-						}
-					>
-						<Sparkles className="h-4 w-4" />
-					</Button>
-				}
-				headerCenter={
-					canvas && activeSessionId ? (
-						// The canvas toolbar reads the live camera; it only initialises
-						// correctly mounted in the app header (in the main-section tab bar
-						// the camera reads null and `HeaderToolbarItems` throws). It sits
-						// directly above the canvas tabs. Dead-centre it against the full
-						// header width (the header nav is `relative`; see useAppHeader).
-						<div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center">
-							<ExplorerHeaderToolbar
-								magnet={magnet}
-								onToggleMagnet={toggleMagnet}
-								backend={backend}
-								onBackendChange={setBackend}
-							/>
-						</div>
-					) : undefined
-				}
-				// One column, one open `?panel` key. With no key open — or one this
-				// page draws nothing for — there is no left column at all.
-				leftSection={
-					leftContent
-						? {
-								// Generous max so long Cypher/Gremlin queries can spread out.
-								// mainSection.minSize below still keeps the canvas usable when
-								// the user drags the divider far right.
-								defaultSize: "300px",
-								minSize: "240px",
-								maxSize: "900px",
-								collapsible: false,
-								content: leftContent,
+			{/* *Open this board* — for the surfaces that draw a link to one and sit
+			    too deep to be handed a callback: a statement in a trace dialog is
+			    five components under an assistant turn (RU13). Only the kinds whose
+			    whole address is their subject, because the two that read a trace
+			    need a `runId` this signature cannot carry (SD3 · B17). */}
+			<OpenBoardContext.Provider value={openRecordBoard}>
+				<GraphDetail
+					// C1 · WO5 — the world the next question is asked under, in
+					// `header.right` rather than in the composer: it is the run's
+					// circumstances, and it has to read on a surface that has no
+					// composer at all.
+					headerRightExtras={
+						<WorldChip
+							username={username}
+							graphSlug={graphSlug}
+							lensId={activeWorld.lensId}
+							onPick={activeWorld.setWorld}
+							onManage={() => settingsPanel.setSection("govern")}
+						/>
+					}
+					// The last crumb is what is open — the canvas you are looking at,
+					// named by its session: `ravi › finance › Defence theme — Sep 2026`.
+					// There is no screen crumb before it. `Explorer` used to sit there,
+					// which named the page after one of its eight `leftNav` items
+					// (graph-detail-page.md G15).
+					objectLabel={
+						activeSessionId ? sessionTitleById.get(activeSessionId) : undefined
+					}
+					// One assistant, reachable from every surface (AD1). The trigger sits
+					// in the header's panel controls, after fullscreen — a persistent
+					// control, so it keeps one name wherever you are.
+					headerPanelControls={
+						<Button
+							variant="ghost"
+							size="icon"
+							className={cn("h-7 w-7", right.is("assistant") && "text-primary")}
+							onClick={() => right.toggle("assistant")}
+							title={
+								right.is("assistant") ? "Close the assistant" : "Ask about this"
 							}
-						: undefined
-				}
-				mainSection={{
-					defaultSize: "600px",
-					minSize: "300px",
-					// One host for every kind of page — the strip and the bodies in one
-					// component, so the tabs cannot drift from what they switch
-					// (graph-detail-page.md G4, the-shell.md).
-					content: (
-						<BoardPagesViewPanel
-							pages={pages}
-							activeId={activePageId}
-							onSelect={selectPage}
-							onAdd={() => void newCanvasTab()}
-							addLabel="New canvas"
-							menuLabel="Page options"
-							// Until each canvas owns its own engine, only the active page is
-							// mounted — today's behaviour, now stated rather than emergent.
-							keepMounted={false}
-							pageMenuItems={[
-								{
-									id: "rename",
-									label: "Rename",
-									icon: Pencil,
-									disabled: (id) => parseBoardPageId(id)?.kind !== "data",
-									onSelect: (id) => {
-										const page = parseBoardPageId(id);
-										if (page) boardPageRef.current?.openRename(page.id);
+						>
+							<Sparkles className="h-4 w-4" />
+						</Button>
+					}
+					headerCenter={
+						canvas && activeSessionId ? (
+							// The canvas toolbar reads the live camera; it only initialises
+							// correctly mounted in the app header (in the main-section tab bar
+							// the camera reads null and `HeaderToolbarItems` throws). It sits
+							// directly above the canvas tabs. Dead-centre it against the full
+							// header width (the header nav is `relative`; see useAppHeader).
+							<div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center">
+								<ExplorerHeaderToolbar
+									magnet={magnet}
+									onToggleMagnet={toggleMagnet}
+									backend={backend}
+									onBackendChange={setBackend}
+								/>
+							</div>
+						) : undefined
+					}
+					// One column, one open `?panel` key. With no key open — or one this
+					// page draws nothing for — there is no left column at all.
+					leftSection={
+						leftContent
+							? {
+									// Generous max so long Cypher/Gremlin queries can spread out.
+									// mainSection.minSize below still keeps the canvas usable when
+									// the user drags the divider far right.
+									defaultSize: "300px",
+									minSize: "240px",
+									maxSize: "900px",
+									collapsible: false,
+									content: leftContent,
+								}
+							: undefined
+					}
+					mainSection={{
+						defaultSize: "600px",
+						minSize: "300px",
+						// One host for every kind of page — the strip and the bodies in one
+						// component, so the tabs cannot drift from what they switch
+						// (graph-detail-page.md G4, the-shell.md).
+						content: (
+							<BoardPagesViewPanel
+								pages={pages}
+								activeId={activePageId}
+								onSelect={selectPage}
+								onAdd={() => void newCanvasTab()}
+								addLabel="New canvas"
+								menuLabel="Page options"
+								// Until each canvas owns its own engine, only the active page is
+								// mounted — today's behaviour, now stated rather than emergent.
+								keepMounted={false}
+								pageMenuItems={[
+									{
+										id: "rename",
+										label: "Rename",
+										icon: Pencil,
+										disabled: (id) => parseBoardPageId(id)?.kind !== "data",
+										onSelect: (id) => {
+											const page = parseBoardPageId(id);
+											if (page) boardPageRef.current?.openRename(page.id);
+										},
 									},
-								},
-								{
-									id: "close",
-									label: "Close",
-									icon: X,
-									destructive: true,
-									separatorBefore: true,
-									disabled: (id) => id === GRAPH_PAGE_ID,
-									onSelect: closePage,
-								},
-							]}
-							headerActions={[
-								...pageHeaderActions,
-								{
-									id: "inspector",
-									label: right.is("inspector")
-										? "Hide inspector panel"
-										: "Show inspector panel",
-									icon: right.is("inspector")
-										? PanelRightClose
-										: PanelRightOpen,
-									onClick: toggleInspector,
-								},
-							]}
-							className="h-full"
-						/>
-					),
-				}}
-				// One region, one occupant, looked up by `?right=`. A third occupant
-				// is one more entry here — not another branch (graph-detail-page.md
-				// G16). Each entry carries its own size triple, because the size
-				// belongs to what is in the region rather than to the region.
-				rightSection={right.key ? rightSections[right.key] : undefined}
-				statusMetrics={
-					// Live engine telemetry — node/edge totals, zoom, pan, pointer world
-					// position, hovered node/edge, selection counts — self-wired off the
-					// lifted CanvasContext (same status bar as the canvas-react story).
-					// A work canvas has no engine, so it states what it *is* instead:
-					// `LIBRARY · 8 steps · 3 agents`.
-					workCanvas && workTarget ? (
-						<WorkCanvasStatus
-							username={username as string}
-							graphSlug={graphSlug as string}
-							target={workTarget}
-						/>
-					) : canvas && activeSessionId ? (
-						<CanvasStatusBar />
-					) : null
-				}
-				// The shared message bar — shows whatever was last pushed via
-				// Board.showMessage (e.g. a layout's "Running… / ready"); empty when idle.
-				footerRightExtras={
-					canvas && activeSessionId ? <CanvasMessageBar /> : null
-				}
-			/>
+									{
+										id: "close",
+										label: "Close",
+										icon: X,
+										destructive: true,
+										separatorBefore: true,
+										disabled: (id) => id === GRAPH_PAGE_ID,
+										onSelect: closePage,
+									},
+								]}
+								headerActions={[
+									...pageHeaderActions,
+									{
+										id: "inspector",
+										label: right.is("inspector")
+											? "Hide inspector panel"
+											: "Show inspector panel",
+										icon: right.is("inspector")
+											? PanelRightClose
+											: PanelRightOpen,
+										onClick: toggleInspector,
+									},
+								]}
+								className="h-full"
+							/>
+						),
+					}}
+					// One region, one occupant, looked up by `?right=`. A third occupant
+					// is one more entry here — not another branch (graph-detail-page.md
+					// G16). Each entry carries its own size triple, because the size
+					// belongs to what is in the region rather than to the region.
+					rightSection={right.key ? rightSections[right.key] : undefined}
+					statusMetrics={
+						// Live engine telemetry — node/edge totals, zoom, pan, pointer world
+						// position, hovered node/edge, selection counts — self-wired off the
+						// lifted CanvasContext (same status bar as the canvas-react story).
+						// A work canvas has no engine, so it states what it *is* instead:
+						// `LIBRARY · 8 steps · 3 agents`.
+						workCanvas && workTarget ? (
+							<WorkCanvasStatus
+								username={username as string}
+								graphSlug={graphSlug as string}
+								target={workTarget}
+							/>
+						) : canvas && activeSessionId ? (
+							<CanvasStatusBar />
+						) : null
+					}
+					// The shared message bar — shows whatever was last pushed via
+					// Board.showMessage (e.g. a layout's "Running… / ready"); empty when idle.
+					footerRightExtras={
+						canvas && activeSessionId ? <CanvasMessageBar /> : null
+					}
+				/>
+			</OpenBoardContext.Provider>
 		</CanvasContext.Provider>
 	);
 }

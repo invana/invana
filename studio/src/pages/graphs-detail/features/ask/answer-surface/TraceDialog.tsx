@@ -13,13 +13,17 @@
  *   prompt; `applied` is the model's own report. Showing one number would be a
  *   claim we cannot make. Rules carry the same pair, drawn as the statements
  *   themselves rather than as counts — a rule is only readable as its wording
- *   (RU12). Nothing here links: a board opens behind this dialog, so the
- *   statement is shown and the drill-in belongs to the activity tree.
+ *   (RU12). A statement links to its rule's board, and because this is a modal
+ *   the act is **close the trace, then open the board** — a board opened behind
+ *   a dialog is a page nobody can see, and dropping the link would make the
+ *   answer surface the one place a rule cannot be reached (RU13). The trace is
+ *   one click away again on the same citation chip.
  * - **The generated query is verbatim and copyable** (RT2), so the check on the
  *   answer is running the query yourself, not trusting the prose around it.
  */
 
 import { formatDuration } from "@/lib/time";
+import { useOpenBoard } from "@/pages/graphs-detail/features/boards";
 import { StepRules } from "@/pages/graphs-detail/features/work/StepRules";
 import { stepTone } from "@/pages/graphs-detail/shared/statusTone";
 import { type TraceStepRead, traceApi } from "@/services/api/runs";
@@ -62,6 +66,15 @@ export function TraceDialog({
 	runId,
 }: Props) {
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	// Null outside the page host — a statement then reads as text rather than as
+	// a link that fails (RU13).
+	const openBoard = useOpenBoard();
+	const openRule = openBoard
+		? (ruleId: string) => {
+				onClose();
+				openBoard("rule", ruleId);
+			}
+		: undefined;
 	const trace = useQuery({
 		queryKey: ["trace", username, graphSlug, runId] as const,
 		queryFn: () => traceApi.get(username, graphSlug, runId),
@@ -141,6 +154,7 @@ export function TraceDialog({
 									step={selected}
 									username={username}
 									graphSlug={graphSlug}
+									onOpenRule={openRule}
 								/>
 							) : null}
 						</div>
@@ -155,10 +169,13 @@ function StepDetail({
 	step,
 	username,
 	graphSlug,
+	onOpenRule,
 }: {
 	step: TraceStepRead;
 	username: string;
 	graphSlug: string;
+	/** Close the trace and open the rule's board (RU13). */
+	onOpenRule?: (ruleId: string) => void;
 }) {
 	const query =
 		(step.output?.query as string | undefined) ??
@@ -215,7 +232,11 @@ function StepDetail({
 						None offered on this step.
 					</p>
 				) : (
-					<StepRules offered={step.rules_offered} cited={step.rules_cited} />
+					<StepRules
+						offered={step.rules_offered}
+						cited={step.rules_cited}
+						onOpenRule={onOpenRule}
+					/>
 				)}
 			</Section>
 

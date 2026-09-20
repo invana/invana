@@ -11922,6 +11922,17 @@
             ],
             "title": "Outcome"
           },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
           "queued_at": {
             "anyOf": [
               {

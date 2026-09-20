@@ -39,6 +39,12 @@ class TaskRunRead(BaseModel):
     id: str
     graph_id: str
     workflow_key: str
+    #: The run this row is a step of, and ``None`` on a root
+    #: (:doc:`see-what-ran SR44 <../../../docs/for-developers/modules/operate/features/see-what-ran>`).
+    #: ``task_runs`` is one table, so this route answers for a step as well as
+    #: for a run — which is what lets a step board opened **cold** find the
+    #: trace it belongs to without carrying the run in its page id.
+    parent_run_id: str | None = None
     #: The ask this run carries, when it is a root. A node has none.
     ask_kind: str | None = None
     body: str | None = None

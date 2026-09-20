@@ -42,6 +42,8 @@ interface ApiThinking {
 	run_id: string;
 	graph_id: string;
 	workflow_key: string;
+	/** The run this row is a step of; null on a root (SR44). */
+	parent_run_id?: string | null;
 	status: RunStatus;
 	assistant_message_id?: string | null;
 	queued_at?: string | null;
@@ -59,6 +61,8 @@ export interface Thinking {
 	assistantMessageId?: string;
 	streamSeq: number;
 	steps: RunNode[];
+	/** The run this row is a step of; absent on a root (SR44). */
+	parentRunId?: string;
 }
 
 export function toRunNode(s: ApiThinkingStep): RunNode {
@@ -184,6 +188,10 @@ export const runsApi = {
 			assistantMessageId: d.assistant_message_id ?? undefined,
 			streamSeq: d.stream_seq,
 			steps: d.steps.map(toRunNode),
+			// `task_runs` is one table, so this is how a **step** names the run
+			// whose trace it is in — the one read a step board opened cold makes
+			// before it reads anything else (SR44).
+			parentRunId: d.parent_run_id ?? undefined,
 		};
 	},
 
