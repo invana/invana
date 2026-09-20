@@ -7,3 +7,21 @@
 
 export { GovernStackPanel } from "@/pages/graphs-detail/features/govern/GovernStackPanel";
 export { LensDetail } from "@/pages/graphs-detail/features/govern/LensDetail";
+export { LensEditor } from "@/pages/graphs-detail/features/govern/LensEditor";
+export { WorldChip } from "@/pages/graphs-detail/features/govern/WorldChip";
+export {
+	ComparePage,
+	parseComparePair,
+} from "@/pages/graphs-detail/features/govern/ComparePage";
+export {
+	RunLayersPanel,
+	layersOptions,
+} from "@/pages/graphs-detail/features/govern/RunLayersPanel";
+export {
+	RunLensPanel,
+	runLensOptions,
+} from "@/pages/graphs-detail/features/govern/RunLensPanel";
+export {
+	StepTouchPanel,
+	touchesOfStepKey,
+} from "@/pages/graphs-detail/features/govern/StepTouchPanel";

@@ -200,6 +200,9 @@ async def propose_model(
     encryption_key: str,
     history: list[dict] | None = None,
     timeout_s: float = 120.0,
+    #: What may accompany this crossing, or ``None`` for an unbounded one
+    #: (docs/for-developers/modules/govern/spec.md GV30 · GV31).
+    may_send: frozenset[str] | None = None,
 ) -> ModelProposal | Clarification:
     """Turn an NL prompt into a model proposal grounded on the model's draft.
 
@@ -207,7 +210,7 @@ async def propose_model(
     scratch). Returns a :class:`ModelProposal` to reconcile, or a
     :class:`Clarification` when the ask is genuinely ambiguous.
     """
-    system = _system_prompt(render_model_context(version))
+    system = _system_prompt(render_model_context(version, may_send=may_send))
     messages = [*(history or []), {"role": "user", "content": prompt}]
     result = await complete_tool(
         provider=provider,

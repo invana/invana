@@ -22,11 +22,17 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.govern.addressing import Layer
+from invana.apps.govern.catalogue import CatalogueResolver
+from invana.apps.govern.models import TouchDirection
+from invana.apps.govern.query_lens import build_query_lens
+from invana.apps.govern.rules import Decision, EgressClass, Verdict
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.graphs.query_service import QueryExecutionError, resolve_query_language
 from invana.apps.graphs.schemas import QueryResponse
 from invana.apps.llm.intent import Intent
+from invana.apps.llm.pricing import cost_usd
 from invana.apps.llm.propose import ModelProposal
 from invana.apps.llm_providers.models import LLMProvider
 from invana.apps.modeller.models import GraphModel, GraphVersion
@@ -37,6 +43,8 @@ from invana.apps.sessions.transcript import (
 )
 from invana.apps.skills.models import Rule, Skill
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
+from invana.graph.types.lens import QueryLens
+from invana.runtime.governing import Egress, Governor
 from invana.runtime.models import TaskRun
 from invana.runtime.stream import Emitter
 
@@ -173,6 +181,15 @@ class RunVars:
     agent: Any = None
     envelope: Any = None
     run: TaskRun | None = None
+    #: The lens this run froze, as the thing that decides and records
+    #: (docs/for-developers/modules/govern/spec.md GV26). It rides the run's
+    #: state rather than the step's so no step can reach a different lens than
+    #: the one the run opened under (GV8). ``None`` only outside the
+    #: interpreter — a run always has one, and an ungoverned Graph's is the
+    #: widest rather than absent.
+    governor: Governor | None = None
+    #: ``llm/<provider row>/<model>``, resolved once — see :func:`model_address`.
+    model_address: str | None = None
     # understand →
     intent: Intent | None = None
     # plan →
@@ -246,6 +263,309 @@ class TaskContext:
         self.step.detail = detail[:255]
         await self.db.flush()
         await self.emitter.emit("step.progress", {"step_id": self.step.id, "detail": self.step.detail})
+
+
+# ── the lens, at the moment a step engages something ──────────────────────────
+
+_catalogue = CatalogueResolver()
+
+
+async def model_address(ctx: TaskContext, v: RunVars) -> str:
+    """``llm/<provider row>/<model>`` — the participant a model call engages.
+
+    Resolved through the catalogue rather than built here, so the string a run
+    is checked at is the string a rule was written against; a second spelling of
+    an address is a second participant
+    (docs/for-developers/modules/govern/spec.md GV4). Cached on the run's state
+    because the provider does not change mid-run and the resolution is a query.
+
+    A provider row this Graph does not hold cannot be addressed, and an
+    unaddressable participant cannot be governed — so it is refused rather than
+    quietly permitted.
+    """
+    assert v.provider is not None
+    if v.model_address is None:
+        v.model_address = await _catalogue.llm_address(ctx.db, graph_id=v.graph.id, provider_id=v.provider.id)
+    if v.model_address is None:
+        raise TaskFailure(
+            cls="blocked",
+            cause="unaddressable_provider",
+            message="The LLM this run would call is not one this graph configures, so nothing can govern it.",
+            short="provider not this graph's",
+        )
+    return v.model_address
+
+
+async def engage(ctx: TaskContext, v: RunVars, *, address: str) -> Verdict:
+    """Check one participant **before** the call, and record what was decided.
+
+    A refusal is written to the ledger and then ends the run in *cannot answer*
+    naming its rule, for the two layers a run cannot continue without
+    (docs/for-developers/modules/govern/spec.md GV29). The run **succeeds**:
+    a bound doing its job is not an engine failure, and the answer says what it
+    could not reach.
+
+    A run with no governor — anything driving a step outside the interpreter —
+    is the widest, which is the same reading an ungoverned Graph gets (GV7).
+    """
+    if v.governor is None:
+        return Verdict(decision=Decision.allowed, why="not narrowed")
+
+    verdict = v.governor.check(address)
+    if verdict.allowed:
+        return verdict
+
+    await v.governor.record(
+        ctx.db,
+        ctx.emitter,
+        address=address,
+        direction=TouchDirection.refused,
+        step_key=ctx.step.step_key,
+        verdict=verdict,
+    )
+    reason = f"{address} is not in this run's world — {verdict.why}."
+    await ctx.emit("cannot_answer", {"reason": reason, "stage": ctx.step.task_key, "address": address})
+    raise CannotAnswer(reason=reason)
+
+
+async def touched(
+    ctx: TaskContext,
+    v: RunVars,
+    *,
+    address: str,
+    verdict: Verdict,
+    direction: TouchDirection | str = TouchDirection.out,
+    volume: dict[str, Any] | None = None,
+    applied: dict[str, Any] | None = None,
+    sent: dict[str, Any] | None = None,
+    query: dict[str, Any] | None = None,
+    cost_usd: float | None = None,
+    duration_ms: float | int | None = None,
+) -> None:
+    """Record the engagement that just happened, with what it cost.
+
+    Called **after** the call rather than beside the check, because half of what
+    a touch carries — rows, tokens, the executed digest — does not exist until
+    the participant has answered.
+    """
+    if v.governor is None:
+        return
+    await v.governor.record(
+        ctx.db,
+        ctx.emitter,
+        address=address,
+        direction=direction,
+        step_key=ctx.step.step_key,
+        verdict=verdict,
+        volume=volume,
+        applied=applied,
+        sent=sent,
+        query=query,
+        cost_usd=cost_usd,
+        duration_ms=round(duration_ms) if duration_ms is not None else None,
+    )
+
+
+def egress_for(v: RunVars, verdict: Verdict, *, carrying: tuple[str, ...]) -> Egress:
+    """What of ``carrying`` may accompany this crossing, and what may not."""
+    if v.governor is None:
+        return Egress(classes=tuple(carrying), cut=())
+    return v.governor.egress_for(verdict, carrying=carrying)
+
+
+# ── a model call, as a governed crossing ──────────────────────────────────────
+
+
+@dataclass(slots=True)
+class ModelCrossing:
+    """One governed model call: who is engaged, and what may go with the ask.
+
+    Every ``llm`` entry opens one before it builds a prompt and closes
+    one after the model answers. The two halves are separate because half of
+    what a touch carries — tokens, cost, how long it took — does not exist
+    until the model has replied
+    ([GV28](docs/for-developers/modules/govern/spec.md)).
+    """
+
+    address: str
+    verdict: Verdict
+    egress: Egress
+
+    @property
+    def may_send(self) -> frozenset[str] | None:
+        """What the prompt builders cut against — ``None`` is unbounded."""
+        return None if self.verdict.egress_unbounded else frozenset(self.egress.classes)
+
+    def history(self, history: list[dict]) -> list[dict]:
+        """The conversation, or none of it.
+
+        Prior turns carry results, and a result is property values. A world that
+        does not send them does not send the transcript that quotes them — the
+        cut is to the part, before the prompt exists ([GV31]).
+        """
+        return history if self.egress.permits(EgressClass.property_values) else []
+
+
+def _carrying(*, grounding: object | None, history: list[dict]) -> tuple[str, ...]:
+    """What *this* call would send, of what a prompt can send at all.
+
+    Only what the step actually holds: a step with no history to pass must not
+    record ``property_values`` as cut, because that claims the lens removed
+    something the run never had.
+    """
+    classes: list[str] = []
+    if grounding is not None:
+        classes += [EgressClass.type_names.value, EgressClass.property_names.value]
+    classes.append(EgressClass.the_question.value)
+    if history:
+        classes.append(EgressClass.property_values.value)
+    return tuple(classes)
+
+
+async def open_model(ctx: TaskContext, v: RunVars, *, grounding: object | None = None) -> ModelCrossing:
+    """Check the model before the prompt is built, and work out the cut.
+
+    A denied model ends the run in *cannot answer* naming its rule: there is
+    nothing left to think with, and that is the run **succeeding** with a
+    refusal rather than erroring ([GV29]).
+    """
+    address = await model_address(ctx, v)
+    verdict = await engage(ctx, v, address=address)
+    egress = egress_for(v, verdict, carrying=_carrying(grounding=grounding, history=v.history))
+    if not egress.permits(EgressClass.the_question):
+        # The one class a call cannot proceed without. Refusing here rather than
+        # sending an empty prompt: a model asked nothing answers nothing, and an
+        # answer grounded in no question is the outcome this module exists to
+        # prevent.
+        reason = f"This run's world does not let the question reach {address}, so there is nothing to ask it."
+        await touched(
+            ctx,
+            v,
+            address=address,
+            verdict=verdict,
+            direction=TouchDirection.refused,
+            sent=egress.as_sent(to=address),
+        )
+        await ctx.emit("cannot_answer", {"reason": reason, "stage": ctx.step.task_key, "address": address})
+        raise CannotAnswer(reason=reason)
+    return ModelCrossing(address=address, verdict=verdict, egress=egress)
+
+
+async def close_model(
+    ctx: TaskContext, v: RunVars, crossing: ModelCrossing, *, usage, duration_ms: float | None
+) -> None:
+    """Record what the call engaged, and what it cost."""
+    tokens_in = usage.input_tokens if usage else None
+    tokens_out = usage.output_tokens if usage else None
+    await touched(
+        ctx,
+        v,
+        address=crossing.address,
+        verdict=crossing.verdict,
+        volume={k: n for k, n in (("tokens_in", tokens_in), ("tokens_out", tokens_out)) if n is not None},
+        sent=crossing.egress.as_sent(to=crossing.address),
+        cost_usd=cost_usd(v.provider, tokens_in, tokens_out),
+        duration_ms=duration_ms,
+    )
+
+
+# ── a graph read, as a governed crossing ──────────────────────────────────────
+
+
+@dataclass(slots=True)
+class GraphCrossing:
+    """The version a query reads, and what this world lets it read of it."""
+
+    address: str | None = None
+    verdict: Verdict | None = None
+    #: Handed to the connector, which composes the predicate and rewrites the
+    #: projection **before** execution. ``None`` narrows nothing, and the query
+    #: then runs byte-identical ([GV7]).
+    lens: QueryLens | None = None
+
+    @property
+    def governed(self) -> bool:
+        return self.address is not None and self.verdict is not None
+
+
+async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
+    """Check the version this run is grounded on, and compile what it may read.
+
+    A run with no published model version has nothing in ``graph_data`` to
+    address, and an unaddressable participant cannot be checked. That is the
+    widest reading and the honest one — **except** where the lens has *closed*
+    the layer ([GV23](docs/for-developers/modules/govern/spec.md)), which says
+    only what it names is in view: naming nothing and reading everything is the
+    one way a closed layer could fail open, so it is refused instead.
+    """
+    governor = v.governor
+    address = await _catalogue.version_address(ctx.db, version_id=v.grounding.id) if v.grounding is not None else None
+    if address is None:
+        if governor is not None and Layer.graph_data in governor.effective.closed_layers:
+            raise CannotAnswer(
+                reason=(
+                    "This run's world allow-lists graph data, and this graph publishes no model version "
+                    "to allow — so there is nothing it may read."
+                )
+            )
+        return GraphCrossing()
+
+    verdict = await engage(ctx, v, address=address)
+    assert v.grounding is not None
+    lens = build_query_lens(governor.effective, version=v.grounding, verdict=verdict) if governor else None
+    return GraphCrossing(address=address, verdict=verdict, lens=(lens if lens and not lens.is_empty else None))
+
+
+async def close_graph(
+    ctx: TaskContext,
+    v: RunVars,
+    crossing: GraphCrossing,
+    *,
+    result,
+    digests: dict[str, str],
+) -> None:
+    """Record the read, both digests, and what the lens did to the query.
+
+    ``in``: the data came *to* the run. ``rows_available`` is deliberately
+    absent — knowing what the unsliced query would have returned means running
+    it, and a second query on every governed run is a cost nobody has agreed to
+    (building-engine/govern-and-agents-data-model.md § 4).
+    """
+    if not crossing.governed:
+        return
+    assert crossing.address is not None and crossing.verdict is not None
+    await touched(
+        ctx,
+        v,
+        address=crossing.address,
+        verdict=crossing.verdict,
+        direction=TouchDirection.into,
+        volume={"rows": result.row_count},
+        applied=_applied(crossing.verdict, result),
+        query={"generated_sha256": digests["generated"], "executed_sha256": digests["executed"]},
+        duration_ms=result.execution_time_ms,
+    )
+
+
+def _applied(verdict: Verdict, result) -> dict:
+    """What the lens did to this query, as the step dashboard reads it back.
+
+    ``select`` is the slice the connector composed; ``properties_excluded`` is
+    what the projection was rewritten to leave out, and ``projected`` names the
+    returns it rewrote. Empty keys are dropped, so *nothing was narrowed* is an
+    empty object rather than three empty lists claiming three narrowings.
+    """
+    out: dict = {}
+    if verdict.select:
+        out["select"] = dict(verdict.select)
+    if verdict.properties_excluded:
+        out["properties_excluded"] = list(verdict.properties_excluded)
+    composed = result.composed
+    if composed is not None and composed.projected:
+        out["projected"] = list(composed.projected)
+    if composed is not None and composed.composed:
+        out["composed"] = list(composed.composed)
+    return out
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

@@ -15,13 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.querysets import AgentQuerySet
 from invana.apps.govern.addressing import Layer
+from invana.apps.govern.cast import resolve_all
 from invana.apps.govern.catalogue import CatalogueResolver
 from invana.apps.govern.impact import assess
 from invana.apps.govern.managers import LensManager, TouchManager
 from invana.apps.govern.managers.lens import to_effective, to_rules
 from invana.apps.govern.models import Lens, LensKind
-from invana.apps.govern.rules import Decision, Effective, Rule, compose
+from invana.apps.govern.rules import Decision, Effective, compose, from_snapshot
 from invana.apps.govern.schemas import (
+    CastResolutionRead,
     CatalogueRead,
     CompareRead,
     CompareSideRead,
@@ -58,7 +60,12 @@ agent_queryset = AgentQuerySet()
 run_queryset = TaskRunQuerySet()
 
 
-def _read(lens: Lens, *, usage: LensUsageRead | None = None) -> LensRead:
+def _read(
+    lens: Lens,
+    *,
+    usage: LensUsageRead | None = None,
+    cast_resolved: list[CastResolutionRead] | None = None,
+) -> LensRead:
     return LensRead(
         id=lens.id,
         graph_id=lens.graph_id,
@@ -77,6 +84,7 @@ def _read(lens: Lens, *, usage: LensUsageRead | None = None) -> LensRead:
         created_at=lens.created_at,
         updated_at=lens.updated_at,
         usage=usage,
+        cast_resolved=cast_resolved,
     )
 
 
@@ -86,7 +94,7 @@ def _read(lens: Lens, *, usage: LensUsageRead | None = None) -> LensRead:
 async def list_lenses(
     kind: LensKind | None = Query(default=None),
     include_unnamed: bool = Query(default=False),
-    _: GraphMember = Depends(require_graph_member),
+    member: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> LensListResponse:
@@ -110,7 +118,11 @@ async def list_lenses(
         )
         for lens in items
     ]
-    return LensListResponse(items=reads, total=len(reads))
+    return LensListResponse(
+        items=reads,
+        total=len(reads),
+        may_edit_guardrails=member.can_edit_guardrails,
+    )
 
 
 async def get_lens(
@@ -119,9 +131,36 @@ async def get_lens(
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
 ) -> LensRead:
+    """One lens, and the cast it would actually get (R4).
+
+    The cast is resolved **against the guardrails composed with it**, not
+    against the lens alone: *innermost wins, then the resolved address is
+    checked* ([GV6]) — and a role this lens casts to a model a guardrail denies
+    has to read as denied here, naming the rule, rather than as a row that
+    looks fine until a run refuses to open.
+    """
     lens = await lenses.get(session, lens_id=lens_id, graph_id=graph.id)
     runs, last, actors = await run_queryset.lens_usage(session, lens.id)
-    return _read(lens, usage=LensUsageRead(runs=runs, last_used_at=last, actor_ids=actors))
+    ceiling = await lenses.effective_guardrails(session, graph_id=graph.id)
+    # A guardrail pinned on the Graph is already one of the contributors to the
+    # ceiling, so composing it a second time would list it twice and decide
+    # nothing differently. A world is read **inside** the ceiling.
+    effective = ceiling if lens.kind == LensKind.guardrail.value else compose([ceiling, to_effective(lens)])
+    return _read(
+        lens,
+        usage=LensUsageRead(runs=runs, last_used_at=last, actor_ids=actors),
+        cast_resolved=[
+            CastResolutionRead(
+                role=r.role.value,
+                address=r.address,
+                allowed=r.allowed,
+                rule_matched=r.rule_matched,
+                source=r.source,
+                refusal=r.refusal,
+            )
+            for r in resolve_all(effective)
+        ],
+    )
 
 
 async def create_lens(
@@ -348,7 +387,7 @@ async def list_touches(
     if run is None or run.graph_id != graph.id:
         raise NotFoundError("Run not found.")
 
-    frozen = _frozen_lens(run.lens_snapshot)
+    frozen = from_snapshot(run.lens_snapshot)
     catalogue = await catalogue_resolver.resolve(session, graph_id=graph.id)
     allowed = [p.address for p in catalogue.participants if frozen.decide(p.address).decision is Decision.allowed]
 
@@ -413,27 +452,4 @@ async def compare_runs(
             cost_usd=sides[1][0].cost_usd,
         ),
         **diff,
-    )
-
-
-def _frozen_lens(snapshot: dict | None) -> Effective:
-    """The lens a run froze, read back as something that can decide.
-
-    A run opened before Govern shipped has no snapshot, and the widest state is
-    the honest reading of that — it ran under no narrowing, because there was
-    none to run under.
-    """
-    if not snapshot:
-        return Effective()
-
-    return compose(
-        [
-            Effective(
-                rules=[Rule.from_dict(raw) for raw in snapshot.get("rules", [])],
-                cast=dict(snapshot.get("cast") or {}),
-                closed_layers={Layer(value) for value in snapshot.get("closed_layers", [])},
-                as_of=snapshot.get("as_of"),
-                contributors=list(snapshot.get("contributors") or []),
-            )
-        ]
     )

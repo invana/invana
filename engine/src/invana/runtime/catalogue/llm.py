@@ -30,8 +30,10 @@ from invana.runtime.catalogue.contract import (
     _provider_label,
     _report_ids,
     cited_rule_version_ids,
+    close_model,
     offered_rule_version_ids,
     offered_skill_version_ids,
+    open_model,
     query_language_for,
 )
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
@@ -60,6 +62,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
     something discovered after an empty result.
     """
     assert v.provider is not None
+    crossing = await open_model(ctx, v, grounding=v.grounding)
     ctx.step.skills_offered = offered_skill_version_ids(v)
     ctx.step.rules_offered = offered_rule_version_ids(v)
     await ctx.progress(f"{_provider_label(v.provider)} · reading the ask against the model")
@@ -72,7 +75,8 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
             instructions=v.instructions,
             skills=render_skills(v.skills),
             rules=render_rules(v.rules),
-            history=v.history,
+            history=crossing.history(v.history),
+            may_send=crossing.may_send,
             **({"timeout_s": v.timeout_s} if v.timeout_s is not None else {}),
         )
     except LLMError as exc:
@@ -83,6 +87,7 @@ async def understand_intent(ctx: TaskContext, v: RunVars) -> Out:
     v.via = _provider_label(v.provider)
     v.llm_ms = (v.llm_ms or 0) + outcome.duration_ms
     usage = outcome.usage
+    await close_model(ctx, v, crossing, usage=usage, duration_ms=outcome.duration_ms)
 
     if isinstance(outcome, OutOfScope):
         # The run **succeeds** — "I can't answer that" is an outcome, not
@@ -155,6 +160,7 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
             message="No LLM provider is bound to this agent, and no template fits this ask.",
             short="no provider",
         )
+    crossing = await open_model(ctx, v)
     ctx.step.skills_offered = offered_skill_version_ids(v)
     ctx.step.rules_offered = offered_rule_version_ids(v)
     await ctx.progress(f"{_provider_label(v.provider)} · composing a workflow")
@@ -179,6 +185,9 @@ async def plan_workflow(ctx: TaskContext, v: RunVars) -> Out:
                 cls="blocked", cause="llm_failed", message=exc.message, short="model error", raw=exc.message
             ) from exc
         v.llm_ms = (v.llm_ms or 0) + proposed.duration_ms
+        # Recorded per attempt: the repair is a second crossing and a second
+        # spend, and a ledger that counted one would understate what the run did.
+        await close_model(ctx, v, crossing, usage=proposed.usage, duration_ms=proposed.duration_ms)
         try:
             steps, source = resolve_plan(envelope=envelope, raw_steps=proposed.steps, source="generated")
         except PlanRejected as rejected:
@@ -220,6 +229,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
     two rows a reader can tell apart rather than one row that did two things.
     """
     assert v.provider is not None
+    crossing = await open_model(ctx, v, grounding=v.grounding)
     ask = str((ctx.step.args or {}).get("ask") or "").strip() or v.prompt
     ctx.step.skills_offered = offered_skill_version_ids(v)
     ctx.step.rules_offered = offered_rule_version_ids(v)
@@ -236,7 +246,8 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
             skills=render_skills(v.skills),
             rules=render_rules(v.rules),
             instructions=v.instructions,
-            history=v.history,
+            history=crossing.history(v.history),
+            may_send=crossing.may_send,
             **({"timeout_s": v.timeout_s} if v.timeout_s is not None else {}),
         )
     except QueryNotReadOnlyError as exc:
@@ -259,6 +270,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
     v.via = _provider_label(v.provider)
     v.llm_ms = generated.duration_ms
     usage = generated.usage
+    await close_model(ctx, v, crossing, usage=usage, duration_ms=generated.duration_ms)
 
     if isinstance(generated, Clarification):
         options = await _options(ctx, v, generated)
@@ -328,6 +340,7 @@ async def translate_thought(ctx: TaskContext, v: RunVars) -> Out:
 async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
     """Node and edge types for the described change, staged on the draft."""
     assert v.provider is not None and v.draft is not None
+    crossing = await open_model(ctx, v, grounding=v.draft)
     await ctx.progress(f"{_provider_label(v.provider)} · proposing node and edge types")
     try:
         proposal = await propose_model(
@@ -335,7 +348,8 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
             prompt=v.prompt,
             version=v.draft,
             encryption_key=v.encryption_key,
-            history=v.history,
+            history=crossing.history(v.history),
+            may_send=crossing.may_send,
             **({"timeout_s": v.timeout_s} if v.timeout_s is not None else {}),
         )
     except LLMError as exc:
@@ -345,6 +359,7 @@ async def propose_model_task(ctx: TaskContext, v: RunVars) -> Out:
     v.via = _provider_label(v.provider)
     v.llm_ms = proposal.duration_ms
     usage = proposal.usage
+    await close_model(ctx, v, crossing, usage=usage, duration_ms=proposal.duration_ms)
     if isinstance(proposal, Clarification):
         await _clarify_event(ctx, v, question=proposal.question, usage=usage, duration_ms=proposal.duration_ms)
         ctx.step.tokens_in, ctx.step.tokens_out = usage.input_tokens, usage.output_tokens
@@ -405,6 +420,7 @@ async def draft_plan(ctx: TaskContext, v: RunVars) -> Out:
             short="no provider",
         )
 
+    crossing = await open_model(ctx, v)
     await ctx.progress(f"{_provider_label(v.provider)} · reading the playbook")
     try:
         drafted = await draft_skill_plan(
@@ -422,6 +438,7 @@ async def draft_plan(ctx: TaskContext, v: RunVars) -> Out:
             cls="blocked", cause="llm_failed", message=exc.message, short="model error", raw=exc.message
         ) from exc
     v.llm_ms = (v.llm_ms or 0) + drafted.duration_ms
+    await close_model(ctx, v, crossing, usage=drafted.usage, duration_ms=drafted.duration_ms)
 
     outcome = await drafts.apply_drawing(
         ctx.db, version_id=version_id, drafted=drafted, envelope=envelope, validate=resolve_plan

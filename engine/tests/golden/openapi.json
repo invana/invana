@@ -1343,7 +1343,8 @@
               "lineage",
               "run",
               "task_run",
-              "plan_runs"
+              "plan_runs",
+              "compare"
             ],
             "title": "Kind",
             "type": "string"
@@ -2197,6 +2198,63 @@
           "status"
         ],
         "title": "CancelResponse",
+        "type": "object"
+      },
+      "CastResolutionRead": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "rule_matched": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Matched"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "address",
+          "allowed",
+          "source"
+        ],
+        "title": "CastResolutionRead",
         "type": "object"
       },
       "CatalogueRead": {
@@ -5110,6 +5168,7 @@
         "type": "string"
       },
       "LensListResponse": {
+        "description": "The drawer's one read \u2014 and the one fact that decides what it may offer.\n\n``may_edit_guardrails`` rides on the list rather than on a permissions\nroute of its own because the drawer already asks for this exactly once, and\na second request would let the rules and the right to edit them arrive at\ndifferent moments \u2014 which is the one moment a control could flicker into\nexistence. The rules render for everyone either way\n([GR5](docs/for-developers/modules/govern/features/guardrails.md)); this\nsays whether the **authoring** controls are drawn at all.",
         "properties": {
           "items": {
             "items": {
@@ -5117,6 +5176,11 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "may_edit_guardrails": {
+            "default": false,
+            "title": "May Edit Guardrails",
+            "type": "boolean"
           },
           "total": {
             "title": "Total",
@@ -5161,6 +5225,20 @@
             "additionalProperties": true,
             "title": "Cast",
             "type": "object"
+          },
+          "cast_resolved": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CastResolutionRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cast Resolved"
           },
           "closed_layers": {
             "items": {
@@ -8462,6 +8540,18 @@
                 "type": "null"
               }
             ]
+          },
+          "lens_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
           },
           "llm_provider_id": {
             "anyOf": [
@@ -12426,6 +12516,28 @@
             ],
             "title": "Finished At"
           },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
+          },
+          "lens_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Name"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -15531,7 +15643,8 @@
                     "lineage",
                     "run",
                     "task_run",
-                    "plan_runs"
+                    "plan_runs",
+                    "compare"
                   ],
                   "type": "string"
                 },
@@ -16115,7 +16228,8 @@
                 "lineage",
                 "run",
                 "task_run",
-                "plan_runs"
+                "plan_runs",
+                "compare"
               ],
               "title": "Kind",
               "type": "string"
@@ -16225,7 +16339,8 @@
                 "lineage",
                 "run",
                 "task_run",
-                "plan_runs"
+                "plan_runs",
+                "compare"
               ],
               "title": "Kind",
               "type": "string"
@@ -16324,7 +16439,8 @@
                 "lineage",
                 "run",
                 "task_run",
-                "plan_runs"
+                "plan_runs",
+                "compare"
               ],
               "title": "Kind",
               "type": "string"
@@ -18229,6 +18345,7 @@
         ]
       },
       "get": {
+        "description": "One lens, and the cast it would actually get (R4).\n\nThe cast is resolved **against the guardrails composed with it**, not\nagainst the lens alone: *innermost wins, then the resolved address is\nchecked* ([GV6]) \u2014 and a role this lens casts to a model a guardrail denies\nhas to read as denied here, naming the rule, rather than as a row that\nlooks fine until a run refuses to open.",
         "operationId": "get_lens_api_v1_u__username___graphSlug__govern_lenses__lens_id__get",
         "parameters": [
           {

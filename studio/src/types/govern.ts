@@ -90,11 +90,38 @@ export interface Lens {
 	created_at: string;
 	updated_at: string;
 	usage?: LensUsage | null;
+	/**
+	 * The four roles resolved against this lens composed with the guardrails,
+	 * then checked (R4). Filled on the **detail** read alone — a list of twenty
+	 * lenses would compose it twenty times for a column no list shows.
+	 */
+	cast_resolved?: CastResolution[] | null;
+}
+
+/** One role, after *innermost wins* and then the check against the rules. */
+export interface CastResolution {
+	role: CastRole;
+	address: string | null;
+	allowed: boolean;
+	/** The rule that denied it, when one did — a refusal names its bound. */
+	rule_matched: string | null;
+	source: "lens" | "shipped";
+	refusal: string | null;
 }
 
 export interface LensListResponse {
 	items: Lens[];
 	total: number;
+	/**
+	 * `graph_members.can_edit_guardrails` for whoever asked (GV22) — the one
+	 * field-level permission in the product. It rides on this list because the
+	 * drawer reads the list exactly once; a second request would let the bound
+	 * and the right to edit it arrive at different moments.
+	 *
+	 * **The rules render for everyone either way** (GR5). This decides whether
+	 * the authoring controls are drawn at all — absent, never disabled.
+	 */
+	may_edit_guardrails: boolean;
 }
 
 export interface LensCreate {
@@ -189,7 +216,17 @@ export interface Touch {
 	direction: TouchDirection;
 	rule_matched: string | null;
 	why: string | null;
-	volume: { rows?: number; rows_available?: number; tokens?: number };
+	/**
+	 * `tokens_in` and `tokens_out` are two numbers on the wire, because a run that
+	 * read a lot and wrote a little is a different run from its mirror — the step
+	 * dashboard adds them for the one-line readout and the record keeps them apart.
+	 */
+	volume: {
+		rows?: number;
+		rows_available?: number;
+		tokens_in?: number;
+		tokens_out?: number;
+	};
 	applied: Record<string, unknown>;
 	sent: { classes?: EgressClass[]; cut?: EgressClass[] };
 	query: { generated_sha256?: string; executed_sha256?: string };

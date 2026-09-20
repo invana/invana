@@ -55,7 +55,12 @@ import {
 import { InspectorPanel } from "@/pages/graphs-detail/features/explorer";
 import type { StyleTypeInfo } from "@/pages/graphs-detail/features/explorer";
 import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
-import { GovernStackPanel } from "@/pages/graphs-detail/features/govern";
+import {
+	ComparePage,
+	GovernStackPanel,
+	WorldChip,
+	parseComparePair,
+} from "@/pages/graphs-detail/features/govern";
 import { RunsPanel } from "@/pages/graphs-detail/features/operate/RunsPanel";
 import {
 	RunDashboardPage,
@@ -79,6 +84,7 @@ import {
 import { LibraryStackPanel } from "@/pages/graphs-detail/features/workflows/LibraryStackPanel";
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
+import { useActiveWorld } from "@/pages/graphs-detail/shell/useActiveWorld";
 import { useLibraryPanel } from "@/pages/graphs-detail/shell/useLibraryPanel";
 import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
 import {
@@ -275,6 +281,11 @@ export function GraphDetailPage() {
 	// belongs to.
 	const setupOutstanding = hasOutstandingSetup(graphContainer);
 
+	// The world the next question is asked under — `?lens=`, which survives a
+	// panel change and a reload because it is the run's circumstances, not part
+	// of the question (WO5).
+	const activeWorld = useActiveWorld();
+
 	const {
 		sessions,
 		activeSession,
@@ -300,6 +311,8 @@ export function GraphDetailPage() {
 	} = useSessions(username, graphSlug, {
 		onResult: ({ sessionId, messageId, result }) =>
 			handleStreamResult(sessionId, messageId, result),
+		// Every ask from this surface goes under the world the chip names (WO5).
+		lensId: activeWorld.lensId,
 	});
 
 	// Page state lives in the URL, one param per region (graph-detail-page.md
@@ -2358,35 +2371,7 @@ export function GraphDetailPage() {
 			id: boardPageId(board.kind, board.subjectId),
 			title: BOARD_KINDS[board.kind].label,
 			icon: BOARD_KINDS[board.kind].icon,
-			content:
-				board.kind === "run" ? (
-					<RunDashboardPage
-						username={username as string}
-						graphSlug={graphSlug as string}
-						runId={board.runId}
-						onOpenStep={(stepId) =>
-							openBoard({
-								kind: "task_run",
-								subjectId: stepId,
-								runId: board.runId,
-							})
-						}
-					/>
-				) : (
-					<StepDashboardPage
-						username={username as string}
-						graphSlug={graphSlug as string}
-						runId={board.runId}
-						stepId={board.subjectId}
-						onOpenStep={(stepId) =>
-							openBoard({
-								kind: "task_run",
-								subjectId: stepId,
-								runId: board.runId,
-							})
-						}
-					/>
-				),
+			content: declaredBoardContent(board),
 		})),
 		...(workPageId && workCanvas && workTarget
 			? [
@@ -2409,6 +2394,63 @@ export function GraphDetailPage() {
 				]
 			: []),
 	];
+
+	// **`renders` is the only thing the host branches on** (boards-migration §5),
+	// and inside `dashboard` the kind picks the body. Hoisted out of the page
+	// list so the branch reads as one place rather than as a nested ternary.
+	function declaredBoardContent(board: OpenBoard) {
+		const openStep = (stepId: string) =>
+			openBoard({ kind: "task_run", subjectId: stepId, runId: board.runId });
+
+		if (board.kind === "run") {
+			return (
+				<RunDashboardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					runId={board.runId}
+					onOpenStep={openStep}
+					// `Retune` — the run stays in `mainSection` while Govern opens
+					// beside it, which is the whole reason the drawer is a stack
+					// (SR12 · worlds.md Journey 2).
+					onRetune={() => settingsPanel.setSection("govern")}
+					// The pair is the subject, and the first half is this run —
+					// `compare:<a>:<b>`, which the id parser splits on the first colon.
+					onCompare={(other) =>
+						openBoard({
+							kind: "compare",
+							subjectId: `${board.runId}:${other}`,
+							runId: board.runId,
+						})
+					}
+				/>
+			);
+		}
+
+		if (board.kind === "compare") {
+			const pair = parseComparePair(board.subjectId);
+			return pair ? (
+				<ComparePage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					runA={pair.runA}
+					runB={pair.runB}
+					onOpenRun={(runId) =>
+						openBoard({ kind: "run", subjectId: runId, runId })
+					}
+				/>
+			) : null;
+		}
+
+		return (
+			<StepDashboardPage
+				username={username as string}
+				graphSlug={graphSlug as string}
+				runId={board.runId}
+				stepId={board.subjectId}
+				onOpenStep={openStep}
+			/>
+		);
+	}
 
 	// Selecting a tab is not "show that node" — each kind of page is reached by
 	// putting the page state that produced it back, which is why this dispatches
@@ -2516,6 +2558,19 @@ export function GraphDetailPage() {
 		// in GraphDetail's header (a sibling of <Board>, outside its own provider).
 		<CanvasContext.Provider value={canvas}>
 			<GraphDetail
+				// C1 · WO5 — the world the next question is asked under, in
+				// `header.right` rather than in the composer: it is the run's
+				// circumstances, and it has to read on a surface that has no
+				// composer at all.
+				headerRightExtras={
+					<WorldChip
+						username={username}
+						graphSlug={graphSlug}
+						lensId={activeWorld.lensId}
+						onPick={activeWorld.setWorld}
+						onManage={() => settingsPanel.setSection("govern")}
+					/>
+				}
 				// The last crumb is what is open — the canvas you are looking at,
 				// named by its session: `ravi › finance › Defence theme — Sep 2026`.
 				// There is no screen crumb before it. `Explorer` used to sit there,

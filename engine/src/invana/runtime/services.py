@@ -19,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.envelope import PlanStep
 from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent
+from invana.apps.govern.managers import LensManager
+from invana.apps.govern.managers.lens import to_effective
+from invana.apps.govern.rules import compose
 from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.querysets import LLMProviderQuerySet
@@ -188,6 +191,7 @@ async def open_turn(
         agent_version=agent.version if agent else None,
         triggered_by=TriggeredBy.user.value,
         on_behalf_of_user_id=actor_id,
+        **await freeze_lens(db, graph_id=graph.id, agent_id=agent.id if agent else None, lens_id=payload.lens_id),
     )
     db.add(th)
     await db.flush()
@@ -204,6 +208,51 @@ async def open_turn(
     await _prune(db, graph.id)
     await db.flush()
     return user_msg, assistant_msg, th
+
+
+_lenses = LensManager()
+
+
+async def freeze_lens(
+    db: AsyncSession,
+    *,
+    graph_id: str,
+    agent_id: str | None,
+    lens_id: str | None,
+) -> dict:
+    """Resolve the lens this run is dispatched under, and **freeze it**.
+
+    ``effective = agent ∩ plan ∩ todo``
+    ([GV6](docs/for-developers/modules/govern/spec.md)), composed once at run
+    open and never recomputed
+    ([GV8](docs/for-developers/modules/govern/spec.md)) — which is what makes
+    ``lens_snapshot`` reconstructible rather than a pointer at rows that have
+    since moved. A guardrail tightened tomorrow does not rewrite what this run
+    was allowed to rest on
+    ([GR3](docs/for-developers/modules/govern/features/guardrails.md)).
+
+    The Graph's guardrails and the agent's go in whether or not a world was
+    picked, because they are in force on every run whatever world it is asked
+    under. **No world is the widest**, not the narrowest
+    ([GV7](docs/for-developers/modules/govern/spec.md)): a Graph with nothing
+    set freezes an empty lens, which permits everything.
+
+    Returns the two columns as keyword arguments, so a caller that opens a run
+    spreads it into the constructor rather than remembering two field names.
+    """
+    contributors = [await _lenses.effective_guardrails(db, graph_id=graph_id, agent_id=agent_id)]
+    world = None
+    if lens_id:
+        # A world that is not this Graph's raises, before the run is written —
+        # a run that opened under nothing while its asker believed otherwise is
+        # the one outcome the whole module exists to prevent.
+        world = await _lenses.get(db, lens_id=lens_id, graph_id=graph_id)
+        contributors.append(to_effective(world))
+
+    return {
+        "lens_id": world.id if world else None,
+        "lens_snapshot": compose(contributors).as_snapshot(),
+    }
 
 
 async def _session_agent(db: AsyncSession, *, sess: Session, graph: Graph) -> Agent | None:
@@ -278,6 +327,11 @@ async def open_todo_run(
         # both gone: they described this same edge from the other two directions.
         parent_run_id=parent_run_id,
         on_behalf_of_user_id=on_behalf_of_user_id,
+        # A Task's run is bounded like any other ([GV26]). There is no composer
+        # to pick a world from, so it freezes the guardrails and the agent's own
+        # lens — which is what *no world is the widest, not the narrowest*
+        # means for a run nobody was watching open ([GV7]).
+        **await freeze_lens(db, graph_id=graph.id, agent_id=agent.id, lens_id=None),
     )
     db.add(th)
     await db.flush()
@@ -338,6 +392,9 @@ async def open_draft_run(
         agent_version=agent.version,
         triggered_by=TriggeredBy.user.value,
         on_behalf_of_user_id=actor_id,
+        # A draw spends a model call, so it is bounded like every other run
+        # ([GV26]): the guardrails and the agent's lens, frozen at open.
+        **await freeze_lens(db, graph_id=graph.id, agent_id=agent.id, lens_id=None),
     )
     db.add(th)
     await db.flush()
@@ -445,6 +502,19 @@ async def rerun_turn(
     # (language, timeout, provider) are still the ones that answered before, or
     # the message's own for a reply older than the runtime.
     prev = await TaskRunQuerySet().get(db, message.run_id) if message.run_id else None
+    prior_lens_id = prev.lens_id if prev else None
+    if prior_lens_id is not None and await _lenses.querysets.get(db, prior_lens_id) is None:
+        # Refused rather than re-run wide. A re-run whose world has been deleted
+        # since cannot honestly be a re-run: answering the same question under a
+        # broader lens is a different question, and silently widening is the one
+        # outcome [GV26] exists to prevent.
+        raise HTTPException(
+            status_code=HTTPStatus.CONFLICT,
+            detail={
+                "error": "world_deleted",
+                "message": "The world this answer was asked under has been deleted, so it cannot be re-run under it.",
+            },
+        )
     th = TaskRun(
         graph_id=graph.id,
         session_id=sess.id,
@@ -458,6 +528,16 @@ async def rerun_turn(
         ),
         workflow_key=QL_QUERY.key,
         assistant_message_id=message.id,
+        # A re-run is a new run, so it freezes anew rather than copying a
+        # snapshot ([GV26]) — but it re-runs under the **world it was asked
+        # under**, because a re-run that quietly widened would answer a
+        # different question than the one being re-asked.
+        **await freeze_lens(
+            db,
+            graph_id=graph.id,
+            agent_id=sess.agent_id,
+            lens_id=prior_lens_id,
+        ),
     )
     db.add(th)
     await db.flush()

@@ -58,7 +58,8 @@ async def client(db_engine):
         graph = Graph(slug=f"g-{uuid.uuid4().hex[:6]}", name="Atlas", created_by_id=user.id, setup_state={})
         s.add(graph)
         await s.flush()
-        s.add(GraphMember(graph_id=graph.id, user_id=user.id, can_edit_guardrails=True))
+        member = GraphMember(graph_id=graph.id, user_id=user.id, can_edit_guardrails=True)
+        s.add(member)
         await lenses.create(
             s,
             graph_id=graph.id,
@@ -80,17 +81,33 @@ async def client(db_engine):
     async with factory() as s:
         user = await s.get(User, user_id)
         graph = await s.get(Graph, graph_id)
+        # The real row, not `None`: four of these routes read
+        # `can_edit_guardrails` off it, so a stub that answers nothing tests
+        # the wiring of everything except the permission.
+        member = await s.get(GraphMember, (graph_id, user_id))
 
     app = create_app()
     app.state.db_session_factory = factory
 
     async def _override_session():
+        """Own the transaction boundary, exactly as the real dependency does.
+
+        Without the commit a POST answers 201 with a body and leaves nothing
+        behind, so any test that writes and then reads passes the write and
+        404s the read.
+        """
         async with factory() as sess:
-            yield sess
+            try:
+                yield sess
+            except Exception:
+                await sess.rollback()
+                raise
+            else:
+                await sess.commit()
 
     app.dependency_overrides[get_session] = _override_session
     app.dependency_overrides[get_current_user] = lambda: user
-    app.dependency_overrides[require_graph_member] = lambda: None
+    app.dependency_overrides[require_graph_member] = lambda: member
     app.dependency_overrides[resolve_graph_by_username_slug] = lambda: graph
 
     transport = ASGITransport(app=app)
@@ -137,3 +154,67 @@ class TestAuthoringRoutes:
         body = resp.json()
         assert "headline" in body
         assert isinstance(body["worlds"], list)
+
+
+class TestWhatTheDrawerReads:
+    """The two facts the panels need that the manager suite never sees.
+
+    Both are the same lesson as the 500: a field the resolver computes
+    correctly and the view never puts on the wire is a field the screen cannot
+    draw.
+    """
+
+    async def test_the_list_says_whether_this_member_may_edit_guardrails(self, client):
+        """GR5 · GV22 — the rules read for everyone; the controls are a permission.
+
+        It rides on the list because the drawer asks for the list exactly once,
+        and two requests would let the bound and the right to edit it land at
+        different moments.
+        """
+        resp = await client.get(f"{BASE}/lenses")
+
+        assert resp.status_code == 200
+        assert resp.json()["may_edit_guardrails"] is True
+
+    async def test_a_lens_reads_back_with_its_cast_resolved_and_checked(self, client):
+        """R4 — innermost wins, *then* the address is checked against the rules.
+
+        The world is saved while its `decide` model is permitted, and the
+        guardrail is tightened afterwards. That is the only way a stored world
+        can carry a denied cast — a save is refused on the spot (WO3) — and it
+        is exactly the case R4 exists to draw: the row comes back
+        `allowed: false` naming the rule, rather than looking fine until a run
+        refuses to open.
+        """
+        created = await client.post(
+            f"{BASE}/lenses",
+            json={"name": "Cast check", "cast": {"decide": "llm/anthropic-prod/claude-opus-5"}},
+        )
+        assert created.status_code == 201, created.text
+        world_id = created.json()["id"]
+
+        listed = await client.get(f"{BASE}/lenses", params={"kind": "guardrail"})
+        guardrail_id = listed.json()["items"][0]["id"]
+        tightened = await client.patch(
+            f"{BASE}/lenses/{guardrail_id}",
+            json={
+                "rules": [
+                    {"match": "third_party/**", "allow": False},
+                    {"match": "llm/anthropic-prod/**", "allow": False},
+                ]
+            },
+        )
+        assert tightened.status_code == 200, tightened.text
+
+        resp = await client.get(f"{BASE}/lenses/{world_id}")
+
+        assert resp.status_code == 200
+        rows = {row["role"]: row for row in resp.json()["cast_resolved"]}
+        assert set(rows) == {"extract", "decide", "judge", "embed"}
+        decide = rows["decide"]
+        assert decide["address"] == "llm/anthropic-prod/claude-opus-5"
+        assert decide["allowed"] is False
+        assert decide["rule_matched"] == "llm/anthropic-prod/**"
+        assert "does not widen" in decide["refusal"]
+        # A role nobody casts is not a refusal until something asks for it.
+        assert rows["judge"]["address"] is None

@@ -12,6 +12,8 @@
  * from cache.
  */
 
+import { useRunTouchesQuery } from "@/hooks/queries/useGovern";
+import { StepTouchPanel } from "@/pages/graphs-detail/features/govern/StepTouchPanel";
 import { DASHBOARD_ICONS } from "@/pages/graphs-detail/features/operate/dashboards/icons";
 import { VIEW_DASHBOARD } from "@/pages/graphs-detail/features/operate/dashboards/shared";
 import {
@@ -43,18 +45,22 @@ export function StepDashboardPage({
 	onOpenStep,
 }: StepDashboardPageProps) {
 	const trace = useRunTrace(username, graphSlug, runId);
+	// The run's whole ledger; the composer picks out this step's rows. It is
+	// keyed on the run, so opening a second step paints from cache.
+	const touches = useRunTouchesQuery(username, graphSlug, runId);
 	const [view, setView] = useState(VIEW_DASHBOARD);
 
 	const context = useMemo(
 		() => (trace.data ? stepContext(trace.data, stepId) : null),
 		[trace.data, stepId],
 	);
+	const engaged = touches.data?.total ? touches.data : undefined;
 	const spec = useMemo(
 		() =>
 			trace.data && context
-				? stepDashboardSpec(trace.data, context, { view })
+				? stepDashboardSpec(trace.data, context, { view, touches: engaged })
 				: null,
-		[trace.data, context, view],
+		[trace.data, context, view, engaged],
 	);
 
 	if (trace.isLoading) {
@@ -80,6 +86,9 @@ export function StepDashboardPage({
 		<Dashboard
 			className="h-full min-h-0 overflow-y-auto p-3"
 			spec={spec}
+			// Govern's, not Studio's — the step dashboard *hosts* R2, it does not
+			// own what a touch means.
+			registry={{ stepTouch: StepTouchPanel }}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
 				switch (id) {

@@ -3,6 +3,14 @@
 
 One entry today. Dialect is a connector concern, not a catalogue one: Gremlin
 does not get a second key.
+
+This is where a run engages the ``graph_data`` layer, so it is where the lens
+bites — through the contract's ``open_graph`` / ``close_graph``, which own what
+a crossing *is* so that an entry stays a view over one app. The version is
+checked before the query is sent, the narrowing is handed to the connector as a
+``QueryLens``, and one touch is recorded carrying both digests. **Nothing is
+enforced by filtering afterwards**
+([govern § 2](docs/for-developers/modules/govern/spec.md)).
 """
 
 from __future__ import annotations
@@ -16,7 +24,9 @@ from invana.runtime.catalogue.contract import (
     TaskContext,
     _query_failure,
     _sha,
+    close_graph,
     http_failure,
+    open_graph,
 )
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
 
@@ -32,6 +42,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
     if bound:
         v.query = bound
     assert v.query is not None
+    crossing = await open_graph(ctx, v)
     await ctx.progress("waiting for the graph")
     try:
         result = await execute_query(
@@ -43,6 +54,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
             actor_id=v.actor_id,
             session_id=v.sess.id,
             timeout_s=v.timeout_s,
+            lens=crossing.lens,
         )
     except HTTPException as exc:
         raise http_failure(exc) from exc
@@ -55,6 +67,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
     # *the generated query, exactly as executed* stays true by showing both and
     # saying which ran — rather than by hoping they are the same.
     digests = result.composed.digests if result.composed else {"generated": _sha(v.query), "executed": _sha(v.query)}
+    await close_graph(ctx, v, crossing, result=result, digests=digests)
     # One emission carrying the whole result today; ``graph.delta`` batches
     # arrive when the connector streams (docs/for-developers/modules/ask/spec.md build step 8).
     await ctx.emit("result", {"result": result.model_dump(), "message_id": v.assistant_message_id})

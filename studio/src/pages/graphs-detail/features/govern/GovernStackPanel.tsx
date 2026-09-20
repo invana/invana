@@ -15,26 +15,48 @@
  * **One query, split by `kind`.** A guardrail and a world are one record
  * separated by `kind` (GV1), so both drawers read one list rather than two
  * endpoints — a second fetch would be the second enforcement path this module
- * exists not to have.
+ * exists not to have. The same response carries `may_edit_guardrails`, which is
+ * why the permission never lands at a different moment from the rules it
+ * governs.
+ *
+ * **The panel owns the write.** Both drawers author the same record through the
+ * same two mutations, and the guardrail save is the one that has to ask what it
+ * would cost first (GR2) — so the impact dialog lives here, above both, rather
+ * than inside the drawer that raised it.
  *
  * It opens no canvas. A world is the bound the *other* panels run inside, so it
  * hangs over whatever is already drawn.
  */
 
-import { useLensesQuery } from "@/hooks/queries/useGovern";
+import {
+	useCreateLensMutation,
+	useGuardrailImpactMutation,
+	useLensesQuery,
+	useUpdateLensMutation,
+} from "@/hooks/queries/useGovern";
 import { guardrailsDrawerSection } from "@/pages/graphs-detail/features/govern/GuardrailsDrawer";
+import { ImpactDialog } from "@/pages/graphs-detail/features/govern/ImpactDialog";
 import { worldsDrawerSection } from "@/pages/graphs-detail/features/govern/WorldsDrawer";
 import { useTaskDrawerUi } from "@/pages/graphs-detail/shared/TaskDrawer";
 import {
 	type GovernDrawer,
 	useGovernPanel,
 } from "@/pages/graphs-detail/shell/useGovernPanel";
+import { ApiError } from "@/services/api/client";
+import type { LensCreate, Refusal } from "@/types/govern";
 import { PanelStack, type PanelStackHandle } from "@invana/ui";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 export interface GovernStackPanelProps {
 	username?: string;
 	graphSlug?: string;
+}
+
+/** A save the impact dialog is standing in front of. */
+interface PendingSave {
+	payload: LensCreate;
+	lensId?: string;
 }
 
 export function GovernStackPanel({
@@ -45,6 +67,17 @@ export function GovernStackPanel({
 	const ui = useTaskDrawerUi();
 	const { data, isLoading, error } = useLensesQuery(username, graphSlug);
 
+	// Which record is being edited **in place**. In-memory: a half-written form
+	// is a reading of this session, not a place a link carries — `&world=new`
+	// is, and does survive a reload.
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const [pending, setPending] = useState<PendingSave | null>(null);
+	const [refusals, setRefusals] = useState<Refusal[] | undefined>();
+
+	const create = useCreateLensMutation(username, graphSlug);
+	const update = useUpdateLensMutation(username, graphSlug);
+	const impact = useGuardrailImpactMutation(username, graphSlug);
+
 	const { worlds, guardrails } = useMemo(() => {
 		const items = data?.items ?? [];
 		return {
@@ -52,6 +85,68 @@ export function GovernStackPanel({
 			guardrails: items.filter((l) => l.kind === "guardrail"),
 		};
 	}, [data]);
+
+	// Absent until the list answers. Defaulting to `true` would draw controls
+	// for a second and then take them away, which reads as a permission being
+	// revoked while somebody watches.
+	const mayEditGuardrails = data?.may_edit_guardrails ?? false;
+
+	const isSaving = create.isPending || update.isPending;
+
+	const write = ({ payload, lensId }: PendingSave) => {
+		setRefusals(undefined);
+		const done = () => {
+			setPending(null);
+			setEditingId(null);
+			govern.openWorld(null);
+			govern.openGuardrail(null);
+			toast.success(
+				payload.kind === "guardrail" ? "Guardrail saved" : "World saved",
+			);
+		};
+		const failed = (err: unknown) => {
+			setPending(null);
+			// A refusal from the save is the same shape as one from the dry run, so
+			// the form shows it in the same place — on the rule that caused it.
+			const detail =
+				err instanceof ApiError
+					? (err.detail as { refusals?: Refusal[] } | undefined)
+					: undefined;
+			if (detail?.refusals?.length) setRefusals(detail.refusals);
+			else
+				toast.error(
+					err instanceof Error ? err.message : "The save was refused",
+				);
+		};
+
+		(lensId
+			? update.mutateAsync({
+					id: lensId,
+					data: {
+						name: payload.name,
+						rules: payload.rules,
+						cast: payload.cast,
+						closed_layers: payload.closed_layers,
+						as_of: payload.as_of,
+					},
+				})
+			: create.mutateAsync(payload)
+		)
+			.then(done)
+			.catch(failed);
+	};
+
+	// A guardrail save reads what it would cost **before** the write; a world
+	// save does not, because a world narrows only itself.
+	const onSave = (payload: LensCreate, lensId?: string) => {
+		if (payload.kind !== "guardrail") return write({ payload, lensId });
+		setPending({ payload, lensId });
+		impact.mutate({
+			rules: payload.rules,
+			closed_layers: payload.closed_layers,
+			scope: payload.scope ?? "graph",
+		});
+	};
 
 	// The drawer named by `?drawer=` opens with more of the column, and the other
 	// keeps enough to read its list. `PanelStack` reads `defaultSize` at
@@ -83,33 +178,62 @@ export function GovernStackPanel({
 	}, [govern.drawer, focused]);
 
 	return (
-		<PanelStack
-			withHandle
-			stackRef={stackRef}
-			className="h-full"
-			headerHeight={30}
-			sections={[
-				worldsDrawerSection({
-					ui,
-					items: worlds,
-					guardrails,
-					isLoading,
-					error,
-					worldId: govern.worldId,
-					onOpenWorld: govern.openWorld,
-					onReadGuardrails: () => govern.focus("guardrails"),
-					defaultSize: size("worlds"),
-				}),
-				guardrailsDrawerSection({
-					ui,
-					items: guardrails,
-					isLoading,
-					error,
-					guardrailId: govern.guardrailId,
-					onOpenGuardrail: govern.openGuardrail,
-					defaultSize: size("guardrails"),
-				}),
-			]}
-		/>
+		<>
+			<PanelStack
+				withHandle
+				stackRef={stackRef}
+				className="h-full"
+				headerHeight={30}
+				sections={[
+					worldsDrawerSection({
+						ui,
+						username,
+						graphSlug,
+						items: worlds,
+						guardrails,
+						isLoading,
+						error,
+						worldId: govern.worldId,
+						onOpenWorld: govern.openWorld,
+						onReadGuardrails: () => govern.focus("guardrails"),
+						mayEditGuardrails,
+						editingId,
+						onEdit: setEditingId,
+						onSave,
+						isSaving,
+						saveRefusals: refusals,
+						defaultSize: size("worlds"),
+					}),
+					guardrailsDrawerSection({
+						ui,
+						username,
+						graphSlug,
+						items: guardrails,
+						isLoading,
+						error,
+						guardrailId: govern.guardrailId,
+						onOpenGuardrail: govern.openGuardrail,
+						mayEditGuardrails,
+						editingId,
+						onEdit: setEditingId,
+						onSave,
+						isSaving,
+						saveRefusals: refusals,
+						defaultSize: size("guardrails"),
+					}),
+				]}
+			/>
+
+			<ImpactDialog
+				open={Boolean(pending)}
+				onOpenChange={(open) => {
+					if (!open) setPending(null);
+				}}
+				impact={impact.data}
+				isLoading={impact.isPending}
+				isSaving={isSaving}
+				onConfirm={() => pending && write(pending)}
+			/>
+		</>
 	);
 }

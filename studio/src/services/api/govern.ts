@@ -8,6 +8,7 @@
 
 import { request } from "@/services/api/client";
 import type {
+	CastRole,
 	CatalogueResponse,
 	CompareResponse,
 	GovernLayer,
@@ -84,7 +85,11 @@ export const governApi = {
 	validateLens: (
 		u: string,
 		g: string,
-		data: { rules?: GovernRule[]; closed_layers?: GovernLayer[] },
+		data: {
+			rules?: GovernRule[];
+			cast?: Partial<Record<CastRole, string>>;
+			closed_layers?: GovernLayer[];
+		},
 	) =>
 		post(`${base(u, g)}/lenses/validate`, data) as Promise<ValidationResponse>,
 

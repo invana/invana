@@ -54,6 +54,7 @@ from invana.runtime.contention import GraphSlots, Refused
 from invana.runtime.delegation import cost_rollup, descendants
 from invana.runtime.diagnosis import diagnose, internal_failure
 from invana.runtime.executor import _dispatch
+from invana.runtime.governing import Governor
 from invana.runtime.interpreter.bindings import resolve as resolve_bindings
 from invana.runtime.interpreter.payloads import (
     _HISTORY_TURNS,
@@ -364,6 +365,12 @@ class TaskRuntime:
                 agent=agent,
                 envelope=Envelope.from_spec(agent.workflow_spec, budget=agent.effective_budget) if agent else None,
                 run=th,
+                # The lens this run froze at open ([GV26]) — read, never
+                # recomposed ([GV8]). It is built once, here, so every step of
+                # the run is checked against the same document, and a guardrail
+                # tightened mid-run cannot change what this one was allowed to
+                # rest on (docs/for-developers/modules/govern/spec.md).
+                governor=Governor.for_run(th),
                 # A load's stages hand each other records, and the plan carries
                 # only counts and ids (LD21). The prologue settled these before
                 # the run was queued, so this rebuilds the holder rather than

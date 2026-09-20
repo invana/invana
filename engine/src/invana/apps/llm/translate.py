@@ -229,8 +229,11 @@ async def nl_to_query(
     rules: str = "",
     history: list[dict] | None = None,
     timeout_s: float = 120.0,
+    #: What may accompany this crossing, or ``None`` for an unbounded one
+    #: (docs/for-developers/modules/govern/spec.md GV30 · GV31).
+    may_send: frozenset[str] | None = None,
 ) -> GeneratedQuery | Clarification:
-    system = _system_prompt(language, render_model_context(version), skills, instructions, rules)
+    system = _system_prompt(language, render_model_context(version, may_send=may_send), skills, instructions, rules)
     messages = [*(history or []), {"role": "user", "content": prompt}]
     result = await complete_tool(
         provider=provider,

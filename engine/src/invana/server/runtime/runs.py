@@ -401,6 +401,8 @@ async def get_trace(
         agent_version=run.agent_version,
         plan_origin=run.plan_origin,
         plan_revision=run.plan_revision,
+        lens_id=run.lens_id,
+        lens_name=_lens_name(run),
         started_at=run.started_at,
         finished_at=run.finished_at,
         duration_ms=_duration_ms(run.started_at, run.finished_at),
@@ -414,6 +416,21 @@ async def get_trace(
         emissions=[EmissionRead.model_validate(row) for row in rows],
         error=run.error,
     )
+
+
+def _lens_name(run) -> str | None:
+    """The world this run froze, by the name it had **then**.
+
+    Read out of ``lens_snapshot``'s contributors rather than off the row, so a
+    rename since does not rewrite what a past run says it ran under
+    ([GR3](docs/for-developers/modules/govern/features/guardrails.md)). A
+    snapshot written before names were carried falls back to the slug, and one
+    with neither leaves this ``None`` — which reads *Everything*.
+    """
+    contributors = (run.lens_snapshot or {}).get("contributors") or []
+    worlds = [c for c in contributors if c.get("kind") == "world"]
+    first = worlds[0] if worlds else (contributors[0] if contributors else None)
+    return (first.get("name") or first.get("key")) if first else None
 
 
 def _duration_ms(start, end) -> int | None:

@@ -65,6 +65,15 @@ class LensUsageRead(BaseModel):
     actor_ids: list[str] = Field(default_factory=list)
 
 
+class CastResolutionRead(BaseModel):
+    role: str
+    address: str | None
+    allowed: bool
+    rule_matched: str | None = None
+    source: str
+    refusal: str | None = None
+
+
 class LensRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -86,11 +95,29 @@ class LensRead(BaseModel):
     updated_at: datetime
     #: Filled by the edge, which is the only band that may read runs.
     usage: LensUsageRead | None = None
+    #: The four roles after *innermost wins, then it is checked* — filled on
+    #: the detail read alone, because it is a composition against the
+    #: guardrails and a list of twenty lenses would compose it twenty times
+    #: for a column nobody reads in a list (R4).
+    cast_resolved: list[CastResolutionRead] | None = None
 
 
 class LensListResponse(BaseModel):
+    """The drawer's one read — and the one fact that decides what it may offer.
+
+    ``may_edit_guardrails`` rides on the list rather than on a permissions
+    route of its own because the drawer already asks for this exactly once, and
+    a second request would let the rules and the right to edit them arrive at
+    different moments — which is the one moment a control could flicker into
+    existence. The rules render for everyone either way
+    ([GR5](docs/for-developers/modules/govern/features/guardrails.md)); this
+    says whether the **authoring** controls are drawn at all.
+    """
+
     items: list[LensRead]
     total: int
+    #: ``graph_members.can_edit_guardrails`` for whoever asked (GV22).
+    may_edit_guardrails: bool = False
 
 
 class RefusalRead(BaseModel):
@@ -165,15 +192,6 @@ class CatalogueRead(BaseModel):
     layers_present: list[str]
     #: Echoed back so the builder can tell *nothing matched* from *no filter*.
     match: str | None = None
-
-
-class CastResolutionRead(BaseModel):
-    role: str
-    address: str | None
-    allowed: bool
-    rule_matched: str | None = None
-    source: str
-    refusal: str | None = None
 
 
 class TouchRead(BaseModel):

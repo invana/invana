@@ -120,6 +120,10 @@ export const EMISSION_KINDS = [
 	"query.proposed",
 	"clarification.requested",
 	"result",
+	// One per engagement, carrying the whole touch — the ledger row
+	// `run_touches` projects (GV28). The boards read the projection through
+	// `…/runs/{id}/touches`; this is the live copy, and the fold ignores it.
+	"touch",
 	"diagnosis",
 	"run.done",
 	"run.cancelled",
@@ -424,6 +428,16 @@ export interface TraceRead {
 	/** `authored:<id>` · `generated` · `reused:<id>` · `template:<key>@<v>`. */
 	plan_origin: string | null;
 	plan_revision: number;
+	/**
+	 * The world this run was asked under, and its name **as frozen** (SR36).
+	 *
+	 * Both `null` reads `Everything`, which is a real world and the default one
+	 * — never a blank, which would read as *not recorded*. The name comes from
+	 * `lens_snapshot`, so renaming a world does not change what a run that
+	 * already happened says it ran under (GR3).
+	 */
+	lens_id: string | null;
+	lens_name: string | null;
 	started_at: string | null;
 	finished_at: string | null;
 	duration_ms: number | null;

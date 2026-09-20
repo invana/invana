@@ -250,11 +250,51 @@ class Verdict:
     properties_excluded: list[str] = field(default_factory=list)
     select: dict[str, Any] = field(default_factory=dict)
     may_send: list[str] = field(default_factory=list)
+    #: Whether any matching rule said anything about egress at all. ``[]`` with
+    #: this ``False`` is *nobody wrote a rule about this crossing* and leaves it
+    #: unbounded; ``[]`` with it ``True`` is *a rule reached it and permits
+    #: nothing* ([GV30](docs/for-developers/modules/govern/spec.md)). The two are
+    #: the same list and different runs, so the verdict keeps them apart.
+    egress_stated: bool = False
     options: dict[str, Any] = field(default_factory=dict)
 
     @property
     def allowed(self) -> bool:
         return self.decision is Decision.allowed
+
+    @property
+    def egress_unbounded(self) -> bool:
+        """Whether everything the caller holds may accompany this crossing.
+
+        True where no matching rule mentioned egress at all, and where one named
+        ``everything`` — a local participant that never leaves the deployment.
+        """
+        return not self.egress_stated or EgressClass.everything.value in self.may_send
+
+
+@dataclass(frozen=True, slots=True)
+class Closure:
+    """One contributor's allow-list: the layers it closed, and what it named.
+
+    [GV23](docs/for-developers/modules/govern/spec.md) says a layer in
+    ``closed_layers`` admits only what **that lens's** rules allow. Composing
+    contributors into one flat rule list loses the *that lens's* half, and the
+    loss fails **open**: a Graph-wide ``llm/** allow`` would satisfy a world that
+    allow-listed one local model, so *Nothing leaves* would leave. Keeping each
+    contributor's closure whole is what makes allow **intersect**
+    ([GV6](docs/for-developers/modules/govern/spec.md)) rather than union.
+    """
+
+    layers: frozenset[Layer] = frozenset()
+    #: The patterns this contributor allowed, in the layers it closed.
+    allows: tuple[str, ...] = ()
+
+    def admits(self, layer: Layer, address: str) -> bool:
+        """Whether this closure lets ``address`` through. Silent about layers it
+        did not close — a contributor that closed nothing narrows nothing here."""
+        if layer not in self.layers:
+            return True
+        return any(matches(pattern, address) for pattern in self.allows)
 
 
 @dataclass(slots=True)
@@ -270,10 +310,18 @@ class Effective:
     rules: list[Rule] = field(default_factory=list)
     cast: dict[str, str | None] = field(default_factory=dict)
     #: Layers this lens allow-lists: anything it does not name is out
-    #: ([GV23](docs/for-developers/modules/govern/spec.md)).
+    #: ([GV23](docs/for-developers/modules/govern/spec.md)). The **union** across
+    #: contributors — any of them closing a layer closes it for all.
     closed_layers: set[Layer] = field(default_factory=set)
+    #: One per contributor that closed something, kept apart so *its* rules are
+    #: what its closure admits. See :class:`Closure`.
+    closures: list[Closure] = field(default_factory=list)
     as_of: str | None = None
-    #: ``[{id, kind, key, version}]`` — which lenses were composed, in order.
+    #: ``[{id, kind, key, name, version}]`` — which lenses were composed, in
+    #: order. ``name`` is carried as well as ``key`` because the run dashboard
+    #: names the world a run *was* asked under, and a rename since must not
+    #: change what a past run says about itself
+    #: ([GR3](docs/for-developers/modules/govern/features/guardrails.md)).
     contributors: list[dict[str, Any]] = field(default_factory=list)
 
     def decide(self, address: str) -> Verdict:
@@ -296,6 +344,15 @@ class Effective:
                 why=f"denied by {rule.match}",
             )
 
+        # Every closure has to admit it, before any allow is read: an allow-list
+        # is not satisfied by somebody else's broader allow ([GV23] · [GV6]).
+        for closure in self.closures:
+            if not closure.admits(Layer(layer), address):
+                return Verdict(
+                    decision=Decision.denied,
+                    why=f"outside this world — nothing in {layer} is in view unless it is named",
+                )
+
         allowances = [rule for rule in hits if rule.allow]
         if not allowances:
             if Layer(layer) in self.closed_layers:
@@ -311,6 +368,7 @@ class Effective:
             properties_excluded=_union_excluded(allowances),
             select=_intersect_selects(allowances),
             may_send=_intersect_may_send(allowances),
+            egress_stated=any(rule.egress.get("may_send") is not None for rule in allowances),
             options=_tightest_options(allowances),
         )
 
@@ -323,9 +381,57 @@ class Effective:
             "rules": [rule.as_dict() for rule in self.rules],
             "cast": dict(self.cast),
             "closed_layers": sorted(layer.value for layer in self.closed_layers),
+            # Written as well as the union, because the union alone cannot say
+            # *whose* allow-list a layer is, and a run has to be able to answer
+            # that months later ([GV23]).
+            "closures": [
+                {"layers": sorted(layer.value for layer in c.layers), "allows": list(c.allows)} for c in self.closures
+            ],
             "as_of": self.as_of,
             "contributors": list(self.contributors),
         }
+
+
+def from_snapshot(snapshot: dict[str, Any] | None) -> Effective:
+    """The document a run froze, read back as something that can decide.
+
+    The inverse of :meth:`Effective.as_snapshot`, and it lives beside it so the
+    two cannot drift: what the interpreter dispatches under, what the run
+    dashboard reads back and what an auditor is shown are one parse of one
+    document.
+
+    A run opened before Govern shipped carries no snapshot, and the widest state
+    is the honest reading of that — it ran under no narrowing because there was
+    none to run under ([GV7](docs/for-developers/modules/govern/spec.md)).
+    """
+    if not snapshot:
+        return Effective()
+    rules = [Rule.from_dict(raw) for raw in (snapshot.get("rules") or [])]
+    closed = {Layer(value) for value in (snapshot.get("closed_layers") or [])}
+    raw_closures = snapshot.get("closures")
+    if raw_closures is None:
+        # A snapshot written before closures were carried. Reading its flat rule
+        # list as one closure is the nearest true thing: it is what that run was
+        # actually dispatched under, and re-deciding it some other way now would
+        # rewrite what a past answer rested on ([GR3]).
+        allows = tuple(rule.match for rule in rules if rule.allow)
+        closures = [Closure(layers=frozenset(closed), allows=allows)] if closed else []
+    else:
+        closures = [
+            Closure(
+                layers=frozenset(Layer(v) for v in (c.get("layers") or [])),
+                allows=tuple(c.get("allows") or []),
+            )
+            for c in raw_closures
+        ]
+    return Effective(
+        rules=rules,
+        cast=dict(snapshot.get("cast") or {}),
+        closed_layers=closed,
+        closures=closures,
+        as_of=snapshot.get("as_of"),
+        contributors=list(snapshot.get("contributors") or []),
+    )
 
 
 def _union_excluded(rules: list[Rule]) -> list[str]:
@@ -436,6 +542,7 @@ def compose(contributors: list[Effective]) -> Effective:
     for contributor in contributors:
         out.rules.extend(contributor.rules)
         out.closed_layers |= contributor.closed_layers
+        out.closures.extend(contributor.closures)
         out.contributors.extend(contributor.contributors)
         # Innermost wins: later contributors are nearer the run, and a role
         # nobody set stays unset rather than falling back to an outer one's.

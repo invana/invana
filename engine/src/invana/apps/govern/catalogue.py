@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.govern.addressing import GOVERNED_LAYERS, Layer, matches
+from invana.apps.govern.query_lens import model_address
 from invana.apps.govern.querysets.catalogue import CatalogueQuerySet
 
 #: Fixed vocabularies. These are not configuration — they are the kinds of
@@ -147,6 +148,34 @@ class CatalogueResolver:
                 )
             )
         return out
+
+    async def llm_address(self, session: AsyncSession, *, graph_id: str, provider_id: str) -> str | None:
+        """The address of one configured provider row — what a run is checked at.
+
+        A run holds the row; the lens, the ledger and the rule all speak the
+        address ([GV4](docs/for-developers/modules/govern/spec.md)), so the
+        translation happens here, against the same naming the catalogue's own
+        listing uses. ``None`` where the row is not this Graph's, which is a
+        caller's mistake rather than a refusal — an unaddressable participant
+        cannot be governed and must not be quietly permitted.
+        """
+        for row_id, name, model_id in await self.querysets.provider_rows(session, graph_id):
+            if row_id == provider_id:
+                return f"{Layer.llm.value}/{name}/{model_id}"
+        return None
+
+    async def version_address(self, session: AsyncSession, *, version_id: str) -> str | None:
+        """``graph_data/model/AirRoutes@1.0.1`` for the version a run is grounded on.
+
+        The same string the listing builds, for the same reason
+        :meth:`llm_address` exists: a run is checked at the address a rule was
+        written against, or it is checked at nothing ([GV4]).
+        """
+        found = await self.querysets.version_label(session, version_id)
+        if found is None:
+            return None
+        model_name, version_label = found
+        return model_address(model_name=model_name, version_label=version_label)
 
     def _cache(self) -> list[Participant]:
         return [

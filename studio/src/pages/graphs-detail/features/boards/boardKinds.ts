@@ -2,7 +2,7 @@
  * The board `kind` registry — one flat axis, and the law that governs a click
  * on each ([boards-migration § 5](../../../../../../docs/for-developers/building-engine/boards-migration.md)).
  *
- * `kind` is **one column of nine values**. Whether a board is *drawn* or
+ * `kind` is **one column of ten values**. Whether a board is *drawn* or
  * *declared* is `renders`, a trait of the row here — not a second column, which
  * would make `kind=canvas, subject=run` representable and meaningless (B3).
  * The engine mirrors this table in `apps/boards/kinds.py`, and
@@ -35,6 +35,7 @@ import {
 	Boxes,
 	Database,
 	GitBranch,
+	GitCompareArrows,
 	LayoutDashboard,
 	ListTree,
 	SquareActivity,
@@ -190,7 +191,7 @@ export function clickBehaviour(
  * says which ([boards-migration § 5](../../../../../docs/for-developers/building-engine/boards-migration.md)).
  *
  * The six above are drawn: elements at positions, a camera, layers, a layout
- * engine. These two are declared: panels from a closed set, bound to one
+ * engine. These four are declared: panels from a closed set, bound to one
  * record, laid out by the spec ([CV12](../../../../../docs/for-developers/modules/explore/features/boards.md)).
  * They share the page host, the tab strip and the id shape; they share no
  * drawing code, which is why `renders` is the **only** thing the host branches
@@ -201,7 +202,7 @@ export function clickBehaviour(
  * has no legend and no gesture. That is § 5.1's table, as a union rather than
  * as six fields nobody fills in.
  */
-export type DeclaredKind = "run" | "task_run" | "plan_runs";
+export type DeclaredKind = "run" | "task_run" | "plan_runs" | "compare";
 
 export type BoardKind = CanvasKind | DeclaredKind;
 
@@ -243,6 +244,24 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		// A task on the run dashboard's flow (SR18) — never a list row of its own.
 		panel: "runs",
 		subject: "one attempt of a task — a child task_runs.id",
+	},
+	// R3 · the same question under two worlds, and what B touched that A did not
+	// (docs/for-developers/modules/govern/features/worlds.md WO4). **The diff is
+	// the deliverable**, not the two answers — it is the only part a person
+	// cannot reconstruct by reading both runs.
+	//
+	// Its subject is a **pair**, `<runA>:<runB>`, which the id parser already
+	// handles: it splits on the *first* colon, so everything after `compare:` is
+	// the subject. Nothing is simulated and no answer is synthesised from
+	// another, so there is no record behind it to key on.
+	compare: {
+		kind: "compare",
+		renders: "dashboard",
+		label: "Compare",
+		icon: GitCompareArrows,
+		// `Compare…` in the Worlds drawer, or the run dashboard's lens band.
+		panel: "govern",
+		subject: 'two root task_runs.id joined by ":"',
 	},
 };
 

@@ -59,6 +59,22 @@ class CatalogueQuerySet:
             for version_id, model_name, version_label, axes in rows
         ]
 
+    async def version_label(self, session: AsyncSession, version_id: str) -> tuple[str, str | None] | None:
+        """``(model name, version label)`` for one version — the address's two parts.
+
+        A separate read because ``GraphVersion.schema`` is lazy and a run holds
+        the version, not the model: touching the relationship in an async
+        session is a ``MissingGreenlet``, and an address that cannot be built is
+        a participant that cannot be governed.
+        """
+        stmt = (
+            select(GraphModel.name, GraphVersion.version)
+            .join(GraphModel, GraphModel.id == GraphVersion.model_id)
+            .where(GraphVersion.id == version_id)
+        )
+        row = (await session.execute(stmt)).first()
+        return (row[0], row[1]) if row else None
+
     async def stitch_names(self, session: AsyncSession, graph_id: str) -> list[str]:
         """The declared links, addressed ``graph_data/stitch/<source>_<target>``,
         with ``@<edge_type>`` on a relationship
@@ -86,7 +102,17 @@ class CatalogueQuerySet:
         ]
 
     async def provider_models(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str]]:
-        """``(provider row name, model id)`` — the two segments after ``llm/``.
+        """``(provider row name, model id)`` — the two segments after ``llm/``."""
+        return [(name, model_id) for _, name, model_id in await self.provider_rows(session, graph_id)]
+
+    async def provider_rows(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str, str]]:
+        """``(provider id, provider row name, model id)`` for every configured row.
+
+        The id rides along because a run holds an ``LLMProvider`` row and has to
+        reach the **address** of it: naming the participant is what lets the
+        lens decide and the touch record it ([GV4](docs/for-developers/modules/govern/spec.md)).
+        The naming is done in one place so the address a rule was written against
+        and the address a run is checked at are the same string.
 
         **Interim.** Until ``llm_providers`` splits into a row plus its models,
         one row *is* one model and it carries no name of its own, so the row's
@@ -107,9 +133,9 @@ class CatalogueQuerySet:
             kind = provider.value if hasattr(provider, "value") else str(provider)
             seen[kind] = seen.get(kind, 0) + 1
 
-        out: list[tuple[str, str]] = []
+        out: list[tuple[str, str, str]] = []
         for provider_id, provider, model_id in rows:
             kind = provider.value if hasattr(provider, "value") else str(provider)
             name = kind if seen[kind] == 1 else f"{kind}-{provider_id[:8]}"
-            out.append((name, model_id))
+            out.append((provider_id, name, model_id))
         return out

@@ -52,6 +52,13 @@ BOARD_KINDS: dict[str, BoardKindSpec] = {
         _declared("run", "a root task_runs.id"),
         _declared("task_run", "a child task_runs.id"),
         _declared("plan_runs", "a task_plans.id"),
+        # Two runs, side by side, with what each touched diffed
+        # (docs/for-developers/modules/govern/features/worlds.md WO4). Its
+        # subject is a pair rather than a row, because **compare is two runs,
+        # not a diff engine**: there is nothing to key it on that is not the two
+        # runs themselves, and a `comparisons` table would be a record of a
+        # reading somebody can reproduce by opening the same two ids.
+        _declared("compare", 'two root task_runs.id joined by ":"'),
     )
 }
 
@@ -67,6 +74,7 @@ BoardKindName = Literal[
     "run",
     "task_run",
     "plan_runs",
+    "compare",
 ]
 
 #: What a version records about why it was written. ``report`` is a declared

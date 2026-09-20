@@ -23,7 +23,7 @@ from invana.apps.govern.addressing import GOVERNED_LAYERS, Layer
 from invana.apps.govern.catalogue import Catalogue
 from invana.apps.govern.models import Lens, LensKind
 from invana.apps.govern.querysets import LensQuerySet
-from invana.apps.govern.rules import Effective, Rule, RuleError, compose, validate_cast, validate_rule
+from invana.apps.govern.rules import Closure, Effective, Rule, RuleError, compose, validate_cast, validate_rule
 from invana.apps.govern.schemas import LensCreate, LensUpdate, RuleIn
 from invana.apps.govern.validate import Validation, validate_draft
 from invana.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
@@ -64,13 +64,34 @@ def to_rules(rules: list[RuleIn] | list[dict]) -> list[Rule]:
 
 
 def to_effective(lens: Lens) -> Effective:
-    """One stored lens as a thing that can decide about an address."""
+    """One stored lens as a thing that can decide about an address.
+
+    Its closure is built here, from **its own** rules, so that composing it with
+    a guardrail cannot satisfy its allow-list with somebody else's broader allow
+    ([GV23](docs/for-developers/modules/govern/spec.md)).
+    """
+    rules = [Rule.from_dict(raw) for raw in (lens.rules or [])]
+    closed = {Layer(value) for value in (lens.closed_layers or [])}
     return Effective(
-        rules=[Rule.from_dict(raw) for raw in (lens.rules or [])],
+        rules=rules,
         cast=dict(lens.cast or {}),
-        closed_layers={Layer(value) for value in (lens.closed_layers or [])},
+        closed_layers=closed,
+        closures=(
+            [Closure(layers=frozenset(closed), allows=tuple(rule.match for rule in rules if rule.allow))]
+            if closed
+            else []
+        ),
         as_of=lens.as_of.isoformat() if lens.as_of else None,
-        contributors=[{"id": lens.id, "kind": lens.kind, "key": lens.key, "version": lens.version}],
+        contributors=[
+            {
+                "id": lens.id,
+                "kind": lens.kind,
+                "key": lens.key,
+                # Frozen with the rest, so a rename never rewrites a past run.
+                "name": lens.display_name,
+                "version": lens.version,
+            }
+        ],
     )
 
 

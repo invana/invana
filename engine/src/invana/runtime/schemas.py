@@ -233,6 +233,15 @@ class TraceRead(BaseModel):
     budget: dict | None = None
     #: The run's own ``result.json`` — the roll-up of its tasks' (SR39).
     result: dict | None = None
+    #: The world this run was asked under, and its name **as frozen**
+    #: ([SR36](docs/for-developers/modules/operate/features/see-what-ran.md) ·
+    #: [GR3](docs/for-developers/modules/govern/features/guardrails.md)). Both
+    #: ``None`` reads *Everything*, which is a real world and the default one —
+    #: never a blank, which would read as *not recorded*. The name comes from
+    #: ``lens_snapshot`` rather than from the row, so renaming a world does not
+    #: change what a run that already happened says it ran under.
+    lens_id: str | None = None
+    lens_name: str | None = None
     steps: list[TraceStep] = []
     emissions: list[EmissionRead] = []
     error: dict | None = None

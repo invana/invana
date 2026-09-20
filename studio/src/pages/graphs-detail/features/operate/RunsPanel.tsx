@@ -33,6 +33,7 @@ import {
 	BreadcrumbList,
 	BreadcrumbPage,
 	BreadcrumbSeparator,
+	DropdownMenuContent,
 	DropdownMenuLabel,
 	DropdownMenuRadioGroup,
 	DropdownMenuRadioItem,
@@ -97,8 +98,14 @@ export function RunsPanel({
 			// showing one run — offers neither: narrowing a list that is not on
 			// screen would be a control with no subject.
 			listControls={!drilled}
+			// `ListPanelChrome` renders this straight inside its `<DropdownMenu>`,
+			// so the content wrapper is the caller's — and without it Radix's
+			// radio rows throw `MenuItem must be used within MenuContent`, which
+			// took the whole panel down through its error boundary the moment a
+			// run was drilled into. `ListFilterMenu` is the other caller and has
+			// always supplied one.
 			filterMenu={
-				<>
+				<DropdownMenuContent align="end" sideOffset={8} className="w-52">
 					<DropdownMenuLabel>Status</DropdownMenuLabel>
 					<DropdownMenuRadioGroup
 						value={status ?? "all"}
@@ -113,7 +120,7 @@ export function RunsPanel({
 							</DropdownMenuRadioItem>
 						))}
 					</DropdownMenuRadioGroup>
-				</>
+				</DropdownMenuContent>
 			}
 		>
 			{() =>

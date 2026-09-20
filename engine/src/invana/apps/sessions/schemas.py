@@ -31,6 +31,14 @@ class SendMessage(BaseModel):
     # query execution (nl + ql). Lets slow models/queries be granted more time.
     # Falls back to the translate/driver defaults when omitted.
     timeout_s: float | None = Field(default=None, gt=0, le=600)
+    #: The world this question is asked under
+    #: ([C1](docs/for-developers/modules/govern/features/worlds.md)). Omitted is
+    #: **Everything, inside the guardrails** — the default and the widest
+    #: ([GV7](docs/for-developers/modules/govern/spec.md)), so no surface grows
+    #: a required field. The run freezes what it resolves to; the id alone would
+    #: be a pointer at a row that can move
+    #: ([GR3](docs/for-developers/modules/govern/features/guardrails.md)).
+    lens_id: str | None = Field(default=None, max_length=36)
 
 
 class SessionCreate(BaseModel):

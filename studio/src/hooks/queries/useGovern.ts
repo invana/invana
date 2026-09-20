@@ -10,6 +10,7 @@
 
 import { governApi } from "@/services/api/govern";
 import type {
+	CastRole,
 	GovernLayer,
 	GovernRule,
 	Lens,
@@ -191,6 +192,7 @@ export function useValidateLensMutation(username?: string, graphSlug?: string) {
 	return useMutation({
 		mutationFn: (data: {
 			rules?: GovernRule[];
+			cast?: Partial<Record<CastRole, string>>;
 			closed_layers?: GovernLayer[];
 		}) => governApi.validateLens(username as string, graphSlug as string, data),
 	});

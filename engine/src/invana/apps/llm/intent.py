@@ -179,9 +179,13 @@ async def understand(
     rules: str = "",
     history: list[dict] | None = None,
     timeout_s: float = 60.0,
+    #: The egress classes this crossing permits, or ``None`` for an unbounded
+    #: one (docs/for-developers/modules/govern/spec.md GV30). The cut is applied
+    #: to the parts of the prompt, before the prompt exists (GV31).
+    may_send: frozenset[str] | None = None,
 ) -> Intent | Clarification | OutOfScope:
     system = _system_prompt(
-        render_model_context(version),
+        render_model_context(version, may_send=may_send),
         f"Standing instructions for this graph:\n{instructions}\n\n" if instructions else "",
         f"Skills you may apply:\n{skills}\n\n" if skills else "",
         f"Rules that are always true here (quote each statement you follow in rules_cited):\n{rules}\n\n"
