@@ -139,7 +139,7 @@ import type {
 	GraphCanvas,
 	GraphLayer,
 } from "@invana/graph";
-import { Button, cn } from "@invana/ui";
+import { Button, EmptyState, cn } from "@invana/ui";
 import {
 	Boxes,
 	HelpCircle,
@@ -2426,12 +2426,23 @@ export function GraphDetailPage() {
 	function declaredBoardContent(board: OpenBoard) {
 		const openStep = (stepId: string) =>
 			openBoard({ kind: "task_run", subjectId: stepId, runId: board.runId });
-		// The three trace-reading kinds are the only ones that carry one, and
-		// the bodies below all need it (SD3).
-		const runId = board.runId as string;
 
-		if (board.kind === "run") {
-			return (
+		if (board.kind === "run" || board.kind === "task_run") {
+			// The two bodies that read a trace. `runId` is optional on the record
+			// because a skill has no run (SD3), so they **check** it rather than
+			// cast it — a fifth kind that forgot to pass one refuses here instead
+			// of crashing inside the composer (B17).
+			const runId = board.runId;
+			if (!runId) {
+				return (
+					<EmptyState
+						className="h-full"
+						title="This board arrived without a run"
+						description="A run and a step dashboard both read one trace. Open it again from the Runs panel."
+					/>
+				);
+			}
+			return board.kind === "run" ? (
 				<RunDashboardPage
 					username={username as string}
 					graphSlug={graphSlug as string}
@@ -2450,6 +2461,14 @@ export function GraphDetailPage() {
 							runId,
 						})
 					}
+				/>
+			) : (
+				<StepDashboardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					runId={runId}
+					stepId={board.subjectId}
+					onOpenStep={openStep}
 				/>
 			);
 		}
@@ -2522,13 +2541,15 @@ export function GraphDetailPage() {
 			) : null;
 		}
 
+		// `plan_runs` — declared in the registry, with no body yet (34o). It was
+		// the only kind left falling through, so it drew a step dashboard and
+		// read as a defect in that composer rather than as a board nobody has
+		// written. It says which it is (B17).
 		return (
-			<StepDashboardPage
-				username={username as string}
-				graphSlug={graphSlug as string}
-				runId={runId}
-				stepId={board.subjectId}
-				onOpenStep={openStep}
+			<EmptyState
+				className="h-full"
+				title="The plan dashboard is not built yet"
+				description="A plan's runs — its flow with per-task medians, its arguments and the runs themselves — is a declared kind waiting for its panels."
 			/>
 		);
 	}

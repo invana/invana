@@ -252,12 +252,17 @@ export function AgentsPanel({
 						onOpenTask={onOpenTask}
 						onOpenLineage={() => onOpenLineage?.(openAgent.id)}
 						onOpenEnvelope={() => onOpenEnvelope?.(openAgent.id)}
-						onBindSkill={(skillId) =>
-							mutations.bindSkill.mutate({ id: openAgent.id, skillId })
-						}
-						onUnbindSkill={(skillId) =>
-							mutations.unbindSkill.mutate({ id: openAgent.id, skillId })
-						}
+						onBindSkill={(skillId) => {
+							// Cleared first, so the card under the chip is this click's
+							// refusal and never the last one's (BN11).
+							mutations.bindSkill.reset();
+							mutations.bindSkill.mutate({ id: openAgent.id, skillId });
+						}}
+						onUnbindSkill={(skillId) => {
+							mutations.bindSkill.reset();
+							mutations.unbindSkill.mutate({ id: openAgent.id, skillId });
+						}}
+						bindError={mutations.bindSkill.error}
 						isBinding={
 							mutations.bindSkill.isPending || mutations.unbindSkill.isPending
 						}

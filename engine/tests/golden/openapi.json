@@ -9424,6 +9424,17 @@
               }
             ],
             "title": "Refusal"
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World"
           }
         },
         "required": [

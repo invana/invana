@@ -241,6 +241,12 @@ export interface SkillDraft {
 export interface SkillAgentStanding {
 	agent_id: string;
 	agent_name: string;
+	/**
+	 * The world the agent carries by default. **Context on the row, never a
+	 * ground for a refusal** — the check reads guardrails and never worlds
+	 * (BN12 · BN10) — and absent when the agent carries none.
+	 */
+	world: string | null;
 	bound: boolean;
 	refusal: BindRefusal | null;
 }
@@ -263,6 +269,12 @@ export interface BindRefusal {
 	bound?: string;
 	/** The lens half. */
 	layer?: string;
+	/**
+	 * Every band the version's plan declares, in the plan's own order — the
+	 * strip the card draws with `layer` struck through (BN13). Absent on an
+	 * envelope refusal, which is about a `step_key` and read no bands.
+	 */
+	layers?: string[];
 	reason?: string;
 	participant?: string | null;
 	rule?: string | null;

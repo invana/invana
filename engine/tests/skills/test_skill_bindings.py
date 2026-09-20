@@ -149,6 +149,10 @@ async def test_a_skill_the_envelope_could_never_run_is_refused_at_bind_time(
     # BN7 — a bind is never refused on grounds it did not check. Both halves
     # run now (BN10), and the refusal still says which.
     assert detail["checked"] == ["envelope", "lens"] and detail["not_checked"] == []
+    # BN13's negative — no layer strip here. This refusal is about a `step_key`
+    # and read no bands, and a strip beside it would suggest a ground it did
+    # not check (BN7).
+    assert "layers" not in detail
 
     # Nothing was written: a refused bind leaves the roster as it was.
     await session.refresh(agent, ["bound_skills"])
@@ -264,6 +268,10 @@ async def test_a_band_the_guardrails_shut_refuses_the_bind_and_names_its_rule(
     assert detail["reason"] == "denied_outright"
     assert detail["rule"] == "llm/**"
     assert detail["checked"] == ["envelope", "lens"] and detail["not_checked"] == []
+    # BN13 — the strip is every band the plan declares, not only the shut one:
+    # a plan that reaches four bands and is refused on one must not read like a
+    # plan that only ever wanted that band.
+    assert "llm" in detail["layers"] and len(detail["layers"]) > 1
 
     await session.refresh(agent, ["bound_skills"])
     assert agent.skill_ids == []
@@ -404,3 +412,41 @@ async def test_standings_run_the_checks_rather_than_predicting_them(
     assert standings[narrow.id]["refusal"]["check"] == "envelope"
     assert standings[shut.id]["refusal"]["check"] == "lens"
     assert standings[shut.id]["refusal"]["layer"] == "llm"
+
+
+async def test_a_standing_names_the_world_the_agent_carries_and_nothing_when_it_carries_none(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """BN12 — the row says which world, because a world changes which model decides.
+
+    It is context and nothing else: the agent below carries a world *and*
+    binds, which is the point — the check reads guardrails and never worlds
+    (BN10), so a world never turns a bind into a refusal.
+    """
+    skill = await _builtin(session, graph)
+    world = Lens(
+        graph_id=graph.id,
+        kind=LensKind.world.value,
+        key="cheap",
+        name="Cheap models only",
+        # A world carries no scope — a guardrail is the one that is scoped
+        # (`ck_lens_kind_shape`), which is the shape BN10's *guardrails, never
+        # worlds* is about.
+        scope=None,
+        rules=[],
+        closed_layers=[],
+    )
+    session.add(world)
+    await session.flush()
+
+    lensed = await _agent(session, graph, name="Analyst", spec=PLANNING_SPEC)
+    lensed.lens_id = world.id
+    bare = await _agent(session, graph, name="Plain", spec=PLANNING_SPEC)
+    await session.flush()
+
+    standings = {row["agent_id"]: row for row in await binds.standings(session, skill=skill)}
+
+    assert standings[lensed.id]["world"] == "Cheap models only"
+    assert standings[lensed.id]["refusal"] is None
+    # An agent pinned to nothing carries no world — absent, never a placeholder.
+    assert standings[bare.id]["world"] is None

@@ -47,7 +47,9 @@ import {
 	verdictLabel,
 	verdictTone,
 } from "@/pages/graphs-detail/shared/statusTone";
+import type { Skill } from "@/types/skills";
 import type { Agent, AgentUpdate, TaskRunSummary } from "@/types/work";
+import { BindRefusalCard, asBindRefusal } from "@/ui/BindRefusalCard";
 import { PanelSection } from "@/ui/PanelSection";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PolicyFlag } from "@/ui/PolicyFlag";
@@ -159,6 +161,7 @@ export function AgentDetail({
 	onOpenEnvelope,
 	onBindSkill,
 	onUnbindSkill,
+	bindError,
 	isSaving,
 	isBinding,
 }: {
@@ -177,6 +180,8 @@ export function AgentDetail({
 	onOpenEnvelope: () => void;
 	onBindSkill: (skillId: string) => void;
 	onUnbindSkill: (skillId: string) => void;
+	/** The engine's `409`, drawn under the chip that raised it (BN11). */
+	bindError?: unknown;
 	isSaving?: boolean;
 	isBinding?: boolean;
 }) {
@@ -219,6 +224,25 @@ export function AgentDetail({
 
 	const llms = useLLMProvidersQuery(username, graphSlug);
 	const skills = useSkillsQuery(username, graphSlug);
+	// Which chip the last bind was for. A refusal floating above the picker
+	// could not say which skill it was about — the failure BN8 exists to
+	// prevent, and the one this side used to have by swallowing the 409 (BN11).
+	const [refusedFor, setRefusedFor] = useState<string | null>(null);
+	const refusal = asBindRefusal(bindError);
+	const refusedSkill =
+		refusal && refusedFor
+			? (skills.data?.items.find((s) => s.id === refusedFor) ?? null)
+			: null;
+	/**
+	 * What this roster costs, and what is bound but offered to nothing.
+	 *
+	 * Binding everything is allowed, and the cost of it is prose in every
+	 * prompt — so the picker states it rather than leaving a roster that grew
+	 * one chip at a time to nobody's count (BN15). It counts **characters**, a
+	 * measurement of prose already fetched; never tokens, which are the model's
+	 * tokenizer's and would be read as exact.
+	 */
+	const roster = rosterCost(skills.data?.items ?? [], agent.skill_ids ?? []);
 	const lineage = useAgentLineageQuery(username, graphSlug, agent.id);
 	const tasks = useTasksQuery(username, graphSlug, { assignee: agent.id });
 	// What this agent has actually run. A record, never a setting — so it keeps
@@ -343,10 +367,18 @@ export function AgentDetail({
 												   be refused on its own, and a refusal that arrived with
 												   six other edits could not say which one it was about. */
 												disabled={isBinding}
-												onClick={() =>
-													on ? onUnbindSkill(skill.id) : onBindSkill(skill.id)
+												onClick={() => {
+													// The refusal belongs under the chip that raised it,
+													// so the click is remembered before it is sent (BN11).
+													setRefusedFor(skill.id);
+													if (on) onUnbindSkill(skill.id);
+													else onBindSkill(skill.id);
+												}}
+												title={
+													skill.is_draft
+														? "A draft — bound, and offered to nothing until it is published"
+														: skill.when_to_use || skill.description
 												}
-												title={skill.when_to_use || skill.description}
 												className={cn(
 													"rounded-sm border px-2 py-0.5 text-sm",
 													on
@@ -355,6 +387,16 @@ export function AgentDetail({
 												)}
 											>
 												{skill.name}
+												{/* A skill has no deactivation — the thing that keeps one
+												    out of a run is not publishing it — so a bound draft is
+												    bound and offered to nothing, and the chip says which
+												    (BN14). It stays clickable: binding a draft is how a
+												    roster is prepared before the text is ready. */}
+												{skill.is_draft ? (
+													<span className="ml-1 text-muted-foreground">
+														draft
+													</span>
+												) : null}
 											</button>
 										);
 									})}
@@ -364,6 +406,18 @@ export function AgentDetail({
 										</span>
 									)}
 								</div>
+								{refusal && refusedSkill ? (
+									<BindRefusalCard
+										className="mt-1.5"
+										refusal={refusal}
+										subject={refusedSkill.name}
+									/>
+								) : null}
+								{roster.bound > 0 ? (
+									<p className="mt-1.5 text-sm text-muted-foreground">
+										{roster.sentence}
+									</p>
+								) : null}
 							</div>
 						</div>
 					</PanelSection>
@@ -754,4 +808,33 @@ export function AgentDetail({
 			/>
 		</div>
 	);
+}
+
+/**
+ * `2 of 3 bound skills are offered — ~4,200 characters in every ask.`
+ *
+ * A draft is bound and offered to nothing ([BN14]), so it is named apart
+ * rather than folded into the cost: counting a draft's prose would report a
+ * prompt that is never assembled.
+ */
+function rosterCost(
+	skills: Skill[],
+	boundIds: string[],
+): { bound: number; sentence: string } {
+	const bound = skills.filter((s) => boundIds.includes(s.id));
+	const offered = bound.filter((s) => !s.is_draft);
+	const drafts = bound.length - offered.length;
+	const chars = offered.reduce(
+		(total, s) => total + s.content.length + s.when_to_use.length,
+		0,
+	);
+	const cost = offered.length
+		? `${offered.length === bound.length ? `${bound.length} bound` : `${offered.length} of ${bound.length} bound`} skill${bound.length === 1 ? " is" : "s are"} offered — ~${chars.toLocaleString()} characters in every ask.`
+		: "Nothing here is offered yet.";
+	return {
+		bound: bound.length,
+		sentence: drafts
+			? `${cost} ${drafts} ${drafts === 1 ? "is a draft" : "are drafts"}, offered to nothing until published.`
+			: cost,
+	};
 }

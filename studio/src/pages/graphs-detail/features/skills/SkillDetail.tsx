@@ -35,6 +35,7 @@ import type {
 	SkillAgentStanding,
 	SkillUsageVersion,
 } from "@/types/skills";
+import { BindRefusalCard, asBindRefusal } from "@/ui/BindRefusalCard";
 import { PanelSection } from "@/ui/PanelSection";
 import {
 	Badge,
@@ -302,7 +303,7 @@ function BindingsTab({
 	// The refusal belongs against the agent whose bind raised it — a message
 	// floating above the list could not say which row it was about (BN8).
 	const [refusedFor, setRefusedFor] = useState<string | null>(null);
-	const clicked = asRefusal(mutations.bindSkill.error);
+	const clicked = asBindRefusal(mutations.bindSkill.error);
 
 	const bound = items.filter((a) => a.bound);
 	const refused = items.filter((a) => !a.bound && a.refusal);
@@ -317,6 +318,13 @@ function BindingsTab({
 					className="min-w-0 flex-1 truncate text-left hover:text-primary"
 				>
 					{agent.agent_name}
+					{/* The world the agent carries — which changes *which model
+					    decides*, so the row says it rather than asking the reader
+					    to hold the mapping. Context beside the refusal, never
+					    inside one (BN12). */}
+					{agent.world ? (
+						<span className="ml-1.5 text-muted-foreground">{agent.world}</span>
+					) : null}
 				</button>
 				<Button
 					size="sm"
@@ -343,9 +351,10 @@ function BindingsTab({
 				</Button>
 			</div>
 			{agent.refusal || (clicked && refusedFor === agent.agent_id) ? (
-				<RefusalCard
+				<BindRefusalCard
+					className="mt-1.5"
 					refusal={agent.refusal ?? (clicked as BindRefusal)}
-					agentName={agent.agent_name}
+					subject={agent.agent_name}
 				/>
 			) : null}
 		</div>
@@ -386,48 +395,6 @@ function BindingsTab({
 					<div className="-mx-3">{notBound.map((a) => row(a, false))}</div>
 				)}
 			</PanelSection>
-		</div>
-	);
-}
-
-function asRefusal(error: unknown): BindRefusal | null {
-	const detail = (error as { detail?: unknown } | null)?.detail;
-	if (!detail || typeof detail !== "object") return null;
-	const body = detail as { error?: unknown } & BindRefusal;
-	return body.error === "skill_binding_refused" ? body : null;
-}
-
-function RefusalCard({
-	refusal,
-	agentName,
-}: {
-	refusal: BindRefusal;
-	agentName: string;
-}) {
-	return (
-		<div className="mt-1.5 rounded-sm border border-destructive/40 bg-destructive/5 p-2">
-			<p className="text-sm font-medium">
-				Refused by the {refusal.check} — {agentName}
-			</p>
-			<p className="mt-0.5 text-sm">{refusal.message}</p>
-			{refusal.step_key ? (
-				<p className="mt-1 font-mono text-sm text-muted-foreground">
-					{refusal.step_key}
-					{refusal.bound ? ` · bound: ${refusal.bound}` : null}
-				</p>
-			) : null}
-			{refusal.layer ? (
-				<p className="mt-1 font-mono text-sm text-muted-foreground">
-					{refusal.layer}
-					{refusal.rule ? ` · ${refusal.rule}` : null}
-					{refusal.participant ? ` · ${refusal.participant}` : null}
-				</p>
-			) : null}
-			<p className="mt-1 text-sm text-muted-foreground">
-				{refusal.not_checked?.length
-					? `Checked ${refusal.checked?.join(" · ")}. Not checked: ${refusal.not_checked.join(" · ")} — so this bind was refused on what it read, and nothing else.`
-					: `Both checks ran — ${refusal.checked?.join(" · ")} — so this is everything a bind can be refused on.`}
-			</p>
 		</div>
 	);
 }

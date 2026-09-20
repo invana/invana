@@ -179,6 +179,11 @@ class SkillBindManager:
                     "skill_version_id": version.id,
                     "agent_id": agent_id,
                     "layer": LAYER_LABEL[band],
+                    # The strip the card draws: every band this plan declares,
+                    # in the plan's own order, with the one above struck through
+                    # (BN13). Naming only the shut band says what was closed and
+                    # not what the skill needed.
+                    "layers": [LAYER_LABEL[declared] for declared in bands],
                     "reason": shut.reason,
                     "participant": shut.participant,
                     "rule": shut.rule,
@@ -277,12 +282,22 @@ class SkillBindManager:
         catalogue = await self.catalogue.resolve(session, graph_id=skill.graph_id) if tasks else None
         agents = await self.agents.list_for_graph(session, skill.graph_id)
         bound_ids = set(await self.bindings.agent_ids_for_skill(session, skill_id=skill.id))
+        # One read for the whole roster, the same way the plan and the
+        # catalogue are read once. The world is **context** on the row and never
+        # a ground for a refusal — the check reads guardrails and never worlds
+        # (BN12 · BN10) — so an agent whose lens has no name carries none.
+        worlds = {
+            lens.id: lens.name
+            for lens in await self.lenses.list_for_graph(session, graph_id=skill.graph_id, include_unnamed=True)
+            if lens.name
+        }
 
         out: list[dict] = []
         for agent in agents:
             standing: dict = {
                 "agent_id": agent.id,
                 "agent_name": agent.name,
+                "world": worlds.get(agent.lens_id) if agent.lens_id else None,
                 "bound": agent.id in bound_ids,
                 "refusal": None,
             }
