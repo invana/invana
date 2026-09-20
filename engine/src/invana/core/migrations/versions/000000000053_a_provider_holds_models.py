@@ -278,6 +278,41 @@ def _rename_addresses(bind, *, rows: Sequence, names: dict[str, str]) -> None:
         new = names[row.id]
         if old != new:
             moves.setdefault(row.graph_id, []).append((f"llm/{old}/", f"llm/{new}/"))
+    _move_addresses(bind, moves)
+
+
+def _restore_addresses(bind) -> None:
+    """The same move, backwards, so the way down does not widen a Graph either.
+
+    Going up, ``llm/anthropic-3f9c2b17/*`` became ``llm/anthropic-2/*`` so that no
+    world was left naming a participant that had stopped existing. Coming down,
+    ``name`` goes with the column and ``anthropic-2`` stops existing in turn — so
+    every address moves back to the interim name the pre-split catalogue derives.
+
+    Leaving the guardrail row standing while its addresses resolve to nothing is
+    not preserving the bound, it is removing it quietly: a bound that matches
+    nothing bounds nothing
+    ([PM18](docs/for-developers/modules/agents/features/providers-and-models.md)).
+    """
+    rows = list(
+        bind.execute(
+            sa.text("SELECT id, graph_id, provider, name FROM llm_providers ORDER BY graph_id, created_at, id")
+        )
+    )
+    counts: dict[tuple[str, str], int] = {}
+    for row in rows:
+        counts[(row.graph_id, row.provider)] = counts.get((row.graph_id, row.provider), 0) + 1
+
+    moves: dict[str, list[tuple[str, str]]] = {}
+    for row in rows:
+        interim = _interim_name(row, duplicated=counts[(row.graph_id, row.provider)] > 1)
+        if interim != row.name:
+            moves.setdefault(row.graph_id, []).append((f"llm/{row.name}/", f"llm/{interim}/"))
+    _move_addresses(bind, moves)
+
+
+def _move_addresses(bind, moves: dict[str, list[tuple[str, str]]]) -> None:
+    """Rewrite one Graph's rules and casts at a time, touching only what moved."""
     if not moves:
         return
 
@@ -362,7 +397,9 @@ def downgrade() -> None:
     The first model per provider is written back to ``llm_providers.model_id``
     and the rest are dropped. ``is_default`` comes back empty — the cast that
     replaced it stays, because a downgrade that deleted a bound would widen
-    every Graph it touched.
+    every Graph it touched, and every address moves back to the interim name for
+    the same reason: keeping the row while its addresses stop resolving is the
+    same widening with the evidence left in place.
     """
     bind = op.get_bind()
 
@@ -386,6 +423,9 @@ def downgrade() -> None:
     # NOT NULL before, so it takes the empty string rather than blocking the way
     # back down.
     bind.execute(sa.text("UPDATE llm_providers SET model_id = '' WHERE model_id IS NULL"))
+
+    # Before `name` goes: the addresses it spells have to move with it.
+    _restore_addresses(bind)
 
     with op.batch_alter_table("llm_providers") as batch:
         batch.alter_column("model_id", existing_type=sa.String(255), nullable=False)

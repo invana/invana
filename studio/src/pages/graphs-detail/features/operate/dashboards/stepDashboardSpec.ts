@@ -150,6 +150,7 @@ function bands(
 	return omit([
 		{ panels: [tiles(trace, group)] },
 		{ panels: omit([input(step), resultJson(step)]) },
+		executedQuery(step) ? { panels: [executedQuery(step) as PanelSpec] } : null,
 		output(step) ? { panels: [output(step) as PanelSpec] } : null,
 		// R2 · generated vs executed, the slice that was composed in, and what
 		// egress cut — read under the output it produced, because it is the
@@ -304,6 +305,40 @@ function input(step: TraceStepRead): PanelSpec | null {
 				value: scalar(value),
 				mono: true,
 			})),
+		},
+	};
+}
+
+/**
+ * The query that actually ran, shown only when the lens rewrote it.
+ *
+ * The **Input** band prints the request as the plan resolved it — which, under
+ * a world that slices, is not the query that produced the row count beside it.
+ * A reader who copies that query out gets a different answer, so when the two
+ * differ the band shows both and says which ran (GV34). Equal digests record no
+ * text and draw no band: there, the resolved request *is* what ran.
+ */
+function executedQuery(step: TraceStepRead): PanelSpec | null {
+	const recorded = step.input as Record<string, unknown> | null | undefined;
+	const executed = recorded ? stringAt(recorded, "executed_query") : null;
+	if (!executed) return null;
+	// `args` holds the query only where a plan pinned one; an ask run's carry
+	// `read_only` and nothing else, so the step records the generated text too.
+	const generated =
+		(recorded ? stringAt(recorded, "generated_query") : null) ??
+		(step.args ? stringAt(step.args, "query") : null);
+
+	return {
+		kind: "exchange",
+		title: "The query that ran",
+		aside: "the lens rewrote it — the row count above is this one's",
+		options: {
+			blocks: omit([
+				generated
+					? { label: "Generated · what the plan asked for", value: generated }
+					: null,
+				{ label: "Executed · what the graph answered", value: executed },
+			]),
 		},
 	};
 }

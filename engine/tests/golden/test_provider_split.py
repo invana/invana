@@ -29,9 +29,9 @@ from tests.golden.snapshots import ALEMBIC_INI, ENGINE_DIR
 _NOW = datetime.now(UTC)
 
 
-def _alembic(scratch_url: str, target: str) -> None:
+def _alembic(scratch_url: str, target: str, direction: str = "upgrade") -> None:
     result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "upgrade", target],
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), direction, target],
         env=dict(os.environ, INVANA_DATABASE_URL=scratch_url),
         cwd=ENGINE_DIR,
         capture_output=True,
@@ -39,7 +39,7 @@ def _alembic(scratch_url: str, target: str) -> None:
         check=False,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"alembic upgrade {target} failed:\n{result.stderr[-4000:]}")
+        raise RuntimeError(f"alembic {direction} {target} failed:\n{result.stderr[-4000:]}")
 
 
 @pytest.fixture
@@ -185,5 +185,86 @@ def test_the_split_carries_the_rows_and_seeds_the_cast(scratch) -> None:
             assert ("llm_providers", "is_default") not in columns
             assert ("llm_providers", "model_id") not in columns
             assert ("agents", "llm_config_id") not in columns
+    finally:
+        engine.dispose()
+
+
+def test_the_way_back_down_rebuilds_one_model_and_keeps_the_bound(scratch) -> None:
+    """The down path, run rather than described.
+
+    A downgrade nobody has executed is a comment. This one is executed, and
+    what it costs is written down here: a second model is dropped and an
+    endpoint that offers nothing takes the empty string. What it does **not**
+    cost is a bound — the seeded guardrail survives and every address moves back
+    to the interim name, because a world left naming a participant that stopped
+    existing is a widening whichever direction produced it.
+    """
+    url, sync = scratch
+    _alembic(url, "000000000052")
+
+    engine = create_engine(sync, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as conn:
+            _seed(conn)
+        _alembic(url, "head")
+
+        with engine.connect() as conn:
+            # p1 grows the second model the split made possible — the row that
+            # cannot be un-split. It sorts after the first, so MIN() keeps the
+            # migrated one and this is the one that is lost.
+            conn.execute(
+                text(
+                    "INSERT INTO llm_models "
+                    "(id, provider_id, model_id, capabilities, pricing, status, created_at, updated_at) "
+                    "VALUES ('m-second', 'p1', 'claude-sonnet-4-5', '{}', '{}', 'active', :now, :now)"
+                ),
+                {"now": _NOW},
+            )
+            # p4 is emptied: an endpoint offering nothing has no model to
+            # restore into a NOT NULL column.
+            conn.execute(text("DELETE FROM llm_models WHERE provider_id = 'p4'"))
+
+        _alembic(url, "000000000052", "downgrade")
+
+        with engine.connect() as conn:
+            # ── one model per row again, and the second one is simply gone ───
+            restored = dict(conn.execute(text("SELECT id, model_id FROM llm_providers")).all())
+            assert restored == {
+                "p1": "claude-opus-4-8",
+                "p2": "claude-haiku-4-5",
+                "p3": "qwen3-coder:30b",
+                "p4": "",
+            }, "MIN() keeps one; an endpoint that offered nothing takes the empty string"
+
+            # ── nothing is default any more: the cast answers, and it stayed ─
+            assert conn.execute(text("SELECT count(*) FROM llm_providers WHERE is_default")).scalar() == 0
+            seeded = conn.execute(
+                text("SELECT \"cast\" FROM lenses WHERE kind = 'guardrail' AND key = 'graph-defaults'")
+            ).all()
+            assert len(seeded) == 1, "a downgrade never removes a bound"
+            assert seeded[0][0]["decide"] == "llm/anthropic-p1/claude-opus-4-8", (
+                "the bound it was seeded with, spelled the way `52` addresses it"
+            )
+
+            # ── and every address is back where `52` can resolve it ─────────
+            # The seed authored `anthropic-p2`, the upgrade moved it to
+            # `anthropic-2`, and the way down returns it: a round trip, not a
+            # one-way rewrite.
+            rules, cast = conn.execute(text("SELECT rules, \"cast\" FROM lenses WHERE id = 'l1'")).one()
+            assert rules == [{"effect": "allow", "pattern": "llm/anthropic-p2/claude-haiku-4-5"}]
+            assert cast == {"extract": "llm/anthropic-p2/claude-haiku-4-5"}
+
+            columns = {
+                (table, column)
+                for table, column in conn.execute(
+                    text(
+                        "SELECT table_name, column_name FROM information_schema.columns "
+                        "WHERE table_name IN ('llm_providers', 'agents', 'llm_models')"
+                    )
+                ).all()
+            }
+            assert ("llm_providers", "name") not in columns, "the address segment goes with the table"
+            assert not any(table == "llm_models" for table, _ in columns)
+            assert ("agents", "llm_config_id") in columns
     finally:
         engine.dispose()

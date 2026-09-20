@@ -31,6 +31,41 @@ from invana.runtime.catalogue.contract import (
 from invana.runtime.catalogue.registry import Arg, Bound, Entry, Type, build
 
 
+def _rewritten(result) -> bool:
+    """Did the lens change the query between generation and execution?"""
+    return result.composed is not None and result.composed.rewritten
+
+
+def query_record(result, *, digests: dict[str, str], timeout_s, parameters: bool) -> dict:
+    """What the step records about the query it sent.
+
+    Both digests always, and **both texts** only when the lens rewrote the
+    query. A digest proves a difference without showing one, and *1,283*
+    printed beside the generated query is a citation that returns 4,902 if a
+    reader runs it — so the query that produced the number is recorded beside
+    the one that was asked for ([GV34](docs/for-developers/modules/govern/spec.md)).
+
+    Both, because the step is what the dashboard reads and the generated query
+    is not otherwise on it: an ask run's `args` carry `read_only` and nothing
+    else, the question living on the message. A band that could show only the
+    rewritten half would leave a reader comparing it against something they
+    have to go and find.
+
+    On the step, never on the touch: `run_touches` is an index into the trace,
+    and a copy of the text there would make it a second record of it
+    ([GV20](docs/for-developers/modules/govern/spec.md)). Where the digests are
+    equal nothing is recorded, because the resolved request already **is** what
+    ran and a second copy of it would say nothing.
+    """
+    record: dict = {"query": digests}
+    if _rewritten(result):
+        record["generated_query"] = result.composed.generated
+        record["executed_query"] = result.composed.executed
+    record["timeout_s"] = timeout_s
+    record["parameters"] = parameters
+    return record
+
+
 async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
     """Run the query against the bound connection; the result rides the stream.
 
@@ -73,13 +108,13 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
     await ctx.emit("result", {"result": result.model_dump(), "message_id": v.assistant_message_id})
     rows = result.row_count
     detail = f"{rows} row{'' if rows == 1 else 's'} · {result.execution_time_ms}ms"
-    if result.composed is not None and result.composed.rewritten:
+    if _rewritten(result):
         # The reader is told the lens touched the query, not left to notice that
         # two digests differ.
         detail += " · under a lens"
     return Out(
         detail=detail,
-        input={"query": digests, "timeout_s": v.timeout_s, "parameters": bool(v.parameters)},
+        input=query_record(result, digests=digests, timeout_s=v.timeout_s, parameters=bool(v.parameters)),
         output={"rows": rows, "execution_time_ms": result.execution_time_ms, "result_type": result.result_type},
     )
 
