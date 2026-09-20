@@ -34,6 +34,7 @@
 		"@invana/graph-layout-elkjs": "^0.0.14",
 		"@invana/renderer-pixijs": "^0.0.14",
 		"@invana/styling": "^0.0.29",
+		"@invana/tables": "^0.0.29",
 		"@invana/themes": "^0.0.29",
 		"@invana/ui": "^0.0.29",
 		"@opentelemetry/api": "1.9.1",
