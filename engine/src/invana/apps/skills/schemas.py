@@ -451,12 +451,40 @@ class RuleCitation(BaseModel):
     finished_at: datetime | None
 
 
+class RuleVersionCitations(BaseModel):
+    """One published wording, and how many steps said they followed it.
+
+    Counted by the engine rather than tallied from ``items``: that list is a
+    bounded, newest-first window, and a total taken from a page is a different
+    number wearing the same label
+    ([RU10](docs/for-developers/modules/skills/features/rules.md)).
+    """
+
+    rule_version_id: str
+    version: int
+    statement: str
+    published_at: datetime
+    cited: int
+
+
 class RuleCitationsResponse(BaseModel):
-    """Where a rule was cited. The count is over every version; each row says
-    which wording it read, so deactivating or rewording never rewrites it."""
+    """Where a rule was offered and where it was cited.
+
+    ``offered`` is a fact written by assembly; ``total`` is the model's own
+    claim, and the difference between them is *never cited* — which cannot be
+    told from *never offered* unless both are sent
+    ([RU7](docs/for-developers/modules/skills/features/rules.md) ·
+    [RU9](docs/for-developers/modules/skills/features/rules.md)). Both are over
+    **every** version; each row says which wording it read, so deactivating or
+    rewording never rewrites it.
+    """
 
     rule_id: str
+    #: Steps that had any version of this rule in context.
+    offered: int = 0
     total: int
+    #: Every published wording with its own count, newest first.
+    versions: list[RuleVersionCitations] = Field(default_factory=list)
     items: list[RuleCitation]
 
 

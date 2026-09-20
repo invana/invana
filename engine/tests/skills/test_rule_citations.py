@@ -1,7 +1,8 @@
-"""Where a rule was cited — and what a citation still says afterwards.
+"""Where a rule was offered, where it was cited, and what stays true afterwards.
 
-Two cases: the count on a list row, and a citation resolving to the wording it
-read rather than the wording the rule carries now.
+Three cases: the count on a list row, a citation resolving to the wording it
+read rather than the wording the rule carries now, and the pair RU7 exists for —
+*never cited* told apart from *never offered*.
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ rules = RuleManager()
 citations = RuleCitationManager()
 
 
-async def _cite(session: AsyncSession, graph: Graph, version_ids: list[str]) -> None:
+async def _cite(
+    session: AsyncSession, graph: Graph, version_ids: list[str], *, offered: list[str] | None = None
+) -> None:
     root = TaskRun(graph_id=graph.id, ask_kind="nl", body="why", status="succeeded")
     session.add(root)
     await session.flush()
@@ -33,6 +36,7 @@ async def _cite(session: AsyncSession, graph: Graph, version_ids: list[str]) -> 
             label="Translate",
             status="succeeded",
             finished_at=datetime.now(UTC),
+            rules_offered=offered if offered is not None else version_ids,
             rules_cited=version_ids,
         )
     )
@@ -75,3 +79,50 @@ async def test_a_citation_reads_the_wording_it_was_offered(session: AsyncSession
     assert report.total == 1
     assert report.items[0].version == 1
     assert report.items[0].statement == "Prices are in rupees."
+
+
+async def test_offered_and_cited_are_counted_apart_per_wording(session: AsyncSession, graph: Graph, user: User) -> None:
+    """RU9 · RU10 — *never cited* is only a number when offers are counted too."""
+    rule = await rules.create(
+        session,
+        graph_id=graph.id,
+        project_id=None,
+        payload=RuleCreate(statement="Prefer supplier names over ids."),
+        actor_id=user.id,
+    )
+    v1 = rule.current_version_id
+    await _cite(session, graph, [v1])
+    # Offered and ignored — the gap the evidence loop reads.
+    await _cite(session, graph, [], offered=[v1])
+    await _cite(session, graph, [], offered=[v1])
+
+    await rules.update(
+        session,
+        rule=rule,
+        payload=RuleUpdate(statement="Prefer supplier names over ids in anything a person reads."),
+        actor_id=user.id,
+    )
+    v2 = rule.current_version_id
+    await _cite(session, graph, [v2])
+
+    report = await citations.for_rule(session, rule=rule, graph_id=graph.id, limit=25)
+
+    assert report.offered == 4
+    assert report.total == 2
+    # Newest wording first, each carrying its own count rather than a share of
+    # the total — and the counts do not come from `items`.
+    assert [(v.version, v.cited) for v in report.versions] == [(2, 1), (1, 1)]
+
+
+async def test_a_rule_nobody_was_offered_reads_zero_on_both(session: AsyncSession, graph: Graph, user: User) -> None:
+    """The negative: never offered and never cited are both `0`, and neither is missing."""
+    rule = await rules.create(
+        session, graph_id=graph.id, project_id=None, payload=RuleCreate(statement="Unused."), actor_id=user.id
+    )
+
+    report = await citations.for_rule(session, rule=rule, graph_id=graph.id, limit=25)
+
+    assert report.offered == 0
+    assert report.total == 0
+    assert [v.cited for v in report.versions] == [0]
+    assert report.items == []

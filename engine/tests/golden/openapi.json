@@ -1344,7 +1344,10 @@
               "run",
               "task_run",
               "plan_runs",
-              "compare"
+              "compare",
+              "skill",
+              "skill_usage",
+              "rule"
             ],
             "title": "Kind",
             "type": "string"
@@ -7740,7 +7743,7 @@
         "type": "object"
       },
       "RuleCitationsResponse": {
-        "description": "Where a rule was cited. The count is over every version; each row says\nwhich wording it read, so deactivating or rewording never rewrites it.",
+        "description": "Where a rule was offered and where it was cited.\n\n``offered`` is a fact written by assembly; ``total`` is the model's own\nclaim, and the difference between them is *never cited* \u2014 which cannot be\ntold from *never offered* unless both are sent\n([RU7](docs/for-developers/modules/skills/features/rules.md) \u00b7\n[RU9](docs/for-developers/modules/skills/features/rules.md)). Both are over\n**every** version; each row says which wording it read, so deactivating or\nrewording never rewrites it.",
         "properties": {
           "items": {
             "items": {
@@ -7749,6 +7752,11 @@
             "title": "Items",
             "type": "array"
           },
+          "offered": {
+            "default": 0,
+            "title": "Offered",
+            "type": "integer"
+          },
           "rule_id": {
             "title": "Rule Id",
             "type": "string"
@@ -7756,6 +7764,13 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/RuleVersionCitations"
+            },
+            "title": "Versions",
+            "type": "array"
           }
         },
         "required": [
@@ -7978,6 +7993,41 @@
           }
         },
         "title": "RuleUpdate",
+        "type": "object"
+      },
+      "RuleVersionCitations": {
+        "description": "One published wording, and how many steps said they followed it.\n\nCounted by the engine rather than tallied from ``items``: that list is a\nbounded, newest-first window, and a total taken from a page is a different\nnumber wearing the same label\n([RU10](docs/for-developers/modules/skills/features/rules.md)).",
+        "properties": {
+          "cited": {
+            "title": "Cited",
+            "type": "integer"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rule_version_id": {
+            "title": "Rule Version Id",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_version_id",
+          "version",
+          "statement",
+          "published_at",
+          "cited"
+        ],
+        "title": "RuleVersionCitations",
         "type": "object"
       },
       "RuleVersionListResponse": {
@@ -15644,7 +15694,10 @@
                     "run",
                     "task_run",
                     "plan_runs",
-                    "compare"
+                    "compare",
+                    "skill",
+                    "skill_usage",
+                    "rule"
                   ],
                   "type": "string"
                 },
@@ -16229,7 +16282,10 @@
                 "run",
                 "task_run",
                 "plan_runs",
-                "compare"
+                "compare",
+                "skill",
+                "skill_usage",
+                "rule"
               ],
               "title": "Kind",
               "type": "string"
@@ -16340,7 +16396,10 @@
                 "run",
                 "task_run",
                 "plan_runs",
-                "compare"
+                "compare",
+                "skill",
+                "skill_usage",
+                "rule"
               ],
               "title": "Kind",
               "type": "string"
@@ -16440,7 +16499,10 @@
                 "run",
                 "task_run",
                 "plan_runs",
-                "compare"
+                "compare",
+                "skill",
+                "skill_usage",
+                "rule"
               ],
               "title": "Kind",
               "type": "string"

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.skills.managers import RuleManager
 from invana.apps.skills.models import Rule
-from invana.apps.skills.schemas import RuleCitation, RuleCitationsResponse
+from invana.apps.skills.schemas import RuleCitation, RuleCitationsResponse, RuleVersionCitations
 from invana.runtime.querysets import TaskRunQuerySet
 
 
@@ -30,10 +30,24 @@ class RuleCitationManager:
         return await self.querysets.rule_citation_counts(session, graph_id=graph_id, versions_by_rule=versions_by_rule)
 
     async def for_rule(self, session: AsyncSession, *, rule: Rule, graph_id: str, limit: int) -> RuleCitationsResponse:
-        by_version = await self.rules.statements_by_version(session, rule=rule)
+        versions = await self.rules.versions.list_for_rule(session, rule.id)
+        by_version = {v.id: (v.version, v.statement) for v in versions}
         version_ids = list(by_version)
         counts = await self.querysets.rule_citation_counts(
             session, graph_id=graph_id, versions_by_rule={rule.id: version_ids}
+        )
+        # The other half of RU7's pair: steps that had *any* version of this
+        # rule in context. Offered minus cited is *never cited*, which is what
+        # the evidence loop reads — and what nothing could say while only one of
+        # the two columns was ever queried (RU9).
+        offers = await self.querysets.rule_offer_counts(
+            session, graph_id=graph_id, versions_by_rule={rule.id: version_ids}
+        )
+        # One count per wording, asked of the record rather than tallied from
+        # `items` below — that list is a bounded window, and a total taken from
+        # a page is a different number wearing the same label (RU10).
+        per_version = await self.querysets.rule_citation_counts(
+            session, graph_id=graph_id, versions_by_rule={v: [v] for v in version_ids}
         )
         rows = await self.querysets.steps_citing(session, graph_id=graph_id, version_ids=version_ids, limit=limit)
 
@@ -55,4 +69,19 @@ class RuleCitationManager:
                     finished_at=row.finished_at,
                 )
             )
-        return RuleCitationsResponse(rule_id=rule.id, total=counts.get(rule.id, 0), items=items)
+        return RuleCitationsResponse(
+            rule_id=rule.id,
+            offered=offers.get(rule.id, 0),
+            total=counts.get(rule.id, 0),
+            versions=[
+                RuleVersionCitations(
+                    rule_version_id=v.id,
+                    version=v.version,
+                    statement=v.statement,
+                    published_at=v.published_at,
+                    cited=per_version.get(v.id, 0),
+                )
+                for v in versions
+            ],
+            items=items,
+        )

@@ -30,7 +30,7 @@ import { SectionTitle } from "@/pages/graphs-detail/shared/SectionTitle";
 import type { Skill } from "@/types/skills";
 import { PanelStatusBar, StatusCrumb } from "@/ui/PanelStatusBar";
 import { Badge, PanelStack, type PanelStackSection, Spinner } from "@invana/ui";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft, Maximize2, Plus } from "lucide-react";
 import { useState } from "react";
 
 interface Props {
@@ -40,6 +40,15 @@ interface Props {
 	selectedSkillId: string | null;
 	onSelectSkill: (id: string | null) => void;
 	onOpenAgent?: (agentId: string) => void;
+	/**
+	 * `More` — open the drilled-in record as a declared board.
+	 *
+	 * Only ever offered **drilled in**: `More` on a list is a question about
+	 * which row, and the row is the thing being read (SK36 · RU11). The stack
+	 * stays where it is; the board opens beside it.
+	 */
+	onOpenSkillDashboard?: (skillId: string) => void;
+	onOpenRuleDashboard?: (ruleId: string) => void;
 }
 
 export function SkillsPanel({
@@ -48,6 +57,8 @@ export function SkillsPanel({
 	selectedSkillId,
 	onSelectSkill,
 	onOpenAgent,
+	onOpenSkillDashboard,
+	onOpenRuleDashboard,
 }: Props) {
 	const [editing, setEditing] = useState(false);
 	const [openRuleId, setOpenRuleId] = useState<string | null>(null);
@@ -158,6 +169,19 @@ export function SkillsPanel({
 								onSelectSkill(null);
 							},
 						},
+						// The whole skill as a page — the drawer keeps its place,
+						// which is the point of opening one deliberately rather
+						// than growing this column (SK36 · CV14).
+						...(onOpenSkillDashboard
+							? [
+									{
+										key: "more",
+										name: "Open this skill as a page",
+										icon: Maximize2,
+										onClick: () => onOpenSkillDashboard(selected.id),
+									},
+								]
+							: []),
 					]
 				: [
 						{
@@ -194,6 +218,16 @@ export function SkillsPanel({
 							icon: ChevronLeft,
 							onClick: () => setOpenRuleId(null),
 						},
+						...(onOpenRuleDashboard
+							? [
+									{
+										key: "more",
+										name: "Open this rule as a page",
+										icon: Maximize2,
+										onClick: () => onOpenRuleDashboard(openRule.id),
+									},
+								]
+							: []),
 					]
 				: composingRule
 					? []

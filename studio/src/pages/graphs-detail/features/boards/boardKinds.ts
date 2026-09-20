@@ -38,7 +38,10 @@ import {
 	GitCompareArrows,
 	LayoutDashboard,
 	ListTree,
+	Quote,
+	Scale,
 	SquareActivity,
+	TrendingUp,
 	Workflow,
 } from "lucide-react";
 import type { ElementType } from "react";
@@ -202,7 +205,14 @@ export function clickBehaviour(
  * has no legend and no gesture. That is § 5.1's table, as a union rather than
  * as six fields nobody fills in.
  */
-export type DeclaredKind = "run" | "task_run" | "plan_runs" | "compare";
+export type DeclaredKind =
+	| "run"
+	| "task_run"
+	| "plan_runs"
+	| "compare"
+	| "skill"
+	| "skill_usage"
+	| "rule";
 
 export type BoardKind = CanvasKind | DeclaredKind;
 
@@ -262,6 +272,42 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		// `Compare…` in the Worlds drawer, or the run dashboard's lens band.
 		panel: "govern",
 		subject: 'two root task_runs.id joined by ":"',
+	},
+	// Skills' three readings
+	// (docs/for-developers/building-studio/skills-dashboards.md). `skill` and
+	// `skill_usage` name the same record and are **not** the same page: one is
+	// what the playbook declares and will engage, drawn from its plan; the
+	// other is what happened when it was offered, drawn from `task_runs`. The
+	// same pair the layer strip reads in two tenses (SD2).
+	skill: {
+		kind: "skill",
+		renders: "dashboard",
+		label: "Skill",
+		icon: Scale,
+		// `More` on the Skills drawer, drilled in (SK36).
+		panel: "skills",
+		subject: "a skills.id",
+	},
+	// Addressed by the skill, not by a version: one read returns every version,
+	// and the page's job is reading one count against the next — so a board per
+	// version would be seven boards each holding a seventh of one reading (SD1).
+	skill_usage: {
+		kind: "skill_usage",
+		renders: "dashboard",
+		label: "Usage",
+		icon: TrendingUp,
+		// `Usage…` on the skill board, or `More` on the drawer's Usage tab.
+		panel: "skills",
+		subject: "a skills.id",
+	},
+	rule: {
+		kind: "rule",
+		renders: "dashboard",
+		label: "Rule",
+		icon: Quote,
+		// `More` on the Rules drawer, drilled in (RU11).
+		panel: "skills",
+		subject: "a rules.id",
 	},
 };
 

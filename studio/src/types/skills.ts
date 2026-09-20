@@ -448,9 +448,34 @@ export interface RuleCitation {
 	finished_at: string | null;
 }
 
+/**
+ * One published wording and how many steps said they followed it.
+ *
+ * Counted by the engine, never tallied from `items` — that list is a bounded,
+ * newest-first window, and a total taken from a page is a different number
+ * wearing the same label (RU10).
+ */
+export interface RuleVersionCitations {
+	rule_version_id: string;
+	version: number;
+	statement: string;
+	published_at: string;
+	cited: number;
+}
+
+/**
+ * Where a rule was **offered** and where it was **cited**.
+ *
+ * `offered` is a fact written by assembly; `total` is the model's own claim,
+ * and the difference is *never cited* — which cannot be told from *never
+ * offered* unless both are sent (RU7 · RU9).
+ */
 export interface RuleCitationsResponse {
 	rule_id: string;
+	offered: number;
 	total: number;
+	/** Every published wording with its own count, newest first. */
+	versions: RuleVersionCitations[];
 	items: RuleCitation[];
 }
 

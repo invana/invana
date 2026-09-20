@@ -59,6 +59,20 @@ BOARD_KINDS: dict[str, BoardKindSpec] = {
         # runs themselves, and a `comparisons` table would be a record of a
         # reading somebody can reproduce by opening the same two ids.
         _declared("compare", 'two root task_runs.id joined by ":"'),
+        # Skills' three readings
+        # (docs/for-developers/building-studio/skills-dashboards.md). `skill`
+        # and `skill_usage` name the same record and are not the same page:
+        # one is what the playbook **declares** and will engage, drawn from its
+        # plan; the other is what **happened** when it was offered, drawn from
+        # `task_runs`. The same pair the layer strip reads in two tenses (SD2).
+        #
+        # `skill_usage` is addressed by the skill rather than by a version
+        # because one read returns every version, and the page's whole job is
+        # reading one count against the next — so a board per version would be
+        # seven boards each holding a seventh of one reading (SD1).
+        _declared("skill", "a skills.id"),
+        _declared("skill_usage", "a skills.id"),
+        _declared("rule", "a rules.id"),
     )
 }
 
@@ -75,6 +89,9 @@ BoardKindName = Literal[
     "task_run",
     "plan_runs",
     "compare",
+    "skill",
+    "skill_usage",
+    "rule",
 ]
 
 #: What a version records about why it was written. ``report`` is a declared

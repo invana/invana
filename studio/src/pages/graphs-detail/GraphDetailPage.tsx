@@ -69,6 +69,11 @@ import {
 import { SetupLock } from "@/pages/graphs-detail/features/setup/SetupLock";
 import { useOnboarding } from "@/pages/graphs-detail/features/setup/useOnboarding";
 import { SkillsPanel } from "@/pages/graphs-detail/features/skills/SkillsPanel";
+import {
+	RuleDashboardPage,
+	SkillDashboardPage,
+	UsageDashboardPage,
+} from "@/pages/graphs-detail/features/skills/dashboards";
 import { ProjectsStackPanel } from "@/pages/graphs-detail/features/work/ProjectsStackPanel";
 import {
 	EnvelopeCanvas,
@@ -161,15 +166,19 @@ const GRAPH_PAGE_ID = "graph";
 /**
  * A declared board the tab strip is holding open.
  *
- * `subjectId` is the record every panel on it binds to — a run's id, or one
- * attempt of a task — and `runId` is the trace both kinds read, which is why a
- * step board carries it rather than fetching its own
- * (see-what-ran.md SR30 · SR36).
+ * `subjectId` is the record every panel on it binds to — a run's id, one
+ * attempt of a task, a skill, a rule. `runId` is the trace the three
+ * trace-reading kinds share, which is why a step board carries it rather than
+ * fetching its own (see-what-ran.md SR30 · SR36).
+ *
+ * **It is optional, because a skill has no run** (skills-dashboards.md SD3).
+ * Carrying a placeholder one would put a fact on the record that nothing wrote
+ * and something would eventually read.
  */
 interface OpenBoard {
 	kind: DeclaredKind;
 	subjectId: string;
-	runId: string;
+	runId?: string;
 }
 
 /** The derived union (stitch-models.md ST3) — a page, owned by no model. */
@@ -372,10 +381,15 @@ export function GraphDetailPage() {
 	const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
 
 	// Opening a board focuses it, the way opening a canvas focuses that tab.
+	//
+	// **Identity is the pair, not the subject.** `skill:abc` and
+	// `skill_usage:abc` name one skill and are two pages (SD2), so a board is
+	// already open only when its *kind* and its subject both match — keying on
+	// the subject alone made opening the second one a silent no-op.
 	const openBoard = useCallback((board: OpenBoard) => {
 		const id = boardPageId(board.kind, board.subjectId);
 		setBoards((open) =>
-			open.some((b) => b.subjectId === board.subjectId)
+			open.some((b) => b.kind === board.kind && b.subjectId === board.subjectId)
 				? open
 				: [...open, board],
 		);
@@ -2085,6 +2099,12 @@ export function GraphDetailPage() {
 					setWorkKind("envelope");
 					openWorkPanel("agents");
 				}}
+				// `More`, drilled in — the reading opens as a page and the stack
+				// stays (SK36 · RU11 · CV14).
+				onOpenSkillDashboard={(id) =>
+					openBoard({ kind: "skill", subjectId: id })
+				}
+				onOpenRuleDashboard={(id) => openBoard({ kind: "rule", subjectId: id })}
 			/>
 		) : settingsPanel.section === "govern" ? (
 			// Govern holds Worlds over Guardrails as two drawers of one panel (GV17),
@@ -2401,13 +2421,16 @@ export function GraphDetailPage() {
 	function declaredBoardContent(board: OpenBoard) {
 		const openStep = (stepId: string) =>
 			openBoard({ kind: "task_run", subjectId: stepId, runId: board.runId });
+		// The three trace-reading kinds are the only ones that carry one, and
+		// the bodies below all need it (SD3).
+		const runId = board.runId as string;
 
 		if (board.kind === "run") {
 			return (
 				<RunDashboardPage
 					username={username as string}
 					graphSlug={graphSlug as string}
-					runId={board.runId}
+					runId={runId}
 					onOpenStep={openStep}
 					// `Retune` — the run stays in `mainSection` while Govern opens
 					// beside it, which is the whole reason the drawer is a stack
@@ -2418,9 +2441,62 @@ export function GraphDetailPage() {
 					onCompare={(other) =>
 						openBoard({
 							kind: "compare",
-							subjectId: `${board.runId}:${other}`,
-							runId: board.runId,
+							subjectId: `${runId}:${other}`,
+							runId,
 						})
+					}
+				/>
+			);
+		}
+
+		// Skills' three readings. Each binds to its own record and none of them
+		// reads a trace, so none takes `board.runId` (SD3). Opening one leaves
+		// the Skills stack exactly where it was (SK36 · RU11).
+		if (board.kind === "skill") {
+			return (
+				<SkillDashboardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					skillId={board.subjectId}
+					onOpenUsage={(id) =>
+						openBoard({ kind: "skill_usage", subjectId: id })
+					}
+					onOpenAgent={(id) => {
+						setSelectedAgentId(id);
+						setWorkKind("envelope");
+						openWorkPanel("agents");
+					}}
+					onEdit={(id) => {
+						setSelectedSkillId(id);
+						settingsPanel.setSection("skills");
+					}}
+				/>
+			);
+		}
+
+		if (board.kind === "skill_usage") {
+			return (
+				<UsageDashboardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					skillId={board.subjectId}
+					onOpenSkill={(id) => openBoard({ kind: "skill", subjectId: id })}
+					onOpenRun={(runId) =>
+						openBoard({ kind: "run", subjectId: runId, runId })
+					}
+				/>
+			);
+		}
+
+		if (board.kind === "rule") {
+			return (
+				<RuleDashboardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					ruleId={board.subjectId}
+					onEdit={() => settingsPanel.setSection("skills")}
+					onOpenRun={(runId) =>
+						openBoard({ kind: "run", subjectId: runId, runId })
 					}
 				/>
 			);
@@ -2434,8 +2510,8 @@ export function GraphDetailPage() {
 					graphSlug={graphSlug as string}
 					runA={pair.runA}
 					runB={pair.runB}
-					onOpenRun={(runId) =>
-						openBoard({ kind: "run", subjectId: runId, runId })
+					onOpenRun={(id) =>
+						openBoard({ kind: "run", subjectId: id, runId: id })
 					}
 				/>
 			) : null;
@@ -2445,7 +2521,7 @@ export function GraphDetailPage() {
 			<StepDashboardPage
 				username={username as string}
 				graphSlug={graphSlug as string}
-				runId={board.runId}
+				runId={runId}
 				stepId={board.subjectId}
 				onOpenStep={openStep}
 			/>
@@ -2496,7 +2572,13 @@ export function GraphDetailPage() {
 	const closePage = (id: string) => {
 		const board = declaredPage(id);
 		if (board) {
-			setBoards((open) => open.filter((b) => b.subjectId !== board.subjectId));
+			// The pair again — closing the usage board must not close the skill
+			// board beside it (SD2).
+			setBoards((open) =>
+				open.filter(
+					(b) => b.kind !== board.kind || b.subjectId !== board.subjectId,
+				),
+			);
 			// Closing the focused board hands the strip back to whatever was
 			// behind it, rather than to the board's own neighbour.
 			setActiveBoardId((current) => (current === id ? null : current));

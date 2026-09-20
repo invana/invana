@@ -299,29 +299,55 @@ class TaskRunQuerySet:
         )
         return [(row[0], int(row[1] or 0), int(row[2] or 0)) for row in (await session.execute(stmt)).all()]
 
-    async def rule_citation_counts(
-        self, session: AsyncSession, *, graph_id: str, versions_by_rule: dict[str, list[str]]
+    async def _version_counts(
+        self, session: AsyncSession, *, graph_id: str, versions_by_key: dict[str, list[str]], column
     ) -> dict[str, int]:
-        """How many steps cited any version of each rule — one query, not one per rule.
+        """Steps whose ``column`` names any of each key's versions — one query.
 
-        The aggregate list is as long as there are rules in the Graph, which is
-        tens; the alternative is a round trip per row of a list surface.
+        The aggregate list is as long as there are keys, which is tens; the
+        alternative is a round trip per row of a list surface. ``column`` is a
+        ``task_runs`` JSON array of ``rule_version_id``s — ``rules_offered``,
+        written by assembly, or ``rules_cited``, the model's own claim
+        ([RU7](docs/for-developers/modules/skills/features/rules.md)). One body,
+        because two copies of this query would be two chances to count *offered*
+        and *cited* over different rows.
         """
-        if not versions_by_rule:
+        if not versions_by_key:
             return {}
         columns = []
         keys = []
-        for rule_id, version_ids in versions_by_rule.items():
+        for key, version_ids in versions_by_key.items():
             if not version_ids:
                 continue
-            match = or_(*[TaskRun.rules_cited.cast(Text).like(f'%"{v}"%') for v in version_ids])
+            match = or_(*[column.cast(Text).like(f'%"{v}"%') for v in version_ids])
             columns.append(func.count().filter(match))
-            keys.append(rule_id)
+            keys.append(key)
         if not columns:
             return {}
         stmt = select(*columns).where(TaskRun.graph_id == graph_id, TaskRun.parent_run_id.is_not(None))
         row = (await session.execute(stmt)).one()
         return {key: int(value or 0) for key, value in zip(keys, row, strict=True)}
+
+    async def rule_citation_counts(
+        self, session: AsyncSession, *, graph_id: str, versions_by_rule: dict[str, list[str]]
+    ) -> dict[str, int]:
+        """How many steps cited any version of each rule — the model's claim."""
+        return await self._version_counts(
+            session, graph_id=graph_id, versions_by_key=versions_by_rule, column=TaskRun.rules_cited
+        )
+
+    async def rule_offer_counts(
+        self, session: AsyncSession, *, graph_id: str, versions_by_rule: dict[str, list[str]]
+    ) -> dict[str, int]:
+        """How many steps were **offered** any version of each rule — a fact.
+
+        Without it, *never cited* cannot be told from *never offered*
+        ([RU9](docs/for-developers/modules/skills/features/rules.md)), which is
+        the one distinction the evidence loop needs.
+        """
+        return await self._version_counts(
+            session, graph_id=graph_id, versions_by_key=versions_by_rule, column=TaskRun.rules_offered
+        )
 
     async def steps_citing(self, session: AsyncSession, *, graph_id: str, version_ids: list[str], limit: int):
         """Newest finished steps that cited any of these rule versions."""
