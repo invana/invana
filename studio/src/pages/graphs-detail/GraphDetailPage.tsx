@@ -79,6 +79,7 @@ import {
 import { LibraryStackPanel } from "@/pages/graphs-detail/features/workflows/LibraryStackPanel";
 import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
+import { useLibraryPanel } from "@/pages/graphs-detail/shell/useLibraryPanel";
 import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
 import {
 	type RightSectionKey,
@@ -331,6 +332,18 @@ export function GraphDetailPage() {
 	const [selectedWorkflowKey, setSelectedWorkflowKey] = useState<string | null>(
 		null,
 	);
+	// **Picking a plan draws it** (G42). The Plans drawer already names what it
+	// drilled into in the URL, so the canvas follows `&plan=` rather than a
+	// second piece of state only *Draw the DAG* ever set — which is why a plan
+	// could be open in the drawer while `mainSection` still read *Pick a plan to
+	// draw the flow it will run*. Read here rather than reported upward by the
+	// panel, because the URL is the one home this fact has.
+	const libraryPlanKey = useLibraryPanel().planKey;
+	useEffect(() => {
+		// Only ever *set*: going back to the list clears `&plan=` and must leave
+		// the drawing where it is — a panel opens a canvas and never closes one.
+		if (libraryPlanKey) setSelectedWorkflowKey(libraryPlanKey);
+	}, [libraryPlanKey]);
 	const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
 	const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
 	const [selectedLineageEdge, setSelectedLineageEdge] =
@@ -2036,10 +2049,6 @@ export function GraphDetailPage() {
 				username={username as string}
 				graphSlug={graphSlug as string}
 				selectedStepId={selectedStepId}
-				onOpenPlanCanvas={(key) => {
-					setSelectedWorkflowKey(key);
-					setWorkKind("workflow");
-				}}
 				onOpenAgent={(id) => {
 					setSelectedAgentId(id);
 					setWorkKind("envelope");

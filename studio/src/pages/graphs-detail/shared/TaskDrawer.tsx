@@ -102,6 +102,17 @@ export interface TaskDrawerSpec {
 		icon: ElementType;
 		onClick: () => void;
 	}[];
+	/**
+	 * Actions for the **drilled-in** header, beside `‹ Back` — an act on the one
+	 * record on screen, never on the list behind it (G43). A list's own acts are
+	 * {@link TaskDrawerSpec.headerActions} and are gone while drilled in.
+	 */
+	detailActions?: {
+		key: string;
+		name: string;
+		icon: ElementType;
+		onClick: () => void;
+	}[];
 	/** Enables this drawer's own search toggle. */
 	searchable?: boolean;
 	searchPlaceholder?: string;
@@ -221,7 +232,9 @@ function DrawerTitle({
  *
  * Search and filter apply to the list only, so a drilled-in drawer — showing
  * one record — offers neither: narrowing a list that is not on screen would be
- * a control with no subject.
+ * a control with no subject. For the same reason the list's own acts go with
+ * it, and what takes their place is {@link TaskDrawerSpec.detailActions}: the
+ * acts on the record the drawer is now showing (G43).
  */
 function drawerActions(
 	spec: TaskDrawerSpec,
@@ -230,7 +243,8 @@ function drawerActions(
 ): NavHorizontalItem[] {
 	const drilled = spec.trail != null;
 	if (drilled) {
-		return spec.onBack
+		// Back first, then whatever acts on the record itself (G43).
+		const back: NavHorizontalItem[] = spec.onBack
 			? [
 					{
 						key: "back",
@@ -240,6 +254,7 @@ function drawerActions(
 					},
 				]
 			: [];
+		return [...back, ...(spec.detailActions ?? [])];
 	}
 
 	const items: NavHorizontalItem[] = (spec.headerActions ?? []).map((a) => ({

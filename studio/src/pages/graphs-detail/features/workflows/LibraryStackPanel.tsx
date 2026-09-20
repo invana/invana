@@ -19,6 +19,9 @@
  * than the drawer adjacency SR12 asked for, because the two are side by side
  * rather than stacked in a 420px column.
  *
+ * **Picking a plan draws it** (G42). This panel opens no canvas of its own: the
+ * Plans drawer names what it drilled into in `&plan=`, and the page reads that.
+ *
  * **A skill's plan is not here either.** It is owned 1:1 by a skill version
  * (orchestration.md §0.8) and reached from the skill's Flow tab; the Plans
  * drawer lists `reusable: true` only, and a row says which skill owns it when
@@ -41,7 +44,6 @@ export interface LibraryStackPanelProps {
 	graphSlug: string;
 	/** The step the inspector's provenance line asked for. */
 	selectedStepId: string | null;
-	onOpenPlanCanvas?: (key: string) => void;
 	onOpenAgent?: (agentId: string) => void;
 	planExportUrl?: (key: string) => string;
 }
@@ -50,7 +52,6 @@ export function LibraryStackPanel({
 	username,
 	graphSlug,
 	selectedStepId,
-	onOpenPlanCanvas,
 	onOpenAgent,
 	planExportUrl,
 }: LibraryStackPanelProps) {
@@ -67,6 +68,9 @@ export function LibraryStackPanel({
 	// Authoring a template is a body this drawer shows, not a record the URL
 	// names — so it is local, and a reload lands on the list (G3).
 	const [authoringTemplate, setAuthoringTemplate] = useState(false);
+	// Promoting is a dialog the Plans drawer opens from its header action, so
+	// the flag sits here beside the header that raises it (G43).
+	const [promotingPlan, setPromotingPlan] = useState(false);
 
 	// The drawer named by `?drawer=` opens with the height; the other two sit
 	// with a little of their list showing, which is what makes the stack read as
@@ -110,8 +114,9 @@ export function LibraryStackPanel({
 					planKey: library.planKey,
 					onOpenPlan: library.openPlan,
 					selectedStepId,
-					onOpenCanvas: onOpenPlanCanvas,
 					onOpenAgent,
+					promoting: promotingPlan,
+					onPromoting: setPromotingPlan,
 					exportUrl: planExportUrl,
 					kindFilter: planKind,
 					onKindFilter: setPlanKind,

@@ -3,9 +3,13 @@
  *
  * **Read-only, and it says so.** Authoring a workflow is out of MVP — a spec
  * drives dispatch, so authoring is an execution surface and needs its own
- * threat model. The status bar states that rather than leaving a user to
- * discover it by clicking; a canvas is not a loophole in a threat model
+ * threat model. Nothing here offers an edit, and a canvas is not a loophole in
+ * a threat model
  * (docs/for-developers/modules/explore/features/selection-and-the-panel.md).
+ *
+ * **The drawer's chrome is the drawer's** (G43). This body is the list, or —
+ * drilled in — the one record, and nothing else: the header carries the trail,
+ * the search, the filter and the acts, and the status bar belongs to the panel.
  *
  * The step detail is where the design earns itself. Every value is a statement,
  * not a disabled input — and a pin is drawn as a **count**, never as a claim,
@@ -20,16 +24,12 @@ import { PromoteDialog } from "@/pages/graphs-detail/features/workflows/PromoteD
 import {
 	AgentChipRow,
 	DetailBlock,
-	DetailPlaceholder,
 	DetailProse,
 	DetailStatus,
 } from "@/pages/graphs-detail/shared/DetailRows";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { TaskPlanDagNode, TaskPlanDetail } from "@/types/work";
-import { PanelStatusBar, StatusCrumb } from "@/ui/PanelStatusBar";
-import { Button, CardFooter, PropertyRow, Spinner } from "@invana/ui";
-import { ArrowUpFromLine, Download } from "lucide-react";
-import { useState } from "react";
+import { PropertyRow, Spinner } from "@invana/ui";
 
 /** A plan's origin — what put it in the library (LB5).
  *
@@ -48,14 +48,16 @@ interface Props {
 	/** The drawer funnel's filters (G33). The body reads them, never owns them. */
 	kindFilter: string;
 	sourceFilter: string;
-	/** The status bar's `Candidates` crumb narrows the list to them. */
-	onSourceFilter: (v: string) => void;
 	selectedKey: string | null;
 	onSelectKey: (key: string | null) => void;
 	/** The step selected on the DAG — the panel's detail swaps to it (D1). */
 	selectedStepId: string | null;
-	/** Open the workflow as a canvas tab (`kind = workflow`). */
-	onOpenCanvas?: (key: string) => void;
+	/**
+	 * Promoting is the list's one write, and its control is the drawer's header
+	 * action — so the flag is the panel's, and this only draws the dialog (G43).
+	 */
+	promoting: boolean;
+	onPromoting: (v: boolean) => void;
 	/** The agent chips *are* the way out (D4). */
 	onOpenAgent?: (agentId: string) => void;
 	exportUrl?: (key: string) => string;
@@ -67,15 +69,13 @@ export function PlansDrawerBody({
 	search,
 	kindFilter,
 	sourceFilter,
-	onSourceFilter,
 	selectedKey,
 	onSelectKey,
 	selectedStepId,
-	onOpenCanvas,
+	promoting,
+	onPromoting,
 	onOpenAgent,
-	exportUrl,
 }: Props) {
-	const [promoting, setPromoting] = useState(false);
 	const list = useWorkflowsQuery(username, graphSlug);
 	const detail = useWorkflowQuery(
 		username,
@@ -85,6 +85,28 @@ export function PlansDrawerBody({
 
 	const items = list.data?.items ?? [];
 	const step = detail.data?.nodes.find((n) => n.id === selectedStepId) ?? null;
+
+	// **Drilled in, the body is the record** (G43). The list is not drawn under
+	// it, and neither is the list's footer: the drawer header already reads
+	// `‹ PLANS / nl-single`, and repeating the nine rows beneath the one that was
+	// asked for is what made the detail the last thing in a scrolling column.
+	if (selectedKey) {
+		if (!detail.data)
+			return (
+				<div className="p-4">
+					<Spinner />
+				</div>
+			);
+		return step ? (
+			<StepDetail
+				step={step}
+				workflow={detail.data}
+				onOpenAgent={onOpenAgent}
+			/>
+		) : (
+			<TaskPlanDetailBlock workflow={detail.data} onOpenAgent={onOpenAgent} />
+		);
+	}
 
 	return (
 		<>
@@ -101,7 +123,6 @@ export function PlansDrawerBody({
 						// the key rather than stored, because the key is the contract.
 						(!kindFilter || (w.key ?? "").split("-")[0] === kindFilter),
 				);
-				const promoted = items.filter((w) => w.origin === "promoted").length;
 				return (
 					<div className="flex h-full min-h-0 flex-col">
 						<div className="flex-1 overflow-y-auto">
@@ -162,67 +183,6 @@ export function PlansDrawerBody({
 								))
 							)}
 						</div>
-
-						{step && detail.data ? (
-							<StepDetail
-								step={step}
-								workflow={detail.data}
-								onOpenAgent={onOpenAgent}
-							/>
-						) : detail.data ? (
-							<TaskPlanDetailBlock
-								workflow={detail.data}
-								onOpenCanvas={onOpenCanvas}
-								onOpenAgent={onOpenAgent}
-							/>
-						) : (
-							<DetailPlaceholder hint="Pick a workflow to see what it does, which agents use it, and how its steps feed each other." />
-						)}
-
-						<CardFooter className="shrink-0 flex-wrap gap-2 border-t">
-							<Button
-								size="sm"
-								title="Turn a plan that served into a reusable entry — the only write this library takes"
-								onClick={() => setPromoting(true)}
-							>
-								<ArrowUpFromLine /> Promote a plan…
-							</Button>
-							{exportUrl && detail.data ? (
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() => {
-										window.open(
-											exportUrl(detail.data.key ?? ""),
-											"_blank",
-											"noopener",
-										);
-									}}
-								>
-									<Download /> Export YAML
-								</Button>
-							) : null}
-						</CardFooter>
-
-						{/* Stating the deferral is the design, not an apology for it. */}
-						<PanelStatusBar
-							left={
-								<>
-									<StatusCrumb active>Library</StatusCrumb>
-									<StatusCrumb
-										onClick={
-											promoted ? () => onSourceFilter("promoted") : undefined
-										}
-									>
-										Promoted ({promoted})
-									</StatusCrumb>
-								</>
-							}
-							middle={[
-								`${items.length} workflow${items.length === 1 ? "" : "s"}`,
-							]}
-							right={`authoring: ${list.data?.authoring ?? "post-MVP"}`}
-						/>
 					</div>
 				);
 			})()}
@@ -230,13 +190,11 @@ export function PlansDrawerBody({
 				username={username}
 				graphSlug={graphSlug}
 				open={promoting}
-				onOpenChange={setPromoting}
-				// Land on what you just made: the new entry is selected, and its DAG
-				// opens, so a promotion ends by showing the thing it created.
-				onPromoted={(key) => {
-					onSelectKey(key);
-					onOpenCanvas?.(key);
-				}}
+				onOpenChange={onPromoting}
+				// Land on what you just made: selecting it opens its detail and
+				// draws its flow in one gesture (G42), so a promotion ends by
+				// showing the thing it created.
+				onPromoted={onSelectKey}
 			/>
 		</>
 	);
@@ -244,11 +202,9 @@ export function PlansDrawerBody({
 
 function TaskPlanDetailBlock({
 	workflow,
-	onOpenCanvas,
 	onOpenAgent,
 }: {
 	workflow: TaskPlanDetail;
-	onOpenCanvas?: (key: string) => void;
 	onOpenAgent?: (id: string) => void;
 }) {
 	const params = Object.keys(
@@ -349,16 +305,6 @@ function TaskPlanDetailBlock({
 				<PropertyRow label="source">
 					<DetailProse>promoted from a plan that served</DetailProse>
 				</PropertyRow>
-			) : null}
-			{onOpenCanvas ? (
-				<Button
-					size="sm"
-					variant="outline"
-					className="mt-2.5 h-7 text-sm"
-					onClick={() => onOpenCanvas(workflow.key ?? "")}
-				>
-					Draw the DAG
-				</Button>
 			) : null}
 		</DetailBlock>
 	);
