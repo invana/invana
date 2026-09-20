@@ -169,6 +169,25 @@ class TaskRunQuerySet:
         )
         return list((await session.execute(stmt)).scalars().all())
 
+    async def in_flight_for_agent(self, session: AsyncSession, *, agent_id: str) -> list[TaskRun]:
+        """This agent's runs that have not finished — queued or running roots.
+
+        What a lifecycle preview names as *finishes*: neither pausing nor
+        retiring kills a run, and a queued one still starts, because pausing
+        takes nothing **new** and a run already queued is not new
+        ([LC9](docs/for-developers/modules/agents/features/lifecycle.md)).
+        """
+        stmt = (
+            select(TaskRun)
+            .where(
+                TaskRun.agent_id == agent_id,
+                TaskRun.parent_run_id.is_(None),
+                TaskRun.status.in_([RunStatus.queued.value, RunStatus.running.value]),
+            )
+            .order_by(TaskRun.queued_at.desc())
+        )
+        return list((await session.execute(stmt)).scalars().all())
+
     async def last_draw_of_skill_version(
         self, session: AsyncSession, *, graph_id: str, version_id: str
     ) -> TaskRun | None:

@@ -19,7 +19,8 @@ from invana.apps.agents.schemas import (
     AgentRead,
     AgentUpdate,
     DefaultAgentRequest,
-    RetirePreview,
+    LifecycleAct,
+    LifecyclePreview,
     RetireRequest,
 )
 from invana.apps.graphs.models import Graph, GraphMember
@@ -135,16 +136,28 @@ async def resume_agent(
     return AgentRead.model_validate(agent)
 
 
+async def preview_pause(
+    agent_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> LifecyclePreview:
+    """What pausing would do. Pausing blocks the same todos retiring blocks, so
+    it names them the same way before it happens (LC10)."""
+    agent = await agents.get_or_404(session, agent_id=agent_id, graph_id=graph.id)
+    return await lifecycle.preview(session, agent=agent, act=LifecycleAct.pause)
+
+
 async def preview_retire(
     agent_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     session: AsyncSession = Depends(get_session),
-) -> RetirePreview:
-    """What retiring would do. The confirm dialog **names the open tasks** —
-    a count is not enough to decide with."""
+) -> LifecyclePreview:
+    """What retiring would do. The confirm dialog **names the open work item by
+    item** — a count is not enough to decide with (LC6)."""
     agent = await agents.get_or_404(session, agent_id=agent_id, graph_id=graph.id)
-    return await lifecycle.retire_preview(session, agent=agent)
+    return await lifecycle.preview(session, agent=agent, act=LifecycleAct.retire)
 
 
 async def retire_agent(

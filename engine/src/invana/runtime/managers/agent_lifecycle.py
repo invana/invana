@@ -17,9 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent, AgentKind, AgentLifetime, AgentStatus
 from invana.apps.agents.querysets import AgentQuerySet
-from invana.apps.agents.schemas import AgentEdge, AgentLineageResponse, AgentNode, RetirePreview
+from invana.apps.agents.schemas import (
+    AgentEdge,
+    AgentLineageResponse,
+    AgentNode,
+    LifecycleAct,
+    LifecycleEffect,
+    LifecycleItem,
+    LifecyclePreview,
+)
 from invana.apps.sessions.models import Session as ChatSession
-from invana.apps.work.models import Task
+from invana.apps.work.models import Task, TaskStatus
 from invana.core.auth.models import User
 from invana.core.errors import ConflictError
 from invana.core.events import actions
@@ -47,18 +55,68 @@ class AgentLifecycleManager:
         since = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return await self.runs.spend_by_agent(session, graph_id=graph_id, since=since)
 
-    async def retire_preview(self, session: AsyncSession, *, agent: Agent) -> RetirePreview:
-        """What the confirm dialog has to name before anything happens."""
-        tasks = await self.roster._open_tasks(session, agent=agent)
-        sessions = (
-            (await session.execute(select(ChatSession.id).where(ChatSession.agent_id == agent.id))).scalars().all()
+    async def preview(self, session: AsyncSession, *, agent: Agent, act: LifecycleAct) -> LifecyclePreview:
+        """The open work this act would disturb, item by item.
+
+        One shape for both acts
+        ([LC8](../../../docs/for-developers/modules/agents/features/lifecycle.md)):
+        the list is the same work either way, and what differs is the effect —
+        which is exactly what a count cannot carry (LC6). The runs are read
+        first because *nothing is killed* is the reassurance a person reaches
+        for at 3am, and a todo in ``review`` is the one row where the two acts
+        disagree.
+        """
+        items: list[LifecycleItem] = []
+
+        for run in await self.runs.in_flight_for_agent(session, agent_id=agent.id):
+            items.append(
+                LifecycleItem(
+                    kind="run",
+                    id=run.id,
+                    title=run.label or run.workflow_key or "Run",
+                    effect=LifecycleEffect.finishes,
+                    note="Finishes — never killed.",
+                )
+            )
+
+        for task in await self.roster._open_tasks(session, agent=agent):
+            # `_block_open_tasks` leaves a task in review alone, and retiring
+            # does not: the same row, two answers, which is the whole argument
+            # for showing the items rather than the count (LC9).
+            spared = act is LifecycleAct.pause and task.status == TaskStatus.review.value
+            items.append(
+                LifecycleItem(
+                    kind="task",
+                    id=task.id,
+                    title=task.title,
+                    effect=LifecycleEffect.unchanged if spared else LifecycleEffect.blocked,
+                    note=(
+                        "In review — a pause leaves it alone."
+                        if spared
+                        else f"Blocked, naming '{agent.name}'. It unblocks when the agent does."
+                        if act is LifecycleAct.pause
+                        else f"Blocked, naming '{agent.name}'. Reassign it to move it on."
+                    ),
+                )
+            )
+
+        threads = (
+            (await session.execute(select(ChatSession.id, ChatSession.title).where(ChatSession.agent_id == agent.id)))
+            .tuples()
+            .all()
         )
-        return RetirePreview(
-            agent_id=agent.id,
-            open_task_ids=[t.id for t in tasks],
-            open_task_titles=[t.title for t in tasks],
-            session_count=len(sessions),
-        )
+        for thread_id, title in threads:
+            items.append(
+                LifecycleItem(
+                    kind="session",
+                    id=thread_id,
+                    title=title or "Untitled thread",
+                    effect=LifecycleEffect.refused,
+                    note="Its next ask is refused, naming the state — never answered by another agent.",
+                )
+            )
+
+        return LifecyclePreview(agent_id=agent.id, act=act, items=items)
 
     async def delete_agent(self, session: AsyncSession, *, agent: Agent, actor: User) -> None:
         """Hard delete — allowed only for an agent that has never run_ask.

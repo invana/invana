@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 from datetime import datetime
 from typing import Any
 
@@ -128,13 +129,55 @@ class RetireRequest(BaseModel):
     reassign_to_id: str | None = None
 
 
-class RetirePreview(BaseModel):
-    """What `Retire` has to name before it happens — the open tasks."""
+class LifecycleAct(enum.StrEnum):
+    """The two acts that disturb open work. Resume takes nothing away, so it has
+    no preview ([LC10](docs/for-developers/modules/agents/features/lifecycle.md))."""
+
+    pause = "pause"
+    retire = "retire"
+
+
+class LifecycleEffect(enum.StrEnum):
+    """What an act does to one piece of open work.
+
+    A closed vocabulary, because a sentence per row is a sentence nobody can
+    compare ([LC9](docs/for-developers/modules/agents/features/lifecycle.md)).
+    """
+
+    #: A run already queued or running. Neither act kills one.
+    finishes = "finishes"
+    #: An open todo, with the agent named in ``blocked_reason``.
+    blocked = "blocked"
+    #: A todo in ``review`` under a pause — the one item the two acts disagree
+    #: about, and the one a count could never show.
+    unchanged = "unchanged"
+    #: A thread bound to this agent: its next ask is a 409 naming the state,
+    #: never a silent switch to another mind.
+    refused = "refused"
+
+
+class LifecycleItem(BaseModel):
+    """One piece of open work, and what the act would do to it."""
+
+    #: ``run`` · ``task`` · ``session``
+    kind: str
+    id: str
+    title: str
+    effect: LifecycleEffect
+    #: The effect in a reader's words — short, and about *this* item.
+    note: str
+
+
+class LifecyclePreview(BaseModel):
+    """What `Pause` or `Retire` has to name before it happens.
+
+    One shape for both acts ([LC8](docs/for-developers/modules/agents/features/lifecycle.md)):
+    the same open work, carrying the effect *this* act would have on it.
+    """
 
     agent_id: str
-    open_task_ids: list[str]
-    open_task_titles: list[str]
-    session_count: int
+    act: LifecycleAct
+    items: list[LifecycleItem]
 
 
 class SkillUsageStep(BaseModel):

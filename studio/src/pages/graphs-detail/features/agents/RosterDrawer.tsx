@@ -32,10 +32,11 @@ import {
 	useAgentLineageQuery,
 	useAgentMutations,
 	useAgentsQuery,
-	useRetirePreviewQuery,
+	useLifecyclePreviewQuery,
 	useTasksQuery,
 } from "@/hooks/queries/useWork";
 import { AgentDetail } from "@/pages/graphs-detail/features/agents/AgentDetail";
+import { LifecycleDialog } from "@/pages/graphs-detail/features/agents/LifecycleDialog";
 import {
 	AgentChipRow,
 	DetailBlock,
@@ -52,18 +53,10 @@ import {
 	agentTone,
 	humanStatus,
 } from "@/pages/graphs-detail/shared/statusTone";
-import type { Agent, AgentEdge, AgentUpdate } from "@/types/work";
+import type { Agent, AgentEdge, AgentUpdate, LifecycleAct } from "@/types/work";
 import { FilterSelect } from "@/ui/FilterSelect";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
 	Button,
 	CardFooter,
 	FilterBar,
@@ -164,7 +157,13 @@ function RosterBody({
 	const [showEphemeral, setShowEphemeral] = useState(false);
 	const [kindFilter, setKindFilter] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
-	const [retiring, setRetiring] = useState<Agent | null>(null);
+	// One dialog for both acts: pausing blocks the same todos retiring blocks,
+	// so it earns the same confirm (LC10). Resume is not here — it takes
+	// nothing away.
+	const [confirming, setConfirming] = useState<{
+		agent: Agent;
+		act: LifecycleAct;
+	} | null>(null);
 
 	// Always fetch the full roster (ephemeral included): the *count* of what is
 	// hidden belongs in the status bar, so the filter has to happen here rather
@@ -174,11 +173,11 @@ function RosterBody({
 		includeRetired: true,
 	});
 	const mutations = useAgentMutations(username, graphSlug);
-	const preview = useRetirePreviewQuery(
+	const preview = useLifecyclePreviewQuery(
 		username,
 		graphSlug,
-		retiring?.id,
-		retiring !== null,
+		confirming?.agent.id,
+		confirming?.act,
 	);
 	const lineage = useAgentLineageQuery(
 		username,
@@ -262,9 +261,9 @@ function RosterBody({
 				onSave={(data: AgentUpdate) =>
 					mutations.update.mutate({ id: openAgent.id, data })
 				}
-				onPause={() => mutations.pause.mutate(openAgent.id)}
+				onPause={() => setConfirming({ agent: openAgent, act: "pause" })}
 				onResume={() => mutations.resume.mutate(openAgent.id)}
-				onRetire={() => setRetiring(openAgent)}
+				onRetire={() => setConfirming({ agent: openAgent, act: "retire" })}
 				onSetDefault={() => mutations.setDefault.mutate(openAgent.id)}
 				onOpenTask={onOpenTask}
 				onOpenLineage={() => onOpenLineage?.(openAgent.id)}
@@ -397,10 +396,9 @@ function RosterBody({
 										title={agent.status === "paused" ? "Resume" : "Pause"}
 										onClick={(e) => {
 											e.stopPropagation();
-											(agent.status === "paused"
-												? mutations.resume
-												: mutations.pause
-											).mutate(agent.id);
+											if (agent.status === "paused")
+												mutations.resume.mutate(agent.id);
+											else setConfirming({ agent, act: "pause" });
 										}}
 									>
 										{agent.status === "paused" ? (
@@ -453,12 +451,11 @@ function RosterBody({
 							size="sm"
 							variant="outline"
 							disabled={selected.status === "retired"}
-							onClick={() =>
-								(selected.status === "paused"
-									? mutations.resume
-									: mutations.pause
-								).mutate(selected.id)
-							}
+							onClick={() => {
+								if (selected.status === "paused")
+									mutations.resume.mutate(selected.id);
+								else setConfirming({ agent: selected, act: "pause" });
+							}}
 						>
 							{selected.status === "paused" ? <Play /> : <Pause />}
 							{selected.status === "paused" ? "Resume" : "Pause"}
@@ -506,51 +503,20 @@ function RosterBody({
 				]}
 			/>
 
-			<AlertDialog
-				open={retiring !== null}
-				onOpenChange={(open) => !open && setRetiring(null)}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Retire {retiring?.name}?</AlertDialogTitle>
-						<AlertDialogDescription asChild>
-							<div className="space-y-2 text-sm">
-								<p>
-									Retiring is not deleting — the row stays so lineage and every
-									trace entry still read by name.
-								</p>
-								{preview.data?.open_task_titles.length ? (
-									<div>
-										<p className="font-medium text-foreground">
-											{preview.data.open_task_titles.length} open task
-											{preview.data.open_task_titles.length === 1 ? "" : "s"}{" "}
-											will be blocked:
-										</p>
-										<ul className="mt-1 list-disc pl-5 text-muted-foreground">
-											{preview.data.open_task_titles.map((t) => (
-												<li key={t}>{t}</li>
-											))}
-										</ul>
-									</div>
-								) : (
-									<p className="text-muted-foreground">No open tasks.</p>
-								)}
-							</div>
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								if (retiring) mutations.retire.mutate({ id: retiring.id });
-								setRetiring(null);
-							}}
-						>
-							Retire
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			<LifecycleDialog
+				agent={confirming?.agent ?? null}
+				act={confirming?.act ?? null}
+				items={preview.data?.items}
+				isLoading={preview.isLoading}
+				onCancel={() => setConfirming(null)}
+				onConfirm={() => {
+					if (!confirming) return;
+					if (confirming.act === "retire")
+						mutations.retire.mutate({ id: confirming.agent.id });
+					else mutations.pause.mutate(confirming.agent.id);
+					setConfirming(null);
+				}}
+			/>
 		</div>
 	);
 }

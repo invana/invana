@@ -18,6 +18,7 @@ import {
 import type {
 	AgentCreate,
 	AgentUpdate,
+	LifecycleAct,
 	ProjectCreate,
 	ProjectUpdate,
 	TaskCreate,
@@ -71,22 +72,28 @@ export function useAgentLineageQuery(
 	});
 }
 
-export function useRetirePreviewQuery(
+/**
+ * What pausing or retiring would do to this agent's open work. One hook for
+ * both acts (LC8) — the act is part of the key, so switching between them
+ * refetches rather than showing the other act's effects.
+ */
+export function useLifecyclePreviewQuery(
 	username: string | undefined,
 	graphSlug: string | undefined,
 	agentId: string | undefined,
-	enabled: boolean,
+	act: LifecycleAct | undefined,
 ) {
 	const scope = { username: username ?? "", graphSlug: graphSlug ?? "" };
 	return useQuery({
-		queryKey: agentsKey(scope, ["retire-preview", agentId]),
+		queryKey: agentsKey(scope, ["lifecycle-preview", act, agentId]),
 		queryFn: () =>
-			agentsApi.retirePreview(
+			agentsApi.lifecyclePreview(
 				scope.username,
 				scope.graphSlug,
 				agentId as string,
+				act as LifecycleAct,
 			),
-		enabled: enabled && !!username && !!graphSlug && !!agentId,
+		enabled: !!username && !!graphSlug && !!agentId && !!act,
 	});
 }
 

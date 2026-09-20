@@ -109,12 +109,33 @@ export interface AgentLineage {
 	edges: AgentEdge[];
 }
 
-export interface RetirePreview {
+/** The two acts that disturb open work. Resume takes nothing away (LC10). */
+export type LifecycleAct = "pause" | "retire";
+
+/**
+ * What an act does to one piece of open work — a closed vocabulary, because a
+ * sentence per row is a sentence nobody can compare (LC9).
+ */
+export type LifecycleEffect = "finishes" | "blocked" | "unchanged" | "refused";
+
+export interface LifecycleItem {
+	kind: "run" | "task" | "session";
+	id: string;
+	title: string;
+	effect: LifecycleEffect;
+	/** The effect in a reader's words, about this item. */
+	note: string;
+}
+
+/**
+ * One shape for both acts (LC8): the same open work, carrying the effect *this*
+ * act would have on it. Named, not counted — a count is not enough to decide
+ * with, and a todo in review is where the two acts part.
+ */
+export interface LifecyclePreview {
 	agent_id: string;
-	open_task_ids: string[];
-	/** Named, not counted: a count is not enough to decide with. */
-	open_task_titles: string[];
-	session_count: number;
+	act: LifecycleAct;
+	items: LifecycleItem[];
 }
 
 // ── Projects ─────────────────────────────────────────────────────────────────
