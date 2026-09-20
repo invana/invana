@@ -20,7 +20,12 @@
 import { createContext, useContext } from "react";
 
 /** A declared kind whose whole address is its subject. */
-export type RecordBoardKind = "skill" | "skill_usage" | "rule";
+export type RecordBoardKind =
+	| "skill"
+	| "skill_usage"
+	| "rule"
+	| "world"
+	| "guardrail";
 
 export type OpenBoardFn = (kind: RecordBoardKind, subjectId: string) => void;
 

@@ -26,6 +26,13 @@
  *
  * It opens no canvas. A world is the bound the *other* panels run inside, so it
  * hangs over whatever is already drawn.
+ *
+ * **A drill-in opens the record's board beside the drawer**
+ * ([WO15](../../../../../docs/for-developers/modules/govern/features/worlds.md) ·
+ * [GR14](../../../../../docs/for-developers/modules/govern/features/guardrails.md)),
+ * titled with the lens's own name. The drawer stays the **picking** reading —
+ * 420px of rules, with the run that prompted the narrowing still open — and the
+ * board is the **auditing** one, which is the reading `Save report` can keep.
  */
 
 import {
@@ -36,14 +43,17 @@ import {
 } from "@/hooks/queries/useGovern";
 import { guardrailsDrawerSection } from "@/pages/graphs-detail/features/govern/GuardrailsDrawer";
 import { ImpactDialog } from "@/pages/graphs-detail/features/govern/ImpactDialog";
-import { worldsDrawerSection } from "@/pages/graphs-detail/features/govern/WorldsDrawer";
+import {
+	NEW_LENS,
+	worldsDrawerSection,
+} from "@/pages/graphs-detail/features/govern/WorldsDrawer";
 import { useTaskDrawerUi } from "@/pages/graphs-detail/shared/TaskDrawer";
 import {
 	type GovernDrawer,
 	useGovernPanel,
 } from "@/pages/graphs-detail/shell/useGovernPanel";
 import { ApiError } from "@/services/api/client";
-import type { LensCreate, Refusal } from "@/types/govern";
+import type { LensCreate, LensKind, Refusal } from "@/types/govern";
 import { PanelStack, type PanelStackHandle } from "@invana/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -51,6 +61,12 @@ import { toast } from "sonner";
 export interface GovernStackPanelProps {
 	username?: string;
 	graphSlug?: string;
+	/**
+	 * Open this lens as a page — `world:<id>` or `guardrail:<id>` (WO15 · GR14).
+	 * Absent on a surface with no page host, and then a drill-in is the drawer
+	 * alone rather than a control that fails.
+	 */
+	onOpenBoard?: (kind: LensKind, lensId: string) => void;
 }
 
 /** A save the impact dialog is standing in front of. */
@@ -62,6 +78,7 @@ interface PendingSave {
 export function GovernStackPanel({
 	username,
 	graphSlug,
+	onOpenBoard,
 }: GovernStackPanelProps) {
 	const govern = useGovernPanel();
 	const ui = useTaskDrawerUi();
@@ -177,6 +194,26 @@ export function GovernStackPanel({
 		stackRef.current?.expand(govern.drawer);
 	}, [govern.drawer, focused]);
 
+	// **What is drilled into is what is on the board** (WO15 · GR14).
+	//
+	// It is an effect and not the row's click handler because opening the board
+	// writes `?page=`, drilling in writes `?world=`, and the two hooks hold
+	// their own copy of the query string: called in one handler, the second
+	// write is composed against the string as it was before the first, and the
+	// drill-in it was meant to accompany disappears. Waiting for the drill-in to
+	// commit is what makes them two keys of one URL rather than two writers of
+	// it.
+	//
+	// It also means a **cold link** — `?panel=govern&world=<id>`, shared or
+	// reloaded — arrives with its board open, which is the property that makes
+	// the page id worth carrying at all.
+	//
+	// `&world=new` names no record yet, so authoring opens no board.
+	useEffect(() => {
+		if (!onOpenBoard || !focused || focused === NEW_LENS) return;
+		onOpenBoard(govern.drawer === "worlds" ? "world" : "guardrail", focused);
+	}, [govern.drawer, focused, onOpenBoard]);
+
 	return (
 		<>
 			<PanelStack
@@ -195,6 +232,9 @@ export function GovernStackPanel({
 						error,
 						worldId: govern.worldId,
 						onOpenWorld: govern.openWorld,
+						onOpenBoard: onOpenBoard
+							? (id) => onOpenBoard("world", id)
+							: undefined,
 						onReadGuardrails: () => govern.focus("guardrails"),
 						mayEditGuardrails,
 						editingId,
@@ -213,6 +253,9 @@ export function GovernStackPanel({
 						error,
 						guardrailId: govern.guardrailId,
 						onOpenGuardrail: govern.openGuardrail,
+						onOpenBoard: onOpenBoard
+							? (id) => onOpenBoard("guardrail", id)
+							: undefined,
 						mayEditGuardrails,
 						editingId,
 						onEdit: setEditingId,

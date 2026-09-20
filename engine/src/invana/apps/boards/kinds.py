@@ -73,6 +73,14 @@ BOARD_KINDS: dict[str, BoardKindSpec] = {
         _declared("skill", "a skills.id"),
         _declared("skill_usage", "a skills.id"),
         _declared("rule", "a rules.id"),
+        # A world and a guardrail are **one `lenses` row separated by `kind`**
+        # (docs/for-developers/modules/govern/spec.md GV1), and they are two
+        # board kinds for the reason the two names exist at all: a tab reading
+        # `Lens` would make a reader open it to find out which of the two
+        # bounds they are looking at
+        # (docs/for-developers/modules/govern/features/worlds.md WO15).
+        _declared("world", "a lenses.id"),
+        _declared("guardrail", "a lenses.id"),
     )
 }
 
@@ -92,6 +100,8 @@ BoardKindName = Literal[
     "skill",
     "skill_usage",
     "rule",
+    "world",
+    "guardrail",
 ]
 
 #: What a version records about why it was written. ``report`` is a declared

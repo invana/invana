@@ -28,7 +28,7 @@ import {
 } from "@/pages/graphs-detail/shared/TaskDrawer";
 import type { Lens, LensCreate, Refusal } from "@/types/govern";
 import type { PanelStackSection } from "@invana/ui";
-import { Globe, Plus } from "lucide-react";
+import { Globe, Maximize2, Plus } from "lucide-react";
 
 /** `&world=new` is the authoring drill-in — a value, not a second param. */
 export const NEW_LENS = "new";
@@ -44,6 +44,12 @@ export interface WorldsDrawerProps {
 	error: unknown;
 	worldId: string | null;
 	onOpenWorld: (id: string | null) => void;
+	/**
+	 * `More` on the drill-in header — reopens this world's board (WO15). The
+	 * drill-in opens it already; this is the way back after the tab is closed,
+	 * and it is absent on a surface with no page host.
+	 */
+	onOpenBoard?: (id: string) => void;
 	/** Give the Guardrails drawer the height — the strip's one control. */
 	onReadGuardrails: () => void;
 	/** Whether the promote control is drawn at all (GV22 · GR5). */
@@ -67,6 +73,7 @@ export function worldsDrawerSection({
 	error,
 	worldId,
 	onOpenWorld,
+	onOpenBoard,
 	onReadGuardrails,
 	mayEditGuardrails,
 	editingId,
@@ -93,6 +100,19 @@ export function worldsDrawerSection({
 				onEdit(null);
 				onOpenWorld(null);
 			},
+			// An act on the one record on screen (G43) — the board this drill-in
+			// already opened, found again after its tab was closed.
+			detailActions:
+				drilled && onOpenBoard
+					? [
+							{
+								key: "more",
+								name: "Open this world as a page",
+								icon: Maximize2,
+								onClick: () => onOpenBoard(drilled.id),
+							},
+						]
+					: undefined,
 			// The one thing this drawer creates, in the drawer that owns it (G3).
 			headerActions: [
 				{

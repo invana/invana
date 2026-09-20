@@ -36,10 +36,12 @@ import {
 	Database,
 	GitBranch,
 	GitCompareArrows,
+	Globe,
 	LayoutDashboard,
 	ListTree,
 	Quote,
 	Scale,
+	ShieldCheck,
 	SquareActivity,
 	TrendingUp,
 	Workflow,
@@ -212,7 +214,9 @@ export type DeclaredKind =
 	| "compare"
 	| "skill"
 	| "skill_usage"
-	| "rule";
+	| "rule"
+	| "world"
+	| "guardrail";
 
 export type BoardKind = CanvasKind | DeclaredKind;
 
@@ -308,6 +312,31 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		// `More` on the Rules drawer, drilled in (RU11).
 		panel: "skills",
 		subject: "a rules.id",
+	},
+	// A world and a guardrail are **one `lenses` row separated by `kind`**
+	// (GV1), and one composer draws both. They are two kinds for the reason the
+	// two names exist at all: a tab reading `Lens` would make a reader open it
+	// to find out which of the two bounds they are looking at (WO15 · GR14).
+	//
+	// Neither tab is titled by `label`, either — the host names a lens board
+	// after the lens, so a strip of four worlds reads as four worlds.
+	world: {
+		kind: "world",
+		renders: "dashboard",
+		label: "World",
+		icon: Globe,
+		// The Worlds drill-in opens it (WO15).
+		panel: "govern",
+		subject: "a lenses.id",
+	},
+	guardrail: {
+		kind: "guardrail",
+		renders: "dashboard",
+		label: "Guardrail",
+		icon: ShieldCheck,
+		// The Guardrails drill-in opens it (GR14).
+		panel: "govern",
+		subject: "a lenses.id",
 	},
 };
 

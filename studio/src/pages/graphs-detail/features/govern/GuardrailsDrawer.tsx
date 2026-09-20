@@ -34,7 +34,7 @@ import {
 } from "@/pages/graphs-detail/shared/TaskDrawer";
 import type { Lens, LensCreate, Refusal } from "@/types/govern";
 import type { PanelStackSection } from "@invana/ui";
-import { Plus, ShieldCheck } from "lucide-react";
+import { Maximize2, Plus, ShieldCheck } from "lucide-react";
 
 export interface GuardrailsDrawerProps {
 	ui: TaskDrawerUi;
@@ -45,6 +45,12 @@ export interface GuardrailsDrawerProps {
 	error: unknown;
 	guardrailId: string | null;
 	onOpenGuardrail: (id: string | null) => void;
+	/**
+	 * `More` on the drill-in header — reopens this guardrail's board (GR14).
+	 * Offered to everyone who can read the rules: the board reads, and reading
+	 * the bound is not the permission ([GR5](../../../../../docs/for-developers/modules/govern/features/guardrails.md)).
+	 */
+	onOpenBoard?: (id: string) => void;
 	/** The one field-level permission in the product (GV22). */
 	mayEditGuardrails: boolean;
 	editingId: string | null;
@@ -64,6 +70,7 @@ export function guardrailsDrawerSection({
 	error,
 	guardrailId,
 	onOpenGuardrail,
+	onOpenBoard,
 	mayEditGuardrails,
 	editingId,
 	onEdit,
@@ -91,6 +98,17 @@ export function guardrailsDrawerSection({
 				onEdit(null);
 				onOpenGuardrail(null);
 			},
+			detailActions:
+				drilled && onOpenBoard
+					? [
+							{
+								key: "more",
+								name: "Open this guardrail as a page",
+								icon: Maximize2,
+								onClick: () => onOpenBoard(drilled.id),
+							},
+						]
+					: undefined,
 			// Absent without the permission, never disabled — a greyed `+` promises
 			// a form this person cannot submit.
 			headerActions: mayEditGuardrails

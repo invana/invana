@@ -6,6 +6,7 @@
  */
 
 export { GovernStackPanel } from "@/pages/graphs-detail/features/govern/GovernStackPanel";
+export { LensBoardPage } from "@/pages/graphs-detail/features/govern/dashboards";
 export { LensDetail } from "@/pages/graphs-detail/features/govern/LensDetail";
 export { LensEditor } from "@/pages/graphs-detail/features/govern/LensEditor";
 export { WorldChip } from "@/pages/graphs-detail/features/govern/WorldChip";

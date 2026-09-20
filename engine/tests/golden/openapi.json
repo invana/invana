@@ -1372,7 +1372,9 @@
               "compare",
               "skill",
               "skill_usage",
-              "rule"
+              "rule",
+              "world",
+              "guardrail"
             ],
             "title": "Kind",
             "type": "string"
@@ -16039,7 +16041,9 @@
                     "compare",
                     "skill",
                     "skill_usage",
-                    "rule"
+                    "rule",
+                    "world",
+                    "guardrail"
                   ],
                   "type": "string"
                 },
@@ -16627,7 +16631,9 @@
                 "compare",
                 "skill",
                 "skill_usage",
-                "rule"
+                "rule",
+                "world",
+                "guardrail"
               ],
               "title": "Kind",
               "type": "string"
@@ -16741,7 +16747,9 @@
                 "compare",
                 "skill",
                 "skill_usage",
-                "rule"
+                "rule",
+                "world",
+                "guardrail"
               ],
               "title": "Kind",
               "type": "string"
@@ -16844,7 +16852,9 @@
                 "compare",
                 "skill",
                 "skill_usage",
-                "rule"
+                "rule",
+                "world",
+                "guardrail"
               ],
               "title": "Kind",
               "type": "string"

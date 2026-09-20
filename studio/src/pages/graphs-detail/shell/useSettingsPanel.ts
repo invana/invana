@@ -54,8 +54,8 @@ const DEFAULT_SECTION: SettingsSection = "info";
 // are the page's own panels — so the param is named for the region it drives
 // rather than for the group that used to fill it. The old name is still
 // **read**, so a bookmark keeps working; it is never written.
-const PANEL_PARAM = "panel";
-const LEGACY_PANEL_PARAM = "settings";
+export const PANEL_PARAM = "panel";
+export const LEGACY_PANEL_PARAM = "settings";
 
 // A stacked panel's own keys (useDrawerStack): which drawer holds the height,
 // and what is drilled into inside it (G31 · G35). **Library** (Plans ·
@@ -63,7 +63,7 @@ const LEGACY_PANEL_PARAM = "settings";
 // **Runs** is a list, so it carries `run` and no `drawer` (G33). These are
 // dropped whenever the section changes, exactly as `?tab=` is — a run left in
 // the URL under a different rail icon names a body that is not on screen.
-const STACK_PARAMS = [
+export const STACK_PARAMS = [
 	"drawer",
 	"run",
 	"plan",
@@ -102,7 +102,7 @@ const STACK_KEYS_OF: Partial<Record<SettingsSection, readonly string[]>> = {
 // it is asking for rather than to the panel and a second click. It is dropped
 // whenever the section changes without naming one, so a stale tab never leaks
 // into the next panel.
-const TAB_PARAM = "tab";
+export const TAB_PARAM = "tab";
 
 // Allow-list of valid sections. The `panel` search param is user-controlled
 // (and can point at removed sections from stale links/bookmarks), so anything

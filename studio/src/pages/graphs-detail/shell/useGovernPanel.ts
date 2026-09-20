@@ -1,5 +1,13 @@
 import { useDrawerStack } from "@/pages/graphs-detail/shell/useDrawerStack";
+import {
+	LEGACY_PANEL_PARAM,
+	PANEL_PARAM,
+	STACK_PARAMS,
+	TAB_PARAM,
+} from "@/pages/graphs-detail/shell/useSettingsPanel";
+import type { LensKind } from "@/types/govern";
 import { useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 
 // **Govern** is one rail icon over a stack of two drawers
 // (govern/spec.md GV17, graph-detail-page.md G32 · G33). A guardrail belongs
@@ -33,12 +41,50 @@ const GOVERN_DETAIL_PARAM: Record<GovernDrawer, string> = {
  * - `guardrailId` · `worldId` — what is drilled into, per drawer.
  * - `focus(d)` — give a drawer the height.
  * - `openGuardrail` / `openWorld` — drill in; `null` goes back to the list.
+ * - `reveal(kind, id)` — open the panel *on* this lens from anywhere.
  */
 export function useGovernPanel() {
 	const stack = useDrawerStack<GovernDrawer>({
 		drawers: GOVERN_DRAWERS,
 		detailParam: GOVERN_DETAIL_PARAM,
 	});
+	const [, setParams] = useSearchParams();
+
+	// **`Edit` on a lens board, in one write** (WO16). The panel, the drawer and
+	// the drill-in are three keys and one act, and writing them as two calls
+	// would have the second read the URL as it was before the first — the panel
+	// would open on the list rather than on the record `Edit` was pressed on.
+	//
+	// Every other stack's keys are dropped, exactly as a section change drops
+	// them: a `&run=` left under the Govern icon names a drawer that is not on
+	// screen. So is the sibling drill-in — a world and a guardrail are never
+	// read at the same time.
+	const reveal = useCallback(
+		(kind: LensKind, id: string) => {
+			const drawer: GovernDrawer =
+				kind === "guardrail" ? "guardrails" : "worlds";
+			const other: GovernDrawer = drawer === "worlds" ? "guardrails" : "worlds";
+			setParams(
+				(prev) => {
+					const next = new URLSearchParams(prev);
+					next.set(PANEL_PARAM, "govern");
+					next.delete(LEGACY_PANEL_PARAM);
+					next.delete(TAB_PARAM);
+					for (const key of STACK_PARAMS) {
+						if (key !== "drawer" && key !== "world" && key !== "guardrail") {
+							next.delete(key);
+						}
+					}
+					next.set("drawer", drawer);
+					next.set(GOVERN_DETAIL_PARAM[drawer], id);
+					next.delete(GOVERN_DETAIL_PARAM[other]);
+					return next;
+				},
+				{ replace: true },
+			);
+		},
+		[setParams],
+	);
 
 	const openGuardrail = useCallback(
 		(id: string | null) => stack.open("guardrails", id),
@@ -56,5 +102,6 @@ export function useGovernPanel() {
 		worldId: stack.detail.worlds,
 		openGuardrail,
 		openWorld,
+		reveal,
 	};
 }

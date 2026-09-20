@@ -4,6 +4,7 @@ import {
 	useCreateCanvasMutation,
 	useUpdateCanvasMutation,
 } from "@/hooks/queries/useBoards";
+import { useLensesQuery } from "@/hooks/queries/useGovern";
 import {
 	useGraphConnectionQuery,
 	useGraphQuery,
@@ -65,6 +66,7 @@ import { useExpandNode } from "@/pages/graphs-detail/features/explorer";
 import {
 	ComparePage,
 	GovernStackPanel,
+	LensBoardPage,
 	WorldChip,
 	parseComparePair,
 } from "@/pages/graphs-detail/features/govern";
@@ -98,6 +100,7 @@ import { GraphDetail } from "@/pages/graphs-detail/shell/GraphDetail";
 import { GraphHomePage } from "@/pages/graphs-detail/shell/GraphHomePage";
 import { useActiveWorld } from "@/pages/graphs-detail/shell/useActiveWorld";
 import { useBoardPage } from "@/pages/graphs-detail/shell/useBoardPage";
+import { useGovernPanel } from "@/pages/graphs-detail/shell/useGovernPanel";
 import { useLibraryPanel } from "@/pages/graphs-detail/shell/useLibraryPanel";
 import { useOpenSessionRequest } from "@/pages/graphs-detail/shell/useOpenSessionRequest";
 import {
@@ -121,6 +124,7 @@ import {
 	withInteraction,
 } from "@/services/telemetry/tracer";
 import type { Board, BoardVersionCause, CanvasStyling } from "@/types/board";
+import type { LensKind } from "@/types/govern";
 import {
 	type QueryLanguage,
 	hasOutstandingSetup,
@@ -320,6 +324,21 @@ export function GraphDetailPage() {
 	// of the question (WO5).
 	const activeWorld = useActiveWorld();
 
+	// The Govern panel's own URL keys — `Edit` on a lens board puts the drawer
+	// back on that lens in one write (WO16).
+	const governPanel = useGovernPanel();
+	// **A lens board's tab is named for the lens** — `EU · H1 2026`, never
+	// `World` (WO15): a strip of four tabs all reading `World` is a strip you
+	// have to click through to read. It comes off the list the Govern drawer
+	// already read, so this costs no request; a name that has not landed yet
+	// falls back to the kind's label rather than to an empty tab.
+	const lenses = useLensesQuery(username, graphSlug);
+	const lensNameById = useMemo(
+		() =>
+			new Map((lenses.data?.items ?? []).map((l) => [l.id, l.display_name])),
+		[lenses.data],
+	);
+
 	const {
 		sessions,
 		activeSession,
@@ -508,6 +527,16 @@ export function GraphDetailPage() {
 	const openRecordBoard = useCallback(
 		(kind: RecordBoardKind, subjectId: string) =>
 			openBoard({ kind, subjectId }),
+		[openBoard],
+	);
+
+	// Govern's drill-in opens the lens as a page (WO15 · GR14). **Stable**, and
+	// it has to be: the panel opens the board from an effect — the drill-in and
+	// the page id are two keys of one URL, and the second write has to be
+	// composed against the first — so a new identity each render would reopen
+	// the board on every render.
+	const openLensBoard = useCallback(
+		(kind: LensKind, lensId: string) => openBoard({ kind, subjectId: lensId }),
 		[openBoard],
 	);
 
@@ -2235,7 +2264,14 @@ export function GraphDetailPage() {
 			// with no panel header above them — the same stack shape Library and
 			// Projects take. It opens no canvas: a world is a bound the *other*
 			// panels run inside, so it hangs over whatever is already drawn.
-			<GovernStackPanel username={username} graphSlug={graphSlug} />
+			<GovernStackPanel
+				username={username}
+				graphSlug={graphSlug}
+				// A drill-in opens that lens as a page, titled with its own name
+				// (WO15 · GR14) — the drawer keeps the picking reading, the board
+				// carries the auditing one.
+				onOpenBoard={openLensBoard}
+			/>
 		) : settingsPanel.section === "agents" ? (
 			// Agents holds the Roster over the LLMs as two drawers of one panel
 			// (PM6 · GV18) — a provider is what an agent's cast resolves against,
@@ -2517,7 +2553,13 @@ export function GraphDetailPage() {
 		// title and the close are the same as every other page's.
 		...boards.map((board) => ({
 			id: boardPageId(board.kind, board.subjectId, board.versionId),
-			title: BOARD_KINDS[board.kind].label,
+			// Every other declared kind is titled by its kind — one run board,
+			// one skill board, and the crumb inside says which record. A lens is
+			// the exception the strip forced (WO15).
+			title:
+				board.kind === "world" || board.kind === "guardrail"
+					? (lensNameById.get(board.subjectId) ?? BOARD_KINDS[board.kind].label)
+					: BOARD_KINDS[board.kind].label,
 			icon: BOARD_KINDS[board.kind].icon,
 			// Which board this is belongs to the host, so every declared page can
 			// offer `Save report` and `Reports` without six components threading a
@@ -2685,6 +2727,23 @@ export function GraphDetailPage() {
 					onOpenRun={(runId) =>
 						openBoard({ kind: "run", subjectId: runId, runId })
 					}
+				/>
+			);
+		}
+
+		// One page for both kinds, because they are one record separated by
+		// `kind` (GV1 · WO15 · GR14). Neither reads a trace, so neither takes
+		// `board.runId` (SD3).
+		if (board.kind === "world" || board.kind === "guardrail") {
+			return (
+				<LensBoardPage
+					username={username as string}
+					graphSlug={graphSlug as string}
+					kind={board.kind}
+					lensId={board.subjectId}
+					// `Edit` puts the Govern panel back on this lens, drilled in —
+					// the board reads and the acts stay in the drawer (WO16).
+					onEdit={(kind, lensId) => governPanel.reveal(kind, lensId)}
 				/>
 			);
 		}
