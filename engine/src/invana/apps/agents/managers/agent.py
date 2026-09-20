@@ -23,7 +23,6 @@ from invana.apps.agents.schemas import (
     AgentUpdate,
 )
 from invana.apps.graphs.models import Graph
-from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.skills.managers import BindCheck, SkillBindingManager, SkillManager
 from invana.apps.work.models import Task, TaskStatus
 from invana.apps.work.querysets import TaskQuerySet
@@ -37,7 +36,7 @@ from invana.core.events.services import current_trace_id, diff_changed_fields, e
 
 # No ``skill_ids``: the roster is `skill_bindings`, and binding is its own write
 # with its own refusal and its own event (BN6).
-_UPDATABLE = ["name", "description", "instructions", "workflow_spec", "llm_config_id", "budget", "policy"]
+_UPDATABLE = ["name", "description", "instructions", "workflow_spec", "budget", "policy"]
 
 
 def agent_actor(agent: Agent) -> dict:
@@ -56,7 +55,6 @@ def agent_actor(agent: Agent) -> dict:
 
 class AgentManager:
     querysets = AgentQuerySet()
-    providers = LLMProviderQuerySet()
     tasks = TaskQuerySet()
     # Binding is Skills' rule, called from here rather than reimplemented: this
     # package writes no `skill_bindings` row of its own (BN6).
@@ -70,16 +68,10 @@ class AgentManager:
         graph created before agents existed grows them the moment it is looked at
         rather than needing a data migration to be re-run.
         """
-        default_llm = await self.providers.get_default(session, graph.id)
-
         created: list[Agent] = []
         for seeded in SEEDED_AGENTS:
             existing = await self.querysets.get_by_key(session, graph_id=graph.id, key=seeded.key)
             if existing is not None:
-                # Keep a seeded agent's binding fresh when the graph's default
-                # provider changes; an authored agent keeps whatever it was given.
-                if existing.llm_config_id is None and default_llm is not None:
-                    existing.llm_config_id = default_llm.id
                 continue
             agent = Agent(
                 graph_id=graph.id,
@@ -92,7 +84,10 @@ class AgentManager:
                 # Delegation's bounds — depth, fan-out — travel with the agent that
                 # may delegate, and the interpreter reads them from here (DG2).
                 budget=copy.deepcopy(seeded.budget),
-                llm_config_id=default_llm.id if default_llm else None,
+                # No model is bound here, and there is nothing to keep fresh:
+                # a seeded agent carries no lens, so *Everything, inside the
+                # guardrails* resolves through the shipped cast over whatever
+                # the Graph offers ([PM14](docs/for-developers/modules/agents/features/providers-and-models.md)).
                 created_by_kind="system",
             )
             await self.querysets.add(session, agent)
@@ -174,7 +169,6 @@ class AgentManager:
             instructions=payload.instructions,
             kind=AgentKind.authored.value,
             workflow_spec=spec or {},
-            llm_config_id=payload.llm_config_id,
             budget=payload.budget,
             policy=payload.policy,
             created_by_kind="user",

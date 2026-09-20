@@ -18,7 +18,7 @@ from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.grounding import render_model_context
 from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm.translate import Clarification
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.endpoint import LLMEndpoint
 from invana.apps.modeller.models import GraphVersion
 
 # Universal property types — available on every backend regardless of version
@@ -194,7 +194,7 @@ def _clean_edge_types(raw: object) -> list[dict]:
 
 async def propose_model(
     *,
-    provider: LLMProvider,
+    provider: LLMEndpoint,
     prompt: str,
     version: GraphVersion | None,
     encryption_key: str,

@@ -16,7 +16,6 @@ class AgentCreate(BaseModel):
     # allow-list is an agent that can do nothing, which is never what is meant.
     envelope_from: str | None = Field(default=None, description="Seeded agent key to copy the envelope from.")
     workflow_spec: dict[str, Any] | None = None
-    llm_config_id: str | None = None
     # The roster this agent starts with, bound as part of creating it — the same
     # shape as a spawned agent's bindings being named at spawn (BN4). Changing
     # them afterwards goes through `POST/DELETE …/agents/{id}/skills/{skill_id}`,
@@ -31,7 +30,6 @@ class AgentUpdate(BaseModel):
     description: str | None = None
     instructions: str | None = None
     workflow_spec: dict[str, Any] | None = None
-    llm_config_id: str | None = None
     # No `skill_ids`: binding is not a field of the agent. See AgentCreate.
     budget: dict[str, Any] | None = None
     policy: dict[str, Any] | None = None
@@ -50,7 +48,6 @@ class AgentRead(BaseModel):
     lifetime: str
     instructions: str
     workflow_spec: dict[str, Any]
-    llm_config_id: str | None
     # Read through `skill_bindings` (BN6). Present here because the roster badge
     # and the bindings picker both need it; not writable on this object.
     skill_ids: list[str]

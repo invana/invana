@@ -29,7 +29,6 @@ from invana.apps.agents.models import Agent
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
 from invana.apps.llm.pricing import cost_usd
-from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.sessions.models import Session, SessionMessage, SessionMessageStatus, SessionSurface
 from invana.apps.sessions.querysets import SessionMessageQuerySet
 from invana.apps.sessions.transcript import _friendly_query_error, _model_summary, _title_from_text
@@ -70,6 +69,7 @@ from invana.runtime.models import RunStatus, TaskRun
 from invana.runtime.planning import plan_payload, queue_plan_steps
 from invana.runtime.querysets import TaskRunQuerySet
 from invana.runtime.results import run_result, step_result
+from invana.runtime.services import endpoint_for_run
 from invana.runtime.stream import Emitter, broadcaster
 from invana.runtime.workflows import WORKFLOWS, Step
 
@@ -386,7 +386,7 @@ class TaskRuntime:
             )
 
             agent = await db.get(Agent, th.agent_id) if th.agent_id else None
-            provider = await self._provider_for(db, agent=agent, params=params)
+            provider = await self._provider_for(db, th=run_ask)
             skills = await self._skills_for(db, agent=agent, graph_id=graph.id)
             rules = await self._rules_for(db, run=th, graph_id=graph.id)
             history = (
@@ -484,15 +484,16 @@ class TaskRuntime:
                 )
                 add_message_in_flight(-1, mode=mode, surface=surface)
 
-    async def _provider_for(self, db: AsyncSession, *, agent: Agent | None, params: dict):
-        """The agent's provider, with the run_ask's own as the pre-agent fallback."""
-        if agent is not None and agent.llm_config_id:
-            provider = await LLMProviderQuerySet().get(db, agent.llm_config_id)
-            if provider is not None:
-                return provider
-        if params.get("llm_provider_id"):
-            return await LLMProviderQuerySet().get(db, params["llm_provider_id"])
-        return None
+    async def _provider_for(self, db: AsyncSession, *, th: TaskRun):
+        """The endpoint this run calls — what it recorded, else what its lens casts.
+
+        An agent binds no provider
+        ([PM1](docs/for-developers/modules/agents/features/providers-and-models.md)),
+        so there is nothing to read off it: every run resolves the same way, and
+        a Task's run resolves exactly as the ask that opened beside it would
+        have ([PM14]).
+        """
+        return await endpoint_for_run(db, th=th)
 
     async def _skills_for(self, db: AsyncSession, *, agent: Agent | None, graph_id: str) -> list[Skill]:
         """The prose this run's prompts carry.

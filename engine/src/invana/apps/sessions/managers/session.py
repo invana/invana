@@ -12,8 +12,6 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph
-from invana.apps.llm_providers.models import LLMProvider
-from invana.apps.llm_providers.querysets import LLMProviderQuerySet
 from invana.apps.modeller.models import GraphModel, GraphVersion
 from invana.apps.modeller.store import ModelStore
 from invana.apps.sessions.models import (
@@ -32,7 +30,7 @@ from invana.apps.sessions.transcript import (
     _plural,
     _title_from_text,
 )
-from invana.core.errors import NotFoundError, ValidationError
+from invana.core.errors import NotFoundError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
 
@@ -239,22 +237,6 @@ class SessionManager:
             details={},
             trace_id=current_trace_id(),
         )
-
-    async def _resolve_provider(
-        self, session: AsyncSession, *, graph_id: str, llm_provider_id: str | None
-    ) -> LLMProvider:
-        """Pick the provider to translate with: explicit id → graph default → 422."""
-        store = LLMProviderQuerySet()
-        if llm_provider_id:
-            provider = await store.get(session, llm_provider_id)
-            if provider is None or provider.graph_id != graph_id:
-                raise ValidationError("That LLM provider was not found for this graph.")
-            return provider
-        providers = await store.list_for_graph(session, graph_id)
-        default = next((p for p in providers if p.is_default), None)
-        if default is None:
-            raise ValidationError("No LLM provider is configured for this graph — add one in Settings → LLMs.")
-        return default
 
     async def _grounding_version(self, session: AsyncSession, graph_id: str) -> GraphVersion | None:
         """The active model version to ground against — the introspected/global model

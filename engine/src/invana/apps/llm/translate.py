@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from invana.apps.llm import LLMError, QueryNotReadOnlyError, complete_tool
 from invana.apps.llm.grounding import render_model_context
 from invana.apps.llm.schemas import Exchange, TokenUsage
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.endpoint import LLMEndpoint
 from invana.apps.modeller.models import GraphVersion
 
 SUBMIT_QUERY_TOOL = {
@@ -219,7 +219,7 @@ def _looks_read_only(query: str, language: str) -> bool:
 
 async def nl_to_query(
     *,
-    provider: LLMProvider,
+    provider: LLMEndpoint,
     prompt: str,
     language: str,
     version: GraphVersion | None,

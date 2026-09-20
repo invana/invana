@@ -25,7 +25,7 @@ from typing import Any
 
 from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.schemas import Exchange, TokenUsage
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.endpoint import LLMEndpoint
 
 DRAFT_TOOL = {
     "type": "object",
@@ -154,7 +154,7 @@ def _system_prompt(*, vocabulary: Sequence[Mapping[str, Any]], answered: Mapping
 
 async def draft_skill_plan(
     *,
-    provider: LLMProvider,
+    provider: LLMEndpoint,
     name: str,
     when_to_use: str,
     content: str,

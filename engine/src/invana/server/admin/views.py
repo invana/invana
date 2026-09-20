@@ -12,7 +12,7 @@ from invana.apps.agents.models import Agent
 from invana.apps.boards.models import Board, BoardVersion
 from invana.apps.govern.models import Lens, RunTouch
 from invana.apps.graphs.models import Graph, GraphConnection, GraphMember
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.models import LLMModel, LLMProvider
 from invana.apps.modeller.models import (
     ConstraintDefinition,
     EdgeTypeDefinition,
@@ -62,7 +62,7 @@ from invana.server.graphs.admin import (
     GraphContainerView,
     GraphMemberView,
 )
-from invana.server.llm_providers.admin import LLMProviderView
+from invana.server.llm_providers.admin import LLMModelView, LLMProviderView
 from invana.server.modeller.admin import (
     ConstraintDefinitionView,
     EdgeTypeDefinitionView,
@@ -170,6 +170,7 @@ def mount_admin(app: FastAPI) -> None:
             icon="fa fa-robot",
             views=[
                 LLMProviderView(LLMProvider, label="LLM providers", icon="fa fa-sparkles"),
+                LLMModelView(LLMModel, label="LLM models", icon="fa fa-cube"),
                 SkillView(Skill, label="Skills", icon="fa fa-wand-magic-sparkles"),
                 SkillVersionView(SkillVersion, label="Skill versions", icon="fa fa-clock-rotate-left"),
                 SkillClarificationView(

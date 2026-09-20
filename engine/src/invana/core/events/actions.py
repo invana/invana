@@ -44,7 +44,9 @@ LLM_CREATE = "llm.create"
 LLM_UPDATE = "llm.update"
 LLM_DELETE = "llm.delete"
 LLM_PING = "llm.ping"
-LLM_SET_DEFAULT = "llm.set_default"
+# `llm.set_default` is retired with `is_default` (PM4) — the cast is the answer.
+LLM_MODEL_ADD = "llm_model.add"
+LLM_MODEL_REMOVE = "llm_model.remove"
 # NL → query mapping (docs/for-developers/modules/ask/features/ask-in-natural-language.md); target = session
 LLM_TRANSLATE = "llm.translate"
 
@@ -222,6 +224,7 @@ TARGET_GRAPH = "graph"
 TARGET_CONNECTION = "connection"
 TARGET_MEMBER = "member"
 TARGET_LLM = "llm_provider"
+TARGET_LLM_MODEL = "llm_model"
 # One kind for both a world and a guardrail — they are one row separated by
 # `kind`, and an auditor reading the history of a promoted world should not have
 # to follow it across two target kinds (GV1).

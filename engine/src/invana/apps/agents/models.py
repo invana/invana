@@ -4,9 +4,9 @@ docs/for-developers/modules/work/spec.md).
 One row = one named actor in a graph. The columns split into four groups:
 
 *identity* (``name`` · ``description`` · ``kind`` · ``status``) — what the trace
-prints; *bindings* (``llm_config_id`` · ``skill_ids`` · ``workflow_spec``) — how
-it thinks; *lineage* (``lifetime`` · ``parent_agent_id`` · ``spawned_in_run_id``)
-— why it exists; and *bounds* (``workflow_spec`` · ``budget`` · ``lens_id``) —
+prints; *bindings* (``skill_ids`` · ``workflow_spec``) — how it thinks;
+*lineage* (``lifetime`` · ``parent_agent_id`` · ``spawned_in_run_id``) — why it
+exists; and *bounds* (``workflow_spec`` · ``budget`` · ``lens_id``) —
 what it may do, what it may spend, and what it may see.
 
 Those last three are **the three bounds** the roster reads together
@@ -28,9 +28,6 @@ from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, Unique
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from invana.core.models import Base
-
-# ``agents.llm_config_id`` FKs this table — see the note in ``work/models.py``.
-from invana.apps.llm_providers.models import LLMProvider  # noqa: F401  isort: skip
 
 # ``agents.lens_id`` FKs ``lenses``; imported for the same reason.
 from invana.apps.govern.models import Lens  # noqa: F401  isort: skip
@@ -104,7 +101,6 @@ _LEGACY_MONTH_KEY = "max_cost_usd"
 DEFAULT_POLICY: dict[str, bool] = {
     "can_spawn": False,
     "can_spawn_persistent": False,
-    "can_rebind_llm": False,
     "can_be_assigned": True,
     "unattended": False,
 }
@@ -135,11 +131,10 @@ class Agent(Base):
     # budgets · which library workflows a Plan step may select. Not a table —
     # it is versioned with its agent.
     workflow_spec: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # SET NULL, not CASCADE: deleting a provider must not silently delete the
-    # agents that used it — they go unbound and say so.
-    llm_config_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("llm_providers.id", ondelete="SET NULL"), nullable=True
-    )
+    # There is no `llm_config_id`: an agent binds no provider
+    # ([PM1](docs/for-developers/modules/agents/features/providers-and-models.md)).
+    # A plan names a role, `lens_id`'s cast maps the role to an address, and the
+    # address names the configured row whose credential it is.
     # The agent's brief, layered on top of ``graph.instructions``. For a spawned
     # agent this is what its parent told it (docs/for-developers/modules/work/spec.md — the brief is all a
     # child receives; never the parent's step history).

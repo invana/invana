@@ -149,18 +149,18 @@ class CatalogueResolver:
             )
         return out
 
-    async def llm_address(self, session: AsyncSession, *, graph_id: str, provider_id: str) -> str | None:
-        """The address of one configured provider row — what a run is checked at.
+    async def llm_address(self, session: AsyncSession, *, graph_id: str, model_row_id: str) -> str | None:
+        """The address of one configured model — what a run is checked at.
 
-        A run holds the row; the lens, the ledger and the rule all speak the
-        address ([GV4](docs/for-developers/modules/govern/spec.md)), so the
-        translation happens here, against the same naming the catalogue's own
-        listing uses. ``None`` where the row is not this Graph's, which is a
+        A run holds the ``llm_models`` row; the lens, the ledger and the rule all
+        speak the address ([GV4](docs/for-developers/modules/govern/spec.md)), so
+        the translation happens here, against the same naming the catalogue's own
+        listing uses. ``None`` where the model is not this Graph's, which is a
         caller's mistake rather than a refusal — an unaddressable participant
         cannot be governed and must not be quietly permitted.
         """
         for row_id, name, model_id in await self.querysets.provider_rows(session, graph_id):
-            if row_id == provider_id:
+            if row_id == model_row_id:
                 return f"{Layer.llm.value}/{name}/{model_id}"
         return None
 

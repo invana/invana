@@ -22,7 +22,7 @@ from invana.apps.llm import LLMError, complete_tool
 from invana.apps.llm.grounding import render_model_context
 from invana.apps.llm.schemas import Exchange, TokenUsage
 from invana.apps.llm.translate import Clarification, _looks_read_only
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.endpoint import LLMEndpoint
 from invana.apps.modeller.models import GraphVersion
 
 # The shapes a plan can serve. Keep in step with
@@ -170,7 +170,7 @@ def _system_prompt(model_context: str, instructions: str, skills: str, rules: st
 
 async def understand(
     *,
-    provider: LLMProvider,
+    provider: LLMEndpoint,
     prompt: str,
     version: GraphVersion | None,
     encryption_key: str,

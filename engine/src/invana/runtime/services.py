@@ -19,14 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.agents.envelope import PlanStep
 from invana.apps.agents.managers import AgentManager
 from invana.apps.agents.models import Agent
-from invana.apps.govern.managers import LensManager
+from invana.apps.govern.managers import LensManager, LLMEndpointManager, NoEndpointError
 from invana.apps.govern.managers.lens import to_effective
-from invana.apps.govern.rules import compose
+from invana.apps.govern.rules import compose, from_snapshot
 from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph
-from invana.apps.llm_providers.querysets import LLMProviderQuerySet
+from invana.apps.llm_providers.endpoint import LLMEndpoint
+from invana.apps.llm_providers.managers import LLMProviderManager
 from invana.apps.modeller.store import ModelStore
-from invana.apps.sessions.managers import SessionManager
 from invana.apps.sessions.models import (
     Session,
     SessionMessage,
@@ -145,9 +145,18 @@ async def open_turn(
     # sends one; a session bound before agents existed falls back to its
     # surface's seeded agent rather than failing.
     agent = await _session_agent(db, sess=sess, graph=graph)
+    # One composition, read twice: the lens this run is frozen under is the same
+    # lens its model is cast by, so *which model answered* and *what it was
+    # allowed to see* cannot disagree ([PM14](docs/for-developers/modules/agents/features/providers-and-models.md)).
+    frozen = await freeze_lens(db, graph_id=graph.id, agent_id=agent.id if agent else None, lens_id=payload.lens_id)
     needs_provider = is_modeller or payload.mode == "nl"
     provider = (
-        await _agent_provider(db, agent=agent, graph_id=graph.id, fallback_id=payload.llm_provider_id)
+        await resolve_endpoint(
+            db,
+            graph_id=graph.id,
+            snapshot=frozen["lens_snapshot"],
+            prefer_model_row_id=payload.llm_model_id,
+        )
         if needs_provider
         else None
     )
@@ -181,7 +190,9 @@ async def open_turn(
         body=payload.content,
         params={
             "language": payload.language.value if payload.language else None,
-            "llm_provider_id": provider.id if provider else None,
+            # The `llm_models` row, because it resolves both address segments —
+            # a provider id resolves neither ([PM15]).
+            "llm_model_id": provider.model_row_id if provider else None,
             "timeout_s": payload.timeout_s,
             "parameters": payload.parameters,
         },
@@ -191,7 +202,7 @@ async def open_turn(
         agent_version=agent.version if agent else None,
         triggered_by=TriggeredBy.user.value,
         on_behalf_of_user_id=actor_id,
-        **await freeze_lens(db, graph_id=graph.id, agent_id=agent.id if agent else None, lens_id=payload.lens_id),
+        **frozen,
     )
     db.add(th)
     await db.flush()
@@ -211,6 +222,7 @@ async def open_turn(
 
 
 _lenses = LensManager()
+_endpoints = LLMEndpointManager()
 
 
 async def freeze_lens(
@@ -272,18 +284,57 @@ async def _session_agent(db: AsyncSession, *, sess: Session, graph: Graph) -> Ag
     return agent
 
 
-async def _agent_provider(db: AsyncSession, *, agent: Agent | None, graph_id: str, fallback_id: str | None):
-    """The LLM the agent carries — provider *and* model, in one row.
+async def resolve_endpoint(
+    db: AsyncSession,
+    *,
+    graph_id: str,
+    snapshot: dict | None,
+    prefer_model_row_id: str | None = None,
+) -> LLMEndpoint:
+    """The model this run calls, resolved through the lens it was frozen under.
 
-    ``fallback_id`` covers the pre-agent request shape and an agent that has no
-    provider bound yet; the 422 it raises is the one that routes the user to
-    Settings → LLMs.
+    One path and no fallbacks
+    ([PM14](docs/for-developers/modules/agents/features/providers-and-models.md)):
+    the cast picks, the lens checks, and a Graph that casts nothing gets the
+    shipped cast over the models it offers. A Graph offering none is the 422
+    that routes a person to Agents → LLMs, raised before anything is written.
     """
-    if agent is not None and agent.llm_config_id:
-        provider = await LLMProviderQuerySet().get(db, agent.llm_config_id)
-        if provider is not None and provider.graph_id == graph_id:
-            return provider
-    return await SessionManager()._resolve_provider(db, graph_id=graph_id, llm_provider_id=fallback_id)
+    return await _endpoints.resolve(
+        db,
+        graph_id=graph_id,
+        effective=from_snapshot(snapshot) if snapshot else None,
+        prefer_model_row_id=prefer_model_row_id,
+    )
+
+
+async def endpoint_for_run(db: AsyncSession, *, th: TaskRun) -> LLMEndpoint | None:
+    """The endpoint a run recorded, else the one its frozen lens resolves.
+
+    ``params.llm_model_id`` is what a run opened after the split carries; a run
+    queued before it carries ``llm_provider_id``, which resolves to that
+    provider's first offered model for one release ([PM15]). Neither present —
+    a Task's run, a delegation — and the frozen lens answers, which is the same
+    resolution the ask took, re-read rather than re-decided.
+
+    **``None`` when the Graph offers no model**, rather than a refusal: a ``ql``
+    run calls none, and killing it over configuration it never needed would be
+    the wrong failure. The refusal for a run that *does* need one is raised at
+    open, where it can route somebody to Agents → LLMs. A cast the lens
+    **denies** still raises here — that is a governed refusal, not a gap.
+    """
+    params = th.params or {}
+    if params.get("llm_model_id"):
+        found = await _endpoints.models.endpoint_by_model_row(db, params["llm_model_id"])
+        if found is not None:
+            return found
+    if params.get("llm_provider_id"):
+        legacy = await LLMProviderManager().querysets.get(db, params["llm_provider_id"])
+        if legacy is not None and legacy.graph_id == th.graph_id:
+            return await LLMProviderManager().first_endpoint(db, provider=legacy)
+    try:
+        return await resolve_endpoint(db, graph_id=th.graph_id, snapshot=th.lens_snapshot)
+    except NoEndpointError:
+        return None
 
 
 async def open_todo_run(

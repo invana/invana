@@ -10,9 +10,13 @@ from __future__ import annotations
 from fastapi import Depends, Path, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.apps.govern.managers import LLMEndpointManager
 from invana.apps.graphs.models import Graph, GraphMember
 from invana.apps.llm_providers.managers import LLMProviderManager
 from invana.apps.llm_providers.schemas import (
+    LLMModelCreate,
+    LLMModelListResponse,
+    LLMModelRead,
     LLMPingResponse,
     LLMProviderCreate,
     LLMProviderListResponse,
@@ -26,6 +30,9 @@ from invana.core.settings import settings
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 providers = LLMProviderManager()
+# Removing a model is a Govern question — the refusal names the worlds that
+# cast it (PM11), so the manager that can read both answers it.
+endpoints = LLMEndpointManager()
 
 
 async def list_llm_providers(
@@ -34,7 +41,7 @@ async def list_llm_providers(
     session: AsyncSession = Depends(get_session),
 ) -> LLMProviderListResponse:
     items = await providers.list_for_graph(session, graph_id=graph.id)
-    reads = [LLMProviderRead.model_validate(p) for p in items]
+    reads = [LLMProviderRead.of(p, await providers.list_models(session, provider=p)) for p in items]
     return LLMProviderListResponse(items=reads, total=len(reads))
 
 
@@ -52,7 +59,7 @@ async def create_llm_provider(
         encryption_key=settings.encryption_key,
         actor_id=user.id,
     )
-    return LLMProviderRead.model_validate(provider)
+    return LLMProviderRead.of(provider, await providers.list_models(session, provider=provider))
 
 
 async def get_llm_provider(
@@ -62,7 +69,7 @@ async def get_llm_provider(
     session: AsyncSession = Depends(get_session),
 ) -> LLMProviderRead:
     provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
-    return LLMProviderRead.model_validate(provider)
+    return LLMProviderRead.of(provider, await providers.list_models(session, provider=provider))
 
 
 async def update_llm_provider(
@@ -81,7 +88,7 @@ async def update_llm_provider(
         encryption_key=settings.encryption_key,
         actor_id=user.id,
     )
-    return LLMProviderRead.model_validate(updated)
+    return LLMProviderRead.of(updated, await providers.list_models(session, provider=updated))
 
 
 async def delete_llm_provider(
@@ -113,13 +120,40 @@ async def ping_llm_provider(
     return LLMPingResponse(**result)
 
 
-async def set_default_llm_provider(
+async def list_llm_models(
+    provider_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    session: AsyncSession = Depends(get_session),
+) -> LLMModelListResponse:
+    provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
+    items = await providers.list_models(session, provider=provider)
+    reads = [LLMModelRead.of(provider, m) for m in items]
+    return LLMModelListResponse(items=reads, total=len(reads))
+
+
+async def add_llm_model(
+    payload: LLMModelCreate,
     provider_id: str = Path(...),
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> LLMProviderRead:
+) -> LLMModelRead:
     provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
-    updated = await providers.set_default(session, provider=provider, actor_id=user.id)
-    return LLMProviderRead.model_validate(updated)
+    model = await providers.add_model(session, provider=provider, payload=payload, actor_id=user.id)
+    return LLMModelRead.of(provider, model)
+
+
+async def remove_llm_model(
+    provider_id: str = Path(...),
+    model_row_id: str = Path(...),
+    _: GraphMember = Depends(require_graph_member),
+    graph: Graph = Depends(resolve_graph_by_username_slug),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
+    model = await providers.get_model(session, provider=provider, model_row_id=model_row_id)
+    await endpoints.remove_model(session, provider=provider, model=model, actor_id=user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

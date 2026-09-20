@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from invana.apps.llm_providers.models import LLMProvider
+from invana.apps.llm_providers.models import LLMModel, LLMModelStatus, LLMProvider
 from invana.apps.modeller.models import (
     EdgeTypeDefinition,
     GraphModel,
@@ -192,36 +192,23 @@ class CatalogueQuerySet:
         return [(name, model_id) for _, name, model_id in await self.provider_rows(session, graph_id)]
 
     async def provider_rows(self, session: AsyncSession, graph_id: str) -> list[tuple[str, str, str]]:
-        """``(provider id, provider row name, model id)`` for every configured row.
+        """``(model row id, provider name, model id)`` for every model on offer.
 
-        The id rides along because a run holds an ``LLMProvider`` row and has to
-        reach the **address** of it: naming the participant is what lets the
-        lens decide and the touch record it ([GV4](docs/for-developers/modules/govern/spec.md)).
-        The naming is done in one place so the address a rule was written against
-        and the address a run is checked at are the same string.
+        One row per **model**, not per provider: an endpoint offering three
+        models is three participants, because three is how many addresses a
+        rule can name ([GV9](docs/for-developers/modules/govern/spec.md)).
 
-        **Interim.** Until ``llm_providers`` splits into a row plus its models,
-        one row *is* one model and it carries no name of its own, so the row's
-        name is derived from its kind and disambiguated by id where a Graph has
-        two of the same vendor. The address shape is already the final one, so
-        the rules written against it survive the split — which is the property
-        that matters, and the reason to derive rather than wait.
+        The id that rides along is the ``llm_models`` id, because that is what a
+        run records and what resolves both address segments
+        ([PM15](docs/for-developers/modules/agents/features/providers-and-models.md)).
+        The name is the provider's own column now — it is no longer derived from
+        the kind, so two endpoints on one vendor are two participants with two
+        keys and two names somebody chose ([PM10](docs/for-developers/modules/agents/features/providers-and-models.md)).
         """
         stmt = (
-            select(LLMProvider.id, LLMProvider.provider, LLMProvider.model_id)
-            .where(LLMProvider.graph_id == graph_id)
-            .order_by(LLMProvider.created_at)
+            select(LLMModel.id, LLMProvider.name, LLMModel.model_id)
+            .join(LLMProvider, LLMProvider.id == LLMModel.provider_id)
+            .where(LLMProvider.graph_id == graph_id, LLMModel.status == LLMModelStatus.active.value)
+            .order_by(LLMProvider.created_at, LLMModel.created_at)
         )
-        rows = (await session.execute(stmt)).all()
-
-        seen: dict[str, int] = {}
-        for _, provider, _model in rows:
-            kind = provider.value if hasattr(provider, "value") else str(provider)
-            seen[kind] = seen.get(kind, 0) + 1
-
-        out: list[tuple[str, str, str]] = []
-        for provider_id, provider, model_id in rows:
-            kind = provider.value if hasattr(provider, "value") else str(provider)
-            name = kind if seen[kind] == 1 else f"{kind}-{provider_id[:8]}"
-            out.append((provider_id, name, model_id))
-        return out
+        return [(row_id, name, model_id) for row_id, name, model_id in (await session.execute(stmt)).all()]

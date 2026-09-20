@@ -7,7 +7,6 @@ CREATE TABLE agents (
 	kind VARCHAR(16) NOT NULL, 
 	status VARCHAR(16) NOT NULL, 
 	workflow_spec JSON NOT NULL, 
-	llm_config_id VARCHAR(36), 
 	instructions TEXT NOT NULL, 
 	lifetime VARCHAR(16) NOT NULL, 
 	parent_agent_id VARCHAR(36), 
@@ -23,7 +22,6 @@ CREATE TABLE agents (
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_agent_graph_name UNIQUE (graph_id, name), 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	FOREIGN KEY(llm_config_id) REFERENCES llm_providers (id) ON DELETE SET NULL, 
 	FOREIGN KEY(parent_agent_id) REFERENCES agents (id) ON DELETE SET NULL, 
 	FOREIGN KEY(lens_id) REFERENCES lenses (id) ON DELETE RESTRICT
 );
@@ -325,22 +323,39 @@ CREATE INDEX ix_lenses_created_in_run_id ON lenses (created_in_run_id);
 
 CREATE INDEX ix_lenses_graph_id ON lenses (graph_id);
 
+CREATE TABLE llm_models (
+	id VARCHAR(36) NOT NULL, 
+	provider_id VARCHAR(36) NOT NULL, 
+	model_id VARCHAR(255) NOT NULL, 
+	display_name VARCHAR(255), 
+	capabilities JSON NOT NULL, 
+	pricing JSON NOT NULL, 
+	status VARCHAR(16) NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_llm_model_provider_model UNIQUE (provider_id, model_id), 
+	FOREIGN KEY(provider_id) REFERENCES llm_providers (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_llm_models_provider_id ON llm_models (provider_id);
+
 CREATE TABLE llm_providers (
 	id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
+	name VARCHAR(64) NOT NULL, 
 	provider llm_provider_kind NOT NULL, 
-	model_id VARCHAR(255) NOT NULL, 
 	api_key_encrypted BYTEA, 
 	credential_kind llm_credential_kind, 
 	base_url VARCHAR(2048), 
 	guardrails JSON NOT NULL, 
-	is_default BOOLEAN NOT NULL, 
 	last_ping_at TIMESTAMP WITH TIME ZONE, 
 	last_ping_ok BOOLEAN, 
 	last_ping_error TEXT, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
+	CONSTRAINT uq_llm_provider_graph_name UNIQUE (graph_id, name), 
 	FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE
 );
 
@@ -820,6 +835,8 @@ CREATE TABLE task_runs (
 );
 
 CREATE INDEX ix_task_runs_agent_id ON task_runs (agent_id);
+
+CREATE INDEX ix_task_runs_agent_started ON task_runs (agent_id, started_at);
 
 CREATE INDEX ix_task_runs_assistant_message_id ON task_runs (assistant_message_id);
 

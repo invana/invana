@@ -621,17 +621,6 @@
             "title": "Instructions",
             "type": "string"
           },
-          "llm_config_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Llm Config Id"
-          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
@@ -894,17 +883,6 @@
             "title": "Lifetime",
             "type": "string"
           },
-          "llm_config_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Llm Config Id"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -973,7 +951,6 @@
           "lifetime",
           "instructions",
           "workflow_spec",
-          "llm_config_id",
           "skill_ids",
           "budget",
           "policy",
@@ -1023,17 +1000,6 @@
               }
             ],
             "title": "Instructions"
-          },
-          "llm_config_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Llm Config Id"
           },
           "name": {
             "anyOf": [
@@ -4784,6 +4750,141 @@
         "title": "LLMCredentialKind",
         "type": "string"
       },
+      "LLMModelCreate": {
+        "properties": {
+          "capabilities": {
+            "additionalProperties": true,
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "model_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model Id",
+            "type": "string"
+          },
+          "pricing": {
+            "additionalProperties": true,
+            "title": "Pricing",
+            "type": "object"
+          }
+        },
+        "required": [
+          "model_id"
+        ],
+        "title": "LLMModelCreate",
+        "type": "object"
+      },
+      "LLMModelListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LLMModelRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "LLMModelListResponse",
+        "type": "object"
+      },
+      "LLMModelRead": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "capabilities": {
+            "additionalProperties": true,
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "pricing": {
+            "additionalProperties": true,
+            "title": "Pricing",
+            "type": "object"
+          },
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LLMModelStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider_id",
+          "model_id",
+          "display_name",
+          "capabilities",
+          "pricing",
+          "status",
+          "address",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LLMModelRead",
+        "type": "object"
+      },
+      "LLMModelStatus": {
+        "description": "Whether this model is still offered. Removing one a cast names is refused,\nnaming the worlds ([PM11](docs/for-developers/modules/agents/features/providers-and-models.md)).",
+        "enum": [
+          "active",
+          "removed"
+        ],
+        "title": "LLMModelStatus",
+        "type": "string"
+      },
       "LLMPingResponse": {
         "properties": {
           "error": {
@@ -4860,15 +4961,18 @@
             "title": "Guardrails",
             "type": "object"
           },
-          "is_default": {
-            "default": false,
-            "title": "Is Default",
-            "type": "boolean"
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/LLMModelCreate"
+            },
+            "title": "Models",
+            "type": "array"
           },
-          "model_id": {
-            "maxLength": 255,
+          "name": {
+            "maxLength": 64,
             "minLength": 1,
-            "title": "Model Id",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Name",
             "type": "string"
           },
           "provider": {
@@ -4876,8 +4980,8 @@
           }
         },
         "required": [
-          "provider",
-          "model_id"
+          "name",
+          "provider"
         ],
         "title": "LLMProviderCreate",
         "type": "object"
@@ -4961,12 +5065,15 @@
             "title": "Id",
             "type": "string"
           },
-          "is_default": {
-            "title": "Is Default",
-            "type": "boolean"
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/LLMModelRead"
+            },
+            "title": "Models",
+            "type": "array"
           },
-          "model_id": {
-            "title": "Model Id",
+          "name": {
+            "title": "Name",
             "type": "string"
           },
           "provider": {
@@ -4981,13 +5088,12 @@
         "required": [
           "id",
           "graph_id",
+          "name",
           "provider",
-          "model_id",
           "has_api_key",
           "credential_kind",
           "base_url",
           "guardrails",
-          "is_default",
           "created_at",
           "updated_at"
         ],
@@ -5042,29 +5148,19 @@
             ],
             "title": "Guardrails"
           },
-          "is_default": {
+          "name": {
             "anyOf": [
               {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Default"
-          },
-          "model_id": {
-            "anyOf": [
-              {
-                "maxLength": 255,
+                "maxLength": 64,
                 "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Model Id"
+            "title": "Name"
           }
         },
         "title": "LLMProviderUpdate",
@@ -8611,6 +8707,17 @@
               }
             ],
             "title": "Lens Id"
+          },
+          "llm_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Model Id"
           },
           "llm_provider_id": {
             "anyOf": [
@@ -19219,6 +19326,223 @@
         ]
       }
     },
+    "/api/v1/u/{username}/{graphSlug}/llm/{provider_id}/models": {
+      "get": {
+        "operationId": "list_llm_models_api_v1_u__username___graphSlug__llm__provider_id__models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMModelListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Llm Models",
+        "tags": [
+          "llm-providers"
+        ]
+      },
+      "post": {
+        "operationId": "add_llm_model_api_v1_u__username___graphSlug__llm__provider_id__models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LLMModelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMModelRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Llm Model",
+        "tags": [
+          "llm-providers"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/llm/{provider_id}/models/{model_row_id}": {
+      "delete": {
+        "operationId": "remove_llm_model_api_v1_u__username___graphSlug__llm__provider_id__models__model_row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "model_row_id",
+            "required": true,
+            "schema": {
+              "title": "Model Row Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Llm Model",
+        "tags": [
+          "llm-providers"
+        ]
+      }
+    },
     "/api/v1/u/{username}/{graphSlug}/llm/{provider_id}/ping": {
       "post": {
         "operationId": "ping_llm_provider_api_v1_u__username___graphSlug__llm__provider_id__ping_post",
@@ -19283,75 +19607,6 @@
           }
         ],
         "summary": "Ping Llm Provider",
-        "tags": [
-          "llm-providers"
-        ]
-      }
-    },
-    "/api/v1/u/{username}/{graphSlug}/llm/{provider_id}/set-default": {
-      "post": {
-        "operationId": "set_default_llm_provider_api_v1_u__username___graphSlug__llm__provider_id__set_default_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "provider_id",
-            "required": true,
-            "schema": {
-              "title": "Provider Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Owner username from the URL prefix.",
-            "in": "path",
-            "name": "username",
-            "required": true,
-            "schema": {
-              "description": "Owner username from the URL prefix.",
-              "title": "Username",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Graph slug, unique per owner.",
-            "in": "path",
-            "name": "graphSlug",
-            "required": true,
-            "schema": {
-              "description": "Graph slug, unique per owner.",
-              "title": "Graphslug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LLMProviderRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Set Default Llm Provider",
         "tags": [
           "llm-providers"
         ]

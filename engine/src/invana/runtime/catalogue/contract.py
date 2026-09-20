@@ -332,13 +332,15 @@ async def model_address(ctx: TaskContext, v: RunVars) -> str:
     (docs/for-developers/modules/govern/spec.md GV4). Cached on the run's state
     because the provider does not change mid-run and the resolution is a query.
 
-    A provider row this Graph does not hold cannot be addressed, and an
+    A model this Graph does not offer cannot be addressed, and an
     unaddressable participant cannot be governed — so it is refused rather than
     quietly permitted.
     """
     assert v.provider is not None
     if v.model_address is None:
-        v.model_address = await _catalogue.llm_address(ctx.db, graph_id=v.graph.id, provider_id=v.provider.id)
+        v.model_address = await _catalogue.llm_address(
+            ctx.db, graph_id=v.graph.id, model_row_id=v.provider.model_row_id
+        )
     if v.model_address is None:
         raise TaskFailure(
             cls="blocked",

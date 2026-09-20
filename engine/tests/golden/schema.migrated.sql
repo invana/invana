@@ -7,7 +7,6 @@ CREATE TABLE agents (
 	kind VARCHAR(16) DEFAULT 'authored'::character varying NOT NULL, 
 	status VARCHAR(16) DEFAULT 'active'::character varying NOT NULL, 
 	workflow_spec JSON DEFAULT '{}'::json NOT NULL, 
-	llm_config_id VARCHAR(36), 
 	instructions TEXT DEFAULT ''::text NOT NULL, 
 	lifetime VARCHAR(16) DEFAULT 'persistent'::character varying NOT NULL, 
 	parent_agent_id VARCHAR(36), 
@@ -22,7 +21,6 @@ CREATE TABLE agents (
 	lens_id VARCHAR(36), 
 	CONSTRAINT agents_pkey PRIMARY KEY (id), 
 	CONSTRAINT agents_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
-	CONSTRAINT agents_llm_config_id_fkey FOREIGN KEY(llm_config_id) REFERENCES llm_providers (id) ON DELETE SET NULL, 
 	CONSTRAINT agents_parent_agent_id_fkey FOREIGN KEY(parent_agent_id) REFERENCES agents (id) ON DELETE SET NULL, 
 	CONSTRAINT fk_agents_lens_id FOREIGN KEY(lens_id) REFERENCES lenses (id) ON DELETE RESTRICT, 
 	CONSTRAINT uq_agent_graph_name UNIQUE NULLS DISTINCT (graph_id, name)
@@ -331,28 +329,43 @@ CREATE INDEX ix_lenses_created_in_run_id ON lenses (created_in_run_id);
 
 CREATE INDEX ix_lenses_graph_id ON lenses (graph_id);
 
+CREATE TABLE llm_models (
+	id VARCHAR(36) NOT NULL, 
+	provider_id VARCHAR(36) NOT NULL, 
+	model_id VARCHAR(255) NOT NULL, 
+	display_name VARCHAR(255), 
+	capabilities JSON DEFAULT '{}'::json NOT NULL, 
+	pricing JSON DEFAULT '{}'::json NOT NULL, 
+	status VARCHAR(16) DEFAULT 'active'::character varying NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+	CONSTRAINT llm_models_pkey PRIMARY KEY (id), 
+	CONSTRAINT llm_models_provider_id_fkey FOREIGN KEY(provider_id) REFERENCES llm_providers (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_llm_model_provider_model UNIQUE NULLS DISTINCT (provider_id, model_id)
+);
+
+CREATE INDEX ix_llm_models_provider_id ON llm_models (provider_id);
+
 CREATE TABLE llm_providers (
 	id VARCHAR(36) NOT NULL, 
 	graph_id VARCHAR(36) NOT NULL, 
 	provider llm_provider_kind NOT NULL, 
-	model_id VARCHAR(255) NOT NULL, 
 	api_key_encrypted BYTEA, 
 	base_url VARCHAR(2048), 
 	guardrails JSON NOT NULL, 
-	is_default BOOLEAN NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	credential_kind llm_credential_kind, 
 	last_ping_at TIMESTAMP WITH TIME ZONE, 
 	last_ping_ok BOOLEAN, 
 	last_ping_error TEXT, 
+	name VARCHAR(64) NOT NULL, 
 	CONSTRAINT llm_providers_pkey PRIMARY KEY (id), 
-	CONSTRAINT llm_providers_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE
+	CONSTRAINT llm_providers_graph_id_fkey FOREIGN KEY(graph_id) REFERENCES graphs (id) ON DELETE CASCADE, 
+	CONSTRAINT uq_llm_provider_graph_name UNIQUE NULLS DISTINCT (graph_id, name)
 );
 
 CREATE INDEX ix_llm_providers_graph_id ON llm_providers (graph_id);
-
-CREATE UNIQUE INDEX uq_llm_providers_default_per_graph ON llm_providers (graph_id) WHERE (is_default = true);
 
 CREATE TABLE model_links (
 	id VARCHAR(36) NOT NULL, 
@@ -831,6 +844,8 @@ CREATE TABLE task_runs (
 );
 
 CREATE INDEX ix_task_runs_agent_id ON task_runs (agent_id);
+
+CREATE INDEX ix_task_runs_agent_started ON task_runs (agent_id, started_at);
 
 CREATE INDEX ix_task_runs_assistant_message_id ON task_runs (assistant_message_id);
 
