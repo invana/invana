@@ -2564,6 +2564,15 @@
             "title": "Policy",
             "type": "string"
           },
+          "pools": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Pools",
+            "type": "array"
+          },
           "queued": {
             "default": [],
             "items": {

@@ -79,8 +79,27 @@ DEFAULT_BUDGET: dict[str, int | float] = {
     "max_children": 3,
     "max_depth": 2,
     "max_tokens": 200_000,
-    "max_cost_usd": 5.0,
+    # Spend, in two windows. A per-run ceiling and a per-month one side by side
+    # is why the month one is named
+    # ([EB1](docs/for-developers/modules/agents/features/envelope-and-budget.md)) —
+    # `max_cost_usd` never said which window it bounded.
+    "max_cost_usd_month": 5.0,
+    "max_cost_usd_run": 2.0,
+    # Lanes a `map_over` may open, refused **at validation** rather than mid-run
+    # (EB2). Nothing dispatches a fanned-out node yet, so nothing reads this
+    # today; it is declared because a ceiling the record does not carry is one
+    # the screen cannot draw.
+    "max_fanout": 200,
+    # Across every run this agent is working. The **Graph's** ceiling is a
+    # different bound with a different policy
+    # ([CC1](docs/for-developers/modules/agents/features/concurrency-and-contention.md)).
+    "max_concurrent_runs": 3,
 }
+
+#: The name ``max_cost_usd_month`` had before it said which window it bounded.
+#: Read for one release, so a row configured today keeps its ceiling across the
+#: rename (data-model § 8 #4).
+_LEGACY_MONTH_KEY = "max_cost_usd"
 
 DEFAULT_POLICY: dict[str, bool] = {
     "can_spawn": False,
@@ -190,7 +209,21 @@ class Agent(Base):
 
     @property
     def effective_budget(self) -> dict:
-        return {**DEFAULT_BUDGET, **(self.budget or {})}
+        """The ceilings this agent runs inside, defaults filled in.
+
+        **Both names for the month ceiling are read, for one release.** A row
+        written before the rename carries `max_cost_usd`, and it means the
+        month — so it wins where the new name is absent, and the old name is
+        answered back so a reader that has not moved yet still sees a number
+        rather than nothing. Neither half of that is permanent: the release
+        after this one drops both lines (data-model § 8 #4).
+        """
+        own = self.budget or {}
+        budget = {**DEFAULT_BUDGET, **own}
+        if _LEGACY_MONTH_KEY in own and "max_cost_usd_month" not in own:
+            budget["max_cost_usd_month"] = own[_LEGACY_MONTH_KEY]
+        budget.setdefault(_LEGACY_MONTH_KEY, budget["max_cost_usd_month"])
+        return budget
 
     @property
     def effective_policy(self) -> dict:

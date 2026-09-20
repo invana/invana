@@ -227,9 +227,11 @@ class TraceRead(BaseModel):
     #: The run's spend — the sum of the steps that had a price. ``None`` when
     #: none of them did, so the Cost tile is absent rather than `$0.00` (SR40).
     cost_usd: float | None = None
-    #: The ceiling this run was dispatched under — the agent's effective
-    #: ``max_tokens`` and ``max_cost_usd`` (SR41). ``None`` on a run with no
-    #: agent, which has no ceiling to draw against.
+    #: The ceilings this run was dispatched under — the agent's effective
+    #: budget (SR41 · [EB1](docs/for-developers/modules/agents/features/envelope-and-budget.md)).
+    #: ``None`` on a run with no agent, which has no ceiling to draw against.
+    #: ``max_cost_usd`` is the old name for ``max_cost_usd_month`` and is sent
+    #: for one release, so a reader that has not moved yet still sees a number.
     budget: dict | None = None
     #: The run's own ``result.json`` — the roll-up of its tasks' (SR39).
     result: dict | None = None

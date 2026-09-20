@@ -137,3 +137,36 @@ class TestModes:
         static = Envelope.from_spec({"entry": "validate_query", "steps": [step("validate_query", id="v")]})
         assert static.plans is False
         assert [s.task for s in static.steps] == ["validate_query"]
+
+
+class TestTheCeilings:
+    """`agents.budget`, read through `effective_budget`
+    ([EB1](docs/for-developers/modules/agents/features/envelope-and-budget.md))."""
+
+    def test_a_row_that_sets_nothing_gets_every_ceiling(self):
+        from invana.apps.agents.models import Agent
+
+        budget = Agent(budget=None).effective_budget
+
+        assert budget["max_cost_usd_month"] == 5.0
+        assert budget["max_cost_usd_run"] == 2.0
+        assert budget["max_concurrent_runs"] == 3
+        assert budget["max_fanout"] == 200
+
+    def test_the_old_name_still_means_the_month(self):
+        """A row written before the rename carries `max_cost_usd`, and it meant
+        the month — so it wins where the new name is absent, and it is answered
+        back so a reader that has not moved sees a number (§8 #4)."""
+        from invana.apps.agents.models import Agent
+
+        budget = Agent(budget={"max_cost_usd": 12.0}).effective_budget
+
+        assert budget["max_cost_usd_month"] == 12.0
+        assert budget["max_cost_usd"] == 12.0
+
+    def test_the_new_name_wins_where_a_row_sets_both(self):
+        from invana.apps.agents.models import Agent
+
+        budget = Agent(budget={"max_cost_usd": 12.0, "max_cost_usd_month": 40.0}).effective_budget
+
+        assert budget["max_cost_usd_month"] == 40.0

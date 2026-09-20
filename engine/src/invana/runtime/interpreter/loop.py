@@ -50,7 +50,7 @@ from invana.runtime.catalogue import (
     assemble_history,
     load_grounding,
 )
-from invana.runtime.contention import GraphSlots, Refused
+from invana.runtime.contention import AgentAtCeiling, AgentSlots, GraphSlots, PoolSlots, Refused
 from invana.runtime.delegation import cost_rollup, descendants
 from invana.runtime.diagnosis import diagnose, internal_failure
 from invana.runtime.executor import _dispatch
@@ -94,6 +94,11 @@ class TaskRuntime:
         # (docs/for-developers/modules/agents/features/concurrency-and-contention.md).
         # A budget bounds one agent; this bounds the Graph.
         self._slots = GraphSlots()
+        # The other two bounds in the same family (contention.py): how many runs
+        # one **agent** works at once, and how many crossings may be in flight in
+        # each of the Graph's named pools. One per process, like the queue (CC7).
+        self._agent_slots = AgentSlots()
+        self._pools = PoolSlots()
         # Rules are Skills' rule, read here rather than reimplemented.
         self._rules = RuleManager()
 
@@ -152,9 +157,59 @@ class TaskRuntime:
         self._tasks[run_id] = task
         task.add_done_callback(lambda t: self._tasks.pop(run_id, None))
 
-    def contention(self, graph_id: str) -> dict:
-        """What is running in this Graph and what is waiting behind it (CC5, C8)."""
-        return self._slots.snapshot(graph_id)
+    def contention(self, graph_id: str, pools: dict[str, int] | None = None) -> dict:
+        """What is running in this Graph, what is waiting behind it, and how full
+        its pools are (CC5 · CC8 · C8).
+
+        ``pools`` is the Graph's configuration, handed in by the caller that
+        read the row — the runtime accounts for what is *in* a pool and has no
+        opinion about how big it is.
+        """
+        return {**self._slots.snapshot(graph_id), "pools": self._pools.snapshot(graph_id, pools or {})}
+
+    async def _agent_has_room(self, db: AsyncSession, th: TaskRun, emitter: Emitter) -> bool:
+        """The **agent's** own simultaneity ceiling, checked before the Graph's.
+
+        ``max_concurrent_runs`` on the budget bounds how many runs one agent is
+        working at once, which is a different bound from the Graph's ceiling
+        ([CC1](docs/for-developers/modules/agents/features/concurrency-and-contention.md)):
+        one bounds an actor, the other bounds the machine. Checked first so an
+        agent at its own bound is told *that*, rather than queued behind a
+        Graph ceiling it was never going to reach.
+
+        It **refuses and does not queue** — an agent has no policy column, and a
+        second queue with its own precedence would make *why am I waiting* two
+        answers instead of one. The refusal names the ceiling
+        ([EB3](docs/for-developers/modules/agents/features/envelope-and-budget.md)).
+
+        A run with no agent has no such bound, which is the widest reading and
+        the honest one.
+        """
+        if not th.agent_id:
+            return True
+        agent = await db.get(Agent, th.agent_id)
+        if agent is None:
+            return True
+        ceiling = int(agent.effective_budget.get("max_concurrent_runs") or 0)
+        try:
+            self._agent_slots.take(agent_id=th.agent_id, run_id=th.id, ceiling=ceiling)
+        except AgentAtCeiling as at:
+            await emitter.emit(
+                "run.refused_agent_ceiling",
+                {"agent_id": at.agent_id, "ceiling": at.ceiling, "running": at.running},
+            )
+            th.status = RunStatus.failed.value
+            th.outcome = "failed"
+            th.finished_at = _now()
+            th.error = {
+                "cls": "bound",
+                "cause": "agent_ceiling",
+                "message": f"{agent.name} is already working {at.running} of {at.ceiling} runs. "
+                "Try again when one finishes, or raise the agent's ceiling.",
+            }
+            await db.commit()
+            return False
+        return True
 
     async def _await_slot(self, db: AsyncSession, th: TaskRun, emitter: Emitter) -> bool:
         """Take a slot for *th*, waiting or refusing as the Graph's policy says.
@@ -165,6 +220,9 @@ class TaskRuntime:
         queries, and a poll is the version that cannot deadlock on a task that
         died without releasing.
         """
+        if not await self._agent_has_room(db, th, emitter):
+            return False
+
         graph = await db.get(Graph, th.graph_id)
         ceiling = getattr(graph, "max_concurrent_runs", 0) or 0
         policy = getattr(graph, "concurrency_policy", "queue") or "queue"
@@ -262,12 +320,16 @@ class TaskRuntime:
             broadcaster.close(run_id)
 
     async def _release_slot(self, run_id: str) -> None:
-        """Hand this run's slot to whoever is next in the Graph's queue."""
+        """Give back everything this run held — the Graph slot, its agent's, and
+        any pool slot a crossing died without closing."""
         async with self._factory() as db:
             th = await TaskRunQuerySet().get(db, run_id)
             if th is None:
                 return
             self._slots.release(graph_id=th.graph_id, run_id=run_id)
+            if th.agent_id:
+                self._agent_slots.release(agent_id=th.agent_id, run_id=run_id)
+            self._pools.release_run(graph_id=th.graph_id, run_id=run_id)
 
     async def _run_inner(self, run_id: str) -> None:
         emitter = Emitter(self._factory, run_id)
@@ -371,6 +433,11 @@ class TaskRuntime:
                 # tightened mid-run cannot change what this one was allowed to
                 # rest on (docs/for-developers/modules/govern/spec.md).
                 governor=Governor.for_run(th),
+                # The Graph's pools, so a crossing can take a slot in one
+                # ([CC8](docs/for-developers/modules/agents/features/concurrency-and-contention.md)).
+                # Handed down on the run's vars for the same reason the governor
+                # is: process state belongs to the thing that owns the process.
+                pools=self._pools,
                 # A load's stages hand each other records, and the plan carries
                 # only counts and ids (LD21). The prologue settled these before
                 # the run was queued, so this rebuilds the holder rather than

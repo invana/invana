@@ -371,7 +371,11 @@ async def get_contention(
     same question.
     """
     runtime = getattr(request.app.state, "task_runtime", None)
-    snapshot = runtime.contention(graph.id) if runtime is not None else {"running": [], "queued": []}
+    snapshot = (
+        runtime.contention(graph.id, graph.pools or {})
+        if runtime is not None
+        else {"running": [], "queued": [], "pools": []}
+    )
     return ContentionRead(
         ceiling=graph.max_concurrent_runs,
         policy=graph.concurrency_policy,
@@ -379,4 +383,9 @@ async def get_contention(
         queued=snapshot["queued"],
         running_count=len(snapshot["running"]),
         queued_count=len(snapshot["queued"]),
+        # Configured on the Graph, in use in the process — so a pool nobody has
+        # touched still lists, with `in_use: 0`. A pool that appeared only once
+        # it was busy would make *is this Graph stalled on connections?* a
+        # question nobody could answer in the quiet case (CC8).
+        pools=snapshot.get("pools", []),
     )

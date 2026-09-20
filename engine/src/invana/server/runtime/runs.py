@@ -352,7 +352,25 @@ async def get_trace(
         agent = await AgentQuerySet().get(session, run.agent_id)
         if agent is not None:
             effective = agent.effective_budget
-            budget = {"max_tokens": effective.get("max_tokens"), "max_cost_usd": effective.get("max_cost_usd")}
+            # Every ceiling the dashboard draws, not the two it drew first:
+            # a run's spend reads against its **per-run** ceiling, and the
+            # month one belongs beside it or neither number says its window
+            # ([EB1](docs/for-developers/modules/agents/features/envelope-and-budget.md)).
+            # `max_cost_usd` rides along for one release under its old name.
+            budget = {
+                key: effective.get(key)
+                for key in (
+                    "max_tokens",
+                    "max_steps",
+                    "max_cost_usd",
+                    "max_cost_usd_run",
+                    "max_cost_usd_month",
+                    "max_concurrent_runs",
+                    "max_clarifications",
+                    "max_replans",
+                    "max_fanout",
+                )
+            }
     priced = [step.cost_usd for step in steps if step.cost_usd is not None]
 
     trace_steps = [

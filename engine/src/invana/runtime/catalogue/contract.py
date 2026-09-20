@@ -44,6 +44,7 @@ from invana.apps.sessions.transcript import (
 from invana.apps.skills.models import Rule, Skill
 from invana.graph.connectors.base.exceptions import QueryErrorCategory
 from invana.graph.types.lens import QueryLens
+from invana.runtime.contention import PoolExhausted, PoolSlots
 from invana.runtime.governing import Egress, Governor
 from invana.runtime.models import TaskRun
 from invana.runtime.stream import Emitter
@@ -188,6 +189,13 @@ class RunVars:
     #: interpreter — a run always has one, and an ungoverned Graph's is the
     #: widest rather than absent.
     governor: Governor | None = None
+    #: The Graph's pools, and what is in them right now
+    #: ([CC8](docs/for-developers/modules/agents/features/concurrency-and-contention.md)).
+    #: Process state, like the queue (CC7), so it is handed down on the run's
+    #: vars rather than reached up for. ``None`` outside the interpreter, which
+    #: reads as *unbounded* — nothing else in this file can take a pool slot
+    #: without the run that owns it.
+    pools: PoolSlots | None = None
     #: ``llm/<provider row>/<model>``, resolved once — see :func:`model_address`.
     model_address: str | None = None
     # understand →
@@ -268,6 +276,51 @@ class TaskContext:
 # ── the lens, at the moment a step engages something ──────────────────────────
 
 _catalogue = CatalogueResolver()
+
+
+# ── the pools a crossing draws on ─────────────────────────────────────────────
+
+#: Which pool each crossing takes a slot in
+#: ([CC8](docs/for-developers/modules/agents/features/concurrency-and-contention.md)).
+#: Two, because two crossings exist. `heavy` is configured and has no call site
+#: — graph algorithms are the thing it is for, and nothing dispatches one yet, so
+#: naming it here would claim a bound nothing takes.
+POOL_LLM = "llm"
+POOL_GRAPHDB = "graphdb"
+
+
+def _take_pool(ctx: TaskContext, v: RunVars, *, pool: str) -> str | None:
+    """Hold a slot in ``pool`` for this crossing, or fail naming the pool.
+
+    Returns the holder key, so the matching ``close_*`` can give the slot back;
+    ``None`` when nothing is accounting — outside the interpreter, which is the
+    same *unbounded* reading an absent governor gets.
+
+    A pool that is full is a **bound**, not a query error: the question was
+    fine, the machine is busy, and *a query error* would send the reader to fix
+    a query that has nothing wrong with it (CC6 · CC8).
+    """
+    if v.pools is None or v.run is None:
+        return None
+    size = int((v.graph.pools or {}).get(pool, 0) or 0)
+    holder = PoolSlots.holder(run_id=v.run.id, step_key=ctx.step.task_key, pool=pool)
+    try:
+        v.pools.acquire(graph_id=v.graph.id, pool=pool, size=size, holder=holder)
+    except PoolExhausted as full:
+        raise TaskFailure(
+            cls="bound",
+            cause="pool_exhausted",
+            message=str(full),
+            short=f"`{full.pool}` pool full",
+            evidence={"pool": full.pool, "size": full.size},
+        ) from full
+    return holder
+
+
+def _give_pool_back(v: RunVars, *, pool: str, holder: str | None) -> None:
+    if v.pools is None or holder is None:
+        return
+    v.pools.release(graph_id=v.graph.id, pool=pool, holder=holder)
 
 
 async def model_address(ctx: TaskContext, v: RunVars) -> str:
@@ -402,6 +455,9 @@ class ModelCrossing:
     address: str
     verdict: Verdict
     egress: Egress
+    #: The `llm` pool slot this crossing holds, given back by ``close_model``.
+    #: ``None`` when nothing is accounting.
+    pool_holder: str | None = None
 
     @property
     def may_send(self) -> frozenset[str] | None:
@@ -460,13 +516,17 @@ async def open_model(ctx: TaskContext, v: RunVars, *, grounding: object | None =
         )
         await ctx.emit("cannot_answer", {"reason": reason, "stage": ctx.step.task_key, "address": address})
         raise CannotAnswer(reason=reason)
-    return ModelCrossing(address=address, verdict=verdict, egress=egress)
+    # The pool is taken **after** the lens has spoken: a call this world refuses
+    # must not first consume a slot somebody else could have used.
+    holder = _take_pool(ctx, v, pool=POOL_LLM)
+    return ModelCrossing(address=address, verdict=verdict, egress=egress, pool_holder=holder)
 
 
 async def close_model(
     ctx: TaskContext, v: RunVars, crossing: ModelCrossing, *, usage, duration_ms: float | None
 ) -> None:
-    """Record what the call engaged, and what it cost."""
+    """Record what the call engaged, and what it cost — and give the slot back."""
+    _give_pool_back(v, pool=POOL_LLM, holder=crossing.pool_holder)
     tokens_in = usage.input_tokens if usage else None
     tokens_out = usage.output_tokens if usage else None
     await touched(
@@ -499,6 +559,9 @@ class GraphCrossing:
     #: touch, so a run can answer *what bound me* months later without
     #: ``lens_snapshot`` carrying a copy of the schema.
     bound_by: tuple[str, ...] = ()
+    #: The `graphdb` pool slot this read holds, given back by ``close_graph``.
+    #: ``None`` when nothing is accounting.
+    pool_holder: str | None = None
 
     @property
     def governed(self) -> bool:
@@ -525,12 +588,12 @@ async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
                     "to allow — so there is nothing it may read."
                 )
             )
-        return GraphCrossing()
+        return GraphCrossing(pool_holder=_take_pool(ctx, v, pool=POOL_GRAPHDB))
 
     assert v.grounding is not None
     if governor is None:
         verdict = await engage(ctx, v, address=address)
-        return GraphCrossing(address=address, verdict=verdict)
+        return GraphCrossing(address=address, verdict=verdict, pool_holder=_take_pool(ctx, v, pool=POOL_GRAPHDB))
 
     # The authored models first: a rule naming one of them bounds the types it
     # declares, and that is what decides whether this read has anything left
@@ -548,6 +611,9 @@ async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
         verdict=verdict,
         lens=(lens if not lens.is_empty else None),
         bound_by=bound_by,
+        # Taken last: a read this world refuses must not first consume a
+        # connection somebody else could have used.
+        pool_holder=_take_pool(ctx, v, pool=POOL_GRAPHDB),
     )
 
 
@@ -596,6 +662,9 @@ async def close_graph(
     it, and a second query on every governed run is a cost nobody has agreed to
     (building-engine/govern-and-agents-data-model.md § 4).
     """
+    # The slot first, and before the early return: an ungoverned read still took
+    # a connection, and a pool that only ever shrinks is worse than no pool.
+    _give_pool_back(v, pool=POOL_GRAPHDB, holder=crossing.pool_holder)
     if not crossing.governed:
         return
     assert crossing.address is not None and crossing.verdict is not None
