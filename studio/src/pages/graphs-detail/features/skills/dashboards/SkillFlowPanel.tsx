@@ -21,6 +21,8 @@ import type { PanelRendererProps } from "@invana/dashboard";
 export interface SkillFlowOptions {
 	plan: SkillPlanRead | null;
 	loading: boolean;
+	/** What the band says when the skill has no published version to draw. */
+	empty?: { title: string; description: string };
 }
 
 /** The registry entry this panel registers under, for the spec's type argument. */
@@ -30,6 +32,10 @@ export function SkillFlowPanel({
 	options,
 }: PanelRendererProps<SkillFlowOptions>) {
 	return (
-		<SkillFlowTab plan={options.plan ?? undefined} loading={options.loading} />
+		<SkillFlowTab
+			plan={options.plan ?? undefined}
+			loading={options.loading}
+			empty={options.empty}
+		/>
 	);
 }

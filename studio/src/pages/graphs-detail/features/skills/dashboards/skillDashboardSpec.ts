@@ -165,9 +165,14 @@ function bands({
 					kind: "text",
 					title: "When to use",
 					options: {
+						// An empty trigger means *offered on every ask* — but only
+						// on a published skill. A draft is offered to nobody, so
+						// the same blank says something else entirely (SD10).
 						text:
 							skill.when_to_use.trim() ||
-							"No when-to-use — it is offered on every ask.",
+							(skill.is_draft
+								? "Nothing published yet. The draft's trigger is in the drawer's Playbook tab, where it can still change."
+								: "No when-to-use — it is offered on every ask."),
 						tone: skill.when_to_use.trim() ? "default" : "muted",
 					},
 				} as PanelSpec<SkillPanels>,
@@ -197,7 +202,22 @@ function bands({
 					kind: "skillFlow",
 					title: "The flow",
 					aside: "declared, not touched — the six bands it will engage",
-					options: { plan: plan ?? null, loading: planLoading },
+					options: {
+						plan: plan ?? null,
+						loading: planLoading,
+						// The board reads the **published** version, so a draft
+						// arrives here with nothing to draw and nothing wrong. The
+						// drawer's default copy calls a planless version a fault,
+						// which on a draft would accuse the engine of something it
+						// did not do (SK21).
+						empty: skill.is_draft
+							? {
+									title: "Nothing published yet",
+									description:
+										"This board draws the version a step is offered today, and a draft is offered to nobody. The draft's own flow is in the drawer's Flow tab, where it can still change.",
+								}
+							: undefined,
+					},
 				} as PanelSpec<SkillPanels>,
 			],
 		},

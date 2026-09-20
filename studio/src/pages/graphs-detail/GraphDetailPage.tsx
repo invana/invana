@@ -2104,6 +2104,11 @@ export function GraphDetailPage() {
 				onOpenSkillDashboard={(id) =>
 					openBoard({ kind: "skill", subjectId: id })
 				}
+				// The Usage tab's own `More` — the same page `Usage…` opens from
+				// the skill board, because the two are one reading (SD2).
+				onOpenUsageDashboard={(id) =>
+					openBoard({ kind: "skill_usage", subjectId: id })
+				}
 				onOpenRuleDashboard={(id) => openBoard({ kind: "rule", subjectId: id })}
 			/>
 		) : settingsPanel.section === "govern" ? (

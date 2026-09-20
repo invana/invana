@@ -222,12 +222,16 @@ function bands(
 							title: "Where it was cited",
 							aside: "a citation resolves to the version offered",
 							options: {
+								// A citation is a **step**, so the row's id is the step's:
+								// two steps of one run cite it twice and are two rows.
+								// The page resolves the run from the step it was given,
+								// and a step whose root run is gone carries no action.
 								items: citations.items.map((c) => ({
-									id: c.run_id ?? c.step_id,
+									id: c.step_id,
 									title: `${c.task_key || c.label} · v${c.version}`,
 									meta: when(c.finished_at),
 									mono: true,
-									action: SKILL_ACTIONS.openRun,
+									action: c.run_id ? SKILL_ACTIONS.openRun : undefined,
 								})),
 							},
 						} as PanelSpec,

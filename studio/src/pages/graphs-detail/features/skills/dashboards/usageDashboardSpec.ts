@@ -20,6 +20,7 @@ import {
 	SKILL_ACTIONS,
 	gapTile,
 	readsAs,
+	skillVersionLabel,
 	versionRow,
 	when,
 } from "@/pages/graphs-detail/features/skills/dashboards/shared";
@@ -85,12 +86,18 @@ export function usageDashboardSpec(
 	const row = versionRow(usage, version);
 	const current = row?.version ?? skill.version;
 	const isCurrent = row?.skill_version_id === usage.current_version_id;
+	// A draft has never been published, so there is no text these counts are
+	// of. Saying `v0` would name a version that does not exist, and *an
+	// earlier text* would claim the reader moved off the current one (SD10).
+	const published = usage.versions.length > 0;
 
 	const header: DashboardSpec["header"] = {
 		crumbs: ["Skills", skill.name, "usage"],
 		chips: omit([
-			{ label: `v${current}` },
-			isCurrent ? null : { label: "an earlier text", tone: "muted" as const },
+			{ label: published ? `v${current}` : skillVersionLabel(skill) },
+			published && !isCurrent
+				? { label: "an earlier text", tone: "muted" as const }
+				: null,
 			{ label: "whole Graph" },
 			{ label: "usage board" },
 		]),
@@ -175,35 +182,52 @@ function bands(
 					],
 				}
 			: null,
-		{
-			panels: [
-				{
-					kind: "table",
-					title: "Per version",
-					aside:
-						"a count belongs to one published text — they are never summed",
-					flush: true,
-					options: {
-						columns: [
-							{ key: "version", label: "", mono: true },
-							{ key: "offered", label: "offered", align: "right" },
-							{ key: "applied", label: "applied", align: "right" },
-							{ key: "gap", label: "gap", align: "right" },
-							{ key: "reads", label: "what it reads as" },
-						],
-						rows: usage.versions.map((v) => ({
-							version: `v${v.version}`,
-							offered: count(v.offered),
-							applied: count(v.applied),
-							// A gap below the floor is not a gap yet — the same `—`
-							// the tile draws, for the same reason (US9).
-							gap: v.enough_to_read ? count(v.gap) : "—",
-							reads: readsAs(v),
-						})),
-					},
-				} as PanelSpec,
-			],
-		},
+		// Per version is the board's second claim, so the slot always carries
+		// something — but a draft has no published text, and a table of column
+		// headings over no rows is the empty grid this module refuses
+		// everywhere else (SD10 · SR34).
+		usage.versions.length === 0
+			? {
+					panels: [
+						{
+							kind: "text",
+							options: {
+								callout: true,
+								tone: "muted",
+								text: "Nothing is published yet. A draft is offered to nobody, so there is no text for these counts to belong to — publish a version and the first offer lands here.",
+							},
+						} as PanelSpec,
+					],
+				}
+			: {
+					panels: [
+						{
+							kind: "table",
+							title: "Per version",
+							aside:
+								"a count belongs to one published text — they are never summed",
+							flush: true,
+							options: {
+								columns: [
+									{ key: "version", label: "", mono: true },
+									{ key: "offered", label: "offered", align: "right" },
+									{ key: "applied", label: "applied", align: "right" },
+									{ key: "gap", label: "gap", align: "right" },
+									{ key: "reads", label: "what it reads as" },
+								],
+								rows: usage.versions.map((v) => ({
+									version: `v${v.version}`,
+									offered: count(v.offered),
+									applied: count(v.applied),
+									// A gap below the floor is not a gap yet — the same `—`
+									// the tile draws, for the same reason (US9).
+									gap: v.enough_to_read ? count(v.gap) : "—",
+									reads: readsAs(v),
+								})),
+							},
+						} as PanelSpec,
+					],
+				},
 		usage.by_agent.length
 			? {
 					panels: [
@@ -261,6 +285,12 @@ function bands(
 		// A list, not a table: these are records you scan and open, and every
 		// row opens the run it came from (C6). The counts above are **not**
 		// taken from this window, which the aside says rather than implies.
+		//
+		// **A row is a step, so its id is the step's.** Two steps of one run are
+		// two rows — keying them by the run made them one key twice, which React
+		// collapses, and the page resolves the run from the step it was given.
+		// A step whose root run is gone carries no action: a row that cannot
+		// open does not offer to.
 		usage.recent_steps.length
 			? {
 					panels: [
@@ -271,14 +301,14 @@ function bands(
 								"newest first, bounded — the counts above are not from this window",
 							options: {
 								items: usage.recent_steps.map((step) => ({
-									id: step.run_id ?? step.step_id,
+									id: step.step_id,
 									title: step.task_key || step.label,
 									meta: when(step.finished_at),
 									mono: true,
 									chip: step.reported
 										? { label: "applied", tone: "success" as const }
 										: { label: "offered", variant: "outline" as const },
-									action: SKILL_ACTIONS.openRun,
+									action: step.run_id ? SKILL_ACTIONS.openRun : undefined,
 								})),
 							},
 						} as PanelSpec,

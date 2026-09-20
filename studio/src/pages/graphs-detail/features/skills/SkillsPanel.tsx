@@ -48,6 +48,13 @@ interface Props {
 	 * stays where it is; the board opens beside it.
 	 */
 	onOpenSkillDashboard?: (skillId: string) => void;
+	/**
+	 * `More` on the **Usage** tab — the usage board, which is a different
+	 * reading of the same skill and so a different page (SD2). It lives in the
+	 * tab rather than in the panel header, because a header action that changed
+	 * meaning with the selected tab would be two actions wearing one icon.
+	 */
+	onOpenUsageDashboard?: (skillId: string) => void;
 	onOpenRuleDashboard?: (ruleId: string) => void;
 }
 
@@ -58,6 +65,7 @@ export function SkillsPanel({
 	onSelectSkill,
 	onOpenAgent,
 	onOpenSkillDashboard,
+	onOpenUsageDashboard,
 	onOpenRuleDashboard,
 }: Props) {
 	const [editing, setEditing] = useState(false);
@@ -99,6 +107,7 @@ export function SkillsPanel({
 					editing={editing || selected.is_draft}
 					onEditing={setEditing}
 					onOpenAgent={onOpenAgent}
+					onOpenUsageDashboard={onOpenUsageDashboard}
 				/>
 			);
 

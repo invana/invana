@@ -57,6 +57,7 @@ export function SkillDetail({
 	editing,
 	onEditing,
 	onOpenAgent,
+	onOpenUsageDashboard,
 }: {
 	username: string;
 	graphSlug: string;
@@ -64,6 +65,8 @@ export function SkillDetail({
 	editing: boolean;
 	onEditing: (editing: boolean) => void;
 	onOpenAgent?: (id: string) => void;
+	/** `More` on the Usage tab — opens `skill_usage:<id>` beside the stack. */
+	onOpenUsageDashboard?: (skillId: string) => void;
 }) {
 	const [tab, setTab] = useState<SkillTab>("playbook");
 	// The **current** version's plan: what a step is offered today. A draft's
@@ -125,7 +128,12 @@ export function SkillDetail({
 						/>
 					</TabsContent>
 					<TabsContent value="usage">
-						<UsageTab username={username} graphSlug={graphSlug} skill={skill} />
+						<UsageTab
+							username={username}
+							graphSlug={graphSlug}
+							skill={skill}
+							onOpenDashboard={onOpenUsageDashboard}
+						/>
 					</TabsContent>
 				</div>
 			</Tabs>
@@ -429,10 +437,12 @@ function UsageTab({
 	username,
 	graphSlug,
 	skill,
+	onOpenDashboard,
 }: {
 	username: string;
 	graphSlug: string;
 	skill: Skill;
+	onOpenDashboard?: (skillId: string) => void;
 }) {
 	const usage = useSkillUsageQuery(username, graphSlug, skill.id);
 	if (usage.isLoading) return <Spinner />;
@@ -446,8 +456,24 @@ function UsageTab({
 	return (
 		<div className="pb-3">
 			<PanelSection
-				title={`Current version — v${skill.version}`}
+				title={
+					skill.is_draft
+						? "Nothing published yet"
+						: `Current version — v${skill.version}`
+				}
 				hint="offered is a fact; applied is the model's own report, and nothing more"
+				action={
+					onOpenDashboard ? (
+						<Button
+							variant="ghost"
+							size="sm"
+							className="h-6 text-sm"
+							onClick={() => onOpenDashboard(skill.id)}
+						>
+							More
+						</Button>
+					) : undefined
+				}
 			>
 				{current ? <Tiles row={current} /> : <NoData />}
 			</PanelSection>

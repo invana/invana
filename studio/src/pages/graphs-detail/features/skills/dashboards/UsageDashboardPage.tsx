@@ -24,7 +24,7 @@ export interface UsageDashboardPageProps {
 	skillId: string;
 	/** `The skill` — back to what the numbers are about. */
 	onOpenSkill: (skillId: string) => void;
-	/** A step row — opens that run's dashboard. */
+	/** A step row — opens the run that step came from (C6). */
 	onOpenRun?: (runId: string) => void;
 }
 
@@ -84,9 +84,17 @@ export function UsageDashboardPage({
 					case SKILL_ACTIONS.openSkill:
 						onOpenSkill(skillId);
 						return;
-					case SKILL_ACTIONS.openRun:
-						if (ctx?.itemId) onOpenRun?.(ctx.itemId);
+					case SKILL_ACTIONS.openRun: {
+						// The row is a **step**, so it carries a step's id; the run it
+						// came from is read back out of the document the page drew.
+						// Two steps of one run are two rows, which is why the id is
+						// not the run's.
+						const step = usage.data?.recent_steps.find(
+							(s) => s.step_id === ctx?.itemId,
+						);
+						if (step?.run_id) onOpenRun?.(step.run_id);
 						return;
+					}
 					default:
 						return;
 				}

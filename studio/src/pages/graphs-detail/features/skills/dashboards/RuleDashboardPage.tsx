@@ -26,7 +26,7 @@ export interface RuleDashboardPageProps {
 	ruleId: string;
 	/** `Edit` — puts the Rules drawer back on this rule, drilled in. */
 	onEdit: (ruleId: string) => void;
-	/** A citation row — opens that run's dashboard. */
+	/** A citation row — opens the run the citing step came from. */
 	onOpenRun?: (runId: string) => void;
 }
 
@@ -77,9 +77,16 @@ export function RuleDashboardPage({
 					case SKILL_ACTIONS.edit:
 						onEdit(ruleId);
 						return;
-					case SKILL_ACTIONS.openRun:
-						if (ctx?.itemId) onOpenRun?.(ctx.itemId);
+					case SKILL_ACTIONS.openRun: {
+						// A citation row is a **step** — two steps of one run cite the
+						// rule twice — so it carries the step's id, and the run comes
+						// from the document the page drew.
+						const cited = citations.data?.items.find(
+							(c) => c.step_id === ctx?.itemId,
+						);
+						if (cited?.run_id) onOpenRun?.(cited.run_id);
 						return;
+					}
 					default:
 						return;
 				}

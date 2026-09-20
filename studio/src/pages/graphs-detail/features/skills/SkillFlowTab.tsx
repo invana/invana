@@ -67,9 +67,20 @@ const BAND_HINT: Record<SkillLayer, string> = {
 export function SkillFlowTab({
 	plan,
 	loading,
+	empty,
 }: {
 	plan: SkillPlanRead | undefined;
 	loading: boolean;
+	/**
+	 * What to say when there is no plan, for a caller that knows **why**.
+	 *
+	 * The default says a version without a plan is a fault, because inside the
+	 * drawer it is: a version owns exactly one plan. The board reads a skill's
+	 * *published* version, so a draft reaches this with nothing to draw and no
+	 * fault to report — and a refusal that names the wrong cause is worse than
+	 * none (SK21).
+	 */
+	empty?: { title: string; description: string };
 }) {
 	if (loading) return <Spinner />;
 	if (!plan)
@@ -77,8 +88,11 @@ export function SkillFlowTab({
 			<div className="p-4">
 				<EmptyState
 					icon={<Workflow className="size-6" />}
-					title="No plan to draw"
-					description="Every version owns exactly one plan. If this one has none, something wrote a version without drawing it — which the engine does not allow."
+					title={empty?.title ?? "No plan to draw"}
+					description={
+						empty?.description ??
+						"Every version owns exactly one plan. If this one has none, something wrote a version without drawing it — which the engine does not allow."
+					}
 				/>
 			</div>
 		);
