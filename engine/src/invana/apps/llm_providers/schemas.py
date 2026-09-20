@@ -22,10 +22,14 @@ from invana.apps.llm_providers.models import (
     LLMProviderKind,
 )
 
-#: The address segment: lowercase words, digits and hyphens. A rule is written
-#: against it and a refusal reads it back, so it stays a slug rather than a
-#: sentence (PM10).
-_NAME_PATTERN = r"^[a-z0-9][a-z0-9-]*$"
+#: The address segment: lowercase words, digits, hyphens and underscores. A rule
+#: is written against it and a refusal reads it back, so it stays a slug rather
+#: than a sentence (PM10). The underscore is here because migration ``53``
+#: named every backfilled endpoint after its vendor kind, and
+#: ``claude_agent_sdk`` is one of them: a name the address grammar accepts and
+#: this pattern rejected could not be saved back by the form that showed it
+#: ([PM19](docs/for-developers/modules/agents/features/providers-and-models.md)).
+_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 
 
 class LLMModelCreate(BaseModel):

@@ -30,9 +30,10 @@ from invana.core.settings import settings
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 providers = LLMProviderManager()
-# Adding and removing a model are both Govern questions — the ranks a model is
-# offered with are what the cast reads (PM17), and the refusal on removal names
-# the worlds that cast it (PM11). The manager that can read both answers both.
+# Adding a model, removing one, and renaming the endpoint they hang off are all
+# Govern questions — the ranks a model is offered with are what the cast reads
+# (PM17), and the refusals on removal and on rename name the worlds that name
+# the address (PM11 · PM18). The manager that can read both answers all three.
 endpoints = LLMEndpointManager()
 
 
@@ -84,7 +85,9 @@ async def update_llm_provider(
     session: AsyncSession = Depends(get_session),
 ) -> LLMProviderRead:
     provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
-    updated = await providers.update(
+    # Through Govern: the `name` is the address segment, so a rename moves
+    # `llm/<name>/*` and is refused while a world names it (PM18).
+    updated = await endpoints.update_provider(
         session,
         provider=provider,
         payload=payload,

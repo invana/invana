@@ -185,7 +185,7 @@ export interface LLMPingResponse {
  * The address segment is a slug — lowercase words, digits and hyphens — because
  * a rule is written against it and a refusal reads it back (PM10).
  */
-export const PROVIDER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+export const PROVIDER_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** `anthropic` → `anthropic`, `Claude Agent SDK` → `claude-agent-sdk`. */
 export function suggestProviderName(from: string): string {

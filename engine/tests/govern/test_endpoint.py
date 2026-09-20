@@ -20,12 +20,16 @@ from invana.apps.govern.models import Lens, LensKind
 from invana.apps.govern.rules import Role
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.models import LLMModel, LLMProvider, LLMProviderKind
-from invana.apps.llm_providers.schemas import LLMModelCreate
+from invana.apps.llm_providers.schemas import LLMModelCreate, LLMProviderUpdate
 from invana.core.errors import ConflictError
 
 pytestmark = pytest.mark.asyncio
 
 endpoints = LLMEndpointManager()
+
+#: A valid Fernet key. No test here supplies a credential, so it is never used to
+#: encrypt anything — the edit path just takes one.
+_KEY = "kcTcpHnvOZ0WcmQb9SuYUwr6pEfAqfJi4o8b-h5g2vA="
 
 
 async def _offer(session: AsyncSession, graph: Graph, name: str, kind: LLMProviderKind, *models) -> LLMProvider:
@@ -118,6 +122,76 @@ async def test_a_model_a_world_casts_cannot_be_removed_and_one_nothing_casts_can
 
     await endpoints.remove_model(session, provider=provider, model=nothing_casts_it, actor_id=user.id)
     assert [m.model_id for m in await endpoints.providers.list_models(session, provider=provider)] == ["claude-opus-5"]
+
+
+async def test_renaming_an_endpoint_a_guardrail_bounds_is_refused_and_the_rest_of_the_row_is_not(
+    session: AsyncSession, graph: Graph, user
+) -> None:
+    """[PM18] — the `name` is the address segment, so a rename moves every
+    address under the endpoint at once.
+
+    A rule naming no single address is the case removal never had to answer:
+    `deny llm/anthropic-prod/**` would simply stop matching, and a bound that
+    matches nothing bounds nothing.
+    """
+    provider = await _offer(session, graph, "anthropic-prod", LLMProviderKind.anthropic, ("claude-opus-5", {}))
+    session.add(
+        Lens(
+            graph_id=graph.id,
+            kind=LensKind.guardrail.value,
+            scope="graph",
+            key="global",
+            name="Global",
+            rules=[{"match": "llm/anthropic-prod/**", "allow": False}],
+        )
+    )
+    await session.flush()
+
+    with pytest.raises(ConflictError) as exc:
+        await endpoints.update_provider(
+            session,
+            provider=provider,
+            payload=LLMProviderUpdate(name="anthropic-eu"),
+            encryption_key=_KEY,
+            actor_id=user.id,
+        )
+    assert "Global" in str(exc.value.detail) and "llm/anthropic-prod/*" in str(exc.value.detail)
+    assert provider.name == "anthropic-prod"
+
+    # Nothing else on the row is addressed, so nothing else is asked about.
+    await endpoints.update_provider(
+        session,
+        provider=provider,
+        payload=LLMProviderUpdate(base_url="https://eu.anthropic.example"),
+        encryption_key=_KEY,
+        actor_id=user.id,
+    )
+    assert provider.base_url == "https://eu.anthropic.example"
+
+
+async def test_an_endpoint_nothing_names_renames(session: AsyncSession, graph: Graph, user) -> None:
+    """The safe case is visibly safe — a world naming a *different* endpoint is
+    not a bound on this one."""
+    provider = await _offer(session, graph, "anthropic-spare", LLMProviderKind.anthropic, ("claude-opus-5", {}))
+    session.add(
+        Lens(
+            graph_id=graph.id,
+            kind=LensKind.world.value,
+            key="eu-h1-2026",
+            name="EU · H1 2026",
+            cast={"decide": "llm/anthropic-prod/claude-opus-5"},
+        )
+    )
+    await session.flush()
+
+    await endpoints.update_provider(
+        session,
+        provider=provider,
+        payload=LLMProviderUpdate(name="anthropic-eu"),
+        encryption_key=_KEY,
+        actor_id=user.id,
+    )
+    assert provider.name == "anthropic-eu"
 
 
 async def test_a_model_added_today_is_ranked_like_one_backfilled_yesterday(

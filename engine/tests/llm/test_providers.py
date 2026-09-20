@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.managers import LLMProviderManager
 from invana.apps.llm_providers.models import LLMProviderKind
-from invana.apps.llm_providers.schemas import LLMModelCreate, LLMProviderCreate
+from invana.apps.llm_providers.schemas import LLMModelCreate, LLMProviderCreate, LLMProviderUpdate
 from invana.core.errors import ConflictError, ValidationError
 
 pytestmark = pytest.mark.asyncio
@@ -100,3 +100,28 @@ async def test_an_endpoint_offering_nothing_cannot_be_pinged(session: AsyncSessi
     )
     with pytest.raises(ValidationError):
         await providers.ping(session, provider=bare, encryption_key=_KEY, actor_id=user.id)
+
+
+async def test_the_name_the_backfill_wrote_can_be_saved_back(session: AsyncSession, graph: Graph, user) -> None:
+    """[PM19] — migration ``53`` named every backfilled endpoint after its vendor
+    kind, and ``claude_agent_sdk`` has an underscore in it.
+
+    The address grammar accepts one, so the row is addressable and its rules
+    resolve; a stricter input pattern only meant the edit form could not save
+    back the name it had just displayed.
+    """
+    provider = await providers.create(
+        session,
+        graph_id=graph.id,
+        payload=_payload("claude_agent_sdk", "claude-opus-5"),
+        encryption_key=_KEY,
+        actor_id=user.id,
+    )
+    await providers.update(
+        session,
+        provider=provider,
+        payload=LLMProviderUpdate(name=provider.name, base_url="http://localhost:11435"),
+        encryption_key=_KEY,
+        actor_id=user.id,
+    )
+    assert (provider.name, provider.base_url) == ("claude_agent_sdk", "http://localhost:11435")

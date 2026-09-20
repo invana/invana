@@ -22,6 +22,11 @@ whether a row predates the split.
 A model a cast names cannot quietly stop existing — the refusal names the
 worlds, and the recourse is to retune them first. A model nothing names says so,
 so the safe case is visibly safe.
+
+**Renaming** ([PM18](docs/for-developers/modules/agents/features/providers-and-models.md)).
+The ``name`` *is* the address's middle segment, so a rename moves every address
+under the endpoint at once — which is removal's question asked of the whole row,
+and answered the same way.
 """
 
 from __future__ import annotations
@@ -35,11 +40,11 @@ from invana.apps.govern.models import Lens
 from invana.apps.govern.querysets import LensQuerySet
 from invana.apps.govern.rules import Effective, Role
 from invana.apps.llm.pricing import rate_for
-from invana.apps.llm_providers.endpoint import LLMEndpoint, split_address
+from invana.apps.llm_providers.endpoint import LLM_LAYER, LLMEndpoint, split_address
 from invana.apps.llm_providers.managers import LLMProviderManager
 from invana.apps.llm_providers.models import LLMModel, LLMProvider, LLMProviderKind
 from invana.apps.llm_providers.querysets import LLMModelQuerySet
-from invana.apps.llm_providers.schemas import LLMModelCreate, LLMProviderCreate
+from invana.apps.llm_providers.schemas import LLMModelCreate, LLMProviderCreate, LLMProviderUpdate
 from invana.core.errors import ConflictError, ValidationError
 
 #: Kinds whose calls spend no API dollars and leave the machine for nothing —
@@ -209,6 +214,65 @@ class LLMEndpointManager:
             "local": local,
         }
 
+    # ── renaming, which moves every address under the endpoint ───────────────
+
+    async def update_provider(
+        self,
+        session: AsyncSession,
+        *,
+        provider: LLMProvider,
+        payload: LLMProviderUpdate,
+        encryption_key: str,
+        actor_id: str,
+    ) -> LLMProvider:
+        """Edit an endpoint, refusing a rename a world still names.
+
+        The ``name`` is the address's middle segment
+        ([PM10](docs/for-developers/modules/agents/features/providers-and-models.md)),
+        so renaming moves ``llm/<name>/*`` in one write. A rule or a cast left
+        naming the old address points at a participant that no longer exists,
+        and a bound that matches nothing bounds nothing — migration ``53``
+        rewrote addresses rather than allow that once, and this is the standing
+        version of the same rule ([PM18](docs/for-developers/modules/agents/features/providers-and-models.md)).
+
+        Everything else on the row — the credential, the base URL, the
+        guardrails — is edited without a question, because none of it is
+        addressed.
+        """
+        if payload.name is not None and payload.name != provider.name:
+            named_by = await self.worlds_naming_endpoint(session, graph_id=provider.graph_id, name=provider.name)
+            if named_by:
+                raise ConflictError(
+                    f"{LLM_LAYER}/{provider.name}/* is named by {', '.join(named_by)}. "
+                    "Retune those worlds first, or configure a second endpoint under the new name — "
+                    "renaming this one would leave them naming an endpoint that does not exist."
+                )
+        return await self.providers.update(
+            session,
+            provider=provider,
+            payload=payload,
+            encryption_key=encryption_key,
+            actor_id=actor_id,
+        )
+
+    async def worlds_naming_endpoint(self, session: AsyncSession, *, graph_id: str, name: str) -> list[str]:
+        """The lenses that name anything under ``llm/<name>`` — a cast address
+        or a rule's pattern.
+
+        Broader than :meth:`worlds_naming` by as much as a rename is broader
+        than dropping one model: ``deny llm/anthropic-prod/**`` names no single
+        address and would stop matching all the same.
+
+        The walk is structural rather than a list of known keys, the way
+        migration ``53``'s rewrite was — a rule that grows a field keeps being
+        read. Named lenses only, for the reason :meth:`worlds_naming` gives.
+        """
+        out: list[str] = []
+        for lens in await self.lenses.list_for_graph(session, graph_id):
+            if _names_endpoint(lens.rules, name) or _names_endpoint(lens.cast, name):
+                out.append(self._name_of(lens))
+        return out
+
     # ── removal, and the worlds that stand in its way ────────────────────────
 
     async def remove_model(
@@ -248,3 +312,19 @@ class LLMEndpointManager:
     @staticmethod
     def _name_of(lens: Lens) -> str:
         return lens.display_name
+
+
+def _names_endpoint(value: object, name: str) -> bool:
+    """Whether any string anywhere in a rule document addresses ``llm/<name>``.
+
+    The endpoint itself counts, and so does anything under it: a pattern, a
+    cast address, and a segment that is only the first half of one.
+    """
+    prefix = f"{LLM_LAYER}/{name}"
+    if isinstance(value, str):
+        return value == prefix or value.startswith(f"{prefix}/")
+    if isinstance(value, list):
+        return any(_names_endpoint(item, name) for item in value)
+    if isinstance(value, dict):
+        return any(_names_endpoint(item, name) for item in value.values())
+    return False

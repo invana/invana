@@ -3,7 +3,8 @@
 
 =====================================  ==========================================
 GET · POST ``""``                      list · create
-GET · PATCH · DELETE ``/{id}``         detail · update (re-encrypts only if supplied) · hard delete
+GET · PATCH · DELETE ``/{id}``         detail · update — a **rename** is refused while a world names it
+                                       (re-encrypts only if a key is supplied) · hard delete
 POST ``/{id}/ping``                    credential test, on the first model offered
 GET · POST ``/{id}/models``            what this endpoint offers · offer one more
 DELETE ``/{id}/models/{model_row_id}`` stop offering one — refused while a cast names it

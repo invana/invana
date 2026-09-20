@@ -198,13 +198,22 @@ export function ProviderForm({
 				<p className="text-meta text-muted-foreground">
 					The address segment —{" "}
 					<code className="font-mono">llm/{name || "…"}/…</code>. Lowercase
-					words, digits and hyphens: it is the word a rule names and a refusal
-					reads back.
+					words, digits, hyphens and underscores: it is the word a rule names
+					and a refusal reads back.
 				</p>
+				{isEdit ? (
+					// Renaming moves `llm/<name>/*` in one write, so it is refused while
+					// a world names it and the refusal says which (PM18). Saying so here
+					// is cheaper than finding out at save.
+					<p className="text-meta text-muted-foreground">
+						Renaming moves every address under this endpoint. It is refused
+						while a world or a guardrail names one.
+					</p>
+				) : null}
 				{!nameOk && name.trim() ? (
 					<p className="text-meta text-destructive">
-						Lowercase letters, digits and hyphens only, starting with a letter
-						or a digit.
+						Lowercase letters, digits, hyphens and underscores only, starting
+						with a letter or a digit.
 					</p>
 				) : null}
 			</div>
