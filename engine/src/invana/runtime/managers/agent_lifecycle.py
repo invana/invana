@@ -9,6 +9,8 @@ the cross-app read that was living in the wrong app.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,11 +25,27 @@ from invana.core.errors import ConflictError
 from invana.core.events import actions
 from invana.core.events.services import current_trace_id, emit_event
 from invana.runtime.models import TaskRun
+from invana.runtime.querysets import TaskRunQuerySet
 
 
 class AgentLifecycleManager:
     agents = AgentQuerySet()
     roster = AgentManager()
+    runs = TaskRunQuerySet()
+
+    async def spend_this_month(self, session: AsyncSession, *, graph_id: str) -> dict[str, float]:
+        """``{agent_id: usd}`` since the first of the month, for the roster's
+        meter ([C10](docs/for-developers/modules/agents/features/the-roster.md)).
+
+        It lives here rather than in ``apps/agents`` because it reads
+        ``task_runs``, which an app may not (migration-plan §18.1.1). The window
+        is the **calendar month**, the same one ``max_cost_usd_month`` names — a
+        rolling thirty days would draw a different number from the ceiling it
+        sits beside.
+        """
+        now = datetime.now(UTC)
+        since = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return await self.runs.spend_by_agent(session, graph_id=graph_id, since=since)
 
     async def retire_preview(self, session: AsyncSession, *, agent: Agent) -> RetirePreview:
         """What the confirm dialog has to name before anything happens."""

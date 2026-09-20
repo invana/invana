@@ -54,7 +54,15 @@ async def list_agents(
     )
     # The read seeds on first touch, so it commits.
     reads = [AgentRead.model_validate(a) for a in items]
-    return AgentListResponse(items=reads, total=len(reads), default_agent_id=graph.default_agent_id)
+    return AgentListResponse(
+        items=reads,
+        total=len(reads),
+        default_agent_id=graph.default_agent_id,
+        # One grouped read for the whole roster, not one per row: the meter is
+        # on every row, and a query per agent would be the shape the composite
+        # index was built to avoid.
+        spend_this_month=await lifecycle.spend_this_month(session, graph_id=graph.id),
+    )
 
 
 async def create_agent(

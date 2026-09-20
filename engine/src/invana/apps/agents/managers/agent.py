@@ -22,6 +22,8 @@ from invana.apps.agents.schemas import (
     AgentCreate,
     AgentUpdate,
 )
+from invana.apps.govern.managers import LensManager
+from invana.apps.govern.models import Lens, LensKind
 from invana.apps.graphs.models import Graph
 from invana.apps.skills.managers import BindCheck, SkillBindingManager, SkillManager
 from invana.apps.work.models import Task, TaskStatus
@@ -60,6 +62,9 @@ class AgentManager:
     # package writes no `skill_bindings` row of its own (BN6).
     skills = SkillManager()
     bindings = SkillBindingManager()
+    # The third bound is a `lenses` row, so the refusal that a world is not this
+    # Graph's — or is a guardrail, which nobody picks — is Govern's to raise.
+    lenses = LensManager()
 
     async def seed_agents(self, session: AsyncSession, *, graph: Graph) -> list[Agent]:
         """Give a graph the agents it is born with, idempotently.
@@ -146,6 +151,23 @@ class AgentManager:
             raise ConflictError(f"'{agent.name}' is {agent.status}. Pick another agent, or resume this one.")
         return agent
 
+    async def resolve_lens(self, session: AsyncSession, *, graph_id: str, lens_id: str | None) -> Lens | None:
+        """The world an agent is being put in, or ``None`` for *Everything*.
+
+        A guardrail is refused rather than accepted quietly: a guardrail is
+        already in force on every run this agent opens
+        ([GR1](docs/for-developers/modules/govern/features/guardrails.md)), so
+        binding one here would read as a second bound that changes nothing.
+        """
+        if lens_id is None:
+            return None
+        lens = await self.lenses.get(session, lens_id=lens_id, graph_id=graph_id)
+        if lens.kind != LensKind.world.value:
+            raise ValidationError(
+                f"'{lens.name}' is a guardrail, and a guardrail is already in force on every run. Pick a world."
+            )
+        return lens
+
     async def create_agent(
         self,
         session: AsyncSession,
@@ -162,6 +184,8 @@ class AgentManager:
                 raise ValidationError(f"No seeded agent named '{payload.envelope_from}' to copy an envelope from.")
             spec = copy.deepcopy(seeded.workflow_spec)
 
+        lens = await self.resolve_lens(session, graph_id=graph.id, lens_id=payload.lens_id)
+
         agent = Agent(
             graph_id=graph.id,
             name=payload.name,
@@ -171,6 +195,7 @@ class AgentManager:
             workflow_spec=spec or {},
             budget=payload.budget,
             policy=payload.policy,
+            lens_id=lens.id if lens else None,
             created_by_kind="user",
             created_by_id=actor.id,
         )
@@ -221,6 +246,16 @@ class AgentManager:
                 setattr(agent, field, value)
         after = {f: getattr(agent, f) for f in _UPDATABLE}
         changed = diff_changed_fields(before, after, fields=_UPDATABLE)
+
+        # The bound moves on its own event, because *which world this agent
+        # works in* is the one field on this object an auditor reads by itself
+        # (RO6). Set-ness, not None-ness: null here is `Everything`, chosen.
+        lens_moved = "lens_id" in payload.model_fields_set and payload.lens_id != agent.lens_id
+        if lens_moved:
+            lens = await self.resolve_lens(session, graph_id=agent.graph_id, lens_id=payload.lens_id)
+            agent.lens_id = lens.id if lens else None
+            changed = [*changed, "lens_id"]
+
         if changed:
             # The version is what a run records, so it has to move whenever
             # anything about *how this agent thinks* moves.
@@ -237,6 +272,20 @@ class AgentManager:
                 graph_id=agent.graph_id,
                 actor_id=actor.id,
                 details={"name": agent.name, "changed": changed, "version": agent.version},
+                trace_id=current_trace_id(),
+            )
+        if lens_moved:
+            # `lens` is view-only and was loaded before the write, so the name
+            # the response reads back would otherwise be the world it left.
+            await session.refresh(agent, ["lens"])
+            await emit_event(
+                session,
+                action=actions.AGENT_LENS_SET,
+                target_kind=actions.TARGET_AGENT,
+                target_id=agent.id,
+                graph_id=agent.graph_id,
+                actor_id=actor.id,
+                details={"name": agent.name, "lens_id": agent.lens_id, "lens_name": agent.lens_name},
                 trace_id=current_trace_id(),
             )
         return agent

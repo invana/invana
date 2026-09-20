@@ -27,7 +27,13 @@ export interface Agent {
 	instructions: string;
 	/** The envelope: allow-list · pinned args · require · templates · budgets. */
 	workflow_spec: Record<string, unknown>;
-	llm_config_id: string | null;
+	/**
+	 * The third bound: the world this agent works inside (RO2). **Null reads
+	 * *Everything*, inside the guardrails** — never a blank (RO5). `lens_name`
+	 * rides with the id so a row can draw a chip without a second fetch (RO8).
+	 */
+	lens_id: string | null;
+	lens_name: string | null;
 	/** Read-only — the roster is `skill_bindings`; change it with bind/unbind. */
 	skill_ids: string[];
 	budget: Record<string, number>;
@@ -45,6 +51,13 @@ export interface AgentListResponse {
 	items: Agent[];
 	total: number;
 	default_agent_id: string | null;
+	/**
+	 * `{agent_id: usd}` since the first of the month — what a row draws against
+	 * `max_cost_usd_month` (C10). An agent with no **priced** run is absent, not
+	 * zero: a subscription endpoint publishes no per-token rate, so *nothing
+	 * spent* and *nothing known* are different facts (OB4).
+	 */
+	spend_this_month: Record<string, number>;
 }
 
 export interface AgentCreate {
@@ -54,7 +67,8 @@ export interface AgentCreate {
 	/** Start from a seeded agent's envelope — an empty allow-list can do nothing. */
 	envelope_from?: string;
 	workflow_spec?: Record<string, unknown>;
-	llm_config_id?: string | null;
+	/** Null is *Everything*, chosen — on update, omitting it keeps what is set (RO9). */
+	lens_id?: string | null;
 	/** The roster this agent starts with, bound as part of creating it. */
 	skill_ids?: string[];
 	budget?: Record<string, number>;

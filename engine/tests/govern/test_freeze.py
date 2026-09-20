@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import pytest
 
+from invana.apps.agents.managers import AgentManager
+from invana.apps.agents.schemas import AgentCreate
 from invana.apps.govern.catalogue import Catalogue
 from invana.apps.govern.managers import LensManager
 from invana.apps.govern.models import LensKind
@@ -113,3 +115,35 @@ class TestFreezingTheLens:
         the one outcome this module exists to prevent."""
         with pytest.raises(NotFoundError):
             await freeze_lens(session, graph_id=graph.id, agent_id=None, lens_id="00000000-0000-0000-0000-000000000000")
+
+    async def test_the_agents_own_world_composes_even_when_nobody_picked_one(self, session, graph, user, member):
+        """The third bound is in force on every run this agent opens (RO2).
+
+        A world that only narrowed the runs somebody remembered to pick it for
+        would not be a bound — and a child carries its parent's (DG9), so this
+        is also how the narrowing travels down the tree.
+        """
+        own = await lenses.create(
+            session,
+            graph_id=graph.id,
+            payload=LensCreate(
+                name="Price-blind",
+                rules=[RuleIn(match="graph_data/model/Deal@*", allow=True)],
+            ),
+            actor_id=user.id,
+            catalogue=EMPTY,
+            may_edit_guardrails=True,
+        )
+        agent = await AgentManager().create_agent(
+            session,
+            graph=graph,
+            payload=AgentCreate(name="Analyst", lens_id=own.id),
+            actor=user,
+        )
+
+        frozen = await freeze_lens(session, graph_id=graph.id, agent_id=agent.id, lens_id=None)
+
+        # `lens_id` still reads the world the *asker* picked, which is none.
+        assert frozen["lens_id"] is None
+        assert [r["match"] for r in frozen["lens_snapshot"]["rules"]] == ["graph_data/model/Deal@*"]
+        assert {c["name"] for c in frozen["lens_snapshot"]["contributors"]} == {"Price-blind"}

@@ -621,6 +621,17 @@
             "title": "Instructions",
             "type": "string"
           },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
@@ -752,6 +763,13 @@
             "title": "Items",
             "type": "array"
           },
+          "spend_this_month": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Spend This Month",
+            "type": "object"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -879,6 +897,28 @@
             "title": "Kind",
             "type": "string"
           },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
+          },
+          "lens_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Name"
+          },
           "lifetime": {
             "title": "Lifetime",
             "type": "string"
@@ -1000,6 +1040,17 @@
               }
             ],
             "title": "Instructions"
+          },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
           },
           "name": {
             "anyOf": [

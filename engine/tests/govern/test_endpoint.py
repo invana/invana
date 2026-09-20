@@ -20,6 +20,7 @@ from invana.apps.govern.models import Lens, LensKind
 from invana.apps.govern.rules import Role
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.models import LLMModel, LLMProvider, LLMProviderKind
+from invana.apps.llm_providers.schemas import LLMModelCreate
 from invana.core.errors import ConflictError
 
 pytestmark = pytest.mark.asyncio
@@ -117,3 +118,51 @@ async def test_a_model_a_world_casts_cannot_be_removed_and_one_nothing_casts_can
 
     await endpoints.remove_model(session, provider=provider, model=nothing_casts_it, actor_id=user.id)
     assert [m.model_id for m in await endpoints.providers.list_models(session, provider=provider)] == ["claude-opus-5"]
+
+
+async def test_a_model_added_today_is_ranked_like_one_backfilled_yesterday(
+    session: AsyncSession, graph: Graph, user
+) -> None:
+    """PM17 — the ranks are what `shipped_cast` reads, and nothing else does.
+
+    A model offered without them would sit at the middle of an ordering every
+    backfilled row was seeded into from its published rate.
+    """
+    provider = await _offer(session, graph, "anthropic-prod", LLMProviderKind.anthropic)
+
+    priced = await endpoints.add_model(
+        session,
+        provider=provider,
+        payload=LLMModelCreate(model_id="claude-haiku-4-5-20251001"),
+        actor_id=user.id,
+    )
+    unknown = await endpoints.add_model(
+        session,
+        provider=provider,
+        payload=LLMModelCreate(model_id="some-model-nobody-prices"),
+        actor_id=user.id,
+    )
+
+    # $1/Mtok in, so cheap on both orderings; the unpriced one is the middle,
+    # which is what *neither cheap nor capable* looks like.
+    assert (priced.capabilities["cost_rank"], priced.capabilities["power_rank"]) == (1, 1)
+    assert (unknown.capabilities["cost_rank"], unknown.capabilities["power_rank"]) == (50, 50)
+
+
+async def test_a_graph_on_a_negotiated_rate_keeps_the_ranks_it_states(
+    session: AsyncSession, graph: Graph, user
+) -> None:
+    """PM12 — they are editable per row, so a stated rank is never derived over."""
+    provider = await _offer(session, graph, "anthropic-prod", LLMProviderKind.anthropic)
+
+    model = await endpoints.add_model(
+        session,
+        provider=provider,
+        payload=LLMModelCreate(
+            model_id="claude-opus-4-1",
+            capabilities={"cost_rank": 3, "power_rank": 90},
+        ),
+        actor_id=user.id,
+    )
+
+    assert (model.capabilities["cost_rank"], model.capabilities["power_rank"]) == (3, 90)

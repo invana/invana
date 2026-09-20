@@ -30,8 +30,9 @@ from invana.core.settings import settings
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 
 providers = LLMProviderManager()
-# Removing a model is a Govern question — the refusal names the worlds that
-# cast it (PM11), so the manager that can read both answers it.
+# Adding and removing a model are both Govern questions — the ranks a model is
+# offered with are what the cast reads (PM17), and the refusal on removal names
+# the worlds that cast it (PM11). The manager that can read both answers both.
 endpoints = LLMEndpointManager()
 
 
@@ -52,7 +53,9 @@ async def create_llm_provider(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> LLMProviderRead:
-    provider = await providers.create(
+    # Through Govern, for the same reason `add_llm_model` is: the models an
+    # endpoint opens with are ranked the way a later one is (PM17).
+    provider = await endpoints.create_provider(
         session,
         graph_id=graph.id,
         payload=payload,
@@ -141,7 +144,9 @@ async def add_llm_model(
     session: AsyncSession = Depends(get_session),
 ) -> LLMModelRead:
     provider = await providers.get(session, provider_id=provider_id, graph_id=graph.id)
-    model = await providers.add_model(session, provider=provider, payload=payload, actor_id=user.id)
+    # Through Govern: the ranks a model is offered with are read by `shipped_cast`
+    # and by nothing else, so deriving them is the cast's rule (PM17).
+    model = await endpoints.add_model(session, provider=provider, payload=payload, actor_id=user.id)
     return LLMModelRead.of(provider, model)
 
 

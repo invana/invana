@@ -191,6 +191,14 @@ class Agent(Base):
         viewonly=True,
     )
 
+    #: The world named by ``lens_id``, eager for the same reason
+    #: ``bound_skills`` is: the roster reads the three bounds together
+    #: ([RO6](docs/for-developers/modules/agents/features/the-roster.md)), and a
+    #: bound that costs a second round trip is one a list quietly leaves out.
+    #: **Read-only**: the bound is set by writing ``lens_id``, which is where the
+    #: refusal and the event live.
+    lens = relationship("Lens", lazy="selectin", viewonly=True)
+
     # ── derived ──────────────────────────────────────────────────────────────
 
     @property
@@ -201,6 +209,17 @@ class Agent(Base):
         binding moved; what changed is that nothing can assign to it.
         """
         return sorted(s.id for s in (self.bound_skills or []))
+
+    @property
+    def lens_name(self) -> str | None:
+        """The world's name, for the row that draws the third bound.
+
+        ``None`` is *Everything, inside the guardrails*
+        ([RO5](docs/for-developers/modules/agents/features/the-roster.md)) — a
+        reader that renders it blank is reading *nothing permitted* into
+        *nothing set*, which is the one confusion the bound exists to prevent.
+        """
+        return self.lens.name if self.lens is not None else None
 
     @property
     def effective_budget(self) -> dict:

@@ -21,6 +21,34 @@ class TaskRunQuerySet:
     async def get(self, session: AsyncSession, run_id: str) -> TaskRun | None:
         return await session.get(TaskRun, run_id)
 
+    # ── what an agent has spent ──────────────────────────────────────────────
+
+    async def spend_by_agent(self, session: AsyncSession, *, graph_id: str, since: datetime) -> dict[str, float]:
+        """``{agent_id: usd}`` over a window — what the roster draws against the
+        month ceiling ([C10](docs/for-developers/modules/agents/features/the-roster.md)).
+
+        A grouped read, never a counter column: a counter can disagree with the
+        runs it counts. It rides ``ix_task_runs_agent_started``, which is why
+        the window is on ``started_at`` and not on ``queued_at`` — a run that
+        queued in March and ran in April spent April's dollars.
+
+        An agent with no priced run is **absent**, not zero: a subscription
+        endpoint publishes no per-token rate, so ``cost_usd`` is ``NULL`` and
+        *nothing was spent* and *nothing is known* are different facts
+        ([OB4](docs/for-developers/modules/operate/features/observability.md)).
+        """
+        rows = await session.execute(
+            select(TaskRun.agent_id, func.sum(TaskRun.cost_usd))
+            .where(
+                TaskRun.graph_id == graph_id,
+                TaskRun.agent_id.is_not(None),
+                TaskRun.started_at >= since,
+                TaskRun.cost_usd.is_not(None),
+            )
+            .group_by(TaskRun.agent_id)
+        )
+        return {agent_id: float(total) for agent_id, total in rows.all() if agent_id and total is not None}
+
     # ── what a world was used for ────────────────────────────────────────────
     async def lens_usage(self, session: AsyncSession, lens_id: str) -> tuple[int, datetime | None, list[str]]:
         """``(runs, last used, who)`` for one lens.

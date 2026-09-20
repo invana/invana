@@ -14,8 +14,8 @@
  * | Block | Editable | Why |
  * |---|---|---|
  * | Brief | yes | it is this agent's own prose, on top of the graph instructions |
- * | Bindings — LLM, skills | yes | which model and which prose it is offered |
- * | Budget · Policy | yes | the bounds a person sets on an agent |
+ * | Bounds — the lens, skills | yes | the world it works in, and which prose it is offered |
+ * | Ceilings · Policy | yes | the bounds a person sets on an agent — and the table says which of them anything enforces (EB7) |
  * | Workflow envelope — allow · pins · require | yes | the envelope *is* the agent |
  * | Templates | listed, not authored | a workflow is shared; authoring one is post-MVP |
  * | Recent plans | read-only | a run happened; it is a record, not a setting |
@@ -28,13 +28,14 @@
  * **Save** writes them.
  */
 
-import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
+import { useLensQuery, useLensesQuery } from "@/hooks/queries/useGovern";
 import { useSkillsQuery } from "@/hooks/queries/useSkills";
 import {
 	useAgentLineageQuery,
 	useRunsQuery,
 	useTasksQuery,
 } from "@/hooks/queries/useWork";
+import { CeilingsTable } from "@/pages/graphs-detail/features/agents/CeilingsTable";
 import {
 	DetailProse,
 	DetailStatus,
@@ -56,6 +57,7 @@ import { PolicyFlag } from "@/ui/PolicyFlag";
 import {
 	Button,
 	CardFooter,
+	CastTable,
 	PropertyRow,
 	Spinner,
 	Tabs,
@@ -115,7 +117,8 @@ interface Envelope {
 /** The local edit buffer — what `Save` will send. */
 interface Draft {
 	instructions: string;
-	llm_config_id: string | null;
+	/** The third bound — the world this agent works in. Null is *Everything*. */
+	lens_id: string | null;
 	budget: Record<string, number>;
 	policy: Record<string, boolean>;
 	spec: Envelope;
@@ -123,21 +126,13 @@ interface Draft {
 
 const draftOf = (agent: Agent): Draft => ({
 	instructions: agent.instructions ?? "",
-	llm_config_id: agent.llm_config_id,
+	lens_id: agent.lens_id,
 	budget: { ...(agent.budget ?? {}) },
 	policy: { ...(agent.policy ?? {}) },
 	spec: JSON.parse(JSON.stringify(agent.workflow_spec ?? {})) as Envelope,
 });
 
 type AgentTab = "agent" | "work" | "lineage";
-
-const BUDGET_FIELDS: { key: string; label: string }[] = [
-	{ key: "max_steps", label: "steps" },
-	{ key: "max_replans", label: "replans" },
-	{ key: "max_children", label: "children" },
-	{ key: "max_depth", label: "depth" },
-	{ key: "max_usd", label: "$" },
-];
 
 const POLICY_FIELDS: { key: string; label: string }[] = [
 	{ key: "can_spawn", label: "spawn" },
@@ -222,7 +217,15 @@ export function AgentDetail({
 		if (tab !== "lineage") onOpenEnvelope();
 	}, [agent.id]);
 
-	const llms = useLLMProvidersQuery(username, graphSlug);
+	// The worlds this agent can be put in, and the cast the picked one resolves
+	// to. **Two reads, not one**: the record never waits on the resolution (WO12).
+	const lenses = useLensesQuery(username, graphSlug);
+	const worlds = (lenses.data?.items ?? []).filter((l) => l.kind === "world");
+	const boundLens = useLensQuery(
+		username,
+		graphSlug,
+		draft.lens_id ?? undefined,
+	);
 	const skills = useSkillsQuery(username, graphSlug);
 	// Which chip the last bind was for. A refusal floating above the picker
 	// could not say which skill it was about — the failure BN8 exists to
@@ -334,25 +337,57 @@ export function AgentDetail({
 						/>
 					</PanelSection>
 
-					<PanelSection title="Bindings">
+					<PanelSection title="Bounds">
 						<div className="space-y-2">
+							{/* **An agent binds no provider** (PM1). The third bound is a
+							    world, and the world's `cast` names the model — so this picks
+							    what the agent may see, use and send, and the table below
+							    states what that resolves to. */}
 							<label className="block text-sm text-muted-foreground">
-								LLM
+								Works in
 								<select
-									value={draft.llm_config_id ?? ""}
-									onChange={(e) =>
-										patch({ llm_config_id: e.target.value || null })
-									}
+									value={draft.lens_id ?? ""}
+									onChange={(e) => patch({ lens_id: e.target.value || null })}
 									className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
 								>
-									<option value="">graph default</option>
-									{(llms.data?.items ?? []).map((llm) => (
-										<option key={llm.id} value={llm.id}>
-											{llm.provider} · {llm.model_id}
+									{/* Never a blank: *nothing set* and *nothing permitted* must
+									    not look alike (RO5). */}
+									<option value="">Everything, inside the guardrails</option>
+									{worlds.map((world) => (
+										<option key={world.id} value={world.id}>
+											{world.display_name}
 										</option>
 									))}
 								</select>
 							</label>
+
+							<div>
+								<div className="mb-1 text-sm text-muted-foreground">
+									Its cast, resolved
+								</div>
+								{draft.lens_id ? (
+									<CastTable
+										readOnly
+										cast={boundLens.data?.cast}
+										resolved={boundLens.data?.cast_resolved?.map((row) => ({
+											role: row.role,
+											address: row.address,
+											allowed: row.allowed,
+											ruleMatched: row.rule_matched,
+											// *Which contributor won* is a fact about a run; a lens
+											// read on its own has one contributor, and `shipped` is
+											// the only source that means anything here.
+											source: row.source === "shipped" ? "shipped" : undefined,
+										}))}
+									/>
+								) : (
+									<DetailProse>
+										No world, so the shipped cast answers over whatever this
+										Graph offers — cheapest that can read, most capable to
+										decide.
+									</DetailProse>
+								)}
+							</div>
 
 							<div>
 								<div className="mb-1 text-sm text-muted-foreground">Skills</div>
@@ -423,32 +458,15 @@ export function AgentDetail({
 					</PanelSection>
 
 					<PanelSection
-						title="Budget"
+						title="Ceilings"
 						hint="empty means the graph default applies"
 					>
-						<div className="flex flex-wrap gap-1.5">
-							{BUDGET_FIELDS.map((field) => (
-								<label
-									key={field.key}
-									className="inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 text-sm"
-								>
-									<span className="text-muted-foreground">{field.label}</span>
-									<input
-										type="number"
-										min={0}
-										value={draft.budget[field.key] ?? ""}
-										placeholder="—"
-										onChange={(e) => {
-											const next = { ...draft.budget };
-											if (e.target.value === "") delete next[field.key];
-											else next[field.key] = Number(e.target.value);
-											patch({ budget: next });
-										}}
-										className="w-14 bg-transparent text-sm font-medium text-foreground outline-none"
-									/>
-								</label>
-							))}
-						</div>
+						{/* A2 — the ten keys of `effective_budget`, each with what it
+						    bounds and whether anything enforces it (EB6 · EB7). */}
+						<CeilingsTable
+							budget={draft.budget}
+							onChange={(budget) => patch({ budget })}
+						/>
 					</PanelSection>
 
 					<PanelSection
@@ -738,7 +756,7 @@ export function AgentDetail({
 					onClick={() =>
 						onSave({
 							instructions: draft.instructions,
-							llm_config_id: draft.llm_config_id,
+							lens_id: draft.lens_id,
 							budget: draft.budget,
 							policy: draft.policy,
 							workflow_spec: draft.spec as Record<string, unknown>,

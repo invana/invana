@@ -12,7 +12,7 @@ import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
 import { useModelsQuery } from "@/hooks/queries/useModels";
 import { useActiveVersionQuery } from "@/hooks/queries/useSchema";
 import { useTaskMutations } from "@/hooks/queries/useWork";
-import { AgentsPanel } from "@/pages/graphs-detail/features/agents/AgentsPanel";
+import { AgentsStackPanel } from "@/pages/graphs-detail/features/agents/AgentsStackPanel";
 import { AssistantPanel } from "@/pages/graphs-detail/features/ask/assistant/AssistantPanel";
 import { attachmentFor } from "@/pages/graphs-detail/features/ask/assistant/SessionComposer";
 import {
@@ -2118,10 +2118,12 @@ export function GraphDetailPage() {
 			// panels run inside, so it hangs over whatever is already drawn.
 			<GovernStackPanel username={username} graphSlug={graphSlug} />
 		) : settingsPanel.section === "agents" ? (
-			<AgentsPanel
+			// Agents holds the Roster over the LLMs as two drawers of one panel
+			// (PM6 · GV18) — a provider is what an agent's cast resolves against,
+			// so it is read where agents are rather than in a tab of Settings.
+			<AgentsStackPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
 				selectedAgentId={selectedAgentId}
 				onSelectAgent={(id) => {
 					setSelectedAgentId(id);

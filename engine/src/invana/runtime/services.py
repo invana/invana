@@ -223,6 +223,7 @@ async def open_turn(
 
 _lenses = LensManager()
 _endpoints = LLMEndpointManager()
+_agents = AgentManager()
 
 
 async def freeze_lens(
@@ -253,6 +254,22 @@ async def freeze_lens(
     spreads it into the constructor rather than remembering two field names.
     """
     contributors = [await _lenses.effective_guardrails(db, graph_id=graph_id, agent_id=agent_id)]
+
+    # The agent's own world, the third of its three bounds
+    # ([RO2](docs/for-developers/modules/agents/features/the-roster.md)). It
+    # composes whether or not the asker picked one, for the same reason the
+    # guardrails do: it is in force on every run this agent opens, and an agent
+    # bound to a world that only narrowed the runs somebody remembered to pick
+    # it for would not be bound at all. A child carries its parent's
+    # ([DG9](docs/for-developers/modules/agents/features/delegation.md)), so the
+    # narrowing travels down the tree with no second mechanism.
+    if agent_id:
+        agent = await _agents.querysets.get(db, agent_id)
+        if agent is not None and agent.lens_id:
+            own = await _lenses.querysets.get(db, agent.lens_id)
+            if own is not None:
+                contributors.append(to_effective(own))
+
     world = None
     if lens_id:
         # A world that is not this Graph's raises, before the run is written —

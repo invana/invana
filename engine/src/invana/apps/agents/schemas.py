@@ -23,6 +23,10 @@ class AgentCreate(BaseModel):
     skill_ids: list[str] = Field(default_factory=list)
     budget: dict[str, Any] = Field(default_factory=dict)
     policy: dict[str, Any] = Field(default_factory=dict)
+    # The third bound, picked while the agent is authored (C2). Null is
+    # *Everything, inside the guardrails* (RO5), which is what a seeded agent
+    # carries.
+    lens_id: str | None = None
 
 
 class AgentUpdate(BaseModel):
@@ -33,6 +37,11 @@ class AgentUpdate(BaseModel):
     # No `skill_ids`: binding is not a field of the agent. See AgentCreate.
     budget: dict[str, Any] | None = None
     policy: dict[str, Any] | None = None
+    # **Omitted and null mean different things here**, unlike every field above:
+    # null is *put this agent back in Everything*, which is a bound somebody
+    # chose. The manager reads `model_fields_set` rather than testing for None,
+    # so a widening is always a write somebody made on purpose.
+    lens_id: str | None = None
 
 
 class AgentRead(BaseModel):
@@ -51,6 +60,11 @@ class AgentRead(BaseModel):
     # Read through `skill_bindings` (BN6). Present here because the roster badge
     # and the bindings picker both need it; not writable on this object.
     skill_ids: list[str]
+    # The third bound, beside the envelope and the budget (RO2 · RO6). The name
+    # rides with the id because the roster draws a chip per row and a list that
+    # has to resolve four ids to four names draws none of them.
+    lens_id: str | None = None
+    lens_name: str | None = None
     budget: dict[str, Any]
     policy: dict[str, Any]
     parent_agent_id: str | None
@@ -65,6 +79,13 @@ class AgentRead(BaseModel):
 class AgentListResponse(BaseModel):
     items: list[AgentRead]
     total: int
+    #: ``{agent_id: usd}`` since the first of the month — what the roster draws
+    #: against ``max_cost_usd_month`` (C10). A **sidecar map, not a field on the
+    #: agent**: it is a grouped read over ``task_runs``, which this band may not
+    #: touch, and an agent with no priced run is absent rather than zero — a
+    #: subscription publishes no per-token rate, so *nothing spent* and *nothing
+    #: known* are different facts (OB4).
+    spend_this_month: dict[str, float] = Field(default_factory=dict)
     # The graph's default agent — what a new session binds when nothing is picked.
     default_agent_id: str | None = None
 
