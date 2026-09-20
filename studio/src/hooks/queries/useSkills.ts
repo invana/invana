@@ -317,6 +317,31 @@ export function useRulesQuery(
 	});
 }
 
+/**
+ * A Project's working rules, and the Graph invariants it inherits ([RU8]).
+ *
+ * The two lists arrive together and stay apart: the inherited half is
+ * read-only here, so merging them would make an invariant look editable from a
+ * project. Keyed under the Graph's rules, so rewording or deactivating a rule —
+ * which is scope-blind, by id — refreshes both surfaces.
+ */
+export function useProjectRulesQuery(
+	username: string,
+	graphSlug: string,
+	projectKey: string | null,
+) {
+	return useQuery({
+		queryKey: [
+			...rulesKey(username, graphSlug),
+			"project",
+			projectKey,
+		] as const,
+		queryFn: () =>
+			rulesApi.listForProject(username, graphSlug, projectKey as string),
+		enabled: !!projectKey,
+	});
+}
+
 export function useRuleCitationsQuery(
 	username: string,
 	graphSlug: string,
@@ -334,6 +359,21 @@ export function useCreateRuleMutation(username: string, graphSlug: string) {
 	return useMutation({
 		mutationFn: (data: RuleCreate) =>
 			rulesApi.create(username, graphSlug, data),
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: rulesKey(username, graphSlug) });
+		},
+	});
+}
+
+export function useCreateProjectRuleMutation(
+	username: string,
+	graphSlug: string,
+	projectKey: string,
+) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (data: RuleCreate) =>
+			rulesApi.createForProject(username, graphSlug, projectKey, data),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: rulesKey(username, graphSlug) });
 		},

@@ -34,6 +34,7 @@ import {
 	useRunsQuery,
 	useTasksQuery,
 } from "@/hooks/queries/useWork";
+import { ProjectRulesSection } from "@/pages/graphs-detail/features/skills/ProjectRulesSection";
 import {
 	DetailBlock,
 	DetailPlaceholder,
@@ -199,6 +200,8 @@ export function ProjectsDrawerBody({
 
 			{selected ? (
 				<ProjectDetail
+					username={username}
+					graphSlug={graphSlug}
 					project={selected}
 					onUpdate={(data, onDone) =>
 						mutations.update.mutate(
@@ -290,6 +293,8 @@ export function ProjectsDrawerBody({
 }
 
 function ProjectDetail({
+	username,
+	graphSlug,
 	project,
 	plan,
 	tasks,
@@ -306,6 +311,8 @@ function ProjectDetail({
 	isSaving,
 	onTabChange,
 }: {
+	username: string;
+	graphSlug: string;
 	project: Project;
 	plan:
 		| {
@@ -666,6 +673,8 @@ function ProjectDetail({
 				{/* ── Details ───────────────────────────────────────────────────── */}
 				<TabsContent value="details" className="min-h-0 flex-1 overflow-y-auto">
 					<ProjectDetailsTab
+						username={username}
+						graphSlug={graphSlug}
 						project={project}
 						onUpdate={onUpdate}
 						onArchive={onArchive}
@@ -750,12 +759,16 @@ function ProjectDetail({
  * meant to explain.
  */
 function ProjectDetailsTab({
+	username,
+	graphSlug,
 	project,
 	onUpdate,
 	onArchive,
 	onUnarchive,
 	isSaving,
 }: {
+	username: string;
+	graphSlug: string;
 	project: Project;
 	onUpdate: (data: ProjectUpdate, onDone?: () => void) => void;
 	onArchive: () => void;
@@ -900,6 +913,20 @@ function ProjectDetailsTab({
 						<Archive /> Archive
 					</Button>
 				)}
+			</div>
+			{/*
+			 * What is always true of this work, under what is always true of the
+			 * Graph (RU8). It is a section here rather than a fifth tab because a
+			 * rule is part of what the project *is* — and this is where the
+			 * project's own acts already live (PT13).
+			 */}
+			<div className="-mx-3 -mb-3 border-t">
+				<ProjectRulesSection
+					username={username}
+					graphSlug={graphSlug}
+					projectKey={project.key}
+					frozen={project.status === "archived"}
+				/>
 			</div>
 		</div>
 	);
