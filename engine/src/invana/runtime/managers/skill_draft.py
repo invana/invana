@@ -39,6 +39,7 @@ from invana.apps.skills.models import Skill, SkillVersion, SkillVersionClarifica
 from invana.apps.skills.querysets import SkillClarificationQuerySet
 from invana.apps.skills.schemas import (
     InlinablePlan,
+    PlanUseRead,
     SkillClarificationRead,
     SkillCreate,
     SkillDraftRead,
@@ -304,8 +305,34 @@ class SkillDraftManager:
             nodes=view.nodes,
             edges=view.edges,
             layers=_ordered_layers(n["layer"] for n in view.nodes),
-            uses=list(view.plan.uses or []),
+            uses=await self._uses_read(session, plan=view.plan),
         )
+
+    async def _uses_read(self, session: AsyncSession, *, plan: TaskPlan) -> list[PlanUseRead]:
+        """What this plan composed, each saying whether the library has moved on.
+
+        The row records the version it inlined; the newest is looked up beside
+        it so the surface can **say** *a newer version exists*
+        ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+        Saying it is the whole of it — nothing here re-inlines, because the copy
+        is what makes a published skill do tomorrow what it did today.
+        """
+        out: list[PlanUseRead] = []
+        for use in plan.uses or []:
+            key = str(use.get("key", ""))
+            version = int(use.get("version", 0))
+            newest = await self.plans.find_by_key(session, graph_id=plan.graph_id, key=key, version=None)
+            out.append(
+                PlanUseRead(
+                    key=key,
+                    version=version,
+                    args=dict(use.get("args") or {}),
+                    # A plan that has since been deleted leaves the row reading
+                    # its own version, which is true: nothing newer is on offer.
+                    latest_version=newest.version if newest is not None else version,
+                )
+            )
+        return out
 
     # ── plans ────────────────────────────────────────────────────────────────
 
@@ -633,8 +660,17 @@ class SkillDraftManager:
             sources[key] = row.uses
             order.append(key)
 
+        # A plan whose every row is a person's reaches the validator with nothing
+        # to validate, and `validate` reads an empty list as *no steps at all*.
+        # That is the one reading it must not have here: `form: human` is the
+        # universal fallback ([SK15]), the plan a draft is born with is exactly
+        # one of these rows ([SK22]), and a catalogue gap must never block
+        # publishing. The empty-plan case is already refused above, by its own
+        # sentence — so there is nothing left for the envelope to say.
+        validated: list = []
         try:
-            validated, _source = validate(envelope=_authoring_envelope(), raw_steps=raw_steps, source="skill")
+            if raw_steps:
+                validated, _source = validate(envelope=_authoring_envelope(), raw_steps=raw_steps, source="skill")
         except Exception as rejected:  # PlanRejected, raised from band 2
             errors = getattr(rejected, "errors", None)
             if errors is None:

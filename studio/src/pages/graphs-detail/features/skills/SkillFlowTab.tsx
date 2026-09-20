@@ -11,9 +11,28 @@
  * The band comes from the engine, on the node. Deriving it here from `task`
  * would be a second copy of the catalogue's `bound`, in a language that cannot
  * see it.
+ *
+ * ## What it composed
+ *
+ * A step inlined from a library plan is an ordinary row — that is the whole of
+ * [SK33](docs/for-developers/modules/skills/features/authoring-a-skill.md) — so
+ * it sits in its own band beside the rest and is **marked**, not clustered:
+ * clustering five composed steps into one place would undo the drawing the
+ * strip exists to make. The marking is a dashed chip, and **Composed** under
+ * the strip names each plan once, with what this skill tuned and whether the
+ * library has published a newer version since
+ * ([LB19](docs/for-developers/modules/workflows/features/the-library.md) ·
+ * [SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+ * It only says so: re-inlining is an act somebody asks for, because the copy is
+ * what makes a published skill do tomorrow what it did today.
  */
 
-import type { SkillLayer, SkillPlanNode, SkillPlanRead } from "@/types/skills";
+import type {
+	PlanUse,
+	SkillLayer,
+	SkillPlanNode,
+	SkillPlanRead,
+} from "@/types/skills";
 import { Badge, EmptyState, Spinner } from "@invana/ui";
 import { Workflow } from "lucide-react";
 
@@ -107,6 +126,8 @@ export function SkillFlowTab({
 				);
 			})}
 
+			<Composed uses={plan.uses} nodes={plan.nodes} />
+
 			<p className="px-3 py-2 text-sm text-muted-foreground">
 				Declared, not touched. This is what the playbook <b>will</b> engage, and
 				a run's own strip says what it did. Binding it to an agent whose
@@ -118,12 +139,87 @@ export function SkillFlowTab({
 	);
 }
 
+/** A tuned value, in the words the editor set it with — `yes`, never `true`. */
+function spoken(value: unknown): string {
+	if (typeof value === "boolean") return value ? "yes" : "no";
+	return String(value);
+}
+
+/**
+ * What this plan inlined, once per plan rather than once per row.
+ *
+ * The count is read off the rows, not off the record: `source_plan_key` is what
+ * the strip above is marking, so the two can never disagree about how many
+ * steps a composition put there.
+ */
+function Composed({
+	uses,
+	nodes,
+}: {
+	uses: PlanUse[];
+	nodes: SkillPlanNode[];
+}) {
+	if (uses.length === 0) return null;
+
+	return (
+		<div className="border-b px-3 py-1.5">
+			<p className="text-sm text-muted-foreground">
+				Composed — the dashed steps above came from these, copied in when this
+				plan was written.
+			</p>
+			{uses.map((use) => {
+				const ref = `${use.key}@${use.version}`;
+				const count = nodes.filter((n) => n.source_plan_key === ref).length;
+				const tuned = Object.entries(use.args);
+				const behind = use.latest_version > use.version;
+				return (
+					<div key={ref} className="mt-1 flex flex-wrap items-baseline gap-1.5">
+						<span className="font-mono text-sm">{ref}</span>
+						<Badge variant="secondary">
+							{count} step{count === 1 ? "" : "s"}
+						</Badge>
+						{tuned.length === 0 ? (
+							<span className="text-sm text-muted-foreground">
+								nothing tuned — it runs as the library declares it
+							</span>
+						) : (
+							<span className="text-sm text-muted-foreground">
+								{tuned
+									.map(([name, value]) => `${name}: ${spoken(value)}`)
+									.join(" · ")}
+							</span>
+						)}
+						{behind ? (
+							<Badge variant="outline" className="shrink-0">
+								v{use.latest_version} exists
+							</Badge>
+						) : null}
+					</div>
+				);
+			})}
+			{uses.some((u) => u.latest_version > u.version) ? (
+				<p className="mt-1 text-sm text-muted-foreground">
+					A newer version is said, never applied — these steps are this skill's
+					copy, and swapping them is an edit somebody makes on purpose.
+				</p>
+			) : null}
+		</div>
+	);
+}
+
 /** One node: what it runs, and the sentence it was drawn from. */
 function NodeChip({ node }: { node: SkillPlanNode }) {
+	const inlined = !!node.source_plan_key;
 	return (
 		<span
-			className="inline-flex max-w-full items-center gap-1 rounded-xs border px-1.5 py-0.5"
-			title={node.source_span ?? undefined}
+			className={`inline-flex max-w-full items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
+				inlined ? "border-dashed" : ""
+			}`}
+			title={
+				inlined
+					? `from ${node.source_plan_key}`
+					: (node.source_span ?? undefined)
+			}
 		>
 			<span className="truncate font-mono text-sm">
 				{node.task || node.label || node.id}

@@ -28,6 +28,7 @@ import {
 	useDiscardDraftMutation,
 	useDrawDraftMutation,
 	useInlinablePlansQuery,
+	usePublishSkillVersionMutation,
 	useSaveDraftMutation,
 	useSkillDraftQuery,
 	useWriteDraftTasksMutation,
@@ -86,6 +87,11 @@ export function SkillPlaybookTab({
 		poll: drawing,
 	});
 	const save = useSaveDraftMutation(username, graphSlug, skill.id);
+	// Publishing is its own route: `POST …/versions` stamps the open draft and
+	// moves the head. `PATCH …/draft` only writes the prose — a *Publish vN*
+	// wired to it saved the text and left the skill a draft for ever, which is
+	// the one act this drawer exists to complete (SK20).
+	const publish = usePublishSkillVersionMutation(username, graphSlug);
 	const discard = useDiscardDraftMutation(username, graphSlug, skill.id);
 	const draw = useDrawDraftMutation(username, graphSlug, skill.id);
 	const answer = useAnswerClarificationMutation(username, graphSlug, skill.id);
@@ -280,19 +286,22 @@ export function SkillPlaybookTab({
 				<Button
 					size="sm"
 					className="h-7 text-sm"
-					disabled={!!open || save.isPending}
+					disabled={!!open || publish.isPending}
 					onClick={() =>
-						save.mutate(
+						publish.mutate(
 							{
-								description: version.description,
-								content: version.content,
-								when_to_use: version.when_to_use,
+								id: skill.id,
+								data: {
+									description: version.description,
+									content: version.content,
+									when_to_use: version.when_to_use,
+								},
 							},
 							{ onSuccess: () => onEditing(false) },
 						)
 					}
 				>
-					Publish v{version.version}
+					{publish.isPending ? "Publishing…" : `Publish v${version.version}`}
 				</Button>
 				<Button
 					size="sm"

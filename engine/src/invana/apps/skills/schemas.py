@@ -127,6 +127,21 @@ class SkillPlanEdge(BaseModel):
     label: str = ""
 
 
+class PlanUseRead(BaseModel):
+    """One composition: which library plan was inlined, and what it was tuned to.
+
+    ``latest_version`` is the newest version of that key the Graph holds, which
+    is the one fact the caller cannot work out from its own rows. It is said,
+    never acted on: the copy is the point, and re-inlining is something somebody
+    asks for ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
+    """
+
+    key: str
+    version: int
+    args: dict = Field(default_factory=dict)
+    latest_version: int
+
+
 class SkillPlanRead(BaseModel):
     """The plan a version owns — the Flow tab, in one response."""
 
@@ -135,10 +150,10 @@ class SkillPlanRead(BaseModel):
     nodes: list[SkillPlanNode] = Field(default_factory=list)
     edges: list[SkillPlanEdge] = Field(default_factory=list)
     layers: list[str] = Field(default_factory=list)
-    #: `[{key, version, args}]` — the library plans this plan inlined and what
-    #: it tuned on each, so *what will this do for me* is answerable without
-    #: opening them ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
-    uses: list[dict] = Field(default_factory=list)
+    #: The library plans this plan inlined and what it tuned on each, so *what
+    #: will this do for me* is answerable without opening them
+    #: ([LB19](docs/for-developers/modules/workflows/features/the-library.md)).
+    uses: list[PlanUseRead] = Field(default_factory=list)
 
 
 class SkillClarificationRead(BaseModel):

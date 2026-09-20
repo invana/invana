@@ -16,6 +16,7 @@ from invana.apps.llm.draft import Candidate, DraftedPlaybook, DraftedSentence
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.schemas import SkillCreate, SkillDraftTaskWrite
 from invana.apps.task_plans.managers import TaskPlanManager
+from invana.apps.task_plans.models import TaskPlan
 from invana.core.auth.models import User
 from invana.core.errors import ValidationError
 from invana.runtime.catalogue import CATALOGUE
@@ -281,6 +282,29 @@ async def test_a_hand_edit_is_bounded_by_the_catalogue_and_never_by_no_steps(
     assert [n.task for n in read.plan.nodes] == ["validate_records", "write_graph"]
 
 
+async def test_a_plan_a_person_does_every_step_of_is_written_not_refused(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK15 · SK22 — `form: human` is the universal fallback, so a catalogue gap
+    never blocks publishing. A plan of only those rows reaches the envelope with
+    nothing to validate, and *nothing to validate* is not *no steps*."""
+    skill, _draft = await _draft_of(session, graph, user, "By hand only", "Telephone them. Write it up.")
+
+    read = await drafts.write_tasks(
+        session,
+        skill=skill,
+        tasks=[
+            SkillDraftTaskWrite(form="human", title="Telephone the supplier.", source_span="Telephone them."),
+            SkillDraftTaskWrite(form="human", title="Write it up.", source_span="Write it up."),
+        ],
+        validate=resolve_plan,
+    )
+
+    assert [n.form for n in read.plan.nodes] == ["human", "human"]
+    assert read.plan.layers == ["human"]
+    assert read.plan.origin == "authored"
+
+
 # ── inlining a library plan (SK32 · SK33 · LB19 · LB20) ──────────────────────
 
 
@@ -324,6 +348,55 @@ async def test_a_uses_row_becomes_the_plans_rows_flat_and_tuned(
     assert plan.uses == [{"key": "nl-single", "version": 2, "args": {"read_only": False}}]
     rows = await drafts.plans.tasks_for(session, plan_id=plan.id)
     assert {r.source_plan_key for r in rows} == {"nl-single@2", None}
+    # What the Flow tab reads back: the composition, and whether the library
+    # has moved past it. `@2` is the newest, so this one has not.
+    [use] = read.plan.uses
+    assert (use.key, use.version, use.latest_version) == ("nl-single", 2, 2)
+    assert use.args == {"read_only": False}
+
+
+async def test_inlining_an_older_version_says_a_newer_one_exists(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """SK32 — *a newer version exists* is said, never acted on: the copy is what
+    makes a published skill do tomorrow what it did today."""
+    skill, _draft = await _draft_of(session, graph, user, "Behind", "Answer it.")
+    await plans.ensure_seeded(session, graph_id=graph.id, requires=_REQUIRES)
+
+    read = await drafts.write_tasks(
+        session,
+        skill=skill,
+        tasks=[SkillDraftTaskWrite(key="answer", form="uses", uses="nl-single@2")],
+        validate=resolve_plan,
+    )
+    assert read.plan.uses[0].latest_version == 2, "nothing newer yet"
+
+    # The library publishes `@3`. The skill's rows do not move (SK32), and the
+    # read is what says so.
+    seeded = await drafts.plans.find_by_key(session, graph_id=graph.id, key="nl-single", version=2)
+    await drafts.plans.add(
+        session,
+        TaskPlan(
+            graph_id=graph.id,
+            key="nl-single",
+            version=3,
+            name=seeded.name,
+            description=seeded.description,
+            kind=seeded.kind,
+            origin=seeded.origin,
+            intent=list(seeded.intent or []),
+            args_schema=dict(seeded.args_schema or {}),
+            source_skill_version_ids=[],
+            reusable=True,
+            created_by_kind="user",
+        ),
+    )
+
+    again = await drafts.plan_read(session, version=read.version)
+    [use] = again.uses
+    assert (use.version, use.latest_version) == (2, 3)
+    rows = await drafts.plans.tasks_for(session, plan_id=read.version.plan_id)
+    assert {r.source_plan_key for r in rows} == {"nl-single@2"}
 
 
 async def test_an_argument_the_plan_does_not_declare_is_refused_by_name(

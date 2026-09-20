@@ -6662,6 +6662,35 @@
         "title": "PlanTaskRead",
         "type": "object"
       },
+      "PlanUseRead": {
+        "description": "One composition: which library plan was inlined, and what it was tuned to.\n\n``latest_version`` is the newest version of that key the Graph holds, which\nis the one fact the caller cannot work out from its own rows. It is said,\nnever acted on: the copy is the point, and re-inlining is something somebody\nasks for ([SK32](docs/for-developers/modules/skills/features/authoring-a-skill.md)).",
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "latest_version": {
+            "title": "Latest Version",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "version",
+          "latest_version"
+        ],
+        "title": "PlanUseRead",
+        "type": "object"
+      },
       "PreviewRequest": {
         "description": "One join rule, counted before anything is declared.\n\nThe same shape for both kinds: an anchor asks *are these the same entity*\nand a relationship asks *where does the edge attach*, and both are answered\nby the one question \u2014 which value on this side equals which on that one.",
         "properties": {
@@ -9718,8 +9747,7 @@
           },
           "uses": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/PlanUseRead"
             },
             "title": "Uses",
             "type": "array"

@@ -121,6 +121,12 @@ export interface PlanUse {
 	key: string;
 	version: number;
 	args: Record<string, unknown>;
+	/**
+	 * The newest version of that key the Graph holds. Greater than `version`
+	 * means the library has moved on — which the Flow tab **says** and never
+	 * acts on: re-inlining is a thing somebody asks for (SK32).
+	 */
+	latest_version: number;
 }
 
 /** A library plan a skill may inline, and what it offers a caller (LB19). */
