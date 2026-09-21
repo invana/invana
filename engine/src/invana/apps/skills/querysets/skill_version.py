@@ -10,7 +10,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.apps.skills.models import SkillVersion
+from invana.apps.skills.models import Skill, SkillVersion
 
 
 class SkillVersionQuerySet:
@@ -42,6 +42,26 @@ class SkillVersionQuerySet:
             return {}
         stmt = select(SkillVersion).where(SkillVersion.skill_id.in_(skill_ids), SkillVersion.published_at.is_(None))
         return {row.skill_id: row for row in (await session.execute(stmt)).scalars().all()}
+
+    async def owners_for_plans(self, session: AsyncSession, plan_ids: list[str]) -> dict[str, tuple[str, str, int]]:
+        """``{plan_id: (skill_id, skill name, version number)}`` — who owns each plan.
+
+        One version owns exactly one plan
+        ([SK13](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
+        so this is the inverse of that relation, asked for a whole list at once
+        because a caller list of N would otherwise be N queries.
+        """
+        if not plan_ids:
+            return {}
+        stmt = (
+            select(SkillVersion.plan_id, SkillVersion.skill_id, Skill.name, SkillVersion.version)
+            .join(Skill, Skill.id == SkillVersion.skill_id)
+            .where(SkillVersion.plan_id.in_(plan_ids))
+        )
+        return {
+            plan_id: (skill_id, name, version)
+            for plan_id, skill_id, name, version in (await session.execute(stmt)).all()
+        }
 
     async def get(self, session: AsyncSession, version_id: str) -> SkillVersion | None:
         stmt = select(SkillVersion).where(SkillVersion.id == version_id)

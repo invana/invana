@@ -33,7 +33,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.agents.envelope import Envelope
 from invana.apps.agents.registry import LABELS
-from invana.apps.govern.addressing import Layer
 from invana.apps.skills.managers import SkillManager
 from invana.apps.skills.models import Skill, SkillVersion, SkillVersionClarification
 from invana.apps.skills.querysets import SkillClarificationQuerySet
@@ -61,43 +60,9 @@ from invana.apps.task_plans.models import PlanKind, PlanOrigin, Task, TaskForm, 
 from invana.apps.task_plans.querysets import TaskPlanQuerySet
 from invana.core.errors import NotFoundError, ValidationError
 from invana.runtime.catalogue import CATALOGUE
-from invana.runtime.catalogue.registry import Bound
+from invana.runtime.layers import layer_for, ordered_layers
 from invana.runtime.managers.skill_seed import BuiltinSkillSeeder
 from invana.runtime.querysets import TaskRunQuerySet
-
-#: What a node's bound means on the **six-band** strip the Flow tab draws
-#: ([SK16](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
-#: One mapping, sent on the node — never computed in Studio, which would be a
-#: second place to keep in step with the catalogue.
-#:
-#: The band is a governed :class:`~invana.apps.govern.addressing.Layer`, not a
-#: string of its own. The strip and the lens are the same six bands read in two
-#: tenses — *declared* here, *governed* there
-#: ([BN10](docs/for-developers/modules/skills/features/bindings.md)) — and two
-#: spellings of one idea is the drift that lets a bind check and a Flow tab
-#: disagree about what a step touches.
-LAYER_OF_BOUND: dict[str, Layer] = {
-    Bound.graph_read.value: Layer.graph_data,
-    Bound.graph_write.value: Layer.graph_data,
-    Bound.schema_write.value: Layer.graph_data,
-    Bound.ingest.value: Layer.graph_data,
-    Bound.llm.value: Layer.llm,
-    Bound.network.value: Layer.third_party,
-    Bound.plan_write.value: Layer.agent,
-    Bound.work_write.value: Layer.agent,
-    Bound.none.value: Layer.agent,
-}
-
-#: How a band is written where a person reads it. The address grammar's
-#: underscores are an identifier's, not a label's.
-LAYER_LABEL: dict[Layer, str] = {
-    Layer.graph_data: "graph data",
-    Layer.llm: "llm",
-    Layer.third_party: "third party",
-    Layer.cache: "cache",
-    Layer.human: "human",
-    Layer.agent: "agent",
-}
 
 #: The key of the node a plan starts life with.
 FALLBACK_KEY = "do-it"
@@ -174,39 +139,6 @@ class PlanView:
     edges: list[dict]
 
 
-def band_for(*, form: str, step_key: str | None) -> Layer:
-    """The governed band a node sits in.
-
-    ``human`` is a **form**, not a bound — a person is not something the
-    envelope ceilings — so it is read first. An unknown step key falls to the
-    spine rather than inventing a layer: the catalogue is closed, so this can
-    only happen to a plan written against a step that has since been removed.
-    """
-    if form == TaskForm.human.value:
-        return Layer.human
-    entry = CATALOGUE.get(step_key or "")
-    if entry is None:
-        return Layer.agent
-    return LAYER_OF_BOUND.get(entry.bound.value, Layer.agent)
-
-
-def layer_for(*, form: str, step_key: str | None) -> str:
-    """The same band, spelled for the strip that draws it."""
-    return LAYER_LABEL[band_for(form=form, step_key=step_key)]
-
-
-#: The strip's order, so two surfaces never disagree about which band is first.
-LAYER_ORDER: tuple[str, ...] = tuple(
-    LAYER_LABEL[layer]
-    for layer in (Layer.graph_data, Layer.llm, Layer.third_party, Layer.cache, Layer.human, Layer.agent)
-)
-
-
-def _ordered_layers(layers) -> list[str]:
-    seen = set(layers)
-    return [layer for layer in LAYER_ORDER if layer in seen]
-
-
 def vocabulary() -> list[SkillStepChoice]:
     """The steps a hand-edit may name — the catalogue, in the drawer's words.
 
@@ -276,7 +208,7 @@ class SkillDraftManager:
                     plan_id=plan.id,
                     origin=plan.origin,
                     step_count=len(tasks),
-                    layers=_ordered_layers(layer_for(form=t.form, step_key=t.step_key) for t in tasks),
+                    layers=ordered_layers(layer_for(form=t.form, step_key=t.step_key) for t in tasks),
                 )
             reads.append(read)
         return reads
@@ -293,7 +225,7 @@ class SkillDraftManager:
                 plan_id=view.plan.id,
                 origin=view.plan.origin,
                 step_count=len(view.nodes),
-                layers=_ordered_layers(n["layer"] for n in view.nodes),
+                layers=ordered_layers(n["layer"] for n in view.nodes),
             )
         return read
 
@@ -304,7 +236,7 @@ class SkillDraftManager:
             origin=view.plan.origin,
             nodes=view.nodes,
             edges=view.edges,
-            layers=_ordered_layers(n["layer"] for n in view.nodes),
+            layers=ordered_layers(n["layer"] for n in view.nodes),
             uses=await self._uses_read(session, plan=view.plan),
         )
 
@@ -491,7 +423,7 @@ class SkillDraftManager:
                     description=plan.description or "",
                     kind=plan.kind or "",
                     step_count=len(tasks),
-                    layers=_ordered_layers(layer_for(form=t.form, step_key=t.step_key) for t in tasks),
+                    layers=ordered_layers(layer_for(form=t.form, step_key=t.step_key) for t in tasks),
                     args_schema=dict(plan.args_schema or {}),
                 )
             )

@@ -9,7 +9,7 @@
 //           in code; the word *task* never means this in the UI.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { OfferedRule } from "@/types/skills";
+import type { OfferedRule, PlanArg, SkillLayer } from "@/types/skills";
 
 // ── Agents ───────────────────────────────────────────────────────────────────
 
@@ -320,6 +320,34 @@ export interface AgentChip {
 	status: AgentStatus;
 }
 
+/**
+ * One governed band, and what a plan declares in it — the panel's *Layers it
+ * declares* ([LB22](docs/for-developers/modules/workflows/features/the-library.md)).
+ *
+ * All five arrive, touched or not: *this plan reads no graph data* is the fact
+ * a reader is checking for, and a band that vanished when empty would be
+ * indistinguishable from one that failed to load.
+ */
+export interface TaskPlanLayer {
+	layer: SkillLayer;
+	declared: boolean;
+	steps: number;
+	/** `2 steps` · `1 crossing` · `—`. Phrased by the engine, like the band. */
+	summary: string;
+}
+
+/** A caller that inlined this plan, and what it tuned (LB19). */
+export interface TaskPlanCaller {
+	/** `skill` when a skill version owns the calling plan, `plan` when none does. */
+	kind: string;
+	name: string;
+	skill_id: string | null;
+	/** The version of *this* plan it inlined — below the current one means the
+	 *  library has moved on, which the panel says and never acts on (SK32). */
+	version: number;
+	args: Record<string, unknown>;
+}
+
 export interface TaskPlanSummary {
 	id: string;
 	/** Null unless reusable — a one-off plan is named by the Todo it serves. */
@@ -347,6 +375,11 @@ export interface TaskPlanSummary {
 	 * "asked and failed" are different facts. */
 	served_rate: number | null;
 	last_run_at: string | null;
+	/** The bands this plan touches, in the strip's order — the row's chips. */
+	layers: SkillLayer[];
+	/** How many callers inline it. The row reads *used by 2 skills* where there
+	 *  are callers, and falls back to how often it ran where there are none. */
+	caller_count: number;
 }
 
 export interface TaskPlanStepSpec {
@@ -357,6 +390,11 @@ export interface TaskPlanStepSpec {
 }
 
 export interface TaskPlanDagNode extends TaskPlanStepSpec {
+	/** `callable` · `composite` · `human`. */
+	form: string;
+	/** The band this node sits in — sent by the engine, never derived here,
+	 *  which would be a second copy of the catalogue's `bound`. */
+	layer: SkillLayer;
 	/**
 	 * Longest path from a root — the canvas column. Two steps at the same
 	 * depth wait on the same thing, not on each other; the stored list order
@@ -384,6 +422,12 @@ export interface TaskPlanDagEdge {
 export interface TaskPlanDetail extends TaskPlanSummary {
 	nodes: TaskPlanDagNode[];
 	edges: TaskPlanDagEdge[];
+	/** The five governed bands, each with what this plan declares in it. */
+	declared_layers: TaskPlanLayer[];
+	/** Who inlines it, and what each tuned. */
+	callers: TaskPlanCaller[];
+	/** What a caller may tune (LB20). */
+	args_schema: Record<string, PlanArg>;
 }
 
 export interface TaskPlanListResponse {

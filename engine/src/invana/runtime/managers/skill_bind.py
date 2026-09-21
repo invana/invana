@@ -59,7 +59,7 @@ from invana.apps.task_plans.models import Task, TaskForm
 from invana.apps.task_plans.querysets import TaskPlanQuerySet
 from invana.core.errors import ConflictError
 from invana.runtime.catalogue import CATALOGUE
-from invana.runtime.managers.skill_draft import LAYER_LABEL, band_for
+from invana.runtime.layers import LAYER_LABEL, band_for
 
 #: The checks this build actually runs, and the ones it does not. Sent on every
 #: refusal (BN7) — a half-built check that says so beats one that silently

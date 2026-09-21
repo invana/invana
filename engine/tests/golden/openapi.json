@@ -2675,12 +2675,22 @@
             "title": "Depth",
             "type": "integer"
           },
+          "form": {
+            "default": "callable",
+            "title": "Form",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
           },
           "label": {
             "title": "Label",
+            "type": "string"
+          },
+          "layer": {
+            "default": "agent",
+            "title": "Layer",
             "type": "string"
           },
           "pinned": {
@@ -6882,6 +6892,47 @@
         "title": "PersonalAccessTokenOut",
         "type": "object"
       },
+      "PlanCallerRead": {
+        "description": "A caller that inlined this plan, and what it tuned\n([LB19](docs/for-developers/modules/workflows/features/the-library.md)).\n\nTuning is a property of the **call**, recorded on the calling plan \u2014 so\nthis is read off ``task_plans.uses`` and never off this plan, which is\nuntouched by any of them.",
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Args",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "version"
+        ],
+        "title": "PlanCallerRead",
+        "type": "object"
+      },
       "PlanEdge": {
         "properties": {
           "source": {
@@ -6898,6 +6949,35 @@
           "target"
         ],
         "title": "PlanEdge",
+        "type": "object"
+      },
+      "PlanLayerRead": {
+        "description": "One governed band, and what a plan declares in it.\n\nEvery band is sent, touched or not\n([LB22](docs/for-developers/modules/workflows/features/the-library.md)) \u2014\n*this plan reads no graph data* is the fact a reader is checking for, and a\nband that vanished when empty would make it indistinguishable from *nothing\nloaded*.",
+        "properties": {
+          "declared": {
+            "title": "Declared",
+            "type": "boolean"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer",
+          "declared",
+          "steps",
+          "summary"
+        ],
+        "title": "PlanLayerRead",
         "type": "object"
       },
       "PlanTaskRead": {
@@ -11212,6 +11292,33 @@
       },
       "TaskPlanDetail": {
         "properties": {
+          "args_schema": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Args Schema",
+            "type": "object"
+          },
+          "caller_count": {
+            "default": 0,
+            "title": "Caller Count",
+            "type": "integer"
+          },
+          "callers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlanCallerRead"
+            },
+            "title": "Callers",
+            "type": "array"
+          },
+          "declared_layers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlanLayerRead"
+            },
+            "title": "Declared Layers",
+            "type": "array"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -11260,6 +11367,14 @@
               }
             ],
             "title": "Last Run At"
+          },
+          "layers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -11381,6 +11496,11 @@
       },
       "TaskPlanRead": {
         "properties": {
+          "caller_count": {
+            "default": 0,
+            "title": "Caller Count",
+            "type": "integer"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -11421,6 +11541,14 @@
               }
             ],
             "title": "Last Run At"
+          },
+          "layers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers",
+            "type": "array"
           },
           "name": {
             "title": "Name",
