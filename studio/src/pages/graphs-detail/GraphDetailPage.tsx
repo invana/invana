@@ -2533,7 +2533,15 @@ export function GraphDetailPage() {
 			? [
 					{
 						id: modelPageId,
-						title: CANVAS_KINDS.model.label,
+						// **The model's board is named for the model** — `AirRoutes`,
+						// never `Model` (ME26), the rule a lens board already follows
+						// (WO15). Two models open side by side put two tabs on the
+						// strip, and a strip that reads `Model · Model` is one you
+						// have to click through. The name comes off the models list
+						// the panel has already read, so it costs no request; before
+						// it lands the tab falls back to the kind's label rather than
+						// to an empty one.
+						title: modelName(selectedModelId) ?? CANVAS_KINDS.model.label,
 						icon: CANVAS_KINDS.model.icon,
 						content: (
 							<ModelCanvas
