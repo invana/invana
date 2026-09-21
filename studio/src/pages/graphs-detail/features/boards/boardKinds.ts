@@ -15,12 +15,15 @@
  * > *is* creating the relationship — and even then it hands off to the same
  * > form the panel uses.
  *
- * Exactly **two** of the six drawn kinds write from a gesture, and both write
- * the same thing: an edge, because drawing it is the only natural way to say
- * it. Everything a user would call a "setting" — a name, an arg, a budget, an
- * assignee, a colour — is edited in the panel, on every kind, with no
- * exception. A new exception is argued in the feature file, never added in
- * code. A declared kind has no gesture at all.
+ * Exactly **three** of the six drawn kinds write from a gesture — `model`,
+ * `plan`, and `workflow` while drafting — and each writes an edge or a
+ * placement, because drawing it is the only natural way to say it. Everything
+ * a user would call a "setting" — a name, an arg, a budget, an assignee, a
+ * colour — is edited in a form, on every kind, with no exception; on
+ * `workflow` that form is `bottomSection`, not the panel and never a card
+ * floating over the drawing (draft-a-plan.md DP11). A new exception is argued
+ * in the feature file, never added in code. A declared kind has no gesture at
+ * all.
  *
  * ## Why this file exists
  *
