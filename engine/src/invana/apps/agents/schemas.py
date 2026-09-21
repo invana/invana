@@ -17,7 +17,7 @@ class AgentCreate(BaseModel):
     # allow-list is an agent that can do nothing, which is never what is meant.
     envelope_from: str | None = Field(default=None, description="Seeded agent key to copy the envelope from.")
     workflow_spec: dict[str, Any] | None = None
-    # The roster this agent starts with, bound as part of creating it — the same
+    # The skills this agent starts with, bound as part of creating it — the same
     # shape as a spawned agent's bindings being named at spawn (BN4). Changing
     # them afterwards goes through `POST/DELETE …/agents/{id}/skills/{skill_id}`,
     # because a bind is a write with its own refusal (BN5 · BN6).
@@ -25,7 +25,7 @@ class AgentCreate(BaseModel):
     budget: dict[str, Any] = Field(default_factory=dict)
     policy: dict[str, Any] = Field(default_factory=dict)
     # The third bound, picked while the agent is authored (C2). Null is
-    # *Everything, inside the guardrails* (RO5), which is what a seeded agent
+    # *Everything, inside the guardrails* (AG5), which is what a seeded agent
     # carries.
     lens_id: str | None = None
 
@@ -58,11 +58,11 @@ class AgentRead(BaseModel):
     lifetime: str
     instructions: str
     workflow_spec: dict[str, Any]
-    # Read through `skill_bindings` (BN6). Present here because the roster badge
+    # Read through `skill_bindings` (BN6). Present here because the skills badge
     # and the bindings picker both need it; not writable on this object.
     skill_ids: list[str]
-    # The third bound, beside the envelope and the budget (RO2 · RO6). The name
-    # rides with the id because the roster draws a chip per row and a list that
+    # The third bound, beside the envelope and the budget (AG2 · AG6). The name
+    # rides with the id because the list draws a chip per row and a list that
     # has to resolve four ids to four names draws none of them.
     lens_id: str | None = None
     lens_name: str | None = None
@@ -80,7 +80,7 @@ class AgentRead(BaseModel):
 class AgentListResponse(BaseModel):
     items: list[AgentRead]
     total: int
-    #: ``{agent_id: usd}`` since the first of the month — what the roster draws
+    #: ``{agent_id: usd}`` since the first of the month — what the list draws
     #: against ``max_cost_usd_month`` (C10). A **sidecar map, not a field on the
     #: agent**: it is a grouped read over ``task_runs``, which this band may not
     #: touch, and an agent with no priced run is absent rather than zero — a

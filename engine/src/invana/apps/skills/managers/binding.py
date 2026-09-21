@@ -52,13 +52,13 @@ class BindCheck(Protocol):
 class SkillBindingManager:
     """Stateless. The session is the first argument of every method."""
 
-    querysets = SkillBindingQuerySet()
+    skill_bindings_qs = SkillBindingQuerySet()
 
     async def skill_ids_for_agent(self, session: AsyncSession, *, agent_id: str) -> list[str]:
-        return await self.querysets.skill_ids_for_agent(session, agent_id=agent_id)
+        return await self.skill_bindings_qs.skill_ids_for_agent(session, agent_id=agent_id)
 
     async def agent_ids_for_skill(self, session: AsyncSession, *, skill_id: str) -> list[str]:
-        return await self.querysets.agent_ids_for_skill(session, skill_id=skill_id)
+        return await self.skill_bindings_qs.agent_ids_for_skill(session, skill_id=skill_id)
 
     async def bind(
         self,
@@ -73,14 +73,14 @@ class SkillBindingManager:
         """Offer a skill to an agent.
 
         Binding what is already bound is a conflict rather than a silent
-        no-op: the caller believes it is changing the roster, and it is not.
+        no-op: the caller believes it is changing the bindings, and it is not.
 
         ``check`` runs **before the row is written** and raises to refuse
         ([BN5](docs/for-developers/modules/skills/features/bindings.md)) — so a
         skill this agent could never run fails here, in front of the person
         binding it, rather than inside a run at 3am.
         """
-        existing = await self.querysets.get(session, skill_id=skill.id, agent_id=agent_id)
+        existing = await self.skill_bindings_qs.get(session, skill_id=skill.id, agent_id=agent_id)
         if existing is not None:
             raise ConflictError(f"'{skill.name}' is already offered to {agent_name}.")
 
@@ -88,7 +88,7 @@ class SkillBindingManager:
             await check(session, skill=skill, agent_id=agent_id, agent_name=agent_name)
 
         binding = SkillBinding(skill_id=skill.id, agent_id=agent_id, bound_by_id=actor_id)
-        await self.querysets.add(session, binding)
+        await self.skill_bindings_qs.add(session, binding)
         await emit_event(
             session,
             action=actions.AGENT_SKILL_BOUND,
@@ -112,11 +112,11 @@ class SkillBindingManager:
     ) -> None:
         """Take a skill back. The next run is not offered it; a run in flight
         already has its prompt ([BN3](docs/for-developers/modules/skills/features/bindings.md))."""
-        binding = await self.querysets.get(session, skill_id=skill.id, agent_id=agent_id)
+        binding = await self.skill_bindings_qs.get(session, skill_id=skill.id, agent_id=agent_id)
         if binding is None:
             raise NotFoundError(f"'{skill.name}' is not offered to {agent_name}.")
 
-        await self.querysets.delete(session, binding)
+        await self.skill_bindings_qs.delete(session, binding)
         await emit_event(
             session,
             action=actions.AGENT_SKILL_UNBOUND,

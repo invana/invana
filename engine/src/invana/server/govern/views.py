@@ -56,8 +56,8 @@ from invana.server.graphs.deps import require_graph_member, resolve_graph_by_use
 lenses = LensManager()
 touches = TouchManager()
 catalogue_resolver = CatalogueResolver()
-agent_queryset = AgentQuerySet()
-run_queryset = TaskRunQuerySet()
+agents_qs = AgentQuerySet()
+task_runs_qs = TaskRunQuerySet()
 
 
 def _read(
@@ -110,7 +110,7 @@ async def list_lenses(
         kind=kind.value if kind else None,
         include_unnamed=include_unnamed,
     )
-    usage = await run_queryset.usage_for_lenses(session, [lens.id for lens in items])
+    usage = await task_runs_qs.usage_for_lenses(session, [lens.id for lens in items])
     reads = [
         _read(
             lens,
@@ -140,7 +140,7 @@ async def get_lens(
     looks fine until a run refuses to open.
     """
     lens = await lenses.get(session, lens_id=lens_id, graph_id=graph.id)
-    runs, last, actors = await run_queryset.lens_usage(session, lens.id)
+    runs, last, actors = await task_runs_qs.lens_usage(session, lens.id)
     ceiling = await lenses.effective_guardrails(session, graph_id=graph.id)
     # A guardrail pinned on the Graph is already one of the contributors to the
     # ceiling, so composing it a second time would list it twice and decide
@@ -249,7 +249,7 @@ async def delete_lens(
         session,
         lens=lens,
         actor_id=user.id,
-        held_by=await agent_queryset.names_using_lens(session, lens.id),
+        held_by=await agents_qs.names_using_lens(session, lens.id),
         may_edit_guardrails=member.can_edit_guardrails,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -383,7 +383,7 @@ async def list_touches(
     stands now: a guardrail tightened since must not rewrite what a past answer
     was allowed to rest on ([GR3]).
     """
-    run = await run_queryset.get(session, run_id)
+    run = await task_runs_qs.get(session, run_id)
     if run is None or run.graph_id != graph.id:
         raise NotFoundError("Run not found.")
 
@@ -417,7 +417,7 @@ async def compare_runs(
     """
     sides = []
     for run_id in (a, b):
-        run = await run_queryset.get(session, run_id)
+        run = await task_runs_qs.get(session, run_id)
         if run is None or run.graph_id != graph.id:
             raise NotFoundError("Run not found.")
         lens = None
@@ -433,7 +433,7 @@ async def compare_runs(
     diff = await touches.compare(session, run_a=a, run_b=b)
     by_run = {
         run_id: sorted(addresses)
-        for run_id, addresses in (await touches.querysets.addresses_for_runs(session, [a, b])).items()
+        for run_id, addresses in (await touches.touches_qs.addresses_for_runs(session, [a, b])).items()
     }
 
     return CompareRead(

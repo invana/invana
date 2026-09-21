@@ -1,6 +1,6 @@
-"""Paths for the agent roster.
+"""Paths for the agents list.
 
-``/api/v1/u/{username}/{graphSlug}/agents`` — the roster
+``/api/v1/u/{username}/{graphSlug}/agents`` — the list
 ``/api/v1/u/{username}/{graphSlug}``        — the Graph's default agent
 
 Defines no function — path to view, nothing else.

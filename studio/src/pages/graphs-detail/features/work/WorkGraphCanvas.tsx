@@ -691,7 +691,7 @@ const LEGENDS: Record<CanvasKind, { keys: LegendKey[]; note: string }> = {
 		// Three kinds of node live here, and a click means something different on
 		// each — so the legend says which, rather than leaving a user to find out
 		// by being navigated somewhere they did not expect.
-		note: "An agent selects into the roster. A task opens in Tasks — this panel has no row for it. A person has no surface in MVP. An edge is an event: selecting one says what happened, for whom, and why.",
+		note: "An agent selects into the agents list. A task opens in Tasks — this panel has no row for it. A person has no surface in MVP. An edge is an event: selecting one says what happened, for whom, and why.",
 	},
 	data: { keys: [], note: "" },
 	model: { keys: [], note: "" },

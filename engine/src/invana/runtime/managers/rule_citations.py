@@ -27,35 +27,37 @@ from invana.runtime.querysets import TaskRunQuerySet
 
 
 class RuleCitationManager:
-    querysets = TaskRunQuerySet()
+    task_runs_qs = TaskRunQuerySet()
     rules = RuleManager()
 
     async def counts_for(self, session: AsyncSession, *, graph_id: str, rules: list[Rule]) -> dict[str, int]:
         """Citations per rule, for a list surface — one query, not one per row."""
         versions_by_rule = await self.rules.version_ids(session, rules=rules)
-        return await self.querysets.rule_citation_counts(session, graph_id=graph_id, versions_by_rule=versions_by_rule)
+        return await self.task_runs_qs.rule_citation_counts(
+            session, graph_id=graph_id, versions_by_rule=versions_by_rule
+        )
 
     async def for_rule(self, session: AsyncSession, *, rule: Rule, graph_id: str, limit: int) -> RuleCitationsResponse:
-        versions = await self.rules.versions.list_for_rule(session, rule.id)
+        versions = await self.rules.versions_qs.list_for_rule(session, rule.id)
         by_version = {v.id: (v.version, v.statement) for v in versions}
         version_ids = list(by_version)
-        counts = await self.querysets.rule_citation_counts(
+        counts = await self.task_runs_qs.rule_citation_counts(
             session, graph_id=graph_id, versions_by_rule={rule.id: version_ids}
         )
         # The other half of RU7's pair: steps that had *any* version of this
         # rule in context. Offered minus cited is *never cited*, which is what
         # the evidence loop reads — and what nothing could say while only one of
         # the two columns was ever queried (RU9).
-        offers = await self.querysets.rule_offer_counts(
+        offers = await self.task_runs_qs.rule_offer_counts(
             session, graph_id=graph_id, versions_by_rule={rule.id: version_ids}
         )
         # One count per wording, asked of the record rather than tallied from
         # `items` below — that list is a bounded window, and a total taken from
         # a page is a different number wearing the same label (RU10).
-        per_version = await self.querysets.rule_citation_counts(
+        per_version = await self.task_runs_qs.rule_citation_counts(
             session, graph_id=graph_id, versions_by_rule={v: [v] for v in version_ids}
         )
-        rows = await self.querysets.steps_citing(session, graph_id=graph_id, version_ids=version_ids, limit=limit)
+        rows = await self.task_runs_qs.steps_citing(session, graph_id=graph_id, version_ids=version_ids, limit=limit)
 
         items = []
         for row in rows:

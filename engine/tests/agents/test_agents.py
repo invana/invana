@@ -1,4 +1,4 @@
-"""Reading the roster seeds it, so a Graph older than agents grows them on being
+"""Reading the agents seeds them, so a Graph older than agents grows them on being
 looked at rather than in a data migration (`AgentManager.seed_agents`)."""
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ async def test_listing_an_unseeded_graph_seeds_it(session: AsyncSession, graph: 
     assert graph.default_agent_id is not None
 
 
-async def test_listing_twice_does_not_duplicate_the_roster(session: AsyncSession, graph: Graph):
+async def test_listing_twice_does_not_duplicate_the_agents(session: AsyncSession, graph: Graph):
     first = await AgentManager().list_agents(session, graph=graph)
     second = await AgentManager().list_agents(session, graph=graph)
     assert [a.id for a in first] == [a.id for a in second]
@@ -43,9 +43,9 @@ async def _world(session: AsyncSession, graph: Graph, *, key: str = "eu-h1", nam
 
 
 async def test_an_agent_is_authored_into_a_world_and_reads_it_back(session: AsyncSession, graph: Graph, user: User):
-    """The third bound, over the API it is drawn from (RO2 · A1).
+    """The third bound, over the API it is drawn from (AG2 · A1).
 
-    The *name* rides with the id because the roster draws a chip per row.
+    The *name* rides with the id because the list draws a chip per row.
     """
     world = await _world(session, graph)
     agent = await AgentManager().create_agent(

@@ -117,7 +117,7 @@ class TestFreezingTheLens:
             await freeze_lens(session, graph_id=graph.id, agent_id=None, lens_id="00000000-0000-0000-0000-000000000000")
 
     async def test_the_agents_own_world_composes_even_when_nobody_picked_one(self, session, graph, user, member):
-        """The third bound is in force on every run this agent opens (RO2).
+        """The third bound is in force on every run this agent opens (AG2).
 
         A world that only narrowed the runs somebody remembered to pick it for
         would not be a bound — and a child carries its parent's (DG9), so this

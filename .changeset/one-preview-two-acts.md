@@ -4,7 +4,7 @@
 
 Pausing an agent previews what it would disturb, item by item, the way retiring does (LC8 · LC10).
 
-Pause was one click on the roster row and one in the footer, and it blocks the same todos a retire
+Pause was one click on the agent row and one in the footer, and it blocks the same todos a retire
 blocks — the confirm was only on the act that happened to be permanent. It now opens the same dialog.
 
 One shape serves both acts: `GET …/agents/{id}/pause` and `GET …/agents/{id}/retire` return a

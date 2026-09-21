@@ -16,15 +16,15 @@ band said what was closed and not what the skill needed, so a plan reaching four
 on one read like a plan that only ever wanted that band. The refusal carries `layers`, in the
 plan's own order. An envelope refusal carries no strip: it is about a `step_key` and read no bands.
 
-**A standing names the agent's world.** A world changes *which model decides*, so the roster row
+**A standing names the agent's world.** A world changes *which model decides*, so the agent row
 says which one rather than asking the reader to hold the mapping. It is context and nothing else —
 the bind check reads guardrails and never worlds, so a world is drawn beside a refusal and never
 inside one.
 
 **A bound draft is bound, and offered to nothing.** A skill has no deactivation; the thing that
 keeps one out of a run is not publishing it. The chip says so and stays clickable, because binding
-a draft is how a roster is prepared before the text is ready. Beside it, the picker states what the
-roster costs — in characters, never in tokens.
+a draft is how a binding is prepared before the text is ready. Beside it, the picker states what the
+bindings cost — in characters, never in tokens.
 
 **A declared board kind with no body refuses by name.** `plan_runs` was the last kind falling
 through the page host's dashboard branch, so it drew a step dashboard and read as a defect in that

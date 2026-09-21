@@ -389,7 +389,7 @@ export function GraphDetailPage() {
 	// One piece of state per noun, held here rather than in each panel, because
 	// the panel and the canvas are two views of the same selection: clicking a
 	// task on the Plan canvas has to light the Plan tab's row, and clicking an
-	// agent node on a lineage has to light the roster.
+	// agent node on a lineage has to light the agents list.
 	const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
 		null,
 	);
@@ -608,7 +608,7 @@ export function GraphDetailPage() {
 	 *
 	 * - **A canvas is replaced only by its own panel's kind.** Switching from
 	 *   Projects to Agents swaps the plan for the lineage, because a plan drawn
-	 *   under the agent roster answers a question nobody asked. But switching
+	 *   under the agents list answers a question nobody asked. But switching
 	 *   between an agent's *envelope* and its *lineage* — both `agents` — is the
 	 *   panel's own choice and is left alone, which is what lets the Agent
 	 *   surface's tabs drive the canvas.
@@ -2273,7 +2273,7 @@ export function GraphDetailPage() {
 				onOpenBoard={openLensBoard}
 			/>
 		) : settingsPanel.section === "agents" ? (
-			// Agents holds the Roster over the LLMs as two drawers of one panel
+			// Agents holds the agents over the LLMs as two drawers of one panel
 			// (PM6 · GV18) — a provider is what an agent's cast resolves against,
 			// so it is read where agents are rather than in a tab of Settings.
 			<AgentsStackPanel

@@ -163,8 +163,8 @@ async def open_turn(
     opening = opening_for(agent, ask_kind=payload.mode) if agent is not None else None
     wf = MODELLER_GENERATE if is_modeller else (NL_QUERY if payload.mode == "nl" else QL_QUERY)
 
-    store = SessionMessageQuerySet()
-    user_seq = await store.next_seq(db, session_id=sess.id)
+    messages_qs = SessionMessageQuerySet()
+    user_seq = await messages_qs.next_seq(db, session_id=sess.id)
     user_msg = SessionMessage(session_id=sess.id, seq=user_seq, role=SessionMessageRole.user, content=payload.content)
     assistant_msg = SessionMessage(
         session_id=sess.id,
@@ -175,8 +175,8 @@ async def open_turn(
         mode="nl" if is_modeller else payload.mode,
         timeout_s=payload.timeout_s,
     )
-    await store.add(db, user_msg)
-    await store.add(db, assistant_msg)
+    await messages_qs.add(db, user_msg)
+    await messages_qs.add(db, assistant_msg)
 
     # The ask is columns on the run it opened, not a row of its own: every root
     # run had exactly one Thought, and two rows for one fact is a join every
@@ -256,7 +256,7 @@ async def freeze_lens(
     contributors = [await _lenses.effective_guardrails(db, graph_id=graph_id, agent_id=agent_id)]
 
     # The agent's own world, the third of its three bounds
-    # ([RO2](docs/for-developers/modules/agents/features/the-roster.md)). It
+    # ([AG2](docs/for-developers/modules/agents/features/author-an-agent.md)). It
     # composes whether or not the asker picked one, for the same reason the
     # guardrails do: it is in force on every run this agent opens, and an agent
     # bound to a world that only narrowed the runs somebody remembered to pick
@@ -264,9 +264,9 @@ async def freeze_lens(
     # ([DG9](docs/for-developers/modules/agents/features/delegation.md)), so the
     # narrowing travels down the tree with no second mechanism.
     if agent_id:
-        agent = await _agents.querysets.get(db, agent_id)
+        agent = await _agents.agents_qs.get(db, agent_id)
         if agent is not None and agent.lens_id:
-            own = await _lenses.querysets.get(db, agent.lens_id)
+            own = await _lenses.lenses_qs.get(db, agent.lens_id)
             if own is not None:
                 contributors.append(to_effective(own))
 
@@ -341,11 +341,11 @@ async def endpoint_for_run(db: AsyncSession, *, th: TaskRun) -> LLMEndpoint | No
     """
     params = th.params or {}
     if params.get("llm_model_id"):
-        found = await _endpoints.models.endpoint_by_model_row(db, params["llm_model_id"])
+        found = await _endpoints.models_qs.endpoint_by_model_row(db, params["llm_model_id"])
         if found is not None:
             return found
     if params.get("llm_provider_id"):
-        legacy = await LLMProviderManager().querysets.get(db, params["llm_provider_id"])
+        legacy = await LLMProviderManager().llm_providers_qs.get(db, params["llm_provider_id"])
         if legacy is not None and legacy.graph_id == th.graph_id:
             return await LLMProviderManager().first_endpoint(db, provider=legacy)
     try:
@@ -510,8 +510,8 @@ async def resume_turn(
         )
     wf = _workflow(run)
     start = int((run.cursor or {}).get("step", 0))
-    store = SessionMessageQuerySet()
-    user_seq = await store.next_seq(db, session_id=sess.id)
+    messages_qs = SessionMessageQuerySet()
+    user_seq = await messages_qs.next_seq(db, session_id=sess.id)
     user_msg = SessionMessage(session_id=sess.id, seq=user_seq, role=SessionMessageRole.user, content=answer)
     prev = await db.get(SessionMessage, run.assistant_message_id) if run.assistant_message_id else None
     assistant_msg = SessionMessage(
@@ -524,8 +524,8 @@ async def resume_turn(
         timeout_s=prev.timeout_s if prev else None,
         run_id=run.id,
     )
-    await store.add(db, user_msg)
-    await store.add(db, assistant_msg)
+    await messages_qs.add(db, user_msg)
+    await messages_qs.add(db, assistant_msg)
     run.assistant_message_id = assistant_msg.id
     run.status = RunStatus.queued.value
     run.finished_at = None
@@ -571,7 +571,7 @@ async def rerun_turn(
     # the message's own for a reply older than the runtime.
     prev = await TaskRunQuerySet().get(db, message.run_id) if message.run_id else None
     prior_lens_id = prev.lens_id if prev else None
-    if prior_lens_id is not None and await _lenses.querysets.get(db, prior_lens_id) is None:
+    if prior_lens_id is not None and await _lenses.lenses_qs.get(db, prior_lens_id) is None:
         # Refused rather than re-run wide. A re-run whose world has been deleted
         # since cannot honestly be a re-run: answering the same question under a
         # broader lens is a different question, and silently widening is the one

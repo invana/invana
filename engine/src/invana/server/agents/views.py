@@ -1,4 +1,4 @@
-"""HTTP views for the agent roster.
+"""HTTP views for the agents list.
 
 Parse, call one manager, serialise (migration-plan §4.1). Retirement, deletion
 and lineage go through ``runtime.managers.AgentLifecycleManager`` — they read
@@ -59,7 +59,7 @@ async def list_agents(
         items=reads,
         total=len(reads),
         default_agent_id=graph.default_agent_id,
-        # One grouped read for the whole roster, not one per row: the meter is
+        # One grouped read for the whole list, not one per row: the meter is
         # on every row, and a query per agent would be the shape the composite
         # index was built to avoid.
         spend_this_month=await lifecycle.spend_this_month(session, graph_id=graph.id),
@@ -234,7 +234,7 @@ async def bind_skill(
     A skill reaches a step only through a binding, and a binding names one
     skill and one agent — which is what gives a refusal something to name.
     Binding what is already bound is a 409: the caller believes it is changing
-    the roster, and it is not.
+    the bindings, and it is not.
 
     A skill this agent could **never** run is refused here rather than inside a
     run ([BN5](docs/for-developers/modules/skills/features/bindings.md)): if the

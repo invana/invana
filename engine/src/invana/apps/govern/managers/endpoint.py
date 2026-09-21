@@ -58,8 +58,8 @@ class NoEndpointError(ValidationError):
 
 
 class LLMEndpointManager:
-    models = LLMModelQuerySet()
-    lenses = LensQuerySet()
+    models_qs = LLMModelQuerySet()
+    lenses_qs = LensQuerySet()
     providers = LLMProviderManager()
     catalogue = Catalogue()
 
@@ -79,7 +79,7 @@ class LLMEndpointManager:
         **not** bypass the cast's check, because a pick is a resolution and not a
         widening ([GV6](docs/for-developers/modules/govern/spec.md)).
         """
-        offered = await self.models.endpoints_for_graph(session, graph_id)
+        offered = await self.models_qs.endpoints_for_graph(session, graph_id)
         if not offered:
             raise NoEndpointError("No LLM is configured for this graph — add a provider in Agents → LLMs.")
 
@@ -268,7 +268,7 @@ class LLMEndpointManager:
         read. Named lenses only, for the reason :meth:`worlds_naming` gives.
         """
         out: list[str] = []
-        for lens in await self.lenses.list_for_graph(session, graph_id):
+        for lens in await self.lenses_qs.list_for_graph(session, graph_id):
             if _names_endpoint(lens.rules, name) or _names_endpoint(lens.cast, name):
                 out.append(self._name_of(lens))
         return out
@@ -304,7 +304,7 @@ class LLMEndpointManager:
         rows it counts ([data model § 8](docs/for-developers/building-engine/govern-and-agents-data-model.md)).
         """
         out: list[str] = []
-        for lens in await self.lenses.list_for_graph(session, graph_id):
+        for lens in await self.lenses_qs.list_for_graph(session, graph_id):
             if address in (lens.cast or {}).values():
                 out.append(self._name_of(lens))
         return out

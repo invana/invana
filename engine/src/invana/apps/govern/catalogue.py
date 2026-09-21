@@ -86,7 +86,7 @@ class Catalogue:
 class CatalogueResolver:
     """Builds the catalogue for a Graph, from the rows that already exist."""
 
-    querysets = CatalogueQuerySet()
+    catalogue_qs = CatalogueQuerySet()
 
     async def resolve(self, session: AsyncSession, *, graph_id: str) -> Catalogue:
         participants: list[Participant] = []
@@ -101,7 +101,9 @@ class CatalogueResolver:
 
     async def _graph_data(self, session: AsyncSession, graph_id: str) -> list[Participant]:
         out: list[Participant] = []
-        for model_name, version_label, axes, properties in await self.querysets.published_versions(session, graph_id):
+        for model_name, version_label, axes, properties in await self.catalogue_qs.published_versions(
+            session, graph_id
+        ):
             label = f"{model_name}@{version_label}" if version_label else model_name
             out.append(
                 Participant(
@@ -115,7 +117,7 @@ class CatalogueResolver:
                     note="" if (axes or {}) else "none declared — whole, cannot slice",
                 )
             )
-        for stitch_name in await self.querysets.stitch_names(session, graph_id):
+        for stitch_name in await self.catalogue_qs.stitch_names(session, graph_id):
             out.append(
                 Participant(
                     address=f"{Layer.graph_data.value}/stitch/{stitch_name}",
@@ -136,7 +138,7 @@ class CatalogueResolver:
         what lets one address name one credential.
         """
         out: list[Participant] = []
-        for provider_name, model_id in await self.querysets.provider_models(session, graph_id):
+        for provider_name, model_id in await self.catalogue_qs.provider_models(session, graph_id):
             out.append(
                 Participant(
                     address=f"{Layer.llm.value}/{provider_name}/{model_id}",
@@ -159,7 +161,7 @@ class CatalogueResolver:
         caller's mistake rather than a refusal — an unaddressable participant
         cannot be governed and must not be quietly permitted.
         """
-        for row_id, name, model_id in await self.querysets.provider_rows(session, graph_id):
+        for row_id, name, model_id in await self.catalogue_qs.provider_rows(session, graph_id):
             if row_id == model_row_id:
                 return f"{Layer.llm.value}/{name}/{model_id}"
         return None
@@ -180,7 +182,9 @@ class CatalogueResolver:
         let its own *not narrowed* verdict widen a bound another model named.
         """
         out: list[ModelBinding] = []
-        for model_name, version_label, axes, type_names in await self.querysets.published_type_names(session, graph_id):
+        for model_name, version_label, axes, type_names in await self.catalogue_qs.published_type_names(
+            session, graph_id
+        ):
             address = model_address(model_name=model_name, version_label=version_label)
             if address == excluding:
                 continue
@@ -194,7 +198,7 @@ class CatalogueResolver:
         # ([GV24](docs/for-developers/modules/govern/spec.md)), so it is its own
         # binding, bounding the one edge type it writes. It carries no axes: a
         # stitch is permitted or denied whole, never sliced.
-        for stitch_name, edge_type in await self.querysets.stitch_bindings(session, graph_id):
+        for stitch_name, edge_type in await self.catalogue_qs.stitch_bindings(session, graph_id):
             out.append(ModelBinding(address=f"{Layer.graph_data.value}/stitch/{stitch_name}", types=(edge_type,)))
         return tuple(out)
 
@@ -205,7 +209,7 @@ class CatalogueResolver:
         :meth:`llm_address` exists: a run is checked at the address a rule was
         written against, or it is checked at nothing ([GV4]).
         """
-        found = await self.querysets.version_label(session, version_id)
+        found = await self.catalogue_qs.version_label(session, version_id)
         if found is None:
             return None
         model_name, version_label = found

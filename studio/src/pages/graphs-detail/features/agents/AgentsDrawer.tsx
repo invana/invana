@@ -1,5 +1,5 @@
 /**
- * A1 · the roster — every agent in the Graph, what bounds it, and what it is
+ * A1 · the agents — every agent in the Graph, what bounds it, and what it is
  * doing right now.
  *
  * *As a graph owner, I want to see every agent in this graph, who or what
@@ -9,13 +9,13 @@
  * **An agent binds no provider** ([PM1](../../../../../docs/for-developers/modules/agents/features/providers-and-models.md)).
  * It carries three bounds — an envelope, a budget and a **lens** — and the
  * lens's `cast` names the model. So the row draws the world it works in, not a
- * model id: `llm_config_id` is gone, and a roster that still printed a model
+ * model id: `llm_config_id` is gone, and a list that still printed a model
  * would be printing the one thing an agent no longer decides.
  *
  * Three things this drawer is careful about:
  *
  * - **Ephemeral agents are hidden, not absent.** A spawned helper exists for
- *   one task and would otherwise grow the roster without bound — but it is
+ *   one task and would otherwise grow the list without bound — but it is
  *   fully present in lineage and in the trace, so the toggle reveals rather
  *   than resurrects. Hidden ones are *counted* in the status bar.
  * - **A spawned agent nests under its parent.** The `└` gutter is the whole
@@ -87,7 +87,7 @@ const STATUS_OPTIONS = ["active", "paused", "retired"].map((value) => ({
 	label: value,
 }));
 
-export interface RosterDrawerProps {
+export interface AgentsDrawerProps {
 	ui: TaskDrawerUi;
 	username: string;
 	graphSlug: string;
@@ -106,17 +106,17 @@ export interface RosterDrawerProps {
 	defaultSize?: number | string;
 }
 
-export function rosterDrawerSection(
-	props: RosterDrawerProps,
+export function agentsDrawerSection(
+	props: AgentsDrawerProps,
 ): PanelStackSection {
 	const { ui, agentId, onOpenAgent, onNewAgent, defaultSize } = props;
 
 	return taskDrawerSection(
 		{
-			id: "roster",
+			id: "agents",
 			label: "Agents",
 			icon: Bot,
-			trail: agentId ? <RosterTrail {...props} /> : undefined,
+			trail: agentId ? <AgentsTrail {...props} /> : undefined,
 			onBack: () => onOpenAgent(null),
 			searchable: true,
 			searchPlaceholder: "Search agents",
@@ -124,14 +124,14 @@ export function rosterDrawerSection(
 				? [{ key: "new", name: "New agent", icon: Plus, onClick: onNewAgent }]
 				: undefined,
 			defaultSize,
-			children: ({ search }) => <RosterBody {...props} search={search} />,
+			children: ({ search }) => <AgentsBody {...props} search={search} />,
 		},
 		ui,
 	);
 }
 
 /** The drilled-in agent's name, resolved off the same list the drawer reads. */
-function RosterTrail({ username, graphSlug, agentId }: RosterDrawerProps) {
+function AgentsTrail({ username, graphSlug, agentId }: AgentsDrawerProps) {
 	const query = useAgentsQuery(username, graphSlug, {
 		includeEphemeral: true,
 		includeRetired: true,
@@ -140,7 +140,7 @@ function RosterTrail({ username, graphSlug, agentId }: RosterDrawerProps) {
 	return <>{agent?.name ?? "Agent"}</>;
 }
 
-function RosterBody({
+function AgentsBody({
 	username,
 	graphSlug,
 	agentId,
@@ -153,7 +153,7 @@ function RosterBody({
 	onOpenTask,
 	onNewAgent,
 	search,
-}: RosterDrawerProps & { search: string }) {
+}: AgentsDrawerProps & { search: string }) {
 	const [showEphemeral, setShowEphemeral] = useState(false);
 	const [kindFilter, setKindFilter] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
@@ -165,7 +165,7 @@ function RosterBody({
 		act: LifecycleAct;
 	} | null>(null);
 
-	// Always fetch the full roster (ephemeral included): the *count* of what is
+	// Always fetch the full list (ephemeral included): the *count* of what is
 	// hidden belongs in the status bar, so the filter has to happen here rather
 	// than at the endpoint.
 	const query = useAgentsQuery(username, graphSlug, {
@@ -189,9 +189,9 @@ function RosterBody({
 		enabled: selectedAgentId !== null,
 	});
 	// The subline names the provenance and the live work — both are questions
-	// the roster is opened to ask ("where did this come from?", "is anything
+	// the list is opened to ask ("where did this come from?", "is anything
 	// waiting on me?"). One unfiltered task list answers the counts for every
-	// row; the bound rides on the row's own record now (RO8), so nothing here
+	// row; the bound rides on the row's own record now (AG8), so nothing here
 	// resolves a second list to draw it.
 	const allTasks = useTasksQuery(username, graphSlug);
 	const liveOf = useMemo(() => {
@@ -209,7 +209,7 @@ function RosterBody({
 
 	const all = query.data?.items ?? [];
 	const defaultId = query.data?.default_agent_id ?? null;
-	// One grouped read for the whole roster, on the list response (C10).
+	// One grouped read for the whole list, on the list response (C10).
 	const spend = query.data?.spend_this_month ?? {};
 	const selected = all.find((a) => a.id === selectedAgentId) ?? null;
 	const openAgent = agentId
@@ -223,7 +223,7 @@ function RosterBody({
 
 	/**
 	 * Parents first, each followed by the helpers it spawned. Sorting the flat
-	 * list would scatter a family across the roster, which is exactly the thing
+	 * list would scatter a family across the list, which is exactly the thing
 	 * the `└` gutter exists to prevent.
 	 */
 	const ordered = useMemo(() => {
@@ -247,7 +247,7 @@ function RosterBody({
 		return out;
 	}, [all, showEphemeral, kindFilter, statusFilter]);
 
-	// The drilled-in agent replaces the roster inside this drawer — the envelope
+	// The drilled-in agent replaces the list inside this drawer — the envelope
 	// needs the room, and the LLMs drawer below keeps its place (G33).
 	if (openAgent) {
 		return (
@@ -354,7 +354,7 @@ function RosterBody({
 							subtitle={
 								<span className="flex min-w-0 items-center gap-1.5">
 									{/* The bound, on the row. `undefined` reads *Everything*,
-									    which is a state and not a blank (RO5). */}
+									    which is a state and not a blank (AG5). */}
 									<LensChip
 										lens={
 											agent.lens_name
@@ -523,7 +523,7 @@ function RosterBody({
 
 /**
  * `$1.84 of $40.00 this month` — spend against the ceiling it is bounded by
- * ([C10](../../../../../docs/for-developers/modules/agents/features/the-roster.md)),
+ * ([C10](../../../../../docs/for-developers/modules/agents/features/author-an-agent.md)),
  * *before* the ceiling is reached rather than after.
  *
  * **Absent is not zero.** An agent with no priced run this month is not in the
@@ -550,7 +550,7 @@ function spendLine(
 
 /**
  * `authored by ravi · 2 skills · 1 running` — provenance first, because the
- * question a roster is scanned for is *where did this come from*. The bound is
+ * question the list is scanned for is *where did this come from*. The bound is
  * drawn as a chip beside this, not written into it.
  */
 function agentSubline(
@@ -630,7 +630,7 @@ function AgentSummary({
 				) : null}
 			</PropertyRow>
 			<PropertyRow label="works in">
-				{/* The third bound, stated where the other two are read (RO6). */}
+				{/* The third bound, stated where the other two are read (AG6). */}
 				<LensChip
 					lens={
 						agent.lens_name

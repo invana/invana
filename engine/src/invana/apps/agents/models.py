@@ -9,8 +9,8 @@ prints; *bindings* (``skill_ids`` · ``workflow_spec``) — how it thinks;
 exists; and *bounds* (``workflow_spec`` · ``budget`` · ``lens_id``) —
 what it may do, what it may spend, and what it may see.
 
-Those last three are **the three bounds** the roster reads together
-(docs/for-developers/modules/agents/features/the-roster.md RO2 · RO6): they are
+Those last three are **the three bounds** the list reads together
+(docs/for-developers/modules/agents/features/author-an-agent.md AG2 · AG6): they are
 what a refusal names, so a surface showing two of them explains two-thirds of
 why a run was turned away.
 
@@ -42,7 +42,7 @@ def _new_id() -> str:
 
 
 class AgentKind(enum.StrEnum):
-    """Where the agent came from — the first thing the roster shows."""
+    """Where the agent came from — the first thing the list shows."""
 
     # Shipped with Invana and seeded per graph; not deletable.
     seeded = "seeded"
@@ -63,7 +63,7 @@ class AgentStatus(enum.StrEnum):
 class AgentLifetime(enum.StrEnum):
     persistent = "persistent"
     # Exists for the task it was spawned for; auto-retired when that closes,
-    # hidden from the roster by default, fully present in lineage (D4).
+    # hidden from the list by default, fully present in lineage (D4).
     ephemeral = "ephemeral"
 
 
@@ -153,9 +153,9 @@ class Agent(Base):
     budget: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     policy: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     # The third bound, beside the envelope and the budget: what this agent may
-    # see, use and send (docs/for-developers/modules/agents/features/the-roster.md RO2).
+    # see, use and send (docs/for-developers/modules/agents/features/author-an-agent.md AG2).
     # NULL reads *Everything*, inside the Graph's guardrails — never blank, because
-    # "nothing set" and "nothing permitted" must not look alike (RO5).
+    # "nothing set" and "nothing permitted" must not look alike (AG5).
     #
     # RESTRICT, not SET NULL: silently widening an agent because somebody deleted
     # the world it worked in is the opposite of what a bound is for. Deleting a
@@ -192,8 +192,8 @@ class Agent(Base):
     )
 
     #: The world named by ``lens_id``, eager for the same reason
-    #: ``bound_skills`` is: the roster reads the three bounds together
-    #: ([RO6](docs/for-developers/modules/agents/features/the-roster.md)), and a
+    #: ``bound_skills`` is: the list reads the three bounds together
+    #: ([AG6](docs/for-developers/modules/agents/features/author-an-agent.md)), and a
     #: bound that costs a second round trip is one a list quietly leaves out.
     #: **Read-only**: the bound is set by writing ``lens_id``, which is where the
     #: refusal and the event live.
@@ -203,7 +203,7 @@ class Agent(Base):
 
     @property
     def skill_ids(self) -> list[str]:
-        """What prompt assembly, delegation and the roster badge read.
+        """What prompt assembly, delegation and the skills badge read.
 
         Kept as a name so the readers did not all have to learn that the
         binding moved; what changed is that nothing can assign to it.
@@ -215,7 +215,7 @@ class Agent(Base):
         """The world's name, for the row that draws the third bound.
 
         ``None`` is *Everything, inside the guardrails*
-        ([RO5](docs/for-developers/modules/agents/features/the-roster.md)) — a
+        ([AG5](docs/for-developers/modules/agents/features/author-an-agent.md)) — a
         reader that renders it blank is reading *nothing permitted* into
         *nothing set*, which is the one confusion the bound exists to prevent.
         """

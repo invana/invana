@@ -231,9 +231,9 @@ class SkillDraftManager:
     """Stateless. The session is the first argument of every method."""
 
     skills = SkillManager()
-    plans = TaskPlanQuerySet()
-    clarifications = SkillClarificationQuerySet()
-    runs = TaskRunQuerySet()
+    plans_qs = TaskPlanQuerySet()
+    clarifications_qs = SkillClarificationQuerySet()
+    runs_qs = TaskRunQuerySet()
     seeder = BuiltinSkillSeeder()
     library = TaskPlanManager()
 
@@ -248,7 +248,7 @@ class SkillDraftManager:
         """
         await self.seeder.ensure_seeded(session, graph_id=graph_id)
         skills = await self.skills.list_for_graph(session, graph_id=graph_id)
-        drafts = await self.skills.versions.drafts_for_skills(session, [s.id for s in skills])
+        drafts = await self.skills.versions_qs.drafts_for_skills(session, [s.id for s in skills])
 
         # The row summarises the plan that is **offered** — the head's — and
         # falls back to the draft's for a skill nothing has published yet.
@@ -259,8 +259,8 @@ class SkillDraftManager:
             plan_id = head.plan_id if head is not None else (draft.plan_id if draft is not None else None)
             if plan_id:
                 plan_ids.append(plan_id)
-        tasks_by_plan = await self.plans.tasks_for_plans(session, plan_ids=plan_ids)
-        plans = {p.id: p for p in [await self.plans.get(session, pid) for pid in plan_ids] if p is not None}
+        tasks_by_plan = await self.plans_qs.tasks_for_plans(session, plan_ids=plan_ids)
+        plans = {p.id: p for p in [await self.plans_qs.get(session, pid) for pid in plan_ids] if p is not None}
 
         reads: list[SkillRead] = []
         for skill in skills:
@@ -321,7 +321,7 @@ class SkillDraftManager:
         for use in plan.uses or []:
             key = str(use.get("key", ""))
             version = int(use.get("version", 0))
-            newest = await self.plans.find_by_key(session, graph_id=plan.graph_id, key=key, version=None)
+            newest = await self.plans_qs.find_by_key(session, graph_id=plan.graph_id, key=key, version=None)
             out.append(
                 PlanUseRead(
                     key=key,
@@ -354,7 +354,7 @@ class SkillDraftManager:
         rests on ([SK29](docs/for-developers/modules/skills/features/authoring-a-skill.md)),
         so every caller states which of the three it is writing.
         """
-        return await self.plans.add(
+        return await self.plans_qs.add(
             session,
             TaskPlan(
                 graph_id=graph_id,
@@ -382,7 +382,7 @@ class SkillDraftManager:
         says how many steps a draw would discard.
         """
         plan = await self._new_plan(session, graph_id=graph_id, name=name, origin=PlanOrigin.generated.value)
-        await self.plans.add_tasks(
+        await self.plans_qs.add_tasks(
             session,
             [
                 Task(
@@ -401,15 +401,15 @@ class SkillDraftManager:
 
     async def copy_plan(self, session: AsyncSession, *, source_plan_id: str, graph_id: str, name: str) -> TaskPlan:
         """The draft's plan starts as what the last version drew (SK12)."""
-        source = await self.plans.tasks_for(session, plan_id=source_plan_id)
-        origin = await self.plans.get(session, source_plan_id)
+        source = await self.plans_qs.tasks_for(session, plan_id=source_plan_id)
+        origin = await self.plans_qs.get(session, source_plan_id)
         plan = await self._new_plan(
             session,
             graph_id=graph_id,
             name=name,
             origin=(origin.origin if origin is not None else PlanOrigin.generated.value),
         )
-        await self.plans.add_tasks(
+        await self.plans_qs.add_tasks(
             session,
             [
                 Task(
@@ -433,20 +433,20 @@ class SkillDraftManager:
         """Replace a draft's nodes — what ``draft_plan`` writes, and what a
         hand-edit writes. The rows go and come back rather than being patched:
         a redraw is a revision of the whole shape, not a merge (SK12)."""
-        plan = await self.plans.get(session, version.plan_id)
+        plan = await self.plans_qs.get(session, version.plan_id)
         if plan is None:  # pragma: no cover - a FK guarantees it
             raise NotFoundError("This version has no plan.")
-        await self.plans.clear_tasks(session, plan_id=plan.id)
+        await self.plans_qs.clear_tasks(session, plan_id=plan.id)
         for ordinal, task in enumerate(tasks):
             task.task_plan_id = plan.id
             task.ordinal = ordinal
-        await self.plans.add_tasks(session, tasks)
+        await self.plans_qs.add_tasks(session, tasks)
         return plan
 
     async def mark_authored(self, session: AsyncSession, *, version: SkillVersion) -> None:
         """A hand-edit flips ``origin`` (SK7). Regenerating from the prose after
         this is offered, never automatic, and says what it would discard."""
-        plan = await self.plans.get(session, version.plan_id)
+        plan = await self.plans_qs.get(session, version.plan_id)
         if plan is not None:
             plan.origin = PlanOrigin.authored.value
             await session.flush()
@@ -465,7 +465,7 @@ class SkillDraftManager:
         # an argument holds `{}` while its own steps bind it.
         await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
 
-        plans = await self.plans.list_for_graph(session, graph_id=graph_id)
+        plans = await self.plans_qs.list_for_graph(session, graph_id=graph_id)
         newest: dict[str, TaskPlan] = {}
         for plan in plans:
             if not plan.reusable or not plan.key:
@@ -474,7 +474,7 @@ class SkillDraftManager:
             if held is None or plan.version > held.version:
                 newest[plan.key] = plan
 
-        rows = await self.plans.tasks_for_plans(session, plan_ids=[p.id for p in newest.values()])
+        rows = await self.plans_qs.tasks_for_plans(session, plan_ids=[p.id for p in newest.values()])
         out: list[InlinablePlan] = []
         for plan in sorted(newest.values(), key=lambda p: p.key or ""):
             tasks = rows.get(plan.id) or []
@@ -529,7 +529,7 @@ class SkillDraftManager:
 
             key, _, raw_version = row.uses.partition("@")
             version = int(raw_version) if raw_version.isdigit() else None
-            plan = await self.plans.find_by_key(session, graph_id=graph_id, key=key, version=version)
+            plan = await self.plans_qs.find_by_key(session, graph_id=graph_id, key=key, version=version)
             if plan is None:
                 raise ValidationError(
                     f"Step {index + 1} inlines '{row.uses}', which is not a plan this Graph can offer. "
@@ -547,7 +547,7 @@ class SkillDraftManager:
             except ArgError as wrong:
                 raise ValidationError(f"Step {index + 1} inlines '{row.uses}': {wrong}") from None
 
-            inlined = await self.plans.tasks_for(session, plan_id=plan.id)
+            inlined = await self.plans_qs.tasks_for(session, plan_id=plan.id)
             if not inlined:
                 raise ValidationError(f"'{row.uses}' has no steps, and an empty plan is not a plan.")
 
@@ -709,7 +709,7 @@ class SkillDraftManager:
 
         await self.rewrite(session, version=draft, tasks=rows)
         await self.mark_authored(session, version=draft)
-        plan = await self.plans.get(session, draft.plan_id)
+        plan = await self.plans_qs.get(session, draft.plan_id)
         if plan is not None:
             # What this plan **spent**, beside what each row came from, so
             # *what will this do for me* is answerable without opening the
@@ -721,10 +721,10 @@ class SkillDraftManager:
     async def view(self, session: AsyncSession, *, version: SkillVersion) -> PlanView:
         """The plan as nodes and edges, each node carrying its **layer** and the
         sentence it was drawn from."""
-        plan = await self.plans.get(session, version.plan_id)
+        plan = await self.plans_qs.get(session, version.plan_id)
         if plan is None:  # pragma: no cover - a FK guarantees it
             raise NotFoundError("This version has no plan.")
-        tasks = await self.plans.tasks_for(session, plan_id=plan.id)
+        tasks = await self.plans_qs.tasks_for(session, plan_id=plan.id)
         nodes, edges = dag_for(tasks)
         spans = {t.key: (t.source_span, t.form, t.source_plan_key) for t in tasks}
         for node in nodes:
@@ -803,7 +803,7 @@ class SkillDraftManager:
         draft = await self.ensure_draft(session, skill=skill)
         await self.skills.update_draft(session, draft=draft, payload=payload)
         published = await self.skills.publish_draft(session, skill=skill, draft=draft, actor_id=actor_id)
-        plan = await self.plans.get(session, published.plan_id)
+        plan = await self.plans_qs.get(session, published.plan_id)
         if plan is not None:
             # Provenance, N:M — the skill version this plan was drawn from (SK8).
             plan.source_skill_version_ids = [published.id]
@@ -835,7 +835,7 @@ class SkillDraftManager:
             await self.skills.update_draft(session, draft=draft, payload=wanted)
             await self.skills.update(session, skill=skill, payload=SkillUpdate(name=payload.name), actor_id=actor_id)
             await self.skills.publish_draft(session, skill=skill, draft=draft, actor_id=actor_id)
-            plan = await self.plans.get(session, draft.plan_id)
+            plan = await self.plans_qs.get(session, draft.plan_id)
             if plan is not None:
                 plan.source_skill_version_ids = [draft.id]
                 await session.flush()
@@ -864,13 +864,13 @@ class SkillDraftManager:
 
     async def drawing(self, session: AsyncSession, *, version_id: str) -> Drawing | None:
         """What the planner needs to read: the prose, and what is already settled."""
-        version = await self.skills.versions.get(session, version_id)
+        version = await self.skills.versions_qs.get(session, version_id)
         if version is None:
             return None
-        skill = await self.skills.querysets.get(session, version.skill_id)
+        skill = await self.skills.skills_qs.get(session, version.skill_id)
         if skill is None:  # pragma: no cover - a FK guarantees it
             return None
-        rows = await self.clarifications.list_for_version(session, version.id)
+        rows = await self.clarifications_qs.list_for_version(session, version.id)
         return Drawing(
             version=version,
             name=skill.name,
@@ -914,7 +914,7 @@ class SkillDraftManager:
             elif len(sentence.candidates) > 1 and subject.asked < cap:
                 # It stops here. Nothing is written, and the question sits
                 # against the sentence until someone answers it (C10 · SK26).
-                row = await self.clarifications.add(
+                row = await self.clarifications_qs.add(
                     session,
                     SkillVersionClarification(
                         skill_version_id=version.id,
@@ -992,7 +992,7 @@ class SkillDraftManager:
             )
         await self.rewrite(session, version=version, tasks=rows)
         # It was drawn, so it is the planner's until someone edits it (SK7).
-        plan = await self.plans.get(session, version.plan_id)
+        plan = await self.plans_qs.get(session, version.plan_id)
         if plan is not None:
             plan.origin = PlanOrigin.generated.value
             await session.flush()
@@ -1031,7 +1031,7 @@ class SkillDraftManager:
         ([SK11](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
         """
         draft = await self.ensure_draft(session, skill=skill)
-        row = await self.clarifications.get(session, clarification_id)
+        row = await self.clarifications_qs.get(session, clarification_id)
         if row is None or row.skill_version_id != draft.id:
             raise NotFoundError("That question is not open on this draft.")
         if not any(option.get("step_key") == answer for option in row.options or []) and answer != "none":
@@ -1047,12 +1047,12 @@ class SkillDraftManager:
 
     async def _draft_read(self, session: AsyncSession, *, draft: SkillVersion) -> SkillDraftRead:
         plan = await self.plan_read(session, version=draft)
-        rows = await self.clarifications.list_for_version(session, draft.id)
+        rows = await self.clarifications_qs.list_for_version(session, draft.id)
         reads = [SkillClarificationRead.model_validate(r) for r in rows]
-        skill = await self.skills.querysets.get(session, draft.skill_id)
+        skill = await self.skills.skills_qs.get(session, draft.skill_id)
         drawing, refusal = None, None
         if skill is not None:
-            drawing = await self.runs.drawing_skill_version(session, graph_id=skill.graph_id, version_id=draft.id)
+            drawing = await self.runs_qs.drawing_skill_version(session, graph_id=skill.graph_id, version_id=draft.id)
             if drawing is None:
                 refusal = await self._refusal(session, graph_id=skill.graph_id, version_id=draft.id)
         return SkillDraftRead(
@@ -1073,10 +1073,10 @@ class SkillDraftManager:
         rows is a newer run, so this clears itself
         ([SK31](docs/for-developers/modules/skills/features/authoring-a-skill.md)).
         """
-        run = await self.runs.last_draw_of_skill_version(session, graph_id=graph_id, version_id=version_id)
+        run = await self.runs_qs.last_draw_of_skill_version(session, graph_id=graph_id, version_id=version_id)
         if run is None:
             return None
-        for node in await self.runs.nodes_of(session, run_id=run.id):
+        for node in await self.runs_qs.nodes_of(session, run_id=run.id):
             reasons = (node.output or {}).get("refused") if node.step_key == "draft_plan" else None
             if reasons:
                 return SkillDrawRefusal(run_id=run.id, reasons=[str(r) for r in reasons])
@@ -1091,7 +1091,7 @@ class SkillDraftManager:
         plan_id = draft.plan_id
         await session.delete(draft)
         await session.flush()
-        plan = await self.plans.get(session, plan_id)
+        plan = await self.plans_qs.get(session, plan_id)
         if plan is not None:
             await session.delete(plan)
             await session.flush()

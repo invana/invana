@@ -104,7 +104,7 @@ interface Props {
 	 *
 	 * A task has no graph of its own until its run emits one, so the honest
 	 * canvas for a selected task is the plan it sits inside — and only the panel
-	 * knows which project that is, because the roster row does not carry it until
+	 * knows which project that is, because the agent row does not carry it until
 	 * the detail resolves.
 	 */
 	onProjectContext?: (projectKey: string | null) => void;

@@ -174,7 +174,7 @@ export function specFor(kind: string | undefined): CanvasKindSpec {
  * Five kinds are unambiguous, because every node is the same kind of thing as
  * the rows in the open panel. `lineage` breaks that — its nodes are agents,
  * people and tasks — so it is the one kind with a per-node branch (docs/for-developers/modules/agents/features/lineage.md):
- * an *agent* selects into the roster, a *task* navigates to Tasks, a *person*
+ * an *agent* selects into the agents list, a *task* navigates to Tasks, a *person*
  * is inert because MVP has no person surface.
  */
 export function clickBehaviour(

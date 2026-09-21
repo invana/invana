@@ -76,7 +76,7 @@ SKILL_DELETE = "skill.delete"
 # SK2). Editing the prose emits this, not ``skill.update`` — the old text still
 # exists and is still being resolved by the steps it was offered to.
 SKILL_PUBLISH = "skill.publish"
-# Who was offered what, and when the roster changed
+# Who was offered what, and when the bindings changed
 # (docs/for-developers/modules/skills/features/bindings.md C5). The target is the
 # agent, because the binding is a fact about the agent's context; ``details``
 # names the skill.
@@ -167,7 +167,7 @@ AGENT_DELETE = "agent.delete"
 AGENT_SPAWN = "agent.spawn"  # an agent created an agent; actor_kind = agent
 AGENT_SET_DEFAULT = "agent.set_default"  # the graph's default agent
 # The third bound moved: which world this agent works in
-# ([RO2](docs/for-developers/modules/agents/features/the-roster.md)). Its own
+# ([AG2](docs/for-developers/modules/agents/features/author-an-agent.md)). Its own
 # action, because widening an agent back to *Everything* is the line of the
 # audit an auditor comes looking for.
 AGENT_LENS_SET = "agent.lens_set"

@@ -1,7 +1,7 @@
 """Agent lifecycle and lineage (docs/for-developers/modules/work/spec.md, § 7) — the parts that protect the trace.
 
 Retire is not delete, a seeded agent is not deletable, and a spawned child's
-reach is its parent's reach or narrower. Those three are what keep the roster
+reach is its parent's reach or narrower. Those three are what keep the list
 honest once agents start making agents.
 """
 
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.asyncio
 
 
 class TestSeeding:
-    async def test_an_atlas_is_born_with_a_roster_and_a_default(self, session, graph):
+    async def test_an_atlas_is_born_with_agents_and_a_default(self, session, graph):
         created = await AgentManager().seed_agents(session, graph=graph)
         await session.flush()
         assert {a.key for a in created} == {"explorer", "ql-query", "modeller", "coordinator"}

@@ -210,7 +210,7 @@ export function AgentDetail({
 
 	// Opening an agent opens its envelope. The tab handler below only fires on a
 	// *change*, so without this the surface mounts on `Agent` with whatever the
-	// roster had drawn still on the canvas — the panel and the canvas describing
+	// list had drawn still on the canvas — the panel and the canvas describing
 	// two different things.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: run per agent, not per handler identity
 	useEffect(() => {
@@ -237,15 +237,18 @@ export function AgentDetail({
 			? (skills.data?.items.find((s) => s.id === refusedFor) ?? null)
 			: null;
 	/**
-	 * What this roster costs, and what is bound but offered to nothing.
+	 * What the bindings cost, and what is bound but offered to nothing.
 	 *
 	 * Binding everything is allowed, and the cost of it is prose in every
-	 * prompt — so the picker states it rather than leaving a roster that grew
+	 * prompt — so the picker states it rather than leaving a bound set that grew
 	 * one chip at a time to nobody's count (BN15). It counts **characters**, a
 	 * measurement of prose already fetched; never tokens, which are the model's
 	 * tokenizer's and would be read as exact.
 	 */
-	const roster = rosterCost(skills.data?.items ?? [], agent.skill_ids ?? []);
+	const bindings = bindingsCost(
+		skills.data?.items ?? [],
+		agent.skill_ids ?? [],
+	);
 	const lineage = useAgentLineageQuery(username, graphSlug, agent.id);
 	const tasks = useTasksQuery(username, graphSlug, { assignee: agent.id });
 	// What this agent has actually run. A record, never a setting — so it keeps
@@ -351,7 +354,7 @@ export function AgentDetail({
 									className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
 								>
 									{/* Never a blank: *nothing set* and *nothing permitted* must
-									    not look alike (RO5). */}
+									    not look alike (AG5). */}
 									<option value="">Everything, inside the guardrails</option>
 									{worlds.map((world) => (
 										<option key={world.id} value={world.id}>
@@ -426,7 +429,7 @@ export function AgentDetail({
 												    out of a run is not publishing it — so a bound draft is
 												    bound and offered to nothing, and the chip says which
 												    (BN14). It stays clickable: binding a draft is how a
-												    roster is prepared before the text is ready. */}
+												    binding is prepared before the text is ready. */}
 												{skill.is_draft ? (
 													<span className="ml-1 text-muted-foreground">
 														draft
@@ -448,9 +451,9 @@ export function AgentDetail({
 										subject={refusedSkill.name}
 									/>
 								) : null}
-								{roster.bound > 0 ? (
+								{bindings.bound > 0 ? (
 									<p className="mt-1.5 text-sm text-muted-foreground">
-										{roster.sentence}
+										{bindings.sentence}
 									</p>
 								) : null}
 							</div>
@@ -835,7 +838,7 @@ export function AgentDetail({
  * rather than folded into the cost: counting a draft's prose would report a
  * prompt that is never assembled.
  */
-function rosterCost(
+function bindingsCost(
 	skills: Skill[],
 	boundIds: string[],
 ): { bound: number; sentence: string } {

@@ -37,13 +37,13 @@ from invana.runtime.querysets import TaskRunQuerySet
 
 
 class AgentLifecycleManager:
-    agents = AgentQuerySet()
-    roster = AgentManager()
-    runs = TaskRunQuerySet()
+    agents_qs = AgentQuerySet()
+    agent_rules = AgentManager()
+    runs_qs = TaskRunQuerySet()
 
     async def spend_this_month(self, session: AsyncSession, *, graph_id: str) -> dict[str, float]:
-        """``{agent_id: usd}`` since the first of the month, for the roster's
-        meter ([C10](docs/for-developers/modules/agents/features/the-roster.md)).
+        """``{agent_id: usd}`` since the first of the month, for the list's
+        meter ([C10](docs/for-developers/modules/agents/features/author-an-agent.md)).
 
         It lives here rather than in ``apps/agents`` because it reads
         ``task_runs``, which an app may not (migration-plan §18.1.1). The window
@@ -53,7 +53,7 @@ class AgentLifecycleManager:
         """
         now = datetime.now(UTC)
         since = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        return await self.runs.spend_by_agent(session, graph_id=graph_id, since=since)
+        return await self.runs_qs.spend_by_agent(session, graph_id=graph_id, since=since)
 
     async def preview(self, session: AsyncSession, *, agent: Agent, act: LifecycleAct) -> LifecyclePreview:
         """The open work this act would disturb, item by item.
@@ -68,7 +68,7 @@ class AgentLifecycleManager:
         """
         items: list[LifecycleItem] = []
 
-        for run in await self.runs.in_flight_for_agent(session, agent_id=agent.id):
+        for run in await self.runs_qs.in_flight_for_agent(session, agent_id=agent.id):
             items.append(
                 LifecycleItem(
                     kind="run",
@@ -79,7 +79,7 @@ class AgentLifecycleManager:
                 )
             )
 
-        for task in await self.roster._open_tasks(session, agent=agent):
+        for task in await self.agent_rules._open_tasks(session, agent=agent):
             # `_block_open_tasks` leaves a task in review alone, and retiring
             # does not: the same row, two answers, which is the whole argument
             # for showing the items rather than the count (LC9).
@@ -132,7 +132,7 @@ class AgentLifecycleManager:
         if run_ask is not None:
             raise ConflictError(f"'{agent.name}' has already run_ask; retire it instead so its trace still resolves.")
         name, graph_id, agent_id = agent.name, agent.graph_id, agent.id
-        await self.agents.delete(session, agent)
+        await self.agents_qs.delete(session, agent)
         await emit_event(
             session,
             action=actions.AGENT_DELETE,
@@ -148,7 +148,7 @@ class AgentLifecycleManager:
         """Close out the agents a task's runs spawned (docs/for-developers/modules/work/spec.md).
 
         An ephemeral agent exists for the task it was spawned for; when that task
-        closes it is retired automatically, hidden from the roster, and still fully
+        closes it is retired automatically, hidden from the list, and still fully
         present in lineage and the trace.
         """
         run_ids = (await session.execute(select(TaskRun.id).where(TaskRun.todo_id == task_id))).scalars().all()
@@ -179,7 +179,7 @@ class AgentLifecycleManager:
         drawing, which is why
         a click has to branch on the node's kind.
         """
-        store = self.agents
+        agents_qs = self.agents_qs
         nodes: dict[str, AgentNode] = {}
         edges: list[AgentEdge] = []
 
@@ -200,7 +200,7 @@ class AgentLifecycleManager:
         seen_up: set[str] = set()
         while node is not None and node.parent_agent_id and node.parent_agent_id not in seen_up:
             seen_up.add(node.parent_agent_id)
-            parent = await store.get(session, node.parent_agent_id)
+            parent = await agents_qs.get(session, node.parent_agent_id)
             if parent is None:
                 break
             add_agent(parent)
@@ -218,7 +218,7 @@ class AgentLifecycleManager:
         frontier = [agent]
         while frontier:
             current = frontier.pop()
-            for child in await store.children(session, current.id):
+            for child in await agents_qs.children(session, current.id):
                 if child.id in nodes:
                     continue
                 add_agent(child)
@@ -237,7 +237,7 @@ class AgentLifecycleManager:
         # person node is inert on the canvas — MVP has no person surface — but it
         # is what makes "who set this in motion" legible at a glance.
         for a in list(nodes.values()):
-            source_agent = await store.get(session, a.id)
+            source_agent = await agents_qs.get(session, a.id)
             if source_agent is None or source_agent.created_by_kind != "user" or not source_agent.created_by_id:
                 continue
             user = await session.get(User, source_agent.created_by_id)

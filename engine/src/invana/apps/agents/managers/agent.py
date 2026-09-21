@@ -1,7 +1,7 @@
-"""Agent roster rules — seeding, creation, status and the default.
+"""Rules for a Graph's agents — seeding, creation, status and the default.
 
 A **seeded** agent cannot be renamed or deleted; it is retired instead. That is
-what keeps a Graph's starting roster recognisable across upgrades.
+what keeps a Graph's starting agents recognisable across upgrades.
 
 Retirement, deletion and lineage read `runs` and live in
 `runtime/managers/agent_lifecycle.py` — an app may not import the runtime
@@ -34,9 +34,9 @@ from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, diff_changed_fields, emit_event
 
-"""Service layer for agents — the roster, the lifecycle, and lineage."""
+"""Service layer for agents — the agents, the lifecycle, and lineage."""
 
-# No ``skill_ids``: the roster is `skill_bindings`, and binding is its own write
+# No ``skill_ids``: the bindings live in `skill_bindings`, and binding is its own write
 # with its own refusal and its own event (BN6).
 _UPDATABLE = ["name", "description", "instructions", "workflow_spec", "budget", "policy"]
 
@@ -56,8 +56,8 @@ def agent_actor(agent: Agent) -> dict:
 
 
 class AgentManager:
-    querysets = AgentQuerySet()
-    tasks = TaskQuerySet()
+    agents_qs = AgentQuerySet()
+    tasks_qs = TaskQuerySet()
     # Binding is Skills' rule, called from here rather than reimplemented: this
     # package writes no `skill_bindings` row of its own (BN6).
     skills = SkillManager()
@@ -69,13 +69,13 @@ class AgentManager:
     async def seed_agents(self, session: AsyncSession, *, graph: Graph) -> list[Agent]:
         """Give a graph the agents it is born with, idempotently.
 
-        Called at graph creation and again on the first read of the roster, so an
+        Called at graph creation and again on the first read of the agents, so an
         graph created before agents existed grows them the moment it is looked at
         rather than needing a data migration to be re-run.
         """
         created: list[Agent] = []
         for seeded in SEEDED_AGENTS:
-            existing = await self.querysets.get_by_key(session, graph_id=graph.id, key=seeded.key)
+            existing = await self.agents_qs.get_by_key(session, graph_id=graph.id, key=seeded.key)
             if existing is not None:
                 continue
             agent = Agent(
@@ -95,12 +95,12 @@ class AgentManager:
                 # the Graph offers ([PM14](docs/for-developers/modules/agents/features/providers-and-models.md)).
                 created_by_kind="system",
             )
-            await self.querysets.add(session, agent)
+            await self.agents_qs.add(session, agent)
             created.append(agent)
             if seeded.default and not graph.default_agent_id:
                 graph.default_agent_id = agent.id
         if graph.default_agent_id is None:
-            explorer = await self.querysets.get_by_key(session, graph_id=graph.id, key="explorer")
+            explorer = await self.agents_qs.get_by_key(session, graph_id=graph.id, key="explorer")
             if explorer is not None:
                 graph.default_agent_id = explorer.id
         return created
@@ -114,10 +114,10 @@ class AgentManager:
         """
         key = SURFACE_DEFAULT_AGENT.get(surface, "explorer")
         if key == "explorer" and graph.default_agent_id:
-            agent = await self.querysets.get(session, graph.default_agent_id)
+            agent = await self.agents_qs.get(session, graph.default_agent_id)
             if agent is not None and agent.graph_id == graph.id and agent.is_available:
                 return agent
-        return await self.querysets.get_by_key(session, graph_id=graph.id, key=key)
+        return await self.agents_qs.get_by_key(session, graph_id=graph.id, key=key)
 
     async def list_agents(
         self,
@@ -128,12 +128,12 @@ class AgentManager:
         include_retired: bool = False,
     ) -> list[Agent]:
         await self.seed_agents(session, graph=graph)
-        return await self.querysets.list_for_graph(
+        return await self.agents_qs.list_for_graph(
             session, graph.id, include_ephemeral=include_ephemeral, include_retired=include_retired
         )
 
     async def get_or_404(self, session: AsyncSession, *, agent_id: str, graph_id: str) -> Agent:
-        agent = await self.querysets.get(session, agent_id)
+        agent = await self.agents_qs.get(session, agent_id)
         if agent is None or agent.graph_id != graph_id:
             raise NotFoundError("Agent not found.")
         return agent
@@ -200,11 +200,11 @@ class AgentManager:
             created_by_id=actor.id,
         )
         try:
-            await self.querysets.add(session, agent)
+            await self.agents_qs.add(session, agent)
         except IntegrityError as exc:
             raise ConflictError(f"An agent named '{payload.name}' already exists in this graph.") from exc
 
-        # The roster this agent starts with, bound as part of creating it. Each
+        # The skills this agent starts with, bound as part of creating it. Each
         # one goes through the binding manager carrying the same `bind_check`
         # the standalone bind route uses, so a skill the envelope refuses
         # refuses the create rather than slipping in through a back door (BN5).
@@ -249,7 +249,7 @@ class AgentManager:
 
         # The bound moves on its own event, because *which world this agent
         # works in* is the one field on this object an auditor reads by itself
-        # (RO6). Set-ness, not None-ness: null here is `Everything`, chosen.
+        # (AG6). Set-ness, not None-ness: null here is `Everything`, chosen.
         lens_moved = "lens_id" in payload.model_fields_set and payload.lens_id != agent.lens_id
         if lens_moved:
             lens = await self.resolve_lens(session, graph_id=agent.graph_id, lens_id=payload.lens_id)
@@ -362,7 +362,7 @@ class AgentManager:
         return graph
 
     async def _open_tasks(self, session: AsyncSession, *, agent: Agent) -> list[Task]:
-        return await self.tasks.open_for_agent(session, graph_id=agent.graph_id, agent_id=agent.id)
+        return await self.tasks_qs.open_for_agent(session, graph_id=agent.graph_id, agent_id=agent.id)
 
     async def _block_open_tasks(self, session: AsyncSession, *, agent: Agent, reason: str) -> None:
         for task in await self._open_tasks(session, agent=agent):

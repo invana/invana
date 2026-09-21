@@ -34,7 +34,7 @@ What is deliberately **not** checked here:
   data*; which model it reads is decided inside the run. Refusing because one
   of the band's participants is denied would refuse on grounds the check cannot
   read ([BN7](docs/for-developers/modules/skills/features/bindings.md)).
-* **A spawn's roster.** A child's bindings are named at spawn, inside a run
+* **A spawn's bindings.** A child's bindings are named at spawn, inside a run
   ([BN4](docs/for-developers/modules/skills/features/bindings.md)) — refusing
   there would manufacture the 3am failure this check exists to prevent, and
   nobody typed it to be told. The child's narrowed envelope still refuses the
@@ -86,8 +86,8 @@ class Shut:
 class SkillBindManager:
     """Stateless. The session is the first argument of every method."""
 
-    agents = AgentQuerySet()
-    plans = TaskPlanQuerySet()
+    agents_qs = AgentQuerySet()
+    plans_qs = TaskPlanQuerySet()
     lenses = LensManager()
     catalogue = CatalogueResolver()
     bindings = SkillBindingManager()
@@ -120,7 +120,7 @@ class SkillBindManager:
         version = skill.current_version
         if version is None:
             return
-        tasks = await self.plans.tasks_for(session, plan_id=version.plan_id)
+        tasks = await self.plans_qs.tasks_for(session, plan_id=version.plan_id)
         await self.envelope_check(session, skill=skill, agent_id=agent_id, agent_name=agent_name, tasks=tasks)
         await self.lens_check(session, skill=skill, agent_id=agent_id, agent_name=agent_name, tasks=tasks)
 
@@ -149,7 +149,7 @@ class SkillBindManager:
         if version is None:
             return
         if tasks is None:
-            tasks = await self.plans.tasks_for(session, plan_id=version.plan_id)
+            tasks = await self.plans_qs.tasks_for(session, plan_id=version.plan_id)
 
         bands: list[Layer] = []
         for task in tasks:
@@ -228,7 +228,7 @@ class SkillBindManager:
         if version is None:
             return
 
-        agent = await self.agents.get(session, agent_id)
+        agent = await self.agents_qs.get(session, agent_id)
         if agent is None or not agent.workflow_spec:
             return
         envelope = Envelope.from_spec(agent.workflow_spec, budget=agent.effective_budget)
@@ -236,7 +236,7 @@ class SkillBindManager:
             return
 
         if tasks is None:
-            tasks = await self.plans.tasks_for(session, plan_id=version.plan_id)
+            tasks = await self.plans_qs.tasks_for(session, plan_id=version.plan_id)
         for task in tasks:
             if task.form == TaskForm.human.value or not task.step_key:
                 continue
@@ -278,11 +278,11 @@ class SkillBindManager:
         because that is what a guardrail pinned to an agent means.
         """
         version = skill.current_version
-        tasks = await self.plans.tasks_for(session, plan_id=version.plan_id) if version is not None else []
+        tasks = await self.plans_qs.tasks_for(session, plan_id=version.plan_id) if version is not None else []
         catalogue = await self.catalogue.resolve(session, graph_id=skill.graph_id) if tasks else None
-        agents = await self.agents.list_for_graph(session, skill.graph_id)
+        agents = await self.agents_qs.list_for_graph(session, skill.graph_id)
         bound_ids = set(await self.bindings.agent_ids_for_skill(session, skill_id=skill.id))
-        # One read for the whole roster, the same way the plan and the
+        # One read for the whole list, the same way the plan and the
         # catalogue are read once. The world is **context** on the row and never
         # a ground for a refusal — the check reads guardrails and never worlds
         # (BN12 · BN10) — so an agent whose lens has no name carries none.

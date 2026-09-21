@@ -83,7 +83,7 @@ async def test_a_published_version_cannot_be_edited_and_a_builtin_cannot_be_dele
     session: AsyncSession, graph: Graph, user: User
 ) -> None:
     await drafts.list_reads(session, graph_id=graph.id)  # seeds
-    builtin = await skills.querysets.by_name(session, graph_id=graph.id, name=BUILTIN_NAME)
+    builtin = await skills.skills_qs.by_name(session, graph_id=graph.id, name=BUILTIN_NAME)
 
     with pytest.raises(ValidationError):
         await skills.update_draft(

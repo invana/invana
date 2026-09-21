@@ -96,7 +96,7 @@ def to_effective(lens: Lens) -> Effective:
 
 
 class LensManager:
-    querysets = LensQuerySet()
+    lenses_qs = LensQuerySet()
 
     # ── reading ──────────────────────────────────────────────────────────────
 
@@ -108,10 +108,10 @@ class LensManager:
         kind: str | None = None,
         include_unnamed: bool = False,
     ) -> list[Lens]:
-        return await self.querysets.list_for_graph(session, graph_id, kind=kind, include_unnamed=include_unnamed)
+        return await self.lenses_qs.list_for_graph(session, graph_id, kind=kind, include_unnamed=include_unnamed)
 
     async def get(self, session: AsyncSession, *, lens_id: str, graph_id: str) -> Lens:
-        lens = await self.querysets.get(session, lens_id)
+        lens = await self.lenses_qs.get(session, lens_id)
         if lens is None or lens.graph_id != graph_id:
             # A scoping refusal reads as absent: the caller must not learn that
             # an id exists in a Graph they cannot see.
@@ -127,9 +127,9 @@ class LensManager:
         never widen it, which is checked when it is saved rather than composed
         away here.
         """
-        pinned = await self.querysets.guardrails_for_graph(session, graph_id)
+        pinned = await self.lenses_qs.guardrails_for_graph(session, graph_id)
         if agent_id:
-            pinned += await self.querysets.guardrails_for_agent(session, graph_id, agent_id)
+            pinned += await self.lenses_qs.guardrails_for_agent(session, graph_id, agent_id)
 
         return compose([to_effective(lens) for lens in pinned]) if pinned else Effective()
 
@@ -187,7 +187,7 @@ class LensManager:
             created_in_run_id=payload.created_in_run_id,
             created_by_id=actor_id,
         )
-        await self.querysets.add(session, lens)
+        await self.lenses_qs.add(session, lens)
         await emit_event(
             session,
             action=actions.LENS_CREATE,
@@ -317,7 +317,7 @@ class LensManager:
             as_of=lens.as_of,
             created_by_id=actor_id,
         )
-        await self.querysets.add(session, copy)
+        await self.lenses_qs.add(session, copy)
         await emit_event(
             session,
             action=actions.LENS_CREATE,
@@ -354,7 +354,7 @@ class LensManager:
                 "Point them somewhere else first."
             )
 
-        await self.querysets.delete(session, lens)
+        await self.lenses_qs.delete(session, lens)
         await emit_event(
             session,
             action=actions.LENS_DELETE,
@@ -396,7 +396,7 @@ class LensManager:
         if not cleaned:
             raise ValidationError("Name it to add it to Worlds.")
         key = slugify(cleaned)
-        if await self.querysets.get_by_key(session, graph_id, key) is not None:
+        if await self.lenses_qs.get_by_key(session, graph_id, key) is not None:
             raise ConflictError(f"A world called {cleaned!r} already exists in this Graph.")
         return key, cleaned
 

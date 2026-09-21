@@ -99,7 +99,7 @@ class BuiltinSkillSeeder:
     """Stateless. Idempotent by name, so a Graph converges on one copy."""
 
     skills = SkillManager()
-    plans = TaskPlanQuerySet()
+    plans_qs = TaskPlanQuerySet()
 
     async def ensure_seeded(self, session: AsyncSession, *, graph_id: str) -> Skill | None:
         """Write *Answer in natural language* into this Graph if it is absent.
@@ -108,11 +108,11 @@ class BuiltinSkillSeeder:
         renamed it has made it theirs, and seeding a second copy beside it would
         be the product arguing with them.
         """
-        existing = await self.skills.querysets.by_name(session, graph_id=graph_id, name=NAME)
+        existing = await self.skills.skills_qs.by_name(session, graph_id=graph_id, name=NAME)
         if existing is not None:
             return None
 
-        plan = await self.plans.add(
+        plan = await self.plans_qs.add(
             session,
             TaskPlan(
                 graph_id=graph_id,
@@ -138,7 +138,7 @@ class BuiltinSkillSeeder:
         for task in tasks:
             task.source_span = spans.get(task.step_key or "")
             task.title = LABELS.get(task.step_key or "", task.title)
-        await self.plans.add_tasks(session, tasks)
+        await self.plans_qs.add_tasks(session, tasks)
 
         return await self.skills.create(
             session,

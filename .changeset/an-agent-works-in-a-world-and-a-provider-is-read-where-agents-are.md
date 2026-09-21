@@ -3,29 +3,29 @@
 ---
 
 An agent works in a world, and an endpoint is read where agents are
-(govern-and-agents-panels.md § 6 step 10 · RO7 · PM6 · PM17 · EB7).
+(govern-and-agents-panels.md § 6 step 10 · AG7 · PM6 · PM17 · EB7).
 
 **The third bound was a column nobody could read, write or run inside.** `agents.lens_id` has
-existed since migration `49`, `ON DELETE RESTRICT` and all, and the roster draws it as one of the
+existed since migration `49`, `ON DELETE RESTRICT` and all, and the agent row draws it as one of the
 three bounds an agent carries — but `AgentRead` never carried it, `AgentUpdate` never took it, and
 `freeze_lens` composed the Graph's guardrails and the asker's picked world and **not the agent's
 own**. So the bound narrowed nothing: a world set on an agent would have held only on the runs
 somebody remembered to pick it for. Three changes make it a bound:
 
-- `AgentRead.lens_id` and **`lens_name`** — the name rides with the id because the roster draws a
-  chip per row, and a list that resolves four ids to four names draws none of them (RO8).
+- `AgentRead.lens_id` and **`lens_name`** — the name rides with the id because the row draws a
+  chip, and a list that resolves four ids to four names draws none of them (AG8).
 - `AgentCreate.lens_id` · `AgentUpdate.lens_id`, read by **set-ness**: omitted keeps what is set,
   and `null` is *Everything, inside the guardrails* — a bound somebody chose, never a side effect
-  of editing a description (RO9). It moves on its own event, `agent.lens_set`, because widening an
+  of editing a description (AG9). It moves on its own event, `agent.lens_set`, because widening an
   agent is the line of the audit somebody comes looking for. A guardrail is refused as an agent's
-  bound: it is already in force on every run this agent opens (RO10).
+  bound: it is already in force on every run this agent opens (AG10).
 - `freeze_lens` composes the agent's world on every run it opens, beside the guardrails and for the
   same reason. A child inherits its parent's `lens_id` (DG9), so the narrowing travels down the tree
   with no second mechanism.
 
-**Agents is a stacked panel — the roster over the LLMs.** A provider is what an agent's cast
-resolves against, so the endpoints are read one drawer below the roster that reads them, not in a
-tab of Graph settings (PM6 · G29). `?panel=agents&drawer=roster|llms`, with `&agent=` and
+**Agents is a stacked panel — Agents over the LLMs.** A provider is what an agent's cast
+resolves against, so the endpoints are read one drawer below the agents that read them, not in a
+tab of Graph settings (PM6 · G29). `?panel=agents&drawer=agents|llms`, with `&agent=` and
 `&provider=` as the drill-ins; `?panel=llms` is aliased onto the panel, so every bookmark and the
 setup step land where the providers now live. `AgentsPanel.tsx` and `LLMsPanel.tsx` are deleted.
 
@@ -51,7 +51,7 @@ spend ceiling is drawn against rather than stopped on, and `max_fanout` is decla
 something dispatches a `map_over`. The Graph's pools list busy or quiet beside the ceiling that
 causes the contention (C8).
 
-**The roster states what it has spent.** `AgentListResponse.spend_this_month` is a
+**The agents list states what it has spent.** `AgentListResponse.spend_this_month` is a
 `{agent_id: usd}` sidecar — one grouped read over the calendar month on
 `ix_task_runs_agent_started`, never a counter column — and the row draws it against
 `max_cost_usd_month`. An agent with no **priced** run is absent from that map rather than zero, and

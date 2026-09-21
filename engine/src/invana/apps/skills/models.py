@@ -234,7 +234,7 @@ class SkillBinding(Base):
     has nothing to hold on to when the request replaces a whole list
     ([BN5 · BN6](docs/for-developers/modules/skills/features/bindings.md)).
     ``bound_by_id`` and ``bound_at`` are the other half of that — who changed the
-    roster, and when.
+    bindings, and when.
     """
 
     __tablename__ = "skill_bindings"
@@ -247,7 +247,7 @@ class SkillBinding(Base):
     agent_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    #: SET NULL — a departed author does not unbind the roster they set up.
+    #: SET NULL — a departed author does not unbind the skills they set up.
     bound_by_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

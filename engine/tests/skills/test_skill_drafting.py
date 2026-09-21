@@ -344,9 +344,9 @@ async def test_a_uses_row_becomes_the_plans_rows_flat_and_tuned(
     # whatever the skill happens to call `translate_thought`.
     assert execute.args["query"] == "${steps.answer_translate_thought.query}"
 
-    plan = await drafts.plans.get(session, read.version.plan_id)
+    plan = await drafts.plans_qs.get(session, read.version.plan_id)
     assert plan.uses == [{"key": "nl-single", "version": 2, "args": {"read_only": False}}]
-    rows = await drafts.plans.tasks_for(session, plan_id=plan.id)
+    rows = await drafts.plans_qs.tasks_for(session, plan_id=plan.id)
     assert {r.source_plan_key for r in rows} == {"nl-single@2", None}
     # What the Flow tab reads back: the composition, and whether the library
     # has moved past it. `@2` is the newest, so this one has not.
@@ -373,8 +373,8 @@ async def test_inlining_an_older_version_says_a_newer_one_exists(
 
     # The library publishes `@3`. The skill's rows do not move (SK32), and the
     # read is what says so.
-    seeded = await drafts.plans.find_by_key(session, graph_id=graph.id, key="nl-single", version=2)
-    await drafts.plans.add(
+    seeded = await drafts.plans_qs.find_by_key(session, graph_id=graph.id, key="nl-single", version=2)
+    await drafts.plans_qs.add(
         session,
         TaskPlan(
             graph_id=graph.id,
@@ -395,7 +395,7 @@ async def test_inlining_an_older_version_says_a_newer_one_exists(
     again = await drafts.plan_read(session, version=read.version)
     [use] = again.uses
     assert (use.version, use.latest_version) == (2, 3)
-    rows = await drafts.plans.tasks_for(session, plan_id=read.version.plan_id)
+    rows = await drafts.plans_qs.tasks_for(session, plan_id=read.version.plan_id)
     assert {r.source_plan_key for r in rows} == {"nl-single@2"}
 
 

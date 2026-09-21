@@ -280,7 +280,7 @@ function VersionDiff({
  * is never refused on grounds it did not check
  * ([BN7](docs/for-developers/modules/skills/features/bindings.md)).
  *
- * The refusals are the engine's, run as a dry run and read with the roster —
+ * The refusals are the engine's, run as a dry run and read with the bindings —
  * Studio never predicts one. A refusal that arrives from a *click* is still
  * drawn where the click was (BN8), and it agrees with the section because both
  * are the same check.

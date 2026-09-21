@@ -24,8 +24,8 @@ class TaskRunQuerySet:
     # ── what an agent has spent ──────────────────────────────────────────────
 
     async def spend_by_agent(self, session: AsyncSession, *, graph_id: str, since: datetime) -> dict[str, float]:
-        """``{agent_id: usd}`` over a window — what the roster draws against the
-        month ceiling ([C10](docs/for-developers/modules/agents/features/the-roster.md)).
+        """``{agent_id: usd}`` over a window — what the list draws against the
+        month ceiling ([C10](docs/for-developers/modules/agents/features/author-an-agent.md)).
 
         A grouped read, never a counter column: a counter can disagree with the
         runs it counts. It rides ``ix_task_runs_agent_started``, which is why

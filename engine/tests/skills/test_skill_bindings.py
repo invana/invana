@@ -77,7 +77,7 @@ async def test_binding_offers_the_skill_and_records_who_did_it(session: AsyncSes
 
 
 async def test_binding_what_is_already_bound_is_refused(session: AsyncSession, graph: Graph, user: User) -> None:
-    """Not a silent no-op: the caller believes it is changing the roster."""
+    """Not a silent no-op: the caller believes it is changing the bindings."""
     skill = await drafts.create(
         session, graph_id=graph.id, payload=SkillCreate(name="Twice"), actor_id=user.id, publish=True
     )
@@ -154,7 +154,7 @@ async def test_a_skill_the_envelope_could_never_run_is_refused_at_bind_time(
     # not check (BN7).
     assert "layers" not in detail
 
-    # Nothing was written: a refused bind leaves the roster as it was.
+    # Nothing was written: a refused bind leaves the bindings as they were.
     await session.refresh(agent, ["bound_skills"])
     assert agent.skill_ids == []
 

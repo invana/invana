@@ -15871,7 +15871,7 @@
         ]
       },
       "post": {
-        "description": "Offer a skill to this agent.\n\nA skill reaches a step only through a binding, and a binding names one\nskill and one agent \u2014 which is what gives a refusal something to name.\nBinding what is already bound is a 409: the caller believes it is changing\nthe roster, and it is not.\n\nA skill this agent could **never** run is refused here rather than inside a\nrun ([BN5](docs/for-developers/modules/skills/features/bindings.md)): if the\nplan its current version draws names a `step_key` the agent's envelope does\nnot allow, the 409 body names the step, its bound, and which checks ran \u2014\n`checked` and `not_checked`, because a bind is never refused on grounds it\ndid not check ([BN7](docs/for-developers/modules/skills/features/bindings.md)).",
+        "description": "Offer a skill to this agent.\n\nA skill reaches a step only through a binding, and a binding names one\nskill and one agent \u2014 which is what gives a refusal something to name.\nBinding what is already bound is a 409: the caller believes it is changing\nthe bindings, and it is not.\n\nA skill this agent could **never** run is refused here rather than inside a\nrun ([BN5](docs/for-developers/modules/skills/features/bindings.md)): if the\nplan its current version draws names a `step_key` the agent's envelope does\nnot allow, the 409 body names the step, its bound, and which checks ran \u2014\n`checked` and `not_checked`, because a bind is never refused on grounds it\ndid not check ([BN7](docs/for-developers/modules/skills/features/bindings.md)).",
         "operationId": "bind_skill_api_v1_u__username___graphSlug__agents__agent_id__skills__skill_id__post",
         "parameters": [
           {

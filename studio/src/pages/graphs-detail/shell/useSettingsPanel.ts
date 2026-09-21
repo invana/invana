@@ -90,7 +90,7 @@ const STACK_KEYS_OF: Partial<Record<SettingsSection, readonly string[]>> = {
 	// by `kind` (GV1); they are two keys because reading the ceiling is not
 	// reading the world drawn inside it.
 	govern: ["drawer", "world", "guardrail"],
-	// **Agents** is the fourth stack — the roster over the LLMs
+	// **Agents** is the fourth stack — Agents over the LLMs
 	// (PM6 · GV18). `agent` is an agent's own surface, `provider` one
 	// configured endpoint and the models it offers.
 	agents: ["drawer", "agent", "provider"],

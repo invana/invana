@@ -31,7 +31,7 @@ class AgentQuerySet:
         include_ephemeral: bool = False,
         include_retired: bool = False,
     ) -> list[Agent]:
-        """The roster. Ephemeral children are hidden by default (docs/for-developers/modules/work/spec.md)
+        """Every agent in the Graph. Ephemeral children are hidden by default (docs/for-developers/modules/work/spec.md)
         — they are still fully present in lineage and the trace."""
         stmt = select(Agent).where(Agent.graph_id == graph_id)
         if not include_ephemeral:

@@ -24,7 +24,7 @@ that names what it found.
 participant the agent's guardrails deny — still waits on the lens migration, and a bind is never
 refused on grounds it did not check. Three cases pass because there is nothing to read: a skill with
 no published version, an agent with no envelope, and a step a person does. A **spawn** is not checked
-either — a child's roster is named by its parent inside a run, so refusing there would manufacture the
+either — a child's bindings is named by its parent inside a run, so refusing there would manufacture the
 3am failure this exists to prevent; the child's narrower envelope still refuses the call at dispatch.
 
 **The hand-edit.** `PATCH …/skills/{id}/draft/tasks` replaces the draft's plan rows and flips

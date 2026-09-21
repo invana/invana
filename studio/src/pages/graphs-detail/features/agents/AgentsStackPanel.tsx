@@ -7,7 +7,7 @@
  * drawer header is the top of the column, and the breadcrumb already says which
  * panel is open (G16).
  *
- * **The roster leads, and the endpoints are one drawer down.** A person arrives
+ * **The agents lead, and the endpoints are one drawer down.** A person arrives
  * at Agents to see who is working; they reach the LLMs drawer from a cast that
  * names an endpoint, or from a refusal saying the Graph offers no model. The
  * providers were a tab of Graph settings while an agent bound one — an agent
@@ -22,8 +22,8 @@
 
 import { useLensesQuery } from "@/hooks/queries/useGovern";
 import { useLLMProvidersQuery } from "@/hooks/queries/useLLMProviders";
+import { agentsDrawerSection } from "@/pages/graphs-detail/features/agents/AgentsDrawer";
 import { llmsDrawerSection } from "@/pages/graphs-detail/features/agents/LlmsDrawer";
-import { rosterDrawerSection } from "@/pages/graphs-detail/features/agents/RosterDrawer";
 import { useTaskDrawerUi } from "@/pages/graphs-detail/shared/TaskDrawer";
 import {
 	type AgentsDrawer,
@@ -66,8 +66,8 @@ export function AgentsStackPanel({
 	// only (G35) — after that it is the reader's. **A Graph has many agents and
 	// two or three endpoints**, so the split is not even.
 	const size = (d: AgentsDrawer) =>
-		d === "roster"
-			? agents.drawer === "roster"
+		d === "agents"
+			? agents.drawer === "agents"
 				? "72%"
 				: "45%"
 			: agents.drawer === "llms"
@@ -79,7 +79,7 @@ export function AgentsStackPanel({
 	// like it did nothing (G35).
 	const stackRef = useRef<PanelStackHandle>(null);
 	const focused =
-		agents.drawer === "roster" ? agents.agentId : agents.providerId;
+		agents.drawer === "agents" ? agents.agentId : agents.providerId;
 	// `focused` is a trigger, not a value: the effect re-runs when the drill-in
 	// moves but never reads it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
@@ -94,7 +94,7 @@ export function AgentsStackPanel({
 			className="h-full"
 			headerHeight={30}
 			sections={[
-				rosterDrawerSection({
+				agentsDrawerSection({
 					ui,
 					username,
 					graphSlug,
@@ -107,7 +107,7 @@ export function AgentsStackPanel({
 					onOpenEnvelope,
 					onOpenTask,
 					onNewAgent,
-					defaultSize: size("roster"),
+					defaultSize: size("agents"),
 				}),
 				llmsDrawerSection({
 					ui,

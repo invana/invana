@@ -45,7 +45,7 @@ export function useAgentsQuery(
 	opts: {
 		includeEphemeral?: boolean;
 		includeRetired?: boolean;
-		/** Off for a caller that only wants the roster on some kinds. */
+		/** Off for a caller that only wants the list on some kinds. */
 		enabled?: boolean;
 	} = {},
 ) {
@@ -104,7 +104,7 @@ export function useAgentMutations(username: string, graphSlug: string) {
 	const invalidate = () => {
 		qc.invalidateQueries({ queryKey: ["agents", username, graphSlug] });
 		qc.invalidateQueries({ queryKey: ["tasks", username, graphSlug] });
-		// A roster change moves rows between the skill's bound / refused / not
+		// A binding change moves rows between the skill's bound / refused / not
 		// bound sections, and those come from the skill's own read (BN10).
 		qc.invalidateQueries({ queryKey: ["skills", username, graphSlug] });
 	};

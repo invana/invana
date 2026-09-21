@@ -42,14 +42,14 @@ class MalformedCredentialError(InvanaError):
 
 
 class LLMProviderManager:
-    querysets = LLMProviderQuerySet()
-    models = LLMModelQuerySet()
+    llm_providers_qs = LLMProviderQuerySet()
+    models_qs = LLMModelQuerySet()
 
     async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[LLMProvider]:
-        return await self.querysets.list_for_graph(session, graph_id)
+        return await self.llm_providers_qs.list_for_graph(session, graph_id)
 
     async def get(self, session: AsyncSession, *, provider_id: str, graph_id: str) -> LLMProvider:
-        provider = await self.querysets.get(session, provider_id)
+        provider = await self.llm_providers_qs.get(session, provider_id)
         if provider is None or provider.graph_id != graph_id:
             raise NotFoundError("LLM provider not found.")
         return provider
@@ -63,7 +63,7 @@ class LLMProviderManager:
         encryption_key: str,
         actor_id: str,
     ) -> LLMProvider:
-        if await self.querysets.get_by_name(session, graph_id, payload.name) is not None:
+        if await self.llm_providers_qs.get_by_name(session, graph_id, payload.name) is not None:
             # The name *is* the address segment, so a collision would make two
             # endpoints answer to one rule (PM10).
             raise ConflictError(f"This graph already has a provider named {payload.name}.")
@@ -81,7 +81,7 @@ class LLMProviderManager:
             base_url=payload.base_url,
             guardrails=payload.guardrails,
         )
-        await self.querysets.add(session, provider)
+        await self.llm_providers_qs.add(session, provider)
         for model in payload.models:
             await self.add_model(session, provider=provider, payload=model, actor_id=actor_id)
         await emit_event(
@@ -119,7 +119,7 @@ class LLMProviderManager:
         )
 
         if payload.name is not None and payload.name != provider.name:
-            clash = await self.querysets.get_by_name(session, provider.graph_id, payload.name)
+            clash = await self.llm_providers_qs.get_by_name(session, provider.graph_id, payload.name)
             if clash is not None:
                 raise ConflictError(f"This graph already has a provider named {payload.name}.")
             provider.name = payload.name
@@ -154,7 +154,7 @@ class LLMProviderManager:
     async def delete(self, session: AsyncSession, *, provider: LLMProvider, actor_id: str) -> None:
         snapshot = {"name": provider.name, "provider": provider.provider.value}
         graph_id, provider_id = provider.graph_id, provider.id
-        await self.querysets.delete(session, provider)
+        await self.llm_providers_qs.delete(session, provider)
         await emit_event(
             session,
             action=actions.LLM_DELETE,
@@ -242,10 +242,10 @@ class LLMProviderManager:
     async def list_models(
         self, session: AsyncSession, *, provider: LLMProvider, active_only: bool = False
     ) -> list[LLMModel]:
-        return await self.models.list_for_provider(session, provider.id, active_only=active_only)
+        return await self.models_qs.list_for_provider(session, provider.id, active_only=active_only)
 
     async def get_model(self, session: AsyncSession, *, provider: LLMProvider, model_row_id: str) -> LLMModel:
-        model = await self.models.get(session, model_row_id)
+        model = await self.models_qs.get(session, model_row_id)
         if model is None or model.provider_id != provider.id:
             raise NotFoundError("LLM model not found.")
         return model
@@ -263,7 +263,7 @@ class LLMProviderManager:
         The pair ``(provider, model_id)`` is the address, so a repeat is a
         conflict rather than a second row that two rules would disagree over.
         """
-        existing = await self.models.list_for_provider(session, provider.id)
+        existing = await self.models_qs.list_for_provider(session, provider.id)
         if any(m.model_id == payload.model_id for m in existing):
             raise ConflictError(f"{provider.name} already offers {payload.model_id}.")
 
@@ -275,7 +275,7 @@ class LLMProviderManager:
             pricing=payload.pricing,
             status=LLMModelStatus.active.value,
         )
-        await self.models.add(session, model)
+        await self.models_qs.add(session, model)
         await emit_event(
             session,
             action=actions.LLM_MODEL_ADD,
@@ -302,7 +302,7 @@ class LLMProviderManager:
         this is reached ([PM11](docs/for-developers/modules/agents/features/providers-and-models.md))."""
         address = LLMEndpoint(row=provider, model=model).address
         model_id = model.id
-        await self.models.delete(session, model)
+        await self.models_qs.delete(session, model)
         await emit_event(
             session,
             action=actions.LLM_MODEL_REMOVE,
@@ -320,7 +320,7 @@ class LLMProviderManager:
         What a ping proves, and what an ``llm_provider_id`` written before the
         split resolves to ([PM15](docs/for-developers/modules/agents/features/providers-and-models.md)).
         """
-        offered = await self.models.list_for_provider(session, provider.id, active_only=True)
+        offered = await self.models_qs.list_for_provider(session, provider.id, active_only=True)
         return LLMEndpoint(row=provider, model=offered[0]) if offered else None
 
     # ── Credential envelope ──────────────────────────────────────────────────

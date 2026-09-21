@@ -161,7 +161,7 @@ async def load_stitch_rows(
     return result
 
 
-_runs = TaskRunQuerySet()
+_runs_qs = TaskRunQuerySet()
 
 
 class Unresolvable(Exception):
@@ -470,7 +470,7 @@ async def _records_root(session: AsyncSession, source_model_id: str) -> Path | N
     model — so it is read back from the load, not stored a second time
     (task-model-migration § 6.7).
     """
-    root = await _runs.latest_load_root(session, model_id=source_model_id)
+    root = await _runs_qs.latest_load_root(session, model_id=source_model_id)
     return Path(root) if root else None
 
 

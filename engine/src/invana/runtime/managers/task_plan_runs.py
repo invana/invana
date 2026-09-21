@@ -42,25 +42,25 @@ def _requires() -> dict[str, tuple[str, ...]]:
 
 
 class TaskPlanRunsManager:
-    workflows = TaskPlanQuerySet()
+    workflows_qs = TaskPlanQuerySet()
     library = TaskPlanManager()
 
     async def get(self, session: AsyncSession, *, graph_id: str, key: str, version: int | None) -> TaskPlan:
         """Seeding first: a graph that has never listed its library still
         resolves a seeded key."""
         await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
-        workflow = await self.workflows.find_by_key(session, graph_id=graph_id, key=key, version=version)
+        workflow = await self.workflows_qs.find_by_key(session, graph_id=graph_id, key=key, version=version)
         if workflow is None:
             raise NotFoundError(f"No workflow keyed '{key}'.")
         return workflow
 
     async def list_reads(self, session: AsyncSession, *, graph_id: str) -> list[TaskPlanRead]:
         await self.library.ensure_seeded(session, graph_id=graph_id, requires=_requires())
-        rows = await self.workflows.list_for_graph(session, graph_id=graph_id)
+        rows = await self.workflows_qs.list_for_graph(session, graph_id=graph_id)
         stats = await self.run_stats(session, graph_id=graph_id, refs=[row.ref for row in rows])
         # One query for every plan's nodes: the list row carries a count, and a
         # count per row is a query per row unless it is asked for all at once.
-        tasks_by_plan = await self.workflows.tasks_for_plans(session, plan_ids=[row.id for row in rows])
+        tasks_by_plan = await self.workflows_qs.tasks_for_plans(session, plan_ids=[row.id for row in rows])
         items: list[TaskPlanRead] = []
         for row in rows:
             read = TaskPlanRead.model_validate(row)
@@ -74,7 +74,7 @@ class TaskPlanRunsManager:
 
     async def detail(self, session: AsyncSession, *, workflow: TaskPlan) -> TaskPlanDetail:
         agents = await self.library.used_by(session, workflow)
-        tasks = await self.workflows.tasks_for(session, plan_id=workflow.id)
+        tasks = await self.workflows_qs.tasks_for(session, plan_id=workflow.id)
         detail = TaskPlanDetail.model_validate(workflow)
         detail.step_count = len(tasks)
         detail.used_by = [AgentChip(id=a.id, name=a.name, status=a.status) for a in agents]
@@ -203,7 +203,7 @@ class TaskPlanRunsManager:
         if not steps:
             raise ValidationError("That run has no plan to promote.")
 
-        latest = await self.workflows.latest_version(session, graph_id=graph.id, key=key)
+        latest = await self.workflows_qs.latest_version(session, graph_id=graph.id, key=key)
 
         workflow = TaskPlan(
             graph_id=graph.id,
@@ -219,10 +219,10 @@ class TaskPlanRunsManager:
             created_by_kind="user",
             created_by_id=actor.id,
         )
-        await self.workflows.add(session, workflow)
+        await self.workflows_qs.add(session, workflow)
         # The promoted plan is rows like any other — the snapshot it came from
         # is a step list, and it is exploded once, here.
-        await self.workflows.add_tasks(session, explode(workflow.id, steps, requires=_requires()))
+        await self.workflows_qs.add_tasks(session, explode(workflow.id, steps, requires=_requires()))
         return workflow
 
 

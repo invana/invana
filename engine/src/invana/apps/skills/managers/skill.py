@@ -60,11 +60,11 @@ _TRACKED = ["name"]
 class SkillManager:
     """Stateless. The session is the first argument of every method."""
 
-    querysets = SkillQuerySet()
-    versions = SkillVersionQuerySet()
+    skills_qs = SkillQuerySet()
+    versions_qs = SkillVersionQuerySet()
 
     async def list_for_graph(self, session: AsyncSession, *, graph_id: str) -> list[Skill]:
-        return await self.querysets.list_for_graph(session, graph_id)
+        return await self.skills_qs.list_for_graph(session, graph_id)
 
     async def get(self, session: AsyncSession, *, skill_id: str, graph_id: str) -> Skill:
         """Fetch one Skill, scoped to its Graph.
@@ -72,7 +72,7 @@ class SkillManager:
         A Skill in another Graph reads as absent rather than forbidden — the
         caller must not learn that the id exists.
         """
-        skill = await self.querysets.get(session, skill_id)
+        skill = await self.skills_qs.get(session, skill_id)
         if skill is None or skill.graph_id != graph_id:
             raise NotFoundError("Skill not found.")
         return skill
@@ -80,10 +80,10 @@ class SkillManager:
     # ── versions ─────────────────────────────────────────────────────────────
 
     async def list_versions(self, session: AsyncSession, *, skill: Skill) -> list[SkillVersion]:
-        return await self.versions.list_for_skill(session, skill.id)
+        return await self.versions_qs.list_for_skill(session, skill.id)
 
     async def get_version(self, session: AsyncSession, *, skill: Skill, version: int) -> SkillVersion:
-        row = await self.versions.get_by_number(session, skill.id, version)
+        row = await self.versions_qs.get_by_number(session, skill.id, version)
         if row is None:
             raise NotFoundError(f"Version {version} of '{skill.name}' not found.")
         return row
@@ -95,7 +95,7 @@ class SkillManager:
         version bar, the CLI and any other reader must agree about what changed.
         """
         current = await self.get_version(session, skill=skill, version=version)
-        previous = await self.versions.get_by_number(session, skill.id, version - 1) if version > 1 else None
+        previous = await self.versions_qs.get_by_number(session, skill.id, version - 1) if version > 1 else None
 
         fields = []
         for field in _VERSIONED:
@@ -121,7 +121,7 @@ class SkillManager:
 
     async def get_draft(self, session: AsyncSession, *, skill: Skill) -> SkillVersion | None:
         """The unpublished row, if the author has one open."""
-        return await self.versions.get_draft(session, skill.id)
+        return await self.versions_qs.get_draft(session, skill.id)
 
     async def start_draft(
         self,
@@ -146,9 +146,9 @@ class SkillManager:
             )
             for field in _VERSIONED
         }
-        number = await self.versions.highest_version(session, skill.id) + 1
+        number = await self.versions_qs.highest_version(session, skill.id) + 1
         draft = SkillVersion(skill_id=skill.id, version=number, plan_id=plan_id, **text)
-        return await self.versions.add(session, draft)
+        return await self.versions_qs.add(session, draft)
 
     async def update_draft(
         self, session: AsyncSession, *, draft: SkillVersion, payload: SkillVersionPublish
@@ -217,7 +217,7 @@ class SkillManager:
             field: (getattr(payload, field) if getattr(payload, field) is not None else getattr(skill, field))
             for field in _VERSIONED
         }
-        number = await self.versions.highest_version(session, skill.id) + 1
+        number = await self.versions_qs.highest_version(session, skill.id) + 1
         version = SkillVersion(
             skill_id=skill.id,
             version=number,
@@ -226,7 +226,7 @@ class SkillManager:
             published_at=datetime.now(UTC),
             **text,
         )
-        await self.versions.add(session, version)
+        await self.versions_qs.add(session, version)
 
         skill.current_version = version
         await session.flush()
@@ -276,7 +276,7 @@ class SkillManager:
         """
         skill = Skill(graph_id=graph_id, name=payload.name, origin=origin)
         try:
-            await self.querysets.add(session, skill)
+            await self.skills_qs.add(session, skill)
         except IntegrityError as exc:
             raise ConflictError(f"A skill named '{payload.name}' already exists in this Graph.") from exc
 
@@ -290,7 +290,7 @@ class SkillManager:
             published_by_id=actor_id if publish else None,
             published_at=datetime.now(UTC) if publish else None,
         )
-        await self.versions.add(session, version)
+        await self.versions_qs.add(session, version)
         if publish:
             skill.current_version = version
         await session.flush()
@@ -377,7 +377,7 @@ class SkillManager:
         # to go first or the delete order decides whether this works.
         skill.current_version = None
         await session.flush()
-        await self.querysets.delete(session, skill)
+        await self.skills_qs.delete(session, skill)
         await emit_event(
             session,
             action=actions.SKILL_DELETE,

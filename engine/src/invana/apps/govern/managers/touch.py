@@ -18,7 +18,7 @@ from invana.core.errors import NotFoundError
 
 
 class TouchManager:
-    querysets = TouchQuerySet()
+    touches_qs = TouchQuerySet()
 
     async def record(
         self,
@@ -65,19 +65,19 @@ class TouchManager:
             cost_usd=cost_usd,
             duration_ms=duration_ms,
         )
-        return await self.querysets.add(session, touch)
+        return await self.touches_qs.add(session, touch)
 
     async def for_run(self, session: AsyncSession, *, run_id: str) -> list[RunTouch]:
-        return await self.querysets.list_for_run(session, run_id)
+        return await self.touches_qs.list_for_run(session, run_id)
 
     async def at(self, session: AsyncSession, *, run_id: str, seq: int) -> RunTouch:
-        touch = await self.querysets.get_at(session, run_id, seq)
+        touch = await self.touches_qs.get_at(session, run_id, seq)
         if touch is None:
             raise NotFoundError("No touch was recorded at that point in this run.")
         return touch
 
     async def counts(self, session: AsyncSession, *, run_id: str) -> dict[str, int]:
-        return await self.querysets.counts_for_run(session, run_id)
+        return await self.touches_qs.counts_for_run(session, run_id)
 
     async def readings(self, session: AsyncSession, *, run_id: str, allowed: list[str]) -> dict[str, list[str]]:
         """*allowed · touched · never touched · refused* — the retune's evidence.
@@ -86,8 +86,8 @@ class TouchManager:
         says what did. Three allowed and never touched reads *narrow?*; two
         refused reads *widen, or accept cannot answer deliberately*.
         """
-        touched = await self.querysets.distinct_addresses(session, run_id)
-        refused = [touch.address for touch in await self.querysets.list_for_run(session, run_id) if touch.was_refused]
+        touched = await self.touches_qs.distinct_addresses(session, run_id)
+        refused = [touch.address for touch in await self.touches_qs.list_for_run(session, run_id) if touch.was_refused]
         touched_set, refused_set = set(touched), dict.fromkeys(refused)
         return {
             "allowed": sorted(allowed),
@@ -103,7 +103,7 @@ class TouchManager:
         simulated and no answer is synthesised from another
         ([WO4](docs/for-developers/modules/govern/features/worlds.md)).
         """
-        by_run = await self.querysets.addresses_for_runs(session, [run_a, run_b])
+        by_run = await self.touches_qs.addresses_for_runs(session, [run_a, run_b])
         a, b = by_run.get(run_a, set()), by_run.get(run_b, set())
         return {
             "only_in_a": sorted(a - b),
