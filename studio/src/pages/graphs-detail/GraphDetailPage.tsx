@@ -2155,10 +2155,11 @@ export function GraphDetailPage() {
 		settingsPanel.section === "model" ? (
 			// Authoring lives here now: the Modeller's page is retired, and the
 			// model is a canvas kind opened from this panel (docs/for-developers/modules/explore/spec.md).
+			// It is a stack with no panel header above its drawers (G33 · ME17) —
+			// so it takes no `onClose`: the rail icon that opened it closes it.
 			<ModelPanel
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onClose={closeLeftPanel}
 				selectedModelId={selectedModelId}
 				onSelectModel={(id) => {
 					setSelectedModelId(id);
