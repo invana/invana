@@ -58,53 +58,6 @@ const designKitAlias: Record<string, string> = designKitRoot
 		}
 	: {};
 
-// The kit packages `src/index.css` hands to Tailwind as `@source`, because they
-// ship utility classes in their dist JS and no CSS of their own. An alias is a
-// module resolution and Tailwind's scanner never sees it, so with the hatch open
-// those three would still be scanned in `node_modules` — the npm copies — and a
-// class only a locally-edited component uses would never be generated. That is
-// the same silent half-state the hatch exists to avoid, one layer down: the page
-// renders, mostly correctly, with a handful of rules missing.
-//
-// So move the scan with the alias. `pre` puts this ahead of `@tailwindcss/vite`,
-// which reads the `@source` paths out of the CSS text. Paths stay relative and
-// POSIX-separated so the rewrite reads the same on every OS.
-const SCANNED_KIT_PACKAGES = ["forms", "dashboard", "editor"];
-
-const designKitTailwindSources = (): Plugin | null =>
-	designKitRoot
-		? {
-				name: "invana:design-kit-tailwind-sources",
-				enforce: "pre",
-				transform(code, id) {
-					// Vite hands CSS ids with a query (`?used`, `?direct`), so match on
-					// the path alone.
-					const file = id.split("?")[0];
-					if (!file.endsWith("/src/index.css")) return null;
-					const from = path.dirname(file);
-					return SCANNED_KIT_PACKAGES.reduce((css, pkg) => {
-						const source = `@source "../node_modules/@invana/${pkg}/dist"`;
-						// A quiet no-match is the exact failure this plugin exists to
-						// prevent — the hatch would look open while Tailwind kept
-						// scanning npm. If `index.css` renames a `@source`, say so here
-						// rather than three wrong fixes later.
-						if (!css.includes(source)) {
-							throw new Error(
-								`INVANA_DESIGN_KIT: no \`${source}\` in src/index.css — the Tailwind scan can no longer follow the checkout (design-system.md DS10).`,
-							);
-						}
-						return css.replace(
-							source,
-							`@source "${path
-								.relative(from, dk(`packages/${pkg}/dist`))
-								.split(path.sep)
-								.join("/")}"`,
-						);
-					}, code);
-				},
-			}
-		: null;
-
 /**
  * The same hatch for the `canvas` checkout — `INVANA_CANVAS=../../canvas pnpm dev`.
  *
@@ -122,15 +75,26 @@ const canvasRoot = process.env.INVANA_CANVAS
 const cv = (...segments: string[]) =>
 	path.resolve(canvasRoot as string, ...segments);
 
-// Bare specifiers only — Studio imports no `@invana/canvas/*` subpath. A string
-// alias matches the id exactly or `id + "/"`, so `@invana/canvas` does not
-// swallow `@invana/canvas-react`; no ordering hazard here.
+// **It is every canvas package Studio depends on, or none** — the same rule as
+// the kit's. A linked `@invana/canvas-react` beside an npm `@invana/canvas-ui`
+// gives each its own React context, and the chrome silently stops finding the
+// canvas.
+//
+// A string alias matches the id exactly or `id + "/"`, so `@invana/canvas` does
+// not swallow `@invana/canvas-react` — but `@invana/canvas-core` *does* swallow
+// `@invana/canvas-core/specs` (which `canvas-store` and `graph` import) and would
+// rewrite it onto `dist/index.js/specs`. So the one subpath is listed first and
+// wins, the same way the kit's are above.
 const canvasAlias: Record<string, string> = canvasRoot
 	? {
 			"@invana/canvas": cv("packages/canvas/dist/index.js"),
+			"@invana/canvas-core/specs": cv(
+				"packages/canvas-core/dist/specs/index.js",
+			),
 			"@invana/canvas-core": cv("packages/canvas-core/dist/index.js"),
 			"@invana/canvas-store": cv("packages/canvas-store/dist/index.js"),
 			"@invana/canvas-react": cv("packages/canvas-react/dist/index.js"),
+			"@invana/canvas-ui": cv("packages/canvas-ui/dist/index.js"),
 			"@invana/graph": cv("packages/graph/dist/index.js"),
 			"@invana/renderer-pixijs": cv("packages/renderer-pixijs/dist/index.js"),
 			"@invana/graph-layout-d3-force": cv(
@@ -138,6 +102,15 @@ const canvasAlias: Record<string, string> = canvasRoot
 			),
 			"@invana/graph-layout-elkjs": cv(
 				"packages/graph-layout-elkjs/dist/index.js",
+			),
+			"@invana/graph-layout-d3-sankey": cv(
+				"packages/graph-layout-d3-sankey/dist/index.js",
+			),
+			"@invana/graph-layer-d3-contour": cv(
+				"packages/graph-layer-d3-contour/dist/index.js",
+			),
+			"@invana/graph-layer-maplibre": cv(
+				"packages/graph-layer-maplibre/dist/index.js",
 			),
 		}
 	: {};
@@ -153,6 +126,60 @@ const pixiPin: Record<string, string> = canvasRoot
 		}
 	: {};
 
+// The packages `src/index.css` hands to Tailwind as `@source`, because they ship
+// utility classes in their dist JS and no CSS of their own. An alias is a module
+// resolution and Tailwind's scanner never sees it, so with a hatch open those
+// packages would still be scanned in `node_modules` — the npm copies — and a
+// class only a locally-edited component uses would never be generated. That is
+// the same silent half-state the hatches exist to avoid, one layer down: the
+// page renders, mostly correctly, with a handful of rules missing.
+//
+// So move the scan with the alias. `pre` puts this ahead of `@tailwindcss/vite`,
+// which reads the `@source` paths out of the CSS text. Paths stay relative and
+// POSIX-separated so the rewrite reads the same on every OS.
+const scannedLinkedPackages: Array<[pkg: string, dist: string]> = [
+	...(designKitRoot
+		? ["forms", "dashboard", "editor"].map((pkg): [string, string] => [
+				pkg,
+				dk(`packages/${pkg}/dist`),
+			])
+		: []),
+	...(canvasRoot
+		? [["canvas-ui", cv("packages/canvas-ui/dist")] as [string, string]]
+		: []),
+];
+
+const linkedTailwindSources = (): Plugin | null =>
+	scannedLinkedPackages.length > 0
+		? {
+				name: "invana:linked-tailwind-sources",
+				enforce: "pre",
+				transform(code, id) {
+					// Vite hands CSS ids with a query (`?used`, `?direct`), so match on
+					// the path alone.
+					const file = id.split("?")[0];
+					if (!file.endsWith("/src/index.css")) return null;
+					const from = path.dirname(file);
+					return scannedLinkedPackages.reduce((css, [pkg, dist]) => {
+						const source = `@source "../node_modules/@invana/${pkg}/dist"`;
+						// A quiet no-match is the exact failure this plugin exists to
+						// prevent — the hatch would look open while Tailwind kept
+						// scanning npm. If `index.css` renames a `@source`, say so here
+						// rather than three wrong fixes later.
+						if (!css.includes(source)) {
+							throw new Error(
+								`Linked checkout: no \`${source}\` in src/index.css — the Tailwind scan can no longer follow the checkout (design-system.md DS10).`,
+							);
+						}
+						return css.replace(
+							source,
+							`@source "${path.relative(from, dist).split(path.sep).join("/")}"`,
+						);
+					}, code);
+				},
+			}
+		: null;
+
 // The workspace packages the two hatches redirect: filtered out of
 // `optimizeDeps.include` and force-excluded, so edits are never served from a
 // stale `.vite/deps` copy. `pixiPin` is deliberately absent — it is a *pin*, not
@@ -160,10 +187,10 @@ const pixiPin: Record<string, string> = canvasRoot
 const linkedIds = [...Object.keys(designKitAlias), ...Object.keys(canvasAlias)];
 
 export default defineConfig({
-	// `designKitTailwindSources()` is null unless the hatch is open, and Vite
+	// `linkedTailwindSources()` is null unless a hatch is open, and Vite
 	// drops a falsy plugin — so a fresh clone gets exactly the two plugins it
 	// always had.
-	plugins: [designKitTailwindSources(), react(), tailwindcss()],
+	plugins: [linkedTailwindSources(), react(), tailwindcss()],
 	resolve: {
 		// `@invana/canvas` depends on pixi.js/pixi-viewport directly (0.0.9 — they
 		// were peers before), so ensure the app only ever loads ONE PixiJS instance.
@@ -174,7 +201,27 @@ export default defineConfig({
 		// `node_modules`, and two React copies mean every kit component throws
 		// "Invalid hook call" the moment it uses a hook. Without a hatch it is a
 		// no-op — Studio has exactly one copy either way.
-		dedupe: ["react", "react-dom", "pixi.js", "pixi-viewport"],
+		//
+		// The kit packages are here for the same reason, one repo down: a linked
+		// canvas checkout carries its *own* (older) kit under `canvas/node_modules`,
+		// so `canvas-ui`'s `import "@invana/forms"` would otherwise resolve there —
+		// and the optimizer pre-bundles whichever copy it meets first as *the*
+		// `@invana/forms`, so every Studio import loses what the newer kit added
+		// ("does not provide an export named 'ParamRow'"). They are canvas-ui's
+		// peers: there is meant to be exactly one, and it is Studio's.
+		dedupe: [
+			"react",
+			"react-dom",
+			"pixi.js",
+			"pixi-viewport",
+			"@invana/styling",
+			"@invana/ui",
+			"@invana/themes",
+			"@invana/forms",
+			"@invana/tables",
+			"@invana/dashboard",
+			"@invana/editor",
+		],
 		alias: {
 			// `@/` is `src/`. Deep relative imports are positional — a file move
 			// rewrites every neighbour that pointed at it — so cross-module imports
