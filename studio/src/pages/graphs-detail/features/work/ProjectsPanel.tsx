@@ -51,13 +51,13 @@ import type {
 	Task,
 	TaskRunSummary,
 } from "@/types/work";
-import { ClampedText } from "@/ui/ClampedText";
 import { FilterSelect } from "@/ui/FilterSelect";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PrincipalChip } from "@/ui/PrincipalChip";
 import { Input, Label, Textarea } from "@invana/forms";
 import {
 	Button,
+	ClampedText,
 	FilterBar,
 	PropertyList,
 	PropertyRow,
