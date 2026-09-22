@@ -93,6 +93,9 @@ class TaskRunSummary(BaseModel):
     #: The task's title, so a row reads without a second round-trip.
     task_title: str | None = None
     queued_at: datetime | None = None
+    #: When the run actually began, which is what *elapsed* is measured from —
+    #: a run that sat queued for a minute did not take a minute (SR45).
+    started_at: datetime | None = None
     finished_at: datetime | None = None
     step_count: int = 0
     #: The furthest step that is not merely queued — the row's "Execute" in
@@ -105,6 +108,10 @@ class TaskRunSummary(BaseModel):
     served: str | None = None
     #: True once some library entry records this run as its origin.
     promoted: bool = False
+    #: What the run spent, summed over its tasks — the journal row's second
+    #: line (SR45). `0` here is a run that recorded no tokens, which a load is.
+    tokens_in: int = 0
+    tokens_out: int = 0
 
 
 class TaskRunListResponse(BaseModel):

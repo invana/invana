@@ -757,13 +757,26 @@ async def list_runs(
     steps = list(
         (
             await db.execute(
-                select(TaskRun.parent_run_id, TaskRun.task_key, TaskRun.output).where(TaskRun.parent_run_id.in_(ids))
+                select(
+                    TaskRun.parent_run_id,
+                    TaskRun.task_key,
+                    TaskRun.output,
+                    TaskRun.tokens_in,
+                    TaskRun.tokens_out,
+                ).where(TaskRun.parent_run_id.in_(ids))
             )
         ).all()
     )
     counts: dict[str, int] = {}
-    for run_id, task_key, output in steps:
+    # What each run spent, rolled up from its tasks — the journal row's second
+    # line reads it, and a per-row trace fetch would be 50 requests for a list
+    # (SR45). The same roll-up `result.json` defines (SR39).
+    tokens: dict[str, list[int]] = {}
+    for run_id, task_key, output, tokens_in, tokens_out in steps:
         counts[run_id] = counts.get(run_id, 0) + 1
+        spend = tokens.setdefault(run_id, [0, 0])
+        spend[0] += tokens_in or 0
+        spend[1] += tokens_out or 0
         if task_key == "verify_result":
             served = (output or {}).get("served")
             if isinstance(served, str):
@@ -820,6 +833,7 @@ async def list_runs(
             "task_id": r.todo_id,
             "task_title": titles.get(r.todo_id or ""),
             "queued_at": r.queued_at,
+            "started_at": r.started_at,
             "finished_at": r.finished_at,
             "step_count": counts.get(r.id, 0),
             "step_label": (progress.get(r.id) or {}).get("label"),
@@ -827,6 +841,9 @@ async def list_runs(
             "steps_total": (progress.get(r.id) or {}).get("total", 0),
             "served": verdicts.get(r.id),
             "promoted": r.id in promoted,
+            # A root can spend tokens of its own as well as through its tasks.
+            "tokens_in": (r.tokens_in or 0) + tokens.get(r.id, [0, 0])[0],
+            "tokens_out": (r.tokens_out or 0) + tokens.get(r.id, [0, 0])[1],
         }
         for r in rows
     ]
