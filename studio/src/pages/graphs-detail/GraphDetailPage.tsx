@@ -2216,6 +2216,11 @@ export function GraphDetailPage() {
 				onOpenRunDashboard={(runId) =>
 					openBoard({ kind: "run", subjectId: runId, runId })
 				}
+				// The run stays in the drawer; the plan it ran is drawn beside it.
+				onOpenPlan={(key) => {
+					setSelectedWorkflowKey(key);
+					setWorkKind("workflow");
+				}}
 			/>
 		) : settingsPanel.section === "library" ? (
 			// **Library is definition** — Plans · Catalogue · Templates, stacked,
@@ -2348,7 +2353,7 @@ export function GraphDetailPage() {
 			: settingsSection === "projects"
 				? "Pick a project to draw its plan — todos as cards, dependencies left to right."
 				: settingsSection === "runs"
-					? "Pick a run to read it — stats, where the time went, and the log. `More` opens its dashboard as a page."
+					? "Pick a run to read it — what it cost, what it touched and what was refused. `Compare with the plan` draws the plan it ran here."
 					: settingsSection === "library"
 						? "Pick a plan to draw the flow it will run. A template decides what its answer looks like; the catalogue is what it may name at all."
 						: settingsSection === "agents"

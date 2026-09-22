@@ -12242,6 +12242,11 @@
             "title": "Replans",
             "type": "integer"
           },
+          "role": {
+            "default": "execute",
+            "title": "Role",
+            "type": "string"
+          },
           "served": {
             "anyOf": [
               {
@@ -12958,6 +12963,11 @@
             ],
             "title": "Budget"
           },
+          "clarifications": {
+            "default": 0,
+            "title": "Clarifications",
+            "type": "integer"
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -13034,6 +13044,29 @@
             ],
             "title": "Lens Name"
           },
+          "lens_ref": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Ref"
+          },
+          "opened_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened By"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -13059,6 +13092,11 @@
           "plan_revision": {
             "default": 0,
             "title": "Plan Revision",
+            "type": "integer"
+          },
+          "replans": {
+            "default": 0,
+            "title": "Replans",
             "type": "integer"
           },
           "result": {
@@ -13110,6 +13148,11 @@
             "default": 0,
             "title": "Tokens Out",
             "type": "integer"
+          },
+          "triggered_by": {
+            "default": "user",
+            "title": "Triggered By",
+            "type": "string"
           },
           "workflow_key": {
             "title": "Workflow Key",
@@ -13246,6 +13289,11 @@
               }
             ],
             "title": "Lane"
+          },
+          "max_attempts": {
+            "default": 1,
+            "title": "Max Attempts",
+            "type": "integer"
           },
           "output": {
             "anyOf": [

@@ -19,15 +19,20 @@
  * which is the property SR12 was protecting when it asked for drawer adjacency.
  */
 
+import { useRunTouchesQuery } from "@/hooks/queries/useGovern";
 import { type RunsFilters, useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import { useAgentsQuery } from "@/hooks/queries/useWork";
 import { ImportsJournalBody } from "@/pages/graphs-detail/features/bring-data-in/ImportsPanel";
-import { RunDetailDrawer } from "@/pages/graphs-detail/features/operate/RunDetailDrawer";
+import {
+	RunDetailDrawer,
+	runAddress,
+} from "@/pages/graphs-detail/features/operate/RunDetailDrawer";
 import { RunsFilterBar } from "@/pages/graphs-detail/features/operate/RunsFilterBar";
 import {
 	taskDrawerSection,
 	useTaskDrawerUi,
 } from "@/pages/graphs-detail/shared/TaskDrawer";
+import { useGovernPanel } from "@/pages/graphs-detail/shell/useGovernPanel";
 import { useRunsPanel } from "@/pages/graphs-detail/shell/useRunsPanel";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
 import { PanelStack } from "@invana/ui";
@@ -39,6 +44,8 @@ export interface RunsPanelProps {
 	onClose?: () => void;
 	/** `More` on a drilled-in run — opens its dashboard as a page (SR13). */
 	onOpenRunDashboard?: (runId: string) => void;
+	/** `Compare with the plan` — draws the plan a run ran in `mainSection`. */
+	onOpenPlan?: (workflowKey: string) => void;
 }
 
 const NO_FILTERS: RunsFilters = {};
@@ -47,8 +54,11 @@ export function RunsPanel({
 	username,
 	graphSlug,
 	onOpenRunDashboard,
+	onOpenPlan,
 }: RunsPanelProps) {
 	const { runId, openRun } = useRunsPanel();
+	// A run's lens opens where it is edited: Govern, drilled into that record.
+	const { reveal } = useGovernPanel();
 	const ui = useTaskDrawerUi();
 	// A filter narrows a list, and a narrowed list is not a place — so it is
 	// in-memory, not a URL key (G31).
@@ -79,7 +89,21 @@ export function RunsPanel({
 			: `${journal.total}`
 		: undefined;
 
-	const runTitle = journal.rows.find((r) => r.id === runId)?.title;
+	// A drilled-in run is addressed, not titled: `RUNS / run:7d3184f1` (SR54).
+	const runTitle = runId ? runAddress(runId) : undefined;
+	// Drilled in, the bar counts the run's ledger rather than the journal:
+	// `9 events · 1 refusal` (SR67). Shares the drawer's query, so no second read.
+	const touches = useRunTouchesQuery(
+		username,
+		graphSlug,
+		runId ?? undefined,
+	).data;
+	const refusals = touches?.refused.length ?? 0;
+	const runRight = touches
+		? `${touches.total} event${touches.total === 1 ? "" : "s"}${
+				refusals ? ` · ${refusals} refusal${refusals === 1 ? "" : "s"}` : ""
+			}`
+		: undefined;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -93,7 +117,7 @@ export function RunsPanel({
 								id: "runs",
 								label: "Runs",
 								count,
-								trail: runId ? (runTitle ?? "…") : undefined,
+								trail: runTitle,
 								onBack: () => openRun(null),
 								searchable: true,
 								searchPlaceholder: "Search runs",
@@ -107,13 +131,15 @@ export function RunsPanel({
 								),
 								children: () =>
 									runId ? (
-										// A drill-in replaces the drawer body with the run, read end
-										// to end — Stats · Performance · Log (SR12 · §3b version C).
+										// A drill-in replaces the drawer body with the run's five
+										// sections and its two ways out (SR67).
 										<RunDetailDrawer
 											username={username}
 											graphSlug={graphSlug}
 											runId={runId}
 											onOpenDashboard={onOpenRunDashboard}
+											onOpenPlan={onOpenPlan}
+											onOpenLens={(lens) => reveal(lens.kind, lens.id)}
 										/>
 									) : (
 										<ImportsJournalBody
@@ -134,7 +160,7 @@ export function RunsPanel({
 				left={
 					<>
 						<StatusCrumb active={!runId}>Runs</StatusCrumb>
-						{runId ? <StatusCrumb active>{runTitle ?? "…"}</StatusCrumb> : null}
+						{runTitle ? <StatusCrumb active>{runTitle}</StatusCrumb> : null}
 					</>
 				}
 				middle={
@@ -147,7 +173,11 @@ export function RunsPanel({
 						: []
 				}
 				right={
-					journal.total ? `${rows.length} of ${journal.total} shown` : undefined
+					runId
+						? runRight
+						: journal.total
+							? `${rows.length} of ${journal.total} shown`
+							: undefined
 				}
 			/>
 		</div>

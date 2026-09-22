@@ -437,6 +437,13 @@ export interface TraceRead {
 	/** `authored:<id>` · `generated` · `reused:<id>` · `template:<key>@<v>`. */
 	plan_origin: string | null;
 	plan_revision: number;
+	/** What opened the run — `user` · `schedule` · `task` · `delegation`. */
+	triggered_by: string;
+	/** The person it ran for, by username; `null` when no person is on record. */
+	opened_by: string | null;
+	/** Questions asked and re-plans spent — read against `budget` (SR67). */
+	clarifications: number;
+	replans: number;
 	/**
 	 * The world this run was asked under, and its name **as frozen** (SR36).
 	 *
@@ -447,6 +454,8 @@ export interface TraceRead {
 	 */
 	lens_id: string | null;
 	lens_name: string | null;
+	/** The record `lens_name` was read from — what the name opens (SR67). */
+	lens_ref: { id: string; kind: "world" | "guardrail" } | null;
 	started_at: string | null;
 	finished_at: string | null;
 	duration_ms: number | null;
@@ -483,6 +492,8 @@ export interface TraceStepRead {
 	args: Record<string, unknown> | null;
 	/** What it spends, from the catalogue entry its `task_key` names. */
 	bound: string | null;
+	/** The attempts this step was allowed — what `attempts 2 of 3` reads against (SR67). */
+	max_attempts: number;
 	/** The plan's own id for this node, and the lane it ran in. */
 	step_key: string | null;
 	lane: string | null;
@@ -511,6 +522,9 @@ export interface TraceStepRead {
 export interface RunBudget {
 	max_tokens: number | null;
 	max_cost_usd: number | null;
+	max_cost_usd_run?: number | null;
+	max_clarifications?: number | null;
+	max_replans?: number | null;
 }
 
 // ── Projection templates (projections.md § 5 — the templates page) ──────────

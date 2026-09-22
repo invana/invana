@@ -204,6 +204,10 @@ class TraceStep(BaseModel):
     #: Read from ``CATALOGUE`` rather than stored, so a bound never disagrees
     #: with the entry it belongs to.
     bound: str | None = None
+    #: How many attempts this step was allowed — the plan node's retry policy,
+    #: else the workflow's, else the task's default. The bound a run page reads
+    #: *attempts 2 of 3* against (SR67).
+    max_attempts: int = 1
     #: Where it sits — the plan's own id for this node, and the lane it ran in
     #: when its parent fanned out.
     step_key: str | None = None
@@ -240,6 +244,16 @@ class TraceRead(BaseModel):
     agent_version: int | None = None
     plan_origin: str | None = None
     plan_revision: int = 0
+    #: What opened the run — ``user`` · ``schedule`` · ``task`` · ``delegation``.
+    triggered_by: str = "user"
+    #: The person it ran for, by username — the one on whose behalf it ran, else
+    #: its author. ``None`` when no person is on the record (a schedule).
+    opened_by: str | None = None
+    #: The bounded repetitions the run spent — questions it asked and times it
+    #: re-planned — read against ``budget``'s ``max_clarifications`` and
+    #: ``max_replans`` (SR67).
+    clarifications: int = 0
+    replans: int = 0
     started_at: datetime | None = None
     finished_at: datetime | None = None
     duration_ms: int | None = None
@@ -265,6 +279,10 @@ class TraceRead(BaseModel):
     #: change what a run that already happened says it ran under.
     lens_id: str | None = None
     lens_name: str | None = None
+    #: The record ``lens_name`` was read from — ``{"id", "kind"}`` with kind
+    #: ``world`` or ``guardrail`` — so the name can open it (SR67). ``None``
+    #: when the snapshot names nobody.
+    lens_ref: dict | None = None
     steps: list[TraceStep] = []
     emissions: list[EmissionRead] = []
     error: dict | None = None
