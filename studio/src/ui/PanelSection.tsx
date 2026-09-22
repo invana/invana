@@ -40,7 +40,7 @@ export function PanelSection({
 					<span className="flex min-w-0 items-baseline gap-2">
 						<span className="shrink-0">{title}</span>
 						{hint != null ? (
-							<span className="min-w-0 truncate font-normal text-meta text-muted-foreground">
+							<span className="min-w-0 truncate font-normal text-sm text-muted-foreground">
 								{hint}
 							</span>
 						) : null}

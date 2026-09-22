@@ -31,7 +31,7 @@ export function StepRules({ offered, cited, onOpenRule }: StepRulesProps) {
 	const citedIds = new Set(cited.map((r) => r.rule_id));
 
 	return (
-		<div className="flex flex-col gap-0.5 text-sm">
+		<div className="flex flex-col gap-0.5 text-base">
 			{offered.map((rule) => {
 				const wasCited = citedIds.has(rule.rule_id);
 				const title = wasCited
@@ -55,7 +55,7 @@ export function StepRules({ offered, cited, onOpenRule }: StepRulesProps) {
 							{rule.statement}
 							<span className="shrink-0">”</span>
 							{wasCited ? (
-								<span className="ml-1 text-sm text-emerald-600 dark:text-emerald-400">
+								<span className="ml-1 text-base text-emerald-600 dark:text-emerald-400">
 									✓cited
 								</span>
 							) : null}

@@ -132,7 +132,7 @@ export function WorldChip({
 				<DropdownMenuItem onSelect={() => pick(null)}>
 					<span className="flex min-w-0 flex-col">
 						<span>Everything</span>
-						<span className="text-meta text-muted-foreground">
+						<span className="text-sm text-muted-foreground">
 							the whole model, inside the guardrails
 						</span>
 					</span>
@@ -150,11 +150,11 @@ export function WorldChip({
 									{world.display_name}
 								</span>
 								{missing?.length ? (
-									<span className="text-meta text-warning">
+									<span className="text-sm text-warning">
 										names {missing[0]}, no longer published
 									</span>
 								) : world.usage?.runs ? (
-									<span className="text-meta text-muted-foreground">
+									<span className="text-sm text-muted-foreground">
 										used in {world.usage.runs} run
 										{world.usage.runs === 1 ? "" : "s"}
 									</span>

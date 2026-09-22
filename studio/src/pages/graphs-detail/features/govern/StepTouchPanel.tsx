@@ -28,7 +28,7 @@ import {
 	PropertyList,
 	PropertyRow,
 	SliceSummary,
-	touchLabel,
+	layerItemLabel,
 } from "@invana/ui";
 
 const TONE: Record<Touch["direction"], AddressTone> = {
@@ -52,7 +52,7 @@ export function StepTouchPanel({
 
 	if (!touches.length) {
 		return (
-			<p className="text-meta text-muted-foreground">
+			<p className="text-sm text-muted-foreground">
 				This step engaged nothing outside the runtime — no model, no query, no
 				call. That is an ordinary step, not a missing record.
 			</p>
@@ -68,8 +68,8 @@ export function StepTouchPanel({
 				>
 					<div className="flex min-w-0 items-baseline gap-2">
 						<AddressChip address={touch.address} tone={TONE[touch.direction]} />
-						<span className="ml-auto shrink-0 text-meta text-muted-foreground">
-							{touchLabel[touch.direction]} · seq {touch.seq}
+						<span className="ml-auto shrink-0 text-sm text-muted-foreground">
+							{layerItemLabel(touch.direction)} · seq {touch.seq}
 						</span>
 					</div>
 
@@ -131,7 +131,7 @@ export function StepTouchPanel({
 					touch.query.generated_sha256 !== touch.query.executed_sha256 ? (
 						// A sentence, not an eyebrow: `Eyebrow` uppercases, and this is
 						// the one line that explains what the two digests mean.
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							The executed query is not the generated one — the lens was
 							composed into it before it ran.
 						</p>

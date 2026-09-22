@@ -72,7 +72,7 @@ export function FrozenBoardPage({
 		<div className="flex h-full min-h-0 flex-col">
 			{/* Which reading you are looking at. A frozen page that did not say so
 			    would be a live dashboard that had quietly stopped updating. */}
-			<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground">
+			<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-1.5 text-base text-muted-foreground">
 				<span>
 					A report — the numbers as they were {at}. Nothing here is being
 					re-read.

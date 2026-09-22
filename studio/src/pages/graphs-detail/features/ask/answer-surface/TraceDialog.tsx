@@ -113,7 +113,7 @@ export function TraceDialog({
 				{trace.isLoading ? (
 					<Spinner />
 				) : steps.length === 0 ? (
-					<p className="text-sm text-muted-foreground">
+					<p className="text-base text-muted-foreground">
 						This run's steps have been purged. The shape of what happened stays
 						on the record; the payloads do not.
 					</p>
@@ -126,7 +126,7 @@ export function TraceDialog({
 									type="button"
 									onClick={() => setSelectedId(step.id)}
 									className={cn(
-										"flex w-full flex-col gap-0.5 rounded-sm px-2 py-1.5 text-left text-sm",
+										"flex w-full flex-col gap-0.5 rounded-sm px-2 py-1.5 text-left text-base",
 										selected?.id === step.id
 											? "bg-accent"
 											: "hover:bg-accent/50",
@@ -136,12 +136,12 @@ export function TraceDialog({
 										<StatusDot tone={stepTone(step.status)} />
 										<span className="truncate">{step.label}</span>
 										{step.attempt > 1 ? (
-											<span className="text-xs text-warning">
+											<span className="text-sm text-warning">
 												attempt {step.attempt}
 											</span>
 										) : null}
 									</span>
-									<span className="truncate text-xs text-muted-foreground">
+									<span className="truncate text-sm text-muted-foreground">
 										{step.detail || step.task_key}
 									</span>
 								</button>
@@ -182,13 +182,13 @@ function StepDetail({
 		(step.input?.query as string | undefined);
 
 	return (
-		<div className="flex flex-col gap-3 text-sm">
+		<div className="flex flex-col gap-3 text-base">
 			<div className="flex flex-wrap items-baseline gap-2">
 				<span className="font-medium">{step.label}</span>
-				<span className="font-mono text-xs text-muted-foreground">
+				<span className="font-mono text-sm text-muted-foreground">
 					{step.task_key}
 				</span>
-				<span className="text-xs text-muted-foreground">
+				<span className="text-sm text-muted-foreground">
 					{step.duration_ms !== null ? formatDuration(step.duration_ms) : "—"}
 					{step.tokens_in != null
 						? ` · ${step.tokens_in} in · ${step.tokens_out ?? 0} out`
@@ -202,11 +202,11 @@ function StepDetail({
 			<Section title="Skills">
 				{step.skills_offered.length === 0 &&
 				step.skills_applied.length === 0 ? (
-					<p className="text-xs text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						None offered on this step.
 					</p>
 				) : (
-					<div className="space-y-1 text-xs">
+					<div className="space-y-1 text-sm">
 						<p>
 							<span className="text-muted-foreground">offered</span>{" "}
 							{step.skills_offered.length}
@@ -228,7 +228,7 @@ function StepDetail({
 			{/* The other pair, and the wording rather than a count (RU12). */}
 			<Section title="Rules">
 				{step.rules_offered.length === 0 ? (
-					<p className="text-xs text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						None offered on this step.
 					</p>
 				) : (
@@ -299,7 +299,7 @@ function ChildTrace({
 			<button
 				type="button"
 				onClick={() => setOpen((v) => !v)}
-				className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-xs"
+				className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-sm"
 			>
 				<ChevronRight
 					className={cn("h-3 w-3 transition-transform", open && "rotate-90")}
@@ -318,13 +318,13 @@ function ChildTrace({
 					{child.isLoading ? (
 						<Spinner />
 					) : !child.data ? (
-						<p className="text-xs text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							The child's trace has been pruned.
 						</p>
 					) : (
 						<ul className="space-y-0.5">
 							{child.data.steps.map((s) => (
-								<li key={s.id} className="flex items-center gap-1.5 text-xs">
+								<li key={s.id} className="flex items-center gap-1.5 text-sm">
 									<StatusDot tone={stepTone(s.status)} />
 									<span className="truncate">{s.label}</span>
 									<span className="truncate text-muted-foreground">
@@ -346,7 +346,7 @@ function QueryBlock({ query }: { query: string }) {
 	return (
 		<div className="rounded-sm border">
 			<div className="flex items-center justify-between border-b px-2 py-1">
-				<span className="text-xs text-muted-foreground">
+				<span className="text-sm text-muted-foreground">
 					the query, as executed
 				</span>
 				<Button
@@ -367,7 +367,7 @@ function QueryBlock({ query }: { query: string }) {
 					)}
 				</Button>
 			</div>
-			<pre className="overflow-x-auto px-2 py-1.5 font-mono text-xs">
+			<pre className="overflow-x-auto px-2 py-1.5 font-mono text-sm">
 				{query}
 			</pre>
 		</div>
@@ -383,7 +383,7 @@ function Section({
 }) {
 	return (
 		<div>
-			<p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
+			<p className="mb-1 text-sm uppercase tracking-wide text-muted-foreground">
 				{title}
 			</p>
 			{children}
@@ -394,10 +394,10 @@ function Section({
 function Facts({ data }: { data: Record<string, unknown> }) {
 	const rows = Object.entries(data).filter(([, v]) => v !== null && v !== "");
 	if (rows.length === 0) {
-		return <p className="text-xs text-muted-foreground">Nothing recorded.</p>;
+		return <p className="text-sm text-muted-foreground">Nothing recorded.</p>;
 	}
 	return (
-		<dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-xs">
+		<dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-sm">
 			{rows.map(([key, value]) => (
 				<div key={key} className="contents">
 					<dt className="text-muted-foreground">{key}</dt>

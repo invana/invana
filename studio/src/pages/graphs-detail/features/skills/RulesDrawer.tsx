@@ -79,7 +79,7 @@ export function RulesDrawer({
 					<Spinner />
 				</div>
 			) : items.length === 0 ? (
-				<p className="px-3 text-sm text-muted-foreground">
+				<p className="px-3 text-base text-muted-foreground">
 					No rules yet. An invariant is one sentence that is always true of this
 					Graph — <em>prices are in rupees</em> — offered to every step so no
 					agent has to be told twice.
@@ -120,7 +120,7 @@ function RuleDetail({
 					<button
 						type="button"
 						onClick={() => setEditing((v) => !v)}
-						className="text-sm text-muted-foreground hover:text-foreground"
+						className="text-base text-muted-foreground hover:text-foreground"
 					>
 						{editing ? "cancel" : "reword"}
 					</button>
@@ -140,7 +140,7 @@ function RuleDetail({
 						onCancel={() => setEditing(false)}
 					/>
 				) : (
-					<p className="text-sm text-foreground">{rule.statement}</p>
+					<p className="text-base text-foreground">{rule.statement}</p>
 				)}
 			</PanelSection>
 
@@ -151,7 +151,7 @@ function RuleDetail({
 				{citations.isLoading ? (
 					<Spinner />
 				) : (citations.data?.items ?? []).length === 0 ? (
-					<p className="text-sm text-muted-foreground">
+					<p className="text-base text-muted-foreground">
 						Never cited yet.{" "}
 						{rule.active
 							? "It is being offered, so this is a gap worth reading."
@@ -160,7 +160,7 @@ function RuleDetail({
 				) : (
 					<div className="space-y-1">
 						{citations.data?.items.map((c) => (
-							<div key={c.step_id} className="text-sm">
+							<div key={c.step_id} className="text-base">
 								<span className="text-foreground">{c.label}</span>{" "}
 								<span className="text-muted-foreground">
 									· v{c.version}
@@ -181,7 +181,7 @@ function RuleDetail({
 				<Button
 					size="sm"
 					variant="outline"
-					className="h-7 text-sm"
+					className="h-7 text-base"
 					disabled={setActive.isPending}
 					onClick={() =>
 						setActive.mutate({ id: rule.id, active: !rule.active })

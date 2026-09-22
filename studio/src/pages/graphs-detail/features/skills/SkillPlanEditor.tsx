@@ -182,7 +182,7 @@ export function SkillPlanEditor({
 				return (
 					<div key={row.uid}>
 						<div className="flex items-center gap-1.5">
-							<span className="w-4 shrink-0 text-right font-mono text-sm text-muted-foreground">
+							<span className="w-4 shrink-0 text-right font-mono text-base text-muted-foreground">
 								{index + 1}
 							</span>
 							<Select
@@ -237,7 +237,7 @@ export function SkillPlanEditor({
 								</SelectContent>
 							</Select>
 							{row.uses ? (
-								<span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+								<span className="flex min-w-0 flex-1 items-center gap-1.5 text-base">
 									<span className="truncate text-muted-foreground">
 										{inlined?.description || inlined?.name || row.uses}
 									</span>
@@ -284,7 +284,7 @@ export function SkillPlanEditor({
 			<Button
 				size="sm"
 				variant="ghost"
-				className="h-6 text-sm"
+				className="h-6 text-base"
 				onClick={() =>
 					setRows((current) => [
 						...current,
@@ -296,12 +296,12 @@ export function SkillPlanEditor({
 				Add a step
 			</Button>
 
-			{error ? <p className="text-sm text-destructive">{error}</p> : null}
+			{error ? <p className="text-base text-destructive">{error}</p> : null}
 
 			<div className="flex items-center gap-1.5 pt-1">
 				<Button
 					size="sm"
-					className="h-7 text-sm"
+					className="h-7 text-base"
 					disabled={saving}
 					onClick={() => onSave(rows.map(asWrite))}
 				>
@@ -310,13 +310,13 @@ export function SkillPlanEditor({
 				<Button
 					size="sm"
 					variant="ghost"
-					className="h-7 text-sm"
+					className="h-7 text-base"
 					disabled={saving}
 					onClick={onCancel}
 				>
 					Cancel
 				</Button>
-				<span className="ml-auto text-sm text-muted-foreground">
+				<span className="ml-auto text-base text-muted-foreground">
 					saving makes this plan yours — a redraw would then ask first
 				</span>
 			</div>
@@ -356,7 +356,7 @@ function PlanArgs({
 				const held = tuned[name];
 				const showing = held === undefined ? spec.default : held;
 				return (
-					<div key={name} className="flex items-center gap-1.5 text-sm">
+					<div key={name} className="flex items-center gap-1.5 text-base">
 						<span className="w-40 shrink-0 truncate text-muted-foreground">
 							{spec.label || name}
 						</span>

@@ -291,7 +291,7 @@ export function AgentDetail({
 				<button
 					type="button"
 					onClick={onBack}
-					className="shrink-0 text-sm text-muted-foreground hover:text-foreground"
+					className="shrink-0 text-base text-muted-foreground hover:text-foreground"
 				>
 					← Agents
 				</button>
@@ -300,7 +300,7 @@ export function AgentDetail({
 				</DetailStatus>
 			</div>
 
-			<div className="flex shrink-0 items-center gap-2 px-4 pb-1 pt-2 text-sm">
+			<div className="flex shrink-0 items-center gap-2 px-4 pb-1 pt-2 text-base">
 				<DetailStatus>{agent.kind}</DetailStatus>
 				<span className="truncate text-muted-foreground">
 					v{agent.version}
@@ -336,7 +336,7 @@ export function AgentDetail({
 							onChange={(e) => patch({ instructions: e.target.value })}
 							rows={4}
 							placeholder="What this agent is for, and which path through the graph it should prefer."
-							className="w-full resize-y rounded-sm border bg-background px-2 py-1.5 text-sm"
+							className="w-full resize-y rounded-sm border bg-background px-2 py-1.5 text-base"
 						/>
 					</PanelSection>
 
@@ -346,12 +346,12 @@ export function AgentDetail({
 							    world, and the world's `cast` names the model — so this picks
 							    what the agent may see, use and send, and the table below
 							    states what that resolves to. */}
-							<label className="block text-sm text-muted-foreground">
+							<label className="block text-base text-muted-foreground">
 								Works in
 								<select
 									value={draft.lens_id ?? ""}
 									onChange={(e) => patch({ lens_id: e.target.value || null })}
-									className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-sm text-foreground"
+									className="mt-1 w-full rounded-sm border bg-background px-2 py-1.5 text-base text-foreground"
 								>
 									{/* Never a blank: *nothing set* and *nothing permitted* must
 									    not look alike (AG5). */}
@@ -365,7 +365,7 @@ export function AgentDetail({
 							</label>
 
 							<div>
-								<div className="mb-1 text-sm text-muted-foreground">
+								<div className="mb-1 text-base text-muted-foreground">
 									Its cast, resolved
 								</div>
 								{draft.lens_id ? (
@@ -393,7 +393,9 @@ export function AgentDetail({
 							</div>
 
 							<div>
-								<div className="mb-1 text-sm text-muted-foreground">Skills</div>
+								<div className="mb-1 text-base text-muted-foreground">
+									Skills
+								</div>
 								<div className="flex flex-wrap gap-1">
 									{(skills.data?.items ?? []).map((skill) => {
 										const on = (agent.skill_ids ?? []).includes(skill.id);
@@ -418,7 +420,7 @@ export function AgentDetail({
 														: skill.when_to_use || skill.description
 												}
 												className={cn(
-													"rounded-sm border px-2 py-0.5 text-sm",
+													"rounded-sm border px-2 py-0.5 text-base",
 													on
 														? "border-primary/40 bg-primary/10 text-primary"
 														: "border-border text-muted-foreground hover:text-foreground",
@@ -439,7 +441,7 @@ export function AgentDetail({
 										);
 									})}
 									{skills.data?.items.length ? null : (
-										<span className="text-sm text-muted-foreground">
+										<span className="text-base text-muted-foreground">
 											No skills in this graph yet.
 										</span>
 									)}
@@ -452,7 +454,7 @@ export function AgentDetail({
 									/>
 								) : null}
 								{bindings.bound > 0 ? (
-									<p className="mt-1.5 text-sm text-muted-foreground">
+									<p className="mt-1.5 text-base text-muted-foreground">
 										{bindings.sentence}
 									</p>
 								) : null}
@@ -510,14 +512,14 @@ export function AgentDetail({
 												: null,
 										);
 									}}
-									className="text-xs text-muted-foreground hover:text-foreground"
+									className="text-sm text-muted-foreground hover:text-foreground"
 								>
 									{rawSpec === null ? "edit spec" : "done"}
 								</button>
 								<button
 									type="button"
 									onClick={onOpenEnvelope}
-									className="text-xs text-muted-foreground hover:text-foreground"
+									className="text-sm text-muted-foreground hover:text-foreground"
 								>
 									draw it ▸
 								</button>
@@ -552,12 +554,12 @@ export function AgentDetail({
 									}}
 									spellCheck={false}
 									rows={14}
-									className="w-full resize-y rounded-sm border bg-background px-2 py-1.5 font-mono text-sm"
+									className="w-full resize-y rounded-sm border bg-background px-2 py-1.5 font-mono text-base"
 								/>
 								{rawError ? (
-									<p className="text-sm text-destructive">{rawError}</p>
+									<p className="text-base text-destructive">{rawError}</p>
 								) : (
-									<p className="text-sm text-muted-foreground">
+									<p className="text-base text-muted-foreground">
 										Valid — Save writes it. The fields above follow this
 										document.
 									</p>
@@ -576,7 +578,7 @@ export function AgentDetail({
 									</DetailProse>
 								</PropertyRow>
 
-								<div className="grid grid-cols-[110px_1fr] gap-2 text-sm">
+								<div className="grid grid-cols-[110px_1fr] gap-2 text-base">
 									<dt className="text-muted-foreground">allow</dt>
 									<dd className="min-w-0">
 										<div className="flex flex-wrap gap-1">
@@ -586,7 +588,7 @@ export function AgentDetail({
 													type="button"
 													onClick={() => toggleAllow(task)}
 													className={cn(
-														"rounded-sm border px-1.5 py-0.5 font-mono text-sm",
+														"rounded-sm border px-1.5 py-0.5 font-mono text-base",
 														allow.has(task)
 															? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 															: "border-dashed border-border text-muted-foreground hover:text-foreground",
@@ -644,7 +646,7 @@ export function AgentDetail({
 								</PropertyRow>
 							</dl>
 						)}
-						<p className="mt-2 text-sm text-muted-foreground">
+						<p className="mt-2 text-base text-muted-foreground">
 							A plan is validated against this before it runs. The envelope
 							bounds what any plan may contain.
 						</p>
@@ -654,13 +656,16 @@ export function AgentDetail({
 						{plans.isLoading ? (
 							<Spinner />
 						) : !plans.data?.items.length ? (
-							<p className="text-sm text-muted-foreground">
+							<p className="text-base text-muted-foreground">
 								This agent has not run yet.
 							</p>
 						) : (
 							<ul className="space-y-1.5">
 								{plans.data.items.map((plan) => (
-									<li key={plan.id} className="flex items-start gap-2 text-sm">
+									<li
+										key={plan.id}
+										className="flex items-start gap-2 text-base"
+									>
 										<span className="min-w-0 flex-1">
 											<span className="block truncate text-foreground">
 												{plan.task_title ?? plan.workflow_key}
@@ -701,7 +706,7 @@ export function AgentDetail({
 							<Spinner />
 						</div>
 					) : myTasks.length === 0 ? (
-						<p className="p-4 text-sm text-muted-foreground">
+						<p className="p-4 text-base text-muted-foreground">
 							This agent has no tasks. Assigning one is what starts it.
 						</p>
 					) : (
@@ -728,7 +733,7 @@ export function AgentDetail({
 
 				{/* ── Lineage ───────────────────────────────────────────────────── */}
 				<TabsContent value="lineage" className="min-h-0 flex-1 overflow-y-auto">
-					<div className="px-4 py-2.5 text-sm text-muted-foreground">
+					<div className="px-4 py-2.5 text-base text-muted-foreground">
 						{children.length
 							? `${children.length} related agent${children.length === 1 ? "" : "s"} · drawn on the canvas`
 							: "Nothing was spawned from this agent."}

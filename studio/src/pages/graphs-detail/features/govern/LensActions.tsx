@@ -100,7 +100,7 @@ export function LensActions({
 				{/* Absent, never disabled: a greyed button promises a screen this
 				    person cannot reach, and a bound nobody may read is a bound
 				    nobody can work within (GR5). */}
-				<p className="pt-1 text-meta text-muted-foreground">
+				<p className="pt-1 text-sm text-muted-foreground">
 					The rules above are in force on every run and are readable by every
 					member. Changing them is a permission somebody in this Graph holds.
 				</p>
@@ -147,7 +147,7 @@ export function LensActions({
 								{lens.is_named ? "Rename" : "Add to Worlds"}
 							</Button>
 						</div>
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							{lens.is_named
 								? "It is already public, so a rename is a rename — the slug in a link stays what it was."
 								: "Naming it is what puts it in this Graph's Worlds list. Until then it belongs to your run and to nobody else."}
@@ -221,7 +221,7 @@ export function LensActions({
 				)}
 
 				{lens.kind === "world" && !mayEditGuardrails ? (
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						Making this a guardrail — in force on every run — is a permission
 						somebody in this Graph holds.
 					</p>

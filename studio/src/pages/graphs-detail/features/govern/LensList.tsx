@@ -42,7 +42,7 @@ export function LensList({
 }: LensListProps) {
 	if (isLoading) {
 		return (
-			<div className="flex items-center gap-2 p-3 text-meta text-muted-foreground">
+			<div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
 				<Spinner className="size-3" />
 				{loadingLine}
 			</div>
@@ -65,7 +65,7 @@ export function LensList({
 	// one, and what that means for a run is the half worth printing.
 	if (!items.length) {
 		return (
-			<p className="px-3 py-2 text-meta text-muted-foreground">{emptyLine}</p>
+			<p className="px-3 py-2 text-sm text-muted-foreground">{emptyLine}</p>
 		);
 	}
 

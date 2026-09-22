@@ -63,7 +63,7 @@ export function ProjectRulesSection({
 					<Button
 						size="sm"
 						variant="ghost"
-						className="h-6 text-sm"
+						className="h-6 text-base"
 						onClick={() => setComposing((v) => !v)}
 					>
 						<Plus className="size-3" />
@@ -97,7 +97,7 @@ export function ProjectRulesSection({
 					) : null}
 
 					{own.length === 0 ? (
-						<p className="px-3 py-2 text-sm text-muted-foreground">
+						<p className="px-3 py-2 text-base text-muted-foreground">
 							No working rules of its own. This project runs on the invariants
 							above — a working rule is one that is true of <em>this work</em>{" "}
 							and not of the whole Graph.
@@ -123,7 +123,7 @@ export function ProjectRulesSection({
 function Inherited({ items }: { items: Rule[] }) {
 	return (
 		<>
-			<p className="px-3 pb-1 text-sm text-muted-foreground">
+			<p className="px-3 pb-1 text-base text-muted-foreground">
 				{items.length === 0
 					? "This Graph has no invariants yet, so the project is offered only what is below."
 					: `Inherited from the Graph · ${items.length} invariant${items.length === 1 ? "" : "s"}, read-only here`}
@@ -179,14 +179,14 @@ function OwnRule({
 					<div className="mt-1 flex items-center gap-2">
 						<button
 							type="button"
-							className="text-sm text-muted-foreground hover:text-foreground"
+							className="text-base text-muted-foreground hover:text-foreground"
 							onClick={() => setEditing(true)}
 						>
 							reword
 						</button>
 						<button
 							type="button"
-							className="text-sm text-muted-foreground hover:text-foreground"
+							className="text-base text-muted-foreground hover:text-foreground"
 							disabled={setActive.isPending}
 							onClick={() =>
 								setActive.mutate({ id: rule.id, active: !rule.active })

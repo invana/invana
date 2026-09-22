@@ -38,6 +38,8 @@ import {
 	RuleRow,
 } from "@invana/ui";
 
+import { LAYER_PALETTE } from "@/ui/layerPalette";
+
 function ruleKey(rule: GovernRule, i: number): string {
 	return `${rule.match}-${rule.allow ? "a" : "d"}-${i}`;
 }
@@ -99,6 +101,7 @@ export function LensDetail({
 								key={layer}
 								layer={layer}
 								summary={layerSummary(lens, layer)}
+								palette={LAYER_PALETTE}
 							>
 								{rules.map((rule, i) => (
 									<RuleRow

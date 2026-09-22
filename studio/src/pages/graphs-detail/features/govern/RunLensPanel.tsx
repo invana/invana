@@ -70,7 +70,7 @@ export function RunLensPanel({
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
 			<div className="flex min-w-0 items-baseline gap-2">
-				<span className="truncate text-sm">
+				<span className="truncate text-base">
 					{/* `Everything` is a real world and the default one — never a blank
 					    or a dash, which would read as *not recorded*. */}
 					{lensName ?? "Everything"}
@@ -163,7 +163,7 @@ function AddressGroup({
 			    says so* in caps reads as an alarm rather than as the note it is. */}
 			<div className="flex min-w-0 items-baseline gap-2">
 				<Eyebrow>{title}</Eyebrow>
-				<span className="truncate text-meta text-muted-foreground">{hint}</span>
+				<span className="truncate text-sm text-muted-foreground">{hint}</span>
 			</div>
 			<div className="flex min-w-0 flex-col gap-0.5">
 				{addresses.map((address) => (

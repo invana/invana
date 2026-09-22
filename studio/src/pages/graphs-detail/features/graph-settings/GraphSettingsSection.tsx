@@ -223,7 +223,7 @@ function TabRule({
 	const chip = state ? STATE_COPY[state] : null;
 
 	return (
-		<div className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
+		<div className="flex items-start justify-between gap-3 text-sm text-muted-foreground">
 			<p className="min-w-0">{children}</p>
 			{chip ? (
 				<span className={`shrink-0 ${chip.tone}`}>{chip.label}</span>

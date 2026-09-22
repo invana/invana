@@ -72,7 +72,7 @@ export function ImpactDialog({
 				</AlertDialogHeader>
 
 				{isLoading ? (
-					<div className="flex items-center gap-2 py-2 text-meta text-muted-foreground">
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
 						<Spinner className="size-3" /> revalidating every world
 					</div>
 				) : (
@@ -81,13 +81,13 @@ export function ImpactDialog({
 							<DiffRow key={world.lens_id} op="change" kind="world">
 								<span className="flex min-w-0 flex-col">
 									<span>{world.name}</span>
-									<span className="text-meta text-muted-foreground">
+									<span className="text-sm text-muted-foreground">
 										{world.summary}
 									</span>
 									{world.loses.map((lost) => (
 										<span
 											key={lost}
-											className="font-mono text-meta text-destructive"
+											className="font-mono text-sm text-destructive"
 										>
 											− {lost}
 										</span>
@@ -95,7 +95,7 @@ export function ImpactDialog({
 									{world.cast_denied.map((address) => (
 										<span
 											key={address}
-											className="font-mono text-meta text-destructive"
+											className="font-mono text-sm text-destructive"
 										>
 											− cast {address}
 										</span>
@@ -105,7 +105,7 @@ export function ImpactDialog({
 						))}
 						{impact && !impact.worlds.length ? (
 							// A sentence, never an empty list (GR6).
-							<p className="px-1 py-2 text-meta text-muted-foreground">
+							<p className="px-1 py-2 text-sm text-muted-foreground">
 								No worlds have been written yet, so there is nothing for this to
 								narrow. Every question runs inside it from now on.
 							</p>
@@ -114,7 +114,7 @@ export function ImpactDialog({
 				)}
 
 				{!isLoading && unchanged.length ? (
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						Checked and unaffected:{" "}
 						{unchanged.map((world) => world.name).join(" · ")}. Each is already
 						inside every rule this would set.

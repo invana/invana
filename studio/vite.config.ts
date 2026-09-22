@@ -1,7 +1,7 @@
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig } from "vite";
 
 /**
  * Work against a local `design-kit` checkout instead of the published packages.
@@ -11,6 +11,14 @@ import { defineConfig } from "vite";
  * resolves every `@invana/*` from npm exactly as before, so no local link ever
  * reaches a committed manifest (design-system.md DS3/DS10). The path is read
  * relative to this file, so it works the same on every OS.
+ *
+ * **It is all seven packages or none.** The kit releases in lockstep and its
+ * packages are built against each other, so redirecting some and fetching the
+ * rest is the one state that genuinely breaks: a local `@invana/ui` built
+ * against the three-rung type ladder beside a published `@invana/styling` that
+ * still aliases `text-sm` onto the base renders every kit component one step
+ * too large, and nothing fails. Half a hatch is worse than no hatch, so the
+ * list below is the whole manifest and the Tailwind scan moves with it.
  *
  * `@invana/styling` ships source — its exports already point at `src/*.css` —
  * so it aliases to `src`. The rest alias to their local **build**, so what runs
@@ -44,8 +52,58 @@ const designKitAlias: Record<string, string> = designKitRoot
 			"@invana/themes/styles.css": dk("packages/themes/dist/styles.css"),
 			"@invana/themes": dk("packages/themes/dist/index.js"),
 			"@invana/forms": dk("packages/forms/dist/index.js"),
+			"@invana/tables": dk("packages/tables/dist/index.js"),
+			"@invana/dashboard": dk("packages/dashboard/dist/index.js"),
+			"@invana/editor": dk("packages/editor/dist/index.js"),
 		}
 	: {};
+
+// The kit packages `src/index.css` hands to Tailwind as `@source`, because they
+// ship utility classes in their dist JS and no CSS of their own. An alias is a
+// module resolution and Tailwind's scanner never sees it, so with the hatch open
+// those three would still be scanned in `node_modules` — the npm copies — and a
+// class only a locally-edited component uses would never be generated. That is
+// the same silent half-state the hatch exists to avoid, one layer down: the page
+// renders, mostly correctly, with a handful of rules missing.
+//
+// So move the scan with the alias. `pre` puts this ahead of `@tailwindcss/vite`,
+// which reads the `@source` paths out of the CSS text. Paths stay relative and
+// POSIX-separated so the rewrite reads the same on every OS.
+const SCANNED_KIT_PACKAGES = ["forms", "dashboard", "editor"];
+
+const designKitTailwindSources = (): Plugin | null =>
+	designKitRoot
+		? {
+				name: "invana:design-kit-tailwind-sources",
+				enforce: "pre",
+				transform(code, id) {
+					// Vite hands CSS ids with a query (`?used`, `?direct`), so match on
+					// the path alone.
+					const file = id.split("?")[0];
+					if (!file.endsWith("/src/index.css")) return null;
+					const from = path.dirname(file);
+					return SCANNED_KIT_PACKAGES.reduce((css, pkg) => {
+						const source = `@source "../node_modules/@invana/${pkg}/dist"`;
+						// A quiet no-match is the exact failure this plugin exists to
+						// prevent — the hatch would look open while Tailwind kept
+						// scanning npm. If `index.css` renames a `@source`, say so here
+						// rather than three wrong fixes later.
+						if (!css.includes(source)) {
+							throw new Error(
+								`INVANA_DESIGN_KIT: no \`${source}\` in src/index.css — the Tailwind scan can no longer follow the checkout (design-system.md DS10).`,
+							);
+						}
+						return css.replace(
+							source,
+							`@source "${path
+								.relative(from, dk(`packages/${pkg}/dist`))
+								.split(path.sep)
+								.join("/")}"`,
+						);
+					}, code);
+				},
+			}
+		: null;
 
 /**
  * The same hatch for the `canvas` checkout — `INVANA_CANVAS=../../canvas pnpm dev`.
@@ -102,7 +160,10 @@ const pixiPin: Record<string, string> = canvasRoot
 const linkedIds = [...Object.keys(designKitAlias), ...Object.keys(canvasAlias)];
 
 export default defineConfig({
-	plugins: [react(), tailwindcss()],
+	// `designKitTailwindSources()` is null unless the hatch is open, and Vite
+	// drops a falsy plugin — so a fresh clone gets exactly the two plugins it
+	// always had.
+	plugins: [designKitTailwindSources(), react(), tailwindcss()],
 	resolve: {
 		// `@invana/canvas` depends on pixi.js/pixi-viewport directly (0.0.9 — they
 		// were peers before), so ensure the app only ever loads ONE PixiJS instance.

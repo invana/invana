@@ -399,7 +399,7 @@ function ModelListView({
 							<Spinner />
 						</div>
 					) : rows.length === 0 ? (
-						<p className="px-3 text-sm text-muted-foreground">
+						<p className="px-3 text-base text-muted-foreground">
 							{search
 								? `No model here is called “${search}”.`
 								: "No models yet. A model is authored against a domain — not against this Graph — so it travels. Start a new one, import an artefact, or begin from a starter."}
@@ -482,7 +482,7 @@ function ModelListView({
 							</TableBody>
 						</Table>
 					) : (
-						<p className="text-sm text-muted-foreground">
+						<p className="text-base text-muted-foreground">
 							Derived on read from every published model plus its active
 							stitches. There is no row behind it.
 						</p>
@@ -491,7 +491,7 @@ function ModelListView({
 						<button
 							type="button"
 							onClick={onOpenGlobalModel}
-							className="mt-1 text-meta text-primary hover:underline"
+							className="mt-1 text-sm text-primary hover:underline"
 						>
 							Open the global model
 						</button>
@@ -678,7 +678,7 @@ function ModelDetail({
 			id: "model",
 			title: (
 				<span className="flex min-w-0 items-center gap-1">
-					<span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-muted-foreground">
+					<span className="shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
 						Models
 					</span>
 					<span className="shrink-0 text-muted-foreground opacity-60">/</span>
@@ -736,7 +736,7 @@ function ModelDetail({
 					    beats leaving a person to infer it from buttons that are not
 					    there (ME11). */}
 					{!ctx ? (
-						<div className="flex shrink-0 items-start gap-2 border-t px-3 py-2.5 text-xs">
+						<div className="flex shrink-0 items-start gap-2 border-t px-3 py-2.5 text-sm">
 							<Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 							<div className="min-w-0 flex-1">
 								<p className="text-foreground">
@@ -752,7 +752,7 @@ function ModelDetail({
 							<Button
 								size="sm"
 								variant="outline"
-								className="h-6 shrink-0 px-2 text-xs"
+								className="h-6 shrink-0 px-2 text-sm"
 								disabled={createDraft.isPending}
 								onClick={() =>
 									createDraft.mutate(
@@ -785,7 +785,7 @@ function ModelDetail({
 			content: (
 				<div className="pb-2.5">
 					{nodeTypes.length === 0 ? (
-						<p className="px-3 text-sm text-muted-foreground">
+						<p className="px-3 text-base text-muted-foreground">
 							Nothing modelled yet.
 						</p>
 					) : (
@@ -822,7 +822,7 @@ function ModelDetail({
 			content: (
 				<div className="pb-2.5">
 					{edgeTypes.length === 0 ? (
-						<p className="px-3 text-sm text-muted-foreground">
+						<p className="px-3 text-base text-muted-foreground">
 							No edge types. Drag one type onto another on the canvas to declare
 							one — the endpoints come from the drag.
 						</p>
@@ -867,7 +867,7 @@ function ModelDetail({
 							/>
 						))
 					) : (
-						<p className="px-3 text-sm text-muted-foreground">
+						<p className="px-3 text-base text-muted-foreground">
 							{draft
 								? "Nothing staged. Every add, edit and delete lands here first, and one commit publishes the set (ME2)."
 								: "No draft open, so nothing can be staged."}
@@ -1067,7 +1067,7 @@ function VersionBar({
 		: "";
 
 	return (
-		<span className="flex items-center gap-1.5 text-meta font-semibold leading-none">
+		<span className="flex items-center gap-1.5 text-sm font-semibold leading-none">
 			{draft ? (
 				<span className="border border-primary/25 bg-primary/15 px-2 py-0.5 text-primary">
 					v{draft ?? "—"} · draft
@@ -1140,7 +1140,7 @@ function TypeRow({
 /** The chip that marks a row as not-yet-published. */
 function StagedChip() {
 	return (
-		<span className="border border-primary/25 bg-primary/15 px-1.5 py-0.5 text-meta font-semibold uppercase leading-none text-primary">
+		<span className="border border-primary/25 bg-primary/15 px-1.5 py-0.5 text-sm font-semibold uppercase leading-none text-primary">
 			staged
 		</span>
 	);
@@ -1156,7 +1156,7 @@ function StagedRow({
 	const verb =
 		change.op === "added" ? "+" : change.op === "removed" ? "−" : "~";
 	return (
-		<div className="group flex items-start gap-2 border-b py-1.5 text-sm last:border-b-0">
+		<div className="group flex items-start gap-2 border-b py-1.5 text-base last:border-b-0">
 			<span
 				className={cn(
 					"w-3 shrink-0 text-center font-mono",
@@ -1167,12 +1167,12 @@ function StagedRow({
 			</span>
 			<span className="min-w-0 flex-1">
 				<span className="truncate font-medium">{change.name}</span>
-				<span className="ml-1.5 text-xs text-muted-foreground">
+				<span className="ml-1.5 text-sm text-muted-foreground">
 					{change.kind.replace("_", " ")}
 				</span>
 				{/* Dependents are named before the commit, never after. */}
 				{change.dependents.length ? (
-					<span className="block text-xs text-warning">
+					<span className="block text-sm text-warning">
 						still used by {change.dependents.join(", ")}
 					</span>
 				) : null}

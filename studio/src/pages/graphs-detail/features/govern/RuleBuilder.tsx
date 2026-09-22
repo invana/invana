@@ -44,6 +44,7 @@ import type {
 	GovernRule,
 	Participant,
 } from "@/types/govern";
+import { LAYER_PALETTE } from "@/ui/layerPalette";
 import {
 	Checkbox,
 	Input,
@@ -159,18 +160,18 @@ export function RuleBuilder({
 						    because a 26px control cannot hold a label and a caveat and
 						    stay one line. */}
 						<SelectValue>
-							<LayerChip layer={parts.layer} />
+							<LayerChip layer={parts.layer} palette={LAYER_PALETTE} />
 						</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
 						{GOVERNED_LAYERS.map((layer) => (
 							<SelectItem key={layer} value={layer}>
 								<span className="flex items-center gap-2">
-									<LayerChip layer={layer} />
+									<LayerChip layer={layer} palette={LAYER_PALETTE} />
 									{/* *Nothing configured* and *nothing matched* are different
 									    facts, and the picker is where the first one belongs. */}
 									{layersPresent.includes(layer) ? null : (
-										<span className="text-meta text-muted-foreground">
+										<span className="text-sm text-muted-foreground">
 											nothing configured
 										</span>
 									)}
@@ -221,7 +222,7 @@ export function RuleBuilder({
 									<span className="flex min-w-0 flex-col">
 										<span className="font-mono">{option.label}</span>
 										{option.description ? (
-											<span className="text-meta text-muted-foreground">
+											<span className="text-sm text-muted-foreground">
 												{option.description}
 											</span>
 										) : null}
@@ -259,7 +260,7 @@ export function RuleBuilder({
 				{value.allow ? null : (
 					// The one thing about this grammar that surprises people, said where
 					// they are about to rely on it (GV5).
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						Deny wins at any specificity — nothing narrower can punch through
 						it.
 					</p>
@@ -287,7 +288,7 @@ export function RuleBuilder({
 				</>
 			) : (
 				<Eyebrow>
-					A slice and a property exclusion are {layerLabel.graph_data} only —
+					A slice and a property exclusion are {layerLabel("graph_data")} only —
 					this layer is permitted or denied, and what may leave it is below
 				</Eyebrow>
 			)}
@@ -358,7 +359,7 @@ function PropertyExcluder({
 					</span>
 				))}
 			</div>
-			<p className="text-meta text-muted-foreground">
+			<p className="text-sm text-muted-foreground">
 				Excluded here, the connector rewrites a whole-node return into what is
 				left — never a filter applied after the rows came back.
 			</p>
@@ -537,7 +538,7 @@ function EgressPicker({
 				))}
 			</div>
 			{may_send.length ? null : (
-				<p className="text-meta text-muted-foreground">
+				<p className="text-sm text-muted-foreground">
 					Nothing ticked is the default, and it means nothing of the Graph's
 					data may accompany the call.
 				</p>

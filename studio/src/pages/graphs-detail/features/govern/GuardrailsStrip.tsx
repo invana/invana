@@ -17,6 +17,7 @@
 
 import { ruleLayer } from "@/pages/graphs-detail/features/govern/narrowing";
 import type { Lens } from "@/types/govern";
+import { LAYER_PALETTE } from "@/ui/layerPalette";
 import { Button, type Layer, LayerChip, PanelBox } from "@invana/ui";
 
 export interface GuardrailsStripProps {
@@ -49,17 +50,22 @@ export function GuardrailsStrip({ guardrails, onRead }: GuardrailsStripProps) {
 			<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
 				{counts.size ? (
 					[...counts].map(([layer, count]) => (
-						<LayerChip key={layer} layer={layer} count={count} />
+						<LayerChip
+							key={layer}
+							layer={layer}
+							count={count}
+							palette={LAYER_PALETTE}
+						/>
 					))
 				) : (
-					<span className="text-meta text-muted-foreground">
+					<span className="text-sm text-muted-foreground">
 						no rules — the guardrail narrows nothing
 					</span>
 				)}
 				<Button
 					variant="link"
 					size="sm"
-					className="ml-auto h-auto p-0 text-meta"
+					className="ml-auto h-auto p-0 text-sm"
 					onClick={onRead}
 				>
 					Read them

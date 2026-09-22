@@ -221,7 +221,7 @@ function NoMatches() {
 	return (
 		<div className="text-muted-foreground py-8 text-center">
 			<p>No loaded events match the current filters.</p>
-			<p className="text-xs mt-1 opacity-70">
+			<p className="text-sm mt-1 opacity-70">
 				Status and search scan loaded events — use "Load older" to widen the
 				range.
 			</p>

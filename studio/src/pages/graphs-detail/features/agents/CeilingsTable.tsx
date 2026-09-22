@@ -130,7 +130,7 @@ export function CeilingsTable({ budget, onChange }: CeilingsTableProps) {
 				cell: ({ row }) => (
 					<span className="flex min-w-0 flex-col">
 						<span className="font-medium">{row.original.label}</span>
-						<span className="truncate text-meta text-muted-foreground">
+						<span className="truncate text-sm text-muted-foreground">
 							{row.original.bounds}
 						</span>
 					</span>
@@ -167,8 +167,8 @@ export function CeilingsTable({ budget, onChange }: CeilingsTableProps) {
 					<span
 						className={
 							row.original.enforcement === "unread"
-								? "text-meta text-warning"
-								: "text-meta text-muted-foreground"
+								? "text-sm text-warning"
+								: "text-sm text-muted-foreground"
 						}
 					>
 						{ENFORCEMENT_WORDS[row.original.enforcement]}

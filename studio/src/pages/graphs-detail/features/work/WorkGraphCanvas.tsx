@@ -346,7 +346,7 @@ export function WorkGraphCanvas({
 
 	if (!nodes.length) {
 		return (
-			<div className="flex h-full w-full items-center justify-center p-6 text-center text-sm text-muted-foreground">
+			<div className="flex h-full w-full items-center justify-center p-6 text-center text-base text-muted-foreground">
 				{emptyHint ?? "Nothing to draw yet."}
 			</div>
 		);
@@ -711,7 +711,7 @@ function Legend({
 	return (
 		<div
 			className={cn(
-				"pointer-events-none absolute bottom-2 left-2 right-2 max-w-2xl rounded-sm border bg-card/90 px-2 py-1.5 text-sm backdrop-blur",
+				"pointer-events-none absolute bottom-2 left-2 right-2 max-w-2xl rounded-sm border bg-card/90 px-2 py-1.5 text-base backdrop-blur",
 				error ? "border-destructive/50" : "border-border",
 			)}
 		>

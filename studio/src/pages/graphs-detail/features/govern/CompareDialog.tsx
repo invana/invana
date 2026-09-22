@@ -85,7 +85,7 @@ export function CompareDialog({
 				</DialogHeader>
 
 				{journal.isLoading ? (
-					<div className="flex items-center gap-2 py-2 text-meta text-muted-foreground">
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
 						<Spinner className="size-3" /> reading this Graph's runs
 					</div>
 				) : null}
@@ -110,7 +110,7 @@ export function CompareDialog({
 
 				{!journal.isLoading && !sameQuestion.length && !others.length ? (
 					// A sentence, not an empty list — and it names what would fix it.
-					<p className="py-2 text-meta text-muted-foreground">
+					<p className="py-2 text-sm text-muted-foreground">
 						This Graph has only run once. Ask the same question under another
 						world, and the two will be here to put side by side.
 					</p>

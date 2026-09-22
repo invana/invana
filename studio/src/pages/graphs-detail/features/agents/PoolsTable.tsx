@@ -75,7 +75,7 @@ export function PoolsTable({ contention }: PoolsTableProps) {
 			) : (
 				// A sentence, never an empty table: no pool configured means every
 				// crossing is unbounded, which is a state and not an absence.
-				<p className="text-meta text-muted-foreground">
+				<p className="text-sm text-muted-foreground">
 					No pool is configured, so nothing bounds how many crossings are in
 					flight — only the run ceiling above.
 				</p>
@@ -84,7 +84,7 @@ export function PoolsTable({ contention }: PoolsTableProps) {
 			{contention.queued.length ? (
 				<ul className="space-y-0.5">
 					{contention.queued.map((run) => (
-						<li key={run.run_id} className="text-meta">
+						<li key={run.run_id} className="text-sm">
 							<span className="text-warning">#{run.position} queued</span>
 							<span className="text-muted-foreground">
 								{" "}

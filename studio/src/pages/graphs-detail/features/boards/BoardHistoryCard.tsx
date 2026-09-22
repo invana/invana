@@ -63,7 +63,7 @@ export function BoardHistoryCard({
 	return (
 		<div className="absolute right-3 top-3 z-20 flex max-h-[calc(100%-1.5rem)] w-80 flex-col rounded-lg border border-border bg-background shadow-lg">
 			<div className="flex items-center justify-between border-b border-border px-3 py-2">
-				<span className="flex items-center gap-1.5 font-medium text-sm">
+				<span className="flex items-center gap-1.5 font-medium text-base">
 					<History className="h-4 w-4" />
 					{title}
 				</span>
@@ -83,12 +83,14 @@ export function BoardHistoryCard({
 			<ScrollArea className="min-h-0 flex-1">
 				<div className="space-y-2 p-3">
 					{isLoading && (
-						<p className="text-center text-muted-foreground text-sm">
+						<p className="text-center text-muted-foreground text-base">
 							Loading…
 						</p>
 					)}
 					{!isLoading && versions.length === 0 && (
-						<p className="text-center text-muted-foreground text-sm">{empty}</p>
+						<p className="text-center text-muted-foreground text-base">
+							{empty}
+						</p>
 					)}
 					{versions.map((version) => {
 						const act = action(version);
@@ -100,13 +102,13 @@ export function BoardHistoryCard({
 								{thumbnail?.(version)}
 								<div className="flex items-center justify-between gap-2">
 									<span
-										className="min-w-0 truncate text-sm"
+										className="min-w-0 truncate text-base"
 										title={version.label}
 									>
 										{version.label || fallbackLabel}
 									</span>
 									<span
-										className="shrink-0 text-muted-foreground text-xs"
+										className="shrink-0 text-muted-foreground text-sm"
 										title={version.createdAt.toLocaleString()}
 									>
 										{formatRelativeTime(version.createdAt)}
@@ -115,7 +117,7 @@ export function BoardHistoryCard({
 								<Button
 									variant="outline"
 									size="sm"
-									className="h-7 w-full text-xs"
+									className="h-7 w-full text-sm"
 									disabled={act.disabled}
 									onClick={act.onClick}
 								>

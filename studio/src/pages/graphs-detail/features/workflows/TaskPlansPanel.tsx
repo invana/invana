@@ -36,28 +36,29 @@ import type {
 	TaskPlanLayer,
 	TaskPlanSummary,
 } from "@/types/work";
+import { LAYER_PALETTE, layerSlug } from "@/ui/layerPalette";
 import {
 	Eyebrow,
 	type Layer,
+	type LayerBand,
 	LayerChip,
+	type LayerItem,
+	LayerStrip,
 	PropertyList,
 	PropertyRow,
 	RecordHeader,
 	Spinner,
-	layerLabel,
 } from "@invana/ui";
 import { Wand2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-/** The reader's spelling back to the address segment the kit's chip takes.
+/** The reader's spelling back to the address segment the kit's components take.
  *
- * Inverted from the kit's own table rather than retyped: the engine sends
+ * One substitution, not a second hand-written table: the engine sends
  * `graph data` because that is what a person reads, `LayerChip` takes
- * `graph_data` because that is what a rule matches on, and a second hand-written
- * map between them is the drift that makes the two disagree. */
-const LAYER_SLUG = Object.fromEntries(
-	Object.entries(layerLabel).map(([slug, label]) => [label, slug]),
-) as Record<SkillLayer, Layer>;
+ * `graph_data` because that is what a rule matches on, and a table between them
+ * is the drift that makes the two disagree. */
+const slugOf = (layer: SkillLayer): Layer => layerSlug(layer);
 
 /**
  * One band of the record: a label over its rows.
@@ -185,7 +186,7 @@ export function PlansDrawerBody({
 									<Spinner />
 								</div>
 							) : rows.length === 0 ? (
-								<p className="p-4 text-sm text-muted-foreground">
+								<p className="p-4 text-base text-muted-foreground">
 									{items.length
 										? "No workflow matches those filters."
 										: "No workflows in this graph yet."}
@@ -322,7 +323,7 @@ function TaskPlanDetailBlock({
 				</PropertyList>
 			</Band>
 
-			<PlanLayers layers={workflow.declared_layers} />
+			<PlanLayers layers={workflow.declared_layers} nodes={workflow.nodes} />
 
 			<PlanCallers callers={workflow.callers} args={workflow.args_schema} />
 
@@ -364,37 +365,85 @@ function TaskPlanDetailBlock({
  *
  * The same five bands a world governs and a run records, read in the *declared*
  * tense — which is what makes *declared versus touched* a comparison rather
- * than two vocabularies.
+ * than two vocabularies. It is the **same component** in both tenses, on the
+ * same axis: `LayerStrip` on `scale="seq"` here, on `scale="elapsed"` for a run
+ * ([D20](docs/for-developers/governance.md)). A plan has no clock, so its axis
+ * is its own order and `depth` is that order — two steps at the same depth wait
+ * on the same thing, not on each other.
  *
- * **Every band is drawn, touched or not.** An untouched one is dimmed and reads
- * `—`, because *this plan leaves the graph alone* is the fact a person opening
- * a plan they did not write is checking for.
+ * **Every band is drawn, declared or not.** A band this plan never engages is
+ * muted and carries its own `—`, because *this plan leaves the graph alone* is
+ * the fact a person opening a plan they did not write is checking for
+ * ([D22](docs/for-developers/governance.md)). Muting is the kit's; this file's
+ * part is to pass all five bands rather than filtering to the declared ones.
+ *
+ * **The bands arrive shut** (LB29). A 420px drawer cannot hold a participant
+ * row of mono addresses beside a track, and shut is not less information: the
+ * tasks drop onto their band's own line, so the whole plan is five lines and
+ * one picture ([D21](docs/for-developers/governance.md)). Opening a band is one
+ * click, and the kit remembers which are open.
  */
-function PlanLayers({ layers }: { layers: TaskPlanLayer[] }) {
+function PlanLayers({
+	layers,
+	nodes,
+}: { layers: TaskPlanLayer[]; nodes: TaskPlanDagNode[] }) {
 	const declared = layers.filter((l) => l.declared).length;
+
+	// A band's participants are the catalogue entries the plan's own steps name
+	// — derived from the nodes rather than sent beside them, because the nodes
+	// are what the canvas draws and a second list would be a second truth.
+	const partsOf = (layer: SkillLayer) => {
+		const seen = new Map<string, string>();
+		for (const node of nodes) {
+			if (node.layer !== layer || !node.task) continue;
+			if (!seen.has(node.task)) seen.set(node.task, node.task);
+		}
+		return [...seen.values()].map((task) => ({ id: task, label: task }));
+	};
+
+	const bands: LayerBand[] = layers.map((band) => ({
+		layer: slugOf(band.layer),
+		// The engine phrases the summary — `2 steps` · `1 crossing` · `—` — so
+		// the band says what it declares in the same words the list row does.
+		note: band.summary,
+		parts: band.declared ? partsOf(band.layer) : [],
+	}));
+
+	const items: LayerItem[] = nodes.map((node) => ({
+		id: node.id,
+		label: node.label,
+		layer: slugOf(node.layer),
+		// A human step has no catalogue entry, so it sits on the band itself
+		// rather than inventing a participant for it.
+		part: node.task || undefined,
+		start: node.depth,
+		end: node.depth + 1,
+		// The plan tense. Every bar here is something the playbook **will**
+		// engage — what it did engage is the run's strip, and the two states are
+		// deliberately not the same word.
+		state: "declared",
+		note: node.form === "human" ? "form: human" : undefined,
+	}));
+
 	return (
 		<Band title="Layers it declares" aside={`${declared} of ${layers.length}`}>
-			<div className="flex min-w-0 flex-col">
-				{layers.map((band) => (
-					<div
-						key={band.layer}
-						className="flex min-w-0 items-center gap-2 py-0.5"
-					>
-						<LayerChip
-							layer={LAYER_SLUG[band.layer]}
-							dim={!band.declared}
-							className={band.declared ? "text-foreground" : undefined}
-						/>
-						<span className="ml-auto shrink-0 font-mono text-meta text-muted-foreground">
-							{band.summary}
-						</span>
-					</div>
-				))}
-			</div>
+			<LayerStrip
+				bands={bands}
+				items={items}
+				scale="seq"
+				palette={LAYER_PALETTE}
+				defaultCollapsed={bands.map((b) => b.layer)}
+				// Tuned for the drawer, not for a page: the kit's defaults assume a
+				// main region, and 15.5rem of labels beside a 26rem track scrolls
+				// horizontally before it has drawn anything.
+				labelWidth={9}
+				minTrackWidth={13}
+				minSlotWidth={5}
+			/>
 			{/* The spine is not a band a plan declares: the runtime is what
 			    dispatches the plan, never something the plan engages. Saying so
 			    once is cheaper than a reader counting five and expecting six. */}
-			<p className="pt-0.5 text-meta text-muted-foreground">
+			<p className="pt-1 text-sm text-muted-foreground">
 				The agent spine is not declared — it is what dispatches the rest.
 			</p>
 		</Band>
@@ -445,10 +494,10 @@ function PlanCallers({
 								className="flex min-w-0 items-baseline gap-2 py-0.5"
 							>
 								<Wand2 className="size-3 shrink-0 translate-y-0.5 text-info" />
-								<span className="min-w-0 flex-1 truncate text-sm">
+								<span className="min-w-0 flex-1 truncate text-base">
 									{caller.name}
 								</span>
-								<span className="shrink-0 font-mono text-meta text-muted-foreground">
+								<span className="shrink-0 font-mono text-sm text-muted-foreground">
 									{/* What it tuned, or that it took the plan's own defaults —
 									    which is a fact, not a blank. */}
 									{tuned.length
@@ -485,9 +534,13 @@ function PlanRowLines({ workflow }: { workflow: TaskPlanSummary }) {
 				{workflow.layers
 					.filter((layer) => layer !== "agent")
 					.map((layer) => (
-						<LayerChip key={layer} layer={LAYER_SLUG[layer]} />
+						<LayerChip
+							key={layer}
+							layer={slugOf(layer)}
+							palette={LAYER_PALETTE}
+						/>
 					))}
-				<span className="ml-auto shrink-0 text-meta">
+				<span className="ml-auto shrink-0 text-sm">
 					{/* Callers first: a plan two skills inline is reused, which is a
 					    stronger reason to reach for it than a run count. Where nothing
 					    inlines it, how often it ran is the honest second best. */}

@@ -94,7 +94,7 @@ export function SetupLesson({
 						{gate ? `Unlocks ${gate.unlocks}.` : "It never holds a gate shut."}
 					</p>
 				</div>
-				<p className="shrink-0 whitespace-nowrap text-meta text-muted-foreground">
+				<p className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">
 					{position}
 				</p>
 			</header>

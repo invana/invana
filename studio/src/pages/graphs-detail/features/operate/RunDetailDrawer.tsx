@@ -133,7 +133,7 @@ function RunDetail({
 	}
 	if (!trace.data) {
 		return (
-			<p className="p-4 text-sm text-muted-foreground">
+			<p className="p-4 text-base text-muted-foreground">
 				This run's trace has been pruned.
 			</p>
 		);
@@ -189,7 +189,7 @@ function RunDetail({
 						onSelectTask={(key) => setTask((c) => (c === key ? null : key))}
 					/>
 				) : (
-					<p className="mt-1.5 text-sm text-muted-foreground">
+					<p className="mt-1.5 text-base text-muted-foreground">
 						No Tasks recorded for this run.
 					</p>
 				)}

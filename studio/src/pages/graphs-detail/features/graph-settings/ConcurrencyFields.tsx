@@ -101,14 +101,14 @@ export function ConcurrencyFields({ username, graphSlug }: Props) {
 				</div>
 			</div>
 
-			<p className="text-xs text-muted-foreground">
+			<p className="text-sm text-muted-foreground">
 				A person's question is served before a scheduled run, and a delegated
 				child takes a slot like anything else. `0` means no ceiling.
 			</p>
 
 			{contention.data ? (
 				<>
-					<p className="text-xs">
+					<p className="text-sm">
 						<span className="text-muted-foreground">Right now:</span>{" "}
 						<span
 							className={contention.data.running_count ? "text-primary" : ""}

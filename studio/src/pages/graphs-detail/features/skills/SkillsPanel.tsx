@@ -119,7 +119,7 @@ export function SkillsPanel({
 			);
 		if (items.length === 0)
 			return (
-				<p className="px-3 py-2 text-sm text-muted-foreground">
+				<p className="px-3 py-2 text-base text-muted-foreground">
 					No skills yet. A skill is a playbook an agent may be offered — how to
 					approach something, written once.
 				</p>
@@ -287,7 +287,7 @@ function SkillRow({ skill, onClick }: { skill: Skill; onClick: () => void }) {
 			className="block w-full border-b px-3 py-2 text-left last:border-b-0 hover:bg-muted/50"
 		>
 			<div className="flex items-center gap-1.5">
-				<span className="truncate text-sm font-medium">{skill.name}</span>
+				<span className="truncate text-base font-medium">{skill.name}</span>
 				{skill.is_draft ? (
 					// A draft says so: nothing is offered it, and a row that looked
 					// published would be the one lie this list can tell (SK21).
@@ -305,11 +305,11 @@ function SkillRow({ skill, onClick }: { skill: Skill; onClick: () => void }) {
 					</Badge>
 				) : null}
 			</div>
-			<p className="mt-0.5 text-sm text-muted-foreground">
+			<p className="mt-0.5 text-base text-muted-foreground">
 				{skill.when_to_use || "no when-to-use — it is offered on every ask"}
 			</p>
 			{skill.plan ? (
-				<p className="mt-0.5 truncate text-sm text-muted-foreground">
+				<p className="mt-0.5 truncate text-base text-muted-foreground">
 					{skill.plan.step_count} step
 					{skill.plan.step_count === 1 ? "" : "s"} ·{" "}
 					{skill.plan.layers.join(" · ")}

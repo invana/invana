@@ -40,7 +40,7 @@ export function RuleStatementRow({
 	const body = (
 		<>
 			<p
-				className={`text-sm ${
+				className={`text-base ${
 					rule.active
 						? "text-foreground"
 						: "text-muted-foreground line-through decoration-muted-foreground/40"
@@ -48,7 +48,7 @@ export function RuleStatementRow({
 			>
 				{rule.statement}
 			</p>
-			<div className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+			<div className="mt-0.5 flex items-center gap-1.5 text-base text-muted-foreground">
 				<Badge variant="secondary">{rule.kind}</Badge>
 				<span>{rule.scope}</span>
 				<span>·</span>
@@ -116,11 +116,11 @@ export function RuleStatementForm({
 				onChange={(e) => setStatement(e.target.value)}
 				rows={2}
 				placeholder="Prices are in rupees."
-				className="resize-y text-sm"
+				className="resize-y text-base"
 			/>
 			{long ? (
 				// Accepted, with a nudge — the seam the feature file names.
-				<p className="text-sm text-muted-foreground">
+				<p className="text-base text-muted-foreground">
 					That reads like more than one rule. A rule is one statement; two
 					statements are two rules, each cited on its own.
 				</p>
@@ -129,7 +129,7 @@ export function RuleStatementForm({
 				<Button
 					type="submit"
 					size="sm"
-					className="h-6 text-sm"
+					className="h-6 text-base"
 					disabled={pending || !statement.trim()}
 				>
 					{pending ? "Saving…" : existing ? "Publish" : "Create"}
@@ -138,7 +138,7 @@ export function RuleStatementForm({
 					type="button"
 					size="sm"
 					variant="ghost"
-					className="h-6 text-sm"
+					className="h-6 text-base"
 					onClick={onCancel}
 				>
 					Cancel

@@ -141,7 +141,7 @@ export function llmsDrawerSection({
 
 				if (isLoading) {
 					return (
-						<div className="flex items-center gap-2 p-3 text-meta text-muted-foreground">
+						<div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
 							<Spinner className="size-3" />
 							reading this Graph's endpoints
 						</div>
@@ -163,7 +163,7 @@ export function llmsDrawerSection({
 				// that makes every NL run refuse, so it says what that costs.
 				if (!items.length) {
 					return (
-						<p className="px-3 py-2 text-meta text-muted-foreground">
+						<p className="px-3 py-2 text-sm text-muted-foreground">
 							None configured — every question that needs a model is refused
 							until one is. Add an endpoint and the cast can name what it
 							offers.
@@ -212,13 +212,13 @@ function ProviderGroup({
 			>
 				<StatusDot tone={provider.has_api_key ? "success" : "muted"} />
 				<span className="truncate font-medium font-mono">{provider.name}</span>
-				<span className="truncate text-meta text-muted-foreground">
+				<span className="truncate text-sm text-muted-foreground">
 					{providerLabel(provider)}
 				</span>
 			</button>
 
 			{provider.models.length === 0 ? (
-				<p className="px-3 pb-2 pl-8 text-meta text-muted-foreground">
+				<p className="px-3 pb-2 pl-8 text-sm text-muted-foreground">
 					offers nothing — nothing resolves here
 				</p>
 			) : (
@@ -230,7 +230,7 @@ function ProviderGroup({
 							className="flex min-w-0 items-center gap-2 px-3 pb-2 pl-8"
 						>
 							<AddressChip address={model.address} className="min-w-0" />
-							<span className="truncate text-meta text-muted-foreground">
+							<span className="truncate text-sm text-muted-foreground">
 								{names.length
 									? `cast by ${names.join(" · ")}`
 									: "named by nothing"}

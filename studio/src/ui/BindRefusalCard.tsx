@@ -32,12 +32,12 @@ export function BindRefusalCard({
 				className,
 			)}
 		>
-			<p className="text-sm font-medium">
+			<p className="text-base font-medium">
 				Refused by the {refusal.check} — {subject}
 			</p>
-			<p className="mt-0.5 text-sm">{refusal.message}</p>
+			<p className="mt-0.5 text-base">{refusal.message}</p>
 			{refusal.step_key ? (
-				<p className="mt-1 font-mono text-sm text-muted-foreground">
+				<p className="mt-1 font-mono text-base text-muted-foreground">
 					{refusal.step_key}
 					{refusal.bound ? ` · bound: ${refusal.bound}` : null}
 				</p>
@@ -62,7 +62,7 @@ export function BindRefusalCard({
 								<span
 									key={layer}
 									className={cn(
-										"rounded-sm border px-1.5 py-0.5 font-mono text-sm",
+										"rounded-sm border px-1.5 py-0.5 font-mono text-base",
 										layer === refusal.layer
 											? "border-destructive/40 text-destructive line-through"
 											: "border-border text-muted-foreground",
@@ -73,14 +73,14 @@ export function BindRefusalCard({
 							))}
 						</div>
 					) : null}
-					<p className="mt-1 font-mono text-sm text-muted-foreground">
+					<p className="mt-1 font-mono text-base text-muted-foreground">
 						{refusal.layer}
 						{refusal.rule ? ` · ${refusal.rule}` : null}
 						{refusal.participant ? ` · ${refusal.participant}` : null}
 					</p>
 				</>
 			) : null}
-			<p className="mt-1 text-sm text-muted-foreground">
+			<p className="mt-1 text-base text-muted-foreground">
 				{refusal.not_checked?.length
 					? `Checked ${refusal.checked?.join(" · ")}. Not checked: ${refusal.not_checked.join(" · ")} — so this bind was refused on what it read, and nothing else.`
 					: `Both checks ran — ${refusal.checked?.join(" · ")} — so this is everything a bind can be refused on.`}

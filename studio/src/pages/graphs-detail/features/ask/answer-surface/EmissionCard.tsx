@@ -46,7 +46,7 @@ function EmissionHeader({
 	const canSwitch = Boolean(onSwitchTemplate) && offers.length > 1;
 
 	return (
-		<div className="flex h-6 items-center justify-between gap-2 border-b border-border bg-muted/50 px-2 text-meta leading-none">
+		<div className="flex h-6 items-center justify-between gap-2 border-b border-border bg-muted/50 px-2 text-sm leading-none">
 			<div className="flex min-w-0 items-center gap-1.5">
 				<span className="font-medium text-foreground">{emission.kind}</span>
 				{canSwitch ? (
@@ -121,14 +121,14 @@ function TemplatePicker({
 						}}
 						className="flex flex-col items-start gap-0.5"
 					>
-						<span className="text-xs">
+						<span className="text-sm">
 							{offer.name}
 							<span className="ml-1.5 text-muted-foreground">
 								{offer.surface}
 							</span>
 						</span>
 						{offer.reason ? (
-							<span className="text-meta text-muted-foreground">
+							<span className="text-sm text-muted-foreground">
 								{offer.reason}
 							</span>
 						) : null}

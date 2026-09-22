@@ -29,13 +29,13 @@ export interface TaskActivityTreeProps {
 export function TaskActivityTree({ nodes, onOpenRule }: TaskActivityTreeProps) {
 	if (!nodes.length) {
 		return (
-			<p className="p-4 text-sm text-muted-foreground">
+			<p className="p-4 text-base text-muted-foreground">
 				Nothing has happened on this task yet.
 			</p>
 		);
 	}
 	return (
-		<div className="py-1 font-mono text-sm leading-relaxed">
+		<div className="py-1 font-mono text-base leading-relaxed">
 			{nodes.map((node) => (
 				<Row key={node.id} node={node} depth={0} onOpenRule={onOpenRule} />
 			))}
@@ -107,13 +107,13 @@ function Row({
 
 					{/* The line that makes the trace worth reading. */}
 					{node.on_behalf_of_name ? (
-						<div className="text-sm text-muted-foreground">
+						<div className="text-base text-muted-foreground">
 							on behalf of {node.on_behalf_of_name}
 						</div>
 					) : null}
 
 					{node.skills_offered.length ? (
-						<div className="flex flex-wrap gap-1 text-sm">
+						<div className="flex flex-wrap gap-1 text-base">
 							{node.skills_offered.map((skill) => {
 								const reported = node.skills_applied.includes(skill);
 								return (
@@ -131,7 +131,7 @@ function Row({
 									>
 										{skill}
 										{reported ? (
-											<span className="ml-0.5 text-sm text-emerald-600 dark:text-emerald-400">
+											<span className="ml-0.5 text-base text-emerald-600 dark:text-emerald-400">
 												✓reported
 											</span>
 										) : null}

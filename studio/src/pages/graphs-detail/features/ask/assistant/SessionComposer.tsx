@@ -188,7 +188,7 @@ function AttachmentChip({
 	onRemove: () => void;
 }) {
 	return (
-		<div className="flex shrink-0 items-center gap-1.5 border-t bg-muted/40 px-3 py-1.5 text-xs">
+		<div className="flex shrink-0 items-center gap-1.5 border-t bg-muted/40 px-3 py-1.5 text-sm">
 			<span className="text-muted-foreground">Asking about</span>
 			<span className="min-w-0 flex-1 truncate font-medium">
 				{attachment.label}

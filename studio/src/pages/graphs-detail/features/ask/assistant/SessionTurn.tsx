@@ -1,3 +1,4 @@
+import { useTicker } from "@/hooks/useTicker";
 import { formatDuration } from "@/lib/time";
 import {
 	CannotAnswerCard,
@@ -14,7 +15,6 @@ import {
 	StepList,
 	StepTrace,
 	StepsSummary,
-	useTicker,
 } from "@/pages/graphs-detail/features/ask/assistant/SessionSteps";
 import { stepsFor } from "@/pages/graphs-detail/features/ask/assistant/SessionTasksView";
 import { useRunStore } from "@/stores/run.store";

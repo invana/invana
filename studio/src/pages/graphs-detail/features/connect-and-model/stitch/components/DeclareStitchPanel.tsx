@@ -259,7 +259,7 @@ export function DeclareStitchPanel({
 		return (
 			<Card className={className}>
 				<CardHeader />
-				<div className="px-2.5 py-2 text-meta text-muted-foreground">
+				<div className="px-2.5 py-2 text-sm text-muted-foreground">
 					A stitch binds two <span className="text-foreground">published</span>{" "}
 					versions. Publish at least two models first — a draft has nothing
 					immutable to bind.
@@ -278,7 +278,7 @@ export function DeclareStitchPanel({
 			<Card>
 				<CardHeader />
 
-				<div className="flex flex-col gap-2 p-2.5 text-meta">
+				<div className="flex flex-col gap-2 p-2.5 text-sm">
 					{/* One card, two kinds (ST11). */}
 					<Tabs
 						size="sm"
@@ -346,7 +346,7 @@ export function DeclareStitchPanel({
 								value={match}
 								onValueChange={(v) => setMatch(v as IdentityMatch)}
 							>
-								<SelectTrigger triggerSize="sm" className="text-meta">
+								<SelectTrigger triggerSize="sm" className="text-sm">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -362,7 +362,7 @@ export function DeclareStitchPanel({
 							<Row label="Edge">
 								<Input
 									inputSize="sm"
-									className="font-mono text-meta"
+									className="font-mono text-sm"
 									value={edgeType}
 									onChange={(e: { target: { value: string } }) =>
 										setEdgeType(e.target.value.toUpperCase())
@@ -420,7 +420,7 @@ export function DeclareStitchPanel({
 										value={sourceModelId}
 										onValueChange={setSourceModelId}
 									>
-										<SelectTrigger triggerSize="sm" className="text-meta">
+										<SelectTrigger triggerSize="sm" className="text-sm">
 											<SelectValue placeholder="Pick a model" />
 										</SelectTrigger>
 										<SelectContent>
@@ -541,7 +541,7 @@ function Card({
 function CardHeader() {
 	return (
 		<div className="flex items-center gap-1.5 border-b px-2.5 py-2">
-			<span className="font-medium text-sm">Declare a stitch</span>
+			<span className="font-medium text-base">Declare a stitch</span>
 			<span className="flex-1" />
 			<Badge variant="outline" size="xs">
 				preview
@@ -595,14 +595,14 @@ function SideRow({
 		return (
 			<div className="flex items-center gap-2">
 				<span className="w-16 shrink-0 text-muted-foreground">{label}</span>
-				<span className="truncate font-mono text-meta">{option.label}</span>
+				<span className="truncate font-mono text-sm">{option.label}</span>
 			</div>
 		);
 	}
 	return (
 		<Row label={label}>
 			<Select value={value} onValueChange={onChange}>
-				<SelectTrigger triggerSize="sm" className="font-mono text-meta">
+				<SelectTrigger triggerSize="sm" className="font-mono text-sm">
 					<SelectValue placeholder="Pick a published type" />
 				</SelectTrigger>
 				<SelectContent>
@@ -656,7 +656,7 @@ function KeyRow({
 					<SelectTrigger
 						triggerSize="sm"
 						className={cn(
-							"font-mono text-meta",
+							"font-mono text-sm",
 							wrong && value && "border-destructive",
 						)}
 					>
@@ -785,9 +785,11 @@ function AlreadyStitchedCard({
 		<div className="w-[292px] border border-destructive bg-card shadow-lg">
 			<div className="flex items-center gap-1.5 border-b px-2.5 py-2">
 				<HelpCircle className="size-3.5 text-destructive" />
-				<span className="font-medium text-sm">Refused — already stitched</span>
+				<span className="font-medium text-base">
+					Refused — already stitched
+				</span>
 			</div>
-			<div className="flex flex-col gap-1.5 px-2.5 py-2 text-meta">
+			<div className="flex flex-col gap-1.5 px-2.5 py-2 text-sm">
 				<div>
 					<span className="font-mono">{pair}</span> is already declared
 					{rule ? (

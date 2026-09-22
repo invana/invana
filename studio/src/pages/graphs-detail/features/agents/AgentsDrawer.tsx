@@ -321,7 +321,7 @@ function AgentsBody({
 						<Spinner />
 					</div>
 				) : rows.length === 0 ? (
-					<p className="p-4 text-sm text-muted-foreground">
+					<p className="p-4 text-base text-muted-foreground">
 						{all.length
 							? "No agent matches those filters."
 							: "No agents yet. Every graph is seeded with Explorer, Query and Modeller — try refreshing."}

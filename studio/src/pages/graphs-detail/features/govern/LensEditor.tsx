@@ -51,6 +51,7 @@ import type {
 	Participant,
 	Refusal,
 } from "@/types/govern";
+import { LAYER_PALETTE } from "@/ui/layerPalette";
 import { Checkbox, Input, Label } from "@invana/forms";
 import {
 	Button,
@@ -175,7 +176,7 @@ export function LensEditor({
 					/>
 					{/* The field says what it does (WO2). Somebody labelling a past run
 					    for their own memory must not publish it without being told. */}
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						{kind === "guardrail"
 							? "In force on every run in this Graph, whatever world a question is asked under."
 							: isNamed
@@ -192,7 +193,7 @@ export function LensEditor({
 					<Button
 						variant="ghost"
 						size="sm"
-						className="h-auto p-0 text-meta"
+						className="h-auto p-0 text-sm"
 						onClick={() => {
 							setRule(blankRule());
 							setEditing(-1);
@@ -298,7 +299,7 @@ export function LensEditor({
 			{/* ── closing a layer is a stated field, never inferred (GV23) ──── */}
 			<PanelBox title="Closed layers" aside="what is not named is out">
 				<div className="flex flex-col gap-1.5 pt-1">
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						A layer ticked here admits only what its rules allow. One left
 						unticked is permitted whole — stated rather than inferred, because
 						an implicit allow-list is a bound an auditor cannot see.
@@ -319,7 +320,7 @@ export function LensEditor({
 									}
 								/>
 								<Label htmlFor={`closed-${layer}`}>
-									<LayerChip layer={layer} />
+									<LayerChip layer={layer} palette={LAYER_PALETTE} />
 								</Label>
 							</span>
 						))}
@@ -350,7 +351,7 @@ export function LensEditor({
 						/>
 					))}
 					{models.length ? null : (
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							No models are configured, so there is nothing to cast to. A role
 							left uncast falls through to whatever the plan or the agent says.
 						</p>
@@ -370,7 +371,7 @@ export function LensEditor({
 							setDraft({ ...draft, as_of: e.target.value || null })
 						}
 					/>
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						Which model versions and stitches are in view — transaction time. It
 						composes with a rule's own time slice, which is valid time.
 					</p>
@@ -395,7 +396,7 @@ export function LensEditor({
 			{warnings.map((warning) => (
 				<p
 					key={`${warning.code}-${warning.rule}`}
-					className="text-meta text-warning"
+					className="text-sm text-warning"
 				>
 					{warning.message}
 				</p>
@@ -403,16 +404,16 @@ export function LensEditor({
 
 			<div className="flex items-center gap-2">
 				{validate.isPending ? (
-					<span className="flex items-center gap-1.5 text-meta text-muted-foreground">
+					<span className="flex items-center gap-1.5 text-sm text-muted-foreground">
 						<Spinner className="size-3" /> checking against the guardrails
 					</span>
 				) : refusals.length ? (
-					<span className="text-meta text-destructive">
+					<span className="text-sm text-destructive">
 						{refusals.length} refusal{refusals.length > 1 ? "s" : ""} — nothing
 						is saved while one stands
 					</span>
 				) : (
-					<span className="text-meta text-muted-foreground">
+					<span className="text-sm text-muted-foreground">
 						Validated against this Graph's guardrails
 					</span>
 				)}

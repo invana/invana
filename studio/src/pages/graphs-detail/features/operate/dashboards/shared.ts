@@ -108,12 +108,9 @@ export {
 	specPanel,
 } from "@/pages/graphs-detail/shared/dashboardSpec";
 
-/** `8.2k` — a token total, which is read as a magnitude rather than a number. */
-export function compact(n: number): string {
-	if (n < 1000) return String(n);
-	if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-	return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
-}
+/** `8.2k` — a token total, which is read as a magnitude rather than a number.
+ *  It lives in `@/lib/format` now, because the journal row reads it too (SR45). */
+export { formatCompact as compact } from "@/lib/format";
 
 /**
  * `$0.04` · `$0.0013` · `<$0.0001` — money, never rounded to nothing.

@@ -174,7 +174,7 @@ function VersionsSection({
 					{items.map((v) => (
 						<div
 							key={v.id}
-							className="flex items-center gap-2 rounded-sm px-1.5 py-1 text-sm hover:bg-muted/50"
+							className="flex items-center gap-2 rounded-sm px-1.5 py-1 text-base hover:bg-muted/50"
 						>
 							<Badge
 								variant={
@@ -237,20 +237,20 @@ function VersionDiff({
 	const changed = (diff.data?.fields ?? []).filter((f) => f.changed);
 	if (changed.length === 0)
 		return (
-			<p className="px-1.5 py-1 text-sm text-muted-foreground">
+			<p className="px-1.5 py-1 text-base text-muted-foreground">
 				Nothing changed in the prose.
 			</p>
 		);
 
 	return (
 		<div className="space-y-2 rounded-sm bg-muted/40 p-2">
-			<p className="text-sm text-muted-foreground">
+			<p className="text-base text-muted-foreground">
 				v{version} against v{diff.data?.against_version}
 			</p>
 			{changed.map((field) => (
 				<div key={field.field}>
-					<p className="text-sm font-medium">{field.field}</p>
-					<pre className="overflow-x-auto whitespace-pre font-mono text-sm">
+					<p className="text-base font-medium">{field.field}</p>
+					<pre className="overflow-x-auto whitespace-pre font-mono text-base">
 						{field.lines
 							.filter((l) => l.startsWith("+") || l.startsWith("-"))
 							.map((line) => (
@@ -311,7 +311,7 @@ function BindingsTab({
 
 	const row = (agent: SkillAgentStanding, isBound: boolean) => (
 		<div key={agent.agent_id} className="border-b px-3 py-1.5 last:border-b-0">
-			<div className="flex items-center gap-2 text-sm">
+			<div className="flex items-center gap-2 text-base">
 				<button
 					type="button"
 					onClick={() => onOpenAgent?.(agent.agent_id)}
@@ -329,7 +329,7 @@ function BindingsTab({
 				<Button
 					size="sm"
 					variant={isBound ? "ghost" : "outline"}
-					className="h-6 shrink-0 text-sm"
+					className="h-6 shrink-0 text-base"
 					disabled={busy || (!isBound && !!agent.refusal)}
 					onClick={() => {
 						if (isBound) {
@@ -369,7 +369,7 @@ function BindingsTab({
 				hint="the next run is offered it; a run in flight has its prompt already"
 			>
 				{bound.length === 0 ? (
-					<p className="text-sm text-muted-foreground">
+					<p className="text-base text-muted-foreground">
 						Nothing is bound, so this skill exists and never reaches a step.
 					</p>
 				) : (
@@ -388,7 +388,7 @@ function BindingsTab({
 
 			<PanelSection title={`Not bound (${notBound.length})`}>
 				{notBound.length === 0 ? (
-					<p className="text-sm text-muted-foreground">
+					<p className="text-base text-muted-foreground">
 						Every agent carries it.
 					</p>
 				) : (
@@ -434,7 +434,7 @@ function UsageTab({
 						<Button
 							variant="ghost"
 							size="sm"
-							className="h-6 text-sm"
+							className="h-6 text-base"
 							onClick={() => onOpenDashboard(skill.id)}
 						>
 							More
@@ -453,7 +453,7 @@ function UsageTab({
 						{data?.versions.map((v) => (
 							<div
 								key={v.skill_version_id}
-								className="flex items-center gap-2 text-sm"
+								className="flex items-center gap-2 text-base"
 							>
 								<Badge variant="secondary">v{v.version}</Badge>
 								<span className="text-muted-foreground">
@@ -477,7 +477,7 @@ function UsageTab({
 						{data?.by_agent.map((a) => (
 							<div
 								key={a.agent_id ?? "none"}
-								className="flex items-center gap-2 text-sm"
+								className="flex items-center gap-2 text-base"
 							>
 								<span className="truncate">
 									{a.agent_name ?? "unattributed"}
@@ -502,7 +502,7 @@ function UsageTab({
 						{data?.by_outcome.map((o) => (
 							<div
 								key={o.outcome ?? "unsettled"}
-								className="flex items-center gap-2 text-sm"
+								className="flex items-center gap-2 text-base"
 							>
 								<span className="truncate">{o.outcome ?? "still running"}</span>
 								<span className="ml-auto text-muted-foreground">
@@ -539,7 +539,7 @@ function Tile({
 	return (
 		<div className="rounded-sm border px-2 py-1.5">
 			<div className="text-lg font-medium tabular-nums">{value}</div>
-			<div className="text-sm text-muted-foreground">{hint ?? label}</div>
+			<div className="text-base text-muted-foreground">{hint ?? label}</div>
 		</div>
 	);
 }
@@ -556,7 +556,7 @@ function gapLabel(row: SkillUsageVersion): string {
 
 function NoData() {
 	return (
-		<p className="text-sm text-muted-foreground">
+		<p className="text-base text-muted-foreground">
 			No data yet — which is not the same as a gap of zero.
 		</p>
 	);

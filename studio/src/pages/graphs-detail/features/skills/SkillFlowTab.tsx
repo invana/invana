@@ -102,7 +102,7 @@ export function SkillFlowTab({
 	return (
 		<div className="pb-3">
 			<div className="flex items-center gap-1.5 border-b px-3 py-1.5">
-				<span className="text-sm text-muted-foreground">
+				<span className="text-base text-muted-foreground">
 					{plan.nodes.length} step{plan.nodes.length === 1 ? "" : "s"} ·{" "}
 					{touched.size} of 6 layers
 				</span>
@@ -123,10 +123,10 @@ export function SkillFlowTab({
 					>
 						<span className="flex w-28 shrink-0 items-center gap-1.5 pt-0.5">
 							<span className={`size-2 rounded-xs ${DOT[band]}`} />
-							<span className="truncate text-sm">{band}</span>
+							<span className="truncate text-base">{band}</span>
 						</span>
 						{dim ? (
-							<span className="pt-0.5 text-sm text-muted-foreground">
+							<span className="pt-0.5 text-base text-muted-foreground">
 								{BAND_HINT[band]}
 							</span>
 						) : (
@@ -142,7 +142,7 @@ export function SkillFlowTab({
 
 			<Composed uses={plan.uses} nodes={plan.nodes} />
 
-			<p className="px-3 py-2 text-sm text-muted-foreground">
+			<p className="px-3 py-2 text-base text-muted-foreground">
 				Declared, not touched. This is what the playbook <b>will</b> engage, and
 				a run's own strip says what it did. Binding it to an agent whose
 				envelope forbids one of these steps is refused at bind time, naming the
@@ -177,7 +177,7 @@ function Composed({
 
 	return (
 		<div className="border-b px-3 py-1.5">
-			<p className="text-sm text-muted-foreground">
+			<p className="text-base text-muted-foreground">
 				Composed — the dashed steps above came from these, copied in when this
 				plan was written.
 			</p>
@@ -188,16 +188,16 @@ function Composed({
 				const behind = use.latest_version > use.version;
 				return (
 					<div key={ref} className="mt-1 flex flex-wrap items-baseline gap-1.5">
-						<span className="font-mono text-sm">{ref}</span>
+						<span className="font-mono text-base">{ref}</span>
 						<Badge variant="secondary">
 							{count} step{count === 1 ? "" : "s"}
 						</Badge>
 						{tuned.length === 0 ? (
-							<span className="text-sm text-muted-foreground">
+							<span className="text-base text-muted-foreground">
 								nothing tuned — it runs as the library declares it
 							</span>
 						) : (
-							<span className="text-sm text-muted-foreground">
+							<span className="text-base text-muted-foreground">
 								{tuned
 									.map(([name, value]) => `${name}: ${spoken(value)}`)
 									.join(" · ")}
@@ -212,7 +212,7 @@ function Composed({
 				);
 			})}
 			{uses.some((u) => u.latest_version > u.version) ? (
-				<p className="mt-1 text-sm text-muted-foreground">
+				<p className="mt-1 text-base text-muted-foreground">
 					A newer version is said, never applied — these steps are this skill's
 					copy, and swapping them is an edit somebody makes on purpose.
 				</p>
@@ -235,7 +235,7 @@ function NodeChip({ node }: { node: SkillPlanNode }) {
 					: (node.source_span ?? undefined)
 			}
 		>
-			<span className="truncate font-mono text-sm">
+			<span className="truncate font-mono text-base">
 				{node.task || node.label || node.id}
 			</span>
 			{node.form === "human" ? (

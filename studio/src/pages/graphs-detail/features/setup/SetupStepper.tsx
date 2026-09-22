@@ -143,7 +143,7 @@ function StepRow({
 				{label}
 			</span>
 			{isNext && !selected && (
-				<span className="ml-auto shrink-0 text-meta text-primary">next</span>
+				<span className="ml-auto shrink-0 text-sm text-primary">next</span>
 			)}
 		</button>
 	);

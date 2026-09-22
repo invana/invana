@@ -462,6 +462,8 @@ export interface TaskRunSummary {
 	task_id: string | null;
 	task_title: string | null;
 	queued_at: string | null;
+	/** When it actually began — what elapsed is measured from (SR45). */
+	started_at: string | null;
 	finished_at: string | null;
 	step_count: number;
 	/** The furthest step that is not merely queued — the `Execute` in `Execute 5/7`. */
@@ -470,6 +472,9 @@ export interface TaskRunSummary {
 	steps_total: number;
 	served: "yes" | "partial" | "no" | null;
 	promoted: boolean;
+	/** What the run spent, summed over its tasks (SR45). */
+	tokens_in: number;
+	tokens_out: number;
 }
 
 export interface ThinkingListResponse {

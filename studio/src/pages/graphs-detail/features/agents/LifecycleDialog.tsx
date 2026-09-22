@@ -76,7 +76,7 @@ export function LifecycleDialog({
 				cell: ({ row }) => (
 					<div className="min-w-0">
 						<div className="truncate font-medium">{row.original.title}</div>
-						<div className="text-meta text-muted-foreground">
+						<div className="text-sm text-muted-foreground">
 							{KIND[row.original.kind]} · {row.original.note}
 						</div>
 					</div>
@@ -107,7 +107,7 @@ export function LifecycleDialog({
 						{isRetire ? "Retire" : "Pause"} {agent?.name}?
 					</AlertDialogTitle>
 					<AlertDialogDescription asChild>
-						<div className="space-y-3 text-sm">
+						<div className="space-y-3 text-base">
 							<p>
 								{isRetire
 									? "Retiring is not deleting — the row stays so lineage and every trace entry still read by name. It cannot be undone."

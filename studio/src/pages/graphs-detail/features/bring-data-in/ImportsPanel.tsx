@@ -15,7 +15,9 @@
  */
 
 import { type RunRow, useRunsJournalQuery } from "@/hooks/queries/useRuns";
-import { formatRelativeTime } from "@/lib/time";
+import { useTicker } from "@/hooks/useTicker";
+import { formatCompact } from "@/lib/format";
+import { formatElapsed, formatRelativeTime } from "@/lib/time";
 import { WorkRow } from "@/pages/graphs-detail/shared/WorkRow";
 import type { Tone } from "@/pages/graphs-detail/shared/statusTone";
 import { PanelStatusBar, StatusCount, StatusCrumb } from "@/ui/PanelStatusBar";
@@ -71,24 +73,62 @@ export function ImportsJournalBody({
 export const IMPORT_STATUSES = STATUSES;
 
 /**
- * The line under a row: what the run has done, then when.
+ * The **short id** — the last eight characters, quoted the way a commit is
+ * ([SR45](docs/for-developers/modules/operate/features/see-what-ran.md)).
  *
- * `Execute 5/7` is the furthest step that is not merely queued, which is the
- * one fact a reader scanning a journal wants from a run still in flight. It
- * reads the same for a load, because a load is a run: `Write 2/4`.
+ * A run is the noun every other surface names — a log line, `GET …/runs/{id}`,
+ * a support thread — so a journal nobody can quote from forces a drill-in just
+ * to copy one id.
  */
-function runLine(row: RunRow): string {
+function shortRunId(id: string): string {
+	return id.replace(/-/g, "").slice(-8);
+}
+
+/**
+ * The run's own clock, in milliseconds — `null` before it starts (SR34).
+ *
+ * Measured from `started_at`, not from `queued_at`: a run that sat in the
+ * queue for a minute did not take a minute. A run still going is measured
+ * against `now`, which is why the journal holds a ticker.
+ */
+function elapsedOf(row: RunRow, now: number): number | null {
+	const started = row.run.started_at;
+	if (!started) return null;
+	const end = row.run.finished_at ? Date.parse(row.run.finished_at) : now;
+	return Math.max(0, end - Date.parse(started));
+}
+
+/**
+ * The line under a row: what the run spent, then when it was opened.
+ *
+ * `1.4s · 8.2k tokens · 5/7 tasks · 2 mins ago` (SR45). Each fact drops out
+ * when nobody recorded it rather than reading as zero (SR34) — a load spends
+ * no tokens, and a queued run has no elapsed.
+ *
+ * `5/7` is a **position**, not a percentage: a plan can replan, and a count
+ * that goes backwards is worse than no count. The step's *label* is not here —
+ * *which* step it is on is what the drill-in answers.
+ */
+function runLine(row: RunRow, now: number): string {
 	const t = row.run;
-	const progress =
-		t.steps_total > 0
-			? `${t.step_label ?? "Queued"} ${t.steps_done}/${t.steps_total}`
-			: (t.step_label ?? "Queued");
-	const when = row.startedAt ? formatRelativeTime(new Date(row.startedAt)) : "";
-	const served = t.served && t.served !== "yes" ? ` · served ${t.served}` : "";
+	const parts: string[] = [];
+
+	const elapsed = elapsedOf(row, now);
+	if (elapsed !== null) parts.push(formatElapsed(elapsed));
+
+	const tokens = (t.tokens_in ?? 0) + (t.tokens_out ?? 0);
+	if (tokens > 0) parts.push(`${formatCompact(tokens)} tokens`);
+
+	if (t.steps_total > 0) parts.push(`${t.steps_done}/${t.steps_total} tasks`);
+	else if (!elapsed) parts.push("Queued");
+
+	if (t.served && t.served !== "yes") parts.push(`served ${t.served}`);
 	// A bulk load validated nothing, and the row says so rather than letting it
 	// read like a checked one (IW11).
-	const unaudited = row.kind === "bulk" ? " · bulk, unvalidated" : "";
-	return [progress + served + unaudited, when].filter(Boolean).join(" · ");
+	if (row.kind === "bulk") parts.push("bulk, unvalidated");
+
+	if (row.startedAt) parts.push(formatRelativeTime(new Date(row.startedAt)));
+	return parts.join(" · ");
 }
 
 /**
@@ -110,6 +150,9 @@ function Journal({
 	onOpenRun: (id: string) => void;
 }) {
 	const live = rows.filter((row) => isLive(row.status)).length;
+	// A running run's elapsed has to move on its own — nothing refetches this
+	// list every second. No live row, no timer.
+	const now = useTicker(live > 0);
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -131,14 +174,14 @@ function Journal({
 								<>
 									Invana is the destination. Whatever already extracts your data
 									writes a folder, then calls{" "}
-									<code className="font-mono text-xs">
+									<code className="font-mono text-sm">
 										invana records import --model &lt;name&gt;
 									</code>
 									. A run appears here the moment it starts.
 									<span className="mt-2 block">
-										<code className="font-mono text-xs">invana loader</code> is
+										<code className="font-mono text-sm">invana loader</code> is
 										the fast path — pass{" "}
-										<code className="font-mono text-xs">
+										<code className="font-mono text-sm">
 											--graph &lt;username&gt;/&lt;slug&gt;
 										</code>{" "}
 										and its load appears here too, marked as the bulk load it
@@ -155,8 +198,15 @@ function Journal({
 							onClick={() => onOpenRun(row.id)}
 							tone={toneFor(row.status)}
 							live={isLive(row.status)}
-							title={row.title}
-							subtitle={<span className="truncate">{runLine(row)}</span>}
+							title={
+								<>
+									<span className="font-mono text-muted-foreground">
+										{shortRunId(row.id)}
+									</span>{" "}
+									{row.title}
+								</>
+							}
+							subtitle={<span className="truncate">{runLine(row, now)}</span>}
 							status={row.status}
 							statusTone={toneFor(row.status)}
 						/>

@@ -195,7 +195,7 @@ export function ProviderForm({
 						setName(e.target.value);
 					}}
 				/>
-				<p className="text-meta text-muted-foreground">
+				<p className="text-sm text-muted-foreground">
 					The address segment —{" "}
 					<code className="font-mono">llm/{name || "…"}/…</code>. Lowercase
 					words, digits, hyphens and underscores: it is the word a rule names
@@ -205,13 +205,13 @@ export function ProviderForm({
 					// Renaming moves `llm/<name>/*` in one write, so it is refused while
 					// a world names it and the refusal says which (PM18). Saying so here
 					// is cheaper than finding out at save.
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						Renaming moves every address under this endpoint. It is refused
 						while a world or a guardrail names one.
 					</p>
 				) : null}
 				{!nameOk && name.trim() ? (
-					<p className="text-meta text-destructive">
+					<p className="text-sm text-destructive">
 						Lowercase letters, digits, hyphens and underscores only, starting
 						with a letter or a digit.
 					</p>
@@ -229,7 +229,7 @@ export function ProviderForm({
 						value={modelId}
 						onChange={(e) => setModelId(e.target.value)}
 					/>
-					<p className="text-meta text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						An endpoint that offers nothing answers nothing. More are added on
 						the endpoint itself.
 					</p>
@@ -285,7 +285,7 @@ export function ProviderForm({
 						autoComplete="new-password"
 					/>
 					{oauthTokenWanted ? (
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							Generate one with{" "}
 							<code className="font-mono">claude setup-token</code> (requires a
 							Claude Pro/Max/Team/Enterprise plan).

@@ -318,7 +318,7 @@ export function ListRow({
 						{title}
 					</span>
 					{subtitle && (
-						<span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+						<span className="flex items-center gap-1.5 text-base text-muted-foreground">
 							{subtitle}
 						</span>
 					)}

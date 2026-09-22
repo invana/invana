@@ -174,7 +174,7 @@ export function ProviderDetail({
 			{/* The ping is a run, and its answer is a fact about this endpoint —
 			    so it is stated here rather than thrown as a toast (PM3). */}
 			{ping.kind === "passed" ? (
-				<p className="flex items-center gap-1.5 text-meta text-success">
+				<p className="flex items-center gap-1.5 text-sm text-success">
 					<Check className="size-3.5" />
 					answered
 					{ping.latencyMs !== undefined ? (
@@ -182,7 +182,7 @@ export function ProviderDetail({
 					) : null}
 				</p>
 			) : ping.kind === "failed" ? (
-				<p className="flex items-start gap-1.5 text-meta text-destructive">
+				<p className="flex items-start gap-1.5 text-sm text-destructive">
 					<X className="mt-0.5 size-3.5 shrink-0" />
 					<span>{ping.error}</span>
 				</p>
@@ -210,7 +210,7 @@ export function ProviderDetail({
 			{provider.models.length === 0 ? (
 				// A sentence, never an empty table: an endpoint offering nothing is a
 				// real state, and it is the one that makes a run refuse.
-				<p className="text-meta text-muted-foreground">
+				<p className="text-sm text-muted-foreground">
 					This endpoint offers no model, so nothing resolves to it. Offer one
 					and a cast can name it.
 				</p>
@@ -290,7 +290,7 @@ function ModelRow({
 				</Button>
 			</div>
 
-			<p className="text-meta text-muted-foreground">
+			<p className="text-sm text-muted-foreground">
 				{castBy.length ? (
 					<>cast by {castBy.join(" · ")}</>
 				) : (
@@ -363,7 +363,7 @@ function AddModelForm({
 			/>
 			{/* The ranks are derived from the published rate at add (PM17), so the
 			    form asks for the one thing only the vendor knows. */}
-			<p className="text-meta text-muted-foreground">
+			<p className="text-sm text-muted-foreground">
 				It is ranked from its published rate, and a cast can name it as{" "}
 				<span className="font-mono">
 					llm/{provider.name}/{modelId.trim() || "…"}

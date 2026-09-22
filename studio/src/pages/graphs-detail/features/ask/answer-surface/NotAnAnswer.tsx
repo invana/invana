@@ -51,8 +51,8 @@ export function CannotAnswerCard({
 		>
 			<CircleSlash className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
 			<div className="flex min-w-0 flex-col gap-1.5">
-				<p className="text-sm text-foreground">{reason}</p>
-				<p className="text-xs text-muted-foreground">
+				<p className="text-base text-foreground">{reason}</p>
+				<p className="text-sm text-muted-foreground">
 					This is what the graph does not hold — not a failure.
 					{stage ? ` Settled at ${stage}, before any query ran.` : ""}
 				</p>
@@ -108,14 +108,14 @@ export function DiagnosisCard({
 		>
 			<TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
 			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
-				<p className="text-sm text-foreground">{diagnosis.summary}</p>
+				<p className="text-base text-foreground">{diagnosis.summary}</p>
 
 				{evidence.length > 0 ? (
 					<div>
 						<button
 							type="button"
 							onClick={() => setShowEvidence((v) => !v)}
-							className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+							className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 						>
 							<ChevronDown
 								className={cn(
@@ -128,7 +128,7 @@ export function DiagnosisCard({
 						{showEvidence ? (
 							<dl className="mt-1 space-y-0.5">
 								{evidence.map(([key, value]) => (
-									<div key={key} className="flex gap-2 text-xs">
+									<div key={key} className="flex gap-2 text-sm">
 										<dt className="w-28 shrink-0 text-muted-foreground">
 											{key}
 										</dt>

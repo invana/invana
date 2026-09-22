@@ -10,7 +10,7 @@ import type { HTMLAttributes, ReactNode } from "react";
  * file is **deleted** and the import becomes `import { Eyebrow } from
  * "@invana/ui"` — the props are identical, so nothing else changes.
  *
- * It lives here rather than as six copies of `text-meta font-semibold uppercase
+ * It lives here rather than as six copies of `text-sm font-semibold uppercase
  * tracking-wide` across the wizard, which is the drift the kit component exists
  * to stop.
  */
@@ -31,7 +31,7 @@ export function Eyebrow({
 	return (
 		<div
 			className={cn(
-				"flex items-baseline gap-2 text-meta font-semibold uppercase tracking-wide",
+				"flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wide",
 				tone === "muted" && "text-muted-foreground",
 				tone === "foreground" && "text-foreground",
 				tone === "accent" && "text-primary",

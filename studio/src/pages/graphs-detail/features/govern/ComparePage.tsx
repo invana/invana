@@ -154,7 +154,7 @@ export function ComparePage({
 						// A sentence, not an empty list. *They touched the same things*
 						// is a real and interesting result — it means the difference in
 						// the answers is not in what grounded them.
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							Both runs engaged exactly the same participants. Whatever differs
 							in the answers does not come from what grounded them — look at the
 							cast, or at the slice each rule composed.
@@ -173,7 +173,7 @@ export function ComparePage({
 						// A sentence, not an eyebrow: `Eyebrow` uppercases, and a whole
 						// sentence in caps reads as an alarm rather than as the fact it
 						// is.
-						<p className="text-meta text-muted-foreground">
+						<p className="text-sm text-muted-foreground">
 							Nothing was read by both runs.
 						</p>
 					)}

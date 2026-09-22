@@ -182,7 +182,7 @@ function bands(
 		// performance band because *what grounded this* is read before *how long
 		// it took* — and absent entirely when nothing was recorded, so a run from
 		// before the lens does not grow two empty boxes (SR34).
-		touches ? { panels: [layerStrip(touches, selectedKey)] } : null,
+		touches ? { panels: [layerStrip(touches, trace, selectedKey)] } : null,
 		touches ? { panels: [runLens(touches, lensName)] } : null,
 		groups.length
 			? { panels: [performance(trace, groups, selectedKey)] }
@@ -192,9 +192,16 @@ function bands(
 	]);
 }
 
-/** R1 · the six bands, steps as columns, refusals struck in place. */
+/**
+ * R1 · the six bands as a gantt — time across, refusals struck in place.
+ *
+ * The trace goes in beside the ledger because a touch has no clock of its own:
+ * its bar is the window of the step it belongs to, and without that the strip
+ * falls back to the ledger's `seq` order rather than inventing timings.
+ */
 function layerStrip(
 	touches: TouchesResponse,
+	trace: TraceRead,
 	selectedKey: string | null,
 ): PanelSpec<RunPanels> {
 	return {
@@ -202,8 +209,8 @@ function layerStrip(
 		title: "What each step engaged",
 		aside: `${touches.total} touch${touches.total === 1 ? "" : "es"}`,
 		flush: true,
-		options: layersOptions(touches, {
-			selectedStep: selectedKey,
+		options: layersOptions(touches, trace.steps, {
+			selectedItem: selectedKey,
 			selectAction: RUN_ACTIONS.selectTouchStep,
 		}),
 	};

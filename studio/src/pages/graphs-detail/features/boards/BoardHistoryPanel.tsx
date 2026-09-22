@@ -67,7 +67,7 @@ export function BoardHistoryPanel({
 				<Button
 					variant="outline"
 					size="sm"
-					className="h-8 w-full gap-1.5 text-xs"
+					className="h-8 w-full gap-1.5 text-sm"
 					disabled={isSaving || !boardId}
 					onClick={onSave}
 				>
