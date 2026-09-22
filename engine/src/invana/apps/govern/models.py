@@ -199,11 +199,16 @@ class RunTouch(Base):
     #: One readable sentence, on a refusal.
     why: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    #: ``{rows, rows_available, tokens_in, tokens_out, bytes, cache_hit, age_s}``.
-    #: ``rows`` and ``rows_available`` are two numbers because *1,284 — not
-    #: 4,902* is the sentence the run dashboard exists to say.
+    #: ``{rows, tokens_in, tokens_out, bytes, cache_hit, age_s}``. ``rows`` is
+    #: the only count, and there is no second one: what the query would have
+    #: returned unsliced is knowable only by running it unsliced
+    #: ([WO19](docs/for-developers/modules/govern/features/worlds.md)).
     volume: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    #: ``{select, properties_kept, properties_of}`` — the narrowing that bit.
+    #: ``{models, select, properties_excluded, projected, composed}`` — the
+    #: narrowing that bit. ``select`` and ``properties_excluded`` are keyed by
+    #: type, because a world narrows per type
+    #: ([WO17](docs/for-developers/modules/govern/features/worlds.md)); a key
+    #: nothing narrowed is absent rather than empty.
     applied: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     #: ``{to, classes, cut}`` — what crossed, and what was cut from it.
     sent: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)

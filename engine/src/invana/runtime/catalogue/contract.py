@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.apps.govern.addressing import Layer
 from invana.apps.govern.catalogue import CatalogueResolver
 from invana.apps.govern.models import TouchDirection
-from invana.apps.govern.query_lens import build_query_lens
+from invana.apps.govern.query_lens import CompiledLens, compile_lens
 from invana.apps.govern.rules import Decision, EgressClass, Verdict
 from invana.apps.graphs.models import Graph
 from invana.apps.graphs.pool import GraphConnectionManager
@@ -390,9 +390,22 @@ async def engaged(ctx: TaskContext, v: RunVars, *, address: str, verdict: Verdic
         step_key=ctx.step.step_key,
         verdict=verdict,
     )
-    reason = f"{address} is not in this run's world — {verdict.why}."
+    reason = _refusal(address, verdict)
     await ctx.emit("cannot_answer", {"reason": reason, "stage": ctx.step.task_key, "address": address})
     raise CannotAnswer(reason=reason)
+
+
+def _refusal(address: str, verdict: Verdict) -> str:
+    """The sentence a refused run ends on, naming what refused it.
+
+    [GR4](docs/for-developers/modules/govern/features/guardrails.md) wants a rule
+    named, and a **closed layer** has none to name: nothing matched, because the
+    layer admits only what it names ([GR15]). So the world is named instead —
+    which is the actionable half anyway, since the recourse is to widen *this*
+    world rather than to find a rule that does not exist.
+    """
+    where = f"is not in {verdict.narrowed_by}" if verdict.narrowed_by else "is not in this run's world"
+    return f"{address} {where} — {verdict.why}."
 
 
 async def touched(
@@ -561,6 +574,13 @@ class GraphCrossing:
     #: touch, so a run can answer *what bound me* months later without
     #: ``lens_snapshot`` carrying a copy of the schema.
     bound_by: tuple[str, ...] = ()
+    #: What compiling the lens decided, in the words the world was authored in —
+    #: the per-type slice and the per-type exclusions
+    #: ([WO17](docs/for-developers/modules/govern/features/worlds.md)). Kept
+    #: beside the connector's lens rather than inside it, because a connector has
+    #: no use for `time` · `geo` · `dims` and a person reading the touch has
+    #: nothing else.
+    compiled: CompiledLens | None = None
     #: The `graphdb` pool slot this read holds, given back by ``close_graph``.
     #: ``None`` when nothing is accounting.
     pool_holder: str | None = None
@@ -603,7 +623,8 @@ async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
     # grounding version's own address is often *not* what a world names.
     bindings = await _catalogue.model_bindings(ctx.db, graph_id=v.graph.id, excluding=address)
     own = governor.check(address)
-    lens = build_query_lens(governor.effective, version=v.grounding, verdict=own, bindings=bindings)
+    compiled = compile_lens(governor.effective, version=v.grounding, verdict=own, bindings=bindings)
+    lens = compiled.query_lens
     bound_by = tuple(b.address for b in bindings if governor.check(b.address).rule_matched is not None)
 
     verdict = _graph_verdict(own, lens, bound_by)
@@ -613,6 +634,7 @@ async def open_graph(ctx: TaskContext, v: RunVars) -> GraphCrossing:
         verdict=verdict,
         lens=(lens if not lens.is_empty else None),
         bound_by=bound_by,
+        compiled=compiled,
         # Taken last: a read this world refuses must not first consume a
         # connection somebody else could have used.
         pool_holder=_take_pool(ctx, v, pool=POOL_GRAPHDB),
@@ -659,10 +681,10 @@ async def close_graph(
 ) -> None:
     """Record the read, both digests, and what the lens did to the query.
 
-    ``in``: the data came *to* the run. ``rows_available`` is deliberately
-    absent — knowing what the unsliced query would have returned means running
-    it, and a second query on every governed run is a cost nobody has agreed to
-    (building-engine/govern-and-agents-data-model.md § 4).
+    ``in``: the data came *to* the run, and ``rows`` is the only count there is
+    ([WO19](docs/for-developers/modules/govern/features/worlds.md)) — what the
+    unsliced query would have returned is knowable only by running it, and that
+    is a second execution on every governed read.
     """
     # The slot first, and before the early return: an ungoverned read still took
     # a connection, and a pool that only ever shrinks is worse than no pool.
@@ -677,19 +699,39 @@ async def close_graph(
         verdict=crossing.verdict,
         direction=TouchDirection.into,
         volume={"rows": result.row_count},
-        applied=_applied(crossing.verdict, result, bound_by=crossing.bound_by),
+        applied=_applied(crossing.verdict, result, bound_by=crossing.bound_by, compiled=crossing.compiled),
         query={"generated_sha256": digests["generated"], "executed_sha256": digests["executed"]},
         duration_ms=result.execution_time_ms,
     )
 
 
-def _applied(verdict: Verdict, result, *, bound_by: tuple[str, ...] = ()) -> dict:
+#: The key a narrowing written against the grounding version itself is filed
+#: under, so ``applied.select`` is one shape whatever authored it ([WO17]).
+_GROUNDING = "*"
+
+
+def _applied(
+    verdict: Verdict,
+    result,
+    *,
+    bound_by: tuple[str, ...] = (),
+    compiled: CompiledLens | None = None,
+) -> dict:
     """What the lens did to this query, as the step dashboard reads it back.
 
-    ``select`` is the slice the connector composed; ``properties_excluded`` is
-    what the projection was rewritten to leave out, and ``projected`` names the
-    returns it rewrote. Empty keys are dropped, so *nothing was narrowed* is an
-    empty object rather than three empty lists claiming three narrowings.
+    **``select`` and ``properties_excluded`` are keyed by type**
+    ([WO17](docs/for-developers/modules/govern/features/worlds.md)). A world that
+    narrows by naming authored models compiles a slice per type, and the read's
+    own verdict carries none of them — so both come off the compiled lens, which
+    is where the answer actually is. The verdict is the fallback for the one
+    shape that has no compiled lens: a rule written directly against the
+    grounding version, whose narrowing is the whole read's and is recorded under
+    that version's own name.
+
+    ``projected`` names the returns the projection rewrote and ``composed`` the
+    types a predicate was composed onto. Empty keys are dropped, so *nothing was
+    narrowed* is an empty object rather than four empty containers claiming four
+    narrowings.
 
     ``models`` is what [GV33](docs/for-developers/modules/govern/spec.md) wants
     kept: the authored versions whose rules reached this read. The resolution
@@ -699,10 +741,20 @@ def _applied(verdict: Verdict, result, *, bound_by: tuple[str, ...] = ()) -> dic
     out: dict = {}
     if bound_by:
         out["models"] = list(bound_by)
-    if verdict.select:
-        out["select"] = dict(verdict.select)
-    if verdict.properties_excluded:
-        out["properties_excluded"] = list(verdict.properties_excluded)
+
+    selects = dict(compiled.selects) if compiled else {}
+    excluded = {k: list(v) for k, v in compiled.excluded.items()} if compiled else {}
+    # The version's own name is the only type key an uncompiled narrowing has:
+    # the rule named the grounding version, not a type inside it.
+    if not selects and verdict.select:
+        selects = {_GROUNDING: dict(verdict.select)}
+    if not excluded and verdict.properties_excluded:
+        excluded = {_GROUNDING: list(verdict.properties_excluded)}
+
+    if selects:
+        out["select"] = {k: dict(v) for k, v in selects.items()}
+    if excluded:
+        out["properties_excluded"] = excluded
     composed = result.composed
     if composed is not None and composed.projected:
         out["projected"] = list(composed.projected)

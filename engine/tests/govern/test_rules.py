@@ -124,7 +124,7 @@ def test_a_closed_layer_is_an_allow_list() -> None:
 
     out = lens.decide("graph_data/model/Publisher@v1")
     assert out.decision is Decision.denied
-    assert "outside this world" in (out.why or "")
+    assert "the graph_data layer is closed" in (out.why or "")
     # Closing one layer says nothing about another.
     assert lens.decide("llm/anthropic-prod/claude-opus-5").decision is Decision.allowed
 

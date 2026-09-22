@@ -239,6 +239,20 @@ class CompareSideRead(BaseModel):
     cost_usd: float | None
 
 
+class AppliedDiffRead(BaseModel):
+    """How two runs narrowed the same participant differently.
+
+    ``differs`` names the fields of ``run_touches.applied`` that are not equal,
+    and ``a`` / ``b`` carry only those fields — a reader is shown the difference,
+    not two whole documents to find it in
+    ([WO18](docs/for-developers/modules/govern/features/worlds.md)).
+    """
+
+    differs: list[str]
+    a: dict[str, Any] = Field(default_factory=dict)
+    b: dict[str, Any] = Field(default_factory=dict)
+
+
 class CompareRead(BaseModel):
     """Two runs, side by side. **The diff is the deliverable**, not the answers.
 
@@ -252,3 +266,7 @@ class CompareRead(BaseModel):
     only_in_a: list[str]
     only_in_b: list[str]
     shared: list[str]
+    #: Keyed by address, and only the shared addresses that differ — a
+    #: participant both runs read the same way is in ``shared`` and says no more
+    #: ([WO18](docs/for-developers/modules/govern/features/worlds.md)).
+    differed: dict[str, AppliedDiffRead] = Field(default_factory=dict)

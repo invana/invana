@@ -77,7 +77,15 @@ def to_effective(lens: Lens) -> Effective:
         cast=dict(lens.cast or {}),
         closed_layers=closed,
         closures=(
-            [Closure(layers=frozenset(closed), allows=tuple(rule.match for rule in rules if rule.allow))]
+            [
+                Closure(
+                    layers=frozenset(closed),
+                    allows=tuple(rule.match for rule in rules if rule.allow),
+                    # Frozen with the rest, so a refusal names what this
+                    # world was called when it refused ([GR15]).
+                    name=lens.display_name,
+                )
+            ]
             if closed
             else []
         ),

@@ -44,6 +44,25 @@ class TouchQuerySet:
             out.setdefault(run_id, set()).add(address)
         return out
 
+    async def applied_for_runs(self, session: AsyncSession, run_ids: list[str]) -> dict[str, dict[str, dict]]:
+        """``{run_id: {address: applied}}`` — what the lens did, per participant.
+
+        **The first touch on an address is the run's answer for it.** A run
+        dispatches under one frozen lens ([GV8]), so reading the same
+        participant twice applies the same narrowing twice; keeping one is not
+        a choice about which is truer, it is the observation that there is only
+        one. Read in ``seq`` order so *first* means what it says.
+        """
+        stmt = (
+            select(RunTouch.run_id, RunTouch.address, RunTouch.applied)
+            .where(RunTouch.run_id.in_(run_ids))
+            .order_by(RunTouch.seq)
+        )
+        out: dict[str, dict[str, dict]] = {run_id: {} for run_id in run_ids}
+        for run_id, address, applied in (await session.execute(stmt)).all():
+            out.setdefault(run_id, {}).setdefault(address, applied or {})
+        return out
+
     async def counts_for_run(self, session: AsyncSession, run_id: str) -> dict[str, int]:
         """``{direction: n}`` — the dashboard's *recorded 23 · refused 2 · sent out 0*."""
         stmt = (

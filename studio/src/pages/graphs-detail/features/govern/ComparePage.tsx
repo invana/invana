@@ -22,7 +22,7 @@
  */
 
 import { useCompareRunsQuery } from "@/hooks/queries/useGovern";
-import type { CompareSide } from "@/types/govern";
+import type { AppliedDiff, AppliedField, CompareSide } from "@/types/govern";
 import {
 	AddressChip,
 	Button,
@@ -32,6 +32,8 @@ import {
 	MetricGrid,
 	MetricTile,
 	PanelBox,
+	PropertyList,
+	PropertyRow,
 	RecordHeader,
 	Spinner,
 } from "@invana/ui";
@@ -76,7 +78,8 @@ export function ComparePage({
 		);
 	}
 
-	const { a, b, only_in_a, only_in_b, shared } = compare.data;
+	const { a, b, only_in_a, only_in_b, shared, differed } = compare.data;
+	const differedCount = Object.keys(differed ?? {}).length;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
@@ -127,11 +130,21 @@ export function ComparePage({
 					value={String(shared.length)}
 					caption="read by both"
 				/>
+				{/* WO18 — two counts, because they are two facts. *Only one reached
+				    it* and *both reached it and read it differently* are different
+				    findings, and one number covering both is how *differed 0* got
+				    printed for two runs that narrowed the same model two ways. */}
 				<MetricTile
-					label="Differed"
+					label="Only one reached"
 					value={String(only_in_a.length + only_in_b.length)}
-					caption="the reason the answers differ"
+					caption="engaged by one run, not the other"
 					tone={only_in_a.length + only_in_b.length ? "warning" : undefined}
+				/>
+				<MetricTile
+					label="Read differently"
+					value={String(differedCount)}
+					caption="shared, but not narrowed the same way"
+					tone={differedCount ? "warning" : undefined}
 				/>
 			</MetricGrid>
 
@@ -155,9 +168,9 @@ export function ComparePage({
 						// is a real and interesting result — it means the difference in
 						// the answers is not in what grounded them.
 						<p className="text-sm text-muted-foreground">
-							Both runs engaged exactly the same participants. Whatever differs
-							in the answers does not come from what grounded them — look at the
-							cast, or at the slice each rule composed.
+							{differedCount
+								? "Both runs engaged exactly the same participants — but not in the same way. What each world did to them is below."
+								: "Both runs engaged exactly the same participants, and narrowed them identically. Whatever differs in the answers does not come from what grounded them — look at the cast."}
 						</p>
 					)}
 				</div>
@@ -167,7 +180,13 @@ export function ComparePage({
 				<div className="flex min-w-0 flex-col gap-0.5 pt-1">
 					{shared.length ? (
 						shared.map((address) => (
-							<AddressChip key={address} address={address} tone="allowed" />
+							<SharedAddress
+								key={address}
+								address={address}
+								diff={differed?.[address]}
+								nameA={sideName(a)}
+								nameB={sideName(b)}
+							/>
 						))
 					) : (
 						// A sentence, not an eyebrow: `Eyebrow` uppercases, and a whole
@@ -181,6 +200,81 @@ export function ComparePage({
 			</PanelBox>
 		</div>
 	);
+}
+
+/**
+ * One participant both runs reached — and, where they narrowed it differently,
+ * what each one did to it (WO18).
+ *
+ * The chip alone is the honest drawing when the two runs read it the same way:
+ * there is nothing more to say, and a row of empty diffs under every shared
+ * address would bury the ones that do differ. Only the fields that are not
+ * equal are listed, on both sides, because *what B did* is unreadable without
+ * *what A did* beside it.
+ */
+function SharedAddress({
+	address,
+	diff,
+	nameA,
+	nameB,
+}: {
+	address: string;
+	diff?: AppliedDiff;
+	nameA: string;
+	nameB: string;
+}) {
+	if (!diff?.differs.length) {
+		return <AddressChip address={address} tone="allowed" />;
+	}
+	return (
+		<div className="flex min-w-0 flex-col gap-0.5">
+			{/* Still `allowed`: both runs were let through to it, and the tone
+			    says what the verdict was, not what the diff found. */}
+			<AddressChip address={address} tone="allowed" />
+			<DiffList>
+				{diff.differs.map((field) => (
+					<DiffRow key={`${address}-${field}`} op="change" kind={field}>
+						<PropertyList labelWidth={140}>
+							<PropertyRow label={nameA}>
+								{describeApplied(field, diff.a[field])}
+							</PropertyRow>
+							<PropertyRow label={nameB}>
+								{describeApplied(field, diff.b[field])}
+							</PropertyRow>
+						</PropertyList>
+					</DiffRow>
+				))}
+			</DiffList>
+		</div>
+	);
+}
+
+/**
+ * One field of `applied`, as a sentence.
+ *
+ * **Absent is stated, never blank.** *Nothing* is the finding half the time —
+ * one run sliced and the other did not — and an empty cell reads as a value
+ * that failed to load rather than as the answer.
+ */
+function describeApplied(field: AppliedField, value: unknown): string {
+	if (value == null) return "nothing";
+	if (Array.isArray(value)) {
+		return value.length ? value.join(" · ") : "nothing";
+	}
+	if (typeof value === "object") {
+		const entries = Object.entries(value as Record<string, unknown>);
+		if (!entries.length) return "nothing";
+		// Keyed by type for `select` and `properties_excluded` (WO17), so the
+		// type is named rather than left for the reader to infer from the shape.
+		return entries
+			.map(([type, detail]) =>
+				field === "properties_excluded" && Array.isArray(detail)
+					? `${type}: ${detail.join(", ")}`
+					: `${type}: ${JSON.stringify(detail)}`,
+			)
+			.join(" · ");
+	}
+	return String(value);
 }
 
 /** A run reads by the world it ran under; unnamed, by its short id. */

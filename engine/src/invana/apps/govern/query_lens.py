@@ -20,7 +20,7 @@ to, and **records**, as the predicate composed into the query. The third,
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -72,6 +72,27 @@ class _Governed:
     named_by: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class CompiledLens:
+    """The connector's lens, plus what Govern has to record about compiling it.
+
+    The connector is handed ``query_lens`` and nothing else — it knows nothing of
+    worlds, and ``TypeBound.predicates`` is the slice in its own vocabulary. But
+    the touch is read by a **person**, who authored `time` · `geo` · `dims` and
+    needs to see those words back ([WO17](docs/for-developers/modules/govern/features/worlds.md)),
+    so the authored shape rides here rather than being pushed down into the
+    connector's types where nothing would read it.
+    """
+
+    query_lens: QueryLens
+    #: ``{type_name: {"time": …, "geo": …}}`` — the authored slice per type, for
+    #: the types that carry one. A type nobody sliced is absent, never ``{}``.
+    selects: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    #: ``{type_name: [property, …]}`` — what the projection was rewritten to
+    #: leave out, per type. Keyed the same way and for the same reason.
+    excluded: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+
 def build_query_lens(
     effective: Effective,
     *,
@@ -79,6 +100,17 @@ def build_query_lens(
     verdict: Verdict,
     bindings: Sequence[ModelBinding] = (),
 ) -> QueryLens:
+    """:func:`compile_lens`, for a caller that only wants the connector's half."""
+    return compile_lens(effective, version=version, verdict=verdict, bindings=bindings).query_lens
+
+
+def compile_lens(
+    effective: Effective,
+    *,
+    version: GraphVersion,
+    verdict: Verdict,
+    bindings: Sequence[ModelBinding] = (),
+) -> CompiledLens:
     """What this lens lets a query on ``version`` read.
 
     ``verdict`` is the decision already taken about the grounding version's own
@@ -99,7 +131,7 @@ def build_query_lens(
     closed = Layer.graph_data in effective.closed_layers
     narrows = closed or any(g.verdict.properties_excluded or g.verdict.select for g in governed.values())
     if not narrows:
-        return QueryLens()
+        return CompiledLens(query_lens=QueryLens())
 
     bounds = {}
     for type_name, properties in declared.items():
@@ -121,7 +153,13 @@ def build_query_lens(
     # governs it allows it — the model that named it, or the grounding version
     # itself where no rule reached the type at all ([GV33]).
     allowed = frozenset(name for name, g in governed.items() if g.verdict.allowed) if closed else None
-    return QueryLens(bounds=bounds, allowed_types=allowed)
+    return CompiledLens(
+        query_lens=QueryLens(bounds=bounds, allowed_types=allowed),
+        # Read off the same ``governed`` the bounds were built from, so what the
+        # touch says was applied and what the connector was handed cannot drift.
+        selects={name: dict(b.verdict.select) for name, b in governed.items() if b.verdict.select},
+        excluded={name: tuple(sorted(b.excluded)) for name, b in bounds.items() if b.excluded},
+    )
 
 
 def resolve_types(

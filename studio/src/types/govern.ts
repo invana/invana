@@ -223,11 +223,10 @@ export interface Touch {
 	 */
 	volume: {
 		rows?: number;
-		rows_available?: number;
 		tokens_in?: number;
 		tokens_out?: number;
 	};
-	applied: Record<string, unknown>;
+	applied: AppliedNarrowing;
 	sent: { classes?: EgressClass[]; cut?: EgressClass[] };
 	query: { generated_sha256?: string; executed_sha256?: string };
 	cost_usd: number | null;
@@ -259,4 +258,44 @@ export interface CompareResponse {
 	only_in_a: string[];
 	only_in_b: string[];
 	shared: string[];
+	/**
+	 * Keyed by address, and only the **shared** addresses the two runs narrowed
+	 * differently (WO18). Addresses alone read *shared 2 · differed 0* for two
+	 * runs where one sliced a type and the other rewrote its projection, which
+	 * is the one sentence compare exists not to say.
+	 */
+	differed: Record<string, AppliedDiff>;
+}
+
+/** How two runs narrowed the same participant differently (WO18). */
+export interface AppliedDiff {
+	/** The fields of `applied` that are not equal — nothing else is listed. */
+	differs: AppliedField[];
+	a: Partial<AppliedNarrowing>;
+	b: Partial<AppliedNarrowing>;
+}
+
+export type AppliedField = keyof AppliedNarrowing;
+
+/**
+ * What the lens did to one read, as the touch records it.
+ *
+ * **`select` and `properties_excluded` are keyed by type** (WO17): a world
+ * narrows per type, and the read's own verdict carries neither — both are read
+ * off the compiled lens. A type nobody narrowed is absent, never an empty
+ * entry, so *nothing was narrowed* is a missing key rather than an empty object
+ * claiming a narrowing that named nothing. A narrowing written against the
+ * grounding version itself is filed under `*`.
+ */
+export interface AppliedNarrowing {
+	/** The authored model versions whose rules reached this read (GV33). */
+	models?: string[];
+	/** `{ [typeName]: RuleSelect }` — the slice the connector composed. */
+	select?: Record<string, Record<string, unknown>>;
+	/** `{ [typeName]: property[] }` — what the projection was rewritten to drop. */
+	properties_excluded?: Record<string, string[]>;
+	/** The returns the projection rewrote. */
+	projected?: string[];
+	/** The types a predicate was composed onto. */
+	composed?: string[];
 }

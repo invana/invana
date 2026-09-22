@@ -1142,6 +1142,33 @@
         "title": "AnswerPrompt",
         "type": "object"
       },
+      "AppliedDiffRead": {
+        "description": "How two runs narrowed the same participant differently.\n\n``differs`` names the fields of ``run_touches.applied`` that are not equal,\nand ``a`` / ``b`` carry only those fields \u2014 a reader is shown the difference,\nnot two whole documents to find it in\n([WO18](docs/for-developers/modules/govern/features/worlds.md)).",
+        "properties": {
+          "a": {
+            "additionalProperties": true,
+            "title": "A",
+            "type": "object"
+          },
+          "b": {
+            "additionalProperties": true,
+            "title": "B",
+            "type": "object"
+          },
+          "differs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Differs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "differs"
+        ],
+        "title": "AppliedDiffRead",
+        "type": "object"
+      },
       "ArtefactLink": {
         "description": "A declared link, carried only when both endpoints are in the bundle (SM3).",
         "properties": {
@@ -2402,6 +2429,13 @@
           },
           "b": {
             "$ref": "#/components/schemas/CompareSideRead"
+          },
+          "differed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AppliedDiffRead"
+            },
+            "title": "Differed",
+            "type": "object"
           },
           "only_in_a": {
             "items": {

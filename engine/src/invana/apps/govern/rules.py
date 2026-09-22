@@ -245,6 +245,11 @@ class Verdict:
     #: ([GR4](docs/for-developers/modules/govern/features/guardrails.md)) and
     #: never says *not permitted* with nothing to act on.
     rule_matched: str | None = None
+    #: The world that refused, where **no rule did** — a closed layer admits only
+    #: what it names, so nothing matched and ``rule_matched`` is empty
+    #: ([GR15](docs/for-developers/modules/govern/features/guardrails.md)). The
+    #: two are never both set: a rule that denied is the more specific answer.
+    narrowed_by: str | None = None
     why: str | None = None
     #: The merged narrowing that applies, once the address is allowed.
     properties_excluded: list[str] = field(default_factory=list)
@@ -288,6 +293,11 @@ class Closure:
     layers: frozenset[Layer] = frozenset()
     #: The patterns this contributor allowed, in the layers it closed.
     allows: tuple[str, ...] = ()
+    #: The contributor's display name, frozen with the rest so a rename never
+    #: rewrites what a past refusal said. This is what a closed-layer refusal
+    #: names, because no rule fired and there is nothing else to point at
+    #: ([GR15](docs/for-developers/modules/govern/features/guardrails.md)).
+    name: str | None = None
 
     def admits(self, layer: Layer, address: str) -> bool:
         """Whether this closure lets ``address`` through. Silent about layers it
@@ -324,6 +334,16 @@ class Effective:
     #: ([GR3](docs/for-developers/modules/govern/features/guardrails.md)).
     contributors: list[dict[str, Any]] = field(default_factory=list)
 
+    def _closed_by(self, layer: Layer) -> str | None:
+        """Which world closed ``layer``, for a refusal no rule made ([GR15]).
+
+        More than one contributor can close the same layer, and naming one of
+        several would say something the record does not support — so it is named
+        only where the answer is unambiguous.
+        """
+        named = [c.name for c in self.closures if layer in c.layers and c.name]
+        return named[0] if len(named) == 1 else None
+
     def decide(self, address: str) -> Verdict:
         """What this lens says about one participant."""
         layer = address.split("/", 1)[0]
@@ -350,7 +370,8 @@ class Effective:
             if not closure.admits(Layer(layer), address):
                 return Verdict(
                     decision=Decision.denied,
-                    why=f"outside this world — nothing in {layer} is in view unless it is named",
+                    narrowed_by=closure.name,
+                    why=f"the {layer} layer is closed — nothing in it is in view unless this world names it",
                 )
 
         allowances = [rule for rule in hits if rule.allow]
@@ -358,7 +379,8 @@ class Effective:
             if Layer(layer) in self.closed_layers:
                 return Verdict(
                     decision=Decision.denied,
-                    why=f"outside this world — nothing in {layer} is in view unless it is named",
+                    narrowed_by=self._closed_by(Layer(layer)),
+                    why=f"the {layer} layer is closed — nothing in it is in view unless this world names it",
                 )
             return Verdict(decision=Decision.allowed, why="not narrowed")
 
@@ -385,7 +407,8 @@ class Effective:
             # *whose* allow-list a layer is, and a run has to be able to answer
             # that months later ([GV23]).
             "closures": [
-                {"layers": sorted(layer.value for layer in c.layers), "allows": list(c.allows)} for c in self.closures
+                {"layers": sorted(layer.value for layer in c.layers), "allows": list(c.allows), "name": c.name}
+                for c in self.closures
             ],
             "as_of": self.as_of,
             "contributors": list(self.contributors),
@@ -415,12 +438,18 @@ def from_snapshot(snapshot: dict[str, Any] | None) -> Effective:
         # actually dispatched under, and re-deciding it some other way now would
         # rewrite what a past answer rested on ([GR3]).
         allows = tuple(rule.match for rule in rules if rule.allow)
-        closures = [Closure(layers=frozenset(closed), allows=allows)] if closed else []
+        # One contributor is the only case where the closure's owner is knowable
+        # from a snapshot that did not record it; more than one and a refusal
+        # names the world it ran under rather than guessing which closed it.
+        named = snapshot.get("contributors") or []
+        legacy_name = str(named[0].get("name")) if len(named) == 1 and named[0].get("name") else None
+        closures = [Closure(layers=frozenset(closed), allows=allows, name=legacy_name)] if closed else []
     else:
         closures = [
             Closure(
                 layers=frozenset(Layer(v) for v in (c.get("layers") or [])),
                 allows=tuple(c.get("allows") or []),
+                name=c.get("name"),
             )
             for c in raw_closures
         ]

@@ -12,9 +12,9 @@ walking a JSON column answers them well:
 - *what B touched that A did not* — across two runs
 - *which runs ever reached this participant* — across a Graph
 
-Two columns are worth naming. ``volume`` carries ``rows`` **and**
-``rows_available``, because *1,284 — not 4,902* is the sentence the run
-dashboard exists to say, and one number cannot say it. ``query`` carries both
+Two columns are worth naming. ``volume`` carries ``rows`` and no second count —
+what the query would have returned unsliced costs an unsliced execution, which
+is a spend this product does not make ([WO19]). ``query`` carries both
 the generated and the executed digest, so the connector's rewrite is visible
 rather than taken on trust — digests, not queries: the text lives on the step,
 and copying it here would make this a second copy of the trace instead of an

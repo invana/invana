@@ -127,7 +127,7 @@ async def test_a_refusal_is_recorded_in_place_with_the_rule_that_caused_it(
         address="graph_data/model/Routes@v4",
         direction=TouchDirection.out,
         step_key="execute_query",
-        volume={"rows": 1284, "rows_available": 4902},
+        volume={"rows": 1284},
     )
     await touches.record(
         session,
@@ -143,8 +143,8 @@ async def test_a_refusal_is_recorded_in_place_with_the_rule_that_caused_it(
     assert [touch.seq for touch in recorded] == [1, 2], "in seq order, refusal included"
     assert recorded[1].rule_matched == "third_party/**"
     assert recorded[1].why == "denied by third_party/**"
-    # The two numbers that make *1,284 — not 4,902* sayable.
-    assert recorded[0].volume == {"rows": 1284, "rows_available": 4902}
+    # WO19 — `rows` is the only count; there is no unsliced second one.
+    assert recorded[0].volume == {"rows": 1284}
     # The address is split for the reader without re-parsing.
     assert recorded[1].layer == "third_party"
     assert recorded[1].participant == "clearbit.com/v2/companies"
@@ -203,6 +203,50 @@ async def test_compare_is_the_diff_of_two_real_runs(session: AsyncSession, graph
     assert diff["shared"] == ["graph_data/model/Routes@v4"]
     assert diff["only_in_a"] == ["llm/anthropic-prod/claude-opus-5"]
     assert diff["only_in_b"] == ["llm/ollama-local/llama-3.3"]
+
+
+@pytest.mark.asyncio
+async def test_compare_says_how_two_runs_narrowed_the_same_participant(
+    session: AsyncSession, graph: Graph, user: User
+) -> None:
+    """WO18 — *shared 1 · differed 0* is the sentence compare exists not to say."""
+    run_a, run_b = await _run(session, graph, user), await _run(session, graph, user)
+    address = "graph_data/model/Routes@v4"
+    llm = "llm/anthropic-prod/claude-opus-5"
+
+    await touches.record(
+        session,
+        run_id=run_a.id,
+        graph_id=graph.id,
+        seq=1,
+        address=address,
+        direction=TouchDirection.into,
+        applied={"select": {"Route": {"time": "2026-H1"}}, "models": ["graph_data/model/Deals@1.0.1"]},
+    )
+    await touches.record(
+        session,
+        run_id=run_b.id,
+        graph_id=graph.id,
+        seq=1,
+        address=address,
+        direction=TouchDirection.into,
+        applied={"properties_excluded": {"Route": ["revenue"]}, "models": ["graph_data/model/Deals@1.0.1"]},
+    )
+    # Both read the model the same way — shared, and nothing more to say.
+    for run in (run_a, run_b):
+        await touches.record(
+            session, run_id=run.id, graph_id=graph.id, seq=2, address=llm, direction=TouchDirection.out
+        )
+
+    diff = await touches.compare(session, run_a=run_a.id, run_b=run_b.id)
+    assert diff["shared"] == [address, llm]
+    assert sorted(diff["differed"]) == [address], "a participant read identically says no more"
+    entry = diff["differed"][address]
+    assert entry["differs"] == ["select", "properties_excluded"]
+    assert entry["a"]["select"] == {"Route": {"time": "2026-H1"}}
+    assert entry["b"]["properties_excluded"] == {"Route": ["revenue"]}
+    # `models` was equal on both, so it is not a difference.
+    assert "models" not in entry["differs"]
 
 
 @pytest.mark.asyncio

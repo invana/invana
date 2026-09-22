@@ -90,12 +90,13 @@ export function StepTouchPanel({
 					) : null}
 
 					<PropertyList labelWidth={110}>
+						{/* WO19 — `rows` is the only count. What the query would have
+						    returned unsliced is knowable only by running it unsliced,
+						    and that is a second execution on every governed read. What
+						    narrowed this read is below, which is the actionable half. */}
 						{touch.volume.rows != null ? (
 							<PropertyRow label="rows">
-								{touch.volume.rows_available != null &&
-								touch.volume.rows_available !== touch.volume.rows
-									? `${touch.volume.rows} of ${touch.volume.rows_available} in range`
-									: String(touch.volume.rows)}
+								{String(touch.volume.rows)}
 							</PropertyRow>
 						) : null}
 						{touch.volume.tokens_in != null ||
@@ -137,11 +138,33 @@ export function StepTouchPanel({
 						</p>
 					) : null}
 
-					{touch.applied.select ? (
+					{/* WO17 — the slice is keyed by type, because a world narrows per
+					    type. One `SliceSummary` per type, each naming the type it
+					    sliced: one summary over a merged select would say a narrowing
+					    happened without saying what it narrowed. */}
+					{Object.entries(touch.applied.select ?? {}).map(([type, select]) => (
 						<SliceSummary
-							select={touch.applied.select as never}
+							key={type}
+							select={select as never}
+							modelLabel={type === "*" ? undefined : type}
 							variant="line"
 						/>
+					))}
+
+					{/* Keyed the same way, and for the same reason. */}
+					{Object.entries(touch.applied.properties_excluded ?? {}).length ? (
+						<PropertyList labelWidth={110}>
+							{Object.entries(touch.applied.properties_excluded ?? {}).map(
+								([type, properties]) => (
+									<PropertyRow
+										key={type}
+										label={type === "*" ? "excluded" : type}
+									>
+										{`${properties.join(" · ")} — not in the projection`}
+									</PropertyRow>
+								),
+							)}
+						</PropertyList>
 					) : null}
 
 					{touch.sent.classes?.length || touch.sent.cut?.length ? (

@@ -8,6 +8,8 @@ difference is a person's call, not one made for them.
 
 from __future__ import annotations
 
+import json
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.govern.addressing import parse_address
@@ -96,17 +98,75 @@ class TouchManager:
             "refused": list(refused_set),
         }
 
-    async def compare(self, session: AsyncSession, *, run_a: str, run_b: str) -> dict[str, list[str]]:
-        """What B touched that A did not — **the diff is the deliverable**.
+    async def compare(self, session: AsyncSession, *, run_a: str, run_b: str) -> dict:
+        """What B touched that A did not, **and what each did to what they shared**.
 
         Two runs that each happened for real, placed side by side. Nothing is
         simulated and no answer is synthesised from another
-        ([WO4](docs/for-developers/modules/govern/features/worlds.md)).
+        ([WO4](docs/for-developers/modules/govern/features/worlds.md)) — every
+        value here was recorded by a run that ran.
+
+        The address diff is the headline, because *what did each reach* is the
+        question a reader opens compare with. But addresses alone read
+        *touched 2 · shared 2 · differed 0* for two runs where one sliced a type
+        and the other rewrote its projection, so a shared address also carries
+        **how** it differed ([WO18](docs/for-developers/modules/govern/features/worlds.md)).
+        Only the fields that actually differ are listed: a participant both runs
+        read identically is shared and says nothing more.
         """
         by_run = await self.touches_qs.addresses_for_runs(session, [run_a, run_b])
         a, b = by_run.get(run_a, set()), by_run.get(run_b, set())
+        shared = sorted(a & b)
+
+        applied = await self.touches_qs.applied_for_runs(session, [run_a, run_b])
+        applied_a, applied_b = applied.get(run_a, {}), applied.get(run_b, {})
+        differed = {}
+        for address in shared:
+            fields = _differing_fields(applied_a.get(address) or {}, applied_b.get(address) or {})
+            if fields:
+                differed[address] = {
+                    "differs": fields,
+                    "a": {f: (applied_a.get(address) or {}).get(f) for f in fields},
+                    "b": {f: (applied_b.get(address) or {}).get(f) for f in fields},
+                }
         return {
             "only_in_a": sorted(a - b),
             "only_in_b": sorted(b - a),
-            "shared": sorted(a & b),
+            "shared": shared,
+            "differed": differed,
         }
+
+
+#: The fields of ``run_touches.applied`` a compare reads. Closed rather than
+#: derived from the documents, so a key one run happens to carry and the other
+#: does not cannot quietly become a difference nobody decided to report
+#: ([WO18](docs/for-developers/modules/govern/features/worlds.md)).
+_APPLIED_FIELDS: tuple[str, ...] = ("models", "select", "properties_excluded", "projected", "composed")
+
+
+def _differing_fields(a: dict, b: dict) -> list[str]:
+    """Which of :data:`_APPLIED_FIELDS` the two runs did not do the same way.
+
+    Absent and empty are the same thing here — a run that narrowed nothing and
+    one that recorded an empty narrowing did the same thing to this participant,
+    and reporting that as a difference would make every ungoverned read differ
+    from every other.
+    """
+    return [field for field in _APPLIED_FIELDS if _norm(a.get(field)) != _norm(b.get(field))]
+
+
+def _norm(value) -> str:
+    """One recorded value as canonical text.
+
+    Always a string, so two of them are always comparable — and order-insensitive
+    for lists, since neither ``models`` nor ``projected`` is a sequence anybody
+    chose the order of. Absent, ``[]`` and ``{}`` all normalise to the same
+    thing, which is what makes *narrowed nothing* one answer rather than three.
+    """
+    if value is None or value in ([], {}):
+        return ""
+    if isinstance(value, list):
+        return json.dumps(sorted(_norm(v) for v in value))
+    if isinstance(value, dict):
+        return json.dumps({k: _norm(value[k]) for k in sorted(value)})
+    return json.dumps(value, sort_keys=True)

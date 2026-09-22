@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from invana.apps.govern.managers.touch import TouchManager
 from invana.apps.govern.models import TouchDirection
-from invana.apps.govern.query_lens import ModelBinding, build_query_lens, model_address
+from invana.apps.govern.query_lens import ModelBinding, build_query_lens, compile_lens, model_address
 from invana.apps.govern.rules import Closure, Effective, Layer, Rule, compose, from_snapshot
 from invana.apps.graphs.models import Graph
 from invana.apps.llm.grounding import render_model_context
@@ -167,7 +167,10 @@ class TestAnAllowListIsNotSatisfiedBySomebodyElsesAllow:
         assert lens.decide("llm/ollama-local/mistral").allowed
         refused = lens.decide("llm/anthropic-prod/claude-opus-5")
         assert not refused.allowed
-        assert "nothing in llm is in view" in (refused.why or "")
+        assert "the llm layer is closed" in (refused.why or "")
+        # GR15 — no rule fired, so the world is what the refusal has to name.
+        assert refused.rule_matched is None
+        assert refused.narrowed_by == "Nothing leaves"
 
     def test_a_layer_nobody_closed_is_permitted_whole(self) -> None:
         """One absent from `closed_layers` is permitted whole (GV23 · GV7)."""
@@ -199,13 +202,13 @@ class TestAnAllowListIsNotSatisfiedBySomebodyElsesAllow:
         assert read_back.decide("llm/ollama-local/mistral").allowed
 
 
-def to_effective_like(*, rules: list[Rule], closed: set[Layer]) -> Effective:
+def to_effective_like(*, rules: list[Rule], closed: set[Layer], name: str = "Nothing leaves") -> Effective:
     """One contributor, closing what it closes over its own rules — the shape
-    `managers.lens.to_effective` builds from a stored row."""
+    `managers.lens.to_effective` builds from a stored row, name and all (GR15)."""
     return Effective(
         rules=rules,
         closed_layers=set(closed),
-        closures=[Closure(layers=frozenset(closed), allows=tuple(r.match for r in rules if r.allow))],
+        closures=[Closure(layers=frozenset(closed), allows=tuple(r.match for r in rules if r.allow), name=name)],
     )
 
 
@@ -393,6 +396,43 @@ class TestAModelNamedByARuleBindsTheTypesItDeclares:
         compiled = build_query_lens(lens, version=version, verdict=lens.decide(ADDRESS), bindings=[self.DEALS])
 
         assert compiled.is_empty
+
+    def test_the_touch_carries_the_slice_and_the_exclusions_per_type(self, version: GraphVersion) -> None:
+        """WO17 — the read's own verdict carries neither, so both come off the
+        compiled lens or the step dashboard renders nothing."""
+        lens = to_effective_like(
+            rules=[
+                Rule(
+                    match="graph_data/model/Deals@*",
+                    allow=True,
+                    select={"time": {"from": "2026-01-01"}},
+                    properties={"exclude": ["revenue"]},
+                )
+            ],
+            closed={Layer.graph_data},
+        )
+        own = lens.decide(ADDRESS)
+
+        compiled = compile_lens(lens, version=version, verdict=own, bindings=[self.DEALS])
+
+        # The gap this closes: the verdict is empty on exactly this shape.
+        assert own.select == {} and own.properties_excluded == []
+        assert compiled.selects == {"Route": {"time": {"from": "2026-01-01"}}}
+        assert compiled.excluded == {"Route": ("revenue",)}
+        # A type nobody narrowed is absent, never an empty entry.
+        assert "Airport" not in compiled.selects
+
+    def test_a_world_that_narrows_nothing_carries_nothing(self, version: GraphVersion) -> None:
+        """WO17 — an empty map would claim a narrowing happened and name none."""
+        compiled = compile_lens(
+            Effective(rules=[Rule(match="graph_data/**", allow=True)]),
+            version=version,
+            verdict=Effective().decide(ADDRESS),
+            bindings=[self.DEALS],
+        )
+
+        assert compiled.query_lens.is_empty
+        assert compiled.selects == {} and compiled.excluded == {}
 
     def test_a_deny_on_a_named_model_removes_its_types(self, version: GraphVersion) -> None:
         """Deny wins at any specificity ([GV5]), one grain down: the type goes."""
