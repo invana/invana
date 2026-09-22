@@ -236,11 +236,13 @@ function layerStrip(
 		// Not an empty track. *Nothing was recorded* and *nothing was touched*
 		// are different facts, and an empty axis says the second while meaning
 		// the first — so the band says which one it is (SR34).
-		absent: options.items.length
+		// Told apart by the lens, not the count (SR68): a governed run with no
+		// touches engaged nothing, and its six bands draw muted.
+		absent: trace.governed
 			? undefined
 			: {
 					reason: "unrecorded" as const,
-					note: "A run that opened before its Graph had a lens keeps its answer and its trace; what it engaged is not part of them.",
+					note: "This run opened before runs of its kind were governed; what it engaged was not recorded.",
 				},
 		options,
 	};

@@ -13022,6 +13022,11 @@
             ],
             "title": "Finished At"
           },
+          "governed": {
+            "default": false,
+            "title": "Governed",
+            "type": "boolean"
+          },
           "lens_id": {
             "anyOf": [
               {

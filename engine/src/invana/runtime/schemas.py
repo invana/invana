@@ -283,6 +283,9 @@ class TraceRead(BaseModel):
     #: ``world`` or ``guardrail`` — so the name can open it (SR67). ``None``
     #: when the snapshot names nobody.
     lens_ref: dict | None = None
+    #: Whether the run froze a lens at open. ``False`` means what it engaged was
+    #: never recorded — not that it engaged nothing (SR68 · GV36).
+    governed: bool = False
     steps: list[TraceStep] = []
     emissions: list[EmissionRead] = []
     error: dict | None = None

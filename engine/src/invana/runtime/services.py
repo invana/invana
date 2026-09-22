@@ -975,6 +975,9 @@ async def open_load_run(
         triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
         on_behalf_of_user_id=actor_id,
         status=RunStatus.queued.value,
+        # A load is governed like any other run ([GV36]): the Graph's guardrails,
+        # no agent and no world — nobody picks a world for a load.
+        **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
     )
     db.add(run)
     await db.flush()
@@ -1032,6 +1035,7 @@ async def open_bulk_run(
         triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
         on_behalf_of_user_id=actor_id,
         status=RunStatus.queued.value,
+        **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
     )
     db.add(run)
     await db.flush()

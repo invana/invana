@@ -439,6 +439,7 @@ async def get_trace(
         lens_id=run.lens_id,
         lens_name=_lens_name(run),
         lens_ref=_lens_ref(run),
+        governed=run.lens_snapshot is not None,
         started_at=run.started_at,
         finished_at=run.finished_at,
         duration_ms=_duration_ms(run.started_at, run.finished_at),

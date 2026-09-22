@@ -27,7 +27,7 @@ import type { TouchItem } from "@invana/ui";
 export interface SummaryRow {
 	label: string;
 	value: string;
-	/** `query` draws clamped and monospace; `lens` links to the world it names. */
+	/** `query` draws a `ql` run's asked clamped and monospace; `lens` links to the world it names. */
 	kind?: "query" | "lens";
 	/** The world or guardrail a `lens` row opens — absent on `Everything`. */
 	lens?: { id: string; kind: "world" | "guardrail" };
@@ -63,23 +63,6 @@ export function planOf(trace: TraceRead): string {
 export function planKeyOf(trace: TraceRead): string | null {
 	const m = /^(?:template|promoted):([^@]+)/.exec(trace.plan_origin ?? "");
 	return m ? m[1] : null;
-}
-
-/**
- * The query that ran — the one an answer cites, else the one a step proposed.
- *
- * A `ql` run's body *is* its query, so it is read from there first; an `nl`
- * run's body is the question, and the query is what the runtime made of it.
- */
-function queryOf(trace: TraceRead): string | null {
-	if (trace.ask_kind === "ql" && trace.body?.trim()) return trace.body.trim();
-	const cited = trace.emissions.find((e) => e.citation.query)?.citation.query;
-	if (cited) return cited;
-	for (const step of [...trace.steps].reverse()) {
-		const q = step.output?.query;
-		if (typeof q === "string" && q.trim()) return q.trim();
-	}
-	return null;
 }
 
 /** What opened it, in a reader's words — `a session message`, `a schedule`. */
@@ -142,13 +125,18 @@ export function runSummary(
 	}, 0);
 	const waitingMs = elapsed != null ? elapsed - workMs : null;
 
-	const query = queryOf(trace);
-	const asked =
-		trace.ask_kind !== "ql" && trace.body?.trim() ? trace.body.trim() : null;
+	// Only what the person asked, as they typed it — a `ql` run's body is its
+	// query, drawn monospace. What the runtime made of a question is the page's.
+	const asked = trace.body?.trim() || null;
 	const theRun: SummaryRow[] = [
-		...(asked ? [{ label: "asked", value: asked }] : []),
-		...(query
-			? [{ label: "query", value: query, kind: "query" as const }]
+		...(asked
+			? [
+					{
+						label: "asked",
+						value: asked,
+						...(trace.ask_kind === "ql" ? { kind: "query" as const } : {}),
+					},
+				]
 			: []),
 		{ label: "plan", value: planOf(trace) },
 		...(trace.agent_id
@@ -212,17 +200,21 @@ export function runSummary(
 	];
 
 	const ledger = touches?.items ?? [];
-	const touched: TouchItem[] = BANDS.map((layer) => {
-		const rows = ledger.filter((t) => t.layer === layer);
-		const refused = rows.some((t) => t.direction === "refused");
-		return {
-			layer,
-			note: touchNote(layer, rows),
-			refused,
-			// A layer nothing reached for is muted, never dropped (D22).
-			dim: !refused && !rows.some((t) => t.direction !== "skipped"),
-		};
-	});
+	// A run that froze no lens recorded nothing — absent, not six muted lines
+	// saying it touched nothing (SR34 · SR68).
+	const touched: TouchItem[] = !trace.governed
+		? []
+		: BANDS.map((layer) => {
+				const rows = ledger.filter((t) => t.layer === layer);
+				const refused = rows.some((t) => t.direction === "refused");
+				return {
+					layer,
+					note: touchNote(layer, rows),
+					refused,
+					// A layer nothing reached for is muted, never dropped (D22).
+					dim: !refused && !rows.some((t) => t.direction !== "skipped"),
+				};
+			});
 
 	const refusals = ledger.filter((t) => t.direction === "refused");
 	const refused = [...new Set(refusals.map((t) => t.address))].map(

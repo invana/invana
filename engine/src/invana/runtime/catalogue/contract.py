@@ -763,6 +763,86 @@ def _applied(
     return out
 
 
+# ── a graph write, as a governed crossing ─────────────────────────────────────
+
+
+@dataclass(slots=True)
+class Writes:
+    """The model versions one step writes into — checked before, recorded after.
+
+    A write is addressed by the version it lands in, the same string a read
+    engages ([GV35](docs/for-developers/modules/govern/spec.md)), so *which runs
+    touched Deals* finds the loads beside the questions. Only ``allow`` decides:
+    a write that honoured a slice or a property exclusion would load half a
+    record and call it a load.
+
+    One per step, because a stitch writes into two models at once and a step
+    that solves ten stitches over the same pair is one touch per model, not ten.
+    """
+
+    ctx: TaskContext
+    v: RunVars
+    #: address → what the lens said, for every version this step asked about.
+    verdicts: dict[str, Verdict] = field(default_factory=dict)
+    #: version id → address, ``None`` for a version the catalogue cannot name.
+    addresses: dict[str, str | None] = field(default_factory=dict)
+    nodes: dict[str, int] = field(default_factory=dict)
+    edges: dict[str, int] = field(default_factory=dict)
+
+    async def _address(self, version_id: str) -> str | None:
+        if version_id not in self.addresses:
+            self.addresses[version_id] = await _catalogue.version_address(self.ctx.db, version_id=version_id)
+        return self.addresses[version_id]
+
+    async def admit(self, version_id: str | None, *, fatal: bool = True) -> bool:
+        """Whether this step may write into *version_id*.
+
+        ``fatal`` is the write target: refusing it ends the run in *cannot
+        answer* naming the rule, before anything is written ([GV29]). A stitch's
+        other side is not fatal — the stitch is skipped, its refusal recorded
+        once, and the step carries on with the rest.
+        """
+        address = await self._address(version_id) if version_id else None
+        if address is None or self.v.governor is None:
+            return True
+        if address in self.verdicts:
+            return self.verdicts[address].allowed
+        verdict = self.v.governor.check(address)
+        self.verdicts[address] = verdict
+        if verdict.allowed or fatal:
+            await engaged(self.ctx, self.v, address=address, verdict=verdict)
+            return True
+        await touched(self.ctx, self.v, address=address, verdict=verdict, direction=TouchDirection.refused)
+        return False
+
+    def wrote(self, version_id: str | None, *, nodes: int = 0, edges: int = 0) -> None:
+        address = self.addresses.get(version_id or "")
+        if address is None:
+            return
+        self.nodes[address] = self.nodes.get(address, 0) + nodes
+        self.edges[address] = self.edges.get(address, 0) + edges
+
+    async def close(self) -> None:
+        """One ``out`` touch per version something landed in.
+
+        Admitted is not touched: a load's `stitch` checks every active stitch,
+        and one scoped to records this load did not write merges nothing. A
+        touch there would say the run reached a model it never wrote to (ST53).
+        """
+        for address, verdict in self.verdicts.items():
+            nodes, edges = self.nodes.get(address, 0), self.edges.get(address, 0)
+            if not verdict.allowed or not nodes + edges:
+                continue
+            await touched(
+                self.ctx,
+                self.v,
+                address=address,
+                verdict=verdict,
+                direction=TouchDirection.out,
+                volume={"rows": nodes + edges, "nodes": nodes, "edges": edges},
+            )
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 

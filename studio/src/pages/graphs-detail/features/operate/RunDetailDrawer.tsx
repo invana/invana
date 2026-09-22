@@ -116,24 +116,28 @@ export function RunDetailDrawer({
 				<Rows title="The run" rows={s.theRun} onOpenLens={onOpenLens} />
 				{s.cost.length ? <Rows title="What it cost" rows={s.cost} /> : null}
 
-				<Section
-					title="What it touched"
-					aside={
-						s.refusedCount ? (
-							<span className="text-destructive">{s.refusedCount} refused</span>
-						) : undefined
-					}
-				>
-					{touches.isLoading ? (
-						<Spinner />
-					) : (
-						<TouchStrip
-							orientation="column"
-							palette={LAYER_PALETTE}
-							items={s.touched}
-						/>
-					)}
-				</Section>
+				{s.touched.length ? (
+					<Section
+						title="What it touched"
+						aside={
+							s.refusedCount ? (
+								<span className="text-destructive">
+									{s.refusedCount} refused
+								</span>
+							) : undefined
+						}
+					>
+						{touches.isLoading ? (
+							<Spinner />
+						) : (
+							<TouchStrip
+								orientation="column"
+								palette={LAYER_PALETTE}
+								items={s.touched}
+							/>
+						)}
+					</Section>
+				) : null}
 
 				{s.bounds.length ? (
 					<Rows

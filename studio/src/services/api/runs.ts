@@ -456,6 +456,8 @@ export interface TraceRead {
 	lens_name: string | null;
 	/** The record `lens_name` was read from — what the name opens (SR67). */
 	lens_ref: { id: string; kind: "world" | "guardrail" } | null;
+	/** Whether the run froze a lens. `false` — nothing it engaged was recorded (SR68). */
+	governed: boolean;
 	started_at: string | null;
 	finished_at: string | null;
 	duration_ms: number | null;
