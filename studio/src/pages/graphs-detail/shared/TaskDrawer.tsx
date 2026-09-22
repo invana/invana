@@ -27,7 +27,7 @@ import {
 	SearchInput,
 	cn,
 } from "@invana/ui";
-import { ChevronLeft, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, Filter, Search } from "lucide-react";
 import type { ElementType, ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -118,6 +118,12 @@ export interface TaskDrawerSpec {
 	searchPlaceholder?: string;
 	/** This drawer's own filter menu content. Omit to hide the funnel. */
 	filterMenu?: ReactNode;
+	/**
+	 * Filter **chips** instead of a menu: the funnel toggles this row under the
+	 * header, and each chip is its own dropdown. Takes precedence over
+	 * {@link TaskDrawerSpec.filterMenu}.
+	 */
+	filterBar?: ReactNode;
 	/** True while a filter is narrowing the list — lights the funnel. */
 	filtered?: boolean;
 	/** Start collapsed (header only). */
@@ -135,6 +141,7 @@ export function taskDrawerSection(
 	const state = ui.get(spec.id);
 	const drilled = spec.trail != null;
 	const showSearch = !drilled && Boolean(spec.searchable) && state.searchOpen;
+	const showFilterBar = !drilled && spec.filterBar != null && state.filterOpen;
 
 	return {
 		id: spec.id,
@@ -150,9 +157,11 @@ export function taskDrawerSection(
 		),
 		content: (
 			<div className="flex h-full min-h-0 flex-col">
+				{showFilterBar && <div className="shrink-0">{spec.filterBar}</div>}
 				{showSearch && (
 					<div className="shrink-0 border-b p-2">
 						<SearchInput
+							inputSize="sm"
 							autoFocus
 							value={state.search}
 							placeholder={spec.searchPlaceholder ?? `Search ${spec.label}`}
@@ -274,7 +283,19 @@ function drawerActions(
 		});
 	}
 
-	if (spec.filterMenu) {
+	if (spec.filterBar != null) {
+		// The funnel opens the chip row; the chips are the menus.
+		items.push({
+			key: "filter",
+			name: state.filterOpen ? "Hide filters" : "Filters",
+			icon: Filter,
+			iconClassName: spec.filtered
+				? "h-3.5 w-3.5 shrink-0 text-primary"
+				: undefined,
+			onClick: () => onSet({ filterOpen: !state.filterOpen }),
+			className: state.filterOpen ? "bg-muted text-foreground" : undefined,
+		});
+	} else if (spec.filterMenu) {
 		// A **static** item — no `onClick`, no `menuItems` — so the kit renders a
 		// plain `<div>` and the drawer keeps its own rich menu: labelled groups
 		// and radio rows, which `menuItems` has no way to say. The item still
@@ -295,7 +316,7 @@ function drawerActions(
 								(state.filterOpen || spec.filtered) && "text-foreground",
 							)}
 						>
-							<SlidersHorizontal
+							<Filter
 								className={cn("h-3.5 w-3.5", spec.filtered && "text-primary")}
 							/>
 						</button>

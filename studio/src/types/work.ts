@@ -459,6 +459,8 @@ export interface TaskRunSummary {
 	plan_revision: number;
 	replans: number;
 	agent_id: string | null;
+	/** `execute` · `plan` · `evaluate` — what the run was for (SR10). */
+	role: string;
 	task_id: string | null;
 	task_title: string | null;
 	queued_at: string | null;

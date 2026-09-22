@@ -830,6 +830,8 @@ async def list_runs(
             "plan_revision": r.plan_revision,
             "replans": r.replans,
             "agent_id": r.agent_id,
+            # What the run was *for* — the journal's `role` filter (SR10).
+            "role": r.role,
             "task_id": r.todo_id,
             "task_title": titles.get(r.todo_id or ""),
             "queued_at": r.queued_at,

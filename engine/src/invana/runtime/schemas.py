@@ -89,6 +89,8 @@ class TaskRunSummary(BaseModel):
     plan_revision: int = 0
     replans: int = 0
     agent_id: str | None = None
+    #: ``execute`` · ``plan`` · ``evaluate`` — what the run was for (SR10).
+    role: str = "execute"
     task_id: str | None = None
     #: The task's title, so a row reads without a second round-trip.
     task_title: str | None = None

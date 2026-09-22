@@ -99,7 +99,12 @@ export function EventsSection({ username, graphSlug }: Props) {
 				<EventTypeFilter value={actions} onChange={setActions} />
 				<StatusFilter value={statuses} onChange={setStatuses} />
 			</FilterBar>
-			<SearchInput value={search} onChange={setSearch} className="w-full" />
+			<SearchInput
+				inputSize="sm"
+				value={search}
+				onChange={setSearch}
+				className="w-full"
+			/>
 
 			{query.isLoading ? (
 				<EventsSkeleton />

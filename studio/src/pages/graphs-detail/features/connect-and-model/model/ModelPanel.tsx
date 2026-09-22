@@ -387,6 +387,7 @@ function ModelListView({
 					{searchOpen ? (
 						<div className="border-b p-2">
 							<SearchInput
+								inputSize="sm"
 								autoFocus
 								value={search}
 								placeholder="Search models"

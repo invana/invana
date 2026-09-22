@@ -199,7 +199,7 @@ export function ListPanelChrome({
 			)}
 			{showSearch && (
 				<div className="shrink-0 border-b border-border p-2">
-					<SearchInput value={search} onChange={setSearch} />
+					<SearchInput inputSize="sm" value={search} onChange={setSearch} />
 				</div>
 			)}
 			<div className="min-h-0 flex-1">{children({ search: activeSearch })}</div>
