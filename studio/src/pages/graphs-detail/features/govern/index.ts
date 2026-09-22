@@ -14,14 +14,13 @@ export {
 	ComparePage,
 	parseComparePair,
 } from "@/pages/graphs-detail/features/govern/ComparePage";
+export { layersOptions } from "@/pages/graphs-detail/features/govern/runLayers";
 export {
-	RunLayersPanel,
-	layersOptions,
-} from "@/pages/graphs-detail/features/govern/RunLayersPanel";
-export {
-	RunLensPanel,
+	lensSummary,
 	runLensOptions,
-} from "@/pages/graphs-detail/features/govern/RunLensPanel";
+} from "@/pages/graphs-detail/features/govern/runLens";
+/** Legacy — frozen reports only. See the file. */
+export { RunLensPanel } from "@/pages/graphs-detail/features/govern/RunLensPanel";
 export {
 	StepTouchPanel,
 	touchesOfStepKey,

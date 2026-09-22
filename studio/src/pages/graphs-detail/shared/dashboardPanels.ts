@@ -19,16 +19,22 @@
  * report must not be ([B13](../../../../../docs/for-developers/building-engine/boards-migration.md)).
  */
 
-import { RunLayersPanel } from "@/pages/graphs-detail/features/govern/RunLayersPanel";
 import { RunLensPanel } from "@/pages/graphs-detail/features/govern/RunLensPanel";
 import { StepTouchPanel } from "@/pages/graphs-detail/features/govern/StepTouchPanel";
 import { TaskFlowPanel } from "@/pages/graphs-detail/features/operate/dashboards/TaskFlowPanel";
 import { SkillFlowPanel } from "@/pages/graphs-detail/features/skills/dashboards/SkillFlowPanel";
+import { RUN_PANELS } from "@invana/dashboard";
 
 export const DECLARED_PANELS = {
+	// The run vocabulary the kit ships — `trace · touched · attempts ·
+	// artifacts · layers · lens · clarification`. Merged rather than listed,
+	// so a kind added to `RUN_PANELS` reaches frozen reports without a second
+	// edit here.
+	...RUN_PANELS,
 	flow: TaskFlowPanel,
-	layers: RunLayersPanel,
-	runLens: RunLensPanel,
 	stepTouch: StepTouchPanel,
 	skillFlow: SkillFlowPanel,
+	// Named by documents frozen before the kit drew a run's lens. Live pages
+	// compose `lens`; see the note in the file.
+	runLens: RunLensPanel,
 };

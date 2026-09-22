@@ -16,8 +16,6 @@
 import { useRunTouchesQuery } from "@/hooks/queries/useGovern";
 import { useReport } from "@/pages/graphs-detail/features/boards";
 import { CompareDialog } from "@/pages/graphs-detail/features/govern/CompareDialog";
-import { RunLayersPanel } from "@/pages/graphs-detail/features/govern/RunLayersPanel";
-import { RunLensPanel } from "@/pages/graphs-detail/features/govern/RunLensPanel";
 import { TaskFlowPanel } from "@/pages/graphs-detail/features/operate/dashboards/TaskFlowPanel";
 import { DASHBOARD_ICONS } from "@/pages/graphs-detail/features/operate/dashboards/icons";
 import {
@@ -31,7 +29,7 @@ import {
 } from "@/pages/graphs-detail/features/operate/dashboards/shared";
 import { useRunTrace } from "@/pages/graphs-detail/features/operate/dashboards/useRunTrace";
 import { runsApi } from "@/services/api/runs";
-import { Dashboard } from "@invana/dashboard";
+import { Dashboard, RUN_PANELS } from "@invana/dashboard";
 import { EmptyState, Spinner } from "@invana/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -117,11 +115,7 @@ export function RunDashboardPage({
 			<Dashboard
 				className="h-full min-h-0 overflow-y-auto p-3"
 				spec={report.spec}
-				registry={{
-					flow: TaskFlowPanel,
-					layers: RunLayersPanel,
-					runLens: RunLensPanel,
-				}}
+				registry={{ ...RUN_PANELS, flow: TaskFlowPanel }}
 				icons={DASHBOARD_ICONS}
 				onAction={(id, ctx) => {
 					if (report.handle(id)) return;

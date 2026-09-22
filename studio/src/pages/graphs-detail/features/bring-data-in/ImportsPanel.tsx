@@ -14,7 +14,7 @@
  * Nothing here writes (IW3). Loading is CLI and API only (BD6).
  */
 
-import { type RunRow, useRunsJournalQuery } from "@/hooks/queries/useRuns";
+import { type JournalRow, useRunsJournalQuery } from "@/hooks/queries/useRuns";
 import { useTicker } from "@/hooks/useTicker";
 import { formatCompact } from "@/lib/format";
 import { formatElapsed, formatRelativeTime } from "@/lib/time";
@@ -91,7 +91,7 @@ function shortRunId(id: string): string {
  * queue for a minute did not take a minute. A run still going is measured
  * against `now`, which is why the journal holds a ticker.
  */
-function elapsedOf(row: RunRow, now: number): number | null {
+function elapsedOf(row: JournalRow, now: number): number | null {
 	const started = row.run.started_at;
 	if (!started) return null;
 	const end = row.run.finished_at ? Date.parse(row.run.finished_at) : now;
@@ -109,7 +109,7 @@ function elapsedOf(row: RunRow, now: number): number | null {
  * that goes backwards is worse than no count. The step's *label* is not here —
  * *which* step it is on is what the drill-in answers.
  */
-function runLine(row: RunRow, now: number): string {
+function runLine(row: JournalRow, now: number): string {
 	const t = row.run;
 	const parts: string[] = [];
 
@@ -143,7 +143,7 @@ function Journal({
 	status,
 	onOpenRun,
 }: {
-	rows: RunRow[];
+	rows: JournalRow[];
 	isLoading: boolean;
 	/** Only to word the empty state — the control itself is the drawer's funnel (G33). */
 	status: string | null;

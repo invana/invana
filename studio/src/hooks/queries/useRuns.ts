@@ -20,7 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 /** What a journal row is, whatever kind of work produced it. */
 export type RunKind = "import" | "bulk" | "ask";
 
-export interface RunRow {
+export interface JournalRow {
 	id: string;
 	kind: RunKind;
 	/** What the run acted on — the records it loaded, or the plan that answered. */
@@ -73,7 +73,7 @@ export function useRunsJournalQuery(
 		enabled: !!username && !!graphSlug,
 	});
 
-	const rows: RunRow[] = (runs.data?.items ?? [])
+	const rows: JournalRow[] = (runs.data?.items ?? [])
 		.filter((t) => !status || t.status === status)
 		.map((t) => ({
 			id: t.id,

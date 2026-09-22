@@ -1,30 +1,23 @@
 /**
- * R1 · *This run's lens* — **allowed · touched · refused**, and the `Retune`
- * that starts the next loop.
+ * **Legacy — a renderer kept for documents that already name it.**
  *
- * *As someone reading a run I am not satisfied with, I want to see what the
- * world let in against what the run actually used, so that narrowing or
- * widening is a reading I make rather than a guess.*
+ * A run's lens is drawn by the kit's `lens` panel now: one `LayerSection` per
+ * layer with a `ParticipantRow` inside it, which is the drawing
+ * [SR53](../../../../../docs/for-developers/modules/operate/features/see-what-ran.md#decisions)
+ * asks for and this panel's three verdict buckets never were. Live pages
+ * compose it through [`runLensOptions`](./runLens.ts); nothing new should
+ * register `runLens`.
  *
- * **The difference between the three lists is the whole panel.** A participant
- * that was allowed and never touched, run after run, is not carrying the answer
- * — narrow. The same one refused repeatedly is *widen, or accept cannot answer
- * deliberately*. Neither reading exists if the surface shows only what happened.
+ * It stays because a **frozen report** renders whatever document was kept
+ * ([B16](../../../../../docs/for-developers/building-engine/boards-migration.md)),
+ * and a report frozen before the swap carries `kind: "runLens"` with these
+ * options. Deleting the renderer would draw *No renderer for panel kind
+ * `runLens`* where a reader's saved reading of a run used to be — a report is
+ * the one surface that cannot be migrated by recomposing it.
  *
- * **`allowed` comes from the lens the run froze**, not from the lens as it
- * stands now ([GR3](../../../../../docs/for-developers/modules/govern/features/guardrails.md)):
- * a guardrail tightened since must not rewrite what a past answer was allowed
- * to rest on. That is the server's doing; this panel's part is to say *as
- * frozen* rather than *as set*, so nobody reads it as live.
- *
- * **`Retune` opens the Govern panel without closing the run**
- * ([SR12](../../../../../docs/for-developers/modules/operate/features/see-what-ran.md)).
- * The drawer is a stack, so narrowing happens beside the thing that prompted
- * it; closing the run to edit what it ran under is the loop this design exists
- * to avoid.
+ * Delete this file once no stored board names the kind.
  */
 
-import type { TouchesResponse } from "@/types/govern";
 import type { PanelRendererProps } from "@invana/dashboard";
 import {
 	AddressChip,
@@ -177,24 +170,4 @@ function AddressGroup({
 			</div>
 		</div>
 	);
-}
-
-/** The panel's options, straight off the run's ledger. */
-export function runLensOptions(
-	touches: TouchesResponse | undefined,
-	opts: {
-		lensName?: string | null;
-		retuneAction?: string;
-		openAction?: string;
-	} = {},
-): RunLensOptions {
-	return {
-		lensName: opts.lensName ?? null,
-		allowed: touches?.allowed ?? [],
-		touched: touches?.touched ?? [],
-		neverTouched: touches?.never_touched ?? [],
-		refused: touches?.refused ?? [],
-		retuneAction: opts.retuneAction,
-		openAction: opts.openAction,
-	};
 }

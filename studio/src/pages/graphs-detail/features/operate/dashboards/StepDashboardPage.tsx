@@ -23,7 +23,7 @@ import {
 	stepDashboardSpec,
 } from "@/pages/graphs-detail/features/operate/dashboards/stepDashboardSpec";
 import { useRunTrace } from "@/pages/graphs-detail/features/operate/dashboards/useRunTrace";
-import { Dashboard } from "@invana/dashboard";
+import { Dashboard, RUN_PANELS } from "@invana/dashboard";
 import { EmptyState, Spinner } from "@invana/ui";
 import { useMemo, useState } from "react";
 
@@ -93,7 +93,7 @@ export function StepDashboardPage({
 			spec={report.spec}
 			// Govern's, not Studio's — the step dashboard *hosts* R2, it does not
 			// own what a touch means.
-			registry={{ stepTouch: StepTouchPanel }}
+			registry={{ ...RUN_PANELS, stepTouch: StepTouchPanel }}
 			icons={DASHBOARD_ICONS}
 			onAction={(id, ctx) => {
 				if (report.handle(id)) return;

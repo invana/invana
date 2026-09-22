@@ -16,14 +16,11 @@
  */
 
 import { formatDuration } from "@/lib/time";
+import { layersOptions } from "@/pages/graphs-detail/features/govern/runLayers";
 import {
-	type WithLayers,
-	layersOptions,
-} from "@/pages/graphs-detail/features/govern/RunLayersPanel";
-import {
-	type WithRunLens,
+	lensSummary,
 	runLensOptions,
-} from "@/pages/graphs-detail/features/govern/RunLensPanel";
+} from "@/pages/graphs-detail/features/govern/runLens";
 import type {
 	FlowNodeSpec,
 	WithFlow,
@@ -53,7 +50,12 @@ import {
 } from "@/pages/graphs-detail/features/operate/dashboards/shared";
 import type { TraceRead, TraceStepRead } from "@/services/api/runs";
 import type { TouchesResponse } from "@/types/govern";
-import type { DashboardSpec, LogOptions, PanelSpec } from "@invana/dashboard";
+import type {
+	DashboardSpec,
+	LogOptions,
+	PanelSpec,
+	RunPanelOptions,
+} from "@invana/dashboard";
 import type { TaskGanttSegment, TaskGanttTask, TaskNodeTag } from "@invana/ui";
 
 /** Action ids the page answers. The spec carries the string; the page carries the behaviour. */
@@ -92,13 +94,18 @@ export interface RunDashboardView {
 }
 
 /**
- * The three panel kinds this dashboard registers beyond the built-ins.
+ * The panel kinds this dashboard draws beyond the built-ins.
  *
- * `flow` is Studio's own; `layers` and `runLens` are Govern's, and they live in
- * that feature module rather than here — the run dashboard *hosts* them, it
- * does not own what a touch means.
+ * `RunPanelOptions` is the kit's own run vocabulary — `trace · touched ·
+ * attempts · artifacts · layers · lens · clarification` — registered as
+ * `RUN_PANELS`. `flow` is the one Studio still owns: a run's plan on a canvas
+ * is `@invana/canvas`, which a dashboard package does not depend on.
+ *
+ * What stays here is the **composing**: `layers` and `lens` are drawn by the
+ * kit and fed from Govern's ledger, because how a `TouchesResponse` becomes
+ * bands and sections is Studio's knowledge, not the kit's.
  */
-export type RunPanels = WithFlow & WithLayers & WithRunLens;
+export type RunPanels = WithFlow & RunPanelOptions;
 
 /** How many cards the flow lays across before it wraps. */
 const FLOW_COLUMNS = 4;
@@ -137,6 +144,17 @@ export function runDashboardSpec(
 						label: "Compare\u2026",
 						variant: "ghost" as const,
 					},
+			// Narrowing opens Govern beside the run rather than inside a band
+			// (SR12) — it acts on the next run, not on this reading of this one,
+			// which is why it sits with the page's other acts. Absent when
+			// nothing was recorded: there is no gap to act on.
+			touches
+				? {
+						id: RUN_ACTIONS.retune,
+						label: "Retune\u2026",
+						variant: "ghost" as const,
+					}
+				: null,
 			// Cancel is the one thing this surface writes (SR8), and only while
 			// there is something to stop.
 			live
@@ -183,6 +201,7 @@ function bands(
 		// it took* — and absent entirely when nothing was recorded, so a run from
 		// before the lens does not grow two empty boxes (SR34).
 		touches ? { panels: [layerStrip(touches, trace, selectedKey)] } : null,
+		touches ? { panels: [lensTiles(touches)] } : null,
 		touches ? { panels: [runLens(touches, lensName)] } : null,
 		groups.length
 			? { panels: [performance(trace, groups, selectedKey)] }
@@ -204,30 +223,51 @@ function layerStrip(
 	trace: TraceRead,
 	selectedKey: string | null,
 ): PanelSpec<RunPanels> {
+	const options = layersOptions(touches, trace.steps, {
+		selectedItem: selectedKey,
+		selectAction: RUN_ACTIONS.selectTouchStep,
+	});
+
 	return {
 		kind: "layers",
 		title: "What each step engaged",
 		aside: `${touches.total} touch${touches.total === 1 ? "" : "es"}`,
 		flush: true,
-		options: layersOptions(touches, trace.steps, {
-			selectedItem: selectedKey,
-			selectAction: RUN_ACTIONS.selectTouchStep,
-		}),
+		// Not an empty track. *Nothing was recorded* and *nothing was touched*
+		// are different facts, and an empty axis says the second while meaning
+		// the first — so the band says which one it is (SR34).
+		absent: options.items.length
+			? undefined
+			: {
+					reason: "unrecorded" as const,
+					note: "A run that opened before its Graph had a lens keeps its answer and its trace; what it engaged is not part of them.",
+				},
+		options,
 	};
 }
 
-/** R1 · *This run's lens* — allowed · touched · refused, and `Retune`. */
+/** R1 · the counts the retune rests on — allowed · touched · never · refused. */
+function lensTiles(touches: TouchesResponse): PanelSpec<RunPanels> {
+	return { kind: "metrics", options: { tiles: lensSummary(touches) } };
+}
+
+/**
+ * R1 · *This run's lens* — every participant the world allowed, under its layer.
+ *
+ * `Everything` is a real world and the default one, so an unnamed lens says so
+ * on the box rather than leaving a blank, which would read as *not recorded*.
+ * The world is frozen with the plan ([SR11](../../../../../../docs/for-developers/modules/operate/features/see-what-ran.md)),
+ * hence *as frozen at open* — never *as set*.
+ */
 function runLens(
 	touches: TouchesResponse,
 	lensName: string | null | undefined,
 ): PanelSpec<RunPanels> {
 	return {
-		kind: "runLens",
-		title: "This run's lens",
-		options: runLensOptions(touches, {
-			lensName,
-			retuneAction: RUN_ACTIONS.retune,
-		}),
+		kind: "lens",
+		title: `This run's lens — ${lensName ?? "Everything"}`,
+		aside: "as frozen at open",
+		options: runLensOptions(touches),
 	};
 }
 
