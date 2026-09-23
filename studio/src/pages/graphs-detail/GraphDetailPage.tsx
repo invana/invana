@@ -1352,12 +1352,17 @@ export function GraphDetailPage() {
 		],
 	);
 
-	// Opening a session from the list opens (and paints) its 1:1 canvas if it
-	// isn't already a tab, so the canvas area follows the session you pick. If the
-	// canvas is already the active tab, just focus the thread; a session with no
-	// canvas yet falls back to the plain thread (the restore effect repaints).
+	// Opening a session opens its 1:1 canvas and makes it the active page (G45):
+	// an open tab is focused, a closed one is loaded, and a session with no canvas
+	// yet gets one created — the restore effect then paints its last query.
+	// Whatever page was in front steps behind it; nothing is closed.
 	const handleOpenSession = useCallback(
 		(sessionId: string) => {
+			setActiveBoardId(null);
+			boardPage.setPageId(null);
+			setGlobalModelOpen(false);
+			setAllModelsOpen(false);
+			setWorkKind(null);
 			const existing = openTabs.find((t) => t.sessionId === sessionId);
 			if (existing) {
 				if (existing.id === activeCanvasId) openSession(sessionId);
@@ -1365,10 +1370,48 @@ export function GraphDetailPage() {
 				return;
 			}
 			const canvas = canvasList?.items.find((c) => c.sessionId === sessionId);
-			if (canvas) void openCanvasTab(canvas.id);
-			else openSession(sessionId);
+			if (canvas) {
+				void openCanvasTab(canvas.id);
+				return;
+			}
+			void (async () => {
+				await persistActiveCanvas();
+				try {
+					const created = await createCanvas.mutateAsync({
+						session_id: sessionId,
+						snapshot: { items: [] },
+						settings: { backend, magnet },
+					});
+					setSelectedId(null);
+					setCanvasData([]);
+					setStyling({});
+					restoredRef.current = null;
+					setOpenTabs((tabs) =>
+						tabs.some((t) => t.id === created.id)
+							? tabs
+							: [...tabs, { id: created.id, sessionId }],
+					);
+				} catch {
+					toast.error("Failed to load this session's canvas.");
+				}
+				openSession(sessionId);
+			})();
 		},
-		[openTabs, activeCanvasId, canvasList, openCanvasTab, openSession],
+		[
+			boardPage.setPageId,
+			openTabs,
+			activeCanvasId,
+			canvasList,
+			openCanvasTab,
+			openSession,
+			persistActiveCanvas,
+			createCanvas,
+			backend,
+			magnet,
+			setCanvasData,
+			setStyling,
+			setSelectedId,
+		],
 	);
 
 	// A session row in the graph info panel asks for a session by id
