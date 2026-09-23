@@ -213,7 +213,8 @@ async def expand_neighbours(ctx: TaskContext, v: RunVars) -> Out:
     digests = {"generated": _sha(query), "executed": _sha(query)}
     await close_graph(ctx, v, crossing, result=result, digests=digests)
 
-    nodes, edges = len(data.nodes), len(data.edges)
+    # The anchor comes back once per edge; the turn counts what was drawn.
+    nodes, edges = len({n.id for n in data.nodes}), len(data.edges)
     v.result, v.query = result, query
     v.nodes, v.edges = nodes, edges
     v.summary = f"Added {_plural(nodes, 'node')} and {_plural(edges, 'relationship')}."

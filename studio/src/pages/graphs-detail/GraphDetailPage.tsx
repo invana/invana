@@ -294,6 +294,21 @@ function resultToItems(result: QueryResponse | null): QueryResultItem[] {
 	return [...nodeMap.values(), ...edgeMap.values()];
 }
 
+/**
+ * What a failed expansion says. A refusal names what the world lacks, and a
+ * queued run says so — neither is "failed" (graph-canvas.md GC13).
+ */
+function expandRefusal(err: unknown): string {
+	const detail =
+		err instanceof ApiError && err.status === 409
+			? (err.detail as { error?: string; message?: string } | undefined)
+			: undefined;
+	if (detail?.error === "outside_lens" && detail.message) return detail.message;
+	if (detail?.error === "expand_queued")
+		return "This graph is busy — the expansion is queued behind other runs.";
+	return "Failed to load neighbours.";
+}
+
 export function GraphDetailPage() {
 	const { username, graphSlug } = useParams<{
 		username: string;
@@ -1621,14 +1636,17 @@ export function GraphDetailPage() {
 	const expand = useExpandNode(username, graphSlug);
 	const runExpand = useCallback(
 		async (req: ExpandRequest): Promise<NeighborExpandResponse | null> => {
-			// Tag the expand with the active session so the engine logs it as a turn
-			// in that session's thread (docs/for-developers/modules/explore/features/boards.md). No session → just paints, no log.
-			const tagged = activeSessionId
-				? ({
-						...req,
-						body: { ...req.body, session_id: activeSessionId },
-					} as ExpandRequest)
-				: req;
+			// An expansion is a run under the canvas's lens (graph-canvas.md GC6 ·
+			// GC11): the picked world rides along exactly as it does on an ask, and
+			// the active session makes the run a turn in its thread (GC12).
+			const tagged = {
+				...req,
+				body: {
+					...req.body,
+					...(activeSessionId ? { session_id: activeSessionId } : {}),
+					...(activeWorld.lensId ? { lens_id: activeWorld.lensId } : {}),
+				},
+			} as ExpandRequest;
 			try {
 				const res = await expand.mutateAsync(tagged);
 				handleExpandResult(res);
@@ -1637,18 +1655,25 @@ export function GraphDetailPage() {
 				} else {
 					// The canvas grew — capture a version (docs/for-developers/modules/explore/features/boards.md).
 					void captureCanvasState("expand");
-					if (activeSessionId) {
-						// The engine recorded an expand turn — refetch the thread so it shows.
-						refresh();
-					}
 				}
 				return res;
-			} catch {
-				toast.error("Failed to load neighbours.");
+			} catch (err) {
+				toast.error(expandRefusal(err));
 				return null;
+			} finally {
+				// Every expansion is a turn, an empty one and a refusal included —
+				// refetch the thread so it shows.
+				if (activeSessionId) refresh();
 			}
 		},
-		[expand, handleExpandResult, activeSessionId, refresh, captureCanvasState],
+		[
+			expand,
+			handleExpandResult,
+			activeSessionId,
+			activeWorld.lensId,
+			refresh,
+			captureCanvasState,
+		],
 	);
 
 	// Active model schema drives the expand submenus and the fine-tune pickers.
