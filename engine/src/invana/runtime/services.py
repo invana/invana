@@ -882,6 +882,8 @@ BULK_PLAN_KEY = "bulk-load"
 STITCH_COMMIT_PLAN_KEY = "stitch-commit"
 #: The builtin that withdraws a removed stitch's edges (ST55).
 STITCH_WITHDRAW_PLAN_KEY = "stitch-withdraw"
+#: The builtin that counts what stitch rules resolve — a read (ST43).
+STITCH_PREVIEW_PLAN_KEY = "stitch-preview"
 
 
 _store = ModelStore()
@@ -1174,3 +1176,26 @@ async def open_stitch_withdraw_run(
         actor_id=actor_id,
         args={"link_id": link.id},
     )
+
+
+async def open_stitch_preview_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    actor_id: str | None = None,
+    rule: dict | None = None,
+) -> TaskRun:
+    """Open the run a stitch preview is — one draft rule, or every declared stitch.
+
+    **Previewing reads the graph, so it is a run** under the Graph's
+    guardrails, like committing (ST54): the drawer's count and `invana stitches
+    resolve` go through `preview_stitches` and its lens, never the connector.
+    """
+    if rule is not None:
+        body = (
+            f"Preview {rule['source_type']}.{rule['source_property']} → {rule['target_type']}.{rule['target_property']}"
+        )
+        args: dict = {"rules": [rule]}
+    else:
+        body, args = "Resolve every stitch", {"all_links": True}
+    return await _open_stitch_run(db, graph=graph, key=STITCH_PREVIEW_PLAN_KEY, body=body, actor_id=actor_id, args=args)

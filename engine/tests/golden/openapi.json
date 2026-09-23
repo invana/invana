@@ -20607,7 +20607,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/model-links/preview": {
       "post": {
-        "description": "How many the rule resolves \u2014 counted before anything is declared.\n\nA count of zero comes back as a verdict, not an error: the rule is wrong, not\nthe data (\"nothing resolves\" in the journey).",
+        "description": "How many the rule resolves \u2014 counted before anything is declared.\n\nA count of zero comes back as a verdict, not an error: the rule is wrong, not\nthe data (\"nothing resolves\" in the journey). **Counting reads the graph, so\nit is a run** \u2014 `stitch-preview@1` under the Graph's guardrails, awaited\nhere (RP31). A rule naming what the guardrails deny is refused naming why.",
         "operationId": "preview_stitch_api_v1_u__username___graphSlug__model_links_preview_post",
         "parameters": [
           {

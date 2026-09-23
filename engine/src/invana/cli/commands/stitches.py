@@ -22,14 +22,12 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 import click
 
-from invana.apps.graphs.managers import GraphManager
-from invana.apps.graphs.pool import build_connector
 from invana.apps.graphs.querysets import GraphQuerySet
 from invana.apps.modeller import links as link_service
-from invana.apps.modeller.solve import count_written, solvable
 from invana.apps.modeller.store import ModelStore
 from invana.core.auth.querysets import UserQuerySet
 from invana.core.db import create_db_engine, create_session_factory
@@ -86,20 +84,6 @@ def _actor(actor_id: str | None) -> dict:
     return {"actor_id": actor_id} if actor_id else {"actor_kind": ActorKind.system}
 
 
-async def _connector(session, graph, *, writing: bool):
-    """The Graph's connector, built from its stored connection.
-
-    Solving writes, so a read-only connection is refused before anything is
-    flipped — Invana never writes to one.
-    """
-    connection = await GraphManager().get_graph_connection(session, graph_id=graph.id)
-    if connection is None:
-        raise click.ClickException("This Graph has no connection. Attach one in Studio first.")
-    if writing and connection.read_only:
-        raise click.ClickException("This connection is marked read-only, and committing a stitch writes edges.")
-    return build_connector(connection, settings.encryption_key)
-
-
 def _solved_lines(rows: list[dict]) -> None:
     """What each stitch wrote, one line each — a zero is a verdict, not a silence.
 
@@ -115,12 +99,13 @@ def _solved_lines(rows: list[dict]) -> None:
             click.echo(f"  {row['written']:>6}  {what:<52} -[{row['edge_type']}]->")
 
 
-async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
-    """Commit the staged set as a `stitch-commit@1` run, and wait for it.
+async def _as_run(graph_ref: str, user_ref: str | None, *, open_run, task_key: str, after=None) -> dict:
+    """Open a stitch builtin as a run, wait for it, and return its step's output.
 
-    The drawer's path, from a terminal (ST54): the Graph's
-    guardrails are frozen on the run and asked about every stitch before its
-    edges are written. Returns the step's output plus how the run ended.
+    The drawer's path, from a terminal (ST54): the Graph's guardrails are frozen
+    on the run and every read or write it makes goes through them. ``open_run``
+    is ``(services, session, graph, actor_id) -> TaskRun``; ``after`` gets the
+    settled root and output in a fresh session, for what a command records.
     """
     from invana.apps.graphs.pool import GraphConnectionManager
     from invana.core.errors import InvanaError
@@ -147,7 +132,7 @@ async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
                     raise click.UsageError(f"No user {user_ref!r}.")
                 actor_id = actor.id
             try:
-                run = await run_services.open_stitch_commit_run(session, graph=graph, actor_id=actor_id)
+                run = await open_run(run_services, session, graph, actor_id)
             except InvanaError as exc:
                 detail = exc.detail
                 raise click.ClickException(
@@ -162,21 +147,39 @@ async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
         async with session_factory() as session:
             root = await session.get(TaskRun, run_id)
             nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
-            out = next((n.output or {} for n in nodes if n.task_key == "commit_stitches"), {})
-            if root.status == "succeeded" and out.get("links"):
-                await emit_event(
-                    session,
-                    action=event_actions.MODEL_LINK_COMMIT,
-                    target_kind=event_actions.TARGET_MODEL_LINK,
-                    graph_id=graph_id,
-                    details={"count": len(out["links"]), "edges_written": out.get("written", 0), "run_id": run_id},
-                    **_actor(actor_id),
-                )
-                await session.commit()
+            out = next((n.output or {} for n in nodes if n.task_key == task_key), {})
+            if after is not None:
+                await after(session, root, out, graph_id=graph_id, actor_id=actor_id)
             return {**out, "status": root.status, "error": (root.error or {}).get("message"), "run_id": run_id}
     finally:
         await manager.shutdown()
         await engine.dispose()
+
+
+async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
+    """Commit the staged set as a `stitch-commit@1` run, and wait for it (ST54)."""
+
+    async def recorded(session, root, out, *, graph_id, actor_id) -> None:
+        if root.status == "succeeded" and out.get("links"):
+            await emit_event(
+                session,
+                action=event_actions.MODEL_LINK_COMMIT,
+                target_kind=event_actions.TARGET_MODEL_LINK,
+                graph_id=graph_id,
+                details={"count": len(out["links"]), "edges_written": out.get("written", 0), "run_id": root.id},
+                **_actor(actor_id),
+            )
+            await session.commit()
+
+    return await _as_run(
+        graph_ref,
+        user_ref,
+        open_run=lambda services, session, graph, actor_id: services.open_stitch_commit_run(
+            session, graph=graph, actor_id=actor_id
+        ),
+        task_key="commit_stitches",
+        after=recorded,
+    )
 
 
 def _commit_report(done: dict) -> None:
@@ -327,61 +330,43 @@ def resolve_cmd(graph_ref: str) -> None:
     The same question the declare card answers before a stitch exists, asked again
     after it does — a rule nobody can re-check is a rule nobody trusts. It reads and
     writes nothing. Beside the count, the edges the stitch has actually written.
+
+    **Counting reads the graph, so it is a run** — `stitch-preview@1` under the
+    Graph's guardrails, the drawer's own preview. A rule the guardrails refuse
+    says so, rather than being counted around.
     """
-
-    async def work(session, graph, _actor_id):
-        links = await link_service.list_links(session, graph.id)
-        if not links:
-            return []
-        connector = await _connector(session, graph, writing=False)
-        rows = []
-        await connector.connect()
-        try:
-            for link in links:
-                if not solvable(link):
-                    rows.append((link, None, 0))
-                    continue
-                query = link_service.stitch_preview_query(
-                    source_type=link.source_type,
-                    source_property=link.source_property or "",
-                    target_type=link.target_type,
-                    target_property=link.target_property or "",
-                    case_insensitive=link.identity_match == "case_insensitive",
-                )
-                result = await connector.execute(query)
-                raw = getattr(result, "records", None) or getattr(result, "rows", None) or []
-                preview = link_service.read_preview(
-                    raw[0] if raw else {},
-                    source_type=link.source_type,
-                    source_property=link.source_property or "",
-                    target_type=link.target_type,
-                    target_property=link.target_property or "",
-                )
-                written = await count_written(connector, link) if link.status == "active" else 0
-                rows.append((link, preview, written))
-        finally:
-            await connector.disconnect()
-        return rows
-
-    rows = asyncio.run(_with_graph(graph_ref, None, work))
+    done = asyncio.run(
+        _as_run(
+            graph_ref,
+            None,
+            open_run=lambda services, session, graph, actor_id: services.open_stitch_preview_run(
+                session, graph=graph, actor_id=actor_id
+            ),
+            task_key="preview_stitches",
+        )
+    )
+    if done["status"] != "succeeded":
+        raise click.ClickException(done["error"] or f"The preview {done['status']}. Open run {done['run_id']}.")
+    rows = done.get("previews") or []
     if not rows:
         click.echo("No stitches in this Graph yet.")
         return
 
     click.echo(f"\n{graph_ref} — {len(rows)} stitches\n")
-    for link, preview, written in rows:
-        rule = _rule_of(link)
-        if preview is None:
-            click.echo(f"  --   {rule:<52} {'its rows arrive with a dataset':>24}  {link.status}")
+    for row in rows:
+        rule = _rule_of(SimpleNamespace(**row))
+        if row["refused"]:
+            click.echo(f"  --   {rule:<52} refused — {row['refused']}")
             continue
-        counted = f"{preview.resolved}/{preview.source_total} keys" if preview.countable else "no records to count"
-        mark = "ok  " if preview.resolved else "FAIL"
-        edges = f"{written:,} edges" if link.status == "active" else "not committed"
+        preview = row["preview"]
+        if preview is None:
+            click.echo(f"  --   {rule:<52} {'its rows arrive with a dataset':>24}  {row['status']}")
+            continue
+        countable = preview["source_total"] > 0 and preview["target_total"] > 0
+        counted = f"{preview['resolved']}/{preview['source_total']} keys" if countable else "no records to count"
+        mark = "ok  " if preview["resolved"] else "FAIL"
+        edges = f"{row['written'] or 0:,} edges" if row["status"] == "active" else "not committed"
         click.echo(f"  {mark} {rule:<52} {counted:>24}  {edges}")
-    unresolved = [r for r in rows if r[1] is not None and r[1].countable and not r[1].resolved]
-    click.echo(f"\n{len(rows)} stitches, {len(rows) - len(unresolved)} resolve.")
-    if unresolved:
-        raise SystemExit(1)
 
 
 @stitches_cmd.command("commit")

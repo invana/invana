@@ -1,4 +1,4 @@
-"""Committing and removing a stitch are runs, under the Graph's guardrails (ST54 · ST55).
+"""Committing, removing and previewing a stitch are runs, under the Graph's guardrails (ST54 · ST55 · ST56).
 
 The drawer and `invana stitches commit` open `stitch-commit@1`; removing an
 active stitch opens `stitch-withdraw@1`. Each step asks the frozen lens before
@@ -20,7 +20,7 @@ from invana.runtime.catalogue import stitching
 from invana.runtime.catalogue.contract import CannotAnswer
 from invana.runtime.models import RunStatus
 from invana.runtime.querysets import TaskRunQuerySet
-from invana.runtime.services import open_stitch_commit_run, open_stitch_withdraw_run
+from invana.runtime.services import open_stitch_commit_run, open_stitch_preview_run, open_stitch_withdraw_run
 from tests.govern.test_writes import _writes
 
 CONNECTOR = "invana.graph.connectors.neo4j.connector.Neo4jConnector"
@@ -100,3 +100,24 @@ async def test_a_guardrail_denying_its_model_keeps_the_rule_and_its_edges(
         await stitching.withdraw_stitch(session, graph_id=graph.id, link=link, connector=None, admit=writes.admit)
 
     assert await link_service.get_link(session, graph.id, link.id) is not None
+
+
+async def test_a_preview_is_a_run_whether_one_rule_or_every_stitch(session: AsyncSession, graph: Graph) -> None:
+    """ST56: the drawer's one draft rule and `stitches resolve` open the same plan."""
+    rule = {
+        "source_type": "Deal",
+        "source_property": "carrier_iata",
+        "target_type": "Airline",
+        "target_property": "iata",
+        "identity_match": "exact",
+    }
+
+    one = await open_stitch_preview_run(session, graph=graph, actor_id=None, rule=rule)
+    every = await open_stitch_preview_run(session, graph=graph, actor_id=None)
+
+    assert one.workflow_key == every.workflow_key == "stitch-preview@1"
+    assert one.lens_snapshot is not None
+    [step] = await TaskRunQuerySet().nodes_of(session, run_id=one.id)
+    assert (step.task_key, step.args["rules"]) == ("preview_stitches", [rule])
+    [step] = await TaskRunQuerySet().nodes_of(session, run_id=every.id)
+    assert step.args["all_links"] is True

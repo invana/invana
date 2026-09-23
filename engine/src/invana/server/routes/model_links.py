@@ -26,8 +26,6 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.apps.graphs.models import Graph, GraphMember
-from invana.apps.graphs.pool import GraphConnectionManager
-from invana.apps.graphs.query_service import QueryExecutionError, execute_query
 from invana.apps.modeller import links as link_service
 from invana.apps.modeller.links import GlobalModel, LinkRefused, StitchPreview
 from invana.apps.modeller.store import ModelStore
@@ -46,10 +44,6 @@ from invana.server.schemas import ActionResponse, action
 model_links_router = APIRouter(prefix="/api/v1/u/{username}/{graphSlug}", tags=["model-links"])
 
 _store = ModelStore()
-
-
-def _get_manager(request: Request) -> GraphConnectionManager:
-    return request.app.state.graph_connection_manager
 
 
 # ---------------------------------------------------------------------------
@@ -398,48 +392,50 @@ async def remove_model_link(
 
 @model_links_router.post("/model-links/preview", response_model=StitchPreview)
 async def preview_stitch(
+    request: Request,
     payload: PreviewRequest,
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
-    manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
 ) -> StitchPreview:
     """How many the rule resolves — counted before anything is declared.
 
     A count of zero comes back as a verdict, not an error: the rule is wrong, not
-    the data ("nothing resolves" in the journey).
+    the data ("nothing resolves" in the journey). **Counting reads the graph, so
+    it is a run** — `stitch-preview@1` under the Graph's guardrails, awaited
+    here (RP31). A rule naming what the guardrails deny is refused naming why.
     """
-    query = link_service.stitch_preview_query(
-        source_type=payload.source_type,
-        source_property=payload.source_property,
-        target_type=payload.target_type,
-        target_property=payload.target_property,
-        case_insensitive=payload.identity_match == "case_insensitive",
+    run = await run_services.open_stitch_preview_run(
+        session, graph=graph, actor_id=user.id, rule=payload.model_dump(mode="json")
     )
-    try:
-        result = await execute_query(
-            session,
-            graph=graph,
-            manager=manager,
-            query=query,
-            parameters=None,
-            actor_id=user.id,
+    run_id = run.id
+    await session.commit()
+    await request.app.state.task_runtime.run_inline(run_id)
+
+    await session.refresh(run)
+    if run.status == RunStatus.queued.value:
+        raise HTTPException(
+            HTTPStatus.CONFLICT,
+            detail={"error": "preview_queued", "run_id": run_id, "message": "The preview is queued behind other runs."},
         )
-    except QueryExecutionError as exc:
+    nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
+    out = next((n.output or {} for n in nodes if n.task_key == "preview_stitches"), {})
+    row = next(iter(out.get("previews") or []), None)
+    if run.status != RunStatus.succeeded.value or row is None:
         raise HTTPException(
             HTTPStatus.BAD_GATEWAY,
-            detail={"error": "preview_failed", "message": str(exc), "category": exc.category},
-        ) from exc
-    await session.commit()
-    rows = result.rows or []
-    return link_service.read_preview(
-        rows[0] if rows else {},
-        source_type=payload.source_type,
-        source_property=payload.source_property,
-        target_type=payload.target_type,
-        target_property=payload.target_property,
-    )
+            detail={
+                "error": "preview_failed",
+                "run_id": run_id,
+                "message": (run.error or {}).get("message") or f"The preview {run.status}. Open the run for the trace.",
+            },
+        )
+    if row["refused"]:
+        raise HTTPException(
+            HTTPStatus.CONFLICT, detail={"error": "preview_refused", "run_id": run_id, "message": row["refused"]}
+        )
+    return StitchPreview.model_validate(row["preview"])
 
 
 @model_links_router.get("/global-model", response_model=GlobalModel)

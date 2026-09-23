@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from invana.apps.modeller import links as link_service
 from invana.apps.modeller.links import LinkRefused
-from invana.apps.modeller.solve import Solved, rule_of, solvable, solve_links, stamp, withdraw_link
+from invana.apps.modeller.solve import Solved, rule_of, solvable, solve_links, stamp, withdraw_link, written_query
 from invana.apps.modeller.store import ModelStore
 from invana.runtime.catalogue.bundle import Rule, read_manifest
 from invana.runtime.querysets import TaskRunQuerySet
@@ -554,3 +554,84 @@ async def withdraw_stitch(
         await connector.disconnect()
     await link_service.remove(session, graph_id, link.id)
     return withdrawn
+
+
+# ── previewing a rule, under the run's lens ───────────────────────────────────
+
+#: Reads one query under the run's lens and returns its first row. Raises what
+#: the lens or the database raised — the body turns that into a refusal.
+Read = Callable[[str, dict | None], Awaitable[dict]]
+
+
+async def preview_rules(
+    session: AsyncSession,
+    *,
+    graph_id: str,
+    rules: list[dict],
+    all_links: bool,
+    read: Read,
+    refused: Callable[[Exception], str | None],
+) -> list[dict]:
+    """Count what each rule resolves — and, for a declared active stitch, what it wrote.
+
+    ``rules`` is the drawer's one undeclared rule; ``all_links`` is `invana
+    stitches resolve`, every declared stitch. Both are **reads**, and both go
+    through ``read`` — the entry's crossing, under the run's lens — so a rule
+    naming a type or key the guardrails deny is refused with that reason rather
+    than counted around it. ``refused`` says whether an exception is a refusal
+    (its message) or a failure to raise.
+    """
+    if all_links:
+        rules = [
+            {
+                "link_id": link.id,
+                "kind": link.kind,
+                "edge_type": link.edge_type,
+                "source_model_id": link.source_model_id,
+                "status": link.status,
+                "solvable": solvable(link),
+                "source_type": link.source_type,
+                "source_property": link.source_property or "",
+                "target_type": link.target_type,
+                "target_property": link.target_property or "",
+                "identity_match": link.identity_match,
+            }
+            for link in await link_service.list_links(session, graph_id)
+        ]
+    out: list[dict] = []
+    for rule in rules:
+        row: dict = {**rule, "preview": None, "written": None, "refused": None}
+        if rule.get("solvable", True):
+            query = link_service.stitch_preview_query(
+                source_type=rule["source_type"],
+                source_property=rule["source_property"],
+                target_type=rule["target_type"],
+                target_property=rule["target_property"],
+                case_insensitive=rule.get("identity_match") == "case_insensitive",
+            )
+            try:
+                counted = await read(query, None)
+            except Exception as exc:
+                reason = refused(exc)
+                if reason is None:
+                    raise
+                row["refused"] = reason
+                out.append(row)
+                continue
+            row["preview"] = link_service.read_preview(
+                counted,
+                source_type=rule["source_type"],
+                source_property=rule["source_property"],
+                target_type=rule["target_type"],
+                target_property=rule["target_property"],
+            ).model_dump(mode="json")
+        if rule.get("link_id") and rule.get("status") == "active":
+            try:
+                row["written"] = int((await read(written_query(), {"stitch_id": rule["link_id"]})).get("written") or 0)
+            except Exception as exc:
+                reason = refused(exc)
+                if reason is None:
+                    raise
+                row["refused"] = reason
+        out.append(row)
+    return out

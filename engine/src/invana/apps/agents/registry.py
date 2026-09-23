@@ -262,6 +262,15 @@ STITCH_WITHDRAW = Template(
     steps=(step("withdraw_stitch", label="Withdraw"),),
 )
 
+STITCH_PREVIEW = Template(
+    key="stitch-preview",
+    version=1,
+    kind="stitch",
+    description="Count what stitch rules resolve, under the Graph's guardrails (ST43).",
+    intents=(),
+    steps=(step("preview_stitches", label="Preview"),),
+)
+
 EXPAND_NEIGHBOURS = Template(
     key="expand-neighbours",
     version=1,
@@ -283,6 +292,7 @@ TEMPLATES: dict[str, Template] = {
         STITCH_APPLY,
         STITCH_COMMIT,
         STITCH_WITHDRAW,
+        STITCH_PREVIEW,
         EXPAND_NEIGHBOURS,
     )
 }
