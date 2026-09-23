@@ -3610,6 +3610,17 @@
               }
             ]
           },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
+          },
           "limit": {
             "default": 50,
             "exclusiveMinimum": 0.0,
@@ -3676,6 +3687,17 @@
                 "type": "null"
               }
             ]
+          },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
           },
           "limit": {
             "default": 50,
@@ -3748,6 +3770,17 @@
                 "type": "null"
               }
             ]
+          },
+          "lens_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lens Id"
           },
           "limit": {
             "default": 50,
@@ -6486,6 +6519,17 @@
           "returned": {
             "title": "Returned",
             "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
           },
           "total": {
             "title": "Total",
@@ -25058,6 +25102,18 @@
               "default": false,
               "description": "Generated plans that served and were never promoted \u2014 the Promote picker's list.",
               "title": "Candidates",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Include canvas and system runs \u2014 expansions, checks \u2014 which the journal hides by default.",
+            "in": "query",
+            "name": "interactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include canvas and system runs \u2014 expansions, checks \u2014 which the journal hides by default.",
+              "title": "Interactive",
               "type": "boolean"
             }
           },

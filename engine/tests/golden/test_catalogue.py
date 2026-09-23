@@ -26,7 +26,7 @@ CATALOGUE_DIR = Path(__file__).resolve().parents[2] / "src" / "invana" / "runtim
 #: The closed set's size. Growth belongs in reusable TaskPlans, not here — so
 #: changing this number is a decision, and the decision goes in
 #: `building-engine/task-model-migration.md` § 6.1 first.
-ENTRY_COUNT = 24
+ENTRY_COUNT = 25
 
 #: Modules that declare entries, and the one bound each of them names.
 BOUND_MODULES = {

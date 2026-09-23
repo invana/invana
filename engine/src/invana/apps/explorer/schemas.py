@@ -26,10 +26,13 @@ class _ExpandBase(BaseModel):
     limit: int = Field(default=50, gt=0, le=500)
     offset: int = Field(default=0, ge=0)
     # The session this expand belongs to (docs/for-developers/modules/explore/features/boards.md). When set (and owned
-    # by the
-    # caller in this graph), the expand is logged as a turn in that session's
-    # thread. Optional so an expand with no active session still works.
+    # by the caller in this graph), the expansion's run is a turn in that
+    # session's thread, and the session's agent narrows its lens (GC11 · GC12).
+    # Optional so an expand with no active session still works.
     session_id: str | None = None
+    #: The world the canvas has picked, exactly as an ask's ``lens_id`` (GC11).
+    #: ``None`` is no world — the Graph's guardrails, and the agent's own world.
+    lens_id: str | None = None
 
 
 class ExpandNeighborsRequest(_ExpandBase):
@@ -57,6 +60,8 @@ class NeighborExpandResponse(BaseModel):
     limit: int
     returned: int
     has_more: bool
+    #: The ``expand-neighbours@1`` run this answer came from (GC12).
+    run_id: str | None = None
 
 
 class ResolveElementsRequest(BaseModel):

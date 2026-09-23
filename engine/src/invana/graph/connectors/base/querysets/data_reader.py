@@ -3,9 +3,11 @@
 from abc import ABC, abstractmethod
 from typing import Literal
 
+from invana.graph.connectors.base.lens import admit_structured, filter_properties
 from invana.graph.connectors.base.querysets.base import BaseQuerySet
 from invana.graph.types.data_elements import Edge, GraphResponse, Path, Vertex
 from invana.graph.types.filters import FilterGroup
+from invana.graph.types.lens import QueryLens
 from invana.graph.types.sort import SortSpec
 
 
@@ -47,6 +49,7 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         sort: list[SortSpec] | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        lens: QueryLens | None = None,
     ) -> GraphResponse:
         """Retrieve the neighborhood of a vertex.
 
@@ -54,6 +57,11 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         relationship type, ``neighbor_label`` constrains the neighbour's label,
         and ``filters`` / ``sort`` / ``limit`` / ``offset`` apply to the neighbour.
         The ``*_by_*`` convenience wrappers below delegate here.
+
+        ``lens`` is composed into the traversal, never applied to what came back
+        (CC22): a denied type is not traversed, an excluded property is not
+        returned, and each type's slice is part of the match. Every language
+        implements it in its builder, so every connector on that language has it.
         """
 
     @abstractmethod
@@ -65,8 +73,29 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         edge_label: str | None = None,
         neighbor_label: str | None = None,
         filters: FilterGroup | None = None,
+        lens: QueryLens | None = None,
     ) -> int:
-        """Count the neighbours matched by :meth:`read_neighbors` (no sort/pagination)."""
+        """Count the neighbours matched by :meth:`read_neighbors` (no sort/pagination).
+
+        Under the same ``lens`` as the read, so *showing X of N* is counted
+        inside the world.
+        """
+
+    @staticmethod
+    def _neighbour_lens(
+        lens: QueryLens | None,
+        *,
+        edge_label: str | None,
+        neighbor_label: str | None,
+        filters: FilterGroup | None,
+        sort: list[SortSpec] | None = None,
+    ) -> QueryLens | None:
+        """The refusals every language shares, before a neighbour query is built."""
+        return admit_structured(
+            lens,
+            types=(edge_label, neighbor_label),
+            properties=[*filter_properties(filters), *(s.property for s in sort or [])],
+        )
 
     async def read_neighbors_by_edge_type(
         self,
@@ -78,6 +107,7 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         sort: list[SortSpec] | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        lens: QueryLens | None = None,
     ) -> GraphResponse:
         """Retrieve neighbours reached via a specific edge/relationship type."""
         return await self.read_neighbors(
@@ -88,6 +118,7 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
             sort=sort,
             limit=limit,
             offset=offset,
+            lens=lens,
         )
 
     async def read_neighbors_by_node_type(
@@ -100,6 +131,7 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         sort: list[SortSpec] | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        lens: QueryLens | None = None,
     ) -> GraphResponse:
         """Retrieve neighbours of a specific node type (label)."""
         return await self.read_neighbors(
@@ -110,6 +142,7 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
             sort=sort,
             limit=limit,
             offset=offset,
+            lens=lens,
         )
 
     async def count_neighbors_by_edge_type(
@@ -119,9 +152,12 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         edge_label: str,
         direction: Literal["in", "out", "both"] = "both",
         filters: FilterGroup | None = None,
+        lens: QueryLens | None = None,
     ) -> int:
         """Count the neighbours reached via a specific edge/relationship type."""
-        return await self.count_neighbors(vertex_id, direction=direction, edge_label=edge_label, filters=filters)
+        return await self.count_neighbors(
+            vertex_id, direction=direction, edge_label=edge_label, filters=filters, lens=lens
+        )
 
     async def count_neighbors_by_node_type(
         self,
@@ -130,10 +166,11 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         neighbor_label: str,
         direction: Literal["in", "out", "both"] = "both",
         filters: FilterGroup | None = None,
+        lens: QueryLens | None = None,
     ) -> int:
         """Count the neighbours of a specific node type (label)."""
         return await self.count_neighbors(
-            vertex_id, direction=direction, neighbor_label=neighbor_label, filters=filters
+            vertex_id, direction=direction, neighbor_label=neighbor_label, filters=filters, lens=lens
         )
 
     @abstractmethod

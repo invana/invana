@@ -6,6 +6,7 @@ from invana.graph.connectors.base.querysets.data_reader import BaseDataReaderQue
 from invana.graph.connectors.gremlin.query_builder import GremlinQueryBuilder
 from invana.graph.types.data_elements import Edge, GraphResponse, Path, Vertex
 from invana.graph.types.filters import FilterGroup
+from invana.graph.types.lens import QueryLens
 from invana.graph.types.sort import SortSpec
 
 
@@ -52,8 +53,12 @@ class GremlinDataReaderQuerySet(BaseDataReaderQuerySet):
         sort: list[SortSpec] | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        lens: QueryLens | None = None,
     ) -> GraphResponse:
         """Retrieve the neighborhood of a vertex, optionally sorted/filtered/paginated."""
+        lens = self._neighbour_lens(
+            lens, edge_label=edge_label, neighbor_label=neighbor_label, filters=filters, sort=sort
+        )
         g = await self._connector.get_traversal_source()
         vid = self._connector.coerce_id(vertex_id)
         traversal = GremlinQueryBuilder.match_neighbors(
@@ -66,6 +71,7 @@ class GremlinDataReaderQuerySet(BaseDataReaderQuerySet):
             sort=sort,
             limit=limit,
             offset=offset,
+            lens=lens,
         )
         result = await self._connector.execute_traversal(traversal)
         response = self._serializer.deserialize_graph_response(result)
@@ -82,8 +88,10 @@ class GremlinDataReaderQuerySet(BaseDataReaderQuerySet):
         edge_label: str | None = None,
         neighbor_label: str | None = None,
         filters: FilterGroup | None = None,
+        lens: QueryLens | None = None,
     ) -> int:
         """Count the neighbours of a vertex."""
+        lens = self._neighbour_lens(lens, edge_label=edge_label, neighbor_label=neighbor_label, filters=filters)
         g = await self._connector.get_traversal_source()
         vid = self._connector.coerce_id(vertex_id)
         traversal = GremlinQueryBuilder.count_neighbors(
@@ -93,6 +101,7 @@ class GremlinDataReaderQuerySet(BaseDataReaderQuerySet):
             edge_label=edge_label,
             neighbor_label=neighbor_label,
             filters=filters,
+            lens=lens,
         )
         result = await self._connector.execute_traversal(traversal)
         return result[0]

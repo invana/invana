@@ -114,14 +114,26 @@ async def _next_attempt(db: AsyncSession, run_id: str, seq: int) -> int:
     return (prior or 0) + 1
 
 
+#: The triggers a person does not read the journal for (orchestration § 4.1b).
+INTERACTIVE = (TriggeredBy.canvas.value, TriggeredBy.system.value)
+
+
 async def _prune(db: AsyncSession, graph_id: str) -> None:
-    """Keep the newest ``INVANA_RUN_HISTORY_LIMIT`` runs per graph
-    (docs/for-developers/modules/ask/spec.md)."""
+    """Keep the newest ``INVANA_RUN_HISTORY_LIMIT`` runs per graph, **per side**
+    (docs/for-developers/modules/ask/spec.md · orchestration § 4.1b).
+
+    Roots are counted, and a root's steps go with it (``ON DELETE CASCADE``).
+    Interactive runs are counted against each other, so an afternoon of canvas
+    expansions never prunes last night's import.
+    """
     limit = settings.run_history_limit
     if limit <= 0:
         return
-    keep = select(TaskRun.id).where(TaskRun.graph_id == graph_id).order_by(TaskRun.queued_at.desc()).limit(limit)
-    await db.execute(delete(TaskRun).where(TaskRun.graph_id == graph_id, TaskRun.id.not_in(keep)))
+    for interactive in (True, False):
+        side = TaskRun.triggered_by.in_(INTERACTIVE) if interactive else TaskRun.triggered_by.not_in(INTERACTIVE)
+        roots = (TaskRun.graph_id == graph_id, TaskRun.parent_run_id.is_(None), side)
+        keep = select(TaskRun.id).where(*roots).order_by(TaskRun.queued_at.desc()).limit(limit)
+        await db.execute(delete(TaskRun).where(*roots, TaskRun.id.not_in(keep)))
 
 
 async def open_turn(
@@ -706,6 +718,7 @@ async def list_runs(
     task_id: str | None = None,
     kind: str | None = None,
     candidates: bool = False,
+    interactive: bool = False,
     limit: int = 50,
 ) -> tuple[list[dict], int]:
     """TaskRuns as list rows, newest first (docs/for-developers/modules/agents/spec.md,
@@ -726,6 +739,9 @@ async def list_runs(
     ``kind`` is the journal's filter — *what ran* asked of one kind of work
     (task-model-migration § 6.7).
 
+    ``interactive`` turns on the runs a person does not read the journal for —
+    canvas expansions, system checks — which are off by default (§ 4.1b · GC7).
+
     ``candidates=True`` is the narrower of the two and is defined negatively on
     purpose: a candidate is a plan the engine *generated* (never one a template
     produced — that shape is already in the library), that Verify said **served**,
@@ -742,6 +758,8 @@ async def list_runs(
         stmt = stmt.where(TaskRun.todo_id == task_id)
     if kind:
         stmt = stmt.where(TaskRun.ask_kind == kind)
+    if not interactive:
+        stmt = stmt.where(TaskRun.triggered_by.not_in(INTERACTIVE))
     if candidates:
         # `generated` only: a run off a template is the library entry already.
         # And it must *have* a plan — promotion copies that document into the

@@ -66,7 +66,7 @@ class Template:
     # through INTENT_TEMPLATES; kept here too so the library detail can show it.
     intents: tuple[str, ...]
     steps: tuple[dict, ...]
-    #: The plan's **subject** — `ask · import · bulk · stitch · model · enrich`.
+    #: The plan's **subject** — `ask · import · bulk · stitch · model · enrich · expand`.
     #: A plain string rather than `PlanKind`, because `apps/task_plans` already
     #: imports this module and the band contract keeps `apps` acyclic.
     kind: str = "ask"
@@ -262,6 +262,15 @@ STITCH_WITHDRAW = Template(
     steps=(step("withdraw_stitch", label="Withdraw"),),
 )
 
+EXPAND_NEIGHBOURS = Template(
+    key="expand-neighbours",
+    version=1,
+    kind="expand",
+    description="Read one vertex's neighbours under the canvas session's lens (GC6 · GC9).",
+    intents=(),
+    steps=(step("expand_neighbours", label="Expand"),),
+)
+
 TEMPLATES: dict[str, Template] = {
     t.key: t
     for t in (
@@ -274,6 +283,7 @@ TEMPLATES: dict[str, Template] = {
         STITCH_APPLY,
         STITCH_COMMIT,
         STITCH_WITHDRAW,
+        EXPAND_NEIGHBOURS,
     )
 }
 

@@ -67,6 +67,8 @@ class PlanKind(enum.StrEnum):
     stitch = "stitch"
     model = "model"
     enrich = "enrich"
+    #: A canvas act that reads the graph — an expansion (GC6).
+    expand = "expand"
 
 
 class TaskForm(enum.StrEnum):

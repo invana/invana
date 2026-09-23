@@ -5,6 +5,7 @@ from typing import Literal
 from invana.graph.connectors.base.querysets.data_reader import BaseDataReaderQuerySet
 from invana.graph.types.data_elements import Edge, GraphResponse, Path, Vertex
 from invana.graph.types.filters import FilterGroup
+from invana.graph.types.lens import QueryLens
 from invana.graph.types.sort import SortSpec
 
 
@@ -47,7 +48,11 @@ class OpenCypherDataReaderQuerySet(BaseDataReaderQuerySet):
         sort: list[SortSpec] | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        lens: QueryLens | None = None,
     ) -> GraphResponse:
+        lens = self._neighbour_lens(
+            lens, edge_label=edge_label, neighbor_label=neighbor_label, filters=filters, sort=sort
+        )
         query, params = self._connector.query_builder.match_neighbors(
             self._connector.coerce_id(vertex_id),
             direction,
@@ -57,6 +62,7 @@ class OpenCypherDataReaderQuerySet(BaseDataReaderQuerySet):
             sort=sort,
             limit=limit,
             offset=offset,
+            lens=lens,
         )
         response = await self._connector.execute(query, params)
         # Surface the generated traversal so callers can log it
@@ -73,13 +79,16 @@ class OpenCypherDataReaderQuerySet(BaseDataReaderQuerySet):
         edge_label: str | None = None,
         neighbor_label: str | None = None,
         filters: FilterGroup | None = None,
+        lens: QueryLens | None = None,
     ) -> int:
+        lens = self._neighbour_lens(lens, edge_label=edge_label, neighbor_label=neighbor_label, filters=filters)
         query, params = self._connector.query_builder.count_neighbors(
             self._connector.coerce_id(vertex_id),
             direction,
             edge_label=edge_label,
             neighbor_label=neighbor_label,
             filters=filters,
+            lens=lens,
         )
         response = await self._connector.execute(query, params)
         return response.records[0]["cnt"]

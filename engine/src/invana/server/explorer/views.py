@@ -1,7 +1,9 @@
 """HTTP views for the Explorer.
 
-Parse, call one manager, serialise (migration-plan §4.1). The connector pool is
-an app-state dependency, handed to the manager rather than reached for.
+Parse, call one manager, serialise (migration-plan §4.1). The connector pool and
+the task runtime are app-state dependencies, handed down rather than reached for.
+An expansion is a run (GC6): each expand view launches `expand-neighbours@1`
+through `invana.runtime.canvas` and answers with what that run read.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from invana.apps.graphs.pool import GraphConnectionManager
 from invana.core.auth.deps import get_current_user
 from invana.core.auth.models import User
 from invana.core.db import get_session
+from invana.runtime import canvas
+from invana.runtime.interpreter.loop import TaskRuntime
 from invana.server.graphs.deps import require_graph_connected, require_graph_member
 
 explore = ExploreManager()
@@ -34,15 +38,19 @@ def _get_manager(request: Request) -> GraphConnectionManager:
     return request.app.state.graph_connection_manager
 
 
+def _get_runtime(request: Request) -> TaskRuntime:
+    return request.app.state.task_runtime
+
+
 async def expand_neighbors(
     payload: ExpandNeighborsRequest,
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    manager: GraphConnectionManager = Depends(_get_manager),
+    runtime: TaskRuntime = Depends(_get_runtime),
 ) -> NeighborExpandResponse:
-    return await explore.expand_neighbors(session, graph=graph, manager=manager, actor_id=user.id, req=payload)
+    return await canvas.expand(session, runtime=runtime, graph=graph, actor_id=user.id, req=payload)
 
 
 async def expand_by_edge_type(
@@ -51,9 +59,9 @@ async def expand_by_edge_type(
     graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    manager: GraphConnectionManager = Depends(_get_manager),
+    runtime: TaskRuntime = Depends(_get_runtime),
 ) -> NeighborExpandResponse:
-    return await explore.expand_by_edge_type(session, graph=graph, manager=manager, actor_id=user.id, req=payload)
+    return await canvas.expand(session, runtime=runtime, graph=graph, actor_id=user.id, req=payload)
 
 
 async def expand_by_node_type(
@@ -62,9 +70,9 @@ async def expand_by_node_type(
     graph: Graph = Depends(require_graph_connected),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    manager: GraphConnectionManager = Depends(_get_manager),
+    runtime: TaskRuntime = Depends(_get_runtime),
 ) -> NeighborExpandResponse:
-    return await explore.expand_by_node_type(session, graph=graph, manager=manager, actor_id=user.id, req=payload)
+    return await canvas.expand(session, runtime=runtime, graph=graph, actor_id=user.id, req=payload)
 
 
 async def resolve_elements(
