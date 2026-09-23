@@ -522,6 +522,7 @@ async def _clarify_event(ctx: TaskContext, v: RunVars, *, question: str, usage, 
 ENTRIES = build(
     Entry(
         key="understand_intent",
+        summary="Work out what an ask means here, before any query is written.",
         bound=Bound.llm,
         run=understand_intent,
         outputs={
@@ -536,12 +537,14 @@ ENTRIES = build(
     ),
     Entry(
         key="plan_workflow",
+        summary="Serve the intent: match a reusable plan, or compose one.",
         bound=Bound.llm,
         run=plan_workflow,
         outputs={"source": Type.str_, "steps": Type.list_, "rationale": Type.str_},
     ),
     Entry(
         key="translate_thought",
+        summary="Translate a natural-language ask into a grounded query.",
         bound=Bound.llm,
         run=translate_thought,
         args={"ask": Arg(Type.str_)},
@@ -556,6 +559,7 @@ ENTRIES = build(
     ),
     Entry(
         key="draft_plan",
+        summary="Draw a skill's playbook as its plan, one sentence at a time.",
         bound=Bound.llm,
         run=draft_plan,
         args={"skill_version_id": Arg(Type.str_, required=True)},
@@ -574,6 +578,7 @@ ENTRIES = build(
     ),
     Entry(
         key="propose_model",
+        summary="Propose node and edge types for a described change, staged on the draft.",
         bound=Bound.llm,
         run=propose_model_task,
         outputs={"node_types": Type.list_, "edge_types": Type.list_, "summary": Type.str_},

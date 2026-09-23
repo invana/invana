@@ -288,6 +288,7 @@ async def bulk_write(ctx: TaskContext, v: RunVars) -> Out:
 ENTRIES = build(
     Entry(
         key="write_graph",
+        summary="Merge validated records into the graph, each stamped with its origin.",
         bound=Bound.graph_write,
         run=write_graph,
         outputs={"nodes": Type.int_, "edges": Type.int_, "written": Type.int_},
@@ -295,6 +296,7 @@ ENTRIES = build(
     ),
     Entry(
         key="stitch",
+        summary="Resolve what a load deferred, then run the graph's standing stitches.",
         bound=Bound.graph_write,
         run=stitch,
         outputs={"resolved": Type.int_, "unresolved": Type.int_, "stitched": Type.int_},
@@ -302,6 +304,7 @@ ENTRIES = build(
     ),
     Entry(
         key="bulk_write",
+        summary="Write a CSV folder straight into the graph, validating nothing.",
         bound=Bound.graph_write,
         run=bulk_write,
         args={
@@ -316,6 +319,7 @@ ENTRIES = build(
     ),
     Entry(
         key="apply_stitches",
+        summary="Declare every stitch a bundle's stitches.json states, as staged.",
         bound=Bound.graph_write,
         run=apply_stitches,
         args={"root": Arg(Type.str_)},
@@ -323,6 +327,7 @@ ENTRIES = build(
     ),
     Entry(
         key="commit_stitches",
+        summary="Make the staged stitches active and write the edges they imply.",
         bound=Bound.graph_write,
         run=commit_stitches,
         outputs={"written": Type.int_, "rejected": Type.int_},

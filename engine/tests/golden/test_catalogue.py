@@ -82,6 +82,12 @@ class TestClosed:
             assert isinstance(entry.requires, tuple), key
             assert all(isinstance(t, Type) for t in entry.outputs.values()), key
 
+    def test_every_entry_says_what_it_does_in_one_line(self) -> None:
+        # The Catalogue drawer renders this and nothing else (the-catalogue.md CA2).
+        for key, entry in CATALOGUE.items():
+            assert entry.summary.strip(), f"{key} declares no summary"
+            assert "\n" not in entry.summary, f"{key}'s summary is not one line"
+
     def test_every_requires_names_an_entry_in_the_set(self) -> None:
         for key, entry in CATALOGUE.items():
             for required in entry.requires:

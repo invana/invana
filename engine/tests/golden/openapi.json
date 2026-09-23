@@ -2314,6 +2314,120 @@
         "title": "CastResolutionRead",
         "type": "object"
       },
+      "CatalogueArgRead": {
+        "properties": {
+          "default": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "required"
+        ],
+        "title": "CatalogueArgRead",
+        "type": "object"
+      },
+      "CatalogueEntryRead": {
+        "description": "One catalogue entry, rendered from its declaration (the-catalogue.md CA2).",
+        "properties": {
+          "args": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueArgRead"
+            },
+            "title": "Args",
+            "type": "array"
+          },
+          "bound": {
+            "title": "Bound",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueOutputRead"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "used_by": {
+            "title": "Used By",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step_key",
+          "bound",
+          "summary",
+          "args",
+          "outputs",
+          "requires",
+          "used_by"
+        ],
+        "title": "CatalogueEntryRead",
+        "type": "object"
+      },
+      "CatalogueOutputRead": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rollup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollup"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "CatalogueOutputRead",
+        "type": "object"
+      },
       "CatalogueRead": {
         "description": "What this Graph can address, and \u2014 with ``match`` \u2014 what a rule would bite.",
         "properties": {
@@ -2353,6 +2467,27 @@
           "layers_present"
         ],
         "title": "CatalogueRead",
+        "type": "object"
+      },
+      "CatalogueResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueEntryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CatalogueResponse",
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -17168,6 +17303,66 @@
         "summary": "Get Report",
         "tags": [
           "boards"
+        ]
+      }
+    },
+    "/api/v1/u/{username}/{graphSlug}/catalogue": {
+      "get": {
+        "operationId": "list_catalogue_api_v1_u__username___graphSlug__catalogue_get",
+        "parameters": [
+          {
+            "description": "Owner username from the URL prefix.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "Owner username from the URL prefix.",
+              "title": "Username",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Graph slug, unique per owner.",
+            "in": "path",
+            "name": "graphSlug",
+            "required": true,
+            "schema": {
+              "description": "Graph slug, unique per owner.",
+              "title": "Graphslug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Catalogue",
+        "tags": [
+          "catalogue"
         ]
       }
     },

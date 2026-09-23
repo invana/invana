@@ -122,6 +122,7 @@ async def execute_graph_query(ctx: TaskContext, v: RunVars) -> Out:
 ENTRIES = build(
     Entry(
         key="execute_graph_query",
+        summary="Run a validated query against the graph, under the run's lens.",
         bound=Bound.graph_read,
         run=execute_graph_query,
         args={"query": Arg(Type.str_), "read_only": Arg(Type.bool_, default=True)},
