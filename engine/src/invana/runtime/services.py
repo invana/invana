@@ -1106,7 +1106,7 @@ async def open_stitch_commit_run(
 ) -> TaskRun:
     """Open the run a stitch commit runs as — the drawer's and the CLI's alike.
 
-    **Committing writes edges, so it is a run** (graph-ops-as-tasks.md T6a): the
+    **Committing writes edges, so it is a run** (ST54): the
     Graph's guardrails are frozen on it and `commit_stitches` asks them about
     each stitch's two models before writing a single edge (ST53 · GV35). There
     is no other path to that write.

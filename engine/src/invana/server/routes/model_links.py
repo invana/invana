@@ -234,9 +234,9 @@ async def commit_staged_links(
 ) -> ActionResponse[list[LinkResponse]]:
     """Flip every staged stitch to active — one action for the whole set (ST21).
 
-    **Committing is a run** (graph-ops-as-tasks.md T6a): `stitch-commit@1`
+    **Committing is a run** (ST54): `stitch-commit@1`
     under the Graph's guardrails, awaited here because the person is waiting on
-    it (T10). A stitch whose model the guardrails deny is committed and writes
+    it (RP31). A stitch whose model the guardrails deny is committed and writes
     nothing, and its row says so (ST53).
     """
     run = await run_services.open_stitch_commit_run(session, graph=graph, actor_id=user.id)

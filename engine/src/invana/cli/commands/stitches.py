@@ -118,7 +118,7 @@ def _solved_lines(rows: list[dict]) -> None:
 async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
     """Commit the staged set as a `stitch-commit@1` run, and wait for it.
 
-    The drawer's path, from a terminal (graph-ops-as-tasks.md T6a): the Graph's
+    The drawer's path, from a terminal (ST54): the Graph's
     guardrails are frozen on the run and asked about every stitch before its
     edges are written. Returns the step's output plus how the run ended.
     """
@@ -277,7 +277,7 @@ def apply_cmd(graph_ref: str, file: str, do_commit: bool, dry_run: bool, user_re
         raise click.ClickException(str(exc)) from exc
 
     # Declaring writes rows, not the graph; committing writes edges, so it is a
-    # run under the Graph's guardrails — the same one the drawer opens (T6a).
+    # run under the Graph's guardrails — the same one the drawer opens (ST54).
     _report(run, graph_ref)
     if do_commit and not dry_run:
         click.echo("")

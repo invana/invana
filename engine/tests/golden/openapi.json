@@ -20424,7 +20424,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/model-links/commit": {
       "post": {
-        "description": "Flip every staged stitch to active \u2014 one action for the whole set (ST21).\n\n**Committing is a run** (graph-ops-as-tasks.md T6a): `stitch-commit@1`\nunder the Graph's guardrails, awaited here because the person is waiting on\nit (T10). A stitch whose model the guardrails deny is committed and writes\nnothing, and its row says so (ST53).",
+        "description": "Flip every staged stitch to active \u2014 one action for the whole set (ST21).\n\n**Committing is a run** (ST54): `stitch-commit@1`\nunder the Graph's guardrails, awaited here because the person is waiting on\nit (RP31). A stitch whose model the guardrails deny is committed and writes\nnothing, and its row says so (ST53).",
         "operationId": "commit_staged_links_api_v1_u__username___graphSlug__model_links_commit_post",
         "parameters": [
           {

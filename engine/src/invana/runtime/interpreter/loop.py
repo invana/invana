@@ -160,7 +160,7 @@ class TaskRuntime:
     async def run_inline(self, run_id: str) -> None:
         """Run a committed run in the caller's own request, and return when it settles.
 
-        For an act a person is waiting on (graph-ops-as-tasks.md T10): the run is
+        For an act a person is waiting on (RP31): the run is
         the same record ``submit`` would make — plan, lens, stream, trace — only
         the caller awaits it instead of polling. Admission still happens inside
         ``_run``, so a Graph at its ceiling queues this run like any other.
