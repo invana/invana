@@ -20634,6 +20634,7 @@
     },
     "/api/v1/u/{username}/{graphSlug}/model-links/{link_id}": {
       "delete": {
+        "description": "Remove a stitch \u2014 and, if it is active, the edges it wrote (ST48 \u00b7 ST55).\n\nA staged stitch wrote nothing, so its row is deleted here. An active one is\n`stitch-withdraw@1`, awaited: the Graph's guardrails are asked about both\nits models before an edge goes, and a refusal keeps the rule and its edges.",
         "operationId": "remove_model_link_api_v1_u__username___graphSlug__model_links__link_id__delete",
         "parameters": [
           {

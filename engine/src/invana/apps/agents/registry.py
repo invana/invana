@@ -253,6 +253,15 @@ STITCH_COMMIT = Template(
     steps=(step("commit_stitches", label="Commit"),),
 )
 
+STITCH_WITHDRAW = Template(
+    key="stitch-withdraw",
+    version=1,
+    kind="stitch",
+    description="Withdraw the edges a removed stitch wrote, under the Graph's guardrails.",
+    intents=(),
+    steps=(step("withdraw_stitch", label="Withdraw"),),
+)
+
 TEMPLATES: dict[str, Template] = {
     t.key: t
     for t in (
@@ -264,6 +273,7 @@ TEMPLATES: dict[str, Template] = {
         BULK_LOAD,
         STITCH_APPLY,
         STITCH_COMMIT,
+        STITCH_WITHDRAW,
     )
 }
 

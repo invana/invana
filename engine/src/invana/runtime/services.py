@@ -8,6 +8,7 @@ commits, then submits), so a subscriber that connects immediately sees the plan
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -40,7 +41,7 @@ from invana.apps.sessions.schemas import SendMessage
 from invana.apps.sessions.transcript import _title_from_text
 from invana.apps.task_plans.models import TaskPlan
 from invana.apps.work.models import Task
-from invana.core.errors import ConflictError, PermissionDeniedError, ValidationError
+from invana.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
@@ -861,6 +862,8 @@ LOAD_PLAN_KEY = "model-import"
 BULK_PLAN_KEY = "bulk-load"
 #: The builtin a stitch commit runs — the drawer's and the CLI's, one plan.
 STITCH_COMMIT_PLAN_KEY = "stitch-commit"
+#: The builtin that withdraws a removed stitch's edges (ST55).
+STITCH_WITHDRAW_PLAN_KEY = "stitch-withdraw"
 
 
 _store = ModelStore()
@@ -1049,6 +1052,52 @@ async def open_bulk_run(
     return run
 
 
+async def _refuse_unwritable(db: AsyncSession, *, graph: Graph, what: str) -> None:
+    """A stitch run writes edges; a Graph that cannot take them refuses before one opens."""
+    connection = await GraphManager().get_graph_connection(db, graph_id=graph.id)
+    if connection is None:
+        raise ValidationError({"error": "no_connection", "graph_id": graph.id})
+    if connection.read_only:
+        raise PermissionDeniedError(
+            {"error": "read_only_graph", "message": f"This connection is marked read-only, and {what} writes edges."}
+        )
+
+
+async def _open_stitch_run(
+    db: AsyncSession, *, graph: Graph, key: str, body: str, actor_id: str | None, args: dict | None = None
+) -> TaskRun:
+    """Open a stitch builtin as a run under the Graph's guardrails — no agent, no world (GV36)."""
+    selected = await select_plan_by_key(db, graph_id=graph.id, key=key)
+    if selected is None:
+        raise RuntimeError(f"The plan library has no populated {key!r}.")
+    steps = [
+        dataclasses.replace(step, args={**step.args, **(args or {})})
+        for step in (PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps))
+    ]
+
+    run = TaskRun(
+        graph_id=graph.id,
+        author_id=actor_id,
+        author_kind="user" if actor_id else "system",
+        ask_kind="stitch",
+        body=body,
+        params=dict(args or {}),
+        workflow_key=selected.ref,
+        task_plan_id=selected.plan_id,
+        plan_origin=f"template:{selected.ref}",
+        triggered_by=TriggeredBy.user.value,
+        on_behalf_of_user_id=actor_id,
+        status=RunStatus.queued.value,
+        **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
+    )
+    db.add(run)
+    await db.flush()
+    run.plan_revision = 1
+    run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
+    await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)
+    return run
+
+
 async def open_stitch_commit_run(
     db: AsyncSession,
     *,
@@ -1068,43 +1117,37 @@ async def open_stitch_commit_run(
     staged = await link_service.list_links(db, graph.id, status="staged")
     if not staged:
         raise ConflictError({"error": "nothing_staged", "message": "There are no staged stitches to commit."})
-    connection = await GraphManager().get_graph_connection(db, graph_id=graph.id)
-    if connection is None:
-        raise ValidationError({"error": "no_connection", "graph_id": graph.id})
-    if connection.read_only:
-        raise PermissionDeniedError(
-            {
-                "error": "read_only_graph",
-                "message": "This connection is marked read-only, and committing a stitch writes edges.",
-            }
-        )
-
-    selected = await select_plan_by_key(db, graph_id=graph.id, key=STITCH_COMMIT_PLAN_KEY)
-    if selected is None:
-        raise RuntimeError(f"The plan library has no populated {STITCH_COMMIT_PLAN_KEY!r}.")
-    steps = [PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps)]
+    await _refuse_unwritable(db, graph=graph, what="committing a stitch")
     noun = "stitch" if len(staged) == 1 else "stitches"
-
-    run = TaskRun(
-        graph_id=graph.id,
-        author_id=actor_id,
-        author_kind="user" if actor_id else "system",
-        ask_kind="stitch",
-        body=f"Commit {len(staged)} staged {noun}",
-        params={},
-        workflow_key=selected.ref,
-        task_plan_id=selected.plan_id,
-        plan_origin=f"template:{selected.ref}",
-        triggered_by=TriggeredBy.user.value,
-        on_behalf_of_user_id=actor_id,
-        status=RunStatus.queued.value,
-        # The Graph's guardrails, no agent and no world — nobody picks a world
-        # for a commit, exactly as for a load (GV36).
-        **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
+    return await _open_stitch_run(
+        db, graph=graph, key=STITCH_COMMIT_PLAN_KEY, body=f"Commit {len(staged)} staged {noun}", actor_id=actor_id
     )
-    db.add(run)
-    await db.flush()
-    run.plan_revision = 1
-    run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
-    await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)
-    return run
+
+
+async def open_stitch_withdraw_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    link_id: str,
+    actor_id: str | None = None,
+) -> TaskRun:
+    """Open the run that removes one **active** stitch and the edges it wrote (ST55).
+
+    A staged stitch wrote nothing and is removed without a run — the caller's
+    to decide; this refuses one. The guardrails are asked inside the run, about
+    both of the stitch's models, before anything is deleted.
+    """
+    link = await link_service.get_link(db, graph.id, link_id)
+    if link is None:
+        raise NotFoundError({"error": "link_not_found", "link_id": link_id})
+    if link.status != "active":
+        raise ConflictError({"error": "not_active", "message": "Only an active stitch has edges to withdraw."})
+    await _refuse_unwritable(db, graph=graph, what="removing an active stitch")
+    return await _open_stitch_run(
+        db,
+        graph=graph,
+        key=STITCH_WITHDRAW_PLAN_KEY,
+        body=f"Remove stitch {link.source_type} → {link.target_type}",
+        actor_id=actor_id,
+        args={"link_id": link.id},
+    )

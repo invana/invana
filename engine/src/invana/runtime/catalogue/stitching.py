@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from invana.apps.modeller import links as link_service
 from invana.apps.modeller.links import LinkRefused
-from invana.apps.modeller.solve import Solved, rule_of, solvable, solve_links, stamp
+from invana.apps.modeller.solve import Solved, rule_of, solvable, solve_links, stamp, withdraw_link
 from invana.apps.modeller.store import ModelStore
 from invana.runtime.catalogue.bundle import Rule, read_manifest
 from invana.runtime.querysets import TaskRunQuerySet
@@ -526,3 +526,31 @@ async def commit_stitches(
     finally:
         await connector.disconnect()
     return run
+
+
+async def withdraw_stitch(
+    session: AsyncSession,
+    *,
+    graph_id: str,
+    link: ModelLink,
+    connector,
+    admit: Callable[[str], Awaitable[bool]],
+) -> int:
+    """Delete the edges one active stitch wrote, then the rule itself (ST48 · ST55).
+
+    ``admit`` is the run's lens on each of the stitch's two models, and it is
+    asked **before** anything is deleted — a refusal ends the run with the rule
+    and its edges both still there. The row goes last, so a database that fails
+    halfway leaves a rule that still names its edges rather than edges that name
+    nothing.
+    """
+    await admit(link.source_version_id)
+    if link.target_version_id != link.source_version_id:
+        await admit(link.target_version_id)
+    await connector.connect()
+    try:
+        withdrawn = await withdraw_link(connector, link)
+    finally:
+        await connector.disconnect()
+    await link_service.remove(session, graph_id, link.id)
+    return withdrawn
