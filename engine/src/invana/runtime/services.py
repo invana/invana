@@ -1020,8 +1020,19 @@ async def open_bulk_run(
     selected = await select_plan_by_key(db, graph_id=graph.id, key=BULK_PLAN_KEY)
     if selected is None:
         raise RuntimeError(f"The plan library has no populated {BULK_PLAN_KEY!r}; run a migration before loading.")
-    steps = [PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps)]
     root = Path(path).resolve()
+    # `bulk_write` reads its step's args, not the run's params — the params are
+    # the journal's copy, the args are what the step is handed.
+    args = {
+        "root": str(root),
+        "batch_size": batch_size,
+        "skip_on_error": skip_on_error,
+        "keep_source_ids": keep_source_ids,
+    }
+    steps = [
+        dataclasses.replace(step, args={**step.args, **args})
+        for step in (PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps))
+    ]
 
     run = TaskRun(
         graph_id=graph.id,
@@ -1029,13 +1040,7 @@ async def open_bulk_run(
         author_kind="user" if actor_id else "system",
         ask_kind="bulk",
         body=f"Bulk load {root.name}",
-        params={
-            "root": str(root),
-            "source": f"file://{root}",
-            "batch_size": batch_size,
-            "skip_on_error": skip_on_error,
-            "keep_source_ids": keep_source_ids,
-        },
+        params={**args, "source": f"file://{root}"},
         workflow_key=selected.ref,
         task_plan_id=selected.plan_id,
         plan_origin=f"template:{selected.ref}",
