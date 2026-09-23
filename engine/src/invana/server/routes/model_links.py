@@ -38,7 +38,10 @@ from invana.core.auth.models import User
 from invana.core.db import get_session
 from invana.core.events import actions as event_actions
 from invana.core.events.services import emit_event
-from invana.runtime.catalogue.stitching import commit_stitches
+from invana.runtime import services as run_services
+from invana.runtime.catalogue.stitching import REFUSED
+from invana.runtime.models import RunStatus
+from invana.runtime.querysets import TaskRunQuerySet
 from invana.server.graphs.deps import require_graph_member, resolve_graph_by_username_slug
 from invana.server.schemas import ActionResponse, action
 
@@ -254,31 +257,44 @@ async def declare_model_link(
 
 @model_links_router.post("/model-links/commit", response_model=ActionResponse[list[LinkResponse]])
 async def commit_staged_links(
+    request: Request,
     _: GraphMember = Depends(require_graph_member),
     graph: Graph = Depends(resolve_graph_by_username_slug),
     user: User = Depends(get_current_user),
-    manager: GraphConnectionManager = Depends(_get_manager),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse[list[LinkResponse]]:
     """Flip every staged stitch to active — one action for the whole set (ST21).
 
-    Nothing is validated again here. A stitch was refused or accepted when it was
-    declared, and the resolve preview ran before that; a commit is the moment a
-    person says *yes, these belong in the union*, not a second gate.
+    **Committing is a run** (graph-ops-as-tasks.md T6a): `stitch-commit@1`
+    under the Graph's guardrails, awaited here because the person is waiting on
+    it (T10). A stitch whose model the guardrails deny is committed and writes
+    nothing, and its row says so (ST53).
     """
-    staged = await link_service.list_links(session, graph.id, status="staged")
-    if not staged:
+    run = await run_services.open_stitch_commit_run(session, graph=graph, actor_id=user.id)
+    run_id = run.id
+    await session.commit()
+    await request.app.state.task_runtime.run_inline(run_id)
+
+    await session.refresh(run)
+    if run.status == RunStatus.queued.value:
+        return action("The commit is queued behind other runs in this Graph; it writes when it starts.", [])
+    if run.status != RunStatus.succeeded.value:
         raise HTTPException(
             HTTPStatus.CONFLICT,
-            detail={"error": "nothing_staged", "message": "There are no staged stitches to commit."},
+            detail={
+                "error": "commit_failed",
+                "run_id": run_id,
+                "message": (run.error or {}).get("message") or f"The commit {run.status}. Open the run for the trace.",
+            },
         )
-    connector = await _writable_connector(session, graph, manager)
-    # Committing is what runs the stitch (ST44): a union the graph does not reflect
-    # is a claim nothing can traverse.
-    run = await commit_stitches(session, graph_id=graph.id, connector=connector)
-    committed = run.links
-    solved = {result.link_id: result for result in (*run.solved, *run.loaded)}
+
+    nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
+    out = next((n.output or {} for n in nodes if n.task_key == "commit_stitches"), {})
+    per_link = {row["link_id"]: row for row in out.get("links") or []}
+    committed = [link for link in await link_service.list_links(session, graph.id) if link.id in per_link]
+    responses = []
     for link in committed:
+        row = per_link[link.id]
         await emit_event(
             session,
             action=event_actions.MODEL_LINK_COMMIT,
@@ -290,22 +306,26 @@ async def commit_staged_links(
                 "kind": link.kind,
                 "source_type": link.source_type,
                 "target_type": link.target_type,
-                "edges_written": solved[link.id].written if link.id in solved else 0,
+                "edges_written": row["written"],
+                "run_id": run_id,
             },
         )
-    await session.commit()
-    noun = "stitch" if len(committed) == 1 else "stitches"
-    written = run.written
-    responses = []
-    for link in committed:
         resp = await _decorate(session, link)
-        resp.edges_written = solved[link.id].written if link.id in solved else None
+        resp.edges_written = None if row["skipped"] else row["written"]
         responses.append(resp)
+    await session.commit()
+
+    written = int(out.get("written") or 0)
+    refused = sum(1 for row in per_link.values() if row["skipped"] == REFUSED)
+    noun = "stitch" if len(committed) == 1 else "stitches"
     edges = "edge" if written == 1 else "edges"
-    rejected = f" {run.rejected:,} row(s) had an endpoint that resolved nowhere." if run.rejected else ""
+    rejected = out.get("rejected") or 0
+    tail = f" {rejected:,} row(s) had an endpoint that resolved nowhere." if rejected else ""
+    if refused:
+        tail += f" {refused} wrote nothing — the Graph's guardrails deny one of its models."
     return action(
         f"{len(committed)} {noun} committed. The global model now spans them, "
-        f"and {written:,} {edges} were written.{rejected}",
+        f"and {written:,} {edges} were written.{tail}",
         responses,
     )
 

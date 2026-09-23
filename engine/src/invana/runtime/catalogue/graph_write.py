@@ -221,7 +221,22 @@ async def commit_stitches(ctx: TaskContext, v: RunVars) -> Out:
     return Out(
         detail=f"{committed.written} written · {committed.rejected} rejected",
         input={},
-        output={"written": committed.written, "rejected": committed.rejected},
+        output={
+            "written": committed.written,
+            "rejected": committed.rejected,
+            # One row per stitch, so a drawer or a terminal can say what each one
+            # wrote — a zero is a verdict, and a refusal names why (ST53).
+            "links": [
+                {
+                    "link_id": done.link_id,
+                    "rule": getattr(done, "rule", "") or "",
+                    "edge_type": done.edge_type,
+                    "written": done.written,
+                    "skipped": done.skipped,
+                }
+                for done in [*committed.solved, *committed.loaded]
+            ],
+        },
     )
 
 
@@ -330,11 +345,10 @@ ENTRIES = build(
         summary="Make the staged stitches active and write the edges they imply.",
         bound=Bound.graph_write,
         run=commit_stitches,
-        outputs={"written": Type.int_, "rejected": Type.int_},
-        # You commit what was applied. Declared rather than left to the step
-        # order, because an ordering nobody stated is a guess — and this one is
-        # not: committing a set that was never staged writes edges no rule
-        # declared (ST21 · ST44).
-        requires=("apply_stitches",),
+        outputs={"written": Type.int_, "rejected": Type.int_, "links": Type.list_},
+        # **No `requires`.** The staged set is what it commits, and staging is
+        # often a person's earlier act in the Stitches drawer rather than a step
+        # in this plan — `stitch-commit@1` is this entry alone. A run with nothing
+        # staged commits nothing; the openers refuse it before it starts.
     ),
 )

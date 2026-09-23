@@ -244,6 +244,15 @@ STITCH_APPLY = Template(
     ),
 )
 
+STITCH_COMMIT = Template(
+    key="stitch-commit",
+    version=1,
+    kind="stitch",
+    description="Commit the staged stitches and write their edges, under the Graph's guardrails.",
+    intents=(),
+    steps=(step("commit_stitches", label="Commit"),),
+)
+
 TEMPLATES: dict[str, Template] = {
     t.key: t
     for t in (
@@ -254,6 +263,7 @@ TEMPLATES: dict[str, Template] = {
         MODEL_IMPORT,
         BULK_LOAD,
         STITCH_APPLY,
+        STITCH_COMMIT,
     )
 }
 

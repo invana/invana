@@ -26,6 +26,7 @@ from invana.apps.graphs.managers import GraphManager
 from invana.apps.graphs.models import Graph
 from invana.apps.llm_providers.endpoint import LLMEndpoint
 from invana.apps.llm_providers.managers import LLMProviderManager
+from invana.apps.modeller import links as link_service
 from invana.apps.modeller.store import ModelStore
 from invana.apps.sessions.models import (
     Session,
@@ -39,6 +40,7 @@ from invana.apps.sessions.schemas import SendMessage
 from invana.apps.sessions.transcript import _title_from_text
 from invana.apps.task_plans.models import TaskPlan
 from invana.apps.work.models import Task
+from invana.core.errors import ConflictError, PermissionDeniedError, ValidationError
 from invana.core.events import actions
 from invana.core.events.models import ActorKind
 from invana.core.events.services import current_trace_id, emit_event
@@ -857,6 +859,8 @@ async def list_runs(
 #: The builtin a load runs (BD7 · LB14). Records are imported **into a model**.
 LOAD_PLAN_KEY = "model-import"
 BULK_PLAN_KEY = "bulk-load"
+#: The builtin a stitch commit runs — the drawer's and the CLI's, one plan.
+STITCH_COMMIT_PLAN_KEY = "stitch-commit"
 
 
 _store = ModelStore()
@@ -1035,6 +1039,67 @@ async def open_bulk_run(
         triggered_by=TriggeredBy.user.value if actor_id else TriggeredBy.schedule.value,
         on_behalf_of_user_id=actor_id,
         status=RunStatus.queued.value,
+        **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
+    )
+    db.add(run)
+    await db.flush()
+    run.plan_revision = 1
+    run.plan_snapshot = plan_payload(steps, source=run.plan_origin or "", version=1)
+    await queue_plan_steps(db, run=run, message_id=None, steps=steps, start_seq=0)
+    return run
+
+
+async def open_stitch_commit_run(
+    db: AsyncSession,
+    *,
+    graph: Graph,
+    actor_id: str | None = None,
+) -> TaskRun:
+    """Open the run a stitch commit runs as — the drawer's and the CLI's alike.
+
+    **Committing writes edges, so it is a run** (graph-ops-as-tasks.md T6a): the
+    Graph's guardrails are frozen on it and `commit_stitches` asks them about
+    each stitch's two models before writing a single edge (ST53 · GV35). There
+    is no other path to that write.
+
+    Two refusals are this commit never starting: nothing staged, and a
+    connection it may not write to. Both are the prologue's, like a load's.
+    """
+    staged = await link_service.list_links(db, graph.id, status="staged")
+    if not staged:
+        raise ConflictError({"error": "nothing_staged", "message": "There are no staged stitches to commit."})
+    connection = await GraphManager().get_graph_connection(db, graph_id=graph.id)
+    if connection is None:
+        raise ValidationError({"error": "no_connection", "graph_id": graph.id})
+    if connection.read_only:
+        raise PermissionDeniedError(
+            {
+                "error": "read_only_graph",
+                "message": "This connection is marked read-only, and committing a stitch writes edges.",
+            }
+        )
+
+    selected = await select_plan_by_key(db, graph_id=graph.id, key=STITCH_COMMIT_PLAN_KEY)
+    if selected is None:
+        raise RuntimeError(f"The plan library has no populated {STITCH_COMMIT_PLAN_KEY!r}.")
+    steps = [PlanStep.parse(dict(s), index=i) for i, s in enumerate(selected.steps)]
+    noun = "stitch" if len(staged) == 1 else "stitches"
+
+    run = TaskRun(
+        graph_id=graph.id,
+        author_id=actor_id,
+        author_kind="user" if actor_id else "system",
+        ask_kind="stitch",
+        body=f"Commit {len(staged)} staged {noun}",
+        params={},
+        workflow_key=selected.ref,
+        task_plan_id=selected.plan_id,
+        plan_origin=f"template:{selected.ref}",
+        triggered_by=TriggeredBy.user.value,
+        on_behalf_of_user_id=actor_id,
+        status=RunStatus.queued.value,
+        # The Graph's guardrails, no agent and no world — nobody picks a world
+        # for a commit, exactly as for a load (GV36).
         **await freeze_lens(db, graph_id=graph.id, agent_id=None, lens_id=None),
     )
     db.add(run)

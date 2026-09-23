@@ -38,7 +38,7 @@ from invana.core.events.models import ActorKind
 from invana.core.events.services import emit_event
 from invana.core.settings import settings
 from invana.runtime.catalogue.bundle import MANIFEST, BundleError
-from invana.runtime.catalogue.stitching import Applied, apply_bundle, commit_stitches
+from invana.runtime.catalogue.stitching import Applied, apply_bundle
 
 _store = ModelStore()
 
@@ -100,18 +100,95 @@ async def _connector(session, graph, *, writing: bool):
     return build_connector(connection, settings.encryption_key)
 
 
-def _solved_lines(results) -> None:
+def _solved_lines(rows: list[dict]) -> None:
     """What each stitch wrote, one line each — a zero is a verdict, not a silence.
 
-    Takes both shapes a commit produces: a rule that joined, and one that loaded
-    the rows its dataset ships (ST51).
+    Reads `commit_stitches`' own `links` output, which carries both shapes a
+    commit produces: a rule that joined, and one that loaded the rows its dataset
+    ships (ST51) — and a stitch the guardrails refused (ST53).
     """
-    for result in results:
-        what = getattr(result, "rule", None) or f"rows for {result.edge_type}"
-        if result.skipped:
-            click.echo(f"  --    {what:<52} nothing run — {result.skipped}")
+    for row in rows:
+        what = row.get("rule") or f"rows for {row['edge_type']}"
+        if row.get("skipped"):
+            click.echo(f"  --    {what:<52} nothing run — {row['skipped']}")
         else:
-            click.echo(f"  {result.written:>6}  {what:<52} -[{result.edge_type}]->")
+            click.echo(f"  {row['written']:>6}  {what:<52} -[{row['edge_type']}]->")
+
+
+async def _commit_as_run(graph_ref: str, user_ref: str | None) -> dict:
+    """Commit the staged set as a `stitch-commit@1` run, and wait for it.
+
+    The drawer's path, from a terminal (graph-ops-as-tasks.md T6a): the Graph's
+    guardrails are frozen on the run and asked about every stitch before its
+    edges are written. Returns the step's output plus how the run ended.
+    """
+    from invana.apps.graphs.pool import GraphConnectionManager
+    from invana.core.errors import InvanaError
+    from invana.runtime import services as run_services
+    from invana.runtime.interpreter import TaskRuntime
+    from invana.runtime.models import TaskRun
+    from invana.runtime.querysets import TaskRunQuerySet
+
+    username, slug = graph_ref.split("/", 1)
+    engine = await create_db_engine()
+    session_factory = create_session_factory(engine)
+    manager = GraphConnectionManager(session_factory=session_factory, encryption_key=settings.encryption_key)
+    await manager.startup()
+    runtime = TaskRuntime(session_factory=session_factory, manager=manager, encryption_key=settings.encryption_key)
+    try:
+        async with session_factory() as session:
+            graph = await GraphQuerySet().get_by_owner_username_and_slug(session, owner_username=username, slug=slug)
+            if graph is None:
+                raise click.UsageError(f"Graph {graph_ref!r} not found.")
+            actor_id: str | None = None
+            if user_ref:
+                actor = await UserQuerySet().get_by_username_or_email(session, user_ref)
+                if actor is None:
+                    raise click.UsageError(f"No user {user_ref!r}.")
+                actor_id = actor.id
+            try:
+                run = await run_services.open_stitch_commit_run(session, graph=graph, actor_id=actor_id)
+            except InvanaError as exc:
+                detail = exc.detail
+                raise click.ClickException(
+                    detail.get("message") or detail.get("error") if isinstance(detail, dict) else str(detail)
+                ) from exc
+            run_id, graph_id = run.id, graph.id
+            await session.commit()
+
+        click.echo(f"run {run_id}")
+        await runtime.run_inline(run_id)
+
+        async with session_factory() as session:
+            root = await session.get(TaskRun, run_id)
+            nodes = await TaskRunQuerySet().nodes_of(session, run_id=run_id)
+            out = next((n.output or {} for n in nodes if n.task_key == "commit_stitches"), {})
+            if root.status == "succeeded" and out.get("links"):
+                await emit_event(
+                    session,
+                    action=event_actions.MODEL_LINK_COMMIT,
+                    target_kind=event_actions.TARGET_MODEL_LINK,
+                    graph_id=graph_id,
+                    details={"count": len(out["links"]), "edges_written": out.get("written", 0), "run_id": run_id},
+                    **_actor(actor_id),
+                )
+                await session.commit()
+            return {**out, "status": root.status, "error": (root.error or {}).get("message"), "run_id": run_id}
+    finally:
+        await manager.shutdown()
+        await engine.dispose()
+
+
+def _commit_report(done: dict) -> None:
+    """Say what a commit run did, or why it did not — the same words either command uses."""
+    if done["status"] != "succeeded":
+        raise click.ClickException(done["error"] or f"The commit {done['status']}. Open run {done['run_id']}.")
+    rows = done.get("links") or []
+    _solved_lines(rows)
+    written = int(done.get("written") or 0)
+    click.echo(f"Committed {len(rows)} stitch(es) — they are in the union now, and wrote {written:,} edge(s).")
+    if done.get("rejected"):
+        click.echo(f"  {done['rejected']} row(s) had an endpoint that resolved nowhere.")
 
 
 def _bundle_root(file: str) -> Path:
@@ -153,12 +230,7 @@ def _report(run: Applied, graph_ref: str) -> None:
     click.echo(
         f"\n{len(run.outcomes)} rules — {run.declared} {verb}, {run.already} already declared, {run.skipped} skipped."
     )
-    if run.committed:
-        click.echo(
-            f"\nCommitted {run.committed} stitch(es) — they are in the union now, and wrote {run.written:,} edge(s)."
-        )
-        _solved_lines(run.solved)
-    elif run.declared and not run.dry_run:
+    if run.declared and not run.dry_run:
         click.echo("Staged — the global model is unchanged until you commit.")
 
 
@@ -185,9 +257,6 @@ def apply_cmd(graph_ref: str, file: str, do_commit: bool, dry_run: bool, user_re
     root = _bundle_root(file)
 
     async def work(session, graph, actor_id):
-        # The connector is resolved before anything is declared, so a commit that
-        # cannot write fails before it has flipped a single row (ST44).
-        connector = await _connector(session, graph, writing=True) if do_commit and not dry_run else None
         run = await apply_bundle(session, _store, graph_id=graph.id, root=root, dry_run=dry_run)
         for outcome in run.outcomes:
             if outcome.status == "declared":
@@ -200,20 +269,6 @@ def apply_cmd(graph_ref: str, file: str, do_commit: bool, dry_run: bool, user_re
                     details={"kind": outcome.rule.kind, "rule": outcome.rule.describe(), "bundle": run.name},
                     **_actor(actor_id),
                 )
-        if connector is not None:
-            done = await commit_stitches(session, graph_id=graph.id, connector=connector)
-            run.committed = len(done.links)
-            run.written = done.written
-            run.solved = [*done.solved, *done.loaded]
-            if done.links:
-                await emit_event(
-                    session,
-                    action=event_actions.MODEL_LINK_COMMIT,
-                    target_kind=event_actions.TARGET_MODEL_LINK,
-                    graph_id=graph.id,
-                    details={"count": run.committed, "edges_written": run.written, "bundle": run.name},
-                    **_actor(actor_id),
-                )
         return run
 
     try:
@@ -221,7 +276,12 @@ def apply_cmd(graph_ref: str, file: str, do_commit: bool, dry_run: bool, user_re
     except BundleError as exc:
         raise click.ClickException(str(exc)) from exc
 
+    # Declaring writes rows, not the graph; committing writes edges, so it is a
+    # run under the Graph's guardrails — the same one the drawer opens (T6a).
     _report(run, graph_ref)
+    if do_commit and not dry_run:
+        click.echo("")
+        _commit_report(asyncio.run(_commit_as_run(graph_ref, user_ref)))
     # Non-zero for a rule that could not be declared at all (ST41) — already-declared is not one.
     if not run.passed:
         raise SystemExit(1)
@@ -330,29 +390,9 @@ def resolve_cmd(graph_ref: str) -> None:
 def commit_cmd(graph_ref: str, user_ref: str | None) -> None:
     """Flip every staged stitch to active — one action for the whole set (ST21)."""
 
-    async def work(session, graph, actor_id):
-        connector = await _connector(session, graph, writing=True)
-        done = await commit_stitches(session, graph_id=graph.id, connector=connector)
-        if done.links:
-            await emit_event(
-                session,
-                action=event_actions.MODEL_LINK_COMMIT,
-                target_kind=event_actions.TARGET_MODEL_LINK,
-                graph_id=graph.id,
-                details={"count": len(done.links), "edges_written": done.written},
-                **_actor(actor_id),
-            )
-        return done
-
-    done = asyncio.run(_with_graph(graph_ref, user_ref, work))
-    if not done.links:
-        raise click.ClickException("Nothing staged to commit.")
-    _solved_lines([*done.solved, *done.loaded])
-    click.echo(
-        f"Committed {len(done.links)} stitch(es) — they are in the union now, and wrote {done.written:,} edge(s)."
-    )
-    if done.rejected:
-        click.echo(f"  {done.rejected} row(s) had an endpoint that resolved nowhere.")
+    if "/" not in graph_ref:
+        raise click.UsageError("--graph must be <username>/<slug>.")
+    _commit_report(asyncio.run(_commit_as_run(graph_ref, user_ref)))
 
 
 @stitches_cmd.command("discard")

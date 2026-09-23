@@ -202,14 +202,10 @@ class Outcome:
 
 @dataclass
 class Applied:
-    """The run: every rule's outcome, and whether the staged set was committed."""
+    """Every rule's outcome. Declaring only — committing is its own run (`stitch-commit@1`)."""
 
     name: str
     outcomes: list[Outcome] = field(default_factory=list)
-    committed: int = 0
-    #: What committing wrote, and each stitch's own result (ST44).
-    written: int = 0
-    solved: list = field(default_factory=list)
     dry_run: bool = False
 
     @property
@@ -482,7 +478,7 @@ async def commit_stitches(
     *,
     graph_id: str,
     connector,
-    admit: Callable[[ModelLink], Awaitable[bool]] | None = None,
+    admit: Callable[[ModelLink], Awaitable[bool]],
 ) -> Committed:
     """Flip the staged set to active and run every stitch in it (ST21, ST44, ST51).
 
@@ -493,14 +489,16 @@ async def commit_stitches(
 
     ``admit`` is a run's lens on each stitch's two models (ST53). A stitch it
     refuses is still committed — the rule is the Graph's, not the run's — but
-    this run writes none of its edges, and says so.
+    this run writes none of its edges, and says so. It is **required**: only the
+    `commit_stitches` step calls this, so there is no path that writes a
+    stitch's edges without asking the lens first.
     """
     committed = await link_service.commit_staged(session, graph_id)
     if not committed:
         return Committed()
 
     run = Committed(links=committed)
-    refused = {link.id for link in committed if admit is not None and not await admit(link)}
+    refused = {link.id for link in committed if not await admit(link)}
     for link in committed:
         if link.id in refused:
             run.solved.append(
