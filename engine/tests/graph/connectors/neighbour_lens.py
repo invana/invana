@@ -1,4 +1,6 @@
-"""One neighbour-lens scenario, run by every live backend of both languages (CC22).
+"""One lens scenario for the structured readers, run by every live backend of both languages (CC22).
+
+Neighbours (GC10), type counts (SP11) and resolving a canvas (GC14).
 
 The neighbour reader builds its own query, so the lens reaches it as structured
 input and is composed into what it builds — on OpenCypher **and** Gremlin, and
@@ -38,7 +40,9 @@ async def seeded(connector):
     await connector.data_writer.create_edge("KNOWS", alice.id, bob.id, {"since": 2020})
     await connector.data_writer.create_edge("KNOWS", alice.id, charlie.id, {"since": 2018})
     await connector.data_writer.create_edge("WORKS_AT", alice.id, acme.id, {"role": "Engineer"})
-    return {"alice": alice}
+    gone = await connector.data_writer.create_vertex("Person", {"name": "Gone", "city": "NYC"})
+    await connector.data_writer.delete_vertex(gone.id)
+    return {"alice": alice, "bob": bob, "charlie": charlie, "acme": acme, "gone": gone}
 
 
 class NeighbourLensContract:
@@ -68,3 +72,25 @@ class NeighbourLensContract:
         with pytest.raises(LensViolationError) as excluded:
             await connector.data_reader.count_neighbors(alice.id, filters=age, lens=WORLD)
         assert excluded.value.code == "lens_property_excluded"
+
+
+class TypeCountLensContract:
+    async def test_counts_are_taken_inside_the_world(self, connector, seeded):
+        """Company and WORKS_AT are not in the world; Bob and his KNOWS edge are outside the slice."""
+        everything = await connector.schema_reader.count_types()
+        nodes, edges = await connector.schema_reader.count_types(WORLD)
+
+        assert everything[0]["Person"] == 3
+        assert nodes == {"Person": 2}
+        assert edges == {"KNOWS": 1}
+
+
+class ResolveLensContract:
+    async def test_the_world_decides_what_a_reopened_canvas_holds(self, connector, seeded):
+        ids = [seeded[k].id for k in ("alice", "bob", "acme", "gone")]
+
+        resolved = await connector.data_reader.resolve_vertices(ids, lens=WORLD)
+
+        # Alice is in the world; Bob (sliced out) and Acme (denied) are held but
+        # outside it; the deleted vertex is not held at all.
+        assert resolved == {seeded["alice"].id: True, seeded["bob"].id: False, seeded["acme"].id: False}

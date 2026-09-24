@@ -1,8 +1,9 @@
 """Bound: ``graph_read`` — the entries that read the bound graph database
 (docs/for-developers/orchestration.md §0.6).
 
-Three entries: a query somebody wrote, a neighbourhood the canvas asked for,
-and what a stitch rule would resolve.
+Five entries: a query somebody wrote, a neighbourhood the canvas asked for,
+the types a world holds, whether a canvas's elements are still in view, and
+what a stitch rule would resolve.
 Dialect is a connector concern, not a catalogue one: Gremlin does not get a
 second key.
 
@@ -166,10 +167,7 @@ async def expand_neighbours(ctx: TaskContext, v: RunVars) -> Out:
 
     crossing = await open_graph(ctx, v)
     await ctx.progress("waiting for the graph")
-    try:
-        _, connector = await _resolve_connector(ctx.db, graph=v.graph, manager=ctx.manager)
-    except HTTPException as exc:
-        raise http_failure(exc) from exc
+    connector = await _connector(ctx, v)
     reader = connector.data_reader
     started = time.monotonic()
     try:
@@ -307,6 +305,105 @@ async def preview_stitches(ctx: TaskContext, v: RunVars) -> Out:
     )
 
 
+async def _connector(ctx: TaskContext, v: RunVars):
+    try:
+        _, connector = await _resolve_connector(ctx.db, graph=v.graph, manager=ctx.manager)
+    except HTTPException as exc:
+        raise http_failure(exc) from exc
+    return connector
+
+
+def _type_rows(counts: dict[str, int] | None, labels: list[str]) -> list[dict]:
+    """Biggest first; a vendor that cannot count keeps its own order, with no numbers (SP8)."""
+    if counts is None:
+        return [{"name": label, "count": None} for label in labels]
+    rows = [{"name": label, "count": int(n)} for label, n in counts.items()]
+    rows.sort(key=lambda r: (-r["count"], r["name"]))
+    return rows
+
+
+async def count_types(ctx: TaskContext, v: RunVars) -> Out:
+    """Every node and edge type the run's world holds, counted inside it (SP11).
+
+    One node query and one edge query, whatever the number of types (SP8). A
+    type the world denies is absent, not zero; each count is taken inside that
+    type's slice; an edge counts only when both of its ends are in the world.
+    """
+    crossing = await open_graph(ctx, v)
+    await ctx.progress("counting types")
+    connector = await _connector(ctx, v)
+    reader = connector.schema_reader
+    started = time.monotonic()
+    try:
+        nodes, edges = await reader.count_types(crossing.lens)
+        node_labels = await reader.get_node_labels() if nodes is None else []
+        edge_labels = await reader.get_edge_labels() if edges is None else []
+    except LensViolationError as exc:
+        raise CannotAnswer(reason=str(exc)) from exc
+    except ConnectorError as exc:
+        raise TaskFailure(
+            cls="failed", cause="graph_error", message=f"The graph could not count its types: {exc}", raw=str(exc)
+        ) from exc
+    elapsed = round((time.monotonic() - started) * 1000)
+    node_rows, edge_rows = _type_rows(nodes, node_labels), _type_rows(edges, edge_labels)
+    summary = QueryResponse(
+        result_type="tabular",
+        query_language=_resolve_query_language(connector).value,
+        execution_time_ms=elapsed,
+        row_count=len(node_rows) + len(edge_rows),
+    )
+    marker = "count_types"
+    await close_graph(ctx, v, crossing, result=summary, digests={"generated": _sha(marker), "executed": _sha(marker)})
+    return Out(
+        detail=f"{len(node_rows)} node type(s) · {len(edge_rows)} edge type(s) · {elapsed}ms",
+        input={},
+        output={
+            "node_types": node_rows,
+            "edge_types": edge_rows,
+            "counted": nodes is not None or edges is not None,
+        },
+    )
+
+
+async def resolve_elements(ctx: TaskContext, v: RunVars) -> Out:
+    """What of a reopened canvas the graph still holds, inside the run's world (GC14).
+
+    ``present`` is in the graph and in this world; ``missing`` is gone from the
+    graph and is kept and marked (GC5). An element the world excludes is in
+    **neither** — the canvas is never told what the world hides, it simply does
+    not draw it. One query for the whole canvas, and no property is read.
+    """
+    ids = [str(i) for i in (ctx.step.args or {}).get("vertex_ids") or []]
+    crossing = await open_graph(ctx, v)
+    await ctx.progress("checking the canvas against the graph")
+    connector = await _connector(ctx, v)
+    started = time.monotonic()
+    try:
+        held = await connector.data_reader.resolve_vertices(ids, lens=crossing.lens)
+    except LensViolationError as exc:
+        raise CannotAnswer(reason=str(exc)) from exc
+    except ConnectorError as exc:
+        raise TaskFailure(
+            cls="failed", cause="graph_error", message=f"The graph could not check this canvas: {exc}", raw=str(exc)
+        ) from exc
+    elapsed = round((time.monotonic() - started) * 1000)
+    present = [i for i in ids if held.get(i) is True]
+    missing = [i for i in ids if i not in held]
+    summary = QueryResponse(
+        result_type="tabular",
+        query_language=_resolve_query_language(connector).value,
+        execution_time_ms=elapsed,
+        row_count=len(held),
+    )
+    marker = "resolve_elements"
+    await close_graph(ctx, v, crossing, result=summary, digests={"generated": _sha(marker), "executed": _sha(marker)})
+    return Out(
+        detail=f"{len(present)} present · {len(missing)} missing of {len(ids)} · {elapsed}ms",
+        input={"checked": len(ids)},
+        output={"present": present, "missing": missing},
+    )
+
+
 ENTRIES = build(
     Entry(
         key="execute_graph_query",
@@ -324,6 +421,21 @@ ENTRIES = build(
         run=preview_stitches,
         args={"rules": Arg(Type.list_), "all_links": Arg(Type.bool_, default=False)},
         outputs={"previews": Type.list_},
+    ),
+    Entry(
+        key="count_types",
+        summary="Count every node and edge type the run's world holds, inside it.",
+        bound=Bound.graph_read,
+        run=count_types,
+        outputs={"node_types": Type.list_, "edge_types": Type.list_, "counted": Type.bool_},
+    ),
+    Entry(
+        key="resolve_elements",
+        summary="Check a canvas's elements against the graph, under the run's world.",
+        bound=Bound.graph_read,
+        run=resolve_elements,
+        args={"vertex_ids": Arg(Type.list_, required=True)},
+        outputs={"present": Type.list_, "missing": Type.list_},
     ),
     Entry(
         key="expand_neighbours",

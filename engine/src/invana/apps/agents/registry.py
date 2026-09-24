@@ -66,7 +66,7 @@ class Template:
     # through INTENT_TEMPLATES; kept here too so the library detail can show it.
     intents: tuple[str, ...]
     steps: tuple[dict, ...]
-    #: The plan's **subject** — `ask · import · bulk · stitch · model · enrich · expand`.
+    #: The plan's **subject** — `ask · import · bulk · stitch · model · enrich · canvas`.
     #: A plain string rather than `PlanKind`, because `apps/task_plans` already
     #: imports this module and the band contract keeps `apps` acyclic.
     kind: str = "ask"
@@ -271,10 +271,28 @@ STITCH_PREVIEW = Template(
     steps=(step("preview_stitches", label="Preview"),),
 )
 
+COUNT_TYPES = Template(
+    key="count-types",
+    version=1,
+    kind="canvas",
+    description="Count the types the canvas's world holds (SP11).",
+    intents=(),
+    steps=(step("count_types", label="Count types"),),
+)
+
+RESOLVE_ELEMENTS = Template(
+    key="resolve-elements",
+    version=1,
+    kind="canvas",
+    description="Check a reopened canvas against the graph, under its world (GC14).",
+    intents=(),
+    steps=(step("resolve_elements", label="Resolve"),),
+)
+
 EXPAND_NEIGHBOURS = Template(
     key="expand-neighbours",
     version=1,
-    kind="expand",
+    kind="canvas",
     description="Read one vertex's neighbours under the canvas session's lens (GC6 · GC9).",
     intents=(),
     steps=(step("expand_neighbours", label="Expand"),),
@@ -294,6 +312,8 @@ TEMPLATES: dict[str, Template] = {
         STITCH_WITHDRAW,
         STITCH_PREVIEW,
         EXPAND_NEIGHBOURS,
+        COUNT_TYPES,
+        RESOLVE_ELEMENTS,
     )
 }
 

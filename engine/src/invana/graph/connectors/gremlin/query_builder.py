@@ -393,6 +393,32 @@ class GremlinQueryBuilder:
         return g.E().group_count().by(T.label)
 
     @staticmethod
+    def count_vertex_types(g: GraphTraversalSource, lens: QueryLens | None = None) -> Any:
+        """Vertices per label, inside *lens* — denied types never matched, slices composed (SP11)."""
+        return _apply_lens(g.V(), lens).group_count().by(T.label)
+
+    @staticmethod
+    def count_edge_types(g: GraphTraversalSource, lens: QueryLens | None = None) -> Any:
+        """Edges per label, inside *lens* — both endpoints in the world too."""
+        t = _apply_lens(g.E(), lens)
+        if lens is not None:
+            t = t.where(_apply_lens(__.out_v(), lens)).where(_apply_lens(__.in_v(), lens))
+        return t.group_count().by(T.label)
+
+    @staticmethod
+    def resolve_vertices(g: GraphTraversalSource, vertex_ids: list, lens: QueryLens | None) -> Any:
+        """Which of *vertex_ids* the graph holds, and whether each is inside *lens* (GC14).
+
+        Only the id and a boolean come back — never a property.
+        """
+        in_world = (
+            __.choose(_apply_lens(__.identity(), lens), __.constant(True), __.constant(False))
+            if lens is not None
+            else __.constant(True)
+        )
+        return g.V(*vertex_ids).project("id", "in_world").by(__.id_()).by(in_world)
+
+    @staticmethod
     def get_property_keys(g: GraphTraversalSource, label: str) -> Any:
         """Get property keys for a given vertex label."""
         return g.V().has_label(label).properties().key().dedup()

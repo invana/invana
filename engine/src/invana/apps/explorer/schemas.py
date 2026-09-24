@@ -65,16 +65,19 @@ class NeighborExpandResponse(BaseModel):
 
 
 class ResolveElementsRequest(BaseModel):
-    """Which of these ids does the graph still hold?
+    """Which of these ids does the graph still hold, inside the picked world?
 
     A canvas reopens from its own snapshot, and the graph may have moved on. An
     element that is gone is **kept and marked missing**
     (docs/for-developers/modules/explore/features/graph-canvas.md GC5) rather than
     dropped: a drawing that quietly loses a node is a drawing that lies about what
-    was explored.
+    was explored. One the world excludes is in neither list (GC14).
     """
 
     vertex_ids: list[str] = Field(default_factory=list, max_length=5000)
+    #: The world the canvas has picked. What it excludes is in neither list
+    #: and is not drawn (graph-canvas.md GC14).
+    lens_id: str | None = None
 
 
 class ResolveElementsResponse(BaseModel):
@@ -82,6 +85,8 @@ class ResolveElementsResponse(BaseModel):
     #: Asked for and not found — the ones the canvas marks missing.
     missing: list[str] = Field(default_factory=list)
     checked: int = 0
+    #: The ``resolve-elements@1`` run, when the canvas held anything to check.
+    run_id: str | None = None
 
 
 class TypeCount(BaseModel):
@@ -107,3 +112,5 @@ class TypeCountsResponse(BaseModel):
     edges: list[TypeCount] = Field(default_factory=list)
     #: False when the vendor could not count; every ``count`` is then ``None``.
     counted: bool = True
+    #: The ``count-types@1`` run these came from (SP11).
+    run_id: str | None = None

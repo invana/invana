@@ -66,3 +66,24 @@ async def test_limit_over_max_rejected():
 async def test_edge_type_requires_label():
     with pytest.raises(ValidationError):
         ExpandByEdgeTypeRequest(vertex_id="v1", edge_label="")
+
+
+async def test_type_counts_are_a_run(session, runtime, graph, user, seeded_graph):
+    result = await canvas.count_types(session, runtime=runtime, graph=graph, actor_id=user.id, lens_id=None)
+    assert {t.name: t.count for t in result.nodes} == {"Person": 3, "Company": 1}
+    assert {t.name: t.count for t in result.edges} == {"KNOWS": 2, "WORKS_AT": 1}
+    run = await session.get(TaskRun, result.run_id)
+    assert (run.workflow_key, run.triggered_by) == ("count-types@1", TriggeredBy.canvas.value)
+
+
+async def test_a_reopened_canvas_is_resolved_by_element_id(session, runtime, graph, user, connector, seeded_graph):
+    """The canvas holds element ids — a property named `id` is not what it drew."""
+    gone = await connector.data_writer.create_vertex("Person", {"name": "Gone"})
+    await connector.data_writer.delete_vertex(gone.id)
+    ids = [seeded_graph["alice"].id, gone.id]
+
+    result = await canvas.resolve(session, runtime=runtime, graph=graph, actor_id=user.id, vertex_ids=ids, lens_id=None)
+
+    assert (result.present, result.missing) == ([seeded_graph["alice"].id], [gone.id])
+    run = await session.get(TaskRun, result.run_id)
+    assert run.triggered_by == TriggeredBy.system.value

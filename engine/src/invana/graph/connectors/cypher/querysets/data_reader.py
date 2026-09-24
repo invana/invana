@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from invana.graph.connectors.base.lens import admit_structured
 from invana.graph.connectors.base.querysets.data_reader import BaseDataReaderQuerySet
 from invana.graph.types.data_elements import Edge, GraphResponse, Path, Vertex
 from invana.graph.types.filters import FilterGroup
@@ -92,6 +93,14 @@ class OpenCypherDataReaderQuerySet(BaseDataReaderQuerySet):
         )
         response = await self._connector.execute(query, params)
         return response.records[0]["cnt"]
+
+    async def resolve_vertices(self, vertex_ids: list[str], *, lens: QueryLens | None = None) -> dict[str, bool]:
+        if not vertex_ids:
+            return {}
+        lens = admit_structured(lens)
+        ids = [self._connector.coerce_id(v) for v in vertex_ids]
+        response = await self._connector.execute(*self._connector.query_builder.resolve_nodes(ids, lens))
+        return {str(r["id"]): bool(r["in_world"]) for r in response.records}
 
     async def read_vertex_by_id(self, vertex_id: str) -> Vertex:
         query, params = self._connector.query_builder.match_node_by_id(self._connector.coerce_id(vertex_id))

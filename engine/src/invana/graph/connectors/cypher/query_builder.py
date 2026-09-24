@@ -230,32 +230,77 @@ class OpenCypherQueryBuilder:
         return query
 
     @classmethod
-    def _lens_where(cls, lens: QueryLens, counter: _ParamCounter, params: dict) -> list[str]:
-        """The type and records grains, as conditions on `n`, `r` and `m`.
+    def _lens_where(
+        cls,
+        lens: QueryLens,
+        counter: _ParamCounter,
+        params: dict,
+        *,
+        nodes: tuple[str, ...] = ("n", "m"),
+        rels: tuple[str, ...] = ("r",),
+    ) -> list[str]:
+        """The type and records grains, as conditions on the named node and relationship variables.
 
-        **Type**: every label of both nodes and the relationship's type must be
+        **Type**: every label of each node and each relationship's type must be
         allowed — a node carrying one denied label is a node of that type.
         **Records**: each type's slice is required of whatever carries that
-        type, as `(NOT m:T OR <slice>)`, so the neighbours of other types pass
+        type, as `(NOT m:T OR <slice>)`, so elements of other types pass
         untouched and a narrowed type is matched only inside its slice.
         """
         clauses: list[str] = []
         if lens.allowed_types is not None:
             p = counter.next()
             params[p] = sorted(lens.allowed_types)
-            clauses.append(f"type(r) IN ${p}")
-            clauses.extend(f"ALL(l IN labels({var}) WHERE l IN ${p})" for var in ("n", "m"))
+            clauses.extend(f"type({var}) IN ${p}" for var in rels)
+            clauses.extend(f"ALL(l IN labels({var}) WHERE l IN ${p})" for var in nodes)
         for name, bound in sorted(lens.bounds.items()):
             if not (bound.narrows_records and bound.predicates):
                 continue
-            for var in ("n", "m"):
+            for var in nodes:
                 slice_ = _build_filter_clause(bound.predicates, var, counter, params)
                 clauses.append(f"(NOT {var}:{_name(name)} OR ({slice_}))")
-            p = counter.next()
-            params[p] = name
-            slice_ = _build_filter_clause(bound.predicates, "r", counter, params)
-            clauses.append(f"(type(r) <> ${p} OR ({slice_}))")
+            if rels:
+                p = counter.next()
+                params[p] = name
+            for var in rels:
+                slice_ = _build_filter_clause(bound.predicates, var, counter, params)
+                clauses.append(f"(type({var}) <> ${p} OR ({slice_}))")
         return clauses
+
+    @classmethod
+    def count_node_types(cls, lens: QueryLens) -> tuple[str, dict]:
+        """Nodes per label, inside *lens* — denied types never matched, slices composed (SP11)."""
+        params: dict = {}
+        clauses = cls._lens_where(lens, _ParamCounter(), params, nodes=("n",), rels=())
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        return f"MATCH (n){where} UNWIND labels(n) AS label RETURN label AS label, count(*) AS count", params
+
+    @classmethod
+    def count_edge_types(cls, lens: QueryLens) -> tuple[str, dict]:
+        """Relationships per type, inside *lens* — both endpoints in the world too.
+
+        An edge whose end the world excludes is one an expansion could never
+        reach, so it is not counted as part of what this world holds.
+        """
+        params: dict = {}
+        clauses = cls._lens_where(lens, _ParamCounter(), params, nodes=("a", "b"), rels=("r",))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        return f"MATCH (a)-[r]->(b){where} RETURN type(r) AS label, count(*) AS count", params
+
+    @classmethod
+    def resolve_nodes(cls, vertex_ids: list, lens: QueryLens | None) -> tuple[str, dict]:
+        """Which of *vertex_ids* the graph holds, and whether each is inside *lens* (GC14).
+
+        One query for the whole canvas. Only the id and a boolean come back —
+        never a property — so what the world excludes is not read, only placed.
+        """
+        params: dict = {"ids": vertex_ids}
+        clauses = cls._lens_where(lens, _ParamCounter(), params, nodes=("n",), rels=()) if lens else []
+        in_world = " AND ".join(clauses) if clauses else "true"
+        return (
+            f"MATCH (n) WHERE {cls.ELEMENT_ID}(n) IN $ids RETURN {cls.ELEMENT_ID}(n) AS id, ({in_world}) AS in_world",
+            params,
+        )
 
     @classmethod
     def _lens_return(cls, lens: QueryLens | None, counter: _ParamCounter, params: dict) -> str | None:

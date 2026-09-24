@@ -174,6 +174,15 @@ class BaseDataReaderQuerySet(BaseQuerySet, ABC):
         )
 
     @abstractmethod
+    async def resolve_vertices(self, vertex_ids: list[str], *, lens: QueryLens | None = None) -> dict[str, bool]:
+        """``{id: in the world}`` for each of *vertex_ids* the graph still holds (GC14).
+
+        An id absent from the answer is gone from the graph. ``False`` is held
+        but outside *lens* — the caller decides what that means; no property of
+        such an element is read. One query for the whole list.
+        """
+
+    @abstractmethod
     async def read_vertex_by_id(self, vertex_id: str) -> Vertex:
         """Retrieve a single vertex by its element ID."""
 
