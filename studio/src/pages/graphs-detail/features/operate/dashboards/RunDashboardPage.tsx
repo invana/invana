@@ -117,7 +117,7 @@ export function RunDashboardPage({
 	return (
 		<>
 			<Dashboard
-				className="h-full min-h-0 overflow-y-auto p-3"
+				className="h-full min-h-0"
 				spec={report.spec}
 				registry={{ ...RUN_PANELS, flow: TaskFlowPanel }}
 				icons={DASHBOARD_ICONS}

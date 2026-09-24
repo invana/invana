@@ -102,14 +102,14 @@ function CatalogueDrawerBody({
 
 	if (catalogue.isLoading)
 		return (
-			<div className="p-4">
+			<div className="px-3 py-4">
 				<Spinner />
 			</div>
 		);
 	if (catalogue.isError)
 		return (
 			<EmptyState
-				className="p-4"
+				className="px-3 py-4"
 				title="The catalogue did not load"
 				description="The engine did not answer. Reopen the drawer to try again."
 			/>
@@ -121,7 +121,7 @@ function CatalogueDrawerBody({
 			<EntryDetail entry={entry} onOpenEntry={onOpenEntry} />
 		) : (
 			<EmptyState
-				className="p-4"
+				className="px-3 py-4"
 				title="No such task"
 				description={`This engine's catalogue has no "${entryKey}". A plan naming it cannot run.`}
 			/>
@@ -135,7 +135,9 @@ function CatalogueDrawerBody({
 	);
 	if (!rows.length)
 		return (
-			<p className="p-4 text-muted-foreground">No task matches that search.</p>
+			<p className="px-3 py-4 text-muted-foreground">
+				No task matches that search.
+			</p>
 		);
 
 	// Grouped by bound in the order the engine sends — the group a person scans
@@ -148,7 +150,7 @@ function CatalogueDrawerBody({
 		<div className="h-full overflow-y-auto pb-2">
 			{[...groups].map(([bound, entries]) => (
 				<section key={bound}>
-					<Eyebrow aside={entries.length} className="px-4 pt-3 pb-1">
+					<Eyebrow aside={entries.length} className="px-3 pt-3 pb-1">
 						<BoundChip bound={bound} />
 					</Eyebrow>
 					{entries.map((e) => (
@@ -180,7 +182,7 @@ function EntryDetail({
 	onOpenEntry: (key: string | null) => void;
 }) {
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+		<div className="flex h-full flex-col gap-4 overflow-y-auto px-3 py-4">
 			<PropertyList>
 				<PropertyRow label="Bound">
 					<BoundChip bound={entry.bound} />
