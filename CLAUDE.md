@@ -194,12 +194,12 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 ## Hand-off at 300k tokens
 
 Every session — the main one, one started with `--agent`, or a sub-agent — has a context budget of **300k tokens**.
+Past it (or once the conversation is compacted — auto-compact fires at 30% of the window), hand off with the
+**`/handoff` skill** (`.claude/skills/handoff/`): it stops cleanly, writes `.handoffs/<agent>-<task>-<n>.md` from its
+template and starts the next session. Ravi can type `/handoff` at any time.
 
-| Step | What to do |
+| Project rule | Detail |
 |---|---|
-| Know you passed it | Your earlier conversation has been compacted into a summary (auto-compact fires at 30% of the window), or a runner says the budget is reached |
-| Stop cleanly | Finish or revert the file you are editing so everything compiles; commit what is done (only when committing is part of your job) |
-| Write the hand-off | `.handoffs/<agent>-<task>-<n>.md`, a prompt a fresh session starts from: the goal and the doc it comes from · what is done (commits, files) · what is left, in order · the next step · decisions not yet in the docs · how to verify |
-| Start the next session | In the background, then stop: `nohup claude -p --agent <the same agent> --permission-mode acceptEdits "$(cat .handoffs/<file>.md)" > .handoffs/<file>.log 2>&1 &` (drop `--agent` for a main session). A sub-agent returns its hand-off to the product manager instead, which relaunches it |
 | Under a runner | Started by `scripts/migration/run.py`: set the row `partial` and stop — the runner starts the next session |
+| Sub-agents | Return the hand-off to the product manager, which relaunches it |
 | Limit | After 8 hand-offs on one task, stop and ask Ravi |
