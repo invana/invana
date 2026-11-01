@@ -6,14 +6,18 @@
  */
 import { expect, test } from "@playwright/test";
 
-test("Fleet opens on Pools with its tiles and no Graph picker", async ({ page }) => {
+test("Fleet opens on Pools with its tiles and no Graph picker", async ({
+	page,
+}) => {
 	await page.goto("/fleet");
 	await expect(page).toHaveURL(/\/fleet\/pools/, { timeout: 30_000 });
 	await expect(
 		page.getByText("Slots busy").first().or(page.getByText("No workers yet")),
 	).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByRole("tab", { name: "Join tokens" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Switch graph" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Switch graph" })).toHaveCount(
+		0,
+	);
 });
 
 test("Add workers walks to a join token and shows the secret once", async ({
