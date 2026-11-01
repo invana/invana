@@ -53,11 +53,11 @@ repos:
   - repo: local
     hooks:
       - id: specs-check
-        name: product specs follow the standard format (docs/specs)
+        name: product specs follow the standard format (specs)
         entry: python3 scripts/specs/check.py
         language: system
         pass_filenames: false
-        files: ^(docs/specs/|scripts/specs/)
+        files: ^(specs/|scripts/specs/)
 
       - id: edit-rights-matrix
         name: TEAM.md's edit-rights matrix matches edit-rights.json
