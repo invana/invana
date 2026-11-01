@@ -2,6 +2,16 @@
 
 Structured knowledge graphs into interactive decision simulation environments.
 
+## Talk is not a request to write
+
+**Strict, for every session and every agent.** Most of the time Ravi is only talking — with you or with an agent.
+
+| Rule | Detail |
+|---|---|
+| Talk changes no file | A question, an idea or a discussion writes nothing — no doc, spec, feature file, memory or code. Write only when Ravi asks for a write in that turn ("write it", "update X", "go ahead") |
+| Stay in scope | A task changes only what it was asked for. No drive-by refactors, renames, doc tidies or fixes to unrelated problems |
+| Found something? Recommend it | An issue outside the task becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md) and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager puts it in a project |
+
 ## Scope
 
 **The active scope is `docs/for-developers/`.** Its `README.md` is the authoritative feature index;
@@ -34,7 +44,7 @@ templates; the format is [`.claude/skills/product-spec/format.md`](.claude/skill
 code until the product-manager migrates them; a migrated feature's spec then governs.
 
 How the team works — owners, gates, how roles ask each other, when to ask Ravi, the access model — is
-[`.claude/TEAM.md`](.claude/TEAM.md). Every agent and every collaborator follows it.
+[`.claude/team/TEAM.md`](.claude/team/TEAM.md). Every agent and every collaborator follows it.
 
 | Agent | Owns | Reads | Writes |
 |---|---|---|---|
@@ -48,7 +58,7 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 |---|---|
 | Spec first | No design for a story below `specified`; no code for a story below `designed` |
 | Ravi reviews twice | The full spec before design (→ `specified`), the boards before code (→ `designed`). The spec names every board; the designer draws them |
-| Two lanes | A fix that restores existing criteria and boards goes straight to the coder; anything that changes a criterion, board or access takes the full flow (`.claude/TEAM.md` §2) |
+| Two lanes | A fix that restores existing criteria and boards goes straight to the coder; anything that changes a criterion, board or access takes the full flow (`.claude/team/TEAM.md` §2) |
 | Criteria are the contract | The coder builds them, QA proves each one by its ID (`MO-17.2`) and reviews the code and screens against them |
 | Breaking changes are asked | Changing a designed story's criteria, removing a story, reversing a decision or moving a feature waits for Ravi |
 | One standard for everyone | Anyone collaborating — person or agent — writes specs through `/product-spec` or the product-manager, and draws stories through `/design-story` or the designer, never freehand |
@@ -118,7 +128,7 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 | Length | Concise. No preamble, no recap of what was asked, no restating what a table already shows. |
 | Explanations | Only when asked. Don't explain reasoning, trade-offs, or background unless the request calls for it ("why", "explain", "learn more"). |
 | Prose | Use it only where a table genuinely can't carry the meaning — a real trade-off, a risk, a decision that needs a caveat. Then keep it to a line or two. |
-| Design content | Belongs in the document, not the reply. Write it to the feature file or module spec and point at it; don't paste it back in chat. |
+| Design content | Once Ravi asks for a write, it belongs in the document, not the reply — write it to the feature file or module spec and point at it. Until then, the reply carries it. |
 | Data shapes | Whenever describing entities, columns, endpoints, enums, or config — table it, so the structure is visible at a glance. |
 | Diagrams | User flows and journeys get **mermaid** diagrams in the doc, not prose walkthroughs. |
 
@@ -170,7 +180,7 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 
 ## Rules
 
-0. **Every design decision lands in a document.** `docs/for-developers/` is the record — chat is not. If a decision was made in conversation, write it into the relevant feature file or module spec in the same turn.
+0. **Every design decision lands in a document — once Ravi asks to record it.** `docs/for-developers/` is the record, chat is not; but a decision talked through in conversation is written into its feature file or module spec only when Ravi asks for the write (*Talk is not a request to write*).
 1. Don't write code without complete implementation design decisions. Write them down first:
    - **A decision about an existing feature** goes in that feature's file, in its Decisions table —
      stated in present tense, with no history of what it replaced.
