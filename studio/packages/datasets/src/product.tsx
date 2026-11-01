@@ -50,7 +50,7 @@ const byName = (p: Params) => p.name;
 export const datasets: ProductDefinition = {
 	id: "datasets",
 	name: "Datasets",
-	tagline: "Gather the data",
+	tagline: "Gather the data — belongs to no Graph",
 	icon: Database,
 	scope: "platform",
 	landing: "catalogue",

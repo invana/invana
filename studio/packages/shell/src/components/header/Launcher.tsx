@@ -118,7 +118,7 @@ export function Launcher() {
 					<Grip className="size-4" />
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent side="bottom" align="start" className="w-72">
+			<DropdownMenuContent side="bottom" align="start" className="w-96">
 				<DropdownMenuGroup aria-label="Invana">
 					<DropdownMenuLabel className="text-xs uppercase text-muted-foreground">
 						Invana

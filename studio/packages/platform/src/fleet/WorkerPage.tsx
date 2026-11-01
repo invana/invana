@@ -18,9 +18,8 @@ import {
 } from "@invana/ui";
 import { PanelSection } from "@invana-studio/ui";
 import { useContext } from "react";
-import { AgentsOpenContext } from "../open";
-import { SECTIONS } from "../sections/spec";
 import { DrainButton } from "./DrainButton";
+import { FleetOpenContext } from "./open";
 import {
 	clockOf,
 	DASH,
@@ -31,6 +30,7 @@ import {
 	whenOf,
 } from "./parts";
 import { useDrainWorkerMutation, useWorkerQuery } from "./queries";
+import { WORKERS } from "./section";
 import type { RunningStep } from "./types";
 
 const stepColumns: ColumnDef<RunningStep>[] = [
@@ -73,11 +73,11 @@ export function WorkerPage({
 	worker: string;
 	onOpenPool: (name: string) => void;
 }) {
-	const opener = useContext(AgentsOpenContext);
+	const opener = useContext(FleetOpenContext);
 	const record = useWorkerQuery(worker);
 	const drain = useDrainWorkerMutation();
 	const w = record.data;
-	const Icon = SECTIONS.workers.icon;
+	const Icon = WORKERS.icon;
 
 	if (record.isLoading)
 		return (
@@ -103,10 +103,10 @@ export function WorkerPage({
 				crumbs={[
 					opener
 						? {
-								label: SECTIONS.workers.label,
-								onClick: () => opener.section("workers", "pools"),
+								label: WORKERS.label,
+								onClick: () => opener.tab("pools"),
 							}
-						: SECTIONS.workers.label,
+						: WORKERS.label,
 					{ label: w.pool, onClick: () => onOpenPool(w.pool) },
 					w.name,
 				]}

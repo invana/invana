@@ -11,7 +11,7 @@ import { formatGrouped } from "@invana-studio/core";
 import { PanelSection } from "@invana-studio/ui";
 import { Plus, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
-import { FleetReadState } from "../overview/fleetParts";
+import { ReadState } from "../readState";
 import { EventsCard, hhmm } from "./PoolsTab";
 import { AdminButton, DASH, span } from "./parts";
 import { useCapacityQuery } from "./queries";
@@ -74,7 +74,7 @@ export function CapacityTab({ onAdd }: { onAdd: (pool: string) => void }) {
 
 	if (!capacity.data)
 		return (
-			<FleetReadState
+			<ReadState
 				loading={capacity.isLoading}
 				error={capacity.error}
 				what="capacity"

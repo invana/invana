@@ -98,6 +98,11 @@ export { GraphsListPage } from "./pages/graphs/GraphsListPage";
 export { PlatformEventsPage } from "./pages/platform/PlatformEventsPage";
 export * from "./pages/settings/ProfileSettingsPage";
 export { useOpenPalette } from "./palette/CommandPalette";
+export {
+	type PlatformRecordKind,
+	PlatformWorkbook,
+	useOpenPlatformRecord,
+} from "./platform/PlatformWorkbook";
 export { useAssistantShown } from "./preferences";
 export * from "./products";
 export {

@@ -10,8 +10,8 @@ import { EmptyState, MetricGrid, MetricTile } from "@invana/ui";
 import { formatGrouped } from "@invana-studio/core";
 import { PanelSection } from "@invana-studio/ui";
 import { useMemo } from "react";
-import { useAgentsOpen } from "../open";
-import { FleetReadState } from "../overview/fleetParts";
+import { ReadState } from "../readState";
+import { useFleetOpen } from "./open";
 import {
 	AdminButton,
 	DASH,
@@ -42,7 +42,7 @@ export function PoolsTab({ onAdd }: { onAdd: () => void }) {
 
 	if (overview.isLoading || pools.isLoading || overview.error || pools.error)
 		return (
-			<FleetReadState
+			<ReadState
 				loading={overview.isLoading || pools.isLoading}
 				error={overview.error ?? pools.error}
 				what="the pools"
@@ -203,7 +203,7 @@ export function EventsCard({
 	return (
 		<PanelSection card title="Worker events">
 			{events.isLoading || events.error ? (
-				<FleetReadState
+				<ReadState
 					loading={events.isLoading}
 					error={events.error}
 					what="the events"
@@ -228,7 +228,7 @@ function setBy(p: PoolRow): string {
 }
 
 function PoolsCard({ pools }: { pools: PoolRow[] }) {
-	const open = useAgentsOpen();
+	const open = useFleetOpen();
 	const columns = useMemo<ColumnDef<PoolRow>[]>(
 		() => [
 			{

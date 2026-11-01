@@ -19,7 +19,7 @@ import {
 import { FormError } from "@invana-studio/ui";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { FleetReadState } from "../overview/fleetParts";
+import { ReadState } from "../readState";
 import { AdminButton, DASH, whenOf } from "./parts";
 import { useRevokeTokenMutation, useTokensQuery } from "./queries";
 import type { JoinTokenRow } from "./types";
@@ -105,7 +105,7 @@ export function TokensTab({
 
 	if (!tokens.data)
 		return (
-			<FleetReadState
+			<ReadState
 				loading={tokens.isLoading}
 				error={tokens.error}
 				what="the join tokens"

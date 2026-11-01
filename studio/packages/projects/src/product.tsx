@@ -48,7 +48,7 @@ function level(
 export const projects: ProductDefinition = {
 	id: "projects",
 	name: "Projects",
-	tagline: "Pursue and decide",
+	tagline: "Pursue a question",
 	icon: FolderOpen,
 	scope: "graph",
 	landing: "",

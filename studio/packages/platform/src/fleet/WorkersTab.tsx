@@ -2,13 +2,13 @@
 
 import { EmptyState } from "@invana/ui";
 import { useState } from "react";
-import { useAgentsOpen } from "../open";
-import { FleetReadState } from "../overview/fleetParts";
+import { ReadState } from "../readState";
+import { useFleetOpen } from "./open";
 import { StateChips, WorkersTable } from "./parts";
 import { useWorkersQuery } from "./queries";
 
 export function WorkersTab() {
-	const open = useAgentsOpen();
+	const open = useFleetOpen();
 	const [state, setState] = useState("");
 	const workers = useWorkersQuery({ state });
 
@@ -38,7 +38,7 @@ export function WorkersTab() {
 					}
 				/>
 			) : (
-				<FleetReadState
+				<ReadState
 					loading={workers.isLoading}
 					error={workers.error}
 					what="the workers"

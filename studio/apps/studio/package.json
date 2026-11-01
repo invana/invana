@@ -29,6 +29,7 @@
 		"@invana-studio/explorer": "workspace:*",
 		"@invana-studio/iam": "workspace:*",
 		"@invana-studio/modeller": "workspace:*",
+		"@invana-studio/platform": "workspace:*",
 		"@invana-studio/projects": "workspace:*",
 		"@invana-studio/shell": "workspace:*",
 		"@invana-studio/ui": "workspace:*",

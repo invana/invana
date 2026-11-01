@@ -1,25 +1,25 @@
 /**
- * Agents › Workers — Pools with its tiles (or the empty state on an install
- * with none), Add workers walking Where → Pool → Join token with the secret
- * shown once (and not after a reload), and a pool row opening its pool tab.
+ * Fleet — Pools with its tiles (or the empty state on an install with none),
+ * off any Graph, with no Graph picker; Add workers walking Where → Pool → Join
+ * token with the secret shown once (and not after a reload), and a pool row
+ * opening its pool tab.
  */
 import { expect, test } from "@playwright/test";
 
-const GRAPH = process.env.E2E_GRAPH_PATH ?? "/u/admin/airways";
-
-test("Workers opens on Pools with its tiles", async ({ page }) => {
-	await page.goto(`${GRAPH}/agents/workers`);
-	await expect(page).toHaveURL(/\/agents\/workers/, { timeout: 30_000 });
+test("Fleet opens on Pools with its tiles and no Graph picker", async ({ page }) => {
+	await page.goto("/fleet");
+	await expect(page).toHaveURL(/\/fleet\/pools/, { timeout: 30_000 });
 	await expect(
 		page.getByText("Slots busy").first().or(page.getByText("No workers yet")),
 	).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByRole("tab", { name: "Join tokens" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Switch graph" })).toHaveCount(0);
 });
 
 test("Add workers walks to a join token and shows the secret once", async ({
 	page,
 }) => {
-	await page.goto(`${GRAPH}/agents/workers`);
+	await page.goto("/fleet/pools");
 	const add = page.getByRole("button", { name: "Add workers" }).first();
 	await expect(add).toBeVisible({ timeout: 30_000 });
 	test.skip(await add.isDisabled(), "Adding workers is an install admin's act");
@@ -50,7 +50,7 @@ test("Add workers walks to a join token and shows the secret once", async ({
 });
 
 test("a pool row opens its pool tab", async ({ page }) => {
-	await page.goto(`${GRAPH}/agents/workers`);
+	await page.goto("/fleet/pools");
 	await expect(
 		page.getByText("Slots busy").first().or(page.getByText("No workers yet")),
 	).toBeVisible({ timeout: 30_000 });

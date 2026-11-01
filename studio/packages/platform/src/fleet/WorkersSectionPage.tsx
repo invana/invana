@@ -1,17 +1,15 @@
 /**
- * **Workers** — pools of workers that run every agent's steps, at
- * `/agents/workers`. Four tabs: Pools · Workers · Capacity · Join tokens.
+ * **Workers** — pools of workers that run every agent's steps: Fleet's one
+ * page, at `/fleet/<tab>`. Four tabs: Pools · Workers · Capacity · Join tokens.
  *
  * *Add workers* opens the five-step modal whose step is `?add=`. Workers are
  * install-wide; members read, install admins add, drain and revoke.
  */
 
 import { useUpdateSearchParams } from "@invana-studio/core";
-import { DetailStatus } from "@invana-studio/ui";
+import { DetailStatus, SectionBody, SectionFrame } from "@invana-studio/ui";
 import { Plus } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { SectionBody, SectionPage } from "../sections/SectionPage";
-import type { SectionPageProps } from "../sections/spec";
 import {
 	ADD_STEPS,
 	type AddStep,
@@ -22,12 +20,19 @@ import { CapacityTab } from "./CapacityTab";
 import { PoolsTab } from "./PoolsTab";
 import { AdminButton } from "./parts";
 import { useOverviewQuery, usePoolsQuery } from "./queries";
+import { type FleetTab, WORKERS } from "./section";
 import { TokensTab } from "./TokensTab";
 import { WorkersTab } from "./WorkersTab";
 
 const ADD_PARAM = "add";
 
-export function WorkersSectionPage({ tab, onTab }: SectionPageProps) {
+export function WorkersSectionPage({
+	tab,
+	onTab,
+}: {
+	tab: FleetTab;
+	onTab: (tab: FleetTab) => void;
+}) {
 	const [search] = useSearchParams();
 	const update = useUpdateSearchParams();
 	const step = parseAddStep(search.get(ADD_PARAM));
@@ -52,10 +57,10 @@ export function WorkersSectionPage({ tab, onTab }: SectionPageProps) {
 
 	const totals = overview.data?.totals;
 	return (
-		<SectionPage
-			section="workers"
+		<SectionFrame
+			{...WORKERS}
 			tab={tab}
-			onTab={onTab}
+			onTab={(t) => onTab(t as FleetTab)}
 			chips={
 				totals && pools.data ? (
 					<DetailStatus>{`${pools.data.total} pools · ${totals.workers} workers`}</DetailStatus>
@@ -86,6 +91,6 @@ export function WorkersSectionPage({ tab, onTab }: SectionPageProps) {
 					onClose={() => setStep(null)}
 				/>
 			) : null}
-		</SectionPage>
+		</SectionFrame>
 	);
 }

@@ -21,10 +21,9 @@ import {
 import { formatGrouped, useUpdateSearchParams } from "@invana-studio/core";
 import { DetailStatus, PanelSection } from "@invana-studio/ui";
 import { useContext, useState } from "react";
-import { AgentsOpenContext } from "../open";
-import { SECTIONS } from "../sections/spec";
 import { stateLine } from "./CapacityTab";
 import { DrainButton } from "./DrainButton";
+import { FleetOpenContext } from "./open";
 import { EventsCard } from "./PoolsTab";
 import { labelsText, StateChips, span, WorkersTable } from "./parts";
 import {
@@ -33,6 +32,7 @@ import {
 	usePoolQuery,
 	useWorkersQuery,
 } from "./queries";
+import { WORKERS } from "./section";
 import { TokensTab } from "./TokensTab";
 
 const TABS = [
@@ -82,7 +82,7 @@ export function WorkerPoolPage({
 	pool: string;
 	onOpenWorker: (name: string) => void;
 }) {
-	const opener = useContext(AgentsOpenContext);
+	const opener = useContext(FleetOpenContext);
 	const record = usePoolQuery(pool);
 	const drain = useDrainPoolMutation();
 	const update = useUpdateSearchParams();
@@ -90,7 +90,7 @@ export function WorkerPoolPage({
 	const [state, setState] = useState("");
 	const p = record.data;
 	const workers = useWorkersQuery({ pool: p?.id ?? "", state });
-	const Icon = SECTIONS.workers.icon;
+	const Icon = WORKERS.icon;
 
 	if (record.isLoading)
 		return (
@@ -115,10 +115,10 @@ export function WorkerPoolPage({
 				crumbs={[
 					opener
 						? {
-								label: SECTIONS.workers.label,
-								onClick: () => opener.section("workers", "pools"),
+								label: WORKERS.label,
+								onClick: () => opener.tab("pools"),
 							}
-						: SECTIONS.workers.label,
+						: WORKERS.label,
 					p.name,
 				]}
 				chips={

@@ -48,5 +48,3 @@ export { SkillFlowWidget } from "./skills/boards/SkillFlowWidget";
 export { ruleTitle, SKILL_ACTIONS, when } from "./skills/boards/shared";
 export { useSkillsQuery } from "./skills/queries";
 export { SkillBoardPage } from "./skills/SkillBoardPage";
-export { WorkerPage } from "./workers/WorkerPage";
-export { WorkerPoolPage } from "./workers/WorkerPoolPage";
