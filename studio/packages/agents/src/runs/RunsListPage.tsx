@@ -1,5 +1,5 @@
 /**
- * **Runs** — every root run in the Graph, newest first, at `/agents/runs`
+ * **Runs** — every root run in the Graph, newest first, at `/activity/runs`
  * (the-run-page.md › One runs list).
  *
  * *As a reviewer or an operator, I want every run in one list, so that I know
