@@ -202,8 +202,10 @@ function Arrived({ pool, joins }: { pool: PoolRow; joins: number }) {
 				<CircleCheck className="size-4" />
 				<AlertDescription>
 					{joins} worker{joins === 1 ? "" : "s"} joined{" "}
-					<span className="font-medium">{fresh.name}</span> — it now has{" "}
-					{fresh.workers} workers and {fresh.slots} slots.
+					<span className="font-medium">{fresh.name}</span>
+					{fresh.workers > 0
+						? ` — it now has ${fresh.workers} worker${fresh.workers === 1 ? "" : "s"} and ${fresh.slots} slots.`
+						: " — they are starting; the pool counts them when they report."}
 				</AlertDescription>
 			</Alert>
 			{workers.data ? (

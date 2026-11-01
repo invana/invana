@@ -115,10 +115,10 @@ export function WorkerPoolPage({
 				crumbs={[
 					opener
 						? {
-								label: WORKERS.label,
+								label: "Pools",
 								onClick: () => opener.tab("pools"),
 							}
-						: WORKERS.label,
+						: "Pools",
 					p.name,
 				]}
 				chips={

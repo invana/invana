@@ -148,7 +148,9 @@ function workerColumns(showPool: boolean): ColumnDef<WorkerRow>[] {
 			id: "worker",
 			header: "Worker",
 			cell: ({ row }) => (
-				<TypographyInlineCode>{row.original.name}</TypographyInlineCode>
+				<TypographyInlineCode className="whitespace-nowrap">
+					{row.original.name}
+				</TypographyInlineCode>
 			),
 		},
 	];

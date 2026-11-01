@@ -14,6 +14,9 @@ import {
 	MetricTile,
 	RecordHeader,
 	Spinner,
+	Tabs,
+	TabsList,
+	TabsTrigger,
 	TypographyInlineCode,
 } from "@invana/ui";
 import { PanelSection } from "@invana-studio/ui";
@@ -30,7 +33,7 @@ import {
 	whenOf,
 } from "./parts";
 import { useDrainWorkerMutation, useWorkerQuery } from "./queries";
-import { WORKERS } from "./section";
+import { FLEET_TABS, type FleetTab, WORKERS } from "./section";
 import type { RunningStep } from "./types";
 
 const stepColumns: ColumnDef<RunningStep>[] = [
@@ -103,10 +106,10 @@ export function WorkerPage({
 				crumbs={[
 					opener
 						? {
-								label: WORKERS.label,
+								label: "Pools",
 								onClick: () => opener.tab("pools"),
 							}
-						: WORKERS.label,
+						: "Pools",
 					{ label: w.pool, onClick: () => onOpenPool(w.pool) },
 					w.name,
 				]}
@@ -131,6 +134,22 @@ export function WorkerPage({
 					) : null
 				}
 			/>
+			{opener ? (
+				<Tabs
+					size="sm"
+					value="pools"
+					onValueChange={(v) => opener.tab(v as FleetTab)}
+					className="px-3.5 pt-2"
+				>
+					<TabsList aria-label="Fleet sections">
+						{FLEET_TABS.map((t) => (
+							<TabsTrigger key={t.key} value={t.key}>
+								{t.label}
+							</TabsTrigger>
+						))}
+					</TabsList>
+				</Tabs>
+			) : null}
 			<div className="min-h-0 flex-1 overflow-y-auto p-3.5">
 				<div className="flex flex-col gap-2.5">
 					<MetricGrid minTileWidth={160}>
@@ -164,9 +183,11 @@ export function WorkerPage({
 								getRowId={(row) => `${row.run_id}:${row.function}`}
 								emptyState={
 									w.note ??
-									(w.slots_busy > 0
-										? "No step reported to this engine"
-										: "Nothing — it is idle")
+									(w.state === "lost" || w.state === "stopped"
+										? "Nothing running"
+										: w.slots_busy > 0
+											? "No step reported to this engine"
+											: "Nothing — it is idle")
 								}
 							/>
 						</PanelSection>
