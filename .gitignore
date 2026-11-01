@@ -90,3 +90,6 @@ studio/apps/*/blob-report/
 # local agent skills (installed per machine)
 .agents/
 skills-lock.json
+
+# Agent hand-off prompts and their session logs
+.handoffs/
