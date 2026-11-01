@@ -4,7 +4,7 @@ import { datasets } from "@invana-studio/datasets";
 import { explorer } from "@invana-studio/explorer";
 import { iam } from "@invana-studio/iam";
 import { modeller } from "@invana-studio/modeller";
-import { fleet } from "@invana-studio/platform";
+import { fleet, settings } from "@invana-studio/platform";
 import { projects } from "@invana-studio/projects";
 
 /**
@@ -15,6 +15,7 @@ export const products: ProductDefinition[] = [
 	datasets,
 	agents,
 	fleet,
+	settings,
 	modeller,
 	explorer,
 	projects,

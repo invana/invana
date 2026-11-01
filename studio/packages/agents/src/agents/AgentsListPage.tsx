@@ -37,11 +37,6 @@ import {
 	StatusDot,
 } from "@invana/ui";
 import { useListParams } from "@invana-studio/core";
-import { agentTone, FilterSelect } from "@invana-studio/ui";
-import { useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useFleetPerformanceQuery } from "../fleet/queries";
-import type { PerformanceRow } from "../fleet/types";
 import {
 	chipsOf,
 	FilteredEmpty,
@@ -50,7 +45,12 @@ import {
 	matchCount,
 	PAGE,
 	setOne,
-} from "../lists";
+} from "@invana-studio/shell";
+import { agentTone, FilterSelect } from "@invana-studio/ui";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useFleetPerformanceQuery } from "../fleet/queries";
+import type { PerformanceRow } from "../fleet/types";
 import { useAgentsOpen } from "../open";
 import { FleetReadState, pct, tokens } from "../overview/fleetParts";
 import { SectionBody, SectionPage } from "../sections/SectionPage";

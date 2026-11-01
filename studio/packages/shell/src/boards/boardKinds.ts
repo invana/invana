@@ -48,7 +48,6 @@ import {
 	Orbit,
 	Pencil,
 	Play,
-	Plug,
 	Quote,
 	ScrollText,
 	Settings,
@@ -192,7 +191,6 @@ export type DeclaredKind =
 	| "stitches"
 	| "project"
 	| "decisions"
-	| "plugin"
 	| "function"
 	| "template"
 	| "policy"
@@ -444,17 +442,6 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		// Switching the `leftNav` to Decisions opens it.
 		panel: "decisions",
 		subject: "the graph's slug",
-	},
-	// A plugin's page — its functions, skills and plans. Studio-only and
-	// install-level, like the registry it reads; titled with the plugin's name.
-	plugin: {
-		kind: "plugin",
-		renders: "declared",
-		label: "Plugin",
-		icon: Plug,
-		// A row in Functions › Plugins.
-		panel: "functions",
-		subject: "a plugin name",
 	},
 	// A function's manifest. Studio-only; titled with its key.
 	function: {

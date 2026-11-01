@@ -18,9 +18,9 @@
 import { type ColumnDef, DataTable } from "@invana/tables";
 import { Badge, EmptyState, SearchInput, SegmentedControl } from "@invana/ui";
 import { useListParams, useUpdateSearchParams } from "@invana-studio/core";
+import { chipsOf, FilteredEmpty, ListStrip } from "@invana-studio/shell";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { chipsOf, FilteredEmpty, ListStrip } from "../lists";
 import { useAgentsOpen } from "../open";
 import { FleetReadState, pct, tokens } from "../overview/fleetParts";
 import { P95Cell } from "./agentCells";

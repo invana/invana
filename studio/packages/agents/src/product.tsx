@@ -97,12 +97,6 @@ export const agents: ProductDefinition = {
 			to: "functions/templates",
 		},
 		{
-			id: "plugins",
-			label: "Plugins",
-			keywords: ["registry", "tools"],
-			to: "functions/plugins",
-		},
-		{
 			id: "mcp-servers",
 			label: "MCP servers",
 			keywords: ["connections", "mcp", "tools"],
@@ -123,11 +117,7 @@ export const agents: ProductDefinition = {
 				level("performance", "Performance", tabs("skills", "plans", "llms")),
 				level("agents", "Agents"),
 				level("skills", "Skills"),
-				level(
-					"functions",
-					"Functions",
-					tabs("plans", "promoted", "templates", "plugins"),
-				),
+				level("functions", "Functions", tabs("plans", "promoted", "templates")),
 				level("connections", "Connections", tabs("server", "mcp")),
 				// The endpoint's crumb is its name, which the host reads; the id is no label.
 				level("llms", "LLMs", [level(":provider")]),

@@ -40,10 +40,6 @@ import {
 	useListParams,
 	useMembersQuery,
 } from "@invana-studio/core";
-import { FilterSelect } from "@invana-studio/ui";
-import { useMemo } from "react";
-import { RUN_FROM } from "../agents/agentParts";
-import { useAgentsQuery } from "../agents/queries";
 import {
 	chipsOf,
 	EVERY,
@@ -53,7 +49,11 @@ import {
 	matchCount,
 	PAGE,
 	setOne,
-} from "../lists";
+} from "@invana-studio/shell";
+import { FilterSelect } from "@invana-studio/ui";
+import { useMemo } from "react";
+import { RUN_FROM } from "../agents/agentParts";
+import { useAgentsQuery } from "../agents/queries";
 import { useAgentsOpen } from "../open";
 import { FleetReadState, tokens } from "../overview/fleetParts";
 import { SectionBody, SectionPage } from "../sections/SectionPage";

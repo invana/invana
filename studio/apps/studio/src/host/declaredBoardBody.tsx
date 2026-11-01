@@ -6,7 +6,6 @@ import {
 	PlanBoardPage,
 	PlanExportPage,
 	PlanVersionsPage,
-	PluginPage,
 	RunPage,
 	SkillBoardPage,
 	TemplatePage,
@@ -341,20 +340,8 @@ export function declaredBoardContent(
 		);
 	}
 
-	// The plugin registry's pages are install-level; a function's page also
-	// reads the Graph's catalogue for who uses it and how it fans out. A
-	// function on a plugin opens beside it, and back.
-
-	if (board.kind === "plugin") {
-		return (
-			<PluginPage
-				name={board.subjectId}
-				onOpenFunction={(key) =>
-					openBoard({ kind: "function", subjectId: key })
-				}
-			/>
-		);
-	}
+	// A function's page reads the Graph's catalogue for who uses it and how it
+	// fans out; its plugin opens in Settings, off the Graph.
 
 	if (board.kind === "function") {
 		return (
@@ -362,7 +349,6 @@ export function declaredBoardContent(
 				taskKey={board.subjectId}
 				username={username as string}
 				graphSlug={graphSlug as string}
-				onOpenPlugin={(name) => openBoard({ kind: "plugin", subjectId: name })}
 				onOpenFunction={(key) =>
 					openBoard({ kind: "function", subjectId: key })
 				}
@@ -512,8 +498,7 @@ export function boardTitle(board: OpenBoard, names: BoardTitleNames): string {
 							BOARD_KINDS[board.kind].label)
 						: board.kind === "project"
 							? (projectNameByKey.get(board.subjectId) ?? board.subjectId)
-							: board.kind === "plugin" ||
-									board.kind === "function" ||
+							: board.kind === "function" ||
 									board.kind === "policy" ||
 									board.kind === "iam_group"
 								? board.subjectId

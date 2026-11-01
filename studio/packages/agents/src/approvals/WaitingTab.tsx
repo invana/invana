@@ -23,11 +23,11 @@ import {
 } from "@invana/ui";
 import { useAuth, useListParams } from "@invana-studio/core";
 import type { Approval } from "@invana-studio/shell";
+import { filterValue, PAGE, setOne } from "@invana-studio/shell";
 import { FormError } from "@invana-studio/ui";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { ActorChain } from "../ledger/ledgerParts";
-import { filterValue, PAGE, setOne } from "../lists";
 import { useAgentsOpen } from "../open";
 import { FleetReadState } from "../overview/fleetParts";
 import { AskDialog } from "./AskDialog";

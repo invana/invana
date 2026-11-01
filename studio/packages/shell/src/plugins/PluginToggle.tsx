@@ -14,10 +14,12 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
-import { useAuth } from "@invana-studio/core";
+import {
+	type PluginBase,
+	useAuth,
+	useSetPluginEnabledMutation,
+} from "@invana-studio/core";
 import { DetailStatus } from "@invana-studio/ui";
-import { useSetPluginEnabledMutation } from "./queries";
-import type { PluginBase } from "./types";
 
 /** Why a person without the role cannot take a registry act. */
 export const NEEDS_INSTALL_ADMIN = "Needs the install Admin role";

@@ -105,7 +105,6 @@ export const SECTIONS: Record<AgentsSectionKey, SectionSpec> = {
 			{ key: "plans", label: "Packaged plans" },
 			{ key: "promoted", label: "Promoted plans" },
 			{ key: "templates", label: "Templates" },
-			{ key: "plugins", label: "Plugins" },
 		],
 	},
 	connections: {

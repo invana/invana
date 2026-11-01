@@ -4,3 +4,4 @@
  * **Settings**, the install's configuration. Two `ProductDefinition`s.
  */
 export { fleet } from "./fleet/product";
+export { settings } from "./settings/product";

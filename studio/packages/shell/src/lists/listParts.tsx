@@ -1,5 +1,5 @@
 /**
- * What every list in this package shares: the engine searches, filters, sorts
+ * What every product's list shares: the engine searches, filters, sorts
  * and counts it, the URL carries its filters, and the browser never narrows a
  * row (list-contract.md).
  *

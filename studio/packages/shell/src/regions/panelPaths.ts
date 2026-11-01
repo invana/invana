@@ -91,7 +91,6 @@ const PANEL_PATHS: readonly PanelPath[] = [
 		panel: "functions",
 		section: "templates",
 	},
-	{ path: "agents/functions/plugins", panel: "functions", section: "plugins" },
 	{
 		path: "agents/connections/server",
 		panel: "connections",

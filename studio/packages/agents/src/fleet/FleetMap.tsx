@@ -47,12 +47,12 @@ import {
 	type LayeredNode,
 } from "@invana-studio/canvases";
 import { useUpdateSearchParams } from "@invana-studio/core";
+import { PAGE } from "@invana-studio/shell";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Agent } from "../agents/types";
 import { namespaceOf } from "../functions/shared";
-import { PAGE } from "../lists";
 import { useAgentsOpen } from "../open";
 import { FleetReadState } from "../overview/fleetParts";
 import { useSkillPlaybooksQuery, useSkillsQuery } from "../skills/queries";

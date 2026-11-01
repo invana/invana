@@ -20,7 +20,11 @@ import {
 	ItemDescription,
 	ItemTitle,
 } from "@invana/ui";
-import { type ListQuery, useGraphQuery } from "@invana-studio/core";
+import {
+	type ListQuery,
+	useGraphQuery,
+	usePluginsQuery,
+} from "@invana-studio/core";
 import type { ReactNode } from "react";
 import { useAgentsQuery } from "../agents/queries";
 import { useAsksQuery } from "../approvals/queries";
@@ -29,7 +33,6 @@ import { useLedgerStatsQuery } from "../ledger/queries";
 import { useLLMProvidersQuery } from "../llms/queries";
 import { useAgentsOpen } from "../open";
 import { useCatalogueQuery } from "../plans/queries";
-import { usePluginsQuery } from "../plugins/queries";
 import { useRunsTilesQuery } from "../runs/queries";
 import { type AgentsSectionKey, SECTIONS } from "../sections/spec";
 import { useSkillsQuery } from "../skills/queries";

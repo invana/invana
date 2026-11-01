@@ -91,6 +91,16 @@ export * from "./components/ProtectedRoute";
 export * from "./components/SaturationBridge";
 export * from "./components/ThemeSyncBridge";
 export { CanonicalRoute, graphRoutes } from "./graphRoutes";
+export {
+	chipsOf,
+	EVERY,
+	FilteredEmpty,
+	filterValue,
+	ListStrip,
+	matchCount,
+	PAGE,
+	setOne,
+} from "./lists/listParts";
 export * from "./pages/auth/LoginPage";
 export * from "./pages/ErrorPage";
 export { GraphConnectPage } from "./pages/graphs/GraphConnectPage";
@@ -99,10 +109,14 @@ export { PlatformEventsPage } from "./pages/platform/PlatformEventsPage";
 export * from "./pages/settings/ProfileSettingsPage";
 export { useOpenPalette } from "./palette/CommandPalette";
 export {
-	type PlatformRecordKind,
 	PlatformWorkbook,
 	useOpenPlatformRecord,
 } from "./platform/PlatformWorkbook";
+export {
+	NEEDS_INSTALL_ADMIN,
+	PluginStateChip,
+	PluginToggle,
+} from "./plugins/PluginToggle";
 export { useAssistantShown } from "./preferences";
 export * from "./products";
 export {

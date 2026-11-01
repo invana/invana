@@ -23,7 +23,7 @@ import { useSearchParams } from "react-router-dom";
 const PAGE = "page";
 
 /** One kind of record a platform product opens as a tab. */
-export interface PlatformRecordKind {
+interface PlatformRecordKind {
 	icon: ProductIcon;
 	/** The tab's title; the record's id when absent. */
 	title?: (id: string) => string;

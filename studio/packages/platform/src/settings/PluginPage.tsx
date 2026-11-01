@@ -1,13 +1,13 @@
 /**
- * A plugin's page — `plugin:<name>` in `mainSection`, the Plugins stack
- * beside it.
+ * A plugin's page — Settings › Plugins, `?page=plugin:<name>`, a tab beside
+ * the list.
  *
  * *As a builder, I want one plugin in full — the functions it declares, the
  * skills and plans it brings, and whether it may run — so that I know what a
  * plan gets by naming its functions.*
  *
  * A record header with the plugin's kind, state, version and function count,
- * then two columns: its functions (each opens `function:<key>`) and the
+ * then two columns: its functions (each opens its page when the caller can) and the
  * skills it brings on the left; what it needs to run — the pip extra and the
  * secret names a worker may resolve — and the plans it brings on the right.
  * Enable and Disable act only on a plugin the engine marks `switchable`, and
@@ -30,25 +30,28 @@ import {
 	TableRow,
 	TypographyInlineCode,
 } from "@invana/ui";
+import {
+	usePluginQuery,
+	useSetPluginEnabledMutation,
+} from "@invana-studio/core";
+import { PluginStateChip, PluginToggle } from "@invana-studio/shell";
 import { DetailStatus, FormError, PanelSection } from "@invana-studio/ui";
-import { useContext } from "react";
-import { AgentsOpenContext } from "../open";
-import { SECTIONS } from "../sections/spec";
-import { PluginStateChip, PluginToggle } from "./PluginToggle";
-import { usePluginQuery, useSetPluginEnabledMutation } from "./queries";
+import { PLUGINS } from "./section";
 
 export function PluginPage({
 	name,
+	onOpenList,
 	onOpenFunction,
 }: {
 	name: string;
+	/** Back to every plugin. */
+	onOpenList: () => void;
 	onOpenFunction?: (key: string) => void;
 }) {
 	const plugin = usePluginQuery(name);
 	const toggle = useSetPluginEnabledMutation(name);
-	const opener = useContext(AgentsOpenContext);
 	const p = plugin.data;
-	const Icon = SECTIONS.functions.icon;
+	const Icon = PLUGINS.icon;
 
 	if (plugin.isLoading)
 		return (
@@ -72,15 +75,7 @@ export function PluginPage({
 			<RecordHeader
 				variant="page"
 				icon={<Icon />}
-				crumbs={[
-					opener
-						? {
-								label: SECTIONS.functions.label,
-								onClick: () => opener.section("functions", "plugins"),
-							}
-						: SECTIONS.functions.label,
-					p.name,
-				]}
+				crumbs={[{ label: PLUGINS.label, onClick: onOpenList }, p.name]}
 				chips={
 					<>
 						<DetailStatus>{p.kind}</DetailStatus>

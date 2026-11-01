@@ -14,6 +14,7 @@ import {
 } from "@invana-studio/agents";
 import type { OpenBoard } from "@invana-studio/shell";
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import type { useBoardPage } from "@/host/useBoardPage";
 import {
 	type SectionTabs,
@@ -61,20 +62,25 @@ export function useAgentsSections({
 } {
 	const tabs = useSectionTabs(AGENTS_TABS, deps);
 	const { goTo } = tabs;
+	const navigate = useNavigate();
 
 	const openers = useMemo<AgentsOpen>(
 		() => ({
 			agent: (id) => openBoard({ kind: "agent", subjectId: id }),
 			skill: (id) => openBoard({ kind: "skill", subjectId: id }),
 			func: (key) => openBoard({ kind: "function", subjectId: key }),
-			plugin: (name) => openBoard({ kind: "plugin", subjectId: name }),
+			// A plugin is the install's: its page is in Settings, off the Graph.
+			plugin: (name) =>
+				navigate(
+					`/settings/plugins?page=${encodeURIComponent(`plugin:${name}`)}`,
+				),
 			plan: (id) => openBoard({ kind: "plan_runs", subjectId: id }),
 			template: (id) => openBoard({ kind: "template", subjectId: id }),
 			run: (id, stepId) =>
 				openBoard({ kind: "run", subjectId: id, runId: id, stepId }),
 			section: (key, tab) => goTo(key, tab),
 		}),
-		[openBoard, goTo],
+		[openBoard, goTo, navigate],
 	);
 
 	const pages =
