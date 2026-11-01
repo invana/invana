@@ -65,7 +65,7 @@ export const router = createBrowserRouter([
 			{ index: true, element: <Navigate to="/graphs" replace /> },
 			{ path: "graphs", element: <GraphsListPage /> },
 			{ path: "graphs/new", element: <GraphConnectPage /> },
-			{ path: "settings/profile", element: <ProfileSettingsPage /> },
+			{ path: "profile", element: <ProfileSettingsPage /> },
 			// Platform-admin surfaces (superuser-only — gated inside the page
 			// component via a direct user.is_superuser check). Lives under
 			// /platform/* to avoid the /admin namespace collision with starlette-admin.

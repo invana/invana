@@ -68,6 +68,9 @@ export const agents: ProductDefinition = {
 	tagline: "Build, tune, watch",
 	icon: SECTIONS.agents.icon,
 	scope: "graph",
+	// Listed with the platform, for builders, until the Agent Builder takes its row.
+	group: "platform",
+	audience: "builders",
 	landing: "home",
 	nav: {
 		groups: [
