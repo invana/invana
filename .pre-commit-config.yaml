@@ -52,6 +52,13 @@ repos:
   # Each runs only when the pushed commits touch its area.
   - repo: local
     hooks:
+      - id: specs-check
+        name: product specs follow the standard format (docs/specs)
+        entry: python3 scripts/specs/check.py
+        language: system
+        pass_filenames: false
+        files: ^(docs/specs/|scripts/specs/)
+
       - id: python-ruff-all
         name: ruff check and format (engine + integrations)
         entry: bash -c 'cd engine && uv run ruff check . ../integrations && uv run ruff format --check . ../integrations'
