@@ -48,7 +48,7 @@ and docs follow it.
 | Part | Stack |
 |---|---|
 | Engine | Python 3.14 · FastAPI + uvicorn (async) · uv · Ruff · pytest + pytest-asyncio + pytest-cov · SQLAlchemy async (SQLite dev, PostgreSQL prod) · JWT + OAuth2/SSO |
-| Studio | React 19 + Vite · pnpm · TailwindCSS 4 · `@invana/design-kit` (shadcn) — use it, never reimplement · `@invana/canvas` (PixiJS 8, WebGPU + WebGL) · Zustand + TanStack Query · Biome · Vitest + Testing Library + Playwright · CodeMirror 6 |
+| Studio | React 19 + Vite · pnpm · TailwindCSS 4 · `@invana/design-kit` (shadcn) · `@invana/canvas` (PixiJS 8, WebGPU + WebGL) · Zustand + TanStack Query · Biome · Vitest + Testing Library + Playwright · CodeMirror 6 |
 | Integrations | `integrations/invana-{db}/` — an independent pip package each (neo4j, memgraph, arcadedb, janusgraph, neptune, tinkergraph), own `pyproject.toml`, `.venv` and tests, depending on `invana` |
 | Infrastructure | GitHub Actions · pre-commit (ruff, biome, commitizen) · unified SemVer + CalVer tags · changesets · multi-target Dockerfile (engine, studio) on Docker Hub (`invana/engine`, `invana/studio`) · MkDocs Material |
 
@@ -74,8 +74,10 @@ databases with a vector index. What Invana does for its users is `README.md` ›
 
 ## Design rules
 
-Every screen and board is composed from `@invana/design-kit` and `@invana/canvas`, tokens only; a missing component is
-built in the kit first. The rules are the `build-studio` skill; how a board is drawn is `design-story`.
+Every screen and board is composed from `@invana/design-kit` and `@invana/canvas`, tokens only. A component the kit
+lacks is built in design-kit first, with a story — never in `studio/`; only a Studio-only composition of `@invana/*` and
+tokens may live in `@invana-studio/ui`. Graph rendering is `@invana/canvas` alone — no PixiJS code in Studio. The rules
+are the `build-studio` skill; how a board is drawn is `design-story`.
 
 ## Rules
 
@@ -90,13 +92,17 @@ built in the kit first. The rules are the `build-studio` skill; how a board is d
 6. Coverage target: 80% minimum for both engine and studio.
 7. Don't mock the tests, unless asked, always test using graph databases.
 8. Every user-facing change requires a changeset.
-9. Studio uses `@invana/design-kit` for all UI components — don't create custom components unless absolutely necessary. A component Studio needs and the kit lacks is built in design-kit, with a story, not in `studio/`. The exception is a Studio-only composition of `@invana/*` and tokens may live in `@invana-studio/ui`. See **Design rules**.
-10. Studio uses `@invana/canvas` for all graph rendering — no PixiJS code in studio.
+9. Studio UI components — **Design rules** above.
+10. Graph rendering — **Design rules** above.
 11. **Never commit, push or publish automatically.** Only when the current turn asks for it; an earlier ask never
     carries over, and finishing a task is not an ask.
 12. **Short on columns, full on modules** — one-line column comments, full docstrings, no decision ids in code (`build-feature` §7).
 13. **The backend owns every number** — the engine stores every metric when the fact settles; Studio formats, never derives (`build-feature` §7).
 14. **`docs/` never names `.claude/`.** Nothing under `docs/` links to or cites a path in `.claude/` — no agent, skill, hook or team file. `docs/` describes the product; how the team builds it stays in `.claude/`.
+15. **Say it once, simply (DRY · KISS).** Every rule, fact and procedure has one home — the file that owns it: this
+    file routes, a skill holds its procedure, `TEAM.md` the team, `specs/` the product. Everywhere else links to that
+    home and never restates it; two copies drift into two answers. Prefer the simplest thing that works — fewer files,
+    rules and words; no layer, option or abstraction without a present need.
 
 ## Hand-off at 300k tokens
 
