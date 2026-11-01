@@ -109,3 +109,15 @@ test("A record with no acts says so", async ({ page }) => {
 		page.getByText("No act on this record in the window"),
 	).toBeVisible({ timeout: 30_000 });
 });
+
+test("A ledger row opens its drawer and the row rides the URL", async ({
+	page,
+}) => {
+	await page.goto(LEDGER);
+	await expect(page.getByText("append-only", { exact: true })).toBeVisible({
+		timeout: 30_000,
+	});
+	await page.locator("tbody tr").first().click();
+	await expect(page).toHaveURL(/[?&]row=/);
+	await expect(page.getByLabel(/^Ledger row/)).toBeVisible();
+});
