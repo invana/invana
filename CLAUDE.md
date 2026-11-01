@@ -41,6 +41,7 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 | **product-manager** · Opus | What and why: products, features, user stories, acceptance criteria, journeys — and runs the team, as the session | `docs/specs/` · `docs/products/` · `for-developers/` | `docs/specs/` only |
 | **designer** · Opus | How it looks: the boards a spec names, from `@invana/design-kit` only; a new or changed component is a request, Ravi's call | The story's spec and the design language | The canvas only — never a spec or code |
 | **coder** · Opus | How it is built: engine, Studio and approved design-kit components | The spec's stories and criteria, the feature file's engine shapes | Code, tests, changesets |
+| **security** · Opus | That it is safe: threat models for sensitive specs, change and release audits, open-source SAST · SCA · secrets · DAST · LLM red-team, a fix suggested per finding | Specs, the change, the built images | Reports only |
 | **qa** · Sonnet | That it works and is right: pass 1 tests (backend, frontend, end to end), evals, code review; pass 2 design QA | Every acceptance criterion, the change, the boards | Tests and reports only |
 
 | Rule | Detail |

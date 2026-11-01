@@ -69,7 +69,7 @@ docs/site/
 
 # ─── Design canvas cache (scripts/design-pull.py) ───
 .design/
-.codereviews/
+.agent-reports/
 
 # ─── pnpm's local content-addressable store (created by `pnpm add` in studio/) ───
 studio/.pnpm-store/
