@@ -94,3 +94,6 @@ skills-lock.json
 
 # Agent hand-off prompts and their session logs
 .handoffs/
+
+# Live session status for the project dashboard (hooks write it)
+.claude/team/.live/

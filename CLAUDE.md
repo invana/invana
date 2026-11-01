@@ -48,7 +48,8 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 
 | Agent | Owns | Reads | Writes |
 |---|---|---|---|
-| **product-manager** · Opus | What and why: products, features, user stories, acceptance criteria, journeys — and runs the team, as the session | `docs/specs/` · `docs/products/` · `for-developers/` | `docs/specs/` only |
+| **product-manager** · Opus | What and why: products, features, user stories, acceptance criteria, journeys; creates a project when asked — and runs the team, as the session | `docs/specs/` · `docs/products/` · `for-developers/` | `docs/specs/` · `.claude/team/projects/` |
+| **project-lead** · Sonnet | Getting a project done: starts and watches `/run-project`, triages blocked phases, batches questions — as the session | The project, its Log, reports, the runner log | The project's *Questions for Ravi* · reports |
 | **designer** · Opus | How it looks: the boards a spec names, from `@invana/design-kit` only; a new or changed component is a request, Ravi's call | The story's spec and the design language | The canvas only — never a spec or code |
 | **coder** · Opus | How it is built: engine, Studio and approved design-kit components | The spec's stories and criteria, the feature file's engine shapes | Code, tests, changesets |
 | **security** · Opus | That it is safe: threat models for sensitive specs, change and release audits, open-source SAST · SCA · secrets · DAST · LLM red-team, a fix suggested per finding | Specs, the change, the built images | Reports only |
@@ -60,6 +61,7 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 | Ravi reviews twice | The full spec before design (→ `specified`), the boards before code (→ `designed`). The spec names every board; the designer draws them |
 | Two lanes | A fix that restores existing criteria and boards goes straight to the coder; anything that changes a criterion, board or access takes the full flow (`.claude/team/TEAM.md` §2) |
 | Criteria are the contract | The coder builds them, QA proves each one by its ID (`MO-17.2`) and reviews the code and screens against them |
+| Projects | Multi-phase work is a project in `.claude/team/projects/<name>/project.md` — the PM writes it, Ravi approves it, the project-lead runs it with `/run-project` (one fresh session per phase step, hand-off at 300k), `/project-dashboard` shows it |
 | Breaking changes are asked | Changing a designed story's criteria, removing a story, reversing a decision or moving a feature waits for Ravi |
 | One standard for everyone | Anyone collaborating — person or agent — writes specs through `/product-spec` or the product-manager, and draws stories through `/design-story` or the designer, never freehand |
 
