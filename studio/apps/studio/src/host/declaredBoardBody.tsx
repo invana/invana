@@ -34,7 +34,6 @@ import {
 	BOARD_KINDS,
 	boardPageId,
 	type OpenBoard,
-	RunsBoardPage,
 	runAddress,
 } from "@invana-studio/shell";
 import type { Dispatch, SetStateAction } from "react";
@@ -251,19 +250,6 @@ export function declaredBoardContent(
 	if (board.kind === "requests") {
 		return (
 			<RequestsPage
-				username={username as string}
-				graphSlug={graphSlug as string}
-			/>
-		);
-	}
-
-	// The agent's page — the one declared page that edits. It
-	// reads no trace, so it takes no `board.runId`.
-	// The journal drawn wide. It binds to the Graph, not to a run,
-	// so it takes no `board.runId`.
-	if (board.kind === "runs") {
-		return (
-			<RunsBoardPage
 				username={username as string}
 				graphSlug={graphSlug as string}
 			/>

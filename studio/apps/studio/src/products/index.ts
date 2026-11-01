@@ -1,3 +1,4 @@
+import { activity } from "@invana-studio/activity";
 import { agents } from "@invana-studio/agents";
 import type { ProductDefinition } from "@invana-studio/core";
 import { datasets } from "@invana-studio/datasets";
@@ -19,5 +20,6 @@ export const products: ProductDefinition[] = [
 	modeller,
 	explorer,
 	projects,
+	activity,
 	iam,
 ];

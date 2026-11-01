@@ -315,7 +315,7 @@ export function ModelsPage({
 		growth: {
 			canWrite,
 			// A load is a run, so it lands on the Runs journal.
-			onBringDataIn: () => set({}, { panel: "runs" }),
+			onBringDataIn: () => set({}, { panel: "activity-runs" }),
 			onSeeTypes: () => set({ open: true }),
 			onOpenRun: (runId) => onOpenRun?.(runId),
 		},

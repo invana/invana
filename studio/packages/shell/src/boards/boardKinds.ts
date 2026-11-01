@@ -169,7 +169,6 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
  * as six fields nobody fills in.
  */
 export type DeclaredKind =
-	| "runs"
 	| "run"
 	| "task_run"
 	| "plan_runs"
@@ -211,24 +210,13 @@ export interface DeclaredKindSpec {
 }
 
 export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
-	// The journal drawn wide. Studio-only, like `agent`: it binds to
-	// the Graph rather than to a record, so it offers no `Save report`.
-	runs: {
-		kind: "runs",
-		renders: "declared",
-		label: "Runs",
-		icon: LayoutDashboard,
-		// `Board` on the Runs panel's header.
-		panel: "runs",
-		subject: "the graph's slug",
-	},
 	run: {
 		kind: "run",
 		renders: "declared",
 		label: "Run",
 		icon: Play,
-		// `More` on a run in the Runs panel.
-		panel: "runs",
+		// A row of Activity › Runs.
+		panel: "activity-runs",
 		subject: "a root task_runs.id",
 	},
 	plan_runs: {
@@ -241,7 +229,7 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		subject: "a flows.id",
 	},
 	// `⋯` on the plan page — records, not readings over a window, so
-	// Studio-only like `runs`: none offers `Save report`.
+	// Studio-only like `agent`: none offers `Save report`.
 	plan_versions: {
 		kind: "plan_versions",
 		renders: "declared",
@@ -272,7 +260,7 @@ export const DECLARED_KINDS: Record<DeclaredKind, DeclaredKindSpec> = {
 		label: "Step",
 		icon: SquareActivity,
 		// A task on the run board's flow — never a list row of its own.
-		panel: "runs",
+		panel: "activity-runs",
 		subject: "one attempt of a task — a child task_runs.id",
 	},
 	// the same question under two worlds, and what B touched that A did not

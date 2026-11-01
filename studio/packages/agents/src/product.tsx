@@ -16,10 +16,10 @@
  * | Functions | `/agents/functions` | Functions · `plans` · `promoted` · `templates` · `plugins` |
  * | Connections | `/agents/connections/server` | This Graph's server · `mcp` |
  * | LLMs | `/agents/llms[/:provider]` | — an endpoint opens in a modal |
- * | Runs | `/agents/runs` | — a run opens as a tab (`?page=run:<id>`) |
- * | Approvals | `/agents/approvals` | Waiting · `alerts` |
- * | Ledger | `/agents/ledger` | Rows · `actor` · `record` · `refusals` · `export` |
  * | Settings | `/agents/settings` | — |
+ *
+ * A run, the asks and the ledger are the Graph's Activity product's, which
+ * draws this package's Runs, Approvals and Ledger pages.
  *
  * A tab is not a level of the trail, so only a section and an endpoint carry
  * a crumb. The page itself is the app's product host, which composes every
@@ -30,7 +30,6 @@ import type { ProductDefinition } from "@invana-studio/core";
 import { ErrorPage, type ShellRouteHandle } from "@invana-studio/shell";
 import type { Params, RouteObject } from "react-router-dom";
 import { useAgentsSlots } from "./AgentsSlots";
-import { useAgentsNavBadges } from "./navBadges";
 import { searchAgents } from "./search";
 import { SECTIONS } from "./sections/spec";
 
@@ -82,12 +81,9 @@ export const agents: ProductDefinition = {
 				rail("connections"),
 				rail("llms"),
 			],
-			[rail("runs")],
-			[rail("approvals"), rail("ledger")],
 		],
 		bottom: [rail("concurrency")],
 	},
-	useNavBadges: useAgentsNavBadges,
 	search: searchAgents,
 	commands: [
 		{
@@ -121,13 +117,6 @@ export const agents: ProductDefinition = {
 				level("connections", "Connections", tabs("server", "mcp")),
 				// The endpoint's crumb is its name, which the host reads; the id is no label.
 				level("llms", "LLMs", [level(":provider")]),
-				level("runs", "Runs"),
-				level("approvals", "Approvals", tabs("alerts")),
-				level(
-					"ledger",
-					"Ledger",
-					tabs("actor", "record", "refusals", "export"),
-				),
 				level("settings", "Settings"),
 			],
 		},
