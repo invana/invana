@@ -162,3 +162,16 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 11. **Never commit automatically.** Only run `git commit` when the user has explicitly asked for it in the current turn (e.g. "commit", "commit the changes"). Finishing a task is not implicit approval to commit — leave changes staged or unstaged and let the user decide. This rule applies even when a previous turn included a commit request; each commit needs its own ask. Same goes for `git push` and any other action that publishes work outside the local repo.
 12. **Short on columns, full on modules.** Model and column comments are one or two lines — trim the long ones in every file you touch. Module, class and method docstrings stay full: they explain usage and design (`engine/src/invana/core/telemetry/middleware.py` is the model). Code documentation stands alone — never cite a decision id (`TE3`, `(SR7)`) in code or tests. No history ([module-structure.md](docs/for-developers/module-structure.md) §5b).
 13. **The backend owns every number.** Every metric Studio shows — durations, totals, counts, rates, tokens — is computed by the engine **once, when the fact settles**, stored in a column, and served by the API. Studio formats it; it never derives it (no `finished_at − started_at`, no summing step rows, no counting a list to show a total). Performance views and evals read the same stored column, so every surface shows one number. A windowed aggregate (p95 over 7 days, tokens today), a change against a prior period, a rate or a share is computed by the engine from stored columns and returned by its endpoint; a count of a list that may be paged is the API's `total`. Not covered: a count of a small list that is fully on screen (`Bound (3)`, a tab count, a selection), what the canvas draws right now, a live clock on something still running, "3m ago", and a meter's fill. The inventory and its phases are [metrics-are-stored](docs/for-developers/modules/platform/features/metrics-are-stored.md).
+
+## Hand-off at 300k tokens
+
+Every session — the main one, one started with `--agent`, or a sub-agent — has a context budget of **300k tokens**.
+
+| Step | What to do |
+|---|---|
+| Know you passed it | Your earlier conversation has been compacted into a summary (auto-compact fires at 30% of the window), or a runner says the budget is reached |
+| Stop cleanly | Finish or revert the file you are editing so everything compiles; commit what is done (only when committing is part of your job) |
+| Write the hand-off | `.handoffs/<agent>-<task>-<n>.md`, a prompt a fresh session starts from: the goal and the doc it comes from · what is done (commits, files) · what is left, in order · the next step · decisions not yet in the docs · how to verify |
+| Start the next session | In the background, then stop: `nohup claude -p --agent <the same agent> --permission-mode acceptEdits "$(cat .handoffs/<file>.md)" > .handoffs/<file>.log 2>&1 &` (drop `--agent` for a main session). A sub-agent returns its hand-off to its lead instead, and the lead relaunches it |
+| Under a runner | Started by `scripts/migration/run.py`: set the row `partial` and stop — the runner starts the next session |
+| Limit | After 8 hand-offs on one task, stop and ask Ravi |
