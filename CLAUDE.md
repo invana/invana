@@ -10,8 +10,8 @@ Structured knowledge graphs into interactive decision simulation environments.
 |---|---|
 | Talk changes no file | A question, an idea or a discussion writes nothing — no doc, spec, feature file, memory or code. Write only when Ravi asks for a write in that turn ("write it", "update X", "go ahead") |
 | Stay in scope | A task changes only what it was asked for. No drive-by refactors, renames, doc tidies or fixes to unrelated problems |
-| Found something? Recommend it | Anything that should change and was not asked for — a bug, a gap, a missing test, a security fix, a doc, a component — becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md) and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager takes it up as a session, a phase or a project |
-| Each role writes only its own files | The product-manager writes docs and specs, never code. The coder writes code and every test, never docs or specs. The designer writes the canvas only. QA, security and the project-lead write reports. Everything else is a recommendation (*Who writes what*, `.claude/team/TEAM.md` §1) |
+| Found something? Recommend it | Anything that should change and was not asked for — a bug, a gap, a missing test, a security fix, a doc, a component — becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md), raised with the `recommend` skill, and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager takes it up as a session, a phase or a project |
+| Each role writes only its own files | The product-manager writes docs and specs, never code. The coder writes code and every test, never docs or specs. The designer writes the canvas only. QA, security and the project-lead write reports. Everything else is a recommendation. The matrix is `.claude/team/TEAM.md` §1 *Edit rights*, generated from `.claude/team/edit-rights.json`; the `edit_rights` hook enforces it |
 
 ## Scope
 
