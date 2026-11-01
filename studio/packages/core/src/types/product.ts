@@ -118,6 +118,8 @@ export interface ProductDefinition {
 	/** The launcher row and the wordmark: `Invana <name>`. */
 	name: string;
 	tagline: string;
+	/** Listed with the Experimental badge: shown, labelled, never hidden. */
+	experimental?: boolean;
 	icon: ProductIcon;
 	scope: ProductScope;
 	/**

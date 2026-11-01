@@ -49,6 +49,7 @@ export const projects: ProductDefinition = {
 	id: "projects",
 	name: "Projects",
 	tagline: "Pursue a question",
+	experimental: true,
 	icon: FolderOpen,
 	scope: "graph",
 	landing: "",

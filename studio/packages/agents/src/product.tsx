@@ -62,8 +62,8 @@ const rail = (id: keyof typeof SECTIONS) => ({
 
 export const agents: ProductDefinition = {
 	id: "agents",
-	name: "Agents",
-	tagline: "Build, tune, watch",
+	name: "Agent Builder",
+	tagline: "Build agents and skills once",
 	icon: SECTIONS.agents.icon,
 	scope: "graph",
 	// Listed with the platform, for builders, until the Agent Builder takes its row.

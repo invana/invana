@@ -14,6 +14,7 @@ import {
 	type ProductScope,
 	useAuth,
 } from "@invana-studio/core";
+import { ExperimentalBadge } from "@invana-studio/ui";
 import { Check, Grip, House } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -37,6 +38,7 @@ interface Row {
 	id: string;
 	name: string;
 	tagline: string;
+	experimental?: boolean;
 	icon: ProductIcon;
 	to: string;
 	current: boolean;
@@ -75,6 +77,7 @@ export function Launcher() {
 			id: product.id,
 			name: product.name,
 			tagline: product.tagline,
+			experimental: product.experimental,
 			icon: product.icon,
 			to: base ? joinPath(base, product.landing) : "/graphs",
 			current: product.id === active?.id,
@@ -98,7 +101,10 @@ export function Launcher() {
 			>
 				<Icon className="size-4 text-primary" />
 				<span className="flex min-w-0 flex-1 flex-col">
-					<span>{r.name}</span>
+					<span className="flex items-center gap-2">
+						{r.name}
+						{r.experimental && <ExperimentalBadge />}
+					</span>
 					<span className="text-xs text-muted-foreground">{r.tagline}</span>
 				</span>
 				{r.current && <Check className="size-4 text-primary" />}
