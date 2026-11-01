@@ -1,8 +1,8 @@
 /** Workers › Workers — every worker across pools, with the state chips. */
 
 import { EmptyState } from "@invana/ui";
+import { ReadState } from "@invana-studio/shell";
 import { useState } from "react";
-import { ReadState } from "../readState";
 import { useFleetOpen } from "./open";
 import { StateChips, WorkersTable } from "./parts";
 import { useWorkersQuery } from "./queries";

@@ -9,13 +9,14 @@
  *   applied-filters strip, the empty state that names them, and the count.
  */
 
-import { AppliedFilters, Button, EmptyState } from "@invana/ui";
+import { AppliedFilters, Button, EmptyState, Spinner } from "@invana/ui";
 import type {
 	AppliedFilter,
 	ListQuery,
 	ListUrl,
 	Page,
 } from "@invana-studio/core";
+import { CircleAlert } from "lucide-react";
 
 /** Everything a Graph has today, in one page. */
 export const EVERY: ListQuery = { limit: 200 };
@@ -93,6 +94,38 @@ export function FilteredEmpty({
 					Clear all
 				</Button>
 			}
+		/>
+	);
+}
+
+/**
+ * A read's two seams, drawn the same way on every Fleet, Settings and Agents
+ * page: the kit's spinner line while it is read, and the engine's own words in
+ * an `EmptyState` when it refuses. Null once read.
+ */
+export function ReadState({
+	loading,
+	error,
+	what,
+}: {
+	loading: boolean;
+	error: Error | null;
+	/** What is being read — `the pools`, `the plugins`. */
+	what: string;
+}) {
+	if (loading)
+		return (
+			<div className="flex items-center gap-2 text-muted-foreground">
+				<Spinner />
+				Reading {what}…
+			</div>
+		);
+	if (!error) return null;
+	return (
+		<EmptyState
+			icon={<CircleAlert className="size-6" />}
+			title={`Could not read ${what}`}
+			description={error.message}
 		/>
 	);
 }

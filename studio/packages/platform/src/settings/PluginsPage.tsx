@@ -26,12 +26,12 @@ import {
 	PAGE,
 	PluginStateChip,
 	PluginToggle,
+	ReadState,
 	setOne,
 	useOpenPlatformRecord,
 } from "@invana-studio/shell";
 import { DetailStatus, SectionBody, SectionFrame } from "@invana-studio/ui";
 import { useSearchParams } from "react-router-dom";
-import { ReadState } from "../readState";
 import { PLUGINS } from "./section";
 
 const KINDS = [

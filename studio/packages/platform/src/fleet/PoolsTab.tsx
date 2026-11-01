@@ -8,9 +8,9 @@ import { LineChart } from "@invana/charts";
 import { type ColumnDef, DataTable } from "@invana/tables";
 import { EmptyState, MetricGrid, MetricTile } from "@invana/ui";
 import { formatGrouped } from "@invana-studio/core";
+import { ReadState } from "@invana-studio/shell";
 import { PanelSection } from "@invana-studio/ui";
 import { useMemo } from "react";
-import { ReadState } from "../readState";
 import { useFleetOpen } from "./open";
 import {
 	AdminButton,

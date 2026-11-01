@@ -16,10 +16,10 @@ import {
 	AlertDialogTitle,
 	TypographyInlineCode,
 } from "@invana/ui";
+import { ReadState } from "@invana-studio/shell";
 import { FormError } from "@invana-studio/ui";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ReadState } from "../readState";
 import { AdminButton, DASH, whenOf } from "./parts";
 import { useRevokeTokenMutation, useTokensQuery } from "./queries";
 import type { JoinTokenRow } from "./types";

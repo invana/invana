@@ -48,6 +48,7 @@ import {
 	ListStrip,
 	matchCount,
 	PAGE,
+	ReadState,
 	setOne,
 } from "@invana-studio/shell";
 import { FilterSelect } from "@invana-studio/ui";
@@ -55,7 +56,7 @@ import { useMemo } from "react";
 import { RUN_FROM } from "../agents/agentParts";
 import { useAgentsQuery } from "../agents/queries";
 import { useAgentsOpen } from "../open";
-import { FleetReadState, tokens } from "../overview/fleetParts";
+import { tokens } from "../overview/fleetParts";
 import { SectionBody, SectionPage } from "../sections/SectionPage";
 import type { SectionPageProps } from "../sections/spec";
 import { useRunsPageQuery, useRunsTilesQuery } from "./queries";
@@ -160,7 +161,7 @@ export function RunsListPage({ username, graphSlug }: SectionPageProps) {
 				{query.isLoading ? (
 					<Spinner />
 				) : query.error ? (
-					<FleetReadState loading={false} error={query.error} what="the runs" />
+					<ReadState loading={false} error={query.error} what="the runs" />
 				) : rows.length === 0 ? (
 					chips.length ? (
 						<FilteredEmpty noun="run" filters={chips} onClear={list.clear} />
