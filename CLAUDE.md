@@ -13,44 +13,28 @@ Structured knowledge graphs into interactive decision simulation environments.
 | Found something? Recommend it | Anything that should change and was not asked for — a bug, a gap, a missing test, a security fix, a doc, a component — becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md), raised with the `recommend` skill, and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager takes it up as a session, a phase or a project |
 | Each role writes only its own files | The product-manager writes docs and specs, never code. The coder writes code and every test, never docs or specs. The designer writes the canvas only. QA, security and the project-lead write reports. Everything else is a recommendation. The matrix is `.claude/team/TEAM.md` §1 *Edit rights*, generated from `.claude/team/edit-rights.json`; the `edit_rights` hook enforces it |
 
-## Scope
+## Skills — which one for which act
 
-**A feature with a spec in `docs/specs/` is governed by it; every other feature by `docs/for-developers/`** until the
-product-manager migrates it. `for-developers/README.md` is the feature index; each module folder holds `spec.md` and
-one file per feature. When choosing what to build:
+Every procedure lives in a skill; this file only routes. Load the skill **before** the act, every time.
 
-1. **Build only what the index lists.** Anything not in `for-developers/README.md` is out of scope, even if
-   `docs/system-design.md` describes it.
-2. **Respect what is deliberately absent.** Every module spec and feature file ends with a
-   "Not building" table. Those are explicit non-goals — do not implement them, do not scaffold for
-   them, do not "while I'm here" them.
-3. **Read the feature file before writing code.** It carries the user story, capabilities, journeys,
-   seams, surfaces and engine shapes. If it is missing something you need, the product-manager adds it
-   first — a coder raises it, never writes it.
-4. **Build the columns a feature needs.** `API`, `CLI` and `Studio` are tracked separately in the
-   index; a feature ships when every column it needs is ✅.
-5. **Follow the slice order.** The `Slice` column ties each feature to the Delivery plan. Don't start a
-   slice until the prior one's "Done when" is reproducible from a clean checkout.
-6. **Don't re-scope silently.** If the scope looks wrong for the task at hand, the product-manager updates the
-   feature file and the index first — then the coder implements.
-7. **Use the product's words.** `docs/for-developers/terminology.md` pins them, and names the
-   ones we do not use. Code, UI copy and docs follow it.
-
-The product split of Studio (Explorer, Modeller, Agents, Projects, Datasets) is planned in `docs/products/`.
+| To … | Use |
+|---|---|
+| Write or change a spec, a story or a journey — or reason about any UI or flow question (journey first) | `product-spec` |
+| Draw a story's boards | `design-story` |
+| Write or change code in `engine/`, `studio/` or `integrations/` — scope, decisions, access, engine standards, tests, finishing | `build-feature` |
+| Write or change Studio UI, a design-kit or canvas component — the design rules | `build-studio` (with `build-feature`) |
+| Ask for a change that is not your task or not your file | `recommend` |
+| Review code · a built screen against its boards · security | `code-review-invana` · `design-qa` · `security-audit` |
+| Plan · run · watch a project | `create-project` · `run-project` · `project-dashboard` |
+| Hand off past the context budget | `handoff` |
 
 ## The team
 
-**Every new requirement, product, feature or change starts as a spec in `docs/specs/`** — before any design or code —
-written by the product-manager with `/product-spec` (format: [`format.md`](.claude/skills/product-spec/format.md),
-enforced by `scripts/specs/check.py`). How the team works — roles, edit rights, gates, lanes, projects, requests, when
-to ask Ravi, the access model — is [`.claude/team/TEAM.md`](.claude/team/TEAM.md); every agent and collaborator follows it.
-
-| Rule | Detail |
-|---|---|
-| Agents | product-manager (specs, runs the team) · project-lead (runs a project) · designer (boards) · coder (code and tests) · qa (runs tests, reviews) · security (threat models, audits) — `.claude/agents/` |
-| Edit rights | Each role edits only its own files — the matrix in `TEAM.md` §1, enforced by the `edit_rights` hook |
-| One path for change | Recommendation → the product-manager takes it up → docs and specs → the coder builds code and tests → QA runs them, reports and recommends |
-| Gates | No design below `specified`, no code below `designed`; Ravi reviews the spec and then the boards. Breaking changes wait for Ravi |
+Every new requirement starts as a spec in `docs/specs/`, written by the product-manager. Roles, edit rights, gates,
+lanes, projects and requests are [`.claude/team/TEAM.md`](.claude/team/TEAM.md) — every agent and collaborator
+follows it. Each role edits only its own files (the matrix in `TEAM.md` §1, enforced by the `edit_rights` hook);
+anything else goes through `recommend`. The product's words are `docs/for-developers/terminology.md` — code, UI copy
+and docs follow it.
 
 ## Architecture
 
@@ -87,34 +71,10 @@ databases with a vector index. What Invana does for its users is `README.md` ›
 | Data shapes | Whenever describing entities, columns, endpoints, enums, or config — table it, so the structure is visible at a glance. |
 | Diagrams | User flows and journeys get **mermaid** diagrams in the doc, not prose walkthroughs. |
 
-**Frontend / user-flow questions: think in user journeys first.** Any question about Studio, UI, UX, a
-screen, or a flow gets reasoned about as a journey — never as a component list.
-
-| Step | What it means |
-|---|---|
-| 1. Name the actor and the goal | "As a *&lt;role&gt;*, I want *&lt;outcome&gt;*, so that *&lt;reason&gt;*" — not "add a button" |
-| 2. Map the journey | Entry point → steps → decision points → exit / success state. Include the unhappy paths: empty, loading, error, permission-denied, locked. |
-| 3. Draw it | A **mermaid** `flowchart` (or `sequenceDiagram` for client↔server timing) in the doc. The diagram is the spec. |
-| 4. Then name the surfaces | Only now: routes, pages, components, hooks, and which API each step consumes. |
-| 5. Check the seams | What does the user see *while waiting*? What survives reload? What does a member without access see? |
-
-Journeys, surfaces and engine shapes all live in the feature's own file under
-`docs/for-developers/modules/<module>/features/<feature>.md` — one place per feature, not split
-by layer. What several features share lives in that module's `spec.md`.
-
 ## Design rules
 
-**Every hi-fi design is composed from `@invana/design-kit`.** The full rules are
-[design-rules.md](docs/for-developers/building-studio/design-rules.md); how a story's canvas page is drawn is the
-`design-story` skill.
-
-| Rule | Detail |
-|---|---|
-| Compose, don't draw | Screens and boards are `@invana/*` components only — no hand-written HTML, one-off CSS or ad-hoc colours |
-| Tokens only | Colour, spacing, radius, control heights and density from `@invana/styling` tokens — never a literal `hsl()`/hex |
-| Missing component → the kit first | Built in `~/Projects/invana/design-kit` with a story, then used — never inlined in a design or reimplemented in Studio |
-| Board names are the map | `area.feature.surface.variant`, lower snake — the same string for the file, the frame title and its row in `the-screens.md` |
-| One page per user story | `Product › Feature › <STORY-ID> Story name`, every state for Admin and Operator, only what the user sees |
+Every screen and board is composed from `@invana/design-kit` and `@invana/canvas`, tokens only; a missing component is
+built in the kit first. The rules are the `build-studio` skill; how a board is drawn is `design-story`.
 
 ## Rules
 
@@ -129,12 +89,12 @@ by layer. What several features share lives in that module's `spec.md`.
 6. Coverage target: 80% minimum for both engine and studio.
 7. Don't mock the tests, unless asked, always test using graph databases.
 8. Every user-facing change requires a changeset.
-9. Studio uses `@invana/design-kit` for all UI components — don't create custom components unless absolutely necessary. A component Studio needs and the kit lacks is built in design-kit, with a story, not in `studio/`. The exception is a Studio-only composition of `@invana/*` and tokens, which may live in `@invana-studio/ui` under the rules of [migration-plan §4](docs/products/migration-plan.md#4-the-studio-ui-package); primitives always go to design-kit. See **Design rules**.
+9. Studio uses `@invana/design-kit` for all UI components — don't create custom components unless absolutely necessary. A component Studio needs and the kit lacks is built in design-kit, with a story, not in `studio/`. The exception is a Studio-only composition of `@invana/*` and tokens may live in `@invana-studio/ui`. See **Design rules**.
 10. Studio uses `@invana/canvas` for all graph rendering — no PixiJS code in studio.
 11. **Never commit, push or publish automatically.** Only when the current turn asks for it; an earlier ask never
     carries over, and finishing a task is not an ask.
-12. **Short on columns, full on modules.** Model and column comments are one or two lines — trim the long ones in every file you touch. Module, class and method docstrings stay full: they explain usage and design (`engine/src/invana/core/telemetry/middleware.py` is the model). Code documentation stands alone — never cite a decision id (`TE3`, `(SR7)`) in code or tests. No history ([module-structure.md](docs/for-developers/module-structure.md) §5b).
-13. **The backend owns every number.** Every metric Studio shows — durations, totals, counts, rates, tokens — is computed by the engine **once, when the fact settles**, stored in a column, and served by the API. Studio formats it; it never derives it (no `finished_at − started_at`, no summing step rows, no counting a list to show a total). Performance views and evals read the same stored column, so every surface shows one number. A windowed aggregate (p95 over 7 days, tokens today), a change against a prior period, a rate or a share is computed by the engine from stored columns and returned by its endpoint; a count of a list that may be paged is the API's `total`. Not covered: a count of a small list that is fully on screen (`Bound (3)`, a tab count, a selection), what the canvas draws right now, a live clock on something still running, "3m ago", and a meter's fill. The inventory and its phases are [metrics-are-stored](docs/for-developers/modules/platform/features/metrics-are-stored.md).
+12. **Short on columns, full on modules** — one-line column comments, full docstrings, no decision ids in code (`build-feature` §7).
+13. **The backend owns every number** — the engine stores every metric when the fact settles; Studio formats, never derives (`build-feature` §7).
 14. **`docs/` never names `.claude/`.** Nothing under `docs/` links to or cites a path in `.claude/` — no agent, skill, hook or team file. `docs/` describes the product; how the team builds it stays in `.claude/`.
 
 ## Hand-off at 300k tokens
