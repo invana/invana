@@ -10,7 +10,8 @@ Structured knowledge graphs into interactive decision simulation environments.
 |---|---|
 | Talk changes no file | A question, an idea or a discussion writes nothing — no doc, spec, feature file, memory or code. Write only when Ravi asks for a write in that turn ("write it", "update X", "go ahead") |
 | Stay in scope | A task changes only what it was asked for. No drive-by refactors, renames, doc tidies or fixes to unrelated problems |
-| Found something? Recommend it | An issue outside the task becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md) and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager puts it in a project |
+| Found something? Recommend it | Anything that should change and was not asked for — a bug, a gap, a missing test, a security fix, a doc, a component — becomes one row in [`.claude/team/agents-recommendations.md`](.claude/team/agents-recommendations.md) and a line in the reply — the one write allowed without asking. Nobody works a recommendation until the product-manager takes it up as a session, a phase or a project |
+| Each role writes only its own files | The product-manager writes docs and specs, never code. The coder writes code and every test, never docs or specs. The designer writes the canvas only. QA, security and the project-lead write reports. Everything else is a recommendation (*Who writes what*, `.claude/team/TEAM.md` §1) |
 
 ## Scope
 
@@ -23,13 +24,14 @@ each module folder holds `spec.md` and one file per feature. When choosing what 
    "Not building" table. Those are explicit non-goals — do not implement them, do not scaffold for
    them, do not "while I'm here" them.
 3. **Read the feature file before writing code.** It carries the user story, capabilities, journeys,
-   seams, surfaces and engine shapes. If it is missing something you need, add it there first.
+   seams, surfaces and engine shapes. If it is missing something you need, the product-manager adds it
+   first — a coder raises it, never writes it.
 4. **Build the columns a feature needs.** `API`, `CLI` and `Studio` are tracked separately in the
    index; a feature ships when every column it needs is ✅.
 5. **Follow the slice order.** The `Slice` column ties each feature to the Delivery plan. Don't start a
    slice until the prior one's "Done when" is reproducible from a clean checkout.
-6. **Don't re-scope silently.** If the scope looks wrong for the task at hand, update the feature file
-   and the index first — then implement.
+6. **Don't re-scope silently.** If the scope looks wrong for the task at hand, the product-manager updates the
+   feature file and the index first — then the coder implements.
 7. **Use the product's words.** `docs/for-developers/terminology.md` pins them, and names the
    ones we do not use. Code, UI copy and docs follow it.
 
@@ -48,12 +50,12 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 
 | Agent | Owns | Reads | Writes |
 |---|---|---|---|
-| **product-manager** · Opus | What and why: products, features, user stories, acceptance criteria, journeys; creates a project when asked — and runs the team, as the session | `docs/specs/` · `docs/products/` · `for-developers/` | `docs/specs/` · `.claude/team/projects/` |
-| **project-lead** · Sonnet | Getting a project done: starts and watches `/run-project`, triages blocked phases, batches questions — as the session | The project, its Log, reports, the runner log | The project's *Questions for Ravi* · reports |
-| **designer** · Opus | How it looks: the boards a spec names, from `@invana/design-kit` only; a new or changed component is a request, Ravi's call | The story's spec and the design language | The canvas only — never a spec or code |
-| **coder** · Opus | How it is built: engine, Studio and approved design-kit components | The spec's stories and criteria, the feature file's engine shapes | Code, tests, changesets |
-| **security** · Opus | That it is safe: threat models for sensitive specs, change and release audits, open-source SAST · SCA · secrets · DAST · LLM red-team, a fix suggested per finding | Specs, the change, the built images | Reports only |
-| **qa** · Sonnet | That it works and is right: pass 1 tests (backend, frontend, end to end), evals, code review; pass 2 design QA | Every acceptance criterion, the change, the boards | Tests and reports only |
+| **product-manager** · Opus | What and why: products, features, user stories, acceptance criteria, journeys; creates a project when asked — and runs the team, as the session | `docs/specs/` · `docs/products/` · `for-developers/` | `docs/` (specs, feature files, indexes) · `.claude/team/projects/` · a recommendation's priority — never code |
+| **project-lead** · Sonnet | Getting a project done: starts and watches `/run-project`, triages blocked phases, batches questions — as the session | The project, its Log, reports, the runner log | The project's *Questions for Ravi* · reports · recommendations |
+| **designer** · Opus | How it looks: the boards a spec names, from `@invana/design-kit` only; a new or changed component is a request, Ravi's call | The story's spec and the design language | The canvas only — no file in the repo; everything else is a recommendation |
+| **coder** · Opus | How it is built: engine, Studio and approved design-kit components | The spec's stories and criteria, the feature file's engine shapes | Code, every test (unit and end to end, engine and Studio), evals, changesets — never docs or specs |
+| **security** · Opus | That it is safe: threat models for sensitive specs, change and release audits, open-source SAST · SCA · secrets · DAST · LLM red-team, a fix recommended per finding | Specs, the change, the built images | Reports and recommendations only — never code, specs or boards |
+| **qa** · Sonnet | That it works and is right: pass 1 tests (backend, frontend, end to end), evals, code review; pass 2 design QA | Every acceptance criterion, the change, the boards | Reports and recommendations only — never code, tests or docs |
 
 | Rule | Detail |
 |---|---|
@@ -63,7 +65,8 @@ How the team works — owners, gates, how roles ask each other, when to ask Ravi
 | Criteria are the contract | The coder builds them, QA proves each one by its ID (`MO-17.2`) and reviews the code and screens against them |
 | Projects | Multi-phase work is a project in `.claude/team/projects/<name>/project.md` — the PM writes it, Ravi approves it, the project-lead runs it with `/run-project` (one fresh session per phase step, hand-off at 300k), `/project-dashboard` shows it |
 | Breaking changes are asked | Changing a designed story's criteria, removing a story, reversing a decision or moving a feature waits for Ravi |
-| One standard for everyone | Anyone collaborating — person or agent — writes specs through `/product-spec` or the product-manager, and draws stories through `/design-story` or the designer, never freehand |
+| One standard for everyone | Specs are written only by the product-manager through `/product-spec`, stories drawn only by the designer through `/design-story`; anyone else — person or agent — recommends |
+| One path for change | Recommendation → the product-manager prioritises it and takes it up → updates the docs and specs → the coder builds the code and its tests → QA runs them, reports and recommends |
 
 ## Architecture
 
@@ -166,8 +169,8 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 | A story adds no classes | A story composes **default** kit components — `<Eyebrow>`, `<SectionHeader>`, `<PropertyList>` — never a raw `<h4 className="…">` or a `<div>` dressed with utilities. The one exception is a story whose subject *is* `className` passthrough, and its name says so. **Match the job, not the tag**: a small muted label is `Eyebrow`, not `TypographyH4` (which is `text-xl`). A story that needs classes is a gap in the kit — build the component there. |
 | Type ladder | Three rungs, and the root is the only dial: `text-base` · `text-sm` · `text-xs` = **13 / 12 / 11** at the 13px root. Default text declares **no size**; `text-sm` is deliberately subordinate, `text-xs` is genuinely small and rare. There is no `text-meta` — it was retired as a fourth name over a second size. |
 | The board | `.design/board/` is the hi-fi board: React artboards composed only from `@invana/*`, compiled by `build.mjs` into one self-contained HTML file, published as the Artifact `invana-hifi-with-design-kit`. The build fails on a raw `hsl(`, a hex colour, a `style={{}}` literal, or any element outside `@invana/*`. |
-| The map | `docs/for-developers/building-studio/design-kit-coverage.md` is the authoritative board element → design-kit component map, the decisions, and the build order. Update it whenever a component ships or an artboard changes. |
-| The screen index | `docs/for-developers/the-screens.md` lists all 42 hi-fi artboards with their status — is the screen built, is it on the kit, which feature it draws. **Flip a row the moment a screen ships.** It is to screens what `for-developers/README.md` is to features. |
+| The map | `docs/for-developers/building-studio/design-kit-coverage.md` is the authoritative board element → design-kit component map, the decisions, and the build order. The product-manager updates it whenever a component ships or an artboard changes. |
+| The screen index | `docs/for-developers/the-screens.md` lists all 42 hi-fi artboards with their status — is the screen built, is it on the kit, which feature it draws. **The product-manager flips a row the moment a screen ships.** It is to screens what `for-developers/README.md` is to features. |
 | The shell | `docs/for-developers/building-studio/the-shell.md` — one `AppLayoutV2`, and `mainSection` is `Workbook` (the open boards, `keepMounted`). Reference: `canvas-ui/apps/AppLayoutV2` in the canvas Storybook. Every screen fills its regions; no screen builds a layout. |
 | How Studio is built | `docs/for-developers/building-studio/` — `code-shape.md` (feature modules, deletion lists, routing, guardrails) and `refactor-plan.md` (the phases, the ui/canvas-ui substitution tables, how a move is made safely). |
 | **A canvas is one page per user story** | Every design canvas is one canvas per product, **one page per user story**, named `Product › Feature › <STORY-ID> Story name` — *Modeller › Load data into a kind › MO-17 Pick where the data comes from*. The story's `#### Who can`, `#### Flow` and `#### Screens` are the page's brief (`.claude/agents/designer.md`). Never one page per batch, per layer or per screen size |
@@ -183,7 +186,7 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 ## Rules
 
 0. **Every design decision lands in a document — once Ravi asks to record it.** `docs/for-developers/` is the record, chat is not; but a decision talked through in conversation is written into its feature file or module spec only when Ravi asks for the write (*Talk is not a request to write*).
-1. Don't write code without complete implementation design decisions. Write them down first:
+1. Don't write code without complete implementation design decisions. The product-manager writes them down first:
    - **A decision about an existing feature** goes in that feature's file, in its Decisions table —
      stated in present tense, with no history of what it replaced.
    - **A decision spanning a module** goes in that module's `spec.md`, under Cross-feature decisions.
@@ -202,16 +205,21 @@ set, so a screen that can be drawn can be built, and a screen that cannot be bui
 11. **Never commit automatically.** Only run `git commit` when the user has explicitly asked for it in the current turn (e.g. "commit", "commit the changes"). Finishing a task is not implicit approval to commit — leave changes staged or unstaged and let the user decide. This rule applies even when a previous turn included a commit request; each commit needs its own ask. Same goes for `git push` and any other action that publishes work outside the local repo.
 12. **Short on columns, full on modules.** Model and column comments are one or two lines — trim the long ones in every file you touch. Module, class and method docstrings stay full: they explain usage and design (`engine/src/invana/core/telemetry/middleware.py` is the model). Code documentation stands alone — never cite a decision id (`TE3`, `(SR7)`) in code or tests. No history ([module-structure.md](docs/for-developers/module-structure.md) §5b).
 13. **The backend owns every number.** Every metric Studio shows — durations, totals, counts, rates, tokens — is computed by the engine **once, when the fact settles**, stored in a column, and served by the API. Studio formats it; it never derives it (no `finished_at − started_at`, no summing step rows, no counting a list to show a total). Performance views and evals read the same stored column, so every surface shows one number. A windowed aggregate (p95 over 7 days, tokens today), a change against a prior period, a rate or a share is computed by the engine from stored columns and returned by its endpoint; a count of a list that may be paged is the API's `total`. Not covered: a count of a small list that is fully on screen (`Bound (3)`, a tab count, a selection), what the canvas draws right now, a live clock on something still running, "3m ago", and a meter's fill. The inventory and its phases are [metrics-are-stored](docs/for-developers/modules/platform/features/metrics-are-stored.md).
+14. **`docs/` never names `.claude/`.** Nothing under `docs/` links to or cites a path in `.claude/` — no agent, skill, hook or team file. `docs/` describes the product; how the team builds it stays in `.claude/`.
 
 ## Hand-off at 300k tokens
 
-Every session — the main one, one started with `--agent`, or a sub-agent — has a context budget of **300k tokens**.
-Past it (or once the conversation is compacted — auto-compact fires at 30% of the window), hand off with the
+Every session — the main one, one started with `--agent`, or a sub-agent — has a context budget of **300k tokens**
+unless it is given another. The `context_budget` hook (`.claude/hooks/`, registered in `.claude/settings.json`) measures
+every session and sub-agent after each tool call and warns past the budget; it never blocks. Past it (or once the
+conversation is compacted — auto-compact fires at 30% of the window), hand off with the
 **`/handoff` skill** (`.claude/skills/handoff/`): it stops cleanly, writes `.handoffs/<agent>-<task>-<n>.md` from its
 template and starts the next session. Ravi can type `/handoff` at any time.
 
 | Project rule | Detail |
 |---|---|
-| Under a runner | Started by `scripts/migration/run.py`: set the row `partial` and stop — the runner starts the next session |
-| Sub-agents | Return the hand-off to the product manager, which relaunches it |
+| Another budget | A `Budget: 400k` line in a session's or sub-agent's brief, or a phase's `Budget` row in a project. Only the product manager sets one above 300k, with a reason, after trying to split the work — Ravi approves it with the project or the delegation |
+| Observing | Every warning is logged to `.claude/team/.live/budget.jsonl` (gitignored) |
+| Under a runner | Started by `/run-project` (or `scripts/migration/run.py`): set the row `partial` and stop — the runner starts the next session |
+| Sub-agents | Return the hand-off to whoever delegated, which relaunches it |
 | Limit | After 8 hand-offs on one task, stop and ask Ravi |
