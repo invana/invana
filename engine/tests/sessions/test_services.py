@@ -183,7 +183,7 @@ class TestSessionPersistence:
 class TestQueryLanguageAsksAnswer:
     """A query-language ask reads the graph and never drafts a model
     (docs/for-developers/modules/ask/features/write-queries.md · WQ5 ·
-    docs/for-developers/modules/agents/features/author-an-agent.md · AG3)."""
+    specs/products/agents/features/AG-F01-build-an-agent/feature.md § Decisions)."""
 
     async def test_a_ql_ask_runs_through_an_agent_that_reads_the_graph(self, session, graph, user):
         agents = AgentManager()
