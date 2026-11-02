@@ -3,7 +3,7 @@ import type { SetupTarget } from "./SetupSlots";
 
 /**
  * What each setup step is called, why it is there, and where it is done
- * (docs/for-developers/modules/platform/features/setup.md §3).
+ * (specs/products/shell/features/SH-F02-create-a-graph/feature.md).
  *
  * One list, two renderings: the board on the graph page and the timeline in the
  * Info panel read the same rows, so the sequence cannot say two different things

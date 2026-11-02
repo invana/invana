@@ -116,7 +116,7 @@ export const CANVAS_KINDS: Record<CanvasKind, CanvasKindSpec> = {
 		icon: ListTree,
 		nodes: "tasks",
 		edges: "dependencies (finish → start)",
-		// Drag card → card adds a dependency (docs/for-developers/modules/work/spec.mda).
+		// Drag card → card adds a dependency (specs/system-design/modules/work.md).
 		writesFromGesture: true,
 		panel: "projects",
 		hasLayers: false,
