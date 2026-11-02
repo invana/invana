@@ -1,5 +1,4 @@
-"""Action vocabulary for audit events (docs/for-developers/modules/operate/features/audit-and-activity.md § Action
-vocabulary).
+"""Action vocabulary for audit events (docs/for-developers/modules/operate/features/audit-and-activity.md § Engine).
 
 Hierarchical dotted-path strings keyed by feature area. Callers should
 reference these constants rather than passing strings so the vocabulary stays
