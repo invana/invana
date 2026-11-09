@@ -1,6 +1,6 @@
 # Invana
 
-An ontology-governed operating system for humans and AI agents ([vision](specs/vision.md)). Every agent — Invana's and
+An ontology-governed decision intelligence platform for humans and AI agents ([vision](specs/vision.md)). Every agent — Invana's and
 the team's — follows the vision's [philosophy](specs/vision.md#how-invana-names-itself); for the team, the person who
 decides is Ravi.
 

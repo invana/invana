@@ -1,5 +1,5 @@
 """
-Invana — An ontology-governed operating system for humans and AI agents.
+Invana — An ontology-governed decision intelligence platform for humans and AI agents.
 
 Importing this package bootstraps two cross-cutting concerns automatically:
 
