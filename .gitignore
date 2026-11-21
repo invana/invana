@@ -85,18 +85,9 @@ studio/apps/*/blob-report/
 # ─── Bound dataset versions, written for their loads (INVANA_DATASET_DIR) ───
 .invana/
 
-# ─── Migration runner (scripts/migration) ───
-.migration-cache/
-
 # local agent skills (installed per machine)
 .agents/
 skills-lock.json
-
-# Agent hand-off prompts and their session logs
-.handoffs/
-
-# Live session status for the project dashboard (hooks write it)
-.claude/team/.live/
 
 # The spec graph — a parse of specs/**/*.md (check.py --graph), never edited or committed
 /specs-graph.json
