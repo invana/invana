@@ -67,6 +67,9 @@ docs/site/
 # Local MCP servers — contains auth tokens
 .mcp.json
 
+# Local design canvas files
+.design/
+
 # ─── pnpm's local content-addressable store (created by `pnpm add` in studio/) ───
 studio/.pnpm-store/
 
