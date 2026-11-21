@@ -67,10 +67,6 @@ docs/site/
 # Local MCP servers — contains auth tokens
 .mcp.json
 
-# ─── Design canvas cache (scripts/design-pull.py) ───
-.design/
-.agent-reports/
-
 # ─── pnpm's local content-addressable store (created by `pnpm add` in studio/) ───
 studio/.pnpm-store/
 
@@ -84,6 +80,3 @@ studio/apps/*/blob-report/
 
 # ─── Bound dataset versions, written for their loads (INVANA_DATASET_DIR) ───
 .invana/
-
-# The spec graph — a parse of specs/**/*.md (check.py --graph), never edited or committed
-/specs-graph.json

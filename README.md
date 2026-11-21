@@ -4,12 +4,12 @@
 
 One knowledge graph, one set of rules, for every thinker and the systems they build.
 
-Invana is open source. What it is and why is the [vision](specs/vision.md).
+Invana is open source.
 
 ## Core features
 
 Invana is in **beta**. ✅ available · 🟡 usable, with parts still being built. Features are grouped by the
-[pillars and the operating system](specs/vision.md#pillars-and-capabilities).
+pillars and the operating system.
 
 | Feature | What you get | Pillar | Status |
 |---|---|---|---|
