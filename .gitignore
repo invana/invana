@@ -85,9 +85,5 @@ studio/apps/*/blob-report/
 # ─── Bound dataset versions, written for their loads (INVANA_DATASET_DIR) ───
 .invana/
 
-# local agent skills (installed per machine)
-.agents/
-skills-lock.json
-
 # The spec graph — a parse of specs/**/*.md (check.py --graph), never edited or committed
 /specs-graph.json
