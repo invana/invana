@@ -1,6 +1,0 @@
-name = "invana.core.work_write"
-kind = "core"
-engine = "*"
-secrets = []
-tasks = ["work.spawn_agent", "work.delegate", "work.create_task"]
-flows = []

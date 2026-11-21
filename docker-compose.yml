@@ -65,7 +65,7 @@ services:
   engine:
     build:
       context: .
-      dockerfile: engine/Dockerfile
+      dockerfile: _engine/Dockerfile
     image: invana-engine
     container_name: invana-engine
     ports:
@@ -93,7 +93,7 @@ services:
       # Whole repo, not just engine/ — engine/pyproject.toml path-depends on
       # the sibling integrations/invana-* packages (editable).
       - .:/app
-      - engine-venv:/app/engine/.venv
+      - engine-venv:/app/_engine/.venv
     # A Graph's connection URI is stored once and read by two callers: this
     # container, and an `invana` CLI you run on your host. A compose service
     # name (`neo4j_5`) only resolves here; `localhost` only resolves there.
@@ -116,7 +116,7 @@ services:
   engine-migrate:
     build:
       context: .
-      dockerfile: engine/Dockerfile
+      dockerfile: _engine/Dockerfile
     # Same image as `engine`, so it is built once and reused.
     image: invana-engine
     container_name: invana-engine-migrate
@@ -132,7 +132,7 @@ services:
 
   studio:
     build:
-      context: ./studio
+      context: ./_studio
       dockerfile: Dockerfile
     container_name: invana-studio
     ports:
@@ -156,7 +156,7 @@ services:
       # remedy: it answers every such prompt non-interactively.
       CI: "true"
     volumes:
-      - ./studio:/app
+      - ./_studio:/app
       - studio-node-modules:/app/node_modules
       - studio-app-node-modules:/app/apps/studio/node_modules
       - studio-core-node-modules:/app/packages/core/node_modules

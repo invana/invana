@@ -1,6 +1,0 @@
-name = "invana.core.graph_write"
-kind = "core"
-engine = "*"
-secrets = []
-tasks = ["graph.write.records", "graph.stitch.run", "graph.stitch.withdraw", "graph.write.bulk", "graph.stitch.declare", "graph.stitch.commit", "graph.write.edits"]
-flows = ["stitch-apply", "stitch-commit", "stitch-withdraw", "data-edit"]

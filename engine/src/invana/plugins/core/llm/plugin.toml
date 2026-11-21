@@ -1,6 +1,0 @@
-name = "invana.core.llm"
-kind = "core"
-engine = "*"
-secrets = []
-tasks = ["nl.understand", "plan.compose", "nl.translate", "plan.draft", "model.propose"]
-flows = ["nl-single", "nl-compare"]
