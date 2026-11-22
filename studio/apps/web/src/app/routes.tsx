@@ -1,6 +1,7 @@
 /** Every route in Studio. Pages that need a signed-in user sit under `RequireAuth`. */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
+import { AccessRecordPage } from "@/access/AccessRecordPage";
 import { Home } from "./Home";
 import { Shell } from "./Shell";
 
@@ -11,7 +12,10 @@ export const router = createBrowserRouter([
 		children: [
 			{
 				element: <Shell />,
-				children: [{ index: true, element: <Home /> }],
+				children: [
+					{ index: true, element: <Home /> },
+					{ path: "access", element: <AccessRecordPage /> },
+				],
 			},
 		],
 	},

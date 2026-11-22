@@ -13,6 +13,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 
 import jwt
 from sqlalchemy import ForeignKey, select, update
@@ -37,6 +38,15 @@ class RefreshToken(HasId, HasCreatedAt, Base):
     token_hash: Mapped[str] = mapped_column(unique=True)  # SHA-256 hex
     expires_at: Mapped[datetime]
     revoked_at: Mapped[datetime | None]
+
+
+class RefreshRefused(StrEnum):
+    """Why a refresh token could not be used."""
+
+    UNKNOWN = "unknown"
+    REUSED = "reused"
+    EXPIRED = "expired"
+    INACTIVE = "inactive"
 
 
 @dataclass(frozen=True)
@@ -106,31 +116,35 @@ async def revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
     )
 
 
-async def rotate_refresh_token(session: AsyncSession, token: str, settings: Settings) -> tuple[User, str] | None:
-    """Spend ``token`` and return its user with a successor, or None if it may not be used.
+async def rotate_refresh_token(
+    session: AsyncSession, token: str, settings: Settings
+) -> tuple[User, str] | RefreshRefused:
+    """Spend ``token`` and return its user with a successor, or why it may not be used.
 
-    A token that was already revoked revokes its whole family. Failure returns
-    None rather than raising, so the caller's session commits that revocation.
+    A token that was already revoked revokes its whole family. Refusal is
+    returned rather than raised, so the caller's session commits that revocation.
     """
     row = await session.scalar(
         select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)).with_for_update()
     )
     if row is None:
-        return None
+        return RefreshRefused.UNKNOWN
     if row.revoked_at is not None:
         await revoke_family(session, row.family_id)
-        return None
+        return RefreshRefused.REUSED
     if row.expires_at <= utcnow():
-        return None
+        return RefreshRefused.EXPIRED
     user = await session.get(User, row.user_id)
     if user is None or not user.is_active:
-        return None
+        return RefreshRefused.INACTIVE
     row.revoked_at = utcnow()
     return user, await issue_refresh_token(session, user, settings, family_id=row.family_id)
 
 
-async def revoke_refresh_token(session: AsyncSession, token: str) -> None:
-    """Sign out: revoke the family ``token`` belongs to, if it exists."""
-    family_id = await session.scalar(select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_token(token)))
-    if family_id is not None:
-        await revoke_family(session, family_id)
+async def revoke_refresh_token(session: AsyncSession, token: str) -> User | None:
+    """Sign out: revoke the family ``token`` belongs to and return its user, or None if unknown."""
+    row = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)))
+    if row is None:
+        return None
+    await revoke_family(session, row.family_id)
+    return await session.get(User, row.user_id)

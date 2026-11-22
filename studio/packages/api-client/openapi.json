@@ -92,7 +92,7 @@
 			"post": {
 				"tags": ["auth"],
 				"summary": "Refresh",
-				"description": "Trade the refresh cookie for a new access token and a rotated cookie.",
+				"description": "Trade the refresh cookie for a new access token and a rotated cookie.\n\nOnly a reused token is recorded: every signed-out page load refreshes with\nno cookie, and those are not security events.",
 				"operationId": "refresh_api_auth_refresh_post",
 				"parameters": [
 					{
@@ -316,10 +316,266 @@
 					}
 				}
 			}
+		},
+		"/api/access/events": {
+			"get": {
+				"tags": ["access"],
+				"summary": "Events",
+				"description": "List access events, newest first.",
+				"operationId": "events_api_access_events_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "action",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/AccessAction"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Action"
+						}
+					},
+					{
+						"name": "user_id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "User Id"
+						}
+					},
+					{
+						"name": "before",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Before"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AccessEventsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
 		"schemas": {
+			"AccessAction": {
+				"type": "string",
+				"enum": [
+					"sign_in",
+					"sign_in_failed",
+					"sign_out",
+					"refresh_reused",
+					"api_key_created",
+					"api_key_revoked",
+					"access_denied"
+				],
+				"title": "AccessAction",
+				"description": "What happened."
+			},
+			"AccessEventOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"occurred_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Occurred At"
+					},
+					"action": {
+						"$ref": "#/components/schemas/AccessAction"
+					},
+					"outcome": {
+						"$ref": "#/components/schemas/Outcome"
+					},
+					"user_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "User Id"
+					},
+					"username": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Username"
+					},
+					"via": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Via"
+					},
+					"method": {
+						"type": "string",
+						"title": "Method"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					},
+					"status": {
+						"type": "integer",
+						"title": "Status"
+					},
+					"ip": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Ip"
+					},
+					"user_agent": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "User Agent"
+					},
+					"request_id": {
+						"type": "string",
+						"title": "Request Id"
+					},
+					"detail": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Detail"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"occurred_at",
+					"action",
+					"outcome",
+					"user_id",
+					"username",
+					"via",
+					"method",
+					"path",
+					"status",
+					"ip",
+					"user_agent",
+					"request_id",
+					"detail"
+				],
+				"title": "AccessEventOut",
+				"description": "One access event."
+			},
+			"AccessEventsOut": {
+				"properties": {
+					"events": {
+						"items": {
+							"$ref": "#/components/schemas/AccessEventOut"
+						},
+						"type": "array",
+						"title": "Events"
+					},
+					"next_before": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next Before"
+					}
+				},
+				"type": "object",
+				"required": ["events", "next_before"],
+				"title": "AccessEventsOut",
+				"description": "A page of events, newest first; pass ``next_before`` as ``before`` for the next page."
+			},
 			"ApiKeyIn": {
 				"properties": {
 					"name": {
@@ -471,6 +727,12 @@
 				"required": ["id", "name", "prefix", "key", "expires_at"],
 				"title": "NewApiKeyOut",
 				"description": "A just-created API key; ``key`` is shown this once."
+			},
+			"Outcome": {
+				"type": "string",
+				"enum": ["allowed", "denied"],
+				"title": "Outcome",
+				"description": "Whether the action was allowed."
 			},
 			"Ready": {
 				"properties": {

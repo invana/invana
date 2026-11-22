@@ -1,6 +1,7 @@
 """The FastAPI application factory.
 
-``create_app`` wires settings, logging, the database, the auth chain, error
+``create_app`` wires settings, logging, the database, the auth chain, the
+access recorder, error
 handling, the request-context and CORS middleware, telemetry and the routers. uvicorn runs it as a
 factory (``invana serve``); tests call it with their own ``Settings``::
 
@@ -17,10 +18,11 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import health
+from invana.api.routers import access, health
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
+from invana.backend.access.record.recorder import AccessRecorder
 from invana.backend.core.config import Settings, get_settings
 from invana.backend.core.db import Database
 from invana.backend.core.logging import configure_logging, get_logger
@@ -55,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.database = database
     app.state.auth_chain = AuthChain([ApiKeyAuth(), JWTAuth(settings)])
+    app.state.access_recorder = AccessRecorder(database)
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     # Added last, so it is outermost: even a last-resort 500 carries CORS headers.
@@ -68,5 +71,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(auth_routes.router)
+    app.include_router(access.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

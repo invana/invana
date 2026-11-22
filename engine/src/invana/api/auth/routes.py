@@ -8,13 +8,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import DatabaseDep, SettingsDep
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, SettingsDep, mark_recorded
 from invana.backend.access.auth.api_key import MAX_NAME_LENGTH, create_api_key, list_api_keys, revoke_api_key
 from invana.backend.access.auth.tokens import (
+    RefreshRefused,
     issue_access_token,
     issue_refresh_token,
     revoke_refresh_token,
@@ -22,6 +23,7 @@ from invana.backend.access.auth.tokens import (
 )
 from invana.backend.access.identity.models import Role, User
 from invana.backend.access.identity.users import authenticate, get_user
+from invana.backend.access.record.recorder import AccessAction
 from invana.backend.core.config import Environment, Settings
 from invana.backend.core.errors import NotAuthenticated
 
@@ -107,35 +109,72 @@ def _signed_in(response: Response, user: User, refresh_token: str, settings: Set
 
 
 @router.post("/login")
-async def login(body: SignIn, response: Response, database: DatabaseDep, settings: SettingsDep) -> TokenOut:
+async def login(
+    body: SignIn,
+    request: Request,
+    response: Response,
+    database: DatabaseDep,
+    settings: SettingsDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> TokenOut:
     """Sign in with a username and password."""
-    async with database.session() as session:
-        user = await authenticate(session, body.username, body.password)
-        refresh_token = await issue_refresh_token(session, user, settings)
+    try:
+        async with database.session() as session:
+            user = await authenticate(session, body.username, body.password)
+            refresh_token = await issue_refresh_token(session, user, settings)
+    except NotAuthenticated:
+        await recorder.record(
+            AccessAction.SIGN_IN_FAILED, context, status=401, username=body.username.strip().lower(), via="password"
+        )
+        mark_recorded(request)
+        raise
+    await recorder.record(
+        AccessAction.SIGN_IN, context, status=200, user_id=user.id, username=user.username, via="password"
+    )
     return _signed_in(response, user, refresh_token, settings)
 
 
 @router.post("/refresh")
 async def refresh(
-    response: Response, database: DatabaseDep, settings: SettingsDep, refresh_token: RefreshCookie = None
+    request: Request,
+    response: Response,
+    database: DatabaseDep,
+    settings: SettingsDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+    refresh_token: RefreshCookie = None,
 ) -> TokenOut:
-    """Trade the refresh cookie for a new access token and a rotated cookie."""
+    """Trade the refresh cookie for a new access token and a rotated cookie.
+
+    Only a reused token is recorded: every signed-out page load refreshes with
+    no cookie, and those are not security events.
+    """
+    mark_recorded(request)
     if refresh_token is None:
         raise NotAuthenticated("Sign in to continue.")
     async with database.session() as session:
         rotated = await rotate_refresh_token(session, refresh_token, settings)
-    if rotated is None:
+    if isinstance(rotated, RefreshRefused):
+        if rotated is RefreshRefused.REUSED:
+            await recorder.record(AccessAction.REFRESH_REUSED, context, status=401, via="refresh_token")
         raise NotAuthenticated("Your session has ended. Sign in again.")
     user, successor = rotated
     return _signed_in(response, user, successor, settings)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(database: DatabaseDep, refresh_token: RefreshCookie = None) -> Response:
+async def logout(
+    database: DatabaseDep, recorder: RecorderDep, context: AccessContextDep, refresh_token: RefreshCookie = None
+) -> Response:
     """Sign out: revoke this sign-in's refresh tokens and clear the cookie."""
     if refresh_token is not None:
         async with database.session() as session:
-            await revoke_refresh_token(session, refresh_token)
+            user = await revoke_refresh_token(session, refresh_token)
+        if user is not None:
+            await recorder.record(
+                AccessAction.SIGN_OUT, context, status=204, user_id=user.id, username=user.username, via="refresh_token"
+            )
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH)
     return response
@@ -152,11 +191,22 @@ async def me(principal: CurrentPrincipal, database: DatabaseDep) -> UserOut:
 
 
 @router.post("/api-keys", status_code=status.HTTP_201_CREATED)
-async def create_key(body: ApiKeyIn, principal: CurrentPrincipal, database: DatabaseDep) -> NewApiKeyOut:
+async def create_key(
+    body: ApiKeyIn, principal: CurrentPrincipal, database: DatabaseDep, recorder: RecorderDep, context: AccessContextDep
+) -> NewApiKeyOut:
     """Create an API key for the signed-in user."""
     async with database.session() as session:
         new = await create_api_key(session, principal.user_id, body.name, body.expires_in_days)
     key = new.api_key
+    await recorder.record(
+        AccessAction.API_KEY_CREATED,
+        context,
+        status=201,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"name": key.name, "prefix": key.prefix},
+    )
     return NewApiKeyOut(id=key.id, name=key.name, prefix=key.prefix, key=new.key, expires_at=key.expires_at)
 
 
@@ -168,7 +218,22 @@ async def list_keys(principal: CurrentPrincipal, database: DatabaseDep) -> list[
 
 
 @router.delete("/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT, responses={404: {}})
-async def revoke_key(key_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> None:
+async def revoke_key(
+    key_id: uuid.UUID,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> None:
     """Revoke one of the signed-in user's API keys."""
     async with database.session() as session:
-        await revoke_api_key(session, principal.user_id, key_id)
+        key = await revoke_api_key(session, principal.user_id, key_id)
+    await recorder.record(
+        AccessAction.API_KEY_REVOKED,
+        context,
+        status=204,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"name": key.name, "prefix": key.prefix},
+    )

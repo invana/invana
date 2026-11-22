@@ -31,7 +31,9 @@ async def current_principal(
         raise NotAuthenticated(NOT_SIGNED_IN)
     chain: AuthChain = request.app.state.auth_chain
     async with database.session() as session:
-        return await chain.authenticate(session, credentials.credentials)
+        principal = await chain.authenticate(session, credentials.credentials)
+    request.state.principal = principal
+    return principal
 
 
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]

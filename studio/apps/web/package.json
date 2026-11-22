@@ -18,6 +18,7 @@
 		"@invana/styling": "^0.0.36",
 		"@invana/themes": "^0.0.36",
 		"@invana/ui": "^0.0.36",
+		"@tanstack/react-query": "^5.108.2",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
 		"react-router": "^8.5.2"

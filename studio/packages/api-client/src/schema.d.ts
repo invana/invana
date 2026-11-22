@@ -76,6 +76,9 @@ export interface paths {
 		/**
 		 * Refresh
 		 * @description Trade the refresh cookie for a new access token and a rotated cookie.
+		 *
+		 *     Only a reused token is recorded: every signed-out page load refreshes with
+		 *     no cookie, and those are not security events.
 		 */
 		post: operations["refresh_api_auth_refresh_post"];
 		delete?: never;
@@ -168,10 +171,93 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/access/events": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Events
+		 * @description List access events, newest first.
+		 */
+		get: operations["events_api_access_events_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/**
+		 * AccessAction
+		 * @description What happened.
+		 * @enum {string}
+		 */
+		AccessAction:
+			| "sign_in"
+			| "sign_in_failed"
+			| "sign_out"
+			| "refresh_reused"
+			| "api_key_created"
+			| "api_key_revoked"
+			| "access_denied";
+		/**
+		 * AccessEventOut
+		 * @description One access event.
+		 */
+		AccessEventOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Occurred At
+			 * Format: date-time
+			 */
+			occurred_at: string;
+			action: components["schemas"]["AccessAction"];
+			outcome: components["schemas"]["Outcome"];
+			/** User Id */
+			user_id: string | null;
+			/** Username */
+			username: string | null;
+			/** Via */
+			via: string | null;
+			/** Method */
+			method: string;
+			/** Path */
+			path: string;
+			/** Status */
+			status: number;
+			/** Ip */
+			ip: string | null;
+			/** User Agent */
+			user_agent: string | null;
+			/** Request Id */
+			request_id: string;
+			/** Detail */
+			detail: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * AccessEventsOut
+		 * @description A page of events, newest first; pass ``next_before`` as ``before`` for the next page.
+		 */
+		AccessEventsOut: {
+			/** Events */
+			events: components["schemas"]["AccessEventOut"][];
+			/** Next Before */
+			next_before: string | null;
+		};
 		/**
 		 * ApiKeyIn
 		 * @description What a new API key is for, and optionally when it expires.
@@ -244,6 +330,12 @@ export interface components {
 			/** Expires At */
 			expires_at: string | null;
 		};
+		/**
+		 * Outcome
+		 * @description Whether the action was allowed.
+		 * @enum {string}
+		 */
+		Outcome: "allowed" | "denied";
 		/**
 		 * Ready
 		 * @description Every dependency answers.
@@ -566,6 +658,40 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	events_api_access_events_get: {
+		parameters: {
+			query?: {
+				action?: components["schemas"]["AccessAction"] | null;
+				user_id?: string | null;
+				before?: string | null;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AccessEventsOut"];
+				};
 			};
 			/** @description Validation Error */
 			422: {

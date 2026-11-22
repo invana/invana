@@ -1,13 +1,17 @@
-/** The frame around every signed-in page: the wordmark and the user menu. */
+/** The frame around every signed-in page: the wordmark (home) and the user menu. */
 import { AppLayoutBase } from "@invana/themes";
-import { Outlet } from "react-router";
+import { Link, Outlet } from "react-router";
 import { UserMenu } from "./UserMenu";
 
 export function Shell() {
 	return (
 		<AppLayoutBase
 			header={{
-				left: <span className="px-2 font-semibold">Invana</span>,
+				left: (
+					<Link to="/" className="px-2 font-semibold">
+						Invana
+					</Link>
+				),
 				right: <UserMenu />,
 			}}
 			main={<Outlet />}

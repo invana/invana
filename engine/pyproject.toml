@@ -56,6 +56,7 @@ ignore = [
     "B008",     # FastAPI and Typer take Depends() / Option() in argument defaults
     "PLR2004",  # magic-value-comparison: too noisy for status strings and ints
     "PLR0913",  # too-many-arguments: route handlers take many dependencies
+    "PLR0917",  # too-many-positional-arguments: the same, for FastAPI dependencies
 ]
 
 [tool.ruff.lint.per-file-ignores]

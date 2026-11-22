@@ -93,12 +93,13 @@ async def list_api_keys(session: AsyncSession, user_id: uuid.UUID) -> list[ApiKe
     return list(rows)
 
 
-async def revoke_api_key(session: AsyncSession, user_id: uuid.UUID, key_id: uuid.UUID) -> None:
-    """Revoke ``user_id``'s key ``key_id``; another user's key, or a revoked one, is not found."""
+async def revoke_api_key(session: AsyncSession, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
+    """Revoke ``user_id``'s key ``key_id`` and return it; another user's key, or a revoked one, is not found."""
     api_key = await session.get(ApiKey, key_id)
     if api_key is None or api_key.user_id != user_id or api_key.revoked_at is not None:
         raise NotFound("No such API key.")
     api_key.revoked_at = utcnow()
+    return api_key
 
 
 class ApiKeyAuth(AuthBackend):

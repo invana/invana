@@ -1,9 +1,10 @@
 /**
- * Make sure the `e2e` user exists with a known password, through the engine's
- * own CLI. It is the only thing the specs write to the dev database.
+ * Make sure the `e2e` member and the `e2e-admin` admin exist with a known
+ * password, through the engine's own CLI. They are the only users the specs
+ * add to the dev database.
  */
 import { execFileSync } from "node:child_process";
-import { E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
 
 const engine = new URL("../../../../engine", import.meta.url).pathname;
 
@@ -13,26 +14,32 @@ const invana = (...args: string[]) =>
 		stdio: "pipe",
 	});
 
-export default function globalSetup() {
+function ensureUser(username: string, admin: boolean) {
 	try {
 		invana(
 			"users",
 			"create",
 			"--username",
-			E2E_USER,
+			username,
 			"--email",
-			`${E2E_USER}@example.com`,
+			`${username}@example.com`,
 			"--password",
 			E2E_PASSWORD,
+			...(admin ? ["--admin"] : []),
 		);
 	} catch {
 		invana(
 			"users",
 			"set-password",
 			"--username",
-			E2E_USER,
+			username,
 			"--password",
 			E2E_PASSWORD,
 		);
 	}
+}
+
+export default function globalSetup() {
+	ensureUser(E2E_USER, false);
+	ensureUser(E2E_ADMIN, true);
 }
