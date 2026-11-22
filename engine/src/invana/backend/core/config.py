@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     telemetry_enabled: bool = False
     telemetry_otlp_endpoint: str = "http://localhost:4317"  # OTLP gRPC
     telemetry_service_name: str = "invana"
+    cors_origins: list[str] = ["http://localhost:8300"]  # JSON list in the environment
     secret_key: str = Field(default=DEV_SECRET_KEY, min_length=32)  # signs access tokens
     access_token_minutes: int = Field(default=15, ge=1)
     refresh_token_days: int = Field(default=30, ge=1)

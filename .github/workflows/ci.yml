@@ -28,6 +28,10 @@ jobs:
       - name: Biome
         run: cd studio && pnpm lint
 
+      # The committed client must match the engine's OpenAPI.
+      - name: API client is current
+        run: make api-client && git diff --exit-code studio/packages/api-client
+
       # Bare `tsc` checks nothing: tsconfig.json is references only.
       - name: TypeScript type check
         run: cd studio && pnpm check-types

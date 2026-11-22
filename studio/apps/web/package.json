@@ -8,18 +8,29 @@
 		"build": "tsc -b && vite build",
 		"preview": "vite preview",
 		"lint": "biome check --error-on-warnings .",
-		"check-types": "tsc -b --noEmit"
+		"check-types": "tsc -b --noEmit",
+		"test:e2e": "playwright test"
 	},
 	"dependencies": {
+		"@invana-studio/api-client": "workspace:*",
+		"@invana-studio/auth": "workspace:*",
+		"@invana/forms": "^0.0.36",
+		"@invana/styling": "^0.0.36",
+		"@invana/themes": "^0.0.36",
+		"@invana/ui": "^0.0.36",
 		"react": "^19.2.0",
-		"react-dom": "^19.2.0"
+		"react-dom": "^19.2.0",
+		"react-router": "^8.5.2"
 	},
 	"devDependencies": {
 		"@invana-studio/config": "workspace:*",
+		"@playwright/test": "^1.65.1",
+		"@tailwindcss/vite": "^4.0.0",
 		"@types/node": "^25.6.0",
 		"@types/react": "^19.0.0",
 		"@types/react-dom": "^19.0.0",
 		"@vitejs/plugin-react": "^5.0.0",
+		"tailwindcss": "^4.0.0",
 		"typescript": "^6.0.0",
 		"vite": "^7.0.0",
 		"vitest": "^5.0.2"

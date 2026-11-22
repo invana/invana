@@ -1,0 +1,608 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "Invana",
+		"version": "0.0.0"
+	},
+	"paths": {
+		"/health": {
+			"get": {
+				"tags": ["health"],
+				"summary": "Health",
+				"description": "Report that the process runs, and its version.",
+				"operationId": "health_health_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Health"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/health/ready": {
+			"get": {
+				"tags": ["health"],
+				"summary": "Ready",
+				"description": "Report ready once the database answers.",
+				"operationId": "ready_health_ready_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ready"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "The database is unreachable."
+					}
+				}
+			}
+		},
+		"/api/auth/login": {
+			"post": {
+				"tags": ["auth"],
+				"summary": "Login",
+				"description": "Sign in with a username and password.",
+				"operationId": "login_api_auth_login_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TokenOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/auth/refresh": {
+			"post": {
+				"tags": ["auth"],
+				"summary": "Refresh",
+				"description": "Trade the refresh cookie for a new access token and a rotated cookie.",
+				"operationId": "refresh_api_auth_refresh_post",
+				"parameters": [
+					{
+						"name": "invana_refresh",
+						"in": "cookie",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Invana Refresh"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TokenOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/auth/logout": {
+			"post": {
+				"tags": ["auth"],
+				"summary": "Logout",
+				"description": "Sign out: revoke this sign-in's refresh tokens and clear the cookie.",
+				"operationId": "logout_api_auth_logout_post",
+				"parameters": [
+					{
+						"name": "invana_refresh",
+						"in": "cookie",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Invana Refresh"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/auth/me": {
+			"get": {
+				"tags": ["auth"],
+				"summary": "Me",
+				"description": "Return the signed-in user.",
+				"operationId": "me_api_auth_me_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UserOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/auth/api-keys": {
+			"get": {
+				"tags": ["auth"],
+				"summary": "List Keys",
+				"description": "List the signed-in user's live API keys.",
+				"operationId": "list_keys_api_auth_api_keys_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ApiKeyOut"
+									},
+									"type": "array",
+									"title": "Response List Keys Api Auth Api Keys Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["auth"],
+				"summary": "Create Key",
+				"description": "Create an API key for the signed-in user.",
+				"operationId": "create_key_api_auth_api_keys_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApiKeyIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/NewApiKeyOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/auth/api-keys/{key_id}": {
+			"delete": {
+				"tags": ["auth"],
+				"summary": "Revoke Key",
+				"description": "Revoke one of the signed-in user's API keys.",
+				"operationId": "revoke_key_api_auth_api_keys__key_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "key_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"404": {
+						"description": "Not Found"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"ApiKeyIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 100,
+						"minLength": 1,
+						"title": "Name"
+					},
+					"expires_in_days": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 3650.0,
+								"minimum": 1.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Expires In Days"
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "ApiKeyIn",
+				"description": "What a new API key is for, and optionally when it expires."
+			},
+			"ApiKeyOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"prefix": {
+						"type": "string",
+						"title": "Prefix"
+					},
+					"expires_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Expires At"
+					},
+					"last_used_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Used At"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"prefix",
+					"expires_at",
+					"last_used_at",
+					"created_at"
+				],
+				"title": "ApiKeyOut",
+				"description": "An API key without its secret."
+			},
+			"HTTPValidationError": {
+				"properties": {
+					"detail": {
+						"items": {
+							"$ref": "#/components/schemas/ValidationError"
+						},
+						"type": "array",
+						"title": "Detail"
+					}
+				},
+				"type": "object",
+				"title": "HTTPValidationError"
+			},
+			"Health": {
+				"properties": {
+					"status": {
+						"type": "string",
+						"const": "ok",
+						"title": "Status",
+						"default": "ok"
+					},
+					"version": {
+						"type": "string",
+						"title": "Version"
+					}
+				},
+				"type": "object",
+				"required": ["version"],
+				"title": "Health",
+				"description": "The process is up."
+			},
+			"NewApiKeyOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"prefix": {
+						"type": "string",
+						"title": "Prefix"
+					},
+					"key": {
+						"type": "string",
+						"title": "Key"
+					},
+					"expires_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Expires At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name", "prefix", "key", "expires_at"],
+				"title": "NewApiKeyOut",
+				"description": "A just-created API key; ``key`` is shown this once."
+			},
+			"Ready": {
+				"properties": {
+					"status": {
+						"type": "string",
+						"const": "ready",
+						"title": "Status",
+						"default": "ready"
+					}
+				},
+				"type": "object",
+				"title": "Ready",
+				"description": "Every dependency answers."
+			},
+			"Role": {
+				"type": "string",
+				"enum": ["admin", "member"],
+				"title": "Role",
+				"description": "What a user may do: admins manage the install, members use it."
+			},
+			"SignIn": {
+				"properties": {
+					"username": {
+						"type": "string",
+						"title": "Username"
+					},
+					"password": {
+						"type": "string",
+						"title": "Password"
+					}
+				},
+				"type": "object",
+				"required": ["username", "password"],
+				"title": "SignIn",
+				"description": "A username and password."
+			},
+			"TokenOut": {
+				"properties": {
+					"access_token": {
+						"type": "string",
+						"title": "Access Token"
+					},
+					"token_type": {
+						"type": "string",
+						"const": "bearer",
+						"title": "Token Type",
+						"default": "bearer"
+					},
+					"expires_in": {
+						"type": "integer",
+						"title": "Expires In"
+					},
+					"user": {
+						"$ref": "#/components/schemas/UserOut"
+					}
+				},
+				"type": "object",
+				"required": ["access_token", "expires_in", "user"],
+				"title": "TokenOut",
+				"description": "A fresh access token and the user it belongs to."
+			},
+			"UserOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"username": {
+						"type": "string",
+						"title": "Username"
+					},
+					"email": {
+						"type": "string",
+						"title": "Email"
+					},
+					"display_name": {
+						"type": "string",
+						"title": "Display Name"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					}
+				},
+				"type": "object",
+				"required": ["id", "username", "email", "display_name", "role"],
+				"title": "UserOut",
+				"description": "A user as the API shows them."
+			},
+			"ValidationError": {
+				"properties": {
+					"loc": {
+						"items": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "integer"
+								}
+							]
+						},
+						"type": "array",
+						"title": "Location"
+					},
+					"msg": {
+						"type": "string",
+						"title": "Message"
+					},
+					"type": {
+						"type": "string",
+						"title": "Error Type"
+					},
+					"input": {
+						"title": "Input"
+					},
+					"ctx": {
+						"type": "object",
+						"title": "Context"
+					}
+				},
+				"type": "object",
+				"required": ["loc", "msg", "type"],
+				"title": "ValidationError"
+			}
+		},
+		"securitySchemes": {
+			"HTTPBearer": {
+				"type": "http",
+				"description": "An access token or an API key (`inv_\u2026`).",
+				"scheme": "bearer"
+			}
+		}
+	}
+}

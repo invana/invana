@@ -1,0 +1,215 @@
+/**
+ * The sign-in page: what Invana is on the left, the form on the right.
+ *
+ * A signed-in visitor is sent on to where they were going, or `/`. The left
+ * panel hides on narrow screens so the form always fits.
+ */
+import { Input, Label, PasswordInput } from "@invana/forms";
+import { ThemeSelector } from "@invana/themes";
+import { Button } from "@invana/ui";
+import {
+	FlaskConical,
+	GitBranch,
+	Monitor,
+	Moon,
+	Network,
+	ShieldCheck,
+	Sun,
+	Waypoints,
+} from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { type Location, Navigate, useLocation } from "react-router";
+import { useAuth } from "./AuthProvider";
+import { type HelpTopic, SignInHelp } from "./SignInHelp";
+
+const PILLARS = [
+	{
+		icon: Network,
+		title: "One model for scattered data",
+		blurb:
+			"Bring many sources into one knowledge graph, joined by links between models.",
+	},
+	{
+		icon: ShieldCheck,
+		title: "Answers you can trace",
+		blurb:
+			"Every answer traces back to the query, the record and the source — or says it cannot answer.",
+	},
+	{
+		icon: GitBranch,
+		title: "A model you can evolve",
+		blurb: "Version the model over time, across Cypher and Gremlin databases.",
+	},
+	{
+		icon: Waypoints,
+		title: "Query and explore at scale",
+		blurb: "Cypher and Gremlin, drawn on a GPU canvas built for large graphs.",
+	},
+	{
+		icon: FlaskConical,
+		title: "Agents that propose, people who decide",
+		blurb:
+			"Agents work inside the rules and ask before they act; you weigh the evidence and decide.",
+	},
+];
+
+/** A faint grid that fades toward the edges, and a glow behind the form. */
+function Backdrop() {
+	return (
+		<>
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, color-mix(in srgb, var(--color-border) 55%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 55%, transparent) 1px, transparent 1px)",
+					backgroundSize: "44px 44px",
+					maskImage:
+						"radial-gradient(ellipse 70% 70% at 32% 45%, black 20%, transparent 78%)",
+				}}
+			/>
+			<div
+				aria-hidden
+				className="pointer-events-none absolute top-1/2 left-[78%] size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[70px]"
+				style={{
+					background:
+						"radial-gradient(circle, color-mix(in srgb, var(--color-primary) 12%, transparent) 0%, transparent 70%)",
+				}}
+			/>
+		</>
+	);
+}
+
+function Brand() {
+	return (
+		<section className="flex-1 max-lg:hidden">
+			<h1 className="text-4xl font-bold tracking-tight">Invana</h1>
+			<p className="mt-1 text-xl font-medium text-primary">
+				One knowledge graph, one set of rules, for people and the agents they
+				work with
+			</p>
+			<p className="mt-6 max-w-3xl text-lg text-muted-foreground">
+				Agents do the work, you decide — with answers you can trace back to the
+				source.
+			</p>
+			<ul className="mt-12 max-w-3xl space-y-6">
+				{PILLARS.map(({ icon: Icon, title, blurb }) => (
+					<li key={title} className="flex gap-4">
+						<span
+							aria-hidden
+							className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary"
+						>
+							<Icon className="size-5" strokeWidth={1.75} />
+						</span>
+						<div>
+							<p className="text-lg font-semibold">{title}</p>
+							<p className="text-muted-foreground">{blurb}</p>
+						</div>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
+export function SignInPage() {
+	const { status, signIn } = useAuth();
+	const from = (useLocation().state as { from?: Location } | null)?.from;
+	const [error, setError] = useState<string | null>(null);
+	const [pending, setPending] = useState(false);
+	const [help, setHelp] = useState<HelpTopic | null>(null);
+
+	if (status === "signed-in") {
+		return <Navigate to={from?.pathname ?? "/"} replace />;
+	}
+
+	const submit = async (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const form = new FormData(event.currentTarget);
+		setPending(true);
+		setError(
+			await signIn(String(form.get("username")), String(form.get("password"))),
+		);
+		setPending(false);
+	};
+
+	return (
+		<div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+			<Backdrop />
+			<div className="absolute top-6 right-6 z-10">
+				<ThemeSelector
+					showTheme={false}
+					showAccent={false}
+					modeIcons={{ light: Sun, dark: Moon, system: Monitor }}
+				/>
+			</div>
+
+			<div className="relative mx-auto flex min-h-screen max-w-7xl items-center gap-20 px-6 py-12 lg:px-14">
+				<Brand />
+
+				<main className="w-full max-w-md max-lg:mx-auto">
+					<div className="rounded-lg border border-foreground/10 bg-card/60 p-8 shadow-2xl backdrop-blur-xl">
+						<h2 className="text-2xl font-semibold">Sign in</h2>
+						<p className="mt-1 text-muted-foreground">
+							Welcome back. Enter your username and password.
+						</p>
+
+						<form className="mt-7 space-y-5" onSubmit={submit}>
+							<div className="space-y-2">
+								<Label htmlFor="username">Username</Label>
+								<Input
+									id="username"
+									name="username"
+									autoComplete="username"
+									autoFocus
+									required
+									placeholder="your-username"
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="password">Password</Label>
+								<PasswordInput
+									id="password"
+									name="password"
+									autoComplete="current-password"
+									required
+									placeholder="••••••••••••"
+								/>
+							</div>
+							{error && (
+								<p role="alert" className="text-destructive">
+									{error}
+								</p>
+							)}
+							<Button type="submit" className="w-full" disabled={pending}>
+								{pending ? "Signing in…" : "Sign in"}
+							</Button>
+						</form>
+
+						<div className="mt-6 flex items-center justify-center gap-3 text-muted-foreground">
+							<Button
+								variant="link"
+								size="sm"
+								onClick={() => setHelp("account")}
+							>
+								Need an account?
+							</Button>
+							<span aria-hidden className="opacity-40">
+								·
+							</span>
+							<Button
+								variant="link"
+								size="sm"
+								onClick={() => setHelp("password")}
+							>
+								Forgot your password?
+							</Button>
+						</div>
+					</div>
+				</main>
+			</div>
+
+			<SignInHelp topic={help} onClose={() => setHelp(null)} />
+		</div>
+	);
+}

@@ -33,7 +33,7 @@
       "name": "Studio: Start Dev",
       "type": "node-terminal",
       "request": "launch",
-      "command": "pnpm --filter web dev --host 127.0.0.1",
+      "command": "pnpm --filter web dev",
       "cwd": "${workspaceFolder}/studio"
     }
   ]

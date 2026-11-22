@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { createApiClient } from "./client";
+import { problemMessage } from "./problem";
+
+/** A stand-in for the network: 401 until the token is "fresh", and it records every call. */
+function network() {
+	const calls: { path: string; authorization: string | null }[] = [];
+	const fetch = async (request: Request) => {
+		const path = new URL(request.url).pathname;
+		const authorization = request.headers.get("Authorization");
+		calls.push({ path, authorization });
+		const status = authorization === "Bearer fresh" ? 200 : 401;
+		return Response.json({ username: "ada" }, { status });
+	};
+	return { calls, fetch };
+}
+
+describe("createApiClient", () => {
+	it("refreshes once for concurrent 401s, then retries each request", async () => {
+		const { calls, fetch } = network();
+		let token = "stale";
+		let refreshes = 0;
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch,
+			getAccessToken: () => token,
+			refresh: async () => {
+				refreshes += 1;
+				token = "fresh";
+				return true;
+			},
+		});
+
+		const results = await Promise.all([api.GET("/health"), api.GET("/health")]);
+
+		expect(refreshes).toBe(1);
+		expect(results.map((r) => r.response.status)).toEqual([200, 200]);
+		expect(
+			calls.filter((c) => c.authorization === "Bearer fresh"),
+		).toHaveLength(2);
+	});
+
+	it("returns the 401 without retrying when the refresh fails", async () => {
+		const { calls, fetch } = network();
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch,
+			getAccessToken: () => "stale",
+			refresh: async () => false,
+		});
+
+		const { response } = await api.GET("/health");
+
+		expect(response.status).toBe(401);
+		expect(calls).toHaveLength(1);
+	});
+});
+
+describe("problemMessage", () => {
+	it("hides an unexpected error behind a generic line with its reference", () => {
+		const message = problemMessage({
+			code: "internal_error",
+			detail: "secret internals",
+			request_id: "r42",
+		});
+
+		expect(message).toBe("Something went wrong (reference r42). Try again.");
+	});
+});

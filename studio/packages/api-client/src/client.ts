@@ -1,0 +1,59 @@
+/**
+ * The typed engine client, with the session handled for every call.
+ *
+ * Each request carries the current access token and the browser's cookies. A
+ * 401 triggers one refresh — concurrent 401s share it — and the request is
+ * retried once with the new token. Calls to `/api/auth/*` are never retried,
+ * so a failed sign-in or refresh is returned as it is.
+ *
+ *   const api = createApiClient({ baseUrl, getAccessToken, refresh });
+ *   const { data, error } = await api.GET("/api/auth/me");
+ */
+import createClient, { type Client } from "openapi-fetch";
+import type { paths } from "./schema";
+
+export type ApiClient = Client<paths>;
+
+export interface ApiClientOptions {
+	/** The engine's origin, such as `http://localhost:8200`. */
+	baseUrl: string;
+	/** The access token to send, or null when signed out. */
+	getAccessToken: () => string | null;
+	/** Renew the access token; resolves to whether it worked. */
+	refresh: () => Promise<boolean>;
+	/** The network; the browser's `fetch` unless a test passes its own. */
+	fetch?: (request: Request) => Promise<Response>;
+}
+
+const AUTH_PATH = "/api/auth/";
+
+export function createApiClient(options: ApiClientOptions): ApiClient {
+	const network = options.fetch ?? ((request: Request) => fetch(request));
+	let refreshing: Promise<boolean> | null = null;
+
+	const refreshOnce = (): Promise<boolean> => {
+		refreshing ??= options.refresh().finally(() => {
+			refreshing = null;
+		});
+		return refreshing;
+	};
+
+	const send = (request: Request): Promise<Response> => {
+		const headers = new Headers(request.headers);
+		const token = options.getAccessToken();
+		if (token) headers.set("Authorization", `Bearer ${token}`);
+		return network(new Request(request, { headers, credentials: "include" }));
+	};
+
+	const sessionFetch = async (request: Request): Promise<Response> => {
+		const response = await send(request.clone());
+		const isAuthCall = new URL(request.url).pathname.startsWith(AUTH_PATH);
+		if (response.status !== 401 || isAuthCall) return response;
+		return (await refreshOnce()) ? send(request) : response;
+	};
+
+	return createClient<paths>({
+		baseUrl: options.baseUrl,
+		fetch: sessionFetch,
+	});
+}

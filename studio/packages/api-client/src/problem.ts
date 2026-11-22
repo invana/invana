@@ -1,0 +1,39 @@
+/**
+ * The engine's error body (RFC 9457 problem+json), and how Studio words it.
+ *
+ * A failure the user can act on, such as a wrong password, shows the engine's
+ * `detail`. Anything else shows a generic line with the `request_id`, so a
+ * report can be matched to the engine's logs.
+ */
+export interface Problem {
+	type: string;
+	title: string;
+	status: number;
+	detail: string;
+	code: string;
+	request_id: string;
+}
+
+const USER_FACING = new Set([
+	"not_authenticated",
+	"permission_denied",
+	"not_found",
+	"conflict",
+	"validation_failed",
+]);
+
+function isProblem(value: unknown): value is Problem {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"code" in value &&
+		"detail" in value
+	);
+}
+
+/** The sentence to show for an error body the engine returned. */
+export function problemMessage(error: unknown): string {
+	if (isProblem(error) && USER_FACING.has(error.code)) return error.detail;
+	const reference = isProblem(error) ? ` (reference ${error.request_id})` : "";
+	return `Something went wrong${reference}. Try again.`;
+}

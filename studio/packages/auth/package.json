@@ -1,0 +1,33 @@
+{
+	"name": "@invana-studio/auth",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"lint": "biome check --error-on-warnings .",
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@invana-studio/api-client": "workspace:*",
+		"@invana/forms": "^0.0.36",
+		"@invana/themes": "^0.0.36",
+		"@invana/ui": "^0.0.36",
+		"lucide-react": "^1.24.0",
+		"zustand": "^5.1.0"
+	},
+	"peerDependencies": {
+		"react": "^19.2.0",
+		"react-router": "^8.5.2"
+	},
+	"devDependencies": {
+		"@invana-studio/config": "workspace:*",
+		"@types/react": "^19.0.0",
+		"react": "^19.2.0",
+		"react-router": "^8.5.2",
+		"typescript": "^6.0.0",
+		"vitest": "^5.0.2"
+	}
+}

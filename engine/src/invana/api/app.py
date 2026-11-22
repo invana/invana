@@ -1,7 +1,7 @@
 """The FastAPI application factory.
 
 ``create_app`` wires settings, logging, the database, the auth chain, error
-handling, the request-context middleware, telemetry and the routers. uvicorn runs it as a
+handling, the request-context and CORS middleware, telemetry and the routers. uvicorn runs it as a
 factory (``invana serve``); tests call it with their own ``Settings``::
 
     app = create_app(Settings(database_url=...))
@@ -11,11 +11,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
-from invana.api.middleware import RequestContextMiddleware
+from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from invana.api.routers import health
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
@@ -56,6 +57,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.auth_chain = AuthChain([ApiKeyAuth(), JWTAuth(settings)])
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
+    # Added last, so it is outermost: even a last-resort 500 carries CORS headers.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER],
+    )
     app.include_router(health.router)
     app.include_router(auth_routes.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)

@@ -1,6 +1,6 @@
 .PHONY: help setup dev docs docs-build \
        engine-test engine-lint engine-format engine-migrate engine-migration \
-       studio-test studio-lint studio-format studio-check-types \
+       studio-test studio-lint studio-format studio-check-types api-client studio-e2e \
        test lint format build clean
 
 # ─── Default ────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ setup: ## Install all dependencies (dev tools + engine + studio + docs)
 # ─── Development ────────────────────────────────────────────────
 dev: ## Start the engine (:8200) and studio (:8300) dev servers
 	@(cd engine && uv run invana serve --reload) & \
-	 (cd studio && pnpm --filter web dev --host 127.0.0.1) & \
+	 (cd studio && pnpm --filter web dev) & \
 	 wait
 
 docs: ## Serve docs locally (http://localhost:8000)
@@ -57,6 +57,13 @@ studio-format: ## Format studio (biome)
 
 studio-check-types: ## Type-check every studio package
 	cd studio && pnpm check-types
+
+studio-e2e: ## Run the Playwright specs (starts the engine and Studio unless running)
+	cd studio && pnpm --filter web test:e2e
+
+api-client: ## Regenerate the Studio API client from the engine's OpenAPI (no server needed)
+	cd engine && uv run python -c "import json; from invana.api.app import create_app; print(json.dumps(create_app().openapi(), indent=2))" > ../studio/packages/api-client/openapi.json
+	cd studio && pnpm --filter @invana-studio/api-client generate && pnpm biome format --write packages/api-client/src/schema.d.ts > /dev/null
 
 # ─── All ────────────────────────────────────────────────────────
 test: engine-test studio-test ## Run all tests
