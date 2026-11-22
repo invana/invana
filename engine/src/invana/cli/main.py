@@ -10,10 +10,12 @@ import typer
 from invana import __version__
 from invana.cli.commands.migrate import migrate
 from invana.cli.commands.serve import serve
+from invana.cli.commands.users import users
 
 app = typer.Typer(name="invana", help="Invana command line.", no_args_is_help=True)
 app.command()(serve)
 app.command()(migrate)
+app.add_typer(users, name="users")
 
 
 @app.command()

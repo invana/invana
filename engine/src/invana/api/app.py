@@ -1,7 +1,7 @@
 """The FastAPI application factory.
 
-``create_app`` wires settings, logging, the database, error handling, the
-request-context middleware, telemetry and the routers. uvicorn runs it as a
+``create_app`` wires settings, logging, the database, the auth chain, error
+handling, the request-context middleware, telemetry and the routers. uvicorn runs it as a
 factory (``invana serve``); tests call it with their own ``Settings``::
 
     app = create_app(Settings(database_url=...))
@@ -13,9 +13,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from invana import __version__
+from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import RequestContextMiddleware
 from invana.api.routers import health
+from invana.backend.access.auth.api_key import ApiKeyAuth
+from invana.backend.access.auth.chain import AuthChain
+from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.core.config import Settings, get_settings
 from invana.backend.core.db import Database
 from invana.backend.core.logging import configure_logging, get_logger
@@ -49,8 +53,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
+    app.state.auth_chain = AuthChain([ApiKeyAuth(), JWTAuth(settings)])
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
+    app.include_router(auth_routes.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

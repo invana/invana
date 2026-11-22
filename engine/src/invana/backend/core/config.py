@@ -21,6 +21,7 @@ from sqlalchemy import make_url
 
 DEV_DATABASE_PASSWORD = "change_this_password"
 DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@localhost:5432/invana_db"
+DEV_SECRET_KEY = "development-only-secret-key-never-use-in-production"
 
 
 class Environment(StrEnum):
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
 
     ``log_format`` defaults by environment: ``console`` in development, ``json``
     elsewhere. In production, a database URL that still carries the development
-    password is refused.
+    password, or the development secret key, is refused.
     """
 
     model_config = SettingsConfigDict(env_prefix="INVANA_", env_file=".env", extra="ignore")
@@ -58,6 +59,9 @@ class Settings(BaseSettings):
     telemetry_enabled: bool = False
     telemetry_otlp_endpoint: str = "http://localhost:4317"  # OTLP gRPC
     telemetry_service_name: str = "invana"
+    secret_key: str = Field(default=DEV_SECRET_KEY, min_length=32)  # signs access tokens
+    access_token_minutes: int = Field(default=15, ge=1)
+    refresh_token_days: int = Field(default=30, ge=1)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -65,6 +69,8 @@ class Settings(BaseSettings):
             raise ValueError("INVANA_DATABASE_URL must be a postgresql+asyncpg:// URL")
         if self.env is Environment.PRODUCTION and make_url(self.database_url).password == DEV_DATABASE_PASSWORD:
             raise ValueError("INVANA_DATABASE_URL still uses the development password; set a production one")
+        if self.env is Environment.PRODUCTION and self.secret_key == DEV_SECRET_KEY:
+            raise ValueError("INVANA_SECRET_KEY is the development key; set a production one")
         if self.log_format is None:
             self.log_format = LogFormat.CONSOLE if self.env is Environment.DEVELOPMENT else LogFormat.JSON
         return self

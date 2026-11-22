@@ -1,0 +1,174 @@
+"""``/api/auth``: sign in, refresh, sign out, the current user, and API keys.
+
+Sign-in returns a short-lived access token in the body and sets the refresh
+token as an httpOnly cookie scoped to ``/api/auth``, so page scripts never see it.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Cookie, Response, status
+from pydantic import BaseModel, ConfigDict, Field
+
+from invana.api.auth.deps import CurrentPrincipal
+from invana.api.deps import DatabaseDep, SettingsDep
+from invana.backend.access.auth.api_key import MAX_NAME_LENGTH, create_api_key, list_api_keys, revoke_api_key
+from invana.backend.access.auth.tokens import (
+    issue_access_token,
+    issue_refresh_token,
+    revoke_refresh_token,
+    rotate_refresh_token,
+)
+from invana.backend.access.identity.models import Role, User
+from invana.backend.access.identity.users import authenticate, get_user
+from invana.backend.core.config import Environment, Settings
+from invana.backend.core.errors import NotAuthenticated
+
+REFRESH_COOKIE = "invana_refresh"
+REFRESH_PATH = "/api/auth"
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class SignIn(BaseModel):
+    """A username and password."""
+
+    username: str
+    password: str
+
+
+class UserOut(BaseModel):
+    """A user as the API shows them."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    username: str
+    email: str
+    display_name: str
+    role: Role
+
+
+class TokenOut(BaseModel):
+    """A fresh access token and the user it belongs to."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int  # seconds
+    user: UserOut
+
+
+class ApiKeyIn(BaseModel):
+    """What a new API key is for, and optionally when it expires."""
+
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class ApiKeyOut(BaseModel):
+    """An API key without its secret."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    prefix: str
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class NewApiKeyOut(BaseModel):
+    """A just-created API key; ``key`` is shown this once."""
+
+    id: uuid.UUID
+    name: str
+    prefix: str
+    key: str
+    expires_at: datetime | None
+
+
+RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
+
+
+def _signed_in(response: Response, user: User, refresh_token: str, settings: Settings) -> TokenOut:
+    response.set_cookie(
+        REFRESH_COOKIE,
+        refresh_token,
+        max_age=settings.refresh_token_days * 24 * 60 * 60,
+        path=REFRESH_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=settings.env is Environment.PRODUCTION,
+    )
+    access = issue_access_token(user, settings)
+    return TokenOut(access_token=access.token, expires_in=access.expires_in, user=UserOut.model_validate(user))
+
+
+@router.post("/login")
+async def login(body: SignIn, response: Response, database: DatabaseDep, settings: SettingsDep) -> TokenOut:
+    """Sign in with a username and password."""
+    async with database.session() as session:
+        user = await authenticate(session, body.username, body.password)
+        refresh_token = await issue_refresh_token(session, user, settings)
+    return _signed_in(response, user, refresh_token, settings)
+
+
+@router.post("/refresh")
+async def refresh(
+    response: Response, database: DatabaseDep, settings: SettingsDep, refresh_token: RefreshCookie = None
+) -> TokenOut:
+    """Trade the refresh cookie for a new access token and a rotated cookie."""
+    if refresh_token is None:
+        raise NotAuthenticated("Sign in to continue.")
+    async with database.session() as session:
+        rotated = await rotate_refresh_token(session, refresh_token, settings)
+    if rotated is None:
+        raise NotAuthenticated("Your session has ended. Sign in again.")
+    user, successor = rotated
+    return _signed_in(response, user, successor, settings)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(database: DatabaseDep, refresh_token: RefreshCookie = None) -> Response:
+    """Sign out: revoke this sign-in's refresh tokens and clear the cookie."""
+    if refresh_token is not None:
+        async with database.session() as session:
+            await revoke_refresh_token(session, refresh_token)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH)
+    return response
+
+
+@router.get("/me")
+async def me(principal: CurrentPrincipal, database: DatabaseDep) -> UserOut:
+    """Return the signed-in user."""
+    async with database.session() as session:
+        user = await get_user(session, principal.user_id)
+        if user is None:
+            raise NotAuthenticated("Sign in to continue.")
+        return UserOut.model_validate(user)
+
+
+@router.post("/api-keys", status_code=status.HTTP_201_CREATED)
+async def create_key(body: ApiKeyIn, principal: CurrentPrincipal, database: DatabaseDep) -> NewApiKeyOut:
+    """Create an API key for the signed-in user."""
+    async with database.session() as session:
+        new = await create_api_key(session, principal.user_id, body.name, body.expires_in_days)
+    key = new.api_key
+    return NewApiKeyOut(id=key.id, name=key.name, prefix=key.prefix, key=new.key, expires_at=key.expires_at)
+
+
+@router.get("/api-keys")
+async def list_keys(principal: CurrentPrincipal, database: DatabaseDep) -> list[ApiKeyOut]:
+    """List the signed-in user's live API keys."""
+    async with database.session() as session:
+        return [ApiKeyOut.model_validate(k) for k in await list_api_keys(session, principal.user_id)]
+
+
+@router.delete("/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT, responses={404: {}})
+async def revoke_key(key_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> None:
+    """Revoke one of the signed-in user's API keys."""
+    async with database.session() as session:
+        await revoke_api_key(session, principal.user_id, key_id)

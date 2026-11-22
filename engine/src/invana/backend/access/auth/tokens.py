@@ -1,0 +1,136 @@
+"""Access tokens and refresh tokens.
+
+An access token is a JWT signed with ``INVANA_SECRET_KEY`` that lives for
+``INVANA_ACCESS_TOKEN_MINUTES``; nothing about it is stored. A refresh token is
+random, stored only as its SHA-256 hash, and lives for
+``INVANA_REFRESH_TOKEN_DAYS``. Every refresh revokes the token it used and issues
+a successor in the same family; presenting a revoked token again revokes the
+whole family, so a stolen refresh token stops working for everyone.
+"""
+
+import hashlib
+import secrets
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+import jwt
+from sqlalchemy import ForeignKey, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.access.identity.models import User
+from invana.backend.core.config import Settings
+from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
+
+ALGORITHM = "HS256"
+ACCESS = "access"
+
+
+class RefreshToken(HasId, HasCreatedAt, Base):
+    """One refresh token, kept as a hash; a sign-in and its rotations share a family."""
+
+    __tablename__ = "refresh_tokens"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    family_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    token_hash: Mapped[str] = mapped_column(unique=True)  # SHA-256 hex
+    expires_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+
+
+@dataclass(frozen=True)
+class AccessToken:
+    """A signed access token and how many seconds it lives."""
+
+    token: str
+    expires_in: int
+
+
+def hash_token(token: str) -> str:
+    """Return the SHA-256 hex digest under which a token is stored."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue_access_token(user: User, settings: Settings) -> AccessToken:
+    """Sign an access token for ``user``."""
+    now = utcnow()
+    lifetime = timedelta(minutes=settings.access_token_minutes)
+    claims = {
+        "sub": str(user.id),
+        "role": user.role.value,
+        "typ": ACCESS,
+        "iat": now,
+        "exp": now + lifetime,
+        "jti": str(uuid.uuid7()),
+    }
+    return AccessToken(jwt.encode(claims, settings.secret_key, algorithm=ALGORITHM), int(lifetime.total_seconds()))
+
+
+def read_access_token(token: str, settings: Settings) -> uuid.UUID | None:
+    """Return the user id an access token was issued to, or None if it is invalid or expired."""
+    try:
+        claims = jwt.decode(
+            token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "exp", "iat", "typ"]}
+        )
+        if claims["typ"] != ACCESS:
+            return None
+        return uuid.UUID(claims["sub"])
+    except jwt.PyJWTError, ValueError:
+        return None
+
+
+async def issue_refresh_token(
+    session: AsyncSession, user: User, settings: Settings, family_id: uuid.UUID | None = None
+) -> str:
+    """Store a new refresh token for ``user`` and return it; a new family unless one is given."""
+    token = secrets.token_urlsafe(32)
+    session.add(
+        RefreshToken(
+            user_id=user.id,
+            family_id=family_id or uuid.uuid7(),
+            token_hash=hash_token(token),
+            expires_at=utcnow() + timedelta(days=settings.refresh_token_days),
+        )
+    )
+    await session.flush()
+    return token
+
+
+async def revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
+    """Revoke every unrevoked token in ``family_id``."""
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+
+
+async def rotate_refresh_token(session: AsyncSession, token: str, settings: Settings) -> tuple[User, str] | None:
+    """Spend ``token`` and return its user with a successor, or None if it may not be used.
+
+    A token that was already revoked revokes its whole family. Failure returns
+    None rather than raising, so the caller's session commits that revocation.
+    """
+    row = await session.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)).with_for_update()
+    )
+    if row is None:
+        return None
+    if row.revoked_at is not None:
+        await revoke_family(session, row.family_id)
+        return None
+    if row.expires_at <= utcnow():
+        return None
+    user = await session.get(User, row.user_id)
+    if user is None or not user.is_active:
+        return None
+    row.revoked_at = utcnow()
+    return user, await issue_refresh_token(session, user, settings, family_id=row.family_id)
+
+
+async def revoke_refresh_token(session: AsyncSession, token: str) -> None:
+    """Sign out: revoke the family ``token`` belongs to, if it exists."""
+    family_id = await session.scalar(select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_token(token)))
+    if family_id is not None:
+        await revoke_family(session, family_id)

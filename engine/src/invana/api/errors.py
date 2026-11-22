@@ -34,7 +34,9 @@ def problem_response(error: type[InvanaError], detail: str, request_id: str, **e
         "request_id": request_id,
         **extra,
     }
-    return JSONResponse(jsonable_encoder(body), status_code=error.status, media_type=PROBLEM_JSON)
+    return JSONResponse(
+        jsonable_encoder(body), status_code=error.status, media_type=PROBLEM_JSON, headers=error.headers
+    )
 
 
 async def _invana_error(request: Request, exc: Exception) -> JSONResponse:

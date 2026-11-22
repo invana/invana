@@ -8,17 +8,25 @@ constraint a predictable name in migrations::
         session.add(thing)
     # committed here; rolled back if the block raised
 
-Table conventions: plural snake_case names, a UUIDv7 ``id`` primary key, and
-``created_at`` / ``updated_at`` as ``timestamptz`` in UTC.
+Table conventions: plural snake_case names, a UUIDv7 ``id`` primary key
+(``HasId``), and ``created_at`` / ``updated_at`` as ``timestamptz`` in UTC
+(``HasCreatedAt``, ``HasTimestamps``). ``str`` columns are ``text`` and
+``datetime`` columns are ``timestamptz`` unless a model says otherwise::
+
+    class Graph(HasId, HasTimestamps, Base):
+        __tablename__ = "graphs"
+        name: Mapped[str] = mapped_column(unique=True)
 """
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
-from sqlalchemy import MetaData, text
+from sqlalchemy import DateTime, MetaData, Text, Uuid, func, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from invana.backend.core.config import Settings
 
@@ -33,10 +41,38 @@ NAMING_CONVENTION = {
 CONNECT_TIMEOUT_SECONDS = 5
 
 
+def utcnow() -> datetime:
+    """The current time, timezone-aware, in UTC."""
+    return datetime.now(UTC)
+
+
 class Base(DeclarativeBase):
     """The declarative base every model extends."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    type_annotation_map = {  # noqa: RUF012 — SQLAlchemy reads it as a class attribute
+        str: Text(),
+        datetime: DateTime(timezone=True),
+        uuid.UUID: Uuid(),
+    }
+
+
+class HasId:
+    """A UUIDv7 primary key, so ids sort by creation time."""
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7, sort_order=-100)
+
+
+class HasCreatedAt:
+    """When the row was written, set by the database."""
+
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), sort_order=100)
+
+
+class HasTimestamps(HasCreatedAt):
+    """``created_at`` plus ``updated_at``, which moves on every update."""
+
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=utcnow, sort_order=101)
 
 
 class Database:

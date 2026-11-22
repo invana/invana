@@ -1,0 +1,105 @@
+"""Creating users and checking their passwords.
+
+Every function takes the caller's session and leaves committing to it::
+
+    async with database.session() as session:
+        user = await create_user(session, username="ravi", email="ravi@example.com", password=...)
+"""
+
+import re
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.access.identity.models import Role, User
+from invana.backend.access.identity.passwords import (
+    MIN_PASSWORD_LENGTH,
+    dummy_hash,
+    hash_password,
+    needs_rehash,
+    verify_password,
+)
+from invana.backend.core.db import utcnow
+from invana.backend.core.errors import Conflict, NotAuthenticated, NotFound, ValidationFailed
+
+USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,63}$")
+INVALID_CREDENTIALS = "Invalid username or password."
+
+
+def _check_password(password: str) -> None:
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValidationFailed(f"A password needs at least {MIN_PASSWORD_LENGTH} characters.")
+
+
+async def create_user(
+    session: AsyncSession,
+    *,
+    username: str,
+    email: str,
+    password: str,
+    display_name: str | None = None,
+    role: Role = Role.MEMBER,
+) -> User:
+    """Create a user; the username and email are stored lowercase and must be unused."""
+    username, email = username.strip().lower(), email.strip().lower()
+    if not USERNAME_PATTERN.fullmatch(username):
+        raise ValidationFailed(
+            "A username is 3 to 64 lowercase letters, digits, '_', '.' or '-', starting with a letter or digit."
+        )
+    if "@" not in email or any(c.isspace() for c in email):
+        raise ValidationFailed("That is not an email address.")
+    _check_password(password)
+
+    user = User(
+        username=username,
+        email=email,
+        display_name=(display_name or username).strip(),
+        password_hash=hash_password(password),
+        role=role,
+    )
+    session.add(user)
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        raise Conflict("That username or email is already in use.") from error
+    return user
+
+
+async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
+    """Return the user with ``user_id``, or None."""
+    return await session.get(User, user_id)
+
+
+async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
+    """Return the user named ``username`` (any case), or None."""
+    return await session.scalar(select(User).where(User.username == username.strip().lower()))
+
+
+async def authenticate(session: AsyncSession, username: str, password: str) -> User:
+    """Return the active user whose password matches, recording the sign-in.
+
+    Every failure raises the same ``NotAuthenticated``, and an unknown username
+    still costs one password check, so neither the message nor the timing tells
+    which part was wrong.
+    """
+    user = await get_user_by_username(session, username)
+    if user is None:
+        verify_password(dummy_hash(), password)
+        raise NotAuthenticated(INVALID_CREDENTIALS)
+    if not verify_password(user.password_hash, password) or not user.is_active:
+        raise NotAuthenticated(INVALID_CREDENTIALS)
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+    user.last_login_at = utcnow()
+    return user
+
+
+async def set_password(session: AsyncSession, username: str, password: str) -> None:
+    """Replace the password of the user named ``username``."""
+    _check_password(password)
+    user = await get_user_by_username(session, username)
+    if user is None:
+        raise NotFound(f"No user named {username!r}.")
+    user.password_hash = hash_password(password)

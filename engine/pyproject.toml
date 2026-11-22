@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 license = "Apache-2.0"
 dependencies = [
     "alembic>=1.18",
+    "argon2-cffi>=25.1",
     "asyncpg>=0.31",
     "fastapi>=0.135",
     "opentelemetry-exporter-otlp-proto-grpc>=1.41",
@@ -13,6 +14,7 @@ dependencies = [
     "opentelemetry-instrumentation-sqlalchemy>=0.62b0",
     "opentelemetry-sdk>=1.41",
     "pydantic-settings>=2.13",
+    "pyjwt>=2.10",
     "sqlalchemy[asyncio]>=2.0.49",
     "structlog>=25.5",
     "typer>=0.16",

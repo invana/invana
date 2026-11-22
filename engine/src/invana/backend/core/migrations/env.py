@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+import invana.backend.models  # noqa: F401 — registers every table on Base.metadata
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base
 

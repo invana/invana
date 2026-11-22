@@ -16,6 +16,7 @@ class InvanaError(Exception):
     status: ClassVar[int] = 500
     code: ClassVar[str] = "internal_error"
     title: ClassVar[str] = "Internal error"
+    headers: ClassVar[dict[str, str]] = {}  # added to the HTTP response
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
@@ -28,6 +29,7 @@ class NotAuthenticated(InvanaError):
     status = 401
     code = "not_authenticated"
     title = "Not authenticated"
+    headers: ClassVar[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
 
 
 class PermissionDenied(InvanaError):
