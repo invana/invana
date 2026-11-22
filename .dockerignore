@@ -10,6 +10,6 @@
 .ruff_cache
 .pytest_cache
 node_modules
-_studio/node_modules
-_docs/site
+studio/node_modules
+docs/site
 .DS_Store

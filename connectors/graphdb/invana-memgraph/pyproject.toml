@@ -5,7 +5,7 @@ description = "Memgraph connector for Invana"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
-    "invana-engine",
+    "invana",
 ]
 
 [dependency-groups]
@@ -15,9 +15,6 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.11",
 ]
-
-[tool.uv.sources]
-invana-engine = { path = "../../_engine", editable = true }
 
 [build-system]
 requires = ["hatchling"]

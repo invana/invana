@@ -1,7 +1,6 @@
-# Local development environment: engine + studio (both hot-reload from your
-# working tree) plus backing infra.
+# Local development environment: the backing infrastructure.
 #
-# By default only the core services start: postgres, neo4j, engine, studio.
+# By default only the core services start: postgres, neo4j.
 #   docker compose up -d
 #
 # Neo4j is the only graph database that starts by default. The extra graph
@@ -13,14 +12,6 @@
 #   docker compose --profile telemetry up -d
 #
 # Pass the same --profile flag on down/stop to also tear those services down.
-#
-# `engine` and `studio` build from engine/Dockerfile and studio/Dockerfile —
-# dev images that bake deps in at build time, then bind-mount your source tree
-# over them and run in reload mode. Rebuild after changing dependencies
-# (`docker compose build engine studio`) — the image won't pick up a new
-# pyproject.toml/package.json entry on its own. Not used for production builds
-# (see docs/for-developers/modules/platform/features/command-line.md — that's a separate,
-# not-yet-built image).
 
 services:
   postgres:
@@ -60,116 +51,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-
-  # ── App ──────────────────────────────────────────────────────────────────
-  engine:
-    build:
-      context: .
-      dockerfile: _engine/Dockerfile
-    image: invana-engine
-    container_name: invana-engine
-    ports:
-      - "8200:8200"
-    environment: &engine-env
-      INVANA_ENV: ${INVANA_ENV:-development}
-      # Container-network default (Postgres by service name) — deliberately
-      # NOT sourced from INVANA_DATABASE_URL in .env, whose value is for
-      # running the engine on your host instead (see .env.example).
-      INVANA_DATABASE_URL: postgresql+asyncpg://invana_user:change_this_password@postgres:5432/invana_db
-      INVANA_STUDIO_BASE_URL: http://localhost:8300
-      INVANA_LOG_LEVEL: ${INVANA_LOG_LEVEL:-DEBUG}
-      # Auth — required outside development; falls back to a fixed insecure
-      # dev key when unset (see engine/src/invana/settings.py).
-      INVANA_SECRET_KEY: ${INVANA_SECRET_KEY:-}
-      INVANA_ENCRYPTION_KEY: ${INVANA_ENCRYPTION_KEY:-}
-      # 0 keeps every run, so e2e churn never prunes the seeded board data.
-      INVANA_RUN_HISTORY_LIMIT: ${INVANA_RUN_HISTORY_LIMIT:-0}
-      # Off by default — the OTLP collector only exists under --profile telemetry.
-      # When on, spans, metrics and logs go to that collector by service name.
-      INVANA_TELEMETRY_ENABLED: ${INVANA_TELEMETRY_ENABLED:-false}
-      INVANA_TELEMETRY_OTLP_ENDPOINT: http://hyperdx:4317
-      INVANA_TELEMETRY_OTLP_HTTP_ENDPOINT: http://hyperdx:4318
-    volumes: &engine-volumes
-      # Whole repo, not just engine/ — engine/pyproject.toml path-depends on
-      # the sibling integrations/invana-* packages (editable).
-      - .:/app
-      - engine-venv:/app/_engine/.venv
-    # A Graph's connection URI is stored once and read by two callers: this
-    # container, and an `invana` CLI you run on your host. A compose service
-    # name (`neo4j_5`) only resolves here; `localhost` only resolves there.
-    # `host.docker.internal` can resolve in both — Docker Desktop injects it
-    # into containers, and this line does the same on plain Linux Docker — so
-    # `bolt://host.docker.internal:7687` reaches Neo4j through its published
-    # port either way. Add `127.0.0.1 host.docker.internal` to your host's
-    # /etc/hosts to complete the other half (see demos/airways/README.md).
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      engine-migrate:
-        condition: service_completed_successfully
-
-  # Runs once per `up`, before the engine: applies pending migrations, which is
-  # idempotent. It creates no users. `docker compose logs engine-migrate` shows
-  # what it applied.
-  engine-migrate:
-    build:
-      context: .
-      dockerfile: _engine/Dockerfile
-    # Same image as `engine`, so it is built once and reused.
-    image: invana-engine
-    container_name: invana-engine-migrate
-    command: ["uv", "run", "invana", "migrate"]
-    environment: *engine-env
-    volumes: *engine-volumes
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  studio:
-    build:
-      context: ./_studio
-      dockerfile: Dockerfile
-    container_name: invana-studio
-    ports:
-      - "8300:8300"
-    environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8200}
-      # Off by default, like the engine's INVANA_TELEMETRY_ENABLED above. The
-      # proxy route it exports to is always mounted: with the engine's telemetry
-      # off it accepts each batch and drops it, so the console stays clean.
-      VITE_TELEMETRY_ENABLED: ${VITE_TELEMETRY_ENABLED:-false}
-      # Where a run's trace id links to: HyperDX's search, filtered to that
-      # trace. Written out rather than `${VAR:-…}`, because compose ends a
-      # default at its first `}` and `{trace_id}` carries one. HyperDX opens on
-      # its last 15 minutes; widen the range there for an older run.
-      VITE_TELEMETRY_TRACE_URL: "http://localhost:8080/search?isLive=false&whereLanguage=sql&where=TraceId%3D%27{trace_id}%27&from={from}&to={to}"
-      # `pnpm dev` re-checks deps on start and re-installs when the mounted
-      # node_modules has drifted from the bind-mounted lockfile. That install
-      # sometimes needs to purge node_modules first, which pnpm asks to confirm
-      # — and with no TTY here it aborts instead (ERR_PNPM_ABORTED_REMOVE_
-      # MODULES_DIR_NO_TTY), crash-looping the container. CI=true is pnpm's own
-      # remedy: it answers every such prompt non-interactively.
-      CI: "true"
-    volumes:
-      - ./_studio:/app
-      - studio-node-modules:/app/node_modules
-      - studio-app-node-modules:/app/apps/studio/node_modules
-      - studio-core-node-modules:/app/packages/core/node_modules
-      - studio-ui-node-modules:/app/packages/ui/node_modules
-      - studio-canvases-node-modules:/app/packages/canvases/node_modules
-      - studio-shell-node-modules:/app/packages/shell/node_modules
-      - studio-assistant-node-modules:/app/packages/assistant/node_modules
-      - studio-explorer-node-modules:/app/packages/explorer/node_modules
-      - studio-modeller-node-modules:/app/packages/modeller/node_modules
-      - studio-agents-node-modules:/app/packages/agents/node_modules
-      - studio-projects-node-modules:/app/packages/projects/node_modules
-    depends_on:
-      - engine
 
   # ── Extra graph databases (opt-in) ──────────────────────────────────────
   janusgraph:
@@ -281,15 +162,3 @@ volumes:
   arcadedb-data:
   hyperdx-data:
   hyperdx-mongo-data:
-  engine-venv:
-  studio-node-modules:
-  studio-app-node-modules:
-  studio-core-node-modules:
-  studio-ui-node-modules:
-  studio-canvases-node-modules:
-  studio-shell-node-modules:
-  studio-assistant-node-modules:
-  studio-explorer-node-modules:
-  studio-modeller-node-modules:
-  studio-agents-node-modules:
-  studio-projects-node-modules:

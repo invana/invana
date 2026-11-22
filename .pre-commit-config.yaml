@@ -10,35 +10,15 @@ repos:
       - id: commitizen
         stages: [commit-msg]
 
-  # ─── Python (engine + integrations) ────────────────────────────
+  # ─── Python (engine) ────────────────────────────────────────────
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.9
     hooks:
       - id: ruff
         args: [--fix]
-        files: ^(engine|integrations)/
+        files: ^engine/
       - id: ruff-format
-        files: ^(engine|integrations)/
-
-  # ─── Engine band rule (docs/for-developers/building-engine/code-shape.md §4.2) ───
-  - repo: local
-    hooks:
-      - id: lint-imports
-        name: import-linter (engine bands)
-        entry: bash -c 'cd engine && uv run lint-imports'
-        language: system
-        pass_filenames: false
-        files: ^engine/src/invana/.*\.py$
-
-      # refactor-plan.md §1: every `invana` import in integrations/ is under
-      # invana.graph. A second module name means a move reached into a
-      # separately-released connector package.
-      - id: integrations-import-invana-graph-only
-        name: integrations import only invana.graph
-        entry: bash -c '[ "$(grep -rhoE "invana\.[a-z_]+" integrations/ --include="*.py" | sort -u)" = "invana.graph" ]'
-        language: system
-        pass_filenames: false
-        files: ^(engine/src/invana|integrations)/.*\.py$
+        files: ^engine/
 
   # ─── TypeScript (studio) ──────────────────────────────────────
   - repo: https://github.com/biomejs/pre-commit
@@ -53,11 +33,11 @@ repos:
   - repo: local
     hooks:
       - id: python-ruff-all
-        name: ruff check and format (engine + integrations)
-        entry: bash -c 'cd engine && uv run ruff check . ../integrations && uv run ruff format --check . ../integrations'
+        name: ruff check and format (engine)
+        entry: bash -c 'cd engine && uv run ruff check . && uv run ruff format --check .'
         language: system
         pass_filenames: false
-        files: ^(engine|integrations)/
+        files: ^engine/
         stages: [pre-push]
 
       - id: studio-check-types
@@ -69,17 +49,10 @@ repos:
         stages: [pre-push]
 
       - id: studio-lint
-        name: biome, boundaries, names, kit overlap (studio)
+        name: biome (studio)
         entry: bash -c 'cd studio && pnpm lint'
         language: system
         pass_filenames: false
         files: ^studio/
         stages: [pre-push]
 
-      - id: studio-knip
-        name: knip (studio dead files and exports)
-        entry: bash -c 'cd studio && pnpm knip'
-        language: system
-        pass_filenames: false
-        files: ^studio/
-        stages: [pre-push]

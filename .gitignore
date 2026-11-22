@@ -14,15 +14,11 @@ env/
 
 # ─── Node / Studio ───
 node_modules/
-_studio/apps/*/dist/
-_studio/packages/*/dist/
+studio/apps/*/dist/
+studio/packages/*/dist/
 *.tsbuildinfo
 .vite/
 .turbo/
-
-# ─── Built Studio assets inside engine (generated) ───
-_engine/src/invana/studio/static/*
-!_engine/src/invana/studio/static/.gitkeep
 
 # ─── IDE ───
 .vscode/*
@@ -52,10 +48,10 @@ Thumbs.db
 .env.*.local
 
 # ─── Docker ───
-docker-compose.override.yml
+docker-compose.override.yml*
 
 # ─── Docs ───
-_docs/site/
+site/
 
 # ─── Misc ───
 *.log
@@ -70,16 +66,16 @@ _docs/site/
 # Local design canvas files
 .design/
 
-# ─── pnpm's local content-addressable store (created by `pnpm add` in studio/) ───
-_studio/.pnpm-store/
+# ─── pnpm's local content-addressable store ───
+.pnpm-store/
 
-# ─── Studio end-to-end tests ───
-_studio/apps/*/e2e/.auth/
+# ─── End-to-end tests ───
+**/e2e/.auth/
 # Screenshots e2e specs write while probing — never source.
-_studio/apps/*/e2e/**/*.png
-_studio/apps/*/test-results/
-_studio/apps/*/playwright-report/
-_studio/apps/*/blob-report/
+**/e2e/**/*.png
+**/test-results/
+**/playwright-report/
+**/blob-report/
 
 # ─── Bound dataset versions, written for their loads (INVANA_DATASET_DIR) ───
 .invana/

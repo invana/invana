@@ -14,7 +14,8 @@ An ontology-governed decision intelligence platform for humans and AI agents. Th
 
 ## Architecture
 
-- **Monorepo**: `engine/` (Python 3.14 + FastAPI) + `studio/` (React 19 + TypeScript) + `integrations/` (connector packages)
+- **Monorepo**: `engine/` (Python 3.14, package `invana`: `api` · `backend` · `cli`) + `studio/` (React 19 + TypeScript) + `connectors/graphdb/` (one pip package per graph DB) + `docs/` — folder by folder in `docs/docs/architecture/code-map.md`, build order in `docs/docs/building/blocks.md`
+- **Previous code**: `_engine/` · `_studio/` · `_docs/` hold the previous implementation. New code is written fresh — no copied code, path dependencies, symlinks or references to it
 - **Distribution**: `pip install invana` (core) + `pip install invana-neo4j` (per connector) + Docker images
 - **CLI**: `invana start`, `invana migrate`, `invana version`
 
@@ -24,7 +25,7 @@ An ontology-governed decision intelligence platform for humans and AI agents. Th
 |---|---|
 | Engine | Python 3.14 · FastAPI + uvicorn (async) · uv · Ruff · pytest + pytest-asyncio + pytest-cov · SQLAlchemy async (SQLite dev, PostgreSQL prod) · JWT + OAuth2/SSO |
 | Studio | React 19 + Vite · pnpm · TailwindCSS 4 · `@invana/design-kit` (shadcn) · `@invana/canvas` (PixiJS 8, WebGPU + WebGL) · Zustand + TanStack Query · Biome · Vitest + Testing Library + Playwright · CodeMirror 6 |
-| Integrations | `integrations/invana-{db}/` — an independent pip package each (neo4j, memgraph, arcadedb, janusgraph, neptune, tinkergraph), own `pyproject.toml`, `.venv` and tests, depending on `invana` |
+| Connectors | `connectors/graphdb/invana-{db}/` — an independent pip package each (neo4j, memgraph, arcadedb, janusgraph, tinkergraph), own `pyproject.toml`, `.venv` and tests, depending on `invana` |
 | Infrastructure | GitHub Actions · pre-commit (ruff, biome, commitizen) · unified SemVer + CalVer tags · changesets · multi-target Dockerfile (engine, studio) on Docker Hub (`invana/engine`, `invana/studio`) · MkDocs Material |
 
 ## Supported graph databases

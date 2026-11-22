@@ -1,0 +1,48 @@
+[project]
+name = "invana"
+version = "0.0.0"
+description = "Invana — an ontology-governed decision intelligence platform for humans and AI agents"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+dependencies = [
+    "typer>=0.16",
+]
+
+[project.scripts]
+invana = "invana.cli.main:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4",
+    "pytest-cov>=6.2",
+    "ruff>=0.15",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/invana"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=invana --cov-report=term-missing"
+
+[tool.coverage.report]
+fail_under = 80
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RET", "PIE", "PTH", "RUF", "TID", "PL"]
+ignore = [
+    "B008",     # FastAPI and Typer take Depends() / Option() in argument defaults
+    "PLR2004",  # magic-value-comparison: too noisy for status strings and ints
+    "PLR0913",  # too-many-arguments: route handlers take many dependencies
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLC0415"]
