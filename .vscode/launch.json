@@ -20,50 +20,21 @@
       "type": "debugpy",
       "request": "launch",
       "python": "${workspaceFolder}/engine/.venv/bin/python",
-      "module": "uvicorn",
-      "args": [
-        "invana.server.app:create_app",
-        "--factory",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "8200",
-        "--reload"
-      ],
+      "program": "${workspaceFolder}/engine/.venv/bin/invana",
+      "args": ["serve", "--reload"],
       "cwd": "${workspaceFolder}/engine",
-      "envFile": "${workspaceFolder}/engine/.env",
       "env": {
         "INVANA_TELEMETRY_ENABLED": "true",
-        "INVANA_TELEMETRY_OTLP_ENDPOINT": "http://localhost:4317",
-        "INVANA_TELEMETRY_OTLP_HTTP_ENDPOINT": "http://localhost:4318"
+        "INVANA_TELEMETRY_OTLP_ENDPOINT": "http://localhost:4317"
       },
-      "jinja": true
+      "subProcess": true
     },
     {
       "name": "Studio: Start Dev",
       "type": "node-terminal",
       "request": "launch",
-      "command": "npm run dev",
-      "cwd": "${workspaceFolder}/studio",
-      "env": {
-        "VITE_API_BASE_URL": "http://localhost:8200",
-        "VITE_TELEMETRY_ENABLED": "true",
-        "VITE_TELEMETRY_DEBUG": "false"
-      }
-    },
-    {
-      "name": "Studio: Start Dev (local design-kit + canvas)",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "npm run dev",
-      "cwd": "${workspaceFolder}/studio",
-      "env": {
-        "VITE_API_BASE_URL": "http://localhost:8200",
-        "VITE_TELEMETRY_ENABLED": "true",
-        "VITE_TELEMETRY_DEBUG": "false",
-        "INVANA_DESIGN_KIT": "../../design-kit",
-        "INVANA_CANVAS": "../../canvas"
-      }
+      "command": "pnpm --filter web dev --host 127.0.0.1",
+      "cwd": "${workspaceFolder}/studio"
     }
   ]
 }

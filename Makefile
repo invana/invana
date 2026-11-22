@@ -1,5 +1,5 @@
 .PHONY: help setup dev docs docs-build \
-       engine-test engine-lint engine-format \
+       engine-test engine-lint engine-format engine-migrate engine-migration \
        studio-test studio-lint studio-format studio-check-types \
        test lint format build clean
 
@@ -18,8 +18,10 @@ setup: ## Install all dependencies (dev tools + engine + studio + docs)
 	@echo "\n✓ Setup complete"
 
 # ─── Development ────────────────────────────────────────────────
-dev: ## Start the studio dev server (the engine joins it at Block 1)
-	cd studio && pnpm --filter web dev --host 127.0.0.1
+dev: ## Start the engine (:8200) and studio (:8300) dev servers
+	@(cd engine && uv run invana serve --reload) & \
+	 (cd studio && pnpm --filter web dev --host 127.0.0.1) & \
+	 wait
 
 docs: ## Serve docs locally (http://localhost:8000)
 	NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs serve
@@ -36,6 +38,12 @@ engine-lint: ## Lint engine (ruff check + format check)
 
 engine-format: ## Format engine
 	cd engine && uv run ruff check --fix . && uv run ruff format .
+
+engine-migrate: ## Bring the app database to the newest revision
+	cd engine && uv run invana migrate
+
+engine-migration: ## Create a revision (usage: make engine-migration msg="add users")
+	cd engine && uv run alembic revision --autogenerate -m "$(msg)"
 
 # ─── Studio ─────────────────────────────────────────────────────
 studio-test: ## Run studio tests with coverage

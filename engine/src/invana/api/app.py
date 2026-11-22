@@ -1,0 +1,56 @@
+"""The FastAPI application factory.
+
+``create_app`` wires settings, logging, the database, error handling, the
+request-context middleware, telemetry and the routers. uvicorn runs it as a
+factory (``invana serve``); tests call it with their own ``Settings``::
+
+    app = create_app(Settings(database_url=...))
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from invana import __version__
+from invana.api.errors import install_error_handlers
+from invana.api.middleware import RequestContextMiddleware
+from invana.api.routers import health
+from invana.backend.core.config import Settings, get_settings
+from invana.backend.core.db import Database
+from invana.backend.core.logging import configure_logging, get_logger
+from invana.backend.core.telemetry import configure_telemetry
+
+log = get_logger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the app for ``settings``, or for the process settings when None."""
+    settings = settings or get_settings()
+    configure_logging(settings)
+    database = Database(settings)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        log.info("started", version=__version__, env=settings.env.value)
+        yield
+        await database.dispose()
+        if tracer_provider is not None:
+            tracer_provider.shutdown()
+        log.info("stopped")
+
+    app = FastAPI(
+        title="Invana",
+        version=__version__,
+        lifespan=lifespan,
+        openapi_url="/api/openapi.json",
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    app.state.database = database
+    install_error_handlers(app)
+    app.add_middleware(RequestContextMiddleware)
+    app.include_router(health.router)
+    tracer_provider = configure_telemetry(settings, app, database.engine)
+    return app

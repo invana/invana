@@ -1,0 +1,76 @@
+"""Invana's settings, read once from the environment.
+
+Every setting is an ``INVANA_``-prefixed environment variable or a line in ``.env``
+in the working directory. Call ``get_settings()`` for the cached instance; build
+``Settings(...)`` directly only where a different configuration is the point, such
+as tests::
+
+    from invana.backend.core.config import get_settings
+
+    settings = get_settings()
+    settings.database_url
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import make_url
+
+DEV_DATABASE_PASSWORD = "change_this_password"
+DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@localhost:5432/invana_db"
+
+
+class Environment(StrEnum):
+    """Where Invana runs; production refuses development defaults."""
+
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class LogFormat(StrEnum):
+    """How log lines are rendered."""
+
+    CONSOLE = "console"
+    JSON = "json"
+
+
+class Settings(BaseSettings):
+    """Every setting Invana reads, with its default.
+
+    ``log_format`` defaults by environment: ``console`` in development, ``json``
+    elsewhere. In production, a database URL that still carries the development
+    password is refused.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="INVANA_", env_file=".env", extra="ignore")
+
+    env: Environment = Environment.DEVELOPMENT
+    database_url: str = DEV_DATABASE_URL  # postgresql+asyncpg://…
+    database_pool_size: int = Field(default=10, ge=1)
+    host: str = "127.0.0.1"  # `invana serve` bind address
+    port: int = Field(default=8200, ge=1, le=65535)
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_format: LogFormat | None = None  # None: picked from env
+    telemetry_enabled: bool = False
+    telemetry_otlp_endpoint: str = "http://localhost:4317"  # OTLP gRPC
+    telemetry_service_name: str = "invana"
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if not self.database_url.startswith("postgresql+asyncpg://"):
+            raise ValueError("INVANA_DATABASE_URL must be a postgresql+asyncpg:// URL")
+        if self.env is Environment.PRODUCTION and make_url(self.database_url).password == DEV_DATABASE_PASSWORD:
+            raise ValueError("INVANA_DATABASE_URL still uses the development password; set a production one")
+        if self.log_format is None:
+            self.log_format = LogFormat.CONSOLE if self.env is Environment.DEVELOPMENT else LogFormat.JSON
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide settings, read on first call."""
+    return Settings()

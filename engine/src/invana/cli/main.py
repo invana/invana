@@ -1,19 +1,19 @@
 """The ``invana`` Typer app.
 
-Run ``invana --help`` to list the commands. Each command group lives in its own
-module and is added here, so this file only wires them together.
+Run ``invana --help`` to list the commands. Each command lives in its own module
+under ``invana.cli.commands`` and is registered here, so this file only wires
+them together.
 """
 
 import typer
 
 from invana import __version__
+from invana.cli.commands.migrate import migrate
+from invana.cli.commands.serve import serve
 
 app = typer.Typer(name="invana", help="Invana command line.", no_args_is_help=True)
-
-
-@app.callback()
-def main() -> None:
-    """Invana command line."""
+app.command()(serve)
+app.command()(migrate)
 
 
 @app.command()

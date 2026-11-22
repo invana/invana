@@ -1,0 +1,70 @@
+"""The errors the backend raises on purpose.
+
+Each class fixes its HTTP status, a stable machine-readable ``code`` and a
+human ``title``; the message it is raised with becomes the ``detail``. The API
+turns any of them into an RFC 9457 problem+json response::
+
+    raise NotFound(f"No graph named {name!r}.")
+"""
+
+from typing import ClassVar
+
+
+class InvanaError(Exception):
+    """Base of every deliberate error; also the generic 500."""
+
+    status: ClassVar[int] = 500
+    code: ClassVar[str] = "internal_error"
+    title: ClassVar[str] = "Internal error"
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+class NotAuthenticated(InvanaError):
+    """The caller did not prove who they are."""
+
+    status = 401
+    code = "not_authenticated"
+    title = "Not authenticated"
+
+
+class PermissionDenied(InvanaError):
+    """The caller is known but may not do this."""
+
+    status = 403
+    code = "permission_denied"
+    title = "Permission denied"
+
+
+class NotFound(InvanaError):
+    """The thing asked for does not exist, or the caller may not see it."""
+
+    status = 404
+    code = "not_found"
+    title = "Not found"
+
+
+class Conflict(InvanaError):
+    """The request clashes with the current state, such as a duplicate name."""
+
+    status = 409
+    code = "conflict"
+    title = "Conflict"
+
+
+class ValidationFailed(InvanaError):
+    """The input is well-formed but not acceptable."""
+
+    status = 422
+    code = "validation_failed"
+    title = "Validation failed"
+
+
+class NotReady(InvanaError):
+    """A dependency Invana needs, such as the database, is unreachable."""
+
+    status = 503
+    code = "not_ready"
+    title = "Not ready"
