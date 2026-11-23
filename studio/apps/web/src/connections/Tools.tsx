@@ -42,6 +42,7 @@ import {
 	useToolAccess,
 	useTools,
 } from "./queries";
+import { ago } from "./status";
 
 const ROLES: { role: Role; title: string }[] = [
 	{ role: "analyst", title: "Analysts" },
@@ -302,7 +303,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 		);
 		access.mutate({ [tool.name]: roles });
 	};
-	const changed = tools.data.some((t) => !t.defaults);
+	const changed = tools.data.tools.some((t) => !t.defaults);
 	const opens = (tool: ToolInfo) =>
 		tool.covers.length > 0 || tool.used_by.length > 0;
 
@@ -314,6 +315,8 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 					<CardDescription>
 						Which roles may call each tool. Open a tool to see what it covers
 						and which features need it.
+						{tools.data.changed &&
+							` Changed by ${tools.data.changed.by ?? "a deleted user"}, ${ago(tools.data.changed.at)}.`}
 					</CardDescription>
 				</div>
 				{admin && changed && (
@@ -333,7 +336,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 						{problemMessage(access.error)}
 					</p>
 				)}
-				{tools.data.length === 0 ? (
+				{tools.data.tools.length === 0 ? (
 					<p className="text-muted-foreground">
 						This connection offers no tools.
 					</p>
@@ -350,7 +353,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{tools.data.map((tool) => {
+							{tools.data.tools.map((tool) => {
 								const opened = open === tool.name;
 								const mine = user ? tool.roles[user.role] : false;
 								return (

@@ -813,7 +813,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Schema",
-				"description": "Every node label and relationship type, with counts and property keys.",
+				"description": "Every node label and relationship type, outside any World: an admin's diagnostic.",
 				"operationId": "schema_api_connections__connection_id__schema_get",
 				"security": [
 					{
@@ -1025,11 +1025,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/ToolOut"
-									},
-									"title": "Response Tools Api Connections  Connection Id  Tools Get"
+									"$ref": "#/components/schemas/ToolsOut"
 								}
 							}
 						}
@@ -1084,11 +1080,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/ToolOut"
-									},
-									"title": "Response Set Tools Api Connections  Connection Id  Tools Patch"
+									"$ref": "#/components/schemas/ToolsOut"
 								}
 							}
 						}
@@ -7798,6 +7790,55 @@
 				"required": ["feature", "title", "also_needs"],
 				"title": "ToolUsedBy",
 				"description": "A feature that needs a tool, and the other tools it needs."
+			},
+			"ToolsChanged": {
+				"properties": {
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["by", "at"],
+				"title": "ToolsChanged",
+				"description": "Who last changed the connection's tool switches, and when."
+			},
+			"ToolsOut": {
+				"properties": {
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/ToolOut"
+						},
+						"type": "array",
+						"title": "Tools"
+					},
+					"changed": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ToolsChanged"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": ["tools", "changed"],
+				"title": "ToolsOut",
+				"description": "A connection's tools, and who last changed their switches."
 			},
 			"TypeFields": {
 				"properties": {

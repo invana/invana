@@ -1,6 +1,6 @@
 /**
  * Settings › Connections › one connection: its connector, address and last
- * check, then what its graph holds by label and, for admins, sample nodes of the
+ * check, then for admins what its graph holds by label and sample nodes of the
  * label chosen (a diagnostic outside any World), as its connector's capabilities
  * allow, and its tools with a switch per role. ⋯ checks it again, and for admins
  * edits or deletes it. Drawing the graph comes with Explore.
@@ -279,7 +279,7 @@ export function ConnectionDetail({
 	);
 }
 
-/** The schema and, for an admin, a sample, when the connector offers them; data is otherwise read through a World. */
+/** For an admin, the schema and a sample when the connector offers them: a diagnostic; data is read through a World. */
 function Graph({
 	id,
 	connector,
@@ -290,8 +290,7 @@ function Graph({
 	admin: boolean;
 }) {
 	const capable = (name: Connector["capabilities"][number]) =>
-		(connector?.capabilities.includes(name) ?? false) &&
-		(name !== "sample" || admin);
+		(connector?.capabilities.includes(name) ?? false) && admin;
 	const schema = useSchema(id, capable("schema"));
 	const [label, setLabel] = useState<string | null>(null);
 

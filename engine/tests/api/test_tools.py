@@ -39,10 +39,10 @@ def test_an_analyst_calls_a_tool_once_their_role_is_switched_on_and_the_call_is_
     analyst = _bearer(client, add_user("ada"))
     tools = _connect(client, admin, flights)
 
-    listed = client.get(tools, headers=analyst).json()
+    listed = client.get(tools, headers=analyst).json()["tools"]
     refused = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=analyst)
     by_analyst = client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=analyst)
-    client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=admin)
+    changed = client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=admin).json()["changed"]
     called = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=analyst)
     [event] = client.get("/api/access/events", params={"action": "tool_called"}, headers=admin).json()["events"]
 
@@ -50,6 +50,7 @@ def test_an_analyst_calls_a_tool_once_their_role_is_switched_on_and_the_call_is_
     assert (refused.status_code, by_analyst.status_code, called.status_code) == (403, 403, 200)
     assert event["detail"] == {"connection": "flights", "tool": "find_flight", "argument_keys": ["code"], "ok": True}
     assert "BA1" not in str(event)
+    assert changed["by"] == "grace"
 
 
 def test_a_destructive_tool_is_for_admins_at_most_and_switches_return_to_their_defaults(
@@ -60,10 +61,12 @@ def test_a_destructive_tool_is_for_admins_at_most_and_switches_return_to_their_d
     tools = _connect(client, admin, flights)
 
     unknown = client.patch(tools, json={"access": {"nosuch": ["admin"]}}, headers=admin)
-    switched = client.patch(tools, json={"access": {"cancel_flight": ["analyst", "admin"]}}, headers=admin).json()
+    switched = client.patch(tools, json={"access": {"cancel_flight": ["analyst", "admin"]}}, headers=admin).json()[
+        "tools"
+    ]
     by_analyst = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=analyst)
     by_admin = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=admin)
-    reset = client.patch(tools, json={"access": None}, headers=admin).json()
+    reset = client.patch(tools, json={"access": None}, headers=admin).json()["tools"]
 
     assert unknown.status_code == 422
     assert _roles(switched)["cancel_flight"] == ["admin"]
@@ -77,7 +80,8 @@ def test_a_graph_lists_its_tools_with_what_each_covers_and_the_features_using_it
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
     created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
 
-    listed = {t["name"]: t for t in client.get(f"/api/connections/{created.json()['id']}/tools", headers=admin).json()}
+    tools = client.get(f"/api/connections/{created.json()['id']}/tools", headers=admin).json()
+    listed = {t["name"]: t for t in tools["tools"]}
     schema = listed["read_schema"]
     drift = next(u for u in schema["used_by"] if u["feature"] == "drift")
 

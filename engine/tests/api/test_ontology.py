@@ -189,6 +189,7 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
 ) -> None:
     analyst = _bearer(client, add_user("lin"))
+    modeller = _bearer(client, add_user("moira", role=Role.MODELLER))
     graph = _graph(client, admin, "neo4j", NEO4J)
     model = f"{graph}/models/AirRoutes"
     client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
@@ -204,7 +205,7 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
 
     before = client.get(f"{graph}/database", headers=admin).json()["findings"]
     by_analyst = client.post(f"{model}/repair", headers=analyst)
-    repaired = client.post(f"{model}/repair", headers=admin)
+    repaired = client.post(f"{model}/repair", headers=modeller)
     after = client.get(f"{graph}/database", headers=admin).json()["findings"]
     adopted = client.post(
         f"{model}/draft/adopt", json={"label": "airport", "keys": ["city"], "kind": "range"}, headers=admin

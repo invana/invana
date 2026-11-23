@@ -58,6 +58,7 @@ function Header({
 	admin: boolean;
 }) {
 	const draft = useDraft(graph, model.name);
+	const { canModel } = useRole();
 	const [publishing, setPublishing] = useState(false);
 	return (
 		<div className="flex flex-wrap items-start gap-4">
@@ -108,7 +109,7 @@ function Header({
 						Discard draft
 					</Button>
 				)}
-				{admin && model.draft && (
+				{canModel && model.draft && (
 					<Button size="sm" onClick={() => setPublishing(true)}>
 						Review and publish v{model.draft}
 					</Button>

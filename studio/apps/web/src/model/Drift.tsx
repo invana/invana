@@ -1,8 +1,8 @@
 /**
  * Drift: where the models and the database disagree, from the engine's
  * `drift()`. Opening it runs a check (and refreshes the badges); Check again
- * runs another. An admin repairs a model's missing indexes and constraints, or
- * adopts one the database holds into the model's draft. Given a model, only
+ * runs another. A modeller or an admin repairs a model's missing indexes and
+ * constraints; an admin adopts one the database holds into the model's draft. Given a model, only
  * its findings are listed (the model page's Database tab); without one, every
  * finding in the Graph (the Database page).
  */
@@ -80,7 +80,7 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					{findings.length} finding{findings.length === 1 ? "" : "s"} · checked{" "}
 					{new Date(drift.data.checked_at).toLocaleString()}
 				</span>
-				{admin &&
+				{canModel &&
 					[...missing].map(([name, count]) => (
 						<Button
 							key={name}

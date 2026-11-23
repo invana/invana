@@ -46,3 +46,8 @@ class Principal:
     def is_admin(self) -> bool:
         """Whether the principal may manage the install."""
         return self.role is Role.ADMIN
+
+    @property
+    def can_model(self) -> bool:
+        """Whether the principal may build and publish models: a modeller or an admin."""
+        return self.role in (Role.MODELLER, Role.ADMIN)

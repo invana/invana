@@ -1,8 +1,8 @@
 """Route dependencies that require a signed-in caller.
 
 A route that takes ``CurrentPrincipal`` needs any valid bearer credential; one
-that takes ``AdminPrincipal`` also needs the ``admin`` role. A route with
-neither is public::
+that takes ``ModellerPrincipal`` also needs the ``modeller`` or ``admin`` role,
+and ``AdminPrincipal`` the ``admin`` role. A route with none is public::
 
     @router.get("/api/things")
     async def things(principal: CurrentPrincipal) -> list[Thing]: ...
@@ -47,3 +47,13 @@ async def admin_principal(principal: CurrentPrincipal) -> Principal:
 
 
 AdminPrincipal = Annotated[Principal, Depends(admin_principal)]
+
+
+async def modeller_principal(principal: CurrentPrincipal) -> Principal:
+    """Return the principal if they are a modeller or an admin, or raise ``PermissionDenied``."""
+    if not principal.can_model:
+        raise PermissionDenied("Only a modeller or an admin may do this.")
+    return principal
+
+
+ModellerPrincipal = Annotated[Principal, Depends(modeller_principal)]

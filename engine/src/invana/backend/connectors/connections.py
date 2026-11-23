@@ -49,6 +49,8 @@ class Connection(HasId, HasTimestamps, Base):
     last_check_error: Mapped[str | None]
     last_checked_at: Mapped[datetime | None]
     tool_access: Mapped[dict[str, list[str]] | None] = mapped_column(JSONB)  # tool → roles; missing: its defaults
+    tool_access_changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    tool_access_changed_at: Mapped[datetime | None]  # null until an admin changes a switch
 
 
 def installed_connector(kind: str) -> InstalledConnector:
@@ -164,7 +166,10 @@ async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: C
 
 
 async def set_tool_access(
-    session: AsyncSession, connection_id: uuid.UUID, access: dict[str, list[Role] | None] | None
+    session: AsyncSession,
+    connection_id: uuid.UUID,
+    access: dict[str, list[Role] | None] | None,
+    changed_by: uuid.UUID | None = None,
 ) -> Connection:
     """Set the roles allowed per tool; a tool given ``None`` returns to its defaults, ``None`` resets every tool."""
     connection = await get_connection(session, connection_id)
@@ -175,6 +180,8 @@ async def set_tool_access(
         else:
             stored[name] = sorted({Role(r).value for r in roles})
     connection.tool_access = stored or None
+    connection.tool_access_changed_by = changed_by
+    connection.tool_access_changed_at = utcnow()
     return connection
 
 

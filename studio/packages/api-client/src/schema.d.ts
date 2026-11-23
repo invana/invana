@@ -328,7 +328,7 @@ export interface paths {
 		};
 		/**
 		 * Schema
-		 * @description Every node label and relationship type, with counts and property keys.
+		 * @description Every node label and relationship type, outside any World: an admin's diagnostic.
 		 */
 		get: operations["schema_api_connections__connection_id__schema_get"];
 		put?: never;
@@ -2951,6 +2951,28 @@ export interface components {
 			also_needs: string[];
 		};
 		/**
+		 * ToolsChanged
+		 * @description Who last changed the connection's tool switches, and when.
+		 */
+		ToolsChanged: {
+			/** By */
+			by: string | null;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+		};
+		/**
+		 * ToolsOut
+		 * @description A connection's tools, and who last changed their switches.
+		 */
+		ToolsOut: {
+			/** Tools */
+			tools: components["schemas"]["ToolOut"][];
+			changed: components["schemas"]["ToolsChanged"] | null;
+		};
+		/**
 		 * TypeFields
 		 * @description Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered.
 		 */
@@ -3851,7 +3873,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ToolOut"][];
+					"application/json": components["schemas"]["ToolsOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -3886,7 +3908,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ToolOut"][];
+					"application/json": components["schemas"]["ToolsOut"];
 				};
 			};
 			/** @description Validation Error */

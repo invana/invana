@@ -177,7 +177,7 @@ export function TypePage() {
 							? `${check.data.issues.length} to fix`
 							: "valid"}
 					</span>
-					{isAdmin && (
+					{canModel && (
 						<Button size="xs" onClick={() => setPublishing(true)}>
 							Review and publish
 						</Button>

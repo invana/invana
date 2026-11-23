@@ -1,8 +1,9 @@
 """``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model,
 Worlds, guardrails and QueryPlans.
 
-Anyone signed in reads; admins change. Only a draft changes, and publishing is
-the one step that writes to the graph database (its indexes and constraints).
+Anyone signed in reads; admins change; modellers and admins publish and repair.
+Only a draft changes, and publishing is the one step that writes to the graph
+database (its indexes and constraints).
 Every function here calls the ontology backend, which an assistant calls too.
 """
 
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
@@ -567,7 +568,7 @@ async def check(
 
 @router.post("/models/{model}/publish")
 async def publish_draft(
-    graph: str, model: str, body: PublishIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+    graph: str, model: str, body: PublishIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Publish the draft: create its indexes and constraints, then make it active."""
     async with database.session() as session:
@@ -620,7 +621,7 @@ async def repair_model(
     graph: str,
     model: str,
     request: Request,
-    principal: AdminPrincipal,
+    principal: ModellerPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,

@@ -124,11 +124,12 @@ def test_a_secret_is_stored_encrypted_and_never_returned(
 
     created = client.post("/api/connections", json=body, headers=admin)
     refused = client.post("/api/connections", json={**body, "name": "other"}, headers=analyst)
+    schema = client.get(f"/api/connections/{created.json()['id']}/schema", headers=analyst)
 
     assert created.status_code == 201
     assert created.json()["has_secrets"] is True
     assert "password" not in created.json()["config"]
-    assert refused.status_code == 403
+    assert (refused.status_code, schema.status_code) == (403, 403)  # the schema outside a World is an admin's
 
     async def stored() -> bytes:
         url = make_url(database_url)

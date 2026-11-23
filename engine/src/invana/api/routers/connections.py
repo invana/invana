@@ -2,8 +2,9 @@
 
 Connectors are listed from their manifests, so the list imports no driver; one
 connector's settings form (``/api/connectors/{kind}``) loads it. Admins create,
-change and delete connections; anyone signed in lists, checks and reads them,
-and every check of a saved connection is stored on it. Secrets are accepted on
+change and delete connections, and read a graph's schema, nodes and neighbours
+outside any World as a diagnostic; anyone signed in lists and checks them, and
+every check of a saved connection is stored on it. Secrets are accepted on
 the way in and never returned. Every graph read is written to the access record
 as ``data_read``. Every connector is reached through the guard, so each call is
 checked against the caller's role and the connection's tool switches. Anyone
@@ -22,7 +23,7 @@ from pydantic import BaseModel
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
-from invana.backend.access.identity.models import Principal
+from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
@@ -332,12 +333,12 @@ async def check(
 async def schema(
     connection_id: uuid.UUID,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> GraphSchema:
-    """Every node label and relationship type, with counts and property keys."""
+    """Every node label and relationship type, outside any World: an admin's diagnostic."""
     connection, graph = await _graph(request, database, connection_id, principal)
     result = await graph.schema()
     await _record(recorder, AccessAction.DATA_READ, context, principal, 200, connection=connection.name, read="schema")
@@ -436,6 +437,20 @@ class ToolOut(BaseModel):
     used_by: list[ToolUsedBy]
 
 
+class ToolsChanged(BaseModel):
+    """Who last changed the connection's tool switches, and when."""
+
+    by: str | None  # their username; null once the user is deleted
+    at: datetime
+
+
+class ToolsOut(BaseModel):
+    """A connection's tools, and who last changed their switches."""
+
+    tools: list[ToolOut]
+    changed: ToolsChanged | None  # null while every tool is at its defaults
+
+
 class ToolAccessIn(BaseModel):
     """Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool."""
 
@@ -479,13 +494,27 @@ def _tool_out(guarded: Guarded, t: Tool, methods: list[str], by_name: bool) -> T
     )
 
 
+async def _tools_out(
+    database: DatabaseDep, connection: Connection, guarded: Guarded, offered: list[tuple[Tool, list[str], bool]]
+) -> ToolsOut:
+    changed = None
+    if connection.tool_access_changed_at is not None:
+        by = None
+        if connection.tool_access_changed_by is not None:
+            async with database.session() as session:
+                user = await session.get(User, connection.tool_access_changed_by)
+                by = user.username if user else None
+        changed = ToolsChanged(by=by, at=connection.tool_access_changed_at)
+    return ToolsOut(tools=[_tool_out(guarded, *one) for one in offered], changed=changed)
+
+
 @router.get("/api/connections/{connection_id}/tools")
 async def tools(
     connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> list[ToolOut]:
+) -> ToolsOut:
     """Every tool the connection offers, with the roles allowed, what it covers and the features using it."""
-    _, guarded = await _connector(request, database, connection_id, principal)
-    return [_tool_out(guarded, *offered) for offered in await _offered(guarded)]
+    connection, guarded = await _connector(request, database, connection_id, principal)
+    return await _tools_out(database, connection, guarded, await _offered(guarded))
 
 
 @router.patch("/api/connections/{connection_id}/tools")
@@ -497,7 +526,7 @@ async def set_tools(
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
-) -> list[ToolOut]:
+) -> ToolsOut:
     """Set which roles may call each tool, or return tools to their defaults."""
     _, guarded = await _connector(request, database, connection_id, principal)
     offered = await _offered(guarded)
@@ -505,7 +534,7 @@ async def set_tools(
     if unknown:
         raise ValidationFailed(f"The connection offers no tool named {', '.join(map(repr, unknown))}.")
     async with database.session() as session:
-        connection = await set_tool_access(session, connection_id, body.access)
+        connection = await set_tool_access(session, connection_id, body.access, changed_by=principal.user_id)
     await _record(
         recorder,
         AccessAction.CONNECTION_UPDATED,
@@ -517,7 +546,7 @@ async def set_tools(
         tool_access=body.access,
     )
     guarded = await _pool(request).guarded(connection, principal)
-    return [_tool_out(guarded, *one) for one in offered]
+    return await _tools_out(database, connection, guarded, offered)
 
 
 @router.post("/api/connections/{connection_id}/tools/{name}/call")
