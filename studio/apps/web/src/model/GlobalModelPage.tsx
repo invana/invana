@@ -19,7 +19,7 @@ import { TypeCard } from "./TypeCard";
 
 export function GlobalModelPage() {
 	const { graph = "" } = useParams();
-	const { isAdmin } = useRole();
+	const { canModel } = useRole();
 	const board = useGlobalModel(graph);
 	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
 	const [adding, setAdding] = useState(false);
@@ -46,7 +46,7 @@ export function GlobalModelPage() {
 					title="No models yet"
 					description="The global model draws every model in this Graph. Start one blank, from a starter, or from a LinkML file."
 					actions={
-						isAdmin && (
+						canModel && (
 							<Button onClick={() => setAdding(true)}>New model</Button>
 						)
 					}

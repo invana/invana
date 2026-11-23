@@ -1,5 +1,5 @@
 /**
- * A node type: what it maps to and its properties. In a draft, admins add a
+ * A node type: what it maps to and its properties. In a draft, modellers and admins add a
  * property or open one in a modal to edit it; the draft banner says what is
  * staged and leads to publishing.
  */
@@ -102,7 +102,7 @@ function RenameDialog({
 
 export function TypePage() {
 	const { graph = "", model: modelName = "", type: key = "" } = useParams();
-	const { isAdmin, canModel } = useRole();
+	const { canModel } = useRole();
 	const model = useModel(graph, modelName);
 	const draft = useDraft(graph, modelName);
 	const check = useDraftCheck(
@@ -136,7 +136,7 @@ export function TypePage() {
 				This model has no such node type.
 			</p>
 		);
-	const editable = isAdmin && m.draft !== null;
+	const editable = canModel && m.draft !== null;
 	const staged = check.data?.staged ?? [];
 	const stagedOn = (property: string) =>
 		staged.find((c) => c.where === `${node.name}.${property}`);

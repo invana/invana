@@ -2,7 +2,7 @@
  * Drift: where the models and the database disagree, from the engine's
  * `drift()`. Opening it runs a check (and refreshes the badges); Check again
  * runs another. A modeller or an admin repairs a model's missing indexes and
- * constraints; an admin adopts one the database holds into the model's draft. Given a model, only
+ * constraints, or adopts one the database holds into the model's draft. Given a model, only
  * its findings are listed (the model page's Database tab); without one, every
  * finding in the Graph (the Database page).
  */
@@ -39,7 +39,7 @@ const KIND: Record<
 };
 
 export function Drift({ graph, model }: { graph: string; model?: string }) {
-	const { isAdmin: admin, canModel } = useRole();
+	const { canModel } = useRole();
 	const drift = useDrift(graph, canModel);
 	const repair = useRepair(graph);
 	const adopt = useAdopt(graph);
@@ -136,7 +136,7 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 									<TableCell className="font-semibold">{f.where}</TableCell>
 									<TableCell>{f.message}</TableCell>
 									<TableCell className="text-right">
-										{admin &&
+										{canModel &&
 											f.kind === "index.undeclared" &&
 											f.model &&
 											f.index && (

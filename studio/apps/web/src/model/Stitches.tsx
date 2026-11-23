@@ -2,7 +2,7 @@
  * Stitches: links between two models of the Graph. Given a model, only the
  * stitches touching it are listed (the model page's Stitches tab); without
  * one, every stitch in the Graph and the anchors the data suggests (the
- * Stitches page). Admins declare a stitch in a modal, toggle whether queries
+ * Stitches page). Modellers and admins declare a stitch in a modal, toggle whether queries
  * may cross it, and delete it; a removed stitch stays listed, for history.
  */
 import { Switch } from "@invana/forms";
@@ -39,7 +39,7 @@ function joinsOn(s: StitchInfo): string {
 }
 
 export function Stitches({ graph, model }: { graph: string; model?: string }) {
-	const { isAdmin: admin, canModel } = useRole();
+	const { canModel } = useRole();
 	const stitches = useStitches(graph);
 	const edit = useStitch(graph);
 	const [suggesting, setSuggesting] = useState(false);
@@ -78,7 +78,7 @@ export function Stitches({ graph, model }: { graph: string; model?: string }) {
 						Suggest anchors
 					</Button>
 				)}
-				{admin && (
+				{canModel && (
 					<Button
 						size="sm"
 						onClick={() =>
@@ -132,7 +132,7 @@ export function Stitches({ graph, model }: { graph: string; model?: string }) {
 										<Switch
 											aria-label={`Crossable: ${s.from_type} to ${s.to_type}`}
 											checked={s.crossable}
-											disabled={!admin || s.state === "removed"}
+											disabled={!canModel || s.state === "removed"}
 											onCheckedChange={(on) =>
 												edit.mutate({
 													op: "change",
@@ -143,7 +143,7 @@ export function Stitches({ graph, model }: { graph: string; model?: string }) {
 										/>
 									</TableCell>
 									<TableCell className="text-right">
-										{admin && (
+										{canModel && (
 											<Button
 												variant="ghost"
 												size="icon-xs"
@@ -194,7 +194,7 @@ export function Stitches({ graph, model }: { graph: string; model?: string }) {
 											sampled values match
 										</span>
 									</span>
-									{admin && (
+									{canModel && (
 										<Button
 											variant="outline"
 											size="xs"

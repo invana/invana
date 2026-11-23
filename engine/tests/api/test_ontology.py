@@ -290,22 +290,23 @@ SERVES = {"kind": "relationship", "from_model": "Ports", "from_type": "Port", "t
 
 
 def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_removes_them(
-    client: TestClient, admin: dict[str, str], neo4j_airports: None
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
 ) -> None:
     graph = _ports_and_hubs(client, admin)
+    modeller = _bearer(client, add_user("moira", role=Role.MODELLER))  # builds models: stitches and drafts
 
-    check = client.post(f"{graph}/stitches/check", json=ANCHOR, headers=admin).json()
-    suggested = client.get(f"{graph}/stitches/suggestions", headers=admin).json()
-    anchor = client.post(f"{graph}/stitches", json=ANCHOR, headers=admin)
-    serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=admin)
-    board = client.get(f"{graph}/global-model", headers=admin).json()["stitches"]
-    client.post(f"{graph}/models/Hubs/draft", headers=admin)
-    hubs = client.get(f"{graph}/models/Hubs", headers=admin).json()
+    check = client.post(f"{graph}/stitches/check", json=ANCHOR, headers=modeller).json()
+    suggested = client.get(f"{graph}/stitches/suggestions", headers=modeller).json()
+    anchor = client.post(f"{graph}/stitches", json=ANCHOR, headers=modeller)
+    serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=modeller)
+    board = client.get(f"{graph}/global-model", headers=modeller).json()["stitches"]
+    client.post(f"{graph}/models/Hubs/draft", headers=modeller)
+    hubs = client.get(f"{graph}/models/Hubs", headers=modeller).json()
     hub_key = hubs["draft_version"]["node_types"][0]["key"]
-    client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=admin)
-    warned = client.get(f"{graph}/models/Hubs/draft/check", headers=admin).json()["prechecks"]
-    client.post(f"{graph}/models/Hubs/publish", json={}, headers=admin)
-    after = client.get(f"{graph}/stitches", headers=admin).json()
+    client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=modeller)
+    warned = client.get(f"{graph}/models/Hubs/draft/check", headers=modeller).json()["prechecks"]
+    client.post(f"{graph}/models/Hubs/publish", json={}, headers=modeller)
+    after = client.get(f"{graph}/stitches", headers=modeller).json()
 
     assert check == {"matched": 1, "from_sampled": 2, "to_sampled": 2, "holds": None}
     assert [({s["from_type"], s["to_type"]}, s["matched"]) for s in suggested] == [({"Port", "Hub"}, 1)]
@@ -375,6 +376,7 @@ def test_a_world_that_hides_outside_its_models_or_is_made_by_an_analyst_is_refus
 ) -> None:
     graph = _ports_and_hubs(client, admin)
     analyst = _bearer(client, add_user("ada"))
+    modeller = _bearer(client, add_user("moira", role=Role.MODELLER))
     client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
 
     refused = [
@@ -387,8 +389,9 @@ def test_a_world_that_hides_outside_its_models_or_is_made_by_an_analyst_is_refus
     ]
     again = client.post(f"{graph}/worlds", json={"name": "ports"}, headers=admin)
     by_analyst = client.post(f"{graph}/worlds", json={"name": "mine"}, headers=analyst)
+    by_modeller = client.post(f"{graph}/worlds", json={"name": "mine"}, headers=modeller)  # a World is access
 
     assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 3
     assert "does not see Hubs" in refused[0].json()["detail"]
     assert again.status_code == 409
-    assert by_analyst.status_code == 403
+    assert (by_analyst.status_code, by_modeller.status_code) == (403, 403)

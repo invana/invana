@@ -9,3 +9,5 @@ Everything Invana can do with a connection is a tool, with one switch per role. 
 The engine checks every call against the caller's role: a method that isn't a tool, such as a raw query, can't be called at all. A feature checks every tool it needs before it starts, so it never stops half way. Studio's Tools tab is now on every connection. It shows a switch per role, Back to the defaults, and a row that opens to what each tool covers and which features use it; anyone whose role allows a tool may Try it. Studio hides drift, the draft check and suggested anchors from analysts.
 
 Modellers can now publish and repair models. The Tools tab says who last changed a connection's switches, and when. A connection's raw schema, like its node and neighbour reads, is now an admin-only diagnostic; everyone else reads a graph through a World.
+
+Modellers now build models too: they create and edit drafts, adopt indexes, and declare, change and delete stitches. Deleting a model, and Worlds and guardrails (which act as access), stay with admins.

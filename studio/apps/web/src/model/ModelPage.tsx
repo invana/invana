@@ -51,14 +51,13 @@ type Tab = "board" | "types" | "stitches" | "versions" | "database";
 function Header({
 	graph,
 	model,
-	admin,
+	canModel,
 }: {
 	graph: string;
 	model: ModelInfo;
-	admin: boolean;
+	canModel: boolean;
 }) {
 	const draft = useDraft(graph, model.name);
-	const { canModel } = useRole();
 	const [publishing, setPublishing] = useState(false);
 	return (
 		<div className="flex flex-wrap items-start gap-4">
@@ -89,7 +88,7 @@ function Header({
 				>
 					<Download /> Export LinkML
 				</Button>
-				{admin && !model.draft && (
+				{canModel && !model.draft && (
 					<Button
 						variant="outline"
 						size="sm"
@@ -99,7 +98,7 @@ function Header({
 						Start a draft
 					</Button>
 				)}
-				{admin && model.draft && model.active && (
+				{canModel && model.draft && model.active && (
 					<Button
 						variant="outline"
 						size="sm"
@@ -167,15 +166,14 @@ function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
 function TypesTab({
 	graph,
 	model,
-	admin,
+	canModel,
 }: {
 	graph: string;
 	model: ModelInfo;
-	admin: boolean;
+	canModel: boolean;
 }) {
 	const version = drawnVersion(model);
-	const editable = admin && model.draft !== null;
-	const { canModel } = useRole();
+	const editable = canModel && model.draft !== null;
 	const check = useDraftCheck(
 		graph,
 		model.name,
@@ -447,7 +445,7 @@ function VersionsTab({ graph, model }: { graph: string; model: ModelInfo }) {
 export function ModelPage() {
 	const { graph = "", model: name = "" } = useParams();
 	const [params, setParams] = useSearchParams();
-	const { isAdmin: admin } = useRole();
+	const { canModel } = useRole();
 	const model = useModel(graph, name);
 	const tab = (params.get("tab") as Tab | null) ?? "board";
 
@@ -467,7 +465,7 @@ export function ModelPage() {
 	return (
 		<div className="flex h-full flex-col">
 			<div className="flex flex-col gap-3 border-b px-6 pt-5">
-				<Header graph={graph} model={model.data} admin={admin} />
+				<Header graph={graph} model={model.data} canModel={canModel} />
 				<Tabs value={tab} onValueChange={(v) => setParams({ tab: v })}>
 					<TabsList>
 						<TabsTrigger value="board">Board</TabsTrigger>
@@ -487,7 +485,7 @@ export function ModelPage() {
 			>
 				{tab === "board" && <BoardTab graph={graph} model={model.data} />}
 				{tab === "types" && (
-					<TypesTab graph={graph} model={model.data} admin={admin} />
+					<TypesTab graph={graph} model={model.data} canModel={canModel} />
 				)}
 				{tab === "versions" && <VersionsTab graph={graph} model={model.data} />}
 				{tab === "stitches" && (

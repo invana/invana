@@ -1,7 +1,8 @@
 """``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model,
 Worlds, guardrails and QueryPlans.
 
-Anyone signed in reads; admins change; modellers and admins publish and repair.
+Anyone signed in reads; modellers and admins build models (drafts, stitches) and
+publish and repair them; admins delete models and change Worlds and guardrails.
 Only a draft changes, and publishing is the one step that writes to the graph
 database (its indexes and constraints).
 Every function here calls the ontology backend, which an assistant calls too.
@@ -348,7 +349,7 @@ async def models(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list
 
 
 @router.post("/models", status_code=status.HTTP_201_CREATED)
-async def create(graph: str, body: ModelIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def create(graph: str, body: ModelIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Create an empty model; its v1 is a draft."""
     async with database.session() as session:
         model = await create_model(
@@ -359,7 +360,7 @@ async def create(graph: str, body: ModelIn, _: AdminPrincipal, database: Databas
 
 
 @router.post("/models/import", status_code=status.HTTP_201_CREATED)
-async def import_linkml(graph: str, body: LinkMLIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def import_linkml(graph: str, body: LinkMLIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Create a model from a LinkML schema; its v1 is a draft holding the schema's types."""
     draft = from_linkml(body.linkml)
     async with database.session() as session:
@@ -375,7 +376,7 @@ async def list_starters(graph: str, _: CurrentPrincipal) -> list[Starter]:
 
 
 @router.post("/models/from-starter/{name}", status_code=status.HTTP_201_CREATED)
-async def from_starter(graph: str, name: str, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def from_starter(graph: str, name: str, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Copy a starter into the Graph as a new model whose v1 is a draft."""
     draft = load_starter(name)
     async with database.session() as session:
@@ -386,7 +387,7 @@ async def from_starter(graph: str, name: str, _: AdminPrincipal, database: Datab
 
 @router.post("/models/draft-from-data", status_code=status.HTTP_201_CREATED)
 async def from_data(
-    graph: str, body: FromDataIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+    graph: str, body: FromDataIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
 ) -> FromDataOut:
     """Draft a new model from the picked labels and the relationship types joining them; each choice says why."""
     async with database.session() as session:
@@ -406,7 +407,7 @@ async def model(graph: str, model: str, _: CurrentPrincipal, database: DatabaseD
 
 
 @router.patch("/models/{model}")
-async def update(graph: str, model: str, body: ModelPatch, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def update(graph: str, model: str, body: ModelPatch, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Rename a model or change its description."""
     async with database.session() as session:
         changed = await update_model(
@@ -481,7 +482,7 @@ async def version_diff(
 
 
 @router.post("/models/{model}/draft", status_code=status.HTTP_201_CREATED)
-async def draft(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def draft(graph: str, model: str, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Start a draft as a copy of the active version."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -490,14 +491,14 @@ async def draft(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep
 
 
 @router.delete("/models/{model}/draft", status_code=status.HTTP_204_NO_CONTENT)
-async def discard(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def discard(graph: str, model: str, _: ModellerPrincipal, database: DatabaseDep) -> None:
     """Discard the draft and everything staged in it."""
     async with database.session() as session:
         await discard_draft(session, await get_model(session, await get_graph(session, graph), model))
 
 
 @router.post("/models/{model}/draft/node-types", status_code=status.HTTP_201_CREATED)
-async def add_node(graph: str, model: str, body: NodeTypeIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def add_node(graph: str, model: str, body: NodeTypeIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Add a node type to the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -507,7 +508,7 @@ async def add_node(graph: str, model: str, body: NodeTypeIn, _: AdminPrincipal, 
 
 @router.patch("/models/{model}/draft/node-types/{key}")
 async def change_node(
-    graph: str, model: str, key: uuid.UUID, body: NodeTypePatch, _: AdminPrincipal, database: DatabaseDep
+    graph: str, model: str, key: uuid.UUID, body: NodeTypePatch, _: ModellerPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Change a node type in the draft."""
     async with database.session() as session:
@@ -517,7 +518,7 @@ async def change_node(
 
 
 @router.delete("/models/{model}/draft/node-types/{key}")
-async def remove_node(graph: str, model: str, key: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def remove_node(graph: str, model: str, key: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Remove a node type from the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -526,7 +527,7 @@ async def remove_node(graph: str, model: str, key: uuid.UUID, _: AdminPrincipal,
 
 
 @router.post("/models/{model}/draft/edge-types", status_code=status.HTTP_201_CREATED)
-async def add_edge(graph: str, model: str, body: EdgeTypeIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def add_edge(graph: str, model: str, body: EdgeTypeIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Add an edge type to the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -536,7 +537,7 @@ async def add_edge(graph: str, model: str, body: EdgeTypeIn, _: AdminPrincipal, 
 
 @router.patch("/models/{model}/draft/edge-types/{key}")
 async def change_edge(
-    graph: str, model: str, key: uuid.UUID, body: EdgeTypePatch, _: AdminPrincipal, database: DatabaseDep
+    graph: str, model: str, key: uuid.UUID, body: EdgeTypePatch, _: ModellerPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Change an edge type in the draft."""
     async with database.session() as session:
@@ -546,7 +547,7 @@ async def change_edge(
 
 
 @router.delete("/models/{model}/draft/edge-types/{key}")
-async def remove_edge(graph: str, model: str, key: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def remove_edge(graph: str, model: str, key: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Remove an edge type from the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -646,7 +647,7 @@ async def repair_model(
 
 
 @router.post("/models/{model}/draft/adopt")
-async def adopt_index(graph: str, model: str, body: AdoptIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+async def adopt_index(graph: str, model: str, body: AdoptIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
     """Declare an index the database holds in the draft, started if there is none; the database does not change."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
@@ -680,7 +681,7 @@ async def stitches(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> li
 
 @router.post("/stitches/check")
 async def stitch_check(
-    graph: str, body: StitchIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+    graph: str, body: StitchIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
 ) -> StitchCheck:
     """What a stitch would join: matching values for an anchor, whether the data holds a relationship."""
     async with database.session() as session:
@@ -700,7 +701,7 @@ async def stitch_suggestions(
 
 @router.post("/stitches", status_code=status.HTTP_201_CREATED)
 async def declare(
-    graph: str, body: StitchIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+    graph: str, body: StitchIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
 ) -> StitchOut:
     """Declare a stitch; it is active at once."""
     async with database.session() as session:
@@ -711,7 +712,7 @@ async def declare(
 
 @router.patch("/stitches/{stitch_id}")
 async def change_stitch(
-    graph: str, stitch_id: uuid.UUID, body: StitchPatch, _: AdminPrincipal, database: DatabaseDep
+    graph: str, stitch_id: uuid.UUID, body: StitchPatch, _: ModellerPrincipal, database: DatabaseDep
 ) -> StitchOut:
     """Rename a relationship stitch, or change whether queries may cross it."""
     async with database.session() as session:
@@ -719,7 +720,7 @@ async def change_stitch(
 
 
 @router.delete("/stitches/{stitch_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> None:
     """Delete a stitch."""
     async with database.session() as session:
         await delete_stitch(session, await get_graph(session, graph), stitch_id)

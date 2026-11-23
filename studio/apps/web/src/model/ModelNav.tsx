@@ -1,8 +1,8 @@
 /**
  * The Model product's left section: the open Graph (and a switch to another),
  * the global model, the Stitches and Guardrails pages, the Database page with the Graph's drift count, and every
- * model with its version state and drift count, and the Graph's Worlds. Admins add a
- * model or a World from here.
+ * model with its version state and drift count, and the Graph's Worlds. Modellers and
+ * admins add a model from here, admins a World.
  */
 import { Badge, Button, cn, Eyebrow, Spinner } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
@@ -36,7 +36,7 @@ function versionState(m: ModelSummary): { text: string; tone: string } {
 
 export function ModelNav() {
 	const { graph = "" } = useParams();
-	const { isAdmin } = useRole();
+	const { isAdmin, canModel } = useRole();
 	const models = useModels(graph);
 	const drift = useGraph(graph).data?.drift;
 	const worlds = useWorlds(graph);
@@ -94,7 +94,7 @@ export function ModelNav() {
 				<div className="flex flex-col gap-0.5">
 					<div className="flex items-center px-2 pb-1">
 						<Eyebrow className="flex-1">Models</Eyebrow>
-						{isAdmin && (
+						{canModel && (
 							<Button
 								variant="ghost"
 								size="icon-xs"
