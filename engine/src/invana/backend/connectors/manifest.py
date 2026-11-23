@@ -40,6 +40,7 @@ class Category(StrEnum):
     DOCUMENT_DATABASE = "document-database"  # read as datasets
     FILES = "files"  # files in a store, read as datasets
     TOOLS = "tools"  # services whose operations are called as tools
+    LLM_PROVIDER = "llm-provider"  # offers LLMs to think with
 
 
 class Protocol(StrEnum):
@@ -53,6 +54,10 @@ class Protocol(StrEnum):
     MCP = "mcp"
     HTTP = "http"
     SMTP = "smtp"
+    OPENAI = "openai"  # the OpenAI chat completions API and servers that copy it
+    OLLAMA = "ollama"
+    ANTHROPIC = "anthropic"
+    CLAUDE_AGENT = "claude-agent"  # the Claude Agent SDK over the Claude Code CLI
 
 
 class Capability(StrEnum):
@@ -67,6 +72,7 @@ class Capability(StrEnum):
     ROWS = "rows"  # reads a dataset's rows
     TOOLS = "tools"  # lists its tools
     CALL = "call"  # calls an allowed tool
+    LLMS = "llms"  # lists its LLMs and answers with one
 
 
 class ManifestLinks(BaseModel):

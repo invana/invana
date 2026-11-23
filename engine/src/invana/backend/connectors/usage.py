@@ -150,6 +150,12 @@ async def _by(session: AsyncSession, where: list[ColumnElement[bool]], key: Any,
     return {str(name): int(calls) for name, calls in (await session.execute(query)).all()}
 
 
+async def _tokens_by_llm(session: AsyncSession, where: list[ColumnElement[bool]]) -> dict[str, int]:
+    tokens = func.sum(UsageDaily.tokens_in + UsageDaily.tokens_out)
+    query = select(UsageDaily.llm, tokens).where(*where, UsageDaily.llm.is_not(None)).group_by(UsageDaily.llm)
+    return {str(name): int(total) for name, total in (await session.execute(query)).all()}
+
+
 async def usage_summary(
     session: AsyncSession,
     connection_id: uuid.UUID,
@@ -199,7 +205,7 @@ async def usage_summary(
             if datasets
             else None
         ),
-        by_llm=None,
+        by_llm=_ranked(await _tokens_by_llm(session, where)) if llm else None,
         latest_refused=[
             Refusal(at=at, who=who or NO_PERSON, tool=tool or "", why=str(detail.get("why", "")))
             for at, who, tool, detail in refusals.all()

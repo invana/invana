@@ -716,6 +716,9 @@ async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Gu
         async with database.session() as session:
             covered = await labels_in_a_model(session, connection.id)
         stats = stats.with_figures(Figure(key="in_a_model", label="In a model", value=covered, caption="labels"))
+    if category is Category.LLM_PROVIDER:
+        switched = sum(1 for s in (connection.llm_access or {}).values() if s.get("in_use"))
+        stats = stats.with_figures(Figure(key="in_use", label="In use", value=switched))
     if category is Category.TOOLS:
         offered = [t for t, _, _ in await _offered(guarded)]
 
@@ -754,7 +757,9 @@ async def _usage(database: DatabaseDep, connection: Connection, start: date | No
     start, end = window(start, end)
     family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
     async with database.session() as session:
-        return await usage_summary(session, connection.id, start=start, end=end, datasets=family is Family.DATASETS)
+        return await usage_summary(
+            session, connection.id, start=start, end=end, datasets=family is Family.DATASETS, llm=family is Family.LLM
+        )
 
 
 @router.get("/api/connections/{connection_id}/usage")

@@ -40,6 +40,7 @@ const ACTIONS: Record<Action, string> = {
 	model_repaired: "Model repaired",
 	world_changed: "World changed",
 	guardrail_changed: "Guardrail changed",
+	llm_defaults_changed: "Default LLMs changed",
 };
 
 const time = new Intl.DateTimeFormat(undefined, {

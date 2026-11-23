@@ -1797,6 +1797,255 @@
 				}
 			}
 		},
+		"/api/connections/{connection_id}/llms": {
+			"get": {
+				"tags": ["llms"],
+				"summary": "Llms",
+				"description": "The provider's LLMs, and those it no longer offers, each with its switches and the jobs using it.",
+				"operationId": "llms_api_connections__connection_id__llms_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/LlmOut"
+									},
+									"title": "Response Llms Api Connections  Connection Id  Llms Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["llms"],
+				"summary": "Set Llms",
+				"description": "Switch LLMs on or off and set their roles; an LLM the provider does not offer is refused unless forgotten.",
+				"operationId": "set_llms_api_connections__connection_id__llms_patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LlmAccessIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/LlmOut"
+									},
+									"title": "Response Set Llms Api Connections  Connection Id  Llms Patch"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/generate": {
+			"post": {
+				"tags": ["llms"],
+				"summary": "Generate",
+				"description": "One answer from an LLM in use for the caller's role; recorded with its tokens.",
+				"operationId": "generate_api_connections__connection_id__generate_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GenerateIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Generated"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/llm-defaults": {
+			"get": {
+				"tags": ["llms"],
+				"summary": "Defaults",
+				"description": "Every job and its default LLM, or null, and every LLM in use to pick from; no provider is called.",
+				"operationId": "defaults_api_llm_defaults_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DefaultsOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"put": {
+				"tags": ["llms"],
+				"summary": "Set Defaults",
+				"description": "Set or clear the default LLM for each job given; each must be in use on its connection.",
+				"operationId": "set_defaults_api_llm_defaults_put",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"additionalProperties": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/DefaultIn"
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"propertyNames": {
+									"$ref": "#/components/schemas/Job"
+								},
+								"type": "object",
+								"title": "Body"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DefaultsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/graphs": {
 			"get": {
 				"tags": ["graphs"],
@@ -4910,7 +5159,8 @@
 					"tool_called",
 					"model_repaired",
 					"world_changed",
-					"guardrail_changed"
+					"guardrail_changed",
+					"llm_defaults_changed"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -5315,7 +5565,8 @@
 					"datasets",
 					"rows",
 					"tools",
-					"call"
+					"call",
+					"llms"
 				],
 				"title": "Capability",
 				"description": "What Studio may offer on a connection."
@@ -5327,7 +5578,8 @@
 					"sql-database",
 					"document-database",
 					"files",
-					"tools"
+					"tools",
+					"llm-provider"
 				],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
@@ -6008,6 +6260,76 @@
 				"title": "DatasetField",
 				"description": "A column or field, with the source's own name for its type."
 			},
+			"DefaultIn": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "llm"],
+				"title": "DefaultIn",
+				"description": "An LLM in use on a connection."
+			},
+			"DefaultOut": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"connection": {
+						"type": "string",
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "connection", "llm"],
+				"title": "DefaultOut",
+				"description": "The default LLM for a job, or null."
+			},
+			"DefaultsOut": {
+				"properties": {
+					"defaults": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/DefaultOut"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/Job"
+						},
+						"type": "object",
+						"title": "Defaults"
+					},
+					"choices": {
+						"items": {
+							"$ref": "#/components/schemas/DefaultOut"
+						},
+						"type": "array",
+						"title": "Choices"
+					}
+				},
+				"type": "object",
+				"required": ["defaults", "choices"],
+				"title": "DefaultsOut",
+				"description": "Every job's default LLM, and the LLMs in use on every provider to pick from."
+			},
 			"DraftCheck": {
 				"properties": {
 					"number": {
@@ -6571,6 +6893,60 @@
 				"title": "FromDataOut",
 				"description": "The model drafted from the data, and why each choice was made."
 			},
+			"GenerateIn": {
+				"properties": {
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"messages": {
+						"items": {
+							"$ref": "#/components/schemas/Message"
+						},
+						"type": "array",
+						"minItems": 1,
+						"title": "Messages"
+					},
+					"max_tokens": {
+						"type": "integer",
+						"maximum": 32000.0,
+						"minimum": 1.0,
+						"title": "Max Tokens",
+						"default": 1024
+					}
+				},
+				"type": "object",
+				"required": ["llm", "messages"],
+				"title": "GenerateIn",
+				"description": "One request to one LLM."
+			},
+			"Generated": {
+				"properties": {
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"text": {
+						"type": "string",
+						"title": "Text"
+					},
+					"tokens_in": {
+						"type": "integer",
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"type": "integer",
+						"title": "Tokens Out"
+					},
+					"stop": {
+						"$ref": "#/components/schemas/Stop"
+					}
+				},
+				"type": "object",
+				"required": ["llm", "text", "tokens_in", "tokens_out", "stop"],
+				"title": "Generated",
+				"description": "An LLM's answer and the tokens it took."
+			},
 			"GlobalModelOut": {
 				"properties": {
 					"models": {
@@ -7007,6 +7383,12 @@
 				"title": "Issue",
 				"description": "One reason a version cannot be published."
 			},
+			"Job": {
+				"type": "string",
+				"enum": ["answer_questions", "draft_models", "explain_queries"],
+				"title": "Job",
+				"description": "What an LLM is picked to do by default."
+			},
 			"Kind": {
 				"type": "string",
 				"enum": ["read", "write", "destructive"],
@@ -7091,6 +7473,138 @@
 				"required": ["linkml"],
 				"title": "LinkMLIn",
 				"description": "A LinkML schema to import as a new model."
+			},
+			"LlmAccessIn": {
+				"properties": {
+					"llms": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/LlmSwitch"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Llms"
+					}
+				},
+				"type": "object",
+				"required": ["llms"],
+				"title": "LlmAccessIn",
+				"description": "LLMs to switch on or off, with their roles; null forgets one."
+			},
+			"LlmOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"context_tokens": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Context Tokens"
+					},
+					"retired": {
+						"type": "boolean",
+						"title": "Retired",
+						"default": false
+					},
+					"in_use": {
+						"type": "boolean",
+						"title": "In Use"
+					},
+					"roles": {
+						"$ref": "#/components/schemas/LlmRoles"
+					},
+					"used_by": {
+						"items": {
+							"$ref": "#/components/schemas/Job"
+						},
+						"type": "array",
+						"title": "Used By"
+					}
+				},
+				"type": "object",
+				"required": ["id", "title", "in_use", "roles", "used_by"],
+				"title": "LlmOut",
+				"description": "An LLM, whether it is in use and for whom, and the jobs it is the default for."
+			},
+			"LlmRoles": {
+				"properties": {
+					"analyst": {
+						"type": "boolean",
+						"title": "Analyst"
+					},
+					"modeller": {
+						"type": "boolean",
+						"title": "Modeller"
+					},
+					"admin": {
+						"type": "boolean",
+						"title": "Admin"
+					}
+				},
+				"type": "object",
+				"required": ["analyst", "modeller", "admin"],
+				"title": "LlmRoles",
+				"description": "Whether each role may call an LLM."
+			},
+			"LlmSwitch": {
+				"properties": {
+					"in_use": {
+						"type": "boolean",
+						"title": "In Use"
+					},
+					"roles": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/Role"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Roles"
+					}
+				},
+				"type": "object",
+				"required": ["in_use"],
+				"title": "LlmSwitch",
+				"description": "Whether an LLM is in use, and the roles that may call it; switched on with no roles, every role."
+			},
+			"Message": {
+				"properties": {
+					"role": {
+						"type": "string",
+						"enum": ["system", "user", "assistant"],
+						"title": "Role"
+					},
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"title": "Text"
+					}
+				},
+				"type": "object",
+				"required": ["role", "text"],
+				"title": "Message",
+				"description": "One turn of a conversation."
 			},
 			"ModelIn": {
 				"properties": {
@@ -7793,7 +8307,11 @@
 					"s3",
 					"mcp",
 					"http",
-					"smtp"
+					"smtp",
+					"openai",
+					"ollama",
+					"anthropic",
+					"claude-agent"
 				],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
@@ -8706,6 +9224,10 @@
 				"enum": ["active", "removed"],
 				"title": "StitchState",
 				"description": "Whether both ends are still in their models' active versions."
+			},
+			"Stop": {
+				"type": "string",
+				"enum": ["end", "max_tokens", "refusal", "other"]
 			},
 			"StoredCheck": {
 				"properties": {

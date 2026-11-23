@@ -1,0 +1,13 @@
+manifest: 1
+kind: ollama
+title: Ollama
+summary: The LLMs an Ollama server has pulled, run on your own hardware.
+category: llm-provider
+protocol: ollama
+publisher: Invana
+released: 2026-11-24
+links:
+  docs: https://docs.ollama.com/api
+address: url
+capabilities: [check, llms]
+connector: invana.backend.connectors.sources.llm.builtin.ollama.connector:OllamaConnector

@@ -1,0 +1,13 @@
+manifest: 1
+kind: openai-compatible
+title: OpenAI-compatible
+summary: OpenAI, or any server with its chat completions API (vLLM, LM Studio, LocalAI, Ollama's /v1).
+category: llm-provider
+protocol: openai
+publisher: Invana
+released: 2026-11-24
+links:
+  docs: https://platform.openai.com/docs/api-reference/chat
+address: url
+capabilities: [check, llms]
+connector: invana.backend.connectors.sources.llm.builtin.openai_compatible.connector:OpenAiCompatibleConnector

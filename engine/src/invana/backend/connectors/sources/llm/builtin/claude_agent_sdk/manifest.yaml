@@ -1,0 +1,12 @@
+manifest: 1
+kind: claude-agent-sdk
+title: Claude Agent SDK
+summary: Claude through the Claude Code CLI the SDK ships, with no tools of its own.
+category: llm-provider
+protocol: claude-agent
+publisher: Invana
+released: 2026-11-24
+links:
+  docs: https://code.claude.com/docs/en/agent-sdk
+capabilities: [check, llms]
+connector: invana.backend.connectors.sources.llm.builtin.claude_agent_sdk.connector:ClaudeAgentConnector

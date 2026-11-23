@@ -1,0 +1,13 @@
+manifest: 1
+kind: anthropic
+title: Anthropic
+summary: Claude through the Anthropic API, signed in with an API key.
+category: llm-provider
+protocol: anthropic
+publisher: Invana
+released: 2026-11-24
+links:
+  docs: https://platform.claude.com/docs
+address: url
+capabilities: [check, llms]
+connector: invana.backend.connectors.sources.llm.builtin.anthropic.connector:AnthropicConnector

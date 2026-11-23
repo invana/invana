@@ -56,6 +56,7 @@ class Connection(HasId, HasTimestamps, Base):
     tool_access: Mapped[dict[str, list[str]] | None] = mapped_column(JSONB)  # tool → roles; missing: its defaults
     tool_access_changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     tool_access_changed_at: Mapped[datetime | None]  # null until an admin changes a switch
+    llm_access: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(JSONB)  # LLM id → {in_use, roles}
     last_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last Stats read; null until read
     stats_read_at: Mapped[datetime | None]
 

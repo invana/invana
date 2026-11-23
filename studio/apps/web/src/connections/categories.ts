@@ -14,6 +14,7 @@ export const CATEGORIES: Record<Connector["category"], string> = {
 	"document-database": "Document databases",
 	files: "Files",
 	tools: "Tools",
+	"llm-provider": "LLM providers",
 };
 
 /** Categories in the order the list and the catalog show them. */
@@ -27,6 +28,7 @@ export type Tab =
 	| "sample"
 	| "indexes"
 	| "datasets"
+	| "llms"
 	| "tools"
 	| "usage"
 	| "settings";
@@ -42,6 +44,7 @@ const TABS: {
 	{ key: "sample", label: "Sample", needs: "sample", admin: true },
 	{ key: "indexes", label: "Indexes", needs: "indexes", admin: true },
 	{ key: "datasets", label: "Datasets", needs: "datasets" },
+	{ key: "llms", label: "LLMs", needs: "llms" },
 	{ key: "tools", label: "Tools" },
 	{ key: "usage", label: "Usage", admin: true },
 	{ key: "settings", label: "Settings", admin: true },

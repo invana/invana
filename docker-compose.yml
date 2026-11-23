@@ -218,6 +218,22 @@ services:
       retries: 20
       start_period: 5s
 
+  ollama-test:
+    image: ollama/ollama:0.32.6
+    container_name: invana-ollama-test
+    profiles: ["test"]
+    ports:
+      - "11435:11434" # the Ollama API; the LLM tests' one small LLM
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 2 && ollama pull qwen2.5:0.5b && wait"]
+    volumes:
+      - ollama-test-models:/root/.ollama # the pulled LLM survives a restart
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q qwen2.5:0.5b"]
+      interval: 5s
+      timeout: 5s
+      retries: 120
+      start_period: 10s
+
   gremlin-test:
     image: tinkerpop/gremlin-server:3.8.2
     container_name: invana-gremlin-test
@@ -328,3 +344,4 @@ volumes:
   arcadedb-data:
   hyperdx-data:
   hyperdx-mongo-data:
+  ollama-test-models:

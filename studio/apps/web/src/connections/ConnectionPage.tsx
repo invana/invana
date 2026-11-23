@@ -38,6 +38,7 @@ import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
 import { DatasetsTab } from "./DatasetsTab";
 import { IndexesTab, SampleTab, SchemaTab } from "./GraphTabs";
+import { LlmsTab } from "./LlmsTab";
 import {
 	type BoardTab,
 	type Connection,
@@ -144,6 +145,7 @@ export function ConnectionPage({
 			{open === "datasets" && (
 				<DatasetsTab id={id} label={datasetsLabel(connector)} />
 			)}
+			{open === "llms" && <LlmsTab id={id} admin={admin} />}
 			{open === "tools" && <Tools id={id} admin={admin} />}
 			{open === "usage" && <ConnectionBoard id={id} tab="usage" />}
 			{open === "settings" && (

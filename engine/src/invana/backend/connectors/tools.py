@@ -59,6 +59,7 @@ class Tool:
     needs: Capability | None = None  # a connector without it does not offer the tool
     input_schema: dict[str, Any] | None = None  # for a tool called by name
     dataset_arg: str | None = None  # the argument naming the dataset it reads; recorded with each call
+    llm_arg: str | None = None  # the argument naming the LLM it calls; checked against its switches, recorded
 
     def __hash__(self) -> int:
         return hash(self.name)

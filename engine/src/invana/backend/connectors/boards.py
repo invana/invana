@@ -33,6 +33,7 @@ class Family(StrEnum):
     GRAPH = "graph"
     DATASETS = "datasets"
     TOOLS = "tools"
+    LLM = "llm"
 
 
 FAMILY_OF = {
@@ -41,6 +42,7 @@ FAMILY_OF = {
     Category.DOCUMENT_DATABASE: Family.DATASETS,
     Category.FILES: Family.DATASETS,
     Category.TOOLS: Family.TOOLS,
+    Category.LLM_PROVIDER: Family.LLM,
 }
 
 USAGE_LABELS = {

@@ -8,6 +8,7 @@ from invana.backend.access.auth.tokens import RefreshToken
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessEvent
 from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.sources.llm.access import LlmDefault
 from invana.backend.connectors.sources.tools.sign_in import OAuthClient, OAuthPending
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
@@ -24,6 +25,7 @@ __all__ = [
     "EdgeType",
     "Graph",
     "Guardrail",
+    "LlmDefault",
     "Model",
     "ModelVersion",
     "NodeType",

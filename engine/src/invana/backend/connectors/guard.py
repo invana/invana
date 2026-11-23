@@ -13,9 +13,14 @@ again. A destructive tool is allowed for admins at most. A feature checks all
 its tools before it starts (``require_all``), and while it runs a tool it did
 not declare is refused with ``UndeclaredTool``.
 
+A tool naming an LLM (``generate``) is also checked against that LLM's own
+switches (``connections.llm_access``): it must be in use and allowed for the
+caller's role.
+
 Given a ``CallRecord``, the guard writes every call it lets through or refuses
 to the access record as ``tool_called``: the connection, the tool, the World
-(``within``), how long the source took and whether it answered ``ok``::
+(``within``), the dataset or LLM it named, how long the source took, whether it
+answered ``ok``, and an LLM's tokens::
 
     graph = await pool.guarded(connection, principal, CallRecord(recorder, context))
     await graph.within(world.id).sample("Airport", 25, scope)   # recorded with the World
@@ -55,10 +60,25 @@ class UndeclaredTool(RuntimeError):
 class Access:
     """A caller's role on one connection, against that connection's tool switches."""
 
-    def __init__(self, connection_name: str, stored: dict[str, list[str]] | None, role: Role) -> None:
+    def __init__(
+        self,
+        connection_name: str,
+        stored: dict[str, list[str]] | None,
+        role: Role,
+        llm_access: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         self.connection_name = connection_name
         self.stored = stored or {}
         self.role = role
+        self.llm_access = llm_access or {}
+
+    def require_llm(self, llm: str) -> None:
+        """Refuse an LLM that is not in use here, or not allowed for the caller's role."""
+        switches = self.llm_access.get(llm)
+        if not switches or not switches.get("in_use"):
+            raise PermissionDenied(f"{llm} is not in use on {self.connection_name!r}; an admin switches it on.")
+        if self.role.value not in switches.get("roles", []):
+            raise PermissionDenied(f"{llm} is not allowed for {self.role} on {self.connection_name!r}.")
 
     def roles_for(self, t: Tool) -> frozenset[Role]:
         """The roles allowed to call ``t``: its stored switches, else its defaults; admins at most if destructive."""
@@ -129,10 +149,10 @@ class Guarded:
             raise PermissionDenied(f"{name} is not a tool of {self.connector.manifest.title}.")
 
         async def checked(*args: Any, **kwargs: Any) -> Any:
-            dataset = None
-            if t.dataset_arg is not None:
-                dataset = inspect.signature(member).bind(*args, **kwargs).arguments.get(t.dataset_arg)
-            return await self._call(t, {"method": name}, member, *args, dataset=dataset, **kwargs)
+            bound = inspect.signature(member).bind(*args, **kwargs).arguments
+            dataset = bound.get(t.dataset_arg) if t.dataset_arg else None
+            llm = bound.get(t.llm_arg) if t.llm_arg else None
+            return await self._call(t, {"method": name}, {"dataset": dataset, "llm": llm}, member, *args, **kwargs)
 
         return checked
 
@@ -142,18 +162,28 @@ class Guarded:
             t = offered.get(name)
             if t is None:
                 raise NotFound(f"{self.connector.manifest.title} offers no tool named {name!r}.")
-            return await self._call(t, {"argument_keys": sorted(arguments)}, member, name, arguments, *args, **kwargs)
+            return await self._call(
+                t, {"argument_keys": sorted(arguments)}, {}, member, name, arguments, *args, **kwargs
+            )
 
         return checked
 
     async def _call(
-        self, t: Tool, detail: dict[str, Any], member: Any, *args: Any, dataset: str | None = None, **kwargs: Any
+        self,
+        t: Tool,
+        detail: dict[str, Any],
+        named: dict[str, str | None],
+        member: Any,
+        *args: Any,
+        **kwargs: Any,
     ) -> Any:
-        """Check ``t``, run the call, and record it, with the dataset it reads: refused, failed or settled."""
+        """Check ``t`` (and the LLM it names), run the call, and record it with what it named."""
         try:
             self.access.require(t)
+            if named.get("llm") is not None:
+                self.access.require_llm(str(named["llm"]))
         except PermissionDenied as error:
-            await self._record(t, {**detail, "why": error.detail}, dataset, status=error.status, refused=True)
+            await self._record(t, {**detail, "why": error.detail}, named, status=error.status, refused=True)
             error.recorded = True
             raise
         started = time.perf_counter()
@@ -161,21 +191,30 @@ class Guarded:
             result = await member(*args, **kwargs)
         except Exception as error:
             status = error.status if isinstance(error, InvanaError) else 500
-            await self._record(t, detail, dataset, status=status, started=started, ok=False)
+            await self._record(t, detail, named, status=status, started=started, ok=False)
             raise
-        await self._record(t, detail, dataset, status=200, started=started, ok=not getattr(result, "is_error", False))
+        await self._record(
+            t,
+            detail,
+            named,
+            status=200,
+            started=started,
+            ok=not getattr(result, "is_error", False),
+            tokens=(getattr(result, "tokens_in", None), getattr(result, "tokens_out", None)),
+        )
         return result
 
     async def _record(
         self,
         t: Tool,
         detail: dict[str, Any],
-        dataset: str | None,
+        named: dict[str, str | None],
         *,
         status: int,
         refused: bool = False,
         started: float | None = None,
         ok: bool | None = None,
+        tokens: tuple[int | None, int | None] = (None, None),
     ) -> None:
         if self.record is None:
             return
@@ -191,8 +230,11 @@ class Guarded:
             refused=refused,
             connection_id=self.connection_id,
             tool=t.name,
-            dataset=dataset,
+            dataset=named.get("dataset"),
+            llm=named.get("llm"),
             world_id=self.world_id,
             duration_ms=round((time.perf_counter() - started) * 1000) if started is not None else None,
             ok=ok,
+            tokens_in=tokens[0],
+            tokens_out=tokens[1],
         )

@@ -24,6 +24,11 @@ export type BoardTab = "overview" | "usage";
 export type Dataset = components["schemas"]["Dataset"];
 export type SignInStart = components["schemas"]["StartOut"];
 export type SignInState = components["schemas"]["PendingOut"];
+export type LlmInfo = components["schemas"]["LlmOut"];
+export type Job = components["schemas"]["Job"];
+export type LlmDefaults = components["schemas"]["DefaultsOut"];
+export type LlmChoice = components["schemas"]["DefaultOut"];
+export type Generated = components["schemas"]["Generated"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -377,6 +382,89 @@ export function useSignOut() {
 				}),
 			),
 		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: keys.connections });
+		},
+	});
+}
+
+/** A provider's LLMs, each with whether it is in use, for which roles, and the jobs it is the default for. */
+export function useLlms(id: string) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "llms"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/llms", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
+/** Switch LLMs on or off and set their roles (admins only). */
+export function useSetLlms(id: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (
+			llms: Record<string, { in_use: boolean; roles?: Role[] } | null>,
+		) =>
+			unwrap(
+				api.PATCH("/api/connections/{connection_id}/llms", {
+					params: { path: { connection_id: id } },
+					body: { llms },
+				}),
+			),
+		onSuccess: (listed) => {
+			queries.setQueryData([...keys.connection(id), "llms"], listed);
+			void queries.invalidateQueries({ queryKey: ["llm-defaults"] });
+			void queries.invalidateQueries({ queryKey: keys.connections });
+		},
+	});
+}
+
+/** One answer from an LLM in use; the engine records it with its tokens. */
+export function useGenerate(id: string) {
+	return useMutation({
+		mutationFn: (input: { llm: string; prompt: string; maxTokens: number }) =>
+			unwrap(
+				api.POST("/api/connections/{connection_id}/generate", {
+					params: { path: { connection_id: id } },
+					body: {
+						llm: input.llm,
+						messages: [{ role: "user", text: input.prompt }],
+						max_tokens: input.maxTokens,
+					},
+				}),
+			),
+	});
+}
+
+/** The default LLM for each job, and every LLM in use to pick from. */
+export function useLlmDefaults() {
+	return useQuery({
+		queryKey: ["llm-defaults"],
+		queryFn: () => unwrap(api.GET("/api/llm-defaults")),
+	});
+}
+
+/** Set or clear the default LLM for a job (admins only). */
+export function useSetLlmDefault() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { job: Job; choice: LlmChoice | null }) =>
+			unwrap(
+				api.PUT("/api/llm-defaults", {
+					body: {
+						[input.job]: input.choice
+							? {
+									connection_id: input.choice.connection_id,
+									llm: input.choice.llm,
+								}
+							: null,
+					},
+				}),
+			),
+		onSuccess: (saved) => {
+			queries.setQueryData(["llm-defaults"], saved);
 			void queries.invalidateQueries({ queryKey: keys.connections });
 		},
 	});

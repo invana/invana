@@ -50,6 +50,7 @@ class AccessAction(StrEnum):
     MODEL_REPAIRED = "model_repaired"
     WORLD_CHANGED = "world_changed"
     GUARDRAIL_CHANGED = "guardrail_changed"
+    LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
 
 
 class Outcome(StrEnum):
@@ -97,6 +98,7 @@ class AccessEvent(HasId, Base):
     connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("connections.id", ondelete="SET NULL"))
     tool: Mapped[str | None]  # the tool called
     dataset: Mapped[str | None]  # the dataset a dataset tool read
+    llm: Mapped[str | None]  # the LLM an LLM provider's generate called
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
     duration_ms: Mapped[int | None]  # null for a refusal
     ok: Mapped[bool | None]  # false for a source error or an is_error result; null for a refusal
@@ -114,6 +116,7 @@ class UsageDaily(Base):
             "connection_id",
             "tool",
             "dataset",
+            "llm",
             "user_id",
             "world_id",
             name="uq_usage_daily_key",
@@ -126,6 +129,7 @@ class UsageDaily(Base):
     connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"))
     tool: Mapped[str]
     dataset: Mapped[str | None]  # the dataset a dataset tool read
+    llm: Mapped[str | None]  # the LLM a generate called
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
     calls: Mapped[int] = mapped_column(default=0)  # every call; refused and failed are among them
@@ -139,9 +143,9 @@ class UsageDaily(Base):
 _ADD_USAGE = text(
     """
     INSERT INTO usage_daily
-        (day, connection_id, tool, dataset, user_id, world_id,
+        (day, connection_id, tool, dataset, llm, user_id, world_id,
          calls, refused, failed, duration_buckets, tokens_in, tokens_out)
-    VALUES ((now() AT TIME ZONE 'utc')::date, :connection_id, :tool, :dataset, :user_id, :world_id,
+    VALUES ((now() AT TIME ZONE 'utc')::date, :connection_id, :tool, :dataset, :llm, :user_id, :world_id,
             1, :refused, :failed, :buckets, :tokens_in, :tokens_out)
     ON CONFLICT ON CONSTRAINT uq_usage_daily_key DO UPDATE SET
         calls = usage_daily.calls + 1,
@@ -188,6 +192,7 @@ class AccessRecorder:
         connection_id: uuid.UUID | None = None,
         tool: str | None = None,
         dataset: str | None = None,
+        llm: str | None = None,
         world_id: uuid.UUID | None = None,
         duration_ms: int | None = None,
         ok: bool | None = None,
@@ -215,6 +220,7 @@ class AccessRecorder:
             connection_id=connection_id,
             tool=tool,
             dataset=dataset,
+            llm=llm,
             world_id=world_id,
             duration_ms=duration_ms,
             ok=ok,
@@ -234,6 +240,7 @@ class AccessRecorder:
                             "connection_id": connection_id,
                             "tool": tool,
                             "dataset": dataset,
+                            "llm": llm,
                             "user_id": user_id,
                             "world_id": world_id,
                             "refused": int(refused),

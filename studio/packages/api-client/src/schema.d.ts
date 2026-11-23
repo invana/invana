@@ -623,6 +623,74 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/{connection_id}/llms": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Llms
+		 * @description The provider's LLMs, and those it no longer offers, each with its switches and the jobs using it.
+		 */
+		get: operations["llms_api_connections__connection_id__llms_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/**
+		 * Set Llms
+		 * @description Switch LLMs on or off and set their roles; an LLM the provider does not offer is refused unless forgotten.
+		 */
+		patch: operations["set_llms_api_connections__connection_id__llms_patch"];
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/generate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Generate
+		 * @description One answer from an LLM in use for the caller's role; recorded with its tokens.
+		 */
+		post: operations["generate_api_connections__connection_id__generate_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/llm-defaults": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Defaults
+		 * @description Every job and its default LLM, or null, and every LLM in use to pick from; no provider is called.
+		 */
+		get: operations["defaults_api_llm_defaults_get"];
+		/**
+		 * Set Defaults
+		 * @description Set or clear the default LLM for each job given; each must be in use on its connection.
+		 */
+		put: operations["set_defaults_api_llm_defaults_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs": {
 		parameters: {
 			query?: never;
@@ -1470,7 +1538,8 @@ export interface components {
 			| "tool_called"
 			| "model_repaired"
 			| "world_changed"
-			| "guardrail_changed";
+			| "guardrail_changed"
+			| "llm_defaults_changed";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -1625,7 +1694,8 @@ export interface components {
 			| "datasets"
 			| "rows"
 			| "tools"
-			| "call";
+			| "call"
+			| "llms";
 		/**
 		 * Category
 		 * @description Which kind of source a connector reaches.
@@ -1636,7 +1706,8 @@ export interface components {
 			| "sql-database"
 			| "document-database"
 			| "files"
-			| "tools";
+			| "tools"
+			| "llm-provider";
 		/**
 		 * Change
 		 * @description One difference between two versions.
@@ -1886,6 +1957,46 @@ export interface components {
 			name: string;
 			/** Type */
 			type: string;
+		};
+		/**
+		 * DefaultIn
+		 * @description An LLM in use on a connection.
+		 */
+		DefaultIn: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Llm */
+			llm: string;
+		};
+		/**
+		 * DefaultOut
+		 * @description The default LLM for a job, or null.
+		 */
+		DefaultOut: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Connection */
+			connection: string;
+			/** Llm */
+			llm: string;
+		};
+		/**
+		 * DefaultsOut
+		 * @description Every job's default LLM, and the LLMs in use on every provider to pick from.
+		 */
+		DefaultsOut: {
+			/** Defaults */
+			defaults: {
+				[key: string]: components["schemas"]["DefaultOut"] | null;
+			};
+			/** Choices */
+			choices: components["schemas"]["DefaultOut"][];
 		};
 		/**
 		 * DraftCheck
@@ -2158,6 +2269,36 @@ export interface components {
 			reasons: components["schemas"]["Reason"][];
 		};
 		/**
+		 * GenerateIn
+		 * @description One request to one LLM.
+		 */
+		GenerateIn: {
+			/** Llm */
+			llm: string;
+			/** Messages */
+			messages: components["schemas"]["Message"][];
+			/**
+			 * Max Tokens
+			 * @default 1024
+			 */
+			max_tokens: number;
+		};
+		/**
+		 * Generated
+		 * @description An LLM's answer and the tokens it took.
+		 */
+		Generated: {
+			/** Llm */
+			llm: string;
+			/** Text */
+			text: string;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			stop: components["schemas"]["Stop"];
+		};
+		/**
 		 * GlobalModelOut
 		 * @description Every model's active version and the active stitches, for the global model board.
 		 */
@@ -2396,6 +2537,12 @@ export interface components {
 			message: string;
 		};
 		/**
+		 * Job
+		 * @description What an LLM is picked to do by default.
+		 * @enum {string}
+		 */
+		Job: "answer_questions" | "draft_models" | "explain_queries";
+		/**
 		 * Kind
 		 * @description What calling a tool does to the source.
 		 * @enum {string}
@@ -2440,6 +2587,73 @@ export interface components {
 		LinkMLIn: {
 			/** Linkml */
 			linkml: string;
+		};
+		/**
+		 * LlmAccessIn
+		 * @description LLMs to switch on or off, with their roles; null forgets one.
+		 */
+		LlmAccessIn: {
+			/** Llms */
+			llms: {
+				[key: string]: components["schemas"]["LlmSwitch"] | null;
+			};
+		};
+		/**
+		 * LlmOut
+		 * @description An LLM, whether it is in use and for whom, and the jobs it is the default for.
+		 */
+		LlmOut: {
+			/** Id */
+			id: string;
+			/** Title */
+			title: string;
+			/** Context Tokens */
+			context_tokens?: number | null;
+			/**
+			 * Retired
+			 * @default false
+			 */
+			retired: boolean;
+			/** In Use */
+			in_use: boolean;
+			roles: components["schemas"]["LlmRoles"];
+			/** Used By */
+			used_by: components["schemas"]["Job"][];
+		};
+		/**
+		 * LlmRoles
+		 * @description Whether each role may call an LLM.
+		 */
+		LlmRoles: {
+			/** Analyst */
+			analyst: boolean;
+			/** Modeller */
+			modeller: boolean;
+			/** Admin */
+			admin: boolean;
+		};
+		/**
+		 * LlmSwitch
+		 * @description Whether an LLM is in use, and the roles that may call it; switched on with no roles, every role.
+		 */
+		LlmSwitch: {
+			/** In Use */
+			in_use: boolean;
+			/** Roles */
+			roles?: components["schemas"]["Role"][] | null;
+		};
+		/**
+		 * Message
+		 * @description One turn of a conversation.
+		 */
+		Message: {
+			/**
+			 * Role
+			 * @enum {string}
+			 */
+			role: "system" | "user" | "assistant";
+			/** Text */
+			text: string;
 		};
 		/**
 		 * ModelIn
@@ -2793,7 +3007,11 @@ export interface components {
 			| "s3"
 			| "mcp"
 			| "http"
-			| "smtp";
+			| "smtp"
+			| "openai"
+			| "ollama"
+			| "anthropic"
+			| "claude-agent";
 		/**
 		 * PublishIn
 		 * @description How to publish the draft.
@@ -3238,6 +3456,8 @@ export interface components {
 		 * @enum {string}
 		 */
 		StitchState: "active" | "removed";
+		/** @enum {string} */
+		Stop: "end" | "max_tokens" | "refusal" | "other";
 		/**
 		 * StoredCheck
 		 * @description A check of a saved connection, and when it ran.
@@ -4804,6 +5024,162 @@ export interface operations {
 					"application/json": {
 						[key: string]: unknown;
 					};
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	llms_api_connections__connection_id__llms_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LlmOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	set_llms_api_connections__connection_id__llms_patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["LlmAccessIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LlmOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	generate_api_connections__connection_id__generate_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["GenerateIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Generated"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	defaults_api_llm_defaults_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DefaultsOut"];
+				};
+			};
+		};
+	};
+	set_defaults_api_llm_defaults_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					[key: string]: components["schemas"]["DefaultIn"] | null;
+				};
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DefaultsOut"];
 				};
 			};
 			/** @description Validation Error */
