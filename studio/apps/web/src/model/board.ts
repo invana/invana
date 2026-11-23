@@ -1,0 +1,92 @@
+/**
+ * Models as `<SchemaBoard>` data: each model a frame of its node types, its
+ * edge types inside the frame. The board owns the drawing, the Detail levels
+ * and the schema cards; this only maps the engine's shapes onto it.
+ *
+ * | Engine | Board |
+ * |---|---|
+ * | a model | a `SCHEMA_FRAME_TYPE` node, `hue` from its name |
+ * | a node type | a `SchemaTypeData` node in its model's frame: `Model.type` |
+ * | a property | a schema card row; `key` is its identity |
+ * | an edge type | an edge between two node types |
+ */
+import { SCHEMA_FRAME_TYPE } from "@invana/canvas-ui";
+import type { GraphData } from "@invana/graph";
+import type { ModelInfo, VersionContent } from "./queries";
+
+/** The id a node type has on the board. */
+export const typeId = (model: string, type: string) => `${model}.${type}`;
+
+/** A model's slot in the theme's categorical ramp, `1`–`8`, by its name, so it keeps its colour. */
+export function hueOf(name: string): number {
+	let hash = 0;
+	for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	return (hash % 8) + 1;
+}
+
+/** The version a board draws for a model: its draft while one is open, else the active one. */
+export const drawnVersion = (model: ModelInfo): VersionContent | null =>
+	model.draft_version ?? model.active_version ?? null;
+
+function typesOf(
+	model: ModelInfo,
+	version: VersionContent,
+	framed: boolean,
+): GraphData {
+	const hue = hueOf(model.name);
+	const nodes = version.node_types.map((t) => ({
+		id: typeId(model.name, t.name),
+		type: typeId(model.name, t.name),
+		...(framed ? { parentId: `model:${model.name}` } : {}),
+		data: {
+			label: t.name,
+			description: t.description,
+			icon: "lucide/box",
+			...(framed ? { frame: model.name } : {}),
+			hue,
+			properties: t.properties.map((p) => ({
+				name: p.name,
+				type: p.range ?? "string",
+				...(p.key ? { identity: true } : {}),
+			})),
+		},
+	}));
+	const edges = version.edge_types.map((e) => ({
+		id: `${model.name}.${e.name}`,
+		type: e.type,
+		source: typeId(model.name, e.source),
+		target: typeId(model.name, e.target),
+		data: {
+			kind: "edge",
+			description: e.description,
+			rows: [{ label: "kind", value: `${model.name} edge type` }],
+		},
+	}));
+	return { nodes, edges } as unknown as GraphData;
+}
+
+/** Every model framed, for the global model. */
+export function globalBoard(models: ModelInfo[]): GraphData {
+	const all: GraphData = { nodes: [], edges: [] } as unknown as GraphData;
+	for (const model of models) {
+		const version = drawnVersion(model);
+		all.nodes.push({
+			id: `model:${model.name}`,
+			type: SCHEMA_FRAME_TYPE,
+			data: { name: model.name, hue: hueOf(model.name) },
+		} as never);
+		if (!version) continue;
+		const part = typesOf(model, version, true);
+		all.nodes.push(...part.nodes);
+		all.edges.push(...part.edges);
+	}
+	return all;
+}
+
+/** One model's types with no frame. */
+export function modelBoard(model: ModelInfo): GraphData {
+	const version = drawnVersion(model);
+	return version
+		? typesOf(model, version, false)
+		: ({ nodes: [], edges: [] } as unknown as GraphData);
+}

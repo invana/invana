@@ -22,6 +22,9 @@ const USER_FACING = new Set([
 	"validation_failed",
 	"source_unavailable",
 	"source_refused",
+	"version.invalid",
+	"version.not_draft",
+	"publish.change_failed",
 ]);
 
 function isProblem(value: unknown): value is Problem {

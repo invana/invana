@@ -1,0 +1,204 @@
+"""A model version as LinkML YAML, and back.
+
+LinkML is the exchange format, never the store. A node type is a class; an edge
+type is a class with ``represents_relationship: true`` whose ``subject`` and
+``object`` slots name its ends. What LinkML has no word for (the label, the
+property key, index, role) rides in ``annotations`` under ``invana_*``, so an
+export imports back to the same types::
+
+    text = to_linkml("AirRoutes", "Airports and routes", content)
+    draft = from_linkml(text)          # a ModelDraft, ends by node type name
+"""
+
+from typing import Any
+
+import yaml
+from pydantic import ValidationError as PydanticValidationError
+
+from invana.backend.core.errors import ValidationFailed
+from invana.backend.ontology.models.base import Content, Property, Range
+from invana.backend.ontology.models.store import EdgeTypeIn, ModelDraft, NodeTypeIn, check_model_name
+
+TO_LINKML = {
+    Range.STRING: "string",
+    Range.INT: "integer",
+    Range.FLOAT: "float",
+    Range.BOOL: "boolean",
+    Range.DATE: "date",
+    Range.DATETIME: "datetime",
+    Range.MONEY: "decimal",
+}
+FROM_LINKML = {v: k for k, v in TO_LINKML.items()}
+ENDS = ("subject", "object")
+
+
+def _range(p: Property, enums: dict[str, Any], owner: str) -> tuple[str, dict[str, Any]]:
+    """The LinkML range, and the annotation a range LinkML lacks needs."""
+    if p.range is Range.ENUM:
+        enum_name = f"{owner}_{p.name}_enum"
+        enums[enum_name] = {"permissible_values": {v: {} for v in p.values}}
+        return enum_name, {}
+    if p.range is Range.POINT:
+        return "string", {"invana_range": "point"}
+    return TO_LINKML[p.range], {}
+
+
+def _invana_annotations(p: Property) -> dict[str, Any]:
+    """What LinkML has no word for."""
+    found = {
+        "invana_property": p.property if p.property and p.property != p.name else None,
+        "invana_unique": True if p.unique else None,
+        "invana_index": p.index.value if p.index.value != "none" else None,
+        "invana_role": p.role.value if p.role.value != "none" else None,
+        "invana_allowed": list(p.constraint.values) if p.constraint and p.constraint.values else None,
+    }
+    return {k: v for k, v in found.items() if v is not None}
+
+
+def _slot(p: Property, enums: dict[str, Any], owner: str) -> dict[str, Any]:
+    range_, annotations = _range(p, enums, owner)
+    slot: dict[str, Any] = {"range": range_}
+    flags = {"identifier": p.key, "required": p.required, "multivalued": p.multivalued}
+    slot |= {k: True for k, on in flags.items() if on}
+    if p.description:
+        slot["description"] = p.description
+    if p.constraint is not None:
+        bounds = {"minimum_value": p.constraint.min, "maximum_value": p.constraint.max}
+        slot |= {k: v for k, v in bounds.items() if v is not None}
+    annotations |= _invana_annotations(p)
+    if annotations:
+        slot["annotations"] = annotations
+    return slot
+
+
+def to_linkml(name: str, description: str, content: Content) -> str:
+    """``content`` as a LinkML schema named ``name``."""
+    enums: dict[str, Any] = {}
+    classes: dict[str, Any] = {}
+    for t in content.node_types:
+        cls: dict[str, Any] = {}
+        if t.description:
+            cls["description"] = t.description
+        if t.label and t.label != t.name:
+            cls["annotations"] = {"invana_label": t.label}
+        cls["attributes"] = {p.name: _slot(p, enums, t.name) for p in t.properties}
+        classes[t.name] = cls
+    for e in content.edge_types:
+        source, target = content.node_type(e.source_key), content.node_type(e.target_key)
+        cls = {"represents_relationship": True}
+        if e.description:
+            cls["description"] = e.description
+        if e.type and e.type != e.name:
+            cls["annotations"] = {"invana_type": e.type}
+        cls["attributes"] = {
+            "subject": {"range": source.name if source else None, "required": True},
+            "object": {"range": target.name if target else None, "required": True},
+            **{p.name: _slot(p, enums, e.name) for p in e.properties},
+        }
+        classes[e.name] = cls
+    schema: dict[str, Any] = {
+        "id": f"https://invana.io/models/{name}",
+        "name": name,
+        "description": description,
+        "prefixes": {"linkml": "https://w3id.org/linkml/"},
+        "imports": ["linkml:types"],
+        "default_range": "string",
+        "classes": classes,
+    }
+    if enums:
+        schema["enums"] = enums
+    return yaml.safe_dump(schema, sort_keys=False, allow_unicode=True)
+
+
+def _property(name: str, slot: dict[str, Any], enums: dict[str, Any]) -> Property:
+    annotations = slot.get("annotations") or {}
+    raw = slot.get("range") or "string"
+    values: list[str] = []
+    if annotations.get("invana_range") == "point":
+        range_ = Range.POINT
+    elif raw in enums:
+        range_ = Range.ENUM
+        values = list((enums[raw] or {}).get("permissible_values") or {})
+    elif raw in FROM_LINKML:
+        range_ = FROM_LINKML[raw]
+    else:
+        raise ValidationFailed(f"{name} has range {raw!r}, which Invana does not map.")
+    constraint = None
+    if any(k in slot for k in ("minimum_value", "maximum_value")) or annotations.get("invana_allowed"):
+        constraint = {
+            "min": slot.get("minimum_value"),
+            "max": slot.get("maximum_value"),
+            "values": annotations.get("invana_allowed"),
+        }
+    return Property.model_validate(
+        {
+            "name": name,
+            "property": annotations.get("invana_property"),
+            "range": range_,
+            "values": values,
+            "key": bool(slot.get("identifier")),
+            "required": bool(slot.get("required")),
+            "unique": bool(annotations.get("invana_unique")),
+            "multivalued": bool(slot.get("multivalued")),
+            "index": annotations.get("invana_index", "none"),
+            "role": annotations.get("invana_role", "none"),
+            "constraint": constraint,
+            "description": slot.get("description") or "",
+        }
+    )
+
+
+def from_linkml(text: str) -> ModelDraft:
+    """A LinkML schema as a model draft; a class that represents a relationship becomes an edge type."""
+    try:
+        return _from_linkml(text)
+    except PydanticValidationError as error:
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise ValidationFailed(f"The schema does not fit a model at {where}: {first['msg']}.") from error
+
+
+def _from_linkml(text: str) -> ModelDraft:
+    try:
+        schema = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ValidationFailed(f"That is not YAML: {error}") from error
+    if not isinstance(schema, dict) or not schema.get("name"):
+        raise ValidationFailed("A LinkML schema needs a name.")
+    check_model_name(schema["name"])
+    enums = schema.get("enums") or {}
+    node_types: list[NodeTypeIn] = []
+    edge_types: list[EdgeTypeIn] = []
+    for class_name, raw in (schema.get("classes") or {}).items():
+        cls = raw or {}
+        annotations = cls.get("annotations") or {}
+        attributes = cls.get("attributes") or {}
+        if cls.get("represents_relationship"):
+            ends = {end: (attributes.get(end) or {}).get("range") for end in ENDS}
+            if not all(ends.values()):
+                raise ValidationFailed(f"{class_name} represents a relationship but names no subject or object.")
+            edge_types.append(
+                EdgeTypeIn(
+                    name=class_name,
+                    type=annotations.get("invana_type"),
+                    source=ends["subject"],
+                    target=ends["object"],
+                    description=cls.get("description") or "",
+                    properties=[_property(n, s or {}, enums) for n, s in attributes.items() if n not in ENDS],
+                )
+            )
+        else:
+            node_types.append(
+                NodeTypeIn(
+                    name=class_name,
+                    label=annotations.get("invana_label"),
+                    description=cls.get("description") or "",
+                    properties=[_property(n, s or {}, enums) for n, s in attributes.items()],
+                )
+            )
+    return ModelDraft(
+        name=schema["name"],
+        description=schema.get("description") or "",
+        node_types=node_types,
+        edge_types=edge_types,
+    )

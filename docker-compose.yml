@@ -187,6 +187,7 @@ services:
     profiles: ["test"]
     ports:
       - "8184:8182" # Gremlin WebSocket, database "graph"
+      - "2481:2480" # HTTP API, for SQL schema commands (indexes)
     environment:
       JAVA_OPTS: >-
         -Darcadedb.server.rootPassword=testpassword

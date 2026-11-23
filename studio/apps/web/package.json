@@ -14,7 +14,9 @@
 	"dependencies": {
 		"@invana-studio/api-client": "workspace:*",
 		"@invana-studio/auth": "workspace:*",
+		"@invana/canvas-ui": "0.0.18",
 		"@invana/forms": "^0.0.36",
+		"@invana/graph": "0.0.18",
 		"@invana/styling": "^0.0.36",
 		"@invana/tables": "^0.0.36",
 		"@invana/themes": "^0.0.36",

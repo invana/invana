@@ -10,7 +10,15 @@ export default defineConfig({
 	plugins: [react(), tailwindcss()],
 	resolve: {
 		// LOCAL ONLY — revert before commit: the linked design-kit brings its own React.
-		dedupe: ["react", "react-dom"],
+		// The linked canvas resolves its own copies of the kit; one of each keeps one theme and one context.
+		dedupe: [
+			"react",
+			"react-dom",
+			"@invana/ui",
+			"@invana/themes",
+			"@invana/styling",
+			"@invana/forms",
+		],
 		alias: { "@": src("./src") },
 	},
 	server: { host: "localhost", port: 8300, strictPort: true },

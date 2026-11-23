@@ -995,6 +995,1593 @@
 					}
 				}
 			}
+		},
+		"/api/graphs": {
+			"get": {
+				"tags": ["graphs"],
+				"summary": "Graphs",
+				"description": "Every Graph, by name.",
+				"operationId": "graphs_api_graphs_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/GraphOut"
+									},
+									"type": "array",
+									"title": "Response Graphs Api Graphs Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["graphs"],
+				"summary": "Create",
+				"description": "Create a Graph over a saved connection; a connection serves one Graph.",
+				"operationId": "create_api_graphs_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GraphIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GraphOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/graphs/{graph}": {
+			"get": {
+				"tags": ["graphs"],
+				"summary": "Graph",
+				"description": "One Graph.",
+				"operationId": "graph_api_graphs__graph__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GraphOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["graphs"],
+				"summary": "Update",
+				"description": "Rename a Graph or change its description.",
+				"operationId": "update_api_graphs__graph__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GraphPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GraphOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["graphs"],
+				"summary": "Delete",
+				"description": "Delete a Graph and its models; the connection stays.",
+				"operationId": "delete_api_graphs__graph__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Models",
+				"description": "Every model in the Graph, by name.",
+				"operationId": "models_api_graphs__graph__models_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ModelSummaryOut"
+									},
+									"title": "Response Models Api Graphs  Graph  Models Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Create",
+				"description": "Create an empty model; its v1 is a draft.",
+				"operationId": "create_api_graphs__graph__models_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ModelIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/import": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Import Linkml",
+				"description": "Create a model from a LinkML schema; its v1 is a draft holding the schema's types.",
+				"operationId": "import_linkml_api_graphs__graph__models_import_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LinkMLIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/starters": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "List Starters",
+				"description": "The models that ship with Invana.",
+				"operationId": "list_starters_api_graphs__graph__starters_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Starter"
+									},
+									"title": "Response List Starters Api Graphs  Graph  Starters Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/from-starter/{name}": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "From Starter",
+				"description": "Copy a starter into the Graph as a new model whose v1 is a draft.",
+				"operationId": "from_starter_api_graphs__graph__models_from_starter__name__post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Model",
+				"description": "A model with its active version and its draft.",
+				"operationId": "model_api_graphs__graph__models__model__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Update",
+				"description": "Rename a model or change its description.",
+				"operationId": "update_api_graphs__graph__models__model__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ModelPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Delete",
+				"description": "Delete a model with every version.",
+				"operationId": "delete_api_graphs__graph__models__model__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/linkml": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Linkml",
+				"description": "A version as LinkML YAML: the one asked for, else the active one, else the draft.",
+				"operationId": "linkml_api_graphs__graph__models__model__linkml_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "version",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Version"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/versions": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Versions",
+				"description": "Every version, newest first.",
+				"operationId": "versions_api_graphs__graph__models__model__versions_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/VersionOut"
+									},
+									"title": "Response Versions Api Graphs  Graph  Models  Model  Versions Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/versions/{number}": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Version",
+				"description": "One version with its types.",
+				"operationId": "version_api_graphs__graph__models__model__versions__number__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "Number"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VersionContentOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/versions/{number}/diff": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Version Diff",
+				"description": "What changed from ``against`` (default: the version before) to ``number``.",
+				"operationId": "version_diff_api_graphs__graph__models__model__versions__number__diff_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "Number"
+						}
+					},
+					{
+						"name": "against",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Against"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Change"
+									},
+									"title": "Response Version Diff Api Graphs  Graph  Models  Model  Versions  Number  Diff Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Draft",
+				"description": "Start a draft as a copy of the active version.",
+				"operationId": "draft_api_graphs__graph__models__model__draft_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Discard",
+				"description": "Discard the draft and everything staged in it.",
+				"operationId": "discard_api_graphs__graph__models__model__draft_delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/node-types": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Add Node",
+				"description": "Add a node type to the draft.",
+				"operationId": "add_node_api_graphs__graph__models__model__draft_node_types_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NodeTypeIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/node-types/{key}": {
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Change Node",
+				"description": "Change a node type in the draft.",
+				"operationId": "change_node_api_graphs__graph__models__model__draft_node_types__key__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NodeTypePatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Remove Node",
+				"description": "Remove a node type from the draft.",
+				"operationId": "remove_node_api_graphs__graph__models__model__draft_node_types__key__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/edge-types": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Add Edge",
+				"description": "Add an edge type to the draft.",
+				"operationId": "add_edge_api_graphs__graph__models__model__draft_edge_types_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EdgeTypeIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/edge-types/{key}": {
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Change Edge",
+				"description": "Change an edge type in the draft.",
+				"operationId": "change_edge_api_graphs__graph__models__model__draft_edge_types__key__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EdgeTypePatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Remove Edge",
+				"description": "Remove an edge type from the draft.",
+				"operationId": "remove_edge_api_graphs__graph__models__model__draft_edge_types__key__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/check": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Check",
+				"description": "The draft's staged changes, its issues and the database changes publishing would make.",
+				"operationId": "check_api_graphs__graph__models__model__draft_check_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DraftCheck"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/publish": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Publish Draft",
+				"description": "Publish the draft: create its indexes and constraints, then make it active.",
+				"operationId": "publish_draft_api_graphs__graph__models__model__publish_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PublishIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/global-model": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Global Model",
+				"description": "Every model with its active version and draft, for the board.",
+				"operationId": "global_model_api_graphs__graph__global_model_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GlobalModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -1250,7 +2837,7 @@
 			},
 			"Capability": {
 				"type": "string",
-				"enum": ["check", "schema", "sample", "neighbours"],
+				"enum": ["check", "schema", "sample", "neighbours", "indexes"],
 				"title": "Capability",
 				"description": "What Studio may offer on a connection."
 			},
@@ -1259,6 +2846,50 @@
 				"enum": ["graph-database"],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
+			},
+			"Change": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["added", "changed", "removed"],
+						"title": "Kind"
+					},
+					"target": {
+						"type": "string",
+						"enum": ["node_type", "edge_type", "property"],
+						"title": "Target"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"before": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Before"
+					},
+					"after": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "target", "where"],
+				"title": "Change",
+				"description": "One difference between two versions."
 			},
 			"ConnectionCheck": {
 				"properties": {
@@ -1613,6 +3244,85 @@
 				"title": "ConnectorOut",
 				"description": "An installed connector, from its manifest."
 			},
+			"Constraint": {
+				"properties": {
+					"min": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Min"
+					},
+					"max": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Max"
+					},
+					"values": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Values"
+					}
+				},
+				"additionalProperties": false,
+				"type": "object",
+				"title": "Constraint",
+				"description": "Bounds on a property's values: a range, or a list of allowed values."
+			},
+			"DraftCheck": {
+				"properties": {
+					"number": {
+						"type": "integer",
+						"title": "Number"
+					},
+					"staged": {
+						"items": {
+							"$ref": "#/components/schemas/Change"
+						},
+						"type": "array",
+						"title": "Staged"
+					},
+					"issues": {
+						"items": {
+							"$ref": "#/components/schemas/Issue"
+						},
+						"type": "array",
+						"title": "Issues"
+					},
+					"indexes": {
+						"$ref": "#/components/schemas/IndexPlan"
+					}
+				},
+				"type": "object",
+				"required": ["number", "staged", "issues", "indexes"],
+				"title": "DraftCheck",
+				"description": "Everything a person sees before publishing a draft."
+			},
 			"Edge": {
 				"properties": {
 					"id": {
@@ -1641,6 +3351,312 @@
 				"required": ["id", "type", "source", "target", "properties"],
 				"title": "Edge",
 				"description": "A relationship between two nodes, by their ids."
+			},
+			"EdgeTypeIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+						"title": "Name"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					},
+					"properties": {
+						"items": {
+							"$ref": "#/components/schemas/Property"
+						},
+						"type": "array",
+						"title": "Properties",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["name", "source", "target"],
+				"title": "EdgeTypeIn",
+				"description": "An edge type to add to a draft, its ends by node type name."
+			},
+			"EdgeTypeOut": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"source_key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Source Key"
+					},
+					"target_key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Target Key"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"properties": {
+						"items": {
+							"$ref": "#/components/schemas/Property"
+						},
+						"type": "array",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": [
+					"key",
+					"name",
+					"type",
+					"source",
+					"target",
+					"source_key",
+					"target_key",
+					"description",
+					"properties"
+				],
+				"title": "EdgeTypeOut",
+				"description": "An edge type, its ends by name and key, with the relationship type it maps to."
+			},
+			"EdgeTypePatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string",
+								"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"source": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Source"
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					},
+					"description": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Description"
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/Property"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"title": "EdgeTypePatch",
+				"description": "What to change on a draft's edge type; a field left out stays."
+			},
+			"GlobalModelOut": {
+				"properties": {
+					"models": {
+						"items": {
+							"$ref": "#/components/schemas/ModelOut"
+						},
+						"type": "array",
+						"title": "Models"
+					}
+				},
+				"type": "object",
+				"required": ["models"],
+				"title": "GlobalModelOut",
+				"description": "Every model's active version, for the global model board."
+			},
+			"GraphIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					}
+				},
+				"type": "object",
+				"required": ["name", "connection_id"],
+				"title": "GraphIn",
+				"description": "A new Graph over a saved connection."
+			},
+			"GraphOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"connection_name": {
+						"type": "string",
+						"title": "Connection Name"
+					},
+					"connection_kind": {
+						"type": "string",
+						"title": "Connection Kind"
+					},
+					"models": {
+						"type": "integer",
+						"title": "Models"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"connection_id",
+					"connection_name",
+					"connection_kind",
+					"models",
+					"created_at",
+					"updated_at"
+				],
+				"title": "GraphOut",
+				"description": "A Graph, its connection and how many models it has."
+			},
+			"GraphPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"description": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Description"
+					}
+				},
+				"type": "object",
+				"title": "GraphPatch",
+				"description": "What to change; a field left out stays."
 			},
 			"GraphSchema": {
 				"properties": {
@@ -1695,6 +3711,99 @@
 				"title": "Health",
 				"description": "The process is up."
 			},
+			"IndexChoice": {
+				"type": "string",
+				"enum": ["none", "range", "text", "point"],
+				"title": "IndexChoice",
+				"description": "The index a property asks for; created in the database on publish."
+			},
+			"IndexInfo": {
+				"properties": {
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"keys": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Keys"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/IndexKind"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["label", "keys", "kind"],
+				"title": "IndexInfo",
+				"description": "An index or uniqueness constraint on one node label's properties."
+			},
+			"IndexKind": {
+				"type": "string",
+				"enum": ["range", "text", "point", "unique"],
+				"title": "IndexKind",
+				"description": "What an index on a node label's property is for."
+			},
+			"IndexPlan": {
+				"properties": {
+					"supported": {
+						"type": "boolean",
+						"title": "Supported"
+					},
+					"create": {
+						"items": {
+							"$ref": "#/components/schemas/IndexInfo"
+						},
+						"type": "array",
+						"title": "Create",
+						"default": []
+					},
+					"drop": {
+						"items": {
+							"$ref": "#/components/schemas/IndexInfo"
+						},
+						"type": "array",
+						"title": "Drop",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["supported"],
+				"title": "IndexPlan",
+				"description": "What publishing the draft would change in the database."
+			},
+			"Issue": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					}
+				},
+				"type": "object",
+				"required": ["code", "where", "message"],
+				"title": "Issue",
+				"description": "One reason a version cannot be published."
+			},
 			"LabelInfo": {
 				"properties": {
 					"name": {
@@ -1717,6 +3826,226 @@
 				"required": ["name", "count", "properties"],
 				"title": "LabelInfo",
 				"description": "A node label or relationship type, how many there are, and the property keys seen."
+			},
+			"LinkMLIn": {
+				"properties": {
+					"linkml": {
+						"type": "string",
+						"title": "Linkml"
+					}
+				},
+				"type": "object",
+				"required": ["linkml"],
+				"title": "LinkMLIn",
+				"description": "A LinkML schema to import as a new model."
+			},
+			"ModelIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "ModelIn",
+				"description": "A new, empty model."
+			},
+			"ModelOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"active": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Active"
+					},
+					"draft": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Draft"
+					},
+					"node_types": {
+						"type": "integer",
+						"title": "Node Types"
+					},
+					"edge_types": {
+						"type": "integer",
+						"title": "Edge Types"
+					},
+					"staged": {
+						"type": "integer",
+						"title": "Staged"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"active_version": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/VersionContentOut"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"draft_version": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/VersionContentOut"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"active",
+					"draft",
+					"node_types",
+					"edge_types",
+					"staged",
+					"updated_at",
+					"active_version",
+					"draft_version"
+				],
+				"title": "ModelOut",
+				"description": "A model with its active version and its draft."
+			},
+			"ModelPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"description": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Description"
+					}
+				},
+				"type": "object",
+				"title": "ModelPatch",
+				"description": "What to change on a model; a field left out stays."
+			},
+			"ModelSummaryOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"active": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Active"
+					},
+					"draft": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Draft"
+					},
+					"node_types": {
+						"type": "integer",
+						"title": "Node Types"
+					},
+					"edge_types": {
+						"type": "integer",
+						"title": "Edge Types"
+					},
+					"staged": {
+						"type": "integer",
+						"title": "Staged"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"active",
+					"draft",
+					"node_types",
+					"edge_types",
+					"staged",
+					"updated_at"
+				],
+				"title": "ModelSummaryOut",
+				"description": "A model as listed."
 			},
 			"NewApiKeyOut": {
 				"properties": {
@@ -1779,17 +4108,260 @@
 				"title": "Node",
 				"description": "A vertex: its id as a string, its labels and its properties."
 			},
+			"NodeTypeIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+						"title": "Name"
+					},
+					"label": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Label"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					},
+					"properties": {
+						"items": {
+							"$ref": "#/components/schemas/Property"
+						},
+						"type": "array",
+						"title": "Properties",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "NodeTypeIn",
+				"description": "A node type to add to a draft."
+			},
+			"NodeTypeOut": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"properties": {
+						"items": {
+							"$ref": "#/components/schemas/Property"
+						},
+						"type": "array",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["key", "name", "label", "description", "properties"],
+				"title": "NodeTypeOut",
+				"description": "A node type, with the label it maps to."
+			},
+			"NodeTypePatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string",
+								"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"label": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Label"
+					},
+					"description": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Description"
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/Property"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"title": "NodeTypePatch",
+				"description": "What to change on a draft's node type; a field left out stays."
+			},
 			"Outcome": {
 				"type": "string",
 				"enum": ["allowed", "denied"],
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"Property": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+						"title": "Name"
+					},
+					"property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Property"
+					},
+					"range": {
+						"$ref": "#/components/schemas/Range",
+						"default": "string"
+					},
+					"values": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Values",
+						"default": []
+					},
+					"key": {
+						"type": "boolean",
+						"title": "Key",
+						"default": false
+					},
+					"required": {
+						"type": "boolean",
+						"title": "Required",
+						"default": false
+					},
+					"unique": {
+						"type": "boolean",
+						"title": "Unique",
+						"default": false
+					},
+					"multivalued": {
+						"type": "boolean",
+						"title": "Multivalued",
+						"default": false
+					},
+					"index": {
+						"$ref": "#/components/schemas/IndexChoice",
+						"default": "none"
+					},
+					"constraint": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Constraint"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"role": {
+						"$ref": "#/components/schemas/PropertyRole",
+						"default": "none"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					}
+				},
+				"additionalProperties": false,
+				"type": "object",
+				"required": ["name"],
+				"title": "Property",
+				"description": "A typed field of a node or edge type, and the key it maps to in the database."
+			},
+			"PropertyRole": {
+				"type": "string",
+				"enum": ["none", "time", "geo"],
+				"title": "PropertyRole",
+				"description": "What a World's filters read a property as."
+			},
 			"Protocol": {
 				"type": "string",
 				"enum": ["cypher", "gremlin"],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
+			},
+			"PublishIn": {
+				"properties": {
+					"note": {
+						"type": "string",
+						"title": "Note",
+						"default": ""
+					},
+					"drop_undeclared": {
+						"type": "boolean",
+						"title": "Drop Undeclared",
+						"default": false
+					}
+				},
+				"type": "object",
+				"title": "PublishIn",
+				"description": "How to publish the draft."
+			},
+			"Range": {
+				"type": "string",
+				"enum": [
+					"string",
+					"int",
+					"float",
+					"bool",
+					"date",
+					"datetime",
+					"point",
+					"money",
+					"enum"
+				],
+				"title": "Range",
+				"description": "What a property holds."
 			},
 			"Ready": {
 				"properties": {
@@ -1825,6 +4397,26 @@
 				"required": ["username", "password"],
 				"title": "SignIn",
 				"description": "A username and password."
+			},
+			"Starter": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					}
+				},
+				"type": "object",
+				"required": ["name", "title", "description"],
+				"title": "Starter",
+				"description": "A starter, as listed."
 			},
 			"StoredCheck": {
 				"properties": {
@@ -1986,6 +4578,132 @@
 				"type": "object",
 				"required": ["loc", "msg", "type"],
 				"title": "ValidationError"
+			},
+			"VersionContentOut": {
+				"properties": {
+					"number": {
+						"type": "integer",
+						"title": "Number"
+					},
+					"state": {
+						"type": "string",
+						"title": "State"
+					},
+					"note": {
+						"type": "string",
+						"title": "Note"
+					},
+					"published_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published At"
+					},
+					"published_by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published By"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"node_types": {
+						"items": {
+							"$ref": "#/components/schemas/NodeTypeOut"
+						},
+						"type": "array",
+						"title": "Node Types"
+					},
+					"edge_types": {
+						"items": {
+							"$ref": "#/components/schemas/EdgeTypeOut"
+						},
+						"type": "array",
+						"title": "Edge Types"
+					}
+				},
+				"type": "object",
+				"required": [
+					"number",
+					"state",
+					"note",
+					"published_at",
+					"published_by",
+					"created_at",
+					"node_types",
+					"edge_types"
+				],
+				"title": "VersionContentOut",
+				"description": "A version and its node and edge types."
+			},
+			"VersionOut": {
+				"properties": {
+					"number": {
+						"type": "integer",
+						"title": "Number"
+					},
+					"state": {
+						"type": "string",
+						"title": "State"
+					},
+					"note": {
+						"type": "string",
+						"title": "Note"
+					},
+					"published_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published At"
+					},
+					"published_by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published By"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"number",
+					"state",
+					"note",
+					"published_at",
+					"published_by",
+					"created_at"
+				],
+				"title": "VersionOut",
+				"description": "A version without its types."
 			}
 		},
 		"securitySchemes": {

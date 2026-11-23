@@ -1,0 +1,145 @@
+/**
+ * The Model product on a throwaway Graph over the test Neo4j
+ * (`docker compose --profile test up -d`): an admin edits a property into the
+ * draft and publishes it, which creates its index and constraint in Neo4j; a
+ * member can read the model but not change it. The Graph, its connection and
+ * the database indexes are removed afterwards.
+ */
+import {
+	type APIRequestContext,
+	expect,
+	type Page,
+	request,
+	test,
+} from "@playwright/test";
+import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
+
+const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
+const RUN = Date.now();
+const GRAPH = `e2e-model-${RUN}`;
+const MODEL = "Fleet";
+const LABEL = "E2EAircraft";
+
+let api: APIRequestContext;
+let connectionId = "";
+
+async function asAdmin(): Promise<APIRequestContext> {
+	const anon = await request.newContext({ baseURL: ENGINE });
+	const login = await anon.post("/api/auth/login", {
+		data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+	});
+	expect(login.ok()).toBe(true);
+	const { access_token } = await login.json();
+	await anon.dispose();
+	return request.newContext({
+		baseURL: ENGINE,
+		extraHTTPHeaders: { authorization: `Bearer ${access_token}` },
+	});
+}
+
+async function ok(response: Promise<import("@playwright/test").APIResponse>) {
+	const r = await response;
+	expect(r.ok(), `${r.url()} → ${r.status()} ${await r.text()}`).toBe(true);
+	return r.status() === 204 ? null : r.json();
+}
+
+async function signIn(page: Page, username: string) {
+	await page.goto("/sign-in");
+	await page.getByLabel("Username").fill(username);
+	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await page.getByRole("button", { name: username }).waitFor();
+}
+
+test.beforeAll(async () => {
+	api = await asAdmin();
+	const connection = await ok(
+		api.post("/api/connections", {
+			data: {
+				name: GRAPH,
+				kind: "neo4j",
+				config: { uri: "bolt://localhost:7688", password: "testpassword" },
+			},
+		}),
+	);
+	connectionId = connection.id;
+	await ok(
+		api.post("/api/graphs", {
+			data: { name: GRAPH, connection_id: connectionId },
+		}),
+	);
+	const models = `/api/graphs/${GRAPH}/models`;
+	await ok(api.post(models, { data: { name: MODEL } }));
+	await ok(
+		api.post(`${models}/${MODEL}/draft/node-types`, {
+			data: {
+				name: "Aircraft",
+				label: LABEL,
+				properties: [
+					{ name: "tail", key: true, required: true },
+					{ name: "model" },
+				],
+			},
+		}),
+	);
+});
+
+test.afterAll(async () => {
+	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
+	const m = await (await api.get(model)).json();
+	if (m.active) {
+		// Publish a version without the type, so its indexes leave the test Neo4j too.
+		if (!m.draft) await ok(api.post(`${model}/draft`));
+		const draft = await (await api.get(model)).json();
+		for (const t of draft.draft_version.node_types)
+			await ok(api.delete(`${model}/draft/node-types/${t.key}`));
+		await ok(api.post(`${model}/publish`, { data: { drop_undeclared: true } }));
+	}
+	await ok(api.delete(`/api/graphs/${GRAPH}`));
+	await ok(api.delete(`/api/connections/${connectionId}`));
+	await api.dispose();
+});
+
+test("an admin edits a property into the draft and publishes it", async ({
+	page,
+}) => {
+	await signIn(page, E2E_ADMIN);
+	await page.goto(`/g/${GRAPH}/model`);
+
+	await page.getByText(/^Detail:/).click();
+	await page.getByText(/^High/).click();
+	await expect(page.getByText(/^Detail: High/)).toBeVisible();
+
+	await page.getByRole("link", { name: MODEL }).click();
+	await page.getByRole("tab", { name: "Types" }).click();
+	await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toBeVisible();
+
+	await page.getByRole("button", { name: "Edit model" }).click();
+	const editor = page.getByRole("dialog");
+	await editor.getByLabel("Index").click();
+	await page.getByRole("option", { name: "range" }).click();
+	await editor.getByRole("button", { name: "Save to draft" }).click();
+	await expect(editor).toHaveCount(0);
+	const row = page.getByRole("row", { name: /^model/ });
+	await expect(row.getByRole("cell", { name: "range" })).toBeVisible();
+
+	await page.getByRole("button", { name: "Review and publish" }).click();
+	const publish = page.getByRole("dialog");
+	await expect(publish.getByText(/Database changes · [1-9]/)).toBeVisible();
+	await publish.getByRole("button", { name: "Publish v1" }).click();
+	await expect(publish).toHaveCount(0);
+	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toHaveCount(0);
+});
+
+test("a member reads the model but cannot change it", async ({ page }) => {
+	await signIn(page, E2E_USER);
+	await page.goto(`/g/${GRAPH}/model`);
+	await page.getByRole("link", { name: MODEL }).click();
+
+	await expect(page.getByRole("tab", { name: "Types" })).toBeVisible();
+	await expect(page.getByRole("button", { name: /publish/i })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Add node type" })).toHaveCount(
+		0,
+	);
+});

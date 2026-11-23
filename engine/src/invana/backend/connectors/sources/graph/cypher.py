@@ -7,7 +7,7 @@ portable Cypher; a vendor subclass replaces what its database does faster, as
 
 from typing import Any
 
-from neo4j import READ_ACCESS, AsyncDriver, AsyncGraphDatabase
+from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncDriver, AsyncGraphDatabase
 from neo4j.exceptions import Neo4jError, ServiceUnavailable, SessionExpired
 from neo4j.graph import Node as Neo4jNode
 from neo4j.graph import Relationship
@@ -15,9 +15,13 @@ from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
     PROPERTY_SAMPLE,
+    AppliedChanges,
     Edge,
     GraphConnector,
     GraphSchema,
+    IndexChange,
+    IndexInfo,
+    IndexKind,
     LabelInfo,
     Node,
     Subgraph,
@@ -33,6 +37,9 @@ class CypherConnectionSettings(BaseModel):
     username: str = Field(default="neo4j", title="Username")
     password: SecretStr = Field(title="Password")
     database: str | None = Field(default=None, title="Database", description="Empty for the server's default.")
+
+
+INDEX_TYPES = {"RANGE": IndexKind.RANGE, "TEXT": IndexKind.TEXT, "POINT": IndexKind.POINT}  # SHOW INDEXES types
 
 
 def quote(name: str) -> str:
@@ -83,11 +90,18 @@ class CypherConnector(GraphConnector):
         A source that cannot be reached is ``SourceUnavailable``; one that answers
         with an error is ``SourceRefused``, carrying the source's own message.
         """
+        return await self._execute(query, parameters, READ_ACCESS)
+
+    async def write(self, query: str, **parameters: Any) -> list[Any]:
+        """Run a schema or write query in its own auto-commit transaction, with the errors of ``run``."""
+        return await self._execute(query, parameters, WRITE_ACCESS)
+
+    async def _execute(self, query: str, parameters: dict[str, Any], mode: str) -> list[Any]:
         if self._driver is None:
             await self.open()
         assert self._driver is not None
         try:
-            async with self._driver.session(database=self.config.database, default_access_mode=READ_ACCESS) as s:
+            async with self._driver.session(database=self.config.database, default_access_mode=mode) as s:
                 result = await s.run(query, parameters)
                 return [record async for record in result]
         except Neo4jError as error:
@@ -152,3 +166,38 @@ class CypherConnector(GraphConnector):
                 nodes.setdefault(record["m"].element_id, to_node(record["m"]))
                 edges.append(to_edge(record["r"]))
         return Subgraph(nodes=list(nodes.values()), edges=edges)
+
+    # ── indexes: Neo4j's syntax; a vendor with another one overrides these ──
+
+    async def indexes(self) -> list[IndexInfo]:
+        found = [
+            IndexInfo(
+                label=r["labelsOrTypes"][0],
+                keys=tuple(r["properties"]),
+                kind=INDEX_TYPES[r["type"]],
+                name=r["name"],
+            )
+            for r in await self.run("SHOW INDEXES")
+            if r["entityType"] == "NODE" and r["type"] in INDEX_TYPES and r["owningConstraint"] is None
+        ]
+        found += [
+            IndexInfo(label=r["labelsOrTypes"][0], keys=tuple(r["properties"]), kind=IndexKind.UNIQUE, name=r["name"])
+            for r in await self.run("SHOW CONSTRAINTS")
+            if r["entityType"] == "NODE" and "UNIQUENESS" in r["type"] and "KEY" not in r["type"]
+        ]
+        return sorted(found, key=lambda i: (i.label, i.keys, i.kind))
+
+    async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
+        return await self.apply_each(changes, lambda change: self.write(self.index_query(change)))
+
+    def index_query(self, change: IndexChange) -> str:
+        """The schema command for one change."""
+        index = change.index
+        name = quote(index.name or index.default_name())
+        if change.action == "drop":
+            return f"DROP {'CONSTRAINT' if index.kind == IndexKind.UNIQUE else 'INDEX'} {name} IF EXISTS"
+        keys = ", ".join(f"n.{quote(k)}" for k in index.keys)
+        target = f"FOR (n:{quote(index.label)})"
+        if index.kind == IndexKind.UNIQUE:
+            return f"CREATE CONSTRAINT {name} IF NOT EXISTS {target} REQUIRE ({keys}) IS UNIQUE"
+        return f"CREATE {index.kind.value.upper()} INDEX {name} IF NOT EXISTS {target} ON ({keys})"

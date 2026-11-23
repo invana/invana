@@ -379,6 +379,422 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Graphs
+		 * @description Every Graph, by name.
+		 */
+		get: operations["graphs_api_graphs_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Create a Graph over a saved connection; a connection serves one Graph.
+		 */
+		post: operations["create_api_graphs_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Graph
+		 * @description One Graph.
+		 */
+		get: operations["graph_api_graphs__graph__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete
+		 * @description Delete a Graph and its models; the connection stays.
+		 */
+		delete: operations["delete_api_graphs__graph__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Update
+		 * @description Rename a Graph or change its description.
+		 */
+		patch: operations["update_api_graphs__graph__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Models
+		 * @description Every model in the Graph, by name.
+		 */
+		get: operations["models_api_graphs__graph__models_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Create an empty model; its v1 is a draft.
+		 */
+		post: operations["create_api_graphs__graph__models_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/import": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Import Linkml
+		 * @description Create a model from a LinkML schema; its v1 is a draft holding the schema's types.
+		 */
+		post: operations["import_linkml_api_graphs__graph__models_import_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/starters": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List Starters
+		 * @description The models that ship with Invana.
+		 */
+		get: operations["list_starters_api_graphs__graph__starters_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/from-starter/{name}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * From Starter
+		 * @description Copy a starter into the Graph as a new model whose v1 is a draft.
+		 */
+		post: operations["from_starter_api_graphs__graph__models_from_starter__name__post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Model
+		 * @description A model with its active version and its draft.
+		 */
+		get: operations["model_api_graphs__graph__models__model__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete
+		 * @description Delete a model with every version.
+		 */
+		delete: operations["delete_api_graphs__graph__models__model__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Update
+		 * @description Rename a model or change its description.
+		 */
+		patch: operations["update_api_graphs__graph__models__model__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/linkml": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Linkml
+		 * @description A version as LinkML YAML: the one asked for, else the active one, else the draft.
+		 */
+		get: operations["linkml_api_graphs__graph__models__model__linkml_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/versions": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Versions
+		 * @description Every version, newest first.
+		 */
+		get: operations["versions_api_graphs__graph__models__model__versions_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/versions/{number}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Version
+		 * @description One version with its types.
+		 */
+		get: operations["version_api_graphs__graph__models__model__versions__number__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/versions/{number}/diff": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Version Diff
+		 * @description What changed from ``against`` (default: the version before) to ``number``.
+		 */
+		get: operations["version_diff_api_graphs__graph__models__model__versions__number__diff_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Draft
+		 * @description Start a draft as a copy of the active version.
+		 */
+		post: operations["draft_api_graphs__graph__models__model__draft_post"];
+		/**
+		 * Discard
+		 * @description Discard the draft and everything staged in it.
+		 */
+		delete: operations["discard_api_graphs__graph__models__model__draft_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/node-types": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add Node
+		 * @description Add a node type to the draft.
+		 */
+		post: operations["add_node_api_graphs__graph__models__model__draft_node_types_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/node-types/{key}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Remove Node
+		 * @description Remove a node type from the draft.
+		 */
+		delete: operations["remove_node_api_graphs__graph__models__model__draft_node_types__key__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change Node
+		 * @description Change a node type in the draft.
+		 */
+		patch: operations["change_node_api_graphs__graph__models__model__draft_node_types__key__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/edge-types": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add Edge
+		 * @description Add an edge type to the draft.
+		 */
+		post: operations["add_edge_api_graphs__graph__models__model__draft_edge_types_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/edge-types/{key}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Remove Edge
+		 * @description Remove an edge type from the draft.
+		 */
+		delete: operations["remove_edge_api_graphs__graph__models__model__draft_edge_types__key__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change Edge
+		 * @description Change an edge type in the draft.
+		 */
+		patch: operations["change_edge_api_graphs__graph__models__model__draft_edge_types__key__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Check
+		 * @description The draft's staged changes, its issues and the database changes publishing would make.
+		 */
+		get: operations["check_api_graphs__graph__models__model__draft_check_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/publish": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Publish Draft
+		 * @description Publish the draft: create its indexes and constraints, then make it active.
+		 */
+		post: operations["publish_draft_api_graphs__graph__models__model__publish_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/global-model": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Global Model
+		 * @description Every model with its active version and draft, for the board.
+		 */
+		get: operations["global_model_api_graphs__graph__global_model_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -491,13 +907,35 @@ export interface components {
 		 * @description What Studio may offer on a connection.
 		 * @enum {string}
 		 */
-		Capability: "check" | "schema" | "sample" | "neighbours";
+		Capability: "check" | "schema" | "sample" | "neighbours" | "indexes";
 		/**
 		 * Category
 		 * @description Which kind of source a connector reaches.
 		 * @enum {string}
 		 */
 		Category: "graph-database";
+		/**
+		 * Change
+		 * @description One difference between two versions.
+		 */
+		Change: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "added" | "changed" | "removed";
+			/**
+			 * Target
+			 * @enum {string}
+			 */
+			target: "node_type" | "edge_type" | "property";
+			/** Where */
+			where: string;
+			/** Before */
+			before?: string | null;
+			/** After */
+			after?: string | null;
+		};
 		/**
 		 * ConnectionCheck
 		 * @description Whether a source answered, which version it runs, and how long it took.
@@ -631,6 +1069,31 @@ export interface components {
 			connections: number;
 		};
 		/**
+		 * Constraint
+		 * @description Bounds on a property's values: a range, or a list of allowed values.
+		 */
+		Constraint: {
+			/** Min */
+			min?: number | string | null;
+			/** Max */
+			max?: number | string | null;
+			/** Values */
+			values?: string[] | null;
+		};
+		/**
+		 * DraftCheck
+		 * @description Everything a person sees before publishing a draft.
+		 */
+		DraftCheck: {
+			/** Number */
+			number: number;
+			/** Staged */
+			staged: components["schemas"]["Change"][];
+			/** Issues */
+			issues: components["schemas"]["Issue"][];
+			indexes: components["schemas"]["IndexPlan"];
+		};
+		/**
 		 * Edge
 		 * @description A relationship between two nodes, by their ids.
 		 */
@@ -647,6 +1110,153 @@ export interface components {
 			properties: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * EdgeTypeIn
+		 * @description An edge type to add to a draft, its ends by node type name.
+		 */
+		EdgeTypeIn: {
+			/** Name */
+			name: string;
+			/** Type */
+			type?: string | null;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+			/**
+			 * Properties
+			 * @default []
+			 */
+			properties: components["schemas"]["Property"][];
+		};
+		/**
+		 * EdgeTypeOut
+		 * @description An edge type, its ends by name and key, with the relationship type it maps to.
+		 */
+		EdgeTypeOut: {
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
+			/** Name */
+			name: string;
+			/** Type */
+			type: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/**
+			 * Source Key
+			 * Format: uuid
+			 */
+			source_key: string;
+			/**
+			 * Target Key
+			 * Format: uuid
+			 */
+			target_key: string;
+			/** Description */
+			description: string;
+			/** Properties */
+			properties: components["schemas"]["Property"][];
+		};
+		/**
+		 * EdgeTypePatch
+		 * @description What to change on a draft's edge type; a field left out stays.
+		 */
+		EdgeTypePatch: {
+			/** Name */
+			name?: string | null;
+			/** Type */
+			type?: string | null;
+			/** Source */
+			source?: string | null;
+			/** Target */
+			target?: string | null;
+			/** Description */
+			description?: string | null;
+			/** Properties */
+			properties?: components["schemas"]["Property"][] | null;
+		};
+		/**
+		 * GlobalModelOut
+		 * @description Every model's active version, for the global model board.
+		 */
+		GlobalModelOut: {
+			/** Models */
+			models: components["schemas"]["ModelOut"][];
+		};
+		/**
+		 * GraphIn
+		 * @description A new Graph over a saved connection.
+		 */
+		GraphIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+		};
+		/**
+		 * GraphOut
+		 * @description A Graph, its connection and how many models it has.
+		 */
+		GraphOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Connection Name */
+			connection_name: string;
+			/** Connection Kind */
+			connection_kind: string;
+			/** Models */
+			models: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * GraphPatch
+		 * @description What to change; a field left out stays.
+		 */
+		GraphPatch: {
+			/** Name */
+			name?: string | null;
+			/** Description */
+			description?: string | null;
 		};
 		/**
 		 * GraphSchema
@@ -678,6 +1288,61 @@ export interface components {
 			version: string;
 		};
 		/**
+		 * IndexChoice
+		 * @description The index a property asks for; created in the database on publish.
+		 * @enum {string}
+		 */
+		IndexChoice: "none" | "range" | "text" | "point";
+		/**
+		 * IndexInfo
+		 * @description An index or uniqueness constraint on one node label's properties.
+		 */
+		IndexInfo: {
+			/** Label */
+			label: string;
+			/** Keys */
+			keys: string[];
+			kind: components["schemas"]["IndexKind"];
+			/** Name */
+			name?: string | null;
+		};
+		/**
+		 * IndexKind
+		 * @description What an index on a node label's property is for.
+		 * @enum {string}
+		 */
+		IndexKind: "range" | "text" | "point" | "unique";
+		/**
+		 * IndexPlan
+		 * @description What publishing the draft would change in the database.
+		 */
+		IndexPlan: {
+			/** Supported */
+			supported: boolean;
+			/**
+			 * Create
+			 * @default []
+			 */
+			create: components["schemas"]["IndexInfo"][];
+			/**
+			 * Drop
+			 * @default []
+			 */
+			drop: components["schemas"]["IndexInfo"][];
+		};
+		/**
+		 * Issue
+		 * @description One reason a version cannot be published.
+		 */
+		Issue: {
+			/** Code */
+			code: string;
+			/** Where */
+			where: string;
+			/** Message */
+			message: string;
+		};
+		/**
 		 * LabelInfo
 		 * @description A node label or relationship type, how many there are, and the property keys seen.
 		 */
@@ -688,6 +1353,99 @@ export interface components {
 			count: number;
 			/** Properties */
 			properties: string[];
+		};
+		/**
+		 * LinkMLIn
+		 * @description A LinkML schema to import as a new model.
+		 */
+		LinkMLIn: {
+			/** Linkml */
+			linkml: string;
+		};
+		/**
+		 * ModelIn
+		 * @description A new, empty model.
+		 */
+		ModelIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+		};
+		/**
+		 * ModelOut
+		 * @description A model with its active version and its draft.
+		 */
+		ModelOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Active */
+			active: number | null;
+			/** Draft */
+			draft: number | null;
+			/** Node Types */
+			node_types: number;
+			/** Edge Types */
+			edge_types: number;
+			/** Staged */
+			staged: number;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			active_version: components["schemas"]["VersionContentOut"] | null;
+			draft_version: components["schemas"]["VersionContentOut"] | null;
+		};
+		/**
+		 * ModelPatch
+		 * @description What to change on a model; a field left out stays.
+		 */
+		ModelPatch: {
+			/** Name */
+			name?: string | null;
+			/** Description */
+			description?: string | null;
+		};
+		/**
+		 * ModelSummaryOut
+		 * @description A model as listed.
+		 */
+		ModelSummaryOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Active */
+			active: number | null;
+			/** Draft */
+			draft: number | null;
+			/** Node Types */
+			node_types: number;
+			/** Edge Types */
+			edge_types: number;
+			/** Staged */
+			staged: number;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
 		};
 		/**
 		 * NewApiKeyOut
@@ -723,17 +1481,154 @@ export interface components {
 			};
 		};
 		/**
+		 * NodeTypeIn
+		 * @description A node type to add to a draft.
+		 */
+		NodeTypeIn: {
+			/** Name */
+			name: string;
+			/** Label */
+			label?: string | null;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+			/**
+			 * Properties
+			 * @default []
+			 */
+			properties: components["schemas"]["Property"][];
+		};
+		/**
+		 * NodeTypeOut
+		 * @description A node type, with the label it maps to.
+		 */
+		NodeTypeOut: {
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
+			/** Name */
+			name: string;
+			/** Label */
+			label: string;
+			/** Description */
+			description: string;
+			/** Properties */
+			properties: components["schemas"]["Property"][];
+		};
+		/**
+		 * NodeTypePatch
+		 * @description What to change on a draft's node type; a field left out stays.
+		 */
+		NodeTypePatch: {
+			/** Name */
+			name?: string | null;
+			/** Label */
+			label?: string | null;
+			/** Description */
+			description?: string | null;
+			/** Properties */
+			properties?: components["schemas"]["Property"][] | null;
+		};
+		/**
 		 * Outcome
 		 * @description Whether the action was allowed.
 		 * @enum {string}
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * Property
+		 * @description A typed field of a node or edge type, and the key it maps to in the database.
+		 */
+		Property: {
+			/** Name */
+			name: string;
+			/** Property */
+			property?: string | null;
+			/** @default string */
+			range: components["schemas"]["Range"];
+			/**
+			 * Values
+			 * @default []
+			 */
+			values: string[];
+			/**
+			 * Key
+			 * @default false
+			 */
+			key: boolean;
+			/**
+			 * Required
+			 * @default false
+			 */
+			required: boolean;
+			/**
+			 * Unique
+			 * @default false
+			 */
+			unique: boolean;
+			/**
+			 * Multivalued
+			 * @default false
+			 */
+			multivalued: boolean;
+			/** @default none */
+			index: components["schemas"]["IndexChoice"];
+			constraint?: components["schemas"]["Constraint"] | null;
+			/** @default none */
+			role: components["schemas"]["PropertyRole"];
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+		};
+		/**
+		 * PropertyRole
+		 * @description What a World's filters read a property as.
+		 * @enum {string}
+		 */
+		PropertyRole: "none" | "time" | "geo";
+		/**
 		 * Protocol
 		 * @description The query language a connector speaks.
 		 * @enum {string}
 		 */
 		Protocol: "cypher" | "gremlin";
+		/**
+		 * PublishIn
+		 * @description How to publish the draft.
+		 */
+		PublishIn: {
+			/**
+			 * Note
+			 * @default
+			 */
+			note: string;
+			/**
+			 * Drop Undeclared
+			 * @default false
+			 */
+			drop_undeclared: boolean;
+		};
+		/**
+		 * Range
+		 * @description What a property holds.
+		 * @enum {string}
+		 */
+		Range:
+			| "string"
+			| "int"
+			| "float"
+			| "bool"
+			| "date"
+			| "datetime"
+			| "point"
+			| "money"
+			| "enum";
 		/**
 		 * Ready
 		 * @description Every dependency answers.
@@ -761,6 +1656,18 @@ export interface components {
 			username: string;
 			/** Password */
 			password: string;
+		};
+		/**
+		 * Starter
+		 * @description A starter, as listed.
+		 */
+		Starter: {
+			/** Name */
+			name: string;
+			/** Title */
+			title: string;
+			/** Description */
+			description: string;
 		};
 		/**
 		 * StoredCheck
@@ -838,6 +1745,52 @@ export interface components {
 			input?: unknown;
 			/** Context */
 			ctx?: Record<string, never>;
+		};
+		/**
+		 * VersionContentOut
+		 * @description A version and its node and edge types.
+		 */
+		VersionContentOut: {
+			/** Number */
+			number: number;
+			/** State */
+			state: string;
+			/** Note */
+			note: string;
+			/** Published At */
+			published_at: string | null;
+			/** Published By */
+			published_by: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Node Types */
+			node_types: components["schemas"]["NodeTypeOut"][];
+			/** Edge Types */
+			edge_types: components["schemas"]["EdgeTypeOut"][];
+		};
+		/**
+		 * VersionOut
+		 * @description A version without its types.
+		 */
+		VersionOut: {
+			/** Number */
+			number: number;
+			/** State */
+			state: string;
+			/** Note */
+			note: string;
+			/** Published At */
+			published_at: string | null;
+			/** Published By */
+			published_by: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
 		};
 	};
 	responses: never;
@@ -1456,6 +2409,923 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Subgraph"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	graphs_api_graphs_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphOut"][];
+				};
+			};
+		};
+	};
+	create_api_graphs_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["GraphIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	graph_api_graphs__graph__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_api_graphs__graph__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	update_api_graphs__graph__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["GraphPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	models_api_graphs__graph__models_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelSummaryOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_api_graphs__graph__models_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ModelIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	import_linkml_api_graphs__graph__models_import_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["LinkMLIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	list_starters_api_graphs__graph__starters_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Starter"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	from_starter_api_graphs__graph__models_from_starter__name__post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	model_api_graphs__graph__models__model__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_api_graphs__graph__models__model__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	update_api_graphs__graph__models__model__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ModelPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	linkml_api_graphs__graph__models__model__linkml_get: {
+		parameters: {
+			query?: {
+				version?: number | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	versions_api_graphs__graph__models__model__versions_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["VersionOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	version_api_graphs__graph__models__model__versions__number__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["VersionContentOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	version_diff_api_graphs__graph__models__model__versions__number__diff_get: {
+		parameters: {
+			query?: {
+				against?: number | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Change"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	draft_api_graphs__graph__models__model__draft_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	discard_api_graphs__graph__models__model__draft_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	add_node_api_graphs__graph__models__model__draft_node_types_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["NodeTypeIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_node_api_graphs__graph__models__model__draft_node_types__key__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_node_api_graphs__graph__models__model__draft_node_types__key__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["NodeTypePatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	add_edge_api_graphs__graph__models__model__draft_edge_types_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["EdgeTypeIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_edge_api_graphs__graph__models__model__draft_edge_types__key__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_edge_api_graphs__graph__models__model__draft_edge_types__key__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["EdgeTypePatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	check_api_graphs__graph__models__model__draft_check_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DraftCheck"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	publish_draft_api_graphs__graph__models__model__publish_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PublishIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	global_model_api_graphs__graph__global_model_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GlobalModelOut"];
 				};
 			};
 			/** @description Validation Error */

@@ -1,0 +1,211 @@
+/**
+ * Publish a draft: what changes against the active version, why it cannot be
+ * published yet if it cannot, and the indexes and constraints publishing
+ * creates in the database. The version goes active only when every database
+ * change succeeds.
+ */
+import { Checkbox, Label, Textarea } from "@invana/forms";
+import {
+	Badge,
+	Button,
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	Eyebrow,
+	Spinner,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { useState } from "react";
+import { type ModelInfo, useDraft, useDraftCheck } from "./queries";
+
+const TONE = {
+	added: "success",
+	changed: "warning",
+	removed: "destructive",
+} as const;
+
+export function PublishDialog({
+	graph,
+	model,
+	open,
+	onOpenChange,
+}: {
+	graph: string;
+	model: ModelInfo;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) {
+	const check = useDraftCheck(graph, model.name, open);
+	const draft = useDraft(graph, model.name);
+	const [note, setNote] = useState("");
+	const [drop, setDrop] = useState(false);
+	const plan = check.data?.indexes;
+	const changes =
+		(plan?.create.length ?? 0) + (drop ? (plan?.drop.length ?? 0) : 0);
+	const blocked = (check.data?.issues.length ?? 0) > 0;
+
+	const publish = () =>
+		draft.mutate(
+			{ op: "publish", note, drop_undeclared: drop },
+			{ onSuccess: () => onOpenChange(false) },
+		);
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="sm:max-w-2xl">
+				<DialogHeader>
+					<DialogTitle>
+						Publish {model.name} v{model.draft}
+					</DialogTitle>
+					<DialogDescription>
+						{model.active
+							? `v${model.draft} becomes active and v${model.active} is retired. Queries read v${model.draft} from then on.`
+							: `v${model.draft} becomes the first active version.`}
+					</DialogDescription>
+				</DialogHeader>
+
+				{check.isPending ? (
+					<Spinner className="mx-auto" />
+				) : check.isError ? (
+					<p role="alert" className="text-destructive text-sm">
+						{problemMessage(check.error)}
+					</p>
+				) : (
+					<div className="flex max-h-[60vh] flex-col gap-5 overflow-auto">
+						<section className="flex flex-col gap-2">
+							<Eyebrow>What changes · {check.data.staged.length}</Eyebrow>
+							<div className="rounded-control border">
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Change</TableHead>
+											<TableHead>Where</TableHead>
+											<TableHead>Before</TableHead>
+											<TableHead>After</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{check.data.staged.map((c) => (
+											<TableRow key={`${c.kind}:${c.where}`}>
+												<TableCell>
+													<Badge tone={TONE[c.kind]}>{c.kind}</Badge>
+												</TableCell>
+												<TableCell className="font-semibold">
+													{c.where}
+												</TableCell>
+												<TableCell className="text-muted-foreground">
+													{c.before ?? "—"}
+												</TableCell>
+												<TableCell>{c.after ?? "—"}</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							</div>
+						</section>
+
+						{blocked && (
+							<section className="flex flex-col gap-2">
+								<Eyebrow>
+									Fix before publishing · {check.data.issues.length}
+								</Eyebrow>
+								<ul className="flex flex-col gap-1 text-destructive text-sm">
+									{check.data.issues.map((i) => (
+										<li key={`${i.code}:${i.where}`}>{i.message}</li>
+									))}
+								</ul>
+							</section>
+						)}
+
+						<section className="flex flex-col gap-2">
+							<Eyebrow>
+								Database changes · {plan?.supported ? changes : "none"}
+							</Eyebrow>
+							{plan?.supported ? (
+								<>
+									<ul className="flex flex-col gap-1 text-sm">
+										{plan.create.map((i) => (
+											<li key={`c:${i.label}:${i.keys.join()}:${i.kind}`}>
+												<Badge tone="success">create</Badge> {i.kind} on{" "}
+												<span className="font-mono">
+													{i.label}({i.keys.join(", ")})
+												</span>
+											</li>
+										))}
+										{plan.create.length === 0 && (
+											<li className="text-muted-foreground">
+												Every declared index already exists.
+											</li>
+										)}
+									</ul>
+									{plan.drop.length > 0 && (
+										<div className="flex items-center gap-2 text-sm">
+											<Checkbox
+												id="drop-undeclared"
+												checked={drop}
+												onCheckedChange={(v) => setDrop(v === true)}
+											/>
+											<Label htmlFor="drop-undeclared">
+												Also drop {plan.drop.length} index
+												{plan.drop.length === 1 ? "" : "es"} this version no
+												longer declares
+											</Label>
+										</div>
+									)}
+									<p className="text-muted-foreground text-sm">
+										v{model.draft} goes active only after every change succeeds;
+										if one fails, it stays a draft and what was created is
+										listed.
+									</p>
+								</>
+							) : (
+								<p className="text-muted-foreground text-sm">
+									This database does not manage indexes through Invana; they
+									stay declared.
+								</p>
+							)}
+						</section>
+
+						<div className="grid gap-1.5">
+							<Label htmlFor="publish-note">Note for the history</Label>
+							<Textarea
+								id="publish-note"
+								value={note}
+								onChange={(e) => setNote(e.target.value)}
+							/>
+						</div>
+					</div>
+				)}
+
+				{draft.isError && (
+					<p role="alert" className="text-destructive text-sm">
+						{problemMessage(draft.error)}
+					</p>
+				)}
+				<DialogFooter>
+					<Button variant="outline" onClick={() => onOpenChange(false)}>
+						Cancel
+					</Button>
+					<Button
+						onClick={publish}
+						disabled={check.isPending || blocked || draft.isPending}
+					>
+						Publish v{model.draft}
+						{changes > 0
+							? ` and apply ${changes} change${changes === 1 ? "" : "s"}`
+							: ""}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}

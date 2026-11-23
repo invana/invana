@@ -8,5 +8,5 @@ publisher: Invana
 links:
   docs: https://memgraph.com/docs
 address: uri
-capabilities: [check, schema, sample, neighbours]
+capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_memgraph.connector:MemgraphConnector

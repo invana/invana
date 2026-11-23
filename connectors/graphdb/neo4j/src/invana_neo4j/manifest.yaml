@@ -8,5 +8,5 @@ publisher: Invana
 links:
   docs: https://neo4j.com/docs/
 address: uri
-capabilities: [check, schema, sample, neighbours]
+capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_neo4j.connector:Neo4jConnector

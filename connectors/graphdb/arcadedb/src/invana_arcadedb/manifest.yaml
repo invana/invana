@@ -8,5 +8,5 @@ publisher: Invana
 links:
   docs: https://docs.arcadedb.com/#gremlin-api
 address: url
-capabilities: [check, schema, sample, neighbours]
+capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_arcadedb.connector:ArcadeDBConnector

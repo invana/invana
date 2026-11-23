@@ -1,17 +1,29 @@
 """``GraphConnector`` and the shapes a graph read returns.
 
-Block 3 reads graphs only through these fixed reads; free-text Cypher or Gremlin
-waits for the QueryPlan gate. ``limit`` is 1 to ``MAX_LIMIT``. Property keys are
+A graph is read only through these fixed reads; a connector never takes
+free-text Cypher or Gremlin. ``limit`` is 1 to ``MAX_LIMIT``. Property keys are
 read from a sample of up to ``PROPERTY_SAMPLE`` elements per label.
+
+A connector whose manifest lists the ``indexes`` capability also lists, creates
+and drops indexes and uniqueness constraints on node labels, which a model's
+publish uses::
+
+    current = await graph.indexes()
+    result = await graph.apply_index_changes([IndexChange(action="create", index=wanted)])
+    if result.failed: ...
 """
 
+import re
 from abc import abstractmethod
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
-from typing import Any
+from enum import StrEnum
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from invana.backend.connectors.base import Connector
+from invana.backend.core.errors import InvanaError, ValidationFailed
 
 MAX_LIMIT = 200
 PROPERTY_SAMPLE = 100
@@ -57,6 +69,51 @@ class GraphSchema(BaseModel):
     relationship_types: list[LabelInfo]
 
 
+class IndexKind(StrEnum):
+    """What an index on a node label's property is for."""
+
+    RANGE = "range"
+    TEXT = "text"
+    POINT = "point"
+    UNIQUE = "unique"  # a uniqueness constraint
+
+
+class IndexInfo(BaseModel):
+    """An index or uniqueness constraint on one node label's properties."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    keys: tuple[str, ...]
+    kind: IndexKind
+    name: str | None = None  # the database's own name; null for one not created yet
+
+    @property
+    def target(self) -> tuple[str, tuple[str, ...], IndexKind]:
+        """What it indexes, regardless of its name: two infos with one target are the same index."""
+        return (self.label, self.keys, self.kind)
+
+    def default_name(self) -> str:
+        """``invana_<label>_<keys>_<kind>`` in lowercase letters, digits and ``_``."""
+        raw = "_".join(["invana", self.label, *self.keys, self.kind.value]).lower()
+        return re.sub(r"[^a-z0-9_]", "_", raw)
+
+
+class IndexChange(BaseModel):
+    """One index or constraint to create or drop."""
+
+    action: Literal["create", "drop"]
+    index: IndexInfo
+
+
+class AppliedChanges(BaseModel):
+    """What ``apply_index_changes`` did: the changes applied, and the one that failed with its reason."""
+
+    applied: list[IndexChange]
+    failed: IndexChange | None = None
+    error: str | None = None
+
+
 def plain(value: Any) -> Any:
     """Turn a driver value into JSON: lists and dicts recurse, times become ISO text, the rest becomes a string."""
     if value is None or isinstance(value, bool | int | float | str):
@@ -87,3 +144,24 @@ class GraphConnector(Connector):
     @abstractmethod
     async def neighbours(self, node_id: str, limit: int) -> Subgraph:
         """The node, up to ``limit`` of its neighbours, and the edges joining them."""
+
+    async def indexes(self) -> list[IndexInfo]:
+        """Every index and uniqueness constraint on node labels. A connector that cannot manage them refuses."""
+        raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")
+
+    async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
+        """Apply ``changes`` in order, stopping at the first that fails. A connector that cannot manage them refuses."""
+        raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")
+
+    async def apply_each(
+        self, changes: list[IndexChange], apply: Callable[[IndexChange], Awaitable[None]]
+    ) -> AppliedChanges:
+        """Run ``apply`` per change until one raises; what ran and what failed come back, never an exception."""
+        done: list[IndexChange] = []
+        for change in changes:
+            try:
+                await apply(change)
+            except InvanaError as error:
+                return AppliedChanges(applied=done, failed=change, error=error.detail)
+            done.append(change)
+        return AppliedChanges(applied=done)

@@ -1,0 +1,176 @@
+"""Graphs, models, versions, LinkML and publishing, through the API.
+
+Model work runs over a TinkerGraph connection (``gremlin-test``), which manages
+no indexes, so publish changes nothing in the database there. Index creation
+runs over ``neo4j-test``; both come from ``docker compose --profile test up -d``.
+"""
+
+import os
+from collections.abc import Callable, Iterator
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+from neo4j import GraphDatabase
+
+from invana.backend.access.identity.models import Role
+from tests.conftest import Account
+
+NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
+GREMLIN = {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}
+
+
+def _bearer(client: TestClient, account: Account) -> dict[str, str]:
+    response = client.post("/api/auth/login", json={"username": account.username, "password": account.password})
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def _graph(client: TestClient, admin: dict[str, str], kind: str, config: dict, name: str = "airways") -> str:
+    connection = client.post(
+        "/api/connections", json={"name": f"{name}-db", "kind": kind, "config": config}, headers=admin
+    ).json()
+    response = client.post("/api/graphs", json={"name": name, "connection_id": connection["id"]}, headers=admin)
+    assert response.status_code == 201, response.text
+    return f"/api/graphs/{name}"
+
+
+def _types(version: dict) -> dict:
+    """A version's types by name, without lineage keys, for comparing two models."""
+    return {
+        "nodes": {t["name"]: (t["label"], t["properties"]) for t in version["node_types"]},
+        "edges": {e["name"]: (e["type"], e["source"], e["target"], e["properties"]) for e in version["edge_types"]},
+    }
+
+
+@pytest.fixture
+def admin(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
+    return _bearer(client, add_user("grace", role=Role.ADMIN))
+
+
+def test_a_draft_is_published_then_changed_into_v2_and_v1_retires(client: TestClient, admin: dict[str, str]) -> None:
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+
+    created = client.post(f"{graph}/models/from-starter/airroutes", headers=admin).json()
+    check = client.get(f"{graph}/models/AirRoutes/draft/check", headers=admin).json()
+    v1 = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "first"}, headers=admin).json()
+    client.post(f"{graph}/models/AirRoutes/draft", headers=admin)
+    airport = next(t for t in v1["active_version"]["node_types"] if t["name"] == "airport")
+    properties = [*airport["properties"], {"name": "opened", "range": "date", "role": "time"}]
+    client.patch(
+        f"{graph}/models/AirRoutes/draft/node-types/{airport['key']}", json={"properties": properties}, headers=admin
+    )
+    v2 = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "opened"}, headers=admin).json()
+    versions = client.get(f"{graph}/models/AirRoutes/versions", headers=admin).json()
+    changes = client.get(f"{graph}/models/AirRoutes/versions/2/diff", headers=admin).json()
+    board = client.get(f"{graph}/global-model", headers=admin).json()
+
+    assert (created["draft"], created["active"], created["node_types"]) == (1, None, 3)
+    assert check["issues"] == [] and check["indexes"]["supported"] is False and len(check["staged"]) > 0
+    assert (v1["active"], v1["draft"]) == (1, None)
+    assert (v2["active"], v2["draft"], v2["staged"]) == (2, None, 0)
+    assert [(v["number"], v["state"], v["published_by"]) for v in versions] == [
+        (2, "active", "grace"),
+        (1, "retired", "grace"),
+    ]
+    assert changes == [{"kind": "added", "target": "property", "where": "airport.opened", "before": None,
+                        "after": "date · role time"}]  # fmt: skip
+    assert [m["name"] for m in board["models"]] == ["AirRoutes"]
+
+
+def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, admin: dict[str, str]) -> None:
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+    client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
+
+    exported = client.get(f"{graph}/models/AirRoutes/linkml", headers=admin)
+    schema = yaml.safe_load(exported.text)
+    schema["name"] = "AirRoutesCopy"
+    imported = client.post(
+        f"{graph}/models/import", json={"linkml": yaml.safe_dump(schema, sort_keys=False)}, headers=admin
+    )
+    original = client.get(f"{graph}/models/AirRoutes", headers=admin).json()
+
+    assert exported.headers["content-type"].startswith("application/yaml")
+    assert imported.status_code == 201
+    assert _types(imported.json()["draft_version"]) == _types(original["draft_version"])
+
+
+def test_an_invalid_draft_a_missing_draft_and_a_member_are_refused(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    member = _bearer(client, add_user("ada"))
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+    client.post(f"{graph}/models", json={"name": "Fleet"}, headers=admin)
+    client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Aircraft"}, headers=admin)
+
+    no_key = client.post(f"{graph}/models/Fleet/publish", json={}, headers=admin)
+    client.patch(
+        f"{graph}/models/Fleet/draft/node-types/"
+        + client.get(f"{graph}/models/Fleet", headers=admin).json()["draft_version"]["node_types"][0]["key"],
+        json={"properties": [{"name": "tail", "key": True, "required": True}]},
+        headers=admin,
+    )
+    client.post(f"{graph}/models/Fleet/publish", json={}, headers=admin)
+    no_draft = client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Engine"}, headers=admin)
+    by_member = client.post(f"{graph}/models", json={"name": "Other"}, headers=member)
+    bad_name = client.post(f"{graph}/models", json={"name": "my own model"}, headers=admin)
+    bad_schema = client.post(f"{graph}/models/import", json={"linkml": "name: air-routes\n"}, headers=admin)
+    connection_id = client.get(graph, headers=admin).json()["connection_id"]
+    second_graph = client.post("/api/graphs", json={"name": "again", "connection_id": connection_id}, headers=admin)
+
+    assert (no_key.status_code, no_key.json()["code"]) == (422, "version.invalid")
+    assert "Aircraft has no key property" in no_key.json()["detail"]
+    assert (no_draft.status_code, no_draft.json()["code"]) == (409, "version.not_draft")
+    assert by_member.status_code == 403
+    assert (bad_name.status_code, bad_name.json()["code"]) == (422, "validation_failed")
+    assert "'my own model' is not a model name" in bad_name.json()["detail"]
+    assert (bad_schema.status_code, bad_schema.json()["code"]) == (422, "validation_failed")
+    assert second_graph.status_code == 409
+
+
+@pytest.fixture
+def neo4j_airports() -> Iterator[None]:
+    """Two airports sharing an ICAO code in the test Neo4j, and no indexes but the defaults."""
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+
+        def wipe() -> None:
+            driver.execute_query("MATCH (n) DETACH DELETE n")
+            for record in driver.execute_query("SHOW CONSTRAINTS YIELD name").records:
+                driver.execute_query(f"DROP CONSTRAINT `{record['name']}` IF EXISTS")
+            for record in driver.execute_query("SHOW INDEXES YIELD name, type WHERE type <> 'LOOKUP'").records:
+                driver.execute_query(f"DROP INDEX `{record['name']}` IF EXISTS")
+
+        wipe()
+        driver.execute_query("CREATE (:airport {code: 'LHR', icao: 'EGLL'}), (:airport {code: 'LGW', icao: 'EGLL'})")
+        yield
+        wipe()
+
+
+def test_publish_creates_declared_indexes_and_a_refused_constraint_keeps_the_draft(
+    client: TestClient, admin: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _graph(client, admin, "neo4j", NEO4J)
+    client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
+
+    check = client.get(f"{graph}/models/AirRoutes/draft/check", headers=admin).json()
+    refused = client.post(f"{graph}/models/AirRoutes/publish", json={}, headers=admin)
+    still = client.get(f"{graph}/models/AirRoutes", headers=admin).json()
+
+    planned = {(i["label"], tuple(i["keys"]), i["kind"]) for i in check["indexes"]["create"]}
+    assert check["indexes"]["supported"] is True
+    assert {
+        ("airport", ("code",), "unique"),
+        ("airport", ("icao",), "unique"),
+        ("airport", ("desc",), "text"),
+    } <= planned
+    assert (refused.status_code, refused.json()["code"]) == (502, "publish.change_failed")
+    assert "icao" in refused.json()["detail"]
+    assert (still["active"], still["draft"]) == (None, 1)
+
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
+    published = client.post(f"{graph}/models/AirRoutes/publish", json={}, headers=admin)
+    client.post(f"{graph}/models/AirRoutes/draft", headers=admin)
+    after = client.get(f"{graph}/models/AirRoutes/draft/check", headers=admin).json()
+
+    assert (published.status_code, published.json()["active"]) == (200, 1)
+    assert after["indexes"]["create"] == []

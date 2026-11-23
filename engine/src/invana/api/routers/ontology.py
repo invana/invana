@@ -1,0 +1,482 @@
+"""``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing and the global model.
+
+Anyone signed in reads; admins change. Only a draft changes, and publishing is
+the one step that writes to the graph database (its indexes and constraints).
+Every function here calls the ontology backend, which an assistant calls too.
+"""
+
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Request, Response, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.deps import DatabaseDep
+from invana.backend.access.identity.models import User
+from invana.backend.connectors.manifest import Capability
+from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.connectors.registry import connector_registry
+from invana.backend.connectors.sources.graph.base import GraphConnector
+from invana.backend.core.errors import NotFound
+from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
+from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
+from invana.backend.ontology.models.diff import Change, diff
+from invana.backend.ontology.models.linkml import from_linkml, to_linkml
+from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish
+from invana.backend.ontology.models.store import (
+    EdgeTypeIn,
+    EdgeTypePatch,
+    NodeTypeIn,
+    NodeTypePatch,
+    active_version,
+    add_edge_type,
+    add_node_type,
+    create_model,
+    create_model_from_draft,
+    delete_model,
+    discard_draft,
+    draft_version,
+    get_model,
+    get_version,
+    list_models,
+    list_versions,
+    remove_edge_type,
+    remove_node_type,
+    start_draft,
+    update_edge_type,
+    update_model,
+    update_node_type,
+    version_content,
+)
+from invana.backend.ontology.templates.base import Starter, load_starter, starters
+
+router = APIRouter(prefix="/api/graphs/{graph}", tags=["ontology"])
+
+
+# ── shapes ──────────────────────────────────────────────────────────────────
+
+
+class NodeTypeOut(BaseModel):
+    """A node type, with the label it maps to."""
+
+    key: uuid.UUID
+    name: str
+    label: str  # in the database
+    description: str
+    properties: list[Property]
+
+
+class EdgeTypeOut(BaseModel):
+    """An edge type, its ends by name and key, with the relationship type it maps to."""
+
+    key: uuid.UUID
+    name: str
+    type: str  # in the database
+    source: str
+    target: str
+    source_key: uuid.UUID
+    target_key: uuid.UUID
+    description: str
+    properties: list[Property]
+
+
+class VersionOut(BaseModel):
+    """A version without its types."""
+
+    number: int
+    state: str
+    note: str
+    published_at: datetime | None
+    published_by: str | None  # a username
+    created_at: datetime
+
+
+class VersionContentOut(VersionOut):
+    """A version and its node and edge types."""
+
+    node_types: list[NodeTypeOut]
+    edge_types: list[EdgeTypeOut]
+
+
+class ModelSummaryOut(BaseModel):
+    """A model as listed."""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    active: int | None  # the active version's number
+    draft: int | None  # the draft's number
+    node_types: int  # in the active version, else the draft
+    edge_types: int
+    staged: int  # changes in the draft against the active version
+    updated_at: datetime
+
+
+class ModelOut(ModelSummaryOut):
+    """A model with its active version and its draft."""
+
+    active_version: VersionContentOut | None
+    draft_version: VersionContentOut | None
+
+
+class ModelIn(BaseModel):
+    """A new, empty model."""
+
+    name: str
+    description: str = ""
+
+
+class ModelPatch(BaseModel):
+    """What to change on a model; a field left out stays."""
+
+    name: str | None = None
+    description: str | None = None
+
+
+class LinkMLIn(BaseModel):
+    """A LinkML schema to import as a new model."""
+
+    linkml: str
+
+
+class PublishIn(BaseModel):
+    """How to publish the draft."""
+
+    note: str = ""
+    drop_undeclared: bool = False  # also drop indexes the active version asked for and the draft does not
+
+
+class GlobalModelOut(BaseModel):
+    """Every model's active version, for the global model board."""
+
+    models: list[ModelOut]
+
+
+# ── helpers ─────────────────────────────────────────────────────────────────
+
+
+def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]]:
+    names = {t.key: t.name for t in content.node_types}
+    nodes = [
+        NodeTypeOut(key=t.key, name=t.name, label=t.db_label, description=t.description, properties=t.properties)
+        for t in content.node_types
+    ]
+    edges = [
+        EdgeTypeOut(
+            key=e.key,
+            name=e.name,
+            type=e.db_type,
+            source=names.get(e.source_key, "?"),
+            target=names.get(e.target_key, "?"),
+            source_key=e.source_key,
+            target_key=e.target_key,
+            description=e.description,
+            properties=e.properties,
+        )
+        for e in content.edge_types
+    ]
+    return nodes, edges
+
+
+async def _username(session: AsyncSession, user_id: uuid.UUID | None) -> str | None:
+    user = await session.get(User, user_id) if user_id else None
+    return user.username if user else None
+
+
+async def _version_out(session: AsyncSession, version: ModelVersion) -> VersionOut:
+    return VersionOut(
+        number=version.number,
+        state=version.state.value,
+        note=version.note,
+        published_at=version.published_at,
+        published_by=await _username(session, version.published_by),
+        created_at=version.created_at,
+    )
+
+
+async def _version_content_out(session: AsyncSession, version: ModelVersion) -> VersionContentOut:
+    nodes, edges = _content_out(await version_content(session, version))
+    return VersionContentOut(**(await _version_out(session, version)).model_dump(), node_types=nodes, edge_types=edges)
+
+
+async def _model_out(session: AsyncSession, model: Model) -> ModelOut:
+    active, draft = await active_version(session, model), await draft_version(session, model)
+    active_content = await version_content(session, active) if active else None
+    draft_content = await version_content(session, draft) if draft else None
+    shown = active_content or draft_content or Content()
+    return ModelOut(
+        id=model.id,
+        name=model.name,
+        description=model.description,
+        active=active.number if active else None,
+        draft=draft.number if draft else None,
+        node_types=len(shown.node_types),
+        edge_types=len(shown.edge_types),
+        staged=len(diff(active_content, draft_content)) if draft_content else 0,
+        updated_at=model.updated_at,
+        active_version=await _version_content_out(session, active) if active else None,
+        draft_version=await _version_content_out(session, draft) if draft else None,
+    )
+
+
+async def _summary(session: AsyncSession, model: Model) -> ModelSummaryOut:
+    full = await _model_out(session, model)
+    return ModelSummaryOut(**full.model_dump(exclude={"active_version", "draft_version"}))
+
+
+async def _connector(request: Request, session: AsyncSession, graph: Graph) -> GraphConnector | None:
+    """The Graph's connector when it manages indexes; ``None`` when indexes stay declared."""
+    connection = await graph_connection(session, graph)
+    try:
+        installed = connector_registry.get(connection.kind)
+    except NotFound:
+        return None
+    if Capability.INDEXES not in installed.manifest.capabilities:
+        return None
+    pool: ConnectorPool = request.app.state.connector_pool
+    connector = await pool.get(connection)
+    return connector if isinstance(connector, GraphConnector) else None
+
+
+# ── models ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/models")
+async def models(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[ModelSummaryOut]:
+    """Every model in the Graph, by name."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return [await _summary(session, m) for m in await list_models(session, g)]
+
+
+@router.post("/models", status_code=status.HTTP_201_CREATED)
+async def create(graph: str, body: ModelIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Create an empty model; its v1 is a draft."""
+    async with database.session() as session:
+        model = await create_model(
+            session, await get_graph(session, graph), name=body.name, description=body.description
+        )
+        await session.refresh(model)
+        return await _model_out(session, model)
+
+
+@router.post("/models/import", status_code=status.HTTP_201_CREATED)
+async def import_linkml(graph: str, body: LinkMLIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Create a model from a LinkML schema; its v1 is a draft holding the schema's types."""
+    draft = from_linkml(body.linkml)
+    async with database.session() as session:
+        model = await create_model_from_draft(session, await get_graph(session, graph), draft)
+        await session.refresh(model)
+        return await _model_out(session, model)
+
+
+@router.get("/starters")
+async def list_starters(graph: str, _: CurrentPrincipal) -> list[Starter]:
+    """The models that ship with Invana."""
+    return starters()
+
+
+@router.post("/models/from-starter/{name}", status_code=status.HTTP_201_CREATED)
+async def from_starter(graph: str, name: str, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Copy a starter into the Graph as a new model whose v1 is a draft."""
+    draft = load_starter(name)
+    async with database.session() as session:
+        model = await create_model_from_draft(session, await get_graph(session, graph), draft)
+        await session.refresh(model)
+        return await _model_out(session, model)
+
+
+@router.get("/models/{model}")
+async def model(graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
+    """A model with its active version and its draft."""
+    async with database.session() as session:
+        return await _model_out(session, await get_model(session, await get_graph(session, graph), model))
+
+
+@router.patch("/models/{model}")
+async def update(graph: str, model: str, body: ModelPatch, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Rename a model or change its description."""
+    async with database.session() as session:
+        changed = await update_model(
+            session, await get_graph(session, graph), model, new_name=body.name, description=body.description
+        )
+        await session.refresh(changed)
+        return await _model_out(session, changed)
+
+
+@router.delete("/models/{model}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+    """Delete a model with every version."""
+    async with database.session() as session:
+        await delete_model(session, await get_graph(session, graph), model)
+
+
+@router.get("/models/{model}/linkml")
+async def linkml(
+    graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep, version: int | None = None
+) -> Response:
+    """A version as LinkML YAML: the one asked for, else the active one, else the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        chosen = (
+            await get_version(session, m, version)
+            if version is not None
+            else (await active_version(session, m) or await draft_version(session, m))
+        )
+        if chosen is None:
+            raise NotFound(f"{m.name} has no version.")
+        text = to_linkml(m.name, m.description, await version_content(session, chosen))
+    return Response(
+        text,
+        media_type="application/yaml",
+        headers={"Content-Disposition": f'attachment; filename="{m.name}-v{chosen.number}.yaml"'},
+    )
+
+
+# ── versions ────────────────────────────────────────────────────────────────
+
+
+@router.get("/models/{model}/versions")
+async def versions(graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep) -> list[VersionOut]:
+    """Every version, newest first."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        return [await _version_out(session, v) for v in await list_versions(session, m)]
+
+
+@router.get("/models/{model}/versions/{number}")
+async def version(graph: str, model: str, number: int, _: CurrentPrincipal, database: DatabaseDep) -> VersionContentOut:
+    """One version with its types."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        return await _version_content_out(session, await get_version(session, m, number))
+
+
+@router.get("/models/{model}/versions/{number}/diff")
+async def version_diff(
+    graph: str, model: str, number: int, _: CurrentPrincipal, database: DatabaseDep, against: int | None = None
+) -> list[Change]:
+    """What changed from ``against`` (default: the version before) to ``number``."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        newer = await version_content(session, await get_version(session, m, number))
+        base = against if against is not None else number - 1
+        older = await version_content(session, await get_version(session, m, base)) if base >= 1 else None
+        return diff(older, newer)
+
+
+# ── the draft ───────────────────────────────────────────────────────────────
+
+
+@router.post("/models/{model}/draft", status_code=status.HTTP_201_CREATED)
+async def draft(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Start a draft as a copy of the active version."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await start_draft(session, m)
+        return await _model_out(session, m)
+
+
+@router.delete("/models/{model}/draft", status_code=status.HTTP_204_NO_CONTENT)
+async def discard(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+    """Discard the draft and everything staged in it."""
+    async with database.session() as session:
+        await discard_draft(session, await get_model(session, await get_graph(session, graph), model))
+
+
+@router.post("/models/{model}/draft/node-types", status_code=status.HTTP_201_CREATED)
+async def add_node(graph: str, model: str, body: NodeTypeIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Add a node type to the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await add_node_type(session, m, body)
+        return await _model_out(session, m)
+
+
+@router.patch("/models/{model}/draft/node-types/{key}")
+async def change_node(
+    graph: str, model: str, key: uuid.UUID, body: NodeTypePatch, _: AdminPrincipal, database: DatabaseDep
+) -> ModelOut:
+    """Change a node type in the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await update_node_type(session, m, key, body)
+        return await _model_out(session, m)
+
+
+@router.delete("/models/{model}/draft/node-types/{key}")
+async def remove_node(graph: str, model: str, key: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Remove a node type from the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await remove_node_type(session, m, key)
+        return await _model_out(session, m)
+
+
+@router.post("/models/{model}/draft/edge-types", status_code=status.HTTP_201_CREATED)
+async def add_edge(graph: str, model: str, body: EdgeTypeIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Add an edge type to the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await add_edge_type(session, m, body)
+        return await _model_out(session, m)
+
+
+@router.patch("/models/{model}/draft/edge-types/{key}")
+async def change_edge(
+    graph: str, model: str, key: uuid.UUID, body: EdgeTypePatch, _: AdminPrincipal, database: DatabaseDep
+) -> ModelOut:
+    """Change an edge type in the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await update_edge_type(session, m, key, body)
+        return await _model_out(session, m)
+
+
+@router.delete("/models/{model}/draft/edge-types/{key}")
+async def remove_edge(graph: str, model: str, key: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Remove an edge type from the draft."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await remove_edge_type(session, m, key)
+        return await _model_out(session, m)
+
+
+@router.get("/models/{model}/draft/check")
+async def check(graph: str, model: str, request: Request, _: CurrentPrincipal, database: DatabaseDep) -> DraftCheck:
+    """The draft's staged changes, its issues and the database changes publishing would make."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await check_draft(session, await get_model(session, g, model), await _connector(request, session, g))
+
+
+@router.post("/models/{model}/publish")
+async def publish_draft(
+    graph: str, model: str, body: PublishIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+) -> ModelOut:
+    """Publish the draft: create its indexes and constraints, then make it active."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        m = await get_model(session, g, model)
+        await publish(
+            session,
+            m,
+            await _connector(request, session, g),
+            note=body.note,
+            drop_undeclared=body.drop_undeclared,
+            publisher_id=principal.user_id,
+        )
+        return await _model_out(session, m)
+
+
+# ── the global model ────────────────────────────────────────────────────────
+
+
+@router.get("/global-model")
+async def global_model(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> GlobalModelOut:
+    """Every model with its active version and draft, for the board."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return GlobalModelOut(models=[await _model_out(session, m) for m in await list_models(session, g)])

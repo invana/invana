@@ -1,11 +1,19 @@
 /**
  * Every route in Studio. Pages that need a signed-in user sit under `RequireAuth`.
  * Settings is not a route: it is a modal over any page (`settings/route.ts`).
+ * A route that wants a left section names it in its `handle` (`ShellHandle`).
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
+import { GlobalModelPage } from "@/model/GlobalModelPage";
+import { GraphsPage } from "@/model/GraphsPage";
+import { ModelNav } from "@/model/ModelNav";
+import { ModelPage } from "@/model/ModelPage";
+import { TypePage } from "@/model/TypePage";
 import { Home } from "./Home";
-import { Shell } from "./Shell";
+import { Shell, type ShellHandle } from "./Shell";
+
+const model: ShellHandle = { left: ModelNav };
 
 export const router = createBrowserRouter([
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },
@@ -14,7 +22,19 @@ export const router = createBrowserRouter([
 		children: [
 			{
 				element: <Shell />,
-				children: [{ index: true, element: <Home /> }],
+				children: [
+					{ index: true, element: <Home /> },
+					{ path: "model", element: <GraphsPage /> },
+					{
+						path: "g/:graph/model",
+						handle: model,
+						children: [
+							{ index: true, element: <GlobalModelPage /> },
+							{ path: "models/:model", element: <ModelPage /> },
+							{ path: "models/:model/types/:type", element: <TypePage /> },
+						],
+					},
+				],
 			},
 		],
 	},

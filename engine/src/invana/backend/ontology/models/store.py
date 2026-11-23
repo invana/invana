@@ -1,0 +1,365 @@
+"""``ModelStore`` functions: models, their versions, and edits to a draft.
+
+Only a draft changes. Starting one copies the active version's types with their
+lineage keys, so a diff against the active version shows exactly what was
+staged. Edge type ends are given by node type **name** on the way in (what a
+person or an assistant writes) and stored by key. Every function takes the
+caller's session and leaves committing to it::
+
+    model = await create_model(session, graph, name="AirRoutes")       # with an empty draft, v1
+    await add_node_type(session, model, NodeTypeIn(name="airport", properties=[...]))
+    content = await version_content(session, await draft_version(session, model))
+"""
+
+import re
+import uuid
+
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
+from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.errors import VersionNotDraft
+from invana.backend.ontology.models.base import (
+    NAME,
+    Content,
+    EdgeType,
+    EdgeTypeShape,
+    Model,
+    ModelVersion,
+    NodeType,
+    NodeTypeShape,
+    Property,
+    VersionState,
+    dump_properties,
+)
+
+
+class NodeTypeIn(BaseModel):
+    """A node type to add to a draft."""
+
+    name: str = Field(pattern=NAME)
+    label: str | None = None
+    description: str = ""
+    properties: list[Property] = []
+
+
+class NodeTypePatch(BaseModel):
+    """What to change on a draft's node type; a field left out stays."""
+
+    name: str | None = Field(default=None, pattern=NAME)
+    label: str | None = None
+    description: str | None = None
+    properties: list[Property] | None = None
+
+
+class EdgeTypeIn(BaseModel):
+    """An edge type to add to a draft, its ends by node type name."""
+
+    name: str = Field(pattern=NAME)
+    type: str | None = None
+    source: str
+    target: str
+    description: str = ""
+    properties: list[Property] = []
+
+
+class EdgeTypePatch(BaseModel):
+    """What to change on a draft's edge type; a field left out stays."""
+
+    name: str | None = Field(default=None, pattern=NAME)
+    type: str | None = None
+    source: str | None = None
+    target: str | None = None
+    description: str | None = None
+    properties: list[Property] | None = None
+
+
+class ModelDraft(BaseModel):
+    """A whole model as data: what an import, a starter or the data drafts."""
+
+    name: str = Field(pattern=NAME)
+    description: str = ""
+    node_types: list[NodeTypeIn] = []
+    edge_types: list[EdgeTypeIn] = []
+
+
+# ── models ──────────────────────────────────────────────────────────────────
+
+
+async def _flush(session: AsyncSession, message: str) -> None:
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        raise Conflict(message) from error
+
+
+def check_model_name(name: str) -> None:
+    """Refuse a model name that is not an identifier, in words a person can act on."""
+    if not re.fullmatch(NAME, name):
+        raise ValidationFailed(
+            f"{name!r} is not a model name: use up to 63 letters, digits or '_', "
+            "starting with a letter or '_' (AirRoutes, fleet_v2)."
+        )
+
+
+async def create_model(session: AsyncSession, graph: Graph, *, name: str, description: str = "") -> Model:
+    """Create a model in ``graph`` with an empty draft, v1."""
+    check_model_name(name)
+    model = Model(graph_id=graph.id, name=name, description=description)
+    session.add(model)
+    await _flush(session, f"{graph.name} already has a model named {name!r}.")
+    session.add(ModelVersion(model_id=model.id, number=1, state=VersionState.DRAFT))
+    await session.flush()
+    return model
+
+
+async def create_model_from_draft(session: AsyncSession, graph: Graph, draft: ModelDraft) -> Model:
+    """Create a model whose v1 draft holds ``draft``'s types."""
+    model = await create_model(session, graph, name=draft.name, description=draft.description)
+    for node_type in draft.node_types:
+        await add_node_type(session, model, node_type)
+    for edge_type in draft.edge_types:
+        await add_edge_type(session, model, edge_type)
+    return model
+
+
+async def list_models(session: AsyncSession, graph: Graph) -> list[Model]:
+    """Every model in ``graph``, by name."""
+    return list(await session.scalars(select(Model).where(Model.graph_id == graph.id).order_by(Model.name)))
+
+
+async def get_model(session: AsyncSession, graph: Graph, name: str) -> Model:
+    """The model named ``name`` in ``graph``, or ``NotFound``."""
+    model = await session.scalar(select(Model).where(Model.graph_id == graph.id, Model.name == name))
+    if model is None:
+        raise NotFound(f"{graph.name} has no model named {name!r}.")
+    return model
+
+
+async def update_model(
+    session: AsyncSession, graph: Graph, name: str, *, new_name: str | None = None, description: str | None = None
+) -> Model:
+    """Rename a model or change its description."""
+    model = await get_model(session, graph, name)
+    if new_name is not None:
+        check_model_name(new_name)
+        model.name = new_name
+    if description is not None:
+        model.description = description
+    await _flush(session, f"{graph.name} already has a model named {new_name!r}.")
+    return model
+
+
+async def delete_model(session: AsyncSession, graph: Graph, name: str) -> Model:
+    """Delete a model with every version."""
+    model = await get_model(session, graph, name)
+    await session.delete(model)
+    return model
+
+
+# ── versions ────────────────────────────────────────────────────────────────
+
+
+async def list_versions(session: AsyncSession, model: Model) -> list[ModelVersion]:
+    """Every version of ``model``, newest first."""
+    query = select(ModelVersion).where(ModelVersion.model_id == model.id).order_by(ModelVersion.number.desc())
+    return list(await session.scalars(query))
+
+
+async def get_version(session: AsyncSession, model: Model, number: int) -> ModelVersion:
+    """Version ``number`` of ``model``, or ``NotFound``."""
+    version = await session.scalar(
+        select(ModelVersion).where(ModelVersion.model_id == model.id, ModelVersion.number == number)
+    )
+    if version is None:
+        raise NotFound(f"{model.name} has no v{number}.")
+    return version
+
+
+async def _in_state(session: AsyncSession, model: Model, state: VersionState) -> ModelVersion | None:
+    return await session.scalar(
+        select(ModelVersion).where(ModelVersion.model_id == model.id, ModelVersion.state == state)
+    )
+
+
+async def active_version(session: AsyncSession, model: Model) -> ModelVersion | None:
+    """The version the rest of Invana reads, if one is published."""
+    return await _in_state(session, model, VersionState.ACTIVE)
+
+
+async def draft_version(session: AsyncSession, model: Model) -> ModelVersion | None:
+    """The version being edited, if there is one."""
+    return await _in_state(session, model, VersionState.DRAFT)
+
+
+async def require_draft(session: AsyncSession, model: Model) -> ModelVersion:
+    """The draft, or ``VersionNotDraft`` when the model has none."""
+    draft = await draft_version(session, model)
+    if draft is None:
+        raise VersionNotDraft(f"{model.name} has no draft; start one to change it.")
+    return draft
+
+
+async def version_content(session: AsyncSession, version: ModelVersion) -> Content:
+    """A version's node and edge types, by name."""
+    nodes = await session.scalars(select(NodeType).where(NodeType.version_id == version.id).order_by(NodeType.name))
+    edges = await session.scalars(select(EdgeType).where(EdgeType.version_id == version.id).order_by(EdgeType.name))
+    return Content(node_types=[n.shape() for n in nodes], edge_types=[e.shape() for e in edges])
+
+
+async def start_draft(session: AsyncSession, model: Model) -> ModelVersion:
+    """Start a draft as a copy of the active version, keys kept; a model has one draft at most."""
+    if await draft_version(session, model) is not None:
+        raise Conflict(f"{model.name} already has a draft.")
+    active = await active_version(session, model)
+    number = (await session.scalar(select(func.max(ModelVersion.number)).where(ModelVersion.model_id == model.id))) or 0
+    draft = ModelVersion(model_id=model.id, number=number + 1, state=VersionState.DRAFT)
+    session.add(draft)
+    await session.flush()
+    if active is not None:
+        content = await version_content(session, active)
+        for n in content.node_types:
+            session.add(_node_row(draft, n))
+        for e in content.edge_types:
+            session.add(_edge_row(draft, e))
+        await session.flush()
+    return draft
+
+
+async def discard_draft(session: AsyncSession, model: Model) -> None:
+    """Delete the draft and everything staged in it."""
+    await session.delete(await require_draft(session, model))
+    await session.flush()
+
+
+# ── editing the draft ───────────────────────────────────────────────────────
+
+
+def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
+    return NodeType(
+        version_id=version.id,
+        key=shape.key,
+        name=shape.name,
+        label=shape.label,
+        description=shape.description,
+        properties=dump_properties(shape.properties),
+    )
+
+
+def _edge_row(version: ModelVersion, shape: EdgeTypeShape) -> EdgeType:
+    return EdgeType(
+        version_id=version.id,
+        key=shape.key,
+        name=shape.name,
+        type=shape.type,
+        source_key=shape.source_key,
+        target_key=shape.target_key,
+        description=shape.description,
+        properties=dump_properties(shape.properties),
+    )
+
+
+async def _node_type(session: AsyncSession, draft: ModelVersion, key: uuid.UUID) -> NodeType:
+    row = await session.scalar(select(NodeType).where(NodeType.version_id == draft.id, NodeType.key == key))
+    if row is None:
+        raise NotFound("The draft has no such node type.")
+    return row
+
+
+async def _edge_type(session: AsyncSession, draft: ModelVersion, key: uuid.UUID) -> EdgeType:
+    row = await session.scalar(select(EdgeType).where(EdgeType.version_id == draft.id, EdgeType.key == key))
+    if row is None:
+        raise NotFound("The draft has no such edge type.")
+    return row
+
+
+async def _node_key(session: AsyncSession, draft: ModelVersion, name: str) -> uuid.UUID:
+    key = await session.scalar(select(NodeType.key).where(NodeType.version_id == draft.id, NodeType.name == name))
+    if key is None:
+        raise ValidationFailed(f"The draft has no node type named {name!r}.")
+    return key
+
+
+async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -> NodeTypeShape:
+    """Add a node type to the draft."""
+    draft = await require_draft(session, model)
+    shape = NodeTypeShape(name=data.name, label=data.label, description=data.description, properties=data.properties)
+    session.add(_node_row(draft, shape))
+    await _flush(session, f"The draft already has a type named {data.name!r}.")
+    return shape
+
+
+async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, patch: NodeTypePatch) -> NodeTypeShape:
+    """Change a node type in the draft."""
+    row = await _node_type(session, await require_draft(session, model), key)
+    if patch.name is not None:
+        row.name = patch.name
+    if "label" in patch.model_fields_set:
+        row.label = patch.label
+    if patch.description is not None:
+        row.description = patch.description
+    if patch.properties is not None:
+        row.properties = dump_properties(patch.properties)
+    await _flush(session, f"The draft already has a type named {patch.name!r}.")
+    return row.shape()
+
+
+async def remove_node_type(session: AsyncSession, model: Model, key: uuid.UUID) -> None:
+    """Remove a node type from the draft; refused while an edge type joins it."""
+    draft = await require_draft(session, model)
+    row = await _node_type(session, draft, key)
+    joined = await session.scalars(
+        select(EdgeType.name).where(
+            EdgeType.version_id == draft.id, (EdgeType.source_key == key) | (EdgeType.target_key == key)
+        )
+    )
+    names = sorted(joined)
+    if names:
+        raise ValidationFailed(f"{row.name} is joined by {', '.join(names)}; remove those edge types first.")
+    await session.delete(row)
+    await session.flush()
+
+
+async def add_edge_type(session: AsyncSession, model: Model, data: EdgeTypeIn) -> EdgeTypeShape:
+    """Add an edge type to the draft, between two of its node types."""
+    draft = await require_draft(session, model)
+    shape = EdgeTypeShape(
+        name=data.name,
+        type=data.type,
+        source_key=await _node_key(session, draft, data.source),
+        target_key=await _node_key(session, draft, data.target),
+        description=data.description,
+        properties=data.properties,
+    )
+    session.add(_edge_row(draft, shape))
+    await _flush(session, f"The draft already has an edge type named {data.name!r}.")
+    return shape
+
+
+async def update_edge_type(session: AsyncSession, model: Model, key: uuid.UUID, patch: EdgeTypePatch) -> EdgeTypeShape:
+    """Change an edge type in the draft."""
+    draft = await require_draft(session, model)
+    row = await _edge_type(session, draft, key)
+    if patch.name is not None:
+        row.name = patch.name
+    if "type" in patch.model_fields_set:
+        row.type = patch.type
+    if patch.source is not None:
+        row.source_key = await _node_key(session, draft, patch.source)
+    if patch.target is not None:
+        row.target_key = await _node_key(session, draft, patch.target)
+    if patch.description is not None:
+        row.description = patch.description
+    if patch.properties is not None:
+        row.properties = dump_properties(patch.properties)
+    await _flush(session, f"The draft already has an edge type named {patch.name!r}.")
+    return row.shape()
+
+
+async def remove_edge_type(session: AsyncSession, model: Model, key: uuid.UUID) -> None:
+    """Remove an edge type from the draft."""
+    await session.delete(await _edge_type(session, await require_draft(session, model), key))
+    await session.flush()

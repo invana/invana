@@ -48,6 +48,7 @@ class Capability(StrEnum):
     SCHEMA = "schema"
     SAMPLE = "sample"
     NEIGHBOURS = "neighbours"
+    INDEXES = "indexes"  # lists, creates and drops indexes and constraints
 
 
 class ManifestLinks(BaseModel):

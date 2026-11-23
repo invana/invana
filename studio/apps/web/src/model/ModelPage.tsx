@@ -1,0 +1,487 @@
+/**
+ * One model: its version state and actions, then Board (its types alone on the
+ * schema board), Types (node and edge types as tables) and Versions (history
+ * and a diff). The tab is in the URL (`?tab=`), Board by default.
+ */
+import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
+import {
+	Badge,
+	Button,
+	EmptyState,
+	Spinner,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+	Tabs,
+	TabsList,
+	TabsTrigger,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { useAuth } from "@invana-studio/auth";
+import { Download, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { drawnVersion, hueOf, modelBoard } from "./board";
+import { PublishDialog } from "./PublishDialog";
+import { modelPaths } from "./paths";
+import {
+	downloadLinkML,
+	type ModelInfo,
+	useDraft,
+	useDraftCheck,
+	useModel,
+	useVersionDiff,
+	useVersions,
+} from "./queries";
+import { TypeCard } from "./TypeCard";
+import { EdgeTypeDialog, NodeTypeDialog } from "./TypeDialogs";
+
+const TONE = {
+	added: "success",
+	changed: "warning",
+	removed: "destructive",
+} as const;
+type Tab = "board" | "types" | "versions";
+
+function Header({
+	graph,
+	model,
+	admin,
+}: {
+	graph: string;
+	model: ModelInfo;
+	admin: boolean;
+}) {
+	const draft = useDraft(graph, model.name);
+	const [publishing, setPublishing] = useState(false);
+	return (
+		<div className="flex flex-wrap items-start gap-4">
+			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+				<div className="flex items-center gap-2.5">
+					<span
+						aria-hidden
+						className="size-3 rounded-full"
+						style={{ background: `var(--color-data-${hueOf(model.name)})` }}
+					/>
+					<h1 className="text-heading">{model.name}</h1>
+					{model.active && <Badge tone="success">v{model.active} active</Badge>}
+					{model.draft && (
+						<Badge tone="warning">
+							v{model.draft} draft · {model.staged} staged
+						</Badge>
+					)}
+				</div>
+				{model.description && (
+					<p className="text-muted-foreground">{model.description}</p>
+				)}
+			</div>
+			<div className="flex items-center gap-2">
+				<Button
+					variant="ghost"
+					size="sm"
+					onClick={() => void downloadLinkML(graph, model.name)}
+				>
+					<Download /> Export LinkML
+				</Button>
+				{admin && !model.draft && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => draft.mutate({ op: "start" })}
+						disabled={draft.isPending}
+					>
+						Start a draft
+					</Button>
+				)}
+				{admin && model.draft && model.active && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => draft.mutate({ op: "discard" })}
+						disabled={draft.isPending}
+					>
+						Discard draft
+					</Button>
+				)}
+				{admin && model.draft && (
+					<Button size="sm" onClick={() => setPublishing(true)}>
+						Review and publish v{model.draft}
+					</Button>
+				)}
+			</div>
+			{draft.isError && (
+				<p role="alert" className="w-full text-destructive text-sm">
+					{problemMessage(draft.error)}
+				</p>
+			)}
+			{model.draft && (
+				<PublishDialog
+					graph={graph}
+					model={model}
+					open={publishing}
+					onOpenChange={setPublishing}
+				/>
+			)}
+		</div>
+	);
+}
+
+function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
+	const data = useMemo(() => modelBoard(model), [model]);
+	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
+	const type = selected?.kind === "node" ? selected.id.split(".")[1] : null;
+	if (data.nodes.length === 0)
+		return (
+			<EmptyState
+				title="No types yet"
+				description="Add node types on the Types tab."
+			/>
+		);
+	return (
+		<div className="relative h-full min-h-[480px]">
+			<SchemaBoard
+				data={data}
+				initialDetail="low"
+				selected={selected}
+				onSelect={setSelected}
+				theme="tokens"
+			/>
+			{type && (
+				<TypeCard
+					graph={graph}
+					model={model}
+					type={type}
+					onClose={() => setSelected(null)}
+				/>
+			)}
+		</div>
+	);
+}
+
+function TypesTab({
+	graph,
+	model,
+	admin,
+}: {
+	graph: string;
+	model: ModelInfo;
+	admin: boolean;
+}) {
+	const version = drawnVersion(model);
+	const editable = admin && model.draft !== null;
+	const check = useDraftCheck(graph, model.name, model.draft !== null);
+	const draft = useDraft(graph, model.name);
+	const [adding, setAdding] = useState<"node" | "edge" | null>(null);
+	const staged = (name: string) =>
+		check.data?.staged.filter(
+			(c) => c.where === name || c.where.startsWith(`${name}.`),
+		) ?? [];
+	const stagedText = (name: string) => {
+		const changes = staged(name);
+		return changes.length ? `${changes.length} staged` : "—";
+	};
+	if (!version) return null;
+
+	return (
+		<div className="flex flex-col gap-6">
+			<section className="flex flex-col gap-2">
+				<div className="flex items-center gap-2">
+					<h2 className="font-semibold">Node types</h2>
+					<span className="text-muted-foreground text-sm">
+						{version.node_types.length}
+					</span>
+					<span className="flex-1" />
+					{editable && (
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setAdding("node")}
+						>
+							<Plus /> Add node type
+						</Button>
+					)}
+				</div>
+				<div className="rounded-control border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Type</TableHead>
+								<TableHead>Label in DB</TableHead>
+								<TableHead>Key</TableHead>
+								<TableHead>Properties</TableHead>
+								<TableHead>In the draft</TableHead>
+								{editable && <TableHead className="w-10" />}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{version.node_types.map((t) => (
+								<TableRow key={t.key}>
+									<TableCell>
+										<Link
+											to={modelPaths.type(graph, model.name, t.key)}
+											className="font-semibold hover:underline"
+										>
+											{t.name}
+										</Link>
+									</TableCell>
+									<TableCell className="font-mono text-muted-foreground">
+										{t.label}
+									</TableCell>
+									<TableCell>
+										{t.properties.find((p) => p.key)?.name ?? "—"}
+									</TableCell>
+									<TableCell>{t.properties.length}</TableCell>
+									<TableCell
+										className={
+											staged(t.name).length
+												? "text-warning"
+												: "text-muted-foreground"
+										}
+									>
+										{stagedText(t.name)}
+									</TableCell>
+									{editable && (
+										<TableCell>
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												aria-label={`Remove ${t.name}`}
+												onClick={() =>
+													draft.mutate({ op: "remove-node", key: t.key })
+												}
+											>
+												<Trash2 />
+											</Button>
+										</TableCell>
+									)}
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
+			</section>
+
+			<section className="flex flex-col gap-2">
+				<div className="flex items-center gap-2">
+					<h2 className="font-semibold">Edge types</h2>
+					<span className="text-muted-foreground text-sm">
+						{version.edge_types.length}
+					</span>
+					<span className="flex-1" />
+					{editable && (
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setAdding("edge")}
+							disabled={version.node_types.length === 0}
+						>
+							<Plus /> Add edge type
+						</Button>
+					)}
+				</div>
+				<div className="rounded-control border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Type</TableHead>
+								<TableHead>Type in DB</TableHead>
+								<TableHead>From → to</TableHead>
+								<TableHead>Properties</TableHead>
+								<TableHead>In the draft</TableHead>
+								{editable && <TableHead className="w-10" />}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{version.edge_types.map((e) => (
+								<TableRow key={e.key}>
+									<TableCell className="font-semibold">{e.name}</TableCell>
+									<TableCell className="font-mono text-muted-foreground">
+										{e.type}
+									</TableCell>
+									<TableCell>
+										{e.source} → {e.target}
+									</TableCell>
+									<TableCell>{e.properties.length}</TableCell>
+									<TableCell
+										className={
+											staged(e.name).length
+												? "text-warning"
+												: "text-muted-foreground"
+										}
+									>
+										{stagedText(e.name)}
+									</TableCell>
+									{editable && (
+										<TableCell>
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												aria-label={`Remove ${e.name}`}
+												onClick={() =>
+													draft.mutate({ op: "remove-edge", key: e.key })
+												}
+											>
+												<Trash2 />
+											</Button>
+										</TableCell>
+									)}
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
+			</section>
+			{draft.isError && (
+				<p role="alert" className="text-destructive text-sm">
+					{problemMessage(draft.error)}
+				</p>
+			)}
+			<NodeTypeDialog
+				graph={graph}
+				model={model}
+				open={adding === "node"}
+				onOpenChange={(o) => !o && setAdding(null)}
+			/>
+			<EdgeTypeDialog
+				graph={graph}
+				model={model}
+				open={adding === "edge"}
+				onOpenChange={(o) => !o && setAdding(null)}
+			/>
+		</div>
+	);
+}
+
+function VersionsTab({ graph, model }: { graph: string; model: ModelInfo }) {
+	const versions = useVersions(graph, model.name);
+	const [picked, setPicked] = useState<number | null>(null);
+	const shown = picked ?? model.active ?? model.draft;
+	const diff = useVersionDiff(graph, model.name, shown);
+	const pickedVersion = versions.data?.find((v) => v.number === shown);
+
+	return (
+		<div className="flex flex-wrap gap-6">
+			<ul className="flex w-full max-w-sm flex-col divide-y rounded-control border">
+				{versions.data?.map((v) => (
+					<li key={v.number}>
+						<button
+							type="button"
+							onClick={() => setPicked(v.number)}
+							className={`flex w-full flex-col gap-1 p-3 text-left hover:bg-accent ${v.number === shown ? "bg-accent shadow-[inset_2px_0_0_var(--color-primary)]" : ""}`}
+						>
+							<span className="flex items-center gap-2">
+								<span className="font-semibold">v{v.number}</span>
+								<Badge
+									tone={
+										v.state === "active"
+											? "success"
+											: v.state === "draft"
+												? "warning"
+												: "muted"
+									}
+								>
+									{v.state}
+								</Badge>
+							</span>
+							{v.note && <span>{v.note}</span>}
+							<span className="text-muted-foreground text-sm">
+								{v.published_at
+									? `published by ${v.published_by ?? "someone"} · ${new Date(v.published_at).toLocaleString()}`
+									: `started ${new Date(v.created_at).toLocaleString()}`}
+							</span>
+						</button>
+					</li>
+				))}
+			</ul>
+			<section className="flex min-w-0 flex-1 flex-col gap-2">
+				<h2 className="font-semibold">
+					v{shown} against {shown && shown > 1 ? `v${shown - 1}` : "nothing"}
+					{pickedVersion && (
+						<span className="ml-2 font-normal text-muted-foreground text-sm">
+							{diff.data?.length ?? 0} changes
+						</span>
+					)}
+				</h2>
+				<div className="rounded-control border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Change</TableHead>
+								<TableHead>Where</TableHead>
+								<TableHead>Before</TableHead>
+								<TableHead>After</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{diff.data?.map((c) => (
+								<TableRow key={`${c.kind}:${c.where}`}>
+									<TableCell>
+										<Badge tone={TONE[c.kind]}>{c.kind}</Badge>
+									</TableCell>
+									<TableCell className="font-semibold">{c.where}</TableCell>
+									<TableCell className="text-muted-foreground">
+										{c.before ?? "—"}
+									</TableCell>
+									<TableCell>{c.after ?? "—"}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
+			</section>
+		</div>
+	);
+}
+
+export function ModelPage() {
+	const { graph = "", model: name = "" } = useParams();
+	const [params, setParams] = useSearchParams();
+	const { user } = useAuth();
+	const admin = user?.role === "admin";
+	const model = useModel(graph, name);
+	const tab = (params.get("tab") as Tab | null) ?? "board";
+
+	if (model.isPending)
+		return (
+			<div className="flex h-full items-center justify-center">
+				<Spinner />
+			</div>
+		);
+	if (model.isError)
+		return (
+			<p role="alert" className="p-6 text-destructive">
+				{problemMessage(model.error)}
+			</p>
+		);
+
+	return (
+		<div className="flex h-full flex-col">
+			<div className="flex flex-col gap-3 border-b px-6 pt-5">
+				<Header graph={graph} model={model.data} admin={admin} />
+				<Tabs value={tab} onValueChange={(v) => setParams({ tab: v })}>
+					<TabsList>
+						<TabsTrigger value="board">Board</TabsTrigger>
+						<TabsTrigger value="types">Types</TabsTrigger>
+						<TabsTrigger value="versions">Versions</TabsTrigger>
+					</TabsList>
+				</Tabs>
+			</div>
+			<div
+				className={
+					tab === "board"
+						? "min-h-0 flex-1"
+						: "min-h-0 flex-1 overflow-auto p-6"
+				}
+			>
+				{tab === "board" && <BoardTab graph={graph} model={model.data} />}
+				{tab === "types" && (
+					<TypesTab graph={graph} model={model.data} admin={admin} />
+				)}
+				{tab === "versions" && <VersionsTab graph={graph} model={model.data} />}
+			</div>
+		</div>
+	);
+}

@@ -1,0 +1,82 @@
+id: https://invana.io/models/AirRoutes
+name: AirRoutes
+description: Airports, the countries and continents they sit in, and the routes flown between them.
+prefixes:
+  linkml: https://w3id.org/linkml/
+imports:
+  - linkml:types
+default_range: string
+classes:
+  airport:
+    description: An airport, keyed by its IATA code.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        annotations:
+          invana_index: range
+      icao:
+        range: string
+        annotations:
+          invana_unique: true
+      desc:
+        range: string
+        description: The airport's name.
+        annotations:
+          invana_index: text
+      city:
+        range: string
+      country:
+        range: string
+      region:
+        range: string
+      lat:
+        range: float
+      lon:
+        range: float
+      runways:
+        range: integer
+      elev:
+        range: integer
+  country:
+    description: A country airports sit in.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+      desc:
+        range: string
+  continent:
+    description: A continent and the airports on it.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+      desc:
+        range: string
+  route:
+    description: A route flown from one airport to another.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: airport
+        required: true
+      object:
+        range: airport
+        required: true
+      dist:
+        range: integer
+        description: Distance in miles.
+  contains:
+    description: A continent contains an airport.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: continent
+        required: true
+      object:
+        range: airport
+        required: true

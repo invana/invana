@@ -1,0 +1,348 @@
+/**
+ * Graphs, models, versions, the draft and publishing, through the engine.
+ *
+ * Every write returns the changed model, which is put straight into the cache,
+ * so the board and the tables redraw without a second request. Every call
+ * throws the engine's problem body on failure; show it with `problemMessage`.
+ */
+import type { components } from "@invana-studio/api-client";
+import {
+	type QueryClient,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { api } from "@/app/session";
+
+export type GraphInfo = components["schemas"]["GraphOut"];
+export type ModelInfo = components["schemas"]["ModelOut"];
+export type ModelSummary = components["schemas"]["ModelSummaryOut"];
+export type VersionContent = components["schemas"]["VersionContentOut"];
+export type VersionInfo = components["schemas"]["VersionOut"];
+export type NodeTypeInfo = components["schemas"]["NodeTypeOut"];
+export type EdgeTypeInfo = components["schemas"]["EdgeTypeOut"];
+export type Property = components["schemas"]["Property"];
+
+/** A property with every field the engine defaults filled in, as a request body needs it. */
+export function newProperty(
+	partial: Partial<Property> & { name: string },
+): Property {
+	return {
+		property: null,
+		range: "string",
+		values: [],
+		key: false,
+		required: false,
+		unique: false,
+		multivalued: false,
+		index: "none",
+		constraint: null,
+		role: "none",
+		description: "",
+		...partial,
+	};
+}
+export type Change = components["schemas"]["Change"];
+export type DraftCheck = components["schemas"]["DraftCheck"];
+export type Starter = components["schemas"]["Starter"];
+
+async function unwrap<T>(
+	call: Promise<{ data?: T; error?: unknown }>,
+): Promise<T> {
+	const { data, error } = await call;
+	if (error !== undefined) throw error;
+	return data as T;
+}
+
+export const modelKeys = {
+	graphs: ["graphs"] as const,
+	graph: (graph: string) => ["graphs", graph] as const,
+	models: (graph: string) => ["graphs", graph, "models"] as const,
+	model: (graph: string, model: string) =>
+		["graphs", graph, "models", model] as const,
+	global: (graph: string) => ["graphs", graph, "global-model"] as const,
+};
+
+const path = (graph: string, model?: string) => ({
+	params: { path: { graph, model: model ?? "" } },
+});
+
+/** Put a changed model in the cache and mark the lists around it stale. */
+function settle(queries: QueryClient, graph: string, model: ModelInfo) {
+	queries.setQueryData(modelKeys.model(graph, model.name), model);
+	void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
+	void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
+	void queries.invalidateQueries({ queryKey: modelKeys.graphs });
+}
+
+// ── graphs ──────────────────────────────────────────────────────────────────
+
+export function useGraphs() {
+	return useQuery({
+		queryKey: modelKeys.graphs,
+		queryFn: () => unwrap(api.GET("/api/graphs")),
+	});
+}
+
+export function useGraph(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.graph(graph),
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}", { params: { path: { graph } } })),
+	});
+}
+
+export function useCreateGraph() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (body: { name: string; connection_id: string }) =>
+			unwrap(api.POST("/api/graphs", { body: { description: "", ...body } })),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.graphs }),
+	});
+}
+
+// ── models ──────────────────────────────────────────────────────────────────
+
+export function useModels(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.models(graph),
+		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/models", path(graph))),
+	});
+}
+
+export function useModel(graph: string, model: string) {
+	return useQuery({
+		queryKey: modelKeys.model(graph, model),
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}/models/{model}", path(graph, model))),
+	});
+}
+
+export function useGlobalModel(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.global(graph),
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}/global-model", path(graph))),
+	});
+}
+
+export function useStarters(graph: string) {
+	return useQuery({
+		queryKey: ["graphs", graph, "starters"],
+		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/starters", path(graph))),
+	});
+}
+
+/** A new model: empty, from a starter, or from a LinkML file. */
+export function useCreateModel(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (
+			input:
+				| { from: "blank"; name: string; description: string }
+				| { from: "starter"; starter: string }
+				| { from: "linkml"; linkml: string },
+		) => {
+			if (input.from === "starter")
+				return unwrap(
+					api.POST("/api/graphs/{graph}/models/from-starter/{name}", {
+						params: { path: { graph, name: input.starter } },
+					}),
+				);
+			if (input.from === "linkml")
+				return unwrap(
+					api.POST("/api/graphs/{graph}/models/import", {
+						...path(graph),
+						body: { linkml: input.linkml },
+					}),
+				);
+			return unwrap(
+				api.POST("/api/graphs/{graph}/models", {
+					...path(graph),
+					body: { name: input.name, description: input.description },
+				}),
+			);
+		},
+		onSuccess: (model) => settle(queries, graph, model),
+	});
+}
+
+// ── versions ────────────────────────────────────────────────────────────────
+
+export function useVersions(graph: string, model: string) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "versions"],
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/versions",
+					path(graph, model),
+				),
+			),
+	});
+}
+
+export function useVersionDiff(
+	graph: string,
+	model: string,
+	number: number | null,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "diff", number],
+		enabled: number !== null,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/models/{model}/versions/{number}/diff", {
+					params: { path: { graph, model, number: number ?? 1 } },
+				}),
+			),
+	});
+}
+
+/** The draft's staged changes, its issues and the database changes publishing would make. */
+export function useDraftCheck(graph: string, model: string, enabled: boolean) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "check"],
+		enabled,
+		staleTime: 0,
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/draft/check",
+					path(graph, model),
+				),
+			),
+	});
+}
+
+// ── the draft ───────────────────────────────────────────────────────────────
+
+export type DraftEdit =
+	| { op: "start" }
+	| { op: "discard" }
+	| { op: "add-node"; body: components["schemas"]["NodeTypeIn"] }
+	| {
+			op: "change-node";
+			key: string;
+			body: components["schemas"]["NodeTypePatch"];
+	  }
+	| { op: "remove-node"; key: string }
+	| { op: "add-edge"; body: components["schemas"]["EdgeTypeIn"] }
+	| {
+			op: "change-edge";
+			key: string;
+			body: components["schemas"]["EdgeTypePatch"];
+	  }
+	| { op: "remove-edge"; key: string }
+	| { op: "publish"; note: string; drop_undeclared: boolean };
+
+/** Every change to a model's draft, and publishing it. */
+export function useDraft(graph: string, model: string) {
+	const queries = useQueryClient();
+	const at = path(graph, model);
+	const keyed = (key: string) => ({
+		params: { path: { graph, model, key } },
+	});
+	return useMutation({
+		mutationFn: async (edit: DraftEdit): Promise<ModelInfo | null> => {
+			switch (edit.op) {
+				case "start":
+					return unwrap(
+						api.POST("/api/graphs/{graph}/models/{model}/draft", at),
+					);
+				case "discard":
+					await unwrap(
+						api.DELETE("/api/graphs/{graph}/models/{model}/draft", at),
+					);
+					return null;
+				case "add-node":
+					return unwrap(
+						api.POST("/api/graphs/{graph}/models/{model}/draft/node-types", {
+							...at,
+							body: edit.body,
+						}),
+					);
+				case "change-node":
+					return unwrap(
+						api.PATCH(
+							"/api/graphs/{graph}/models/{model}/draft/node-types/{key}",
+							{ ...keyed(edit.key), body: edit.body },
+						),
+					);
+				case "remove-node":
+					return unwrap(
+						api.DELETE(
+							"/api/graphs/{graph}/models/{model}/draft/node-types/{key}",
+							keyed(edit.key),
+						),
+					);
+				case "add-edge":
+					return unwrap(
+						api.POST("/api/graphs/{graph}/models/{model}/draft/edge-types", {
+							...at,
+							body: edit.body,
+						}),
+					);
+				case "change-edge":
+					return unwrap(
+						api.PATCH(
+							"/api/graphs/{graph}/models/{model}/draft/edge-types/{key}",
+							{ ...keyed(edit.key), body: edit.body },
+						),
+					);
+				case "remove-edge":
+					return unwrap(
+						api.DELETE(
+							"/api/graphs/{graph}/models/{model}/draft/edge-types/{key}",
+							keyed(edit.key),
+						),
+					);
+				case "publish":
+					return unwrap(
+						api.POST("/api/graphs/{graph}/models/{model}/publish", {
+							...at,
+							body: { note: edit.note, drop_undeclared: edit.drop_undeclared },
+						}),
+					);
+			}
+		},
+		onSuccess: (changed) => {
+			if (changed) settle(queries, graph, changed);
+			else
+				void queries.invalidateQueries({
+					queryKey: modelKeys.model(graph, model),
+				});
+			void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
+			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
+		},
+	});
+}
+
+/** The LinkML export's URL for a version; fetched with the session token. */
+export async function downloadLinkML(
+	graph: string,
+	model: string,
+	version?: number,
+) {
+	const { data, error, response } = await api.GET(
+		"/api/graphs/{graph}/models/{model}/linkml",
+		{
+			params: { path: { graph, model }, query: { version } },
+			parseAs: "text",
+		},
+	);
+	if (error !== undefined) throw error;
+	const name =
+		/filename="([^"]+)"/.exec(
+			response.headers.get("content-disposition") ?? "",
+		)?.[1] ?? `${model}.yaml`;
+	const url = URL.createObjectURL(
+		new Blob([data as string], { type: "application/yaml" }),
+	);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = name;
+	link.click();
+	URL.revokeObjectURL(url);
+}

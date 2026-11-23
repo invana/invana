@@ -1,0 +1,96 @@
+"""Graphs: a named scope over one connection, and the models that describe it.
+
+A Graph is what Studio's Model and Explore products open (``airways``). It binds
+exactly one connection, and a connection serves at most one Graph. Every
+function takes the caller's session and leaves committing to it::
+
+    graph = await create_graph(session, name="airways", connection_id=connection.id)
+    graph = await get_graph(session, "airways")
+"""
+
+import re
+import uuid
+
+from sqlalchemy import ForeignKey, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.connectors.connections import Connection, get_connection
+from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
+
+NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
+
+
+class Graph(HasId, HasTimestamps, Base):
+    """A named scope over one connection."""
+
+    __tablename__ = "graphs"
+
+    name: Mapped[str] = mapped_column(unique=True)  # lowercase; in every URL
+    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"), unique=True)
+    description: Mapped[str] = mapped_column(default="")
+
+
+def _check_name(name: str) -> str:
+    name = name.strip().lower()
+    if not NAME_PATTERN.fullmatch(name):
+        raise ValidationFailed(
+            "A Graph name is 2 to 63 lowercase letters, digits, '_' or '-', starting with a letter or digit."
+        )
+    return name
+
+
+async def _flush(session: AsyncSession) -> None:
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        raise Conflict("That name is taken, or the connection already serves a Graph.") from error
+
+
+async def create_graph(session: AsyncSession, *, name: str, connection_id: uuid.UUID, description: str = "") -> Graph:
+    """Create a Graph over an existing connection."""
+    await get_connection(session, connection_id)
+    graph = Graph(name=_check_name(name), connection_id=connection_id, description=description)
+    session.add(graph)
+    await _flush(session)
+    return graph
+
+
+async def list_graphs(session: AsyncSession) -> list[Graph]:
+    """Every Graph, by name."""
+    return list(await session.scalars(select(Graph).order_by(Graph.name)))
+
+
+async def get_graph(session: AsyncSession, name: str) -> Graph:
+    """Return the Graph named ``name``, or raise ``NotFound``."""
+    graph = await session.scalar(select(Graph).where(Graph.name == name))
+    if graph is None:
+        raise NotFound(f"No Graph named {name!r}.")
+    return graph
+
+
+async def update_graph(
+    session: AsyncSession, name: str, *, new_name: str | None = None, description: str | None = None
+) -> Graph:
+    """Rename a Graph or change its description."""
+    graph = await get_graph(session, name)
+    if new_name is not None:
+        graph.name = _check_name(new_name)
+    if description is not None:
+        graph.description = description
+    await _flush(session)
+    return graph
+
+
+async def delete_graph(session: AsyncSession, name: str) -> Graph:
+    """Delete a Graph and, with it, its models; the connection stays."""
+    graph = await get_graph(session, name)
+    await session.delete(graph)
+    return graph
+
+
+async def graph_connection(session: AsyncSession, graph: Graph) -> Connection:
+    """The connection a Graph is over."""
+    return await get_connection(session, graph.connection_id)
