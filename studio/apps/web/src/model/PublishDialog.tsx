@@ -1,7 +1,8 @@
 /**
  * Publish a draft: what changes against the active version, why it cannot be
- * published yet if it cannot, and the indexes and constraints publishing
- * creates in the database. The version goes active only when every database
+ * published yet if it cannot, what the data holds against its rules (a repeat
+ * under a new unique constraint refuses; the rest only warn), and the indexes
+ * and constraints publishing creates in the database. The version goes active only when every database
  * change succeeds.
  */
 import { Checkbox, Label, Textarea } from "@invana/forms";
@@ -51,7 +52,10 @@ export function PublishDialog({
 	const plan = check.data?.indexes;
 	const changes =
 		(plan?.create.length ?? 0) + (drop ? (plan?.drop.length ?? 0) : 0);
-	const blocked = (check.data?.issues.length ?? 0) > 0;
+	const prechecks = check.data?.prechecks ?? [];
+	const refusals = prechecks.filter((c) => c.refuses);
+	const warnings = prechecks.filter((c) => !c.refuses);
+	const blocked = (check.data?.issues.length ?? 0) > 0 || refusals.length > 0;
 
 	const publish = () =>
 		draft.mutate(
@@ -116,13 +120,31 @@ export function PublishDialog({
 						{blocked && (
 							<section className="flex flex-col gap-2">
 								<Eyebrow>
-									Fix before publishing · {check.data.issues.length}
+									Fix before publishing ·{" "}
+									{check.data.issues.length + refusals.length}
 								</Eyebrow>
 								<ul className="flex flex-col gap-1 text-destructive text-sm">
 									{check.data.issues.map((i) => (
 										<li key={`${i.code}:${i.where}`}>{i.message}</li>
 									))}
+									{refusals.map((c) => (
+										<li key={`${c.rule}:${c.where}`}>{c.message}</li>
+									))}
 								</ul>
+							</section>
+						)}
+
+						{warnings.length > 0 && (
+							<section className="flex flex-col gap-2">
+								<Eyebrow>The data · {warnings.length}</Eyebrow>
+								<ul className="flex flex-col gap-1 text-sm text-warning">
+									{warnings.map((c) => (
+										<li key={`${c.rule}:${c.where}`}>{c.message}</li>
+									))}
+								</ul>
+								<p className="text-muted-foreground text-sm">
+									The database does not enforce these; publishing goes ahead.
+								</p>
 							</section>
 						)}
 

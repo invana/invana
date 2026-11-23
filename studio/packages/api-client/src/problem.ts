@@ -25,6 +25,7 @@ const USER_FACING = new Set([
 	"version.invalid",
 	"version.not_draft",
 	"publish.change_failed",
+	"publish.precheck_failed",
 ]);
 
 function isProblem(value: unknown): value is Problem {

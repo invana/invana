@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, SecretStr
 from invana.backend.connectors.sources.graph.base import (
     PROPERTY_SAMPLE,
     AppliedChanges,
+    Duplicates,
     Edge,
     GraphConnector,
     GraphSchema,
@@ -25,6 +26,7 @@ from invana.backend.connectors.sources.graph.base import (
     LabelInfo,
     Node,
     Subgraph,
+    ValueRule,
     plain,
 )
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
@@ -166,6 +168,28 @@ class CypherConnector(GraphConnector):
                 nodes.setdefault(record["m"].element_id, to_node(record["m"]))
                 edges.append(to_edge(record["r"]))
         return Subgraph(nodes=list(nodes.values()), edges=edges)
+
+    async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
+        held = " AND ".join(f"n.{quote(k)} IS NOT NULL" for k in keys)
+        values = ", ".join(f"n.{quote(k)}" for k in keys)
+        records = await self.run(
+            f"MATCH (n:{quote(label)}) WHERE {held} WITH [{values}] AS v, count(*) AS c WHERE c > 1 "
+            "RETURN count(v) AS values, coalesce(sum(c), 0) AS nodes"
+        )
+        return Duplicates(values=records[0]["values"], nodes=records[0]["nodes"])
+
+    async def violations(self, label: str, key: str, rule: ValueRule) -> int:
+        value = f"n.{quote(key)}"
+        where = {
+            "missing": f"{value} IS NULL",
+            "below": f"{value} < $bound",
+            "above": f"{value} > $bound",
+            "outside": f"{value} IS NOT NULL AND NOT {value} IN $values",
+        }[rule.kind]
+        records = await self.run(
+            f"MATCH (n:{quote(label)}) WHERE {where} RETURN count(n) AS c", bound=rule.bound, values=rule.values
+        )
+        return records[0]["c"]
 
     # ── indexes: Neo4j's syntax; a vendor with another one overrides these ──
 

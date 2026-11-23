@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.access.identity.models import User
-from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import GraphConnector
@@ -227,13 +226,11 @@ async def _summary(session: AsyncSession, model: Model) -> ModelSummaryOut:
 
 
 async def _connector(request: Request, session: AsyncSession, graph: Graph) -> GraphConnector | None:
-    """The Graph's connector when it manages indexes; ``None`` when indexes stay declared."""
+    """The Graph's connector, which counts the data for a publish; ``None`` when its kind is not installed."""
     connection = await graph_connection(session, graph)
     try:
-        installed = connector_registry.get(connection.kind)
+        connector_registry.get(connection.kind)
     except NotFound:
-        return None
-    if Capability.INDEXES not in installed.manifest.capabilities:
         return None
     pool: ConnectorPool = request.app.state.connector_pool
     connector = await pool.get(connection)

@@ -5,7 +5,7 @@ they run as fixed Groovy scripts with the label, keys and index name passed as
 bindings. A range or unique index is a composite index scoped to its vertex
 label; text and point need a mixed index backend (Elasticsearch, Solr, Lucene),
 which this connector does not set up, so they are refused. A unique index over
-data that already repeats is refused before it is built. An index on keys that
+data that already repeats is refused before it is built (``duplicates()``). An index on keys that
 already hold data is registered and reindexed before it is used.
 
 Its package's manifest names it; the engine imports it on first use.
@@ -45,16 +45,6 @@ mgmt = null
 try {
 mgmt = graph.openManagement()
 if (mgmt.getGraphIndex(indexName) != null) { mgmt.rollback(); return 'exists' }
-if (indexUnique) {
-  repeats = g.V().hasLabel(indexLabel).toList()
-    .groupBy { v -> indexKeys.collect { k -> v.property(k).isPresent() ? v.value(k) : null } }
-    .any { k, vs -> vs.size() > 1 && !k.contains(null) }
-  graph.tx().rollback()
-  if (repeats) {
-    mgmt.rollback()
-    throw new IllegalArgumentException('values of ' + indexKeys + ' repeat in ' + indexLabel)
-  }
-}
 vertexLabel = mgmt.getVertexLabel(indexLabel) ?: mgmt.makeVertexLabel(indexLabel).make()
 builder = mgmt.buildIndex(indexName, Vertex.class)
 fresh = true
@@ -175,6 +165,8 @@ class JanusGraphConnector(GremlinConnector):
             return
         if index.kind not in (IndexKind.RANGE, IndexKind.UNIQUE):
             raise ValidationFailed(f"A {index.kind.value} index in JanusGraph needs a mixed index backend.")
+        if index.kind == IndexKind.UNIQUE:
+            await self.refuse_repeats(index)
         await self.submit(
             CREATE,
             indexName=name,

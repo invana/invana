@@ -23,3 +23,10 @@ class PublishChangeFailed(InvanaError):
     status = 502
     code = "publish.change_failed"
     title = "Database change failed"
+
+
+class PublishPrecheckFailed(ValidationFailed):
+    """The data breaks a uniqueness constraint publish would create; nothing in the database changed."""
+
+    code = "publish.precheck_failed"
+    title = "Data breaks a constraint"

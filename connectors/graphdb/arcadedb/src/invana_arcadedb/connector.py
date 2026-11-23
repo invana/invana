@@ -7,7 +7,7 @@ itself (``airport[code]``); a range index is ``NOTUNIQUE``, a text index
 ``FULL_TEXT``; point indexes do not exist and are refused. An index needs its
 properties declared, so a missing one is declared with the type its first value
 has. ArcadeDB builds a unique index over repeating values by dropping the
-repeats, so repeats are looked for first and refuse the index instead.
+repeats, so ``duplicates()`` is asked first and a repeat refuses the index instead.
 
 Its package's manifest names it; the engine imports it on first use.
 """
@@ -120,14 +120,7 @@ class ArcadeDBConnector(GremlinConnector):
         for key, quoted in zip(index.keys, keys, strict=True):
             await self._declare(label, key, quoted, text=index.kind == IndexKind.TEXT)
         if index.kind == IndexKind.UNIQUE:
-            present = " AND ".join(f"{k} IS NOT NULL" for k in keys)
-            grouped = ", ".join(keys)
-            repeats = await self.sql(
-                f"SELECT FROM (SELECT {grouped}, count(*) AS n FROM {label} WHERE {present} GROUP BY {grouped})"
-                " WHERE n > 1 LIMIT 1"
-            )
-            if repeats:
-                raise ValidationFailed(f"Values of {', '.join(index.keys)} repeat in {index.label}.")
+            await self.refuse_repeats(index)
         await self.sql(f"CREATE INDEX ON {label} ({', '.join(keys)}) {CREATE_KIND[index.kind]}")
 
     async def _declare(self, label: str, key: str, quoted: str, *, text: bool) -> None:

@@ -1,8 +1,9 @@
-"""Graph connectors list, create and drop indexes and uniqueness constraints in real databases.
+"""Graph connectors list, create and drop indexes and uniqueness constraints in real databases,
+and count what a uniqueness constraint or a value rule would meet in the data.
 
 Runs against the compose ``test`` profile: Neo4j, Memgraph, JanusGraph and ArcadeDB
-manage indexes; TinkerGraph refuses. Each test loads a few ``IxPlace`` nodes,
-and removes them and every index it made afterwards.
+manage indexes; TinkerGraph refuses, and counts like the rest. Each test loads a
+few ``IxPlace`` nodes, and removes them and every index it made afterwards.
 """
 
 import asyncio
@@ -16,7 +17,7 @@ from gremlin_python.process.anonymous_traversal import traversal
 from neo4j import GraphDatabase
 
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.graph.base import IndexChange, IndexInfo, IndexKind
+from invana.backend.connectors.sources.graph.base import Duplicates, IndexChange, IndexInfo, IndexKind, ValueRule
 from invana.backend.core.errors import ValidationFailed
 
 LABEL = "IxPlace"
@@ -36,6 +37,7 @@ CONFIGS: dict[str, dict[str, Any]] = {
     },
 }
 KINDS = list(CONFIGS)
+COUNTING = {**CONFIGS, "tinkergraph": {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}}
 
 UNIQUE_CODE = IndexInfo(label=LABEL, keys=("code",), kind=IndexKind.UNIQUE)
 RANGE_CITY = IndexInfo(label=LABEL, keys=("city",), kind=IndexKind.RANGE)
@@ -44,8 +46,12 @@ RANGE_NAME = IndexInfo(label=LABEL, keys=("name",), kind=IndexKind.RANGE)
 
 def _load(kind: str, codes: list[str]) -> None:
     """Replace every ``IxPlace`` with one node per code."""
-    config = CONFIGS[kind]
-    rows = [{"code": c, "city": f"city-{i}", "name": f"place-{i}"} for i, c in enumerate(codes)]
+    _load_rows(kind, [{"code": c, "city": f"city-{i}", "name": f"place-{i}"} for i, c in enumerate(codes)])
+
+
+def _load_rows(kind: str, rows: list[dict[str, Any]]) -> None:
+    """Replace every ``IxPlace`` with one node per row; a key a row leaves out is not set."""
+    config = COUNTING[kind]
     if "uri" in config:
         auth = (config.get("username", "neo4j"), config["password"])
         with GraphDatabase.driver(config["uri"], auth=auth) as driver, driver.session() as session:
@@ -59,15 +65,16 @@ def _load(kind: str, codes: list[str]) -> None:
         g = traversal().with_(connection)
         g.V().has_label(LABEL).drop().to_list()
         for row in rows:
-            g.add_v(LABEL).property("code", row["code"]).property("city", row["city"]).property(
-                "name", row["name"]
-            ).id_().next()
+            vertex = g.add_v(LABEL)
+            for key, value in row.items():
+                vertex = vertex.property(key, value)
+            vertex.id_().next()
     finally:
         connection.close()
 
 
 def _connector(kind: str) -> Any:
-    return connector_registry.get(kind).connector().from_values(CONFIGS[kind])
+    return connector_registry.get(kind).connector().from_values(COUNTING[kind])
 
 
 def _ours(indexes: list[IndexInfo]) -> set[tuple[str, tuple[str, ...], IndexKind]]:
@@ -150,3 +157,53 @@ def test_tinkergraph_does_not_manage_indexes() -> None:
             await connector.close()
 
     asyncio.run(run())
+
+
+PLACES = [
+    {"code": "LHR", "runways": 2, "size": "large"},
+    {"code": "LHR", "runways": 4, "size": "large"},
+    {"code": "DXB", "runways": 2, "size": "huge"},
+    {"runways": 1, "size": "small"},
+]
+
+
+@pytest.fixture(params=list(COUNTING))
+def places(request: pytest.FixtureRequest) -> Iterator[str]:
+    _load_rows(request.param, PLACES)
+    yield request.param
+    _load_rows(request.param, [])
+
+
+def _counts(kind: str, *reads: Any) -> list[Any]:
+    async def run() -> list[Any]:
+        connector = _connector(kind)
+        try:
+            return [await read(connector) for read in reads]
+        finally:
+            await connector.close()
+
+    return asyncio.run(run())
+
+
+def test_repeats_and_rule_breaks_are_counted(places: str) -> None:
+    counts = _counts(
+        places,
+        lambda c: c.duplicates(LABEL, ("code",)),
+        lambda c: c.violations(LABEL, "code", ValueRule(kind="missing")),
+        lambda c: c.violations(LABEL, "runways", ValueRule(kind="below", bound=2)),
+        lambda c: c.violations(LABEL, "runways", ValueRule(kind="above", bound=3)),
+        lambda c: c.violations(LABEL, "size", ValueRule(kind="outside", values=["large", "small"])),
+    )
+
+    assert counts == [Duplicates(values=1, nodes=2), 1, 1, 1, 1]
+
+
+def test_data_that_keeps_the_rules_counts_nothing(places: str) -> None:
+    counts = _counts(
+        places,
+        lambda c: c.duplicates(LABEL, ("code", "runways")),  # LHR holds two runway counts
+        lambda c: c.violations(LABEL, "runways", ValueRule(kind="below", bound=1)),
+        lambda c: c.violations(LABEL, "size", ValueRule(kind="outside", values=["large", "huge", "small"])),
+    )
+
+    assert counts == [Duplicates(values=0, nodes=0), 0, 0]

@@ -13,17 +13,19 @@ from gremlin_python.driver.driver_remote_connection import DriverRemoteConnectio
 from gremlin_python.driver.protocol import GremlinServerError
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
-from gremlin_python.process.traversal import T
+from gremlin_python.process.traversal import Column, P, T
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
     PROPERTY_SAMPLE,
+    Duplicates,
     Edge,
     GraphConnector,
     GraphSchema,
     LabelInfo,
     Node,
     Subgraph,
+    ValueRule,
     plain,
 )
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
@@ -162,5 +164,33 @@ class GremlinConnector(GraphConnector):
             others = g.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
             nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
             return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
+
+        return await self.run(read)
+
+    async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
+        def read(g: GraphTraversalSource) -> list[int]:
+            held = g.V().has_label(label)
+            combination = __.project(*keys)
+            for key in keys:
+                held = held.has(key)
+                combination = combination.by(key)
+            return held.group_count().by(combination).select(Column.values).unfold().is_(P.gt(1)).to_list()
+
+        counts = await self.run(read)
+        return Duplicates(values=len(counts), nodes=sum(counts))
+
+    async def violations(self, label: str, key: str, rule: ValueRule) -> int:
+        def read(g: GraphTraversalSource) -> int:
+            nodes = g.V().has_label(label)
+            match rule.kind:
+                case "missing":
+                    nodes = nodes.not_(__.has(key))
+                case "below":
+                    nodes = nodes.has(key, P.lt(rule.bound))
+                case "above":
+                    nodes = nodes.has(key, P.gt(rule.bound))
+                case "outside":
+                    nodes = nodes.has(key, P.without(rule.values))
+            return nodes.count().to_list()[0]
 
         return await self.run(read)

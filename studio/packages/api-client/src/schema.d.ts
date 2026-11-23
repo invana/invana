@@ -1092,6 +1092,8 @@ export interface components {
 			/** Issues */
 			issues: components["schemas"]["Issue"][];
 			indexes: components["schemas"]["IndexPlan"];
+			/** Prechecks */
+			prechecks: components["schemas"]["Precheck"][];
 		};
 		/**
 		 * Edge
@@ -1539,6 +1541,25 @@ export interface components {
 		 * @enum {string}
 		 */
 		Outcome: "allowed" | "denied";
+		/**
+		 * Precheck
+		 * @description What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses.
+		 */
+		Precheck: {
+			/** Where */
+			where: string;
+			/**
+			 * Rule
+			 * @enum {string}
+			 */
+			rule: "unique" | "required" | "min" | "max" | "values";
+			/** Count */
+			count: number;
+			/** Refuses */
+			refuses: boolean;
+			/** Message */
+			message: string;
+		};
 		/**
 		 * Property
 		 * @description A typed field of a node or edge type, and the key it maps to in the database.

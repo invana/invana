@@ -6,21 +6,38 @@ the database lacks; dropping what the active version asked for and the draft no
 longer does is opt-in. The version goes active only when every change
 succeeds; when one fails it stays a draft and the error says what was applied.
 On a connector without the ``indexes`` capability nothing in the database
-changes and the indexes stay declared::
+changes and the indexes stay declared.
+
+Before any change, the data is counted against the draft: a uniqueness
+constraint publish would create over values that already repeat refuses the
+publish; a ``required``, ``min``, ``max`` or allowed-values rule that is new or
+changed on a node type, which the database never enforces, only warns::
 
     check = await check_draft(session, model, connector)     # staged diff, issues, index changes
     version = await publish(session, model, connector, note="…", drop_undeclared=False, publisher_id=user.id)
 """
 
 import uuid
+from collections.abc import Callable
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.connectors.sources.graph.base import GraphConnector, IndexChange, IndexInfo, IndexKind
+from invana.backend.connectors.manifest import Capability
+from invana.backend.connectors.sources.graph.base import GraphConnector, IndexChange, IndexInfo, IndexKind, ValueRule
 from invana.backend.core.db import utcnow
-from invana.backend.ontology.errors import PublishChangeFailed, VersionInvalid
-from invana.backend.ontology.models.base import Content, IndexChoice, Model, ModelVersion, VersionState
+from invana.backend.ontology.errors import PublishChangeFailed, PublishPrecheckFailed, VersionInvalid
+from invana.backend.ontology.models.base import (
+    Content,
+    IndexChoice,
+    Model,
+    ModelVersion,
+    NodeTypeShape,
+    Property,
+    Range,
+    VersionState,
+)
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
 from invana.backend.ontology.models.validate import Issue, validate_content
@@ -34,6 +51,19 @@ class IndexPlan(BaseModel):
     drop: list[IndexInfo] = []  # asked for by the active version, no longer by the draft, present in the database
 
 
+Rule = Literal["unique", "required", "min", "max", "values"]
+
+
+class Precheck(BaseModel):
+    """What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses."""
+
+    where: str  # type.property
+    rule: Rule
+    count: int  # repeating values for unique, else the nodes breaking the rule
+    refuses: bool
+    message: str
+
+
 class DraftCheck(BaseModel):
     """Everything a person sees before publishing a draft."""
 
@@ -41,6 +71,7 @@ class DraftCheck(BaseModel):
     staged: list[Change]
     issues: list[Issue]
     indexes: IndexPlan
+    prechecks: list[Precheck]
 
 
 def wanted_indexes(content: Content) -> set[IndexInfo]:
@@ -59,7 +90,7 @@ def wanted_indexes(content: Content) -> set[IndexInfo]:
 
 async def plan_indexes(draft: Content, active: Content | None, connector: GraphConnector | None) -> IndexPlan:
     """Compare what the draft asks for with what the database holds."""
-    if connector is None:
+    if connector is None or Capability.INDEXES not in connector.manifest.capabilities:
         return IndexPlan(supported=False)
     present = {i.target: i for i in await connector.indexes()}
     wanted = wanted_indexes(draft)
@@ -75,17 +106,94 @@ async def plan_indexes(draft: Content, active: Content | None, connector: GraphC
     )
 
 
+def _allowed(p: Property) -> list[str] | None:
+    """The values a property may hold, if it is limited to some."""
+    if p.constraint and p.constraint.values:
+        return p.constraint.values
+    return p.values if p.range is Range.ENUM and p.values else None
+
+
+def _soft_rules(p: Property, before: Property | None) -> list[tuple[Rule, ValueRule]]:
+    """The rules on ``p`` that are new or changed since ``before``, as the connector counts them."""
+
+    def changed(read: Callable[[Property], object]) -> bool:
+        return before is None or read(p) != read(before)
+
+    rules: list[tuple[Rule, ValueRule]] = []
+    if p.required and changed(lambda x: x.required):
+        rules.append(("required", ValueRule(kind="missing")))
+    low = p.constraint.min if p.constraint else None
+    if low is not None and changed(lambda x: x.constraint and x.constraint.min):
+        rules.append(("min", ValueRule(kind="below", bound=low)))
+    high = p.constraint.max if p.constraint else None
+    if high is not None and changed(lambda x: x.constraint and x.constraint.max):
+        rules.append(("max", ValueRule(kind="above", bound=high)))
+    allowed = _allowed(p)
+    if allowed and changed(_allowed):
+        rules.append(("values", ValueRule(kind="outside", values=allowed)))
+    return rules
+
+
+def _repeats(values: int, nodes: int) -> str:
+    return f"{values} value{' is' if values == 1 else 's are'} held by more than one node ({_nodes(nodes)} in all)"
+
+
+def _nodes(count: int) -> str:
+    return f"{count} node{'' if count == 1 else 's'}"
+
+
+def _warning(where: str, rule: Rule, count: int, p: Property) -> str:
+    match rule:
+        case "required":
+            return f"{where}: {_nodes(count)} without a value."
+        case "min":
+            return f"{where}: {_nodes(count)} below {p.constraint.min if p.constraint else ''}."
+        case "max":
+            return f"{where}: {_nodes(count)} above {p.constraint.max if p.constraint else ''}."
+    return f"{where}: {_nodes(count)} with a value outside {', '.join(_allowed(p) or [])}."
+
+
+async def precheck(
+    draft: Content, active: Content | None, plan: IndexPlan, connector: GraphConnector | None
+) -> list[Precheck]:
+    """Count the data against the draft: repeats under the unique constraints ``plan`` creates, and new rules."""
+    if connector is None:
+        return []
+    creating = {i.target for i in plan.create if i.kind is IndexKind.UNIQUE}
+    found: list[Precheck] = []
+    for t in draft.node_types:
+        before: NodeTypeShape | None = next((a for a in active.node_types if a.key == t.key), None) if active else None
+        for p in t.properties:
+            where = f"{t.name}.{p.name}"
+            if (t.db_label, (p.db_key,), IndexKind.UNIQUE) in creating:
+                repeats = await connector.duplicates(t.db_label, (p.db_key,))
+                if repeats.values:
+                    message = f"{where}: {_repeats(repeats.values, repeats.nodes)}."
+                    found.append(
+                        Precheck(where=where, rule="unique", count=repeats.values, refuses=True, message=message)
+                    )
+            was = next((q for q in before.properties if q.name == p.name), None) if before else None
+            for rule, value_rule in _soft_rules(p, was):
+                count = await connector.violations(t.db_label, p.db_key, value_rule)
+                if count:
+                    message = _warning(where, rule, count, p)
+                    found.append(Precheck(where=where, rule=rule, count=count, refuses=False, message=message))
+    return found
+
+
 async def check_draft(session: AsyncSession, model: Model, connector: GraphConnector | None) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
     draft = await require_draft(session, model)
     active = await active_version(session, model)
     draft_content = await version_content(session, draft)
     active_content = await version_content(session, active) if active else None
+    plan = await plan_indexes(draft_content, active_content, connector)
     return DraftCheck(
         number=draft.number,
         staged=diff(active_content, draft_content),
         issues=validate_content(draft_content),
-        indexes=await plan_indexes(draft_content, active_content, connector),
+        indexes=plan,
+        prechecks=await precheck(draft_content, active_content, plan, connector),
     )
 
 
@@ -110,7 +218,11 @@ async def publish(
     issues = validate_content(draft_content)
     if issues:
         raise VersionInvalid(" ".join(i.message for i in issues))
-    plan = await plan_indexes(draft_content, await version_content(session, active) if active else None, connector)
+    active_content = await version_content(session, active) if active else None
+    plan = await plan_indexes(draft_content, active_content, connector)
+    refusals = [c.message for c in await precheck(draft_content, active_content, plan, connector) if c.refuses]
+    if refusals:
+        raise PublishPrecheckFailed(" ".join(refusals) + f" Nothing changed; v{draft.number} stays a draft.")
     if plan.supported and connector is not None:
         changes = [IndexChange(action="create", index=i) for i in plan.create]
         if drop_undeclared:

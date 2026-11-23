@@ -11,6 +11,13 @@ publish uses::
     current = await graph.indexes()
     result = await graph.apply_index_changes([IndexChange(action="create", index=wanted)])
     if result.failed: ...
+
+Every graph connector also counts what a model's rules would meet in the data,
+exactly and inside the database, so a publish can check a uniqueness constraint
+before it creates one and warn about rules the database does not enforce::
+
+    repeats = await graph.duplicates("Engine", ("serial",))           # Duplicates(values=14, nodes=31)
+    missing = await graph.violations("Engine", "serial", ValueRule(kind="missing"))
 """
 
 import re
@@ -106,6 +113,21 @@ class IndexChange(BaseModel):
     index: IndexInfo
 
 
+class Duplicates(BaseModel):
+    """Value combinations that more than one node of a label holds."""
+
+    values: int  # combinations held by more than one node
+    nodes: int  # the nodes holding them
+
+
+class ValueRule(BaseModel):
+    """A rule on one property's values that the database does not enforce."""
+
+    kind: Literal["missing", "below", "above", "outside"]
+    bound: float | str | None = None  # for below and above; compared as the value is stored
+    values: list[str] = []  # for outside: the allowed values
+
+
 class AppliedChanges(BaseModel):
     """What ``apply_index_changes`` did: the changes applied, and the one that failed with its reason."""
 
@@ -144,6 +166,22 @@ class GraphConnector(Connector):
     @abstractmethod
     async def neighbours(self, node_id: str, limit: int) -> Subgraph:
         """The node, up to ``limit`` of its neighbours, and the edges joining them."""
+
+    @abstractmethod
+    async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
+        """How many value combinations of ``keys`` repeat among the ``label`` nodes holding every key."""
+
+    @abstractmethod
+    async def violations(self, label: str, key: str, rule: ValueRule) -> int:
+        """How many ``label`` nodes break ``rule`` on ``key``; a node without the key breaks only ``missing``."""
+
+    async def refuse_repeats(self, index: IndexInfo) -> None:
+        """Refuse a uniqueness constraint whose keys already repeat; for a database that would build it anyway."""
+        found = await self.duplicates(index.label, index.keys)
+        if found.values:
+            raise ValidationFailed(
+                f"{index.label}.{', '.join(index.keys)}: {found.values} repeating values across {found.nodes} nodes."
+            )
 
     async def indexes(self) -> list[IndexInfo]:
         """Every index and uniqueness constraint on node labels. A connector that cannot manage them refuses."""

@@ -3316,10 +3316,17 @@
 					},
 					"indexes": {
 						"$ref": "#/components/schemas/IndexPlan"
+					},
+					"prechecks": {
+						"items": {
+							"$ref": "#/components/schemas/Precheck"
+						},
+						"type": "array",
+						"title": "Prechecks"
 					}
 				},
 				"type": "object",
-				"required": ["number", "staged", "issues", "indexes"],
+				"required": ["number", "staged", "issues", "indexes", "prechecks"],
 				"title": "DraftCheck",
 				"description": "Everything a person sees before publishing a draft."
 			},
@@ -4237,6 +4244,35 @@
 				"enum": ["allowed", "denied"],
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
+			},
+			"Precheck": {
+				"properties": {
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"rule": {
+						"type": "string",
+						"enum": ["unique", "required", "min", "max", "values"],
+						"title": "Rule"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					},
+					"refuses": {
+						"type": "boolean",
+						"title": "Refuses"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					}
+				},
+				"type": "object",
+				"required": ["where", "rule", "count", "refuses", "message"],
+				"title": "Precheck",
+				"description": "What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses."
 			},
 			"Property": {
 				"properties": {

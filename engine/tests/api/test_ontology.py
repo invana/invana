@@ -129,7 +129,7 @@ def test_an_invalid_draft_a_missing_draft_and_a_member_are_refused(
 
 @pytest.fixture
 def neo4j_airports() -> Iterator[None]:
-    """Two airports sharing an ICAO code in the test Neo4j, and no indexes but the defaults."""
+    """Two airports sharing an ICAO code and one with no code in the test Neo4j, and no indexes but the defaults."""
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
 
         def wipe() -> None:
@@ -140,12 +140,15 @@ def neo4j_airports() -> Iterator[None]:
                 driver.execute_query(f"DROP INDEX `{record['name']}` IF EXISTS")
 
         wipe()
-        driver.execute_query("CREATE (:airport {code: 'LHR', icao: 'EGLL'}), (:airport {code: 'LGW', icao: 'EGLL'})")
+        driver.execute_query(
+            "CREATE (:airport {code: 'LHR', icao: 'EGLL'}), (:airport {code: 'LGW', icao: 'EGLL'}),"
+            " (:airport {icao: 'OMDB'})"
+        )
         yield
         wipe()
 
 
-def test_publish_creates_declared_indexes_and_a_refused_constraint_keeps_the_draft(
+def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_warns(
     client: TestClient, admin: dict[str, str], neo4j_airports: None
 ) -> None:
     graph = _graph(client, admin, "neo4j", NEO4J)
@@ -162,9 +165,14 @@ def test_publish_creates_declared_indexes_and_a_refused_constraint_keeps_the_dra
         ("airport", ("icao",), "unique"),
         ("airport", ("desc",), "text"),
     } <= planned
-    assert (refused.status_code, refused.json()["code"]) == (502, "publish.change_failed")
-    assert "icao" in refused.json()["detail"]
+    prechecks = {(c["where"], c["rule"]): (c["count"], c["refuses"]) for c in check["prechecks"]}
+    assert prechecks[("airport.icao", "unique")] == (1, True)
+    assert prechecks[("airport.code", "required")] == (1, False)
+    assert (refused.status_code, refused.json()["code"]) == (422, "publish.precheck_failed")
+    assert "airport.icao: 1 value is held by more than one node (2 nodes in all)" in refused.json()["detail"]
     assert (still["active"], still["draft"]) == (None, 1)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        assert driver.execute_query("SHOW CONSTRAINTS YIELD name").records == []  # nothing was created
 
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
