@@ -91,9 +91,16 @@ export function NewModelDialog({
 									id="model-name"
 									value={name}
 									onChange={(e) => setName(e.target.value)}
-									placeholder="Model name"
+									placeholder="AirRoutes"
+									aria-describedby="model-name-hint"
 									autoFocus
 								/>
+								<p
+									id="model-name-hint"
+									className="text-muted-foreground text-sm"
+								>
+									Letters, digits and _, with no spaces.
+								</p>
 							</div>
 							<div className="grid gap-1.5">
 								<Label htmlFor="model-description">Description</Label>
