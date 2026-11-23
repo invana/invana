@@ -27,6 +27,7 @@ const USER_FACING = new Set([
 	"publish.change_failed",
 	"publish.precheck_failed",
 	"world.invalid",
+	"guardrail.invalid",
 ]);
 
 function isProblem(value: unknown): value is Problem {

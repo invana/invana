@@ -8,6 +8,7 @@ import { createBrowserRouter, Navigate } from "react-router";
 import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GraphsPage } from "@/model/GraphsPage";
+import { GuardrailsPage } from "@/model/GuardrailsPage";
 import { ModelNav } from "@/model/ModelNav";
 import { ModelPage } from "@/model/ModelPage";
 import { StitchesPage } from "@/model/StitchesPage";
@@ -35,6 +36,7 @@ export const router = createBrowserRouter([
 							{ index: true, element: <GlobalModelPage /> },
 							{ path: "database", element: <DatabasePage /> },
 							{ path: "stitches", element: <StitchesPage /> },
+							{ path: "guardrails", element: <GuardrailsPage /> },
 							{ path: "models/:model", element: <ModelPage /> },
 							{ path: "models/:model/types/:type", element: <TypePage /> },
 							{ path: "worlds/:world", element: <WorldPage /> },

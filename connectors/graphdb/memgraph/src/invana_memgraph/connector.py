@@ -7,10 +7,21 @@ Its indexes and constraints have no names and their own syntax
 (``CREATE INDEX ON :airport(code)``), so they are read and matched by what they
 index. Text indexes need Memgraph's experimental text search, so they are refused.
 
+Its ``PROFILE`` answers with rows (operator, actual hits) rather than a plan
+tree, so ``explain`` reads those.
+
 Its package's manifest names it; the engine imports it on first use.
 """
 
-from invana.backend.connectors.sources.graph.base import IndexChange, IndexInfo, IndexKind
+from invana.backend.connectors.sources.graph.base import (
+    CompiledQuery,
+    ExplainPlan,
+    ExplainStep,
+    IndexChange,
+    IndexInfo,
+    IndexKind,
+    scan_warnings,
+)
 from invana.backend.connectors.sources.graph.cypher import CypherConnector, quote
 from invana.backend.core.errors import ValidationFailed
 
@@ -25,6 +36,24 @@ class MemgraphConnector(CypherConnector):
     """Memgraph, the in-memory graph database, over Bolt."""
 
     node_by_id = "id(n) = toInteger($id)"
+
+    async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
+        rows = await self.run("PROFILE " + compiled.text, **compiled.params)
+        steps = []
+        for row in rows:
+            operator = str(row["OPERATOR"]).strip(" *|")
+            indexed = "Property" in operator.split(" ")[0]  # ScanAllByLabelProperty… reads an index
+            hits = str(row["ACTUAL HITS"]).strip()
+            if operator:
+                steps.append(
+                    ExplainStep(
+                        operator=operator,
+                        actual_rows=int(hits) if hits.isdigit() else None,
+                        index=operator if indexed else None,
+                    )
+                )
+        filtered = any(n.where for n in [compiled.match.start, *(h.node for h in compiled.match.hops)])
+        return ExplainPlan(steps=steps, warnings=scan_warnings(steps, filtered))
 
     async def indexes(self) -> list[IndexInfo]:
         found = [

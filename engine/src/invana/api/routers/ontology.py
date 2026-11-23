@@ -1,4 +1,5 @@
-"""``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model and Worlds.
+"""``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model,
+Worlds, guardrails and QueryPlans.
 
 Anyone signed in reads; admins change. Only a draft changes, and publishing is
 the one step that writes to the graph database (its indexes and constraints).
@@ -52,6 +53,19 @@ from invana.backend.ontology.models.store import (
     update_model,
     update_node_type,
     version_content,
+)
+from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
+from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
+from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
+from invana.backend.ontology.queryplan.validator import validate
+from invana.backend.ontology.scope.guardrails import (
+    GuardrailIn,
+    GuardrailOut,
+    GuardrailPatch,
+    create_guardrail,
+    delete_guardrail,
+    list_guardrails,
+    update_guardrail,
 )
 from invana.backend.ontology.scope.world import (
     LensCounts,
@@ -768,3 +782,77 @@ async def remove_world(graph: str, world: str, _: AdminPrincipal, database: Data
     """Delete a World."""
     async with database.session() as session:
         await delete_world(session, await get_graph(session, graph), world)
+
+
+# ── guardrails ──────────────────────────────────────────────────────────────
+
+
+@router.get("/guardrails")
+async def guardrails(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[GuardrailOut]:
+    """Every guardrail of the Graph, with how many properties each matches."""
+    async with database.session() as session:
+        return await list_guardrails(session, await get_graph(session, graph))
+
+
+@router.post("/guardrails", status_code=status.HTTP_201_CREATED)
+async def create_a_guardrail(graph: str, body: GuardrailIn, _: AdminPrincipal, database: DatabaseDep) -> GuardrailOut:
+    """Add a guardrail; it is in force at once, in every World."""
+    async with database.session() as session:
+        return await create_guardrail(session, await get_graph(session, graph), body)
+
+
+@router.patch("/guardrails/{rail_id}")
+async def change_guardrail(
+    graph: str, rail_id: uuid.UUID, body: GuardrailPatch, _: AdminPrincipal, database: DatabaseDep
+) -> GuardrailOut:
+    """Rename a guardrail, or change its rule or target."""
+    async with database.session() as session:
+        return await update_guardrail(session, await get_graph(session, graph), rail_id, body)
+
+
+@router.delete("/guardrails/{rail_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_guardrail(graph: str, rail_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> None:
+    """Delete a guardrail."""
+    async with database.session() as session:
+        await delete_guardrail(session, await get_graph(session, graph), rail_id)
+
+
+# ── queries ─────────────────────────────────────────────────────────────────
+
+
+@router.post("/query")
+async def query(
+    graph: str, body: QueryPlan, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> PlanResult:
+    """Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out."""
+    caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await run_plan(session, g, await _require_connector(request, session, g), body, caller=caller)
+
+
+@router.post("/query/validate")
+async def query_validate(graph: str, body: QueryPlan, _: CurrentPrincipal, database: DatabaseDep) -> list[PlanIssue]:
+    """Every reason a QueryPlan cannot run; empty when it can. Nothing reaches the database."""
+    async with database.session() as session:
+        _, issues = await validate(session, await get_graph(session, graph), body)
+        return issues
+
+
+@router.post("/query/explain")
+async def query_explain(
+    graph: str, body: QueryPlan, request: Request, _: CurrentPrincipal, database: DatabaseDep
+) -> Explained:
+    """A QueryPlan's compiled query and the database's plan for it, normalised."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await explain_plan(session, g, await _require_connector(request, session, g), body)
+
+
+@router.get("/query-runs")
+async def query_runs(
+    graph: str, _: CurrentPrincipal, database: DatabaseDep, since: datetime | None = None, shape: str | None = None
+) -> QueryLog:
+    """The latest runs and the timings per shape; ``shape`` narrows to one shape hash."""
+    async with database.session() as session:
+        return await query_log(session, await get_graph(session, graph), since=since, shape=shape)

@@ -44,3 +44,36 @@ class WorldInvalid(ValidationFailed):
 
     code = "world.invalid"
     title = "World not valid"
+
+
+class GuardrailInvalid(ValidationFailed):
+    """A guardrail cannot be saved as asked; the detail says why."""
+
+    code = "guardrail.invalid"
+    title = "Guardrail not valid"
+
+
+class PlanInvalid(ValidationFailed):
+    """A QueryPlan breaks the active versions, its World or a guardrail; raised as its first issue's code."""
+
+    code = "plan.invalid"
+    title = "Plan not valid"
+
+
+PLAN_CODES = (
+    "plan.unknown_type",
+    "plan.unknown_property",
+    "plan.unknown_edge",
+    "plan.bad_step",
+    "plan.bad_filter",
+    "plan.out_of_world",
+    "plan.guarded",
+)
+_PLAN_ERRORS: dict[str, type[PlanInvalid]] = {
+    code: type(f"Plan_{code.split('.')[1]}", (PlanInvalid,), {"code": code}) for code in PLAN_CODES
+}
+
+
+def plan_invalid(code: str, detail: str) -> PlanInvalid:
+    """The error for a plan whose first issue has ``code``."""
+    return _PLAN_ERRORS.get(code, PlanInvalid)(detail)

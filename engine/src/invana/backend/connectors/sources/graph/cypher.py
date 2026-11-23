@@ -17,8 +17,11 @@ from invana.backend.connectors.sources.graph.base import (
     PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
     AppliedChanges,
+    CompiledQuery,
     Duplicates,
     Edge,
+    ExplainPlan,
+    ExplainStep,
     GraphConnector,
     GraphSchema,
     IndexChange,
@@ -31,6 +34,7 @@ from invana.backend.connectors.sources.graph.base import (
     ValueProfile,
     ValueRule,
     plain,
+    scan_warnings,
     summarise,
 )
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
@@ -103,13 +107,18 @@ class CypherConnector(GraphConnector):
         return await self._execute(query, parameters, WRITE_ACCESS)
 
     async def _execute(self, query: str, parameters: dict[str, Any], mode: str) -> list[Any]:
+        records, _ = await self._execute_with_summary(query, parameters, mode)
+        return records
+
+    async def _execute_with_summary(self, query: str, parameters: dict[str, Any], mode: str) -> tuple[list[Any], Any]:
         if self._driver is None:
             await self.open()
         assert self._driver is not None
         try:
             async with self._driver.session(database=self.config.database, default_access_mode=mode) as s:
                 result = await s.run(query, parameters)
-                return [record async for record in result]
+                records = [record async for record in result]
+                return records, await result.consume()
         except Neo4jError as error:
             raise SourceRefused(f"{self.manifest.title} refused the request: {error.message or error}") from error
         except (ServiceUnavailable, SessionExpired, OSError) as error:
@@ -256,3 +265,38 @@ class CypherConnector(GraphConnector):
         if index.kind == IndexKind.UNIQUE:
             return f"CREATE CONSTRAINT {name} IF NOT EXISTS {target} REQUIRE ({keys}) IS UNIQUE"
         return f"CREATE {index.kind.value.upper()} INDEX {name} IF NOT EXISTS {target} ON ({keys})"
+
+    async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
+        nodes: dict[str, Node] = {}
+        edges: dict[str, Edge] = {}
+        for record in await self.run(compiled.text, **compiled.params):
+            for value in record.values():
+                if isinstance(value, Neo4jNode):
+                    nodes.setdefault(value.element_id, to_node(value))
+                elif isinstance(value, Relationship):
+                    edges.setdefault(value.element_id, to_edge(value))
+        return Subgraph(nodes=list(nodes.values()), edges=list(edges.values()))
+
+    async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
+        """Neo4j's ``PROFILE`` tree, root first; a vendor whose plan comes back as rows overrides it."""
+        _, summary = await self._execute_with_summary("PROFILE " + compiled.text, compiled.params, READ_ACCESS)
+        steps: list[ExplainStep] = []
+
+        def walk(operator: dict[str, Any]) -> None:
+            args = operator.get("args", {})
+            name = str(operator.get("operatorType", "?")).split("@")[0]
+            steps.append(
+                ExplainStep(
+                    operator=name,
+                    estimated_rows=args.get("EstimatedRows"),
+                    actual_rows=operator.get("rows"),
+                    index=args.get("Details") if "Index" in name else None,
+                )
+            )
+            for child in operator.get("children", []):
+                walk(child)
+
+        if summary.profile:
+            walk(summary.profile)
+        filtered = any(n.where for n in [compiled.match.start, *(h.node for h in compiled.match.hops)])
+        return ExplainPlan(steps=steps, warnings=scan_warnings(steps, filtered))

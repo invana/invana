@@ -1059,6 +1059,134 @@ export interface paths {
 		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
 		trace?: never;
 	};
+	"/api/graphs/{graph}/guardrails": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Guardrails
+		 * @description Every guardrail of the Graph, with how many properties each matches.
+		 */
+		get: operations["guardrails_api_graphs__graph__guardrails_get"];
+		put?: never;
+		/**
+		 * Create A Guardrail
+		 * @description Add a guardrail; it is in force at once, in every World.
+		 */
+		post: operations["create_a_guardrail_api_graphs__graph__guardrails_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/guardrails/{rail_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Remove Guardrail
+		 * @description Delete a guardrail.
+		 */
+		delete: operations["remove_guardrail_api_graphs__graph__guardrails__rail_id__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change Guardrail
+		 * @description Rename a guardrail, or change its rule or target.
+		 */
+		patch: operations["change_guardrail_api_graphs__graph__guardrails__rail_id__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/query": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Query
+		 * @description Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out.
+		 */
+		post: operations["query_api_graphs__graph__query_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/query/validate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Query Validate
+		 * @description Every reason a QueryPlan cannot run; empty when it can. Nothing reaches the database.
+		 */
+		post: operations["query_validate_api_graphs__graph__query_validate_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/query/explain": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Query Explain
+		 * @description A QueryPlan's compiled query and the database's plan for it, normalised.
+		 */
+		post: operations["query_explain_api_graphs__graph__query_explain_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/query-runs": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Query Runs
+		 * @description The latest runs and the timings per shape; ``shape`` narrows to one shape hash.
+		 */
+		get: operations["query_runs_api_graphs__graph__query_runs_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1188,6 +1316,12 @@ export interface components {
 			created_at: string;
 		};
 		/**
+		 * CallerKind
+		 * @description Who ran a plan.
+		 * @enum {string}
+		 */
+		CallerKind: "user" | "api_key" | "agent";
+		/**
 		 * Capability
 		 * @description What Studio may offer on a connection.
 		 * @enum {string}
@@ -1227,6 +1361,16 @@ export interface components {
 			before?: string | null;
 			/** After */
 			after?: string | null;
+		};
+		/**
+		 * Compiled
+		 * @description The query as run, values left as parameters.
+		 */
+		Compiled: {
+			/** Protocol */
+			protocol: string;
+			/** Text */
+			text: string;
 		};
 		/**
 		 * ConnectionCheck
@@ -1494,6 +1638,56 @@ export interface components {
 			properties?: components["schemas"]["Property"][] | null;
 		};
 		/**
+		 * ExplainPlan
+		 * @description The database's plan for a compiled query, normalised, and what to look at.
+		 */
+		ExplainPlan: {
+			/** Steps */
+			steps: components["schemas"]["ExplainStep"][];
+			/**
+			 * Warnings
+			 * @default []
+			 */
+			warnings: string[];
+		};
+		/**
+		 * ExplainStep
+		 * @description One operator of the database's plan.
+		 */
+		ExplainStep: {
+			/** Operator */
+			operator: string;
+			/** Estimated Rows */
+			estimated_rows?: number | null;
+			/** Actual Rows */
+			actual_rows?: number | null;
+			/** Index */
+			index?: string | null;
+		};
+		/**
+		 * Explained
+		 * @description A plan's compiled query and the database's plan for it.
+		 */
+		Explained: {
+			compiled: components["schemas"]["Compiled"];
+			plan: components["schemas"]["ExplainPlan"];
+		};
+		/**
+		 * Filter
+		 * @description A condition on one property, by its model name.
+		 */
+		Filter: {
+			/** Property */
+			property: string;
+			/**
+			 * Op
+			 * @enum {string}
+			 */
+			op: "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "contains";
+			/** Value */
+			value: unknown;
+		};
+		/**
 		 * Finding
 		 * @description One mismatch between a model's active version and the database.
 		 */
@@ -1627,6 +1821,57 @@ export interface components {
 			/** Relationship Types */
 			relationship_types: components["schemas"]["LabelInfo"][];
 		};
+		/**
+		 * GuardrailIn
+		 * @description A new guardrail.
+		 */
+		GuardrailIn: {
+			/** Name */
+			name: string;
+			rule: components["schemas"]["GuardrailRule"];
+			/** Target */
+			target: string;
+		};
+		/**
+		 * GuardrailOut
+		 * @description A guardrail and how many properties it matches in the active versions.
+		 */
+		GuardrailOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			rule: components["schemas"]["GuardrailRule"];
+			/** Target */
+			target: string;
+			/** Matches */
+			matches: number;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * GuardrailPatch
+		 * @description What to change on a guardrail; a field left out stays.
+		 */
+		GuardrailPatch: {
+			/** Name */
+			name?: string | null;
+			rule?: components["schemas"]["GuardrailRule"] | null;
+			/** Target */
+			target?: string | null;
+		};
+		/**
+		 * GuardrailRule
+		 * @description What a guardrail does to its target.
+		 * @enum {string}
+		 */
+		GuardrailRule: "never_leaves" | "masked";
 		/** HTTPValidationError */
 		HTTPValidationError: {
 			/** Detail */
@@ -1948,6 +2193,65 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * PlanEdge
+		 * @description An edge in a plan's result.
+		 */
+		PlanEdge: {
+			/** Id */
+			id: string;
+			/** Type */
+			type: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/** Properties */
+			properties: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * PlanIssue
+		 * @description One reason a plan cannot run.
+		 */
+		PlanIssue: {
+			/** Code */
+			code: string;
+			/** Where */
+			where: string;
+			/** Message */
+			message: string;
+		};
+		/**
+		 * PlanNode
+		 * @description A node in a plan's result, by its type's model name.
+		 */
+		PlanNode: {
+			/** Id */
+			id: string;
+			/** Type */
+			type: string;
+			/** Properties */
+			properties: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * PlanResult
+		 * @description What a plan found, the query it ran as, and the run it was recorded as.
+		 */
+		PlanResult: {
+			/** Nodes */
+			nodes: components["schemas"]["PlanNode"][];
+			/** Edges */
+			edges: components["schemas"]["PlanEdge"][];
+			compiled: components["schemas"]["Compiled"];
+			/** Took Ms */
+			took_ms: number;
+			/** Run Id */
+			run_id: string;
+		};
+		/**
 		 * Precheck
 		 * @description What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses.
 		 */
@@ -2042,6 +2346,65 @@ export interface components {
 			drop_undeclared: boolean;
 		};
 		/**
+		 * QueryLog
+		 * @description The latest runs and the timings per shape.
+		 */
+		QueryLog: {
+			/** Runs */
+			runs: components["schemas"]["QueryRunOut"][];
+			/** Shapes */
+			shapes: components["schemas"]["ShapeStats"][];
+		};
+		/**
+		 * QueryPlan
+		 * @description A start, up to three steps, and how many paths to return, in a World (the default one when absent).
+		 */
+		QueryPlan: {
+			/** World */
+			world?: string | null;
+			start: components["schemas"]["Start"];
+			/**
+			 * Steps
+			 * @default []
+			 */
+			steps: components["schemas"]["Step"][];
+			/**
+			 * Limit
+			 * @default 25
+			 */
+			limit: number;
+		};
+		/**
+		 * QueryRunOut
+		 * @description A recorded run.
+		 */
+		QueryRunOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** World Id */
+			world_id: string | null;
+			caller_kind: components["schemas"]["CallerKind"];
+			/** Shape Hash */
+			shape_hash: string;
+			/** Protocol */
+			protocol: string;
+			status: components["schemas"]["RunStatus"];
+			/** Error Code */
+			error_code: string | null;
+			/** Rows */
+			rows: number;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
 		 * Range
 		 * @description What a property holds.
 		 * @enum {string}
@@ -2093,6 +2456,37 @@ export interface components {
 		 */
 		Role: "admin" | "member";
 		/**
+		 * RunStatus
+		 * @description How a run ended.
+		 * @enum {string}
+		 */
+		RunStatus: "ok" | "refused" | "failed";
+		/**
+		 * ShapeStats
+		 * @description Runs of one shape, timed.
+		 */
+		ShapeStats: {
+			/** Shape Hash */
+			shape_hash: string;
+			/** Shape */
+			shape: {
+				[key: string]: unknown;
+			};
+			/** Runs */
+			runs: number;
+			/** Ok */
+			ok: number;
+			/** Avg Ms */
+			avg_ms: number;
+			/** Max Ms */
+			max_ms: number;
+			/**
+			 * Last At
+			 * Format: date-time
+			 */
+			last_at: string;
+		};
+		/**
 		 * SignIn
 		 * @description A username and password.
 		 */
@@ -2101,6 +2495,19 @@ export interface components {
 			username: string;
 			/** Password */
 			password: string;
+		};
+		/**
+		 * Start
+		 * @description Where a plan starts: a node type, as ``Model.type``, filtered.
+		 */
+		Start: {
+			/** Type */
+			type: string;
+			/**
+			 * Where
+			 * @default []
+			 */
+			where: components["schemas"]["Filter"][];
 		};
 		/**
 		 * Starter
@@ -2113,6 +2520,27 @@ export interface components {
 			title: string;
 			/** Description */
 			description: string;
+		};
+		/**
+		 * Step
+		 * @description One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.
+		 */
+		Step: {
+			/** Via */
+			via: string;
+			/**
+			 * Direction
+			 * @default out
+			 * @enum {string}
+			 */
+			direction: "out" | "in" | "both";
+			/** To */
+			to: string;
+			/**
+			 * Where
+			 * @default []
+			 */
+			where: components["schemas"]["Filter"][];
 		};
 		/**
 		 * StitchCheck
@@ -2447,6 +2875,15 @@ export interface components {
 			 * @default []
 			 */
 			hidden: components["schemas"]["HiddenType"][];
+			/** Window From */
+			window_from?: string | null;
+			/** Window To */
+			window_to?: string | null;
+			/**
+			 * Regions
+			 * @default []
+			 */
+			regions: string[];
 		};
 		/**
 		 * WorldOut
@@ -2466,6 +2903,12 @@ export interface components {
 			models: string[];
 			/** Hidden */
 			hidden: components["schemas"]["HiddenOut"][];
+			/** Window From */
+			window_from: string | null;
+			/** Window To */
+			window_to: string | null;
+			/** Regions */
+			regions: string[];
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -2487,6 +2930,17 @@ export interface components {
 			models?: string[] | null;
 			/** Hidden */
 			hidden?: components["schemas"]["HiddenType"][] | null;
+			/** Window From */
+			window_from?: string | null;
+			/** Window To */
+			window_to?: string | null;
+			/** Regions */
+			regions?: string[] | null;
+			/**
+			 * Clear Window
+			 * @default false
+			 */
+			clear_window: boolean;
 		};
 		/**
 		 * WorldSummary
@@ -2506,6 +2960,12 @@ export interface components {
 			models: string[];
 			/** Hidden */
 			hidden: components["schemas"]["HiddenOut"][];
+			/** Window From */
+			window_from: string | null;
+			/** Window To */
+			window_to: string | null;
+			/** Regions */
+			regions: string[];
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -4646,6 +5106,277 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["WorldOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	guardrails_api_graphs__graph__guardrails_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GuardrailOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_a_guardrail_api_graphs__graph__guardrails_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["GuardrailIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GuardrailOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_guardrail_api_graphs__graph__guardrails__rail_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				rail_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_guardrail_api_graphs__graph__guardrails__rail_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				rail_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["GuardrailPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GuardrailOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	query_api_graphs__graph__query_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["QueryPlan"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PlanResult"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	query_validate_api_graphs__graph__query_validate_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["QueryPlan"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PlanIssue"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	query_explain_api_graphs__graph__query_explain_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["QueryPlan"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Explained"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	query_runs_api_graphs__graph__query_runs_get: {
+		parameters: {
+			query?: {
+				since?: string | null;
+				shape?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["QueryLog"];
 				};
 			};
 			/** @description Validation Error */

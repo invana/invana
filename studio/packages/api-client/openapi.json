@@ -3565,6 +3565,474 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/guardrails": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Guardrails",
+				"description": "Every guardrail of the Graph, with how many properties each matches.",
+				"operationId": "guardrails_api_graphs__graph__guardrails_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/GuardrailOut"
+									},
+									"title": "Response Guardrails Api Graphs  Graph  Guardrails Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Create A Guardrail",
+				"description": "Add a guardrail; it is in force at once, in every World.",
+				"operationId": "create_a_guardrail_api_graphs__graph__guardrails_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GuardrailIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GuardrailOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/guardrails/{rail_id}": {
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Change Guardrail",
+				"description": "Rename a guardrail, or change its rule or target.",
+				"operationId": "change_guardrail_api_graphs__graph__guardrails__rail_id__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "rail_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Rail Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GuardrailPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GuardrailOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Remove Guardrail",
+				"description": "Delete a guardrail.",
+				"operationId": "remove_guardrail_api_graphs__graph__guardrails__rail_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "rail_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Rail Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/query": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Query",
+				"description": "Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out.",
+				"operationId": "query_api_graphs__graph__query_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/QueryPlan"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanResult"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/query/validate": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Query Validate",
+				"description": "Every reason a QueryPlan cannot run; empty when it can. Nothing reaches the database.",
+				"operationId": "query_validate_api_graphs__graph__query_validate_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/QueryPlan"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/PlanIssue"
+									},
+									"title": "Response Query Validate Api Graphs  Graph  Query Validate Post"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/query/explain": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Query Explain",
+				"description": "A QueryPlan's compiled query and the database's plan for it, normalised.",
+				"operationId": "query_explain_api_graphs__graph__query_explain_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/QueryPlan"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Explained"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/query-runs": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Query Runs",
+				"description": "The latest runs and the timings per shape; ``shape`` narrows to one shape hash.",
+				"operationId": "query_runs_api_graphs__graph__query_runs_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "since",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Since"
+						}
+					},
+					{
+						"name": "shape",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Shape"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/QueryLog"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -3864,6 +4332,12 @@
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
 			},
+			"CallerKind": {
+				"type": "string",
+				"enum": ["user", "api_key", "agent"],
+				"title": "CallerKind",
+				"description": "Who ran a plan."
+			},
 			"Capability": {
 				"type": "string",
 				"enum": [
@@ -3927,6 +4401,22 @@
 				"required": ["kind", "target", "where"],
 				"title": "Change",
 				"description": "One difference between two versions."
+			},
+			"Compiled": {
+				"properties": {
+					"protocol": {
+						"type": "string",
+						"title": "Protocol"
+					},
+					"text": {
+						"type": "string",
+						"title": "Text"
+					}
+				},
+				"type": "object",
+				"required": ["protocol", "text"],
+				"title": "Compiled",
+				"description": "The query as run, values left as parameters."
 			},
 			"ConnectionCheck": {
 				"properties": {
@@ -4598,6 +5088,108 @@
 				"title": "EdgeTypePatch",
 				"description": "What to change on a draft's edge type; a field left out stays."
 			},
+			"ExplainPlan": {
+				"properties": {
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/ExplainStep"
+						},
+						"type": "array",
+						"title": "Steps"
+					},
+					"warnings": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Warnings",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["steps"],
+				"title": "ExplainPlan",
+				"description": "The database's plan for a compiled query, normalised, and what to look at."
+			},
+			"ExplainStep": {
+				"properties": {
+					"operator": {
+						"type": "string",
+						"title": "Operator"
+					},
+					"estimated_rows": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Estimated Rows"
+					},
+					"actual_rows": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Actual Rows"
+					},
+					"index": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Index"
+					}
+				},
+				"type": "object",
+				"required": ["operator"],
+				"title": "ExplainStep",
+				"description": "One operator of the database's plan."
+			},
+			"Explained": {
+				"properties": {
+					"compiled": {
+						"$ref": "#/components/schemas/Compiled"
+					},
+					"plan": {
+						"$ref": "#/components/schemas/ExplainPlan"
+					}
+				},
+				"type": "object",
+				"required": ["compiled", "plan"],
+				"title": "Explained",
+				"description": "A plan's compiled query and the database's plan for it."
+			},
+			"Filter": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"op": {
+						"type": "string",
+						"enum": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "contains"],
+						"title": "Op"
+					},
+					"value": {
+						"title": "Value"
+					}
+				},
+				"type": "object",
+				"required": ["property", "op", "value"],
+				"title": "Filter",
+				"description": "A condition on one property, by its model name."
+			},
 			"Finding": {
 				"properties": {
 					"kind": {
@@ -4864,6 +5456,103 @@
 				"required": ["node_labels", "relationship_types"],
 				"title": "GraphSchema",
 				"description": "What a graph holds, by label."
+			},
+			"GuardrailIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"rule": {
+						"$ref": "#/components/schemas/GuardrailRule"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					}
+				},
+				"type": "object",
+				"required": ["name", "rule", "target"],
+				"title": "GuardrailIn",
+				"description": "A new guardrail."
+			},
+			"GuardrailOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"rule": {
+						"$ref": "#/components/schemas/GuardrailRule"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"matches": {
+						"type": "integer",
+						"title": "Matches"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name", "rule", "target", "matches", "updated_at"],
+				"title": "GuardrailOut",
+				"description": "A guardrail and how many properties it matches in the active versions."
+			},
+			"GuardrailPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"rule": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/GuardrailRule"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					}
+				},
+				"type": "object",
+				"title": "GuardrailPatch",
+				"description": "What to change on a guardrail; a field left out stays."
+			},
+			"GuardrailRule": {
+				"type": "string",
+				"enum": ["never_leaves", "masked"],
+				"title": "GuardrailRule",
+				"description": "What a guardrail does to its target."
 			},
 			"HTTPValidationError": {
 				"properties": {
@@ -5528,6 +6217,109 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"PlanEdge": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"properties": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["id", "type", "source", "target", "properties"],
+				"title": "PlanEdge",
+				"description": "An edge in a plan's result."
+			},
+			"PlanIssue": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					}
+				},
+				"type": "object",
+				"required": ["code", "where", "message"],
+				"title": "PlanIssue",
+				"description": "One reason a plan cannot run."
+			},
+			"PlanNode": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"properties": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["id", "type", "properties"],
+				"title": "PlanNode",
+				"description": "A node in a plan's result, by its type's model name."
+			},
+			"PlanResult": {
+				"properties": {
+					"nodes": {
+						"items": {
+							"$ref": "#/components/schemas/PlanNode"
+						},
+						"type": "array",
+						"title": "Nodes"
+					},
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/PlanEdge"
+						},
+						"type": "array",
+						"title": "Edges"
+					},
+					"compiled": {
+						"$ref": "#/components/schemas/Compiled"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"run_id": {
+						"type": "string",
+						"title": "Run Id"
+					}
+				},
+				"type": "object",
+				"required": ["nodes", "edges", "compiled", "took_ms", "run_id"],
+				"title": "PlanResult",
+				"description": "What a plan found, the query it ran as, and the run it was recorded as."
+			},
 			"Precheck": {
 				"properties": {
 					"where": {
@@ -5666,6 +6458,140 @@
 				"title": "PublishIn",
 				"description": "How to publish the draft."
 			},
+			"QueryLog": {
+				"properties": {
+					"runs": {
+						"items": {
+							"$ref": "#/components/schemas/QueryRunOut"
+						},
+						"type": "array",
+						"title": "Runs"
+					},
+					"shapes": {
+						"items": {
+							"$ref": "#/components/schemas/ShapeStats"
+						},
+						"type": "array",
+						"title": "Shapes"
+					}
+				},
+				"type": "object",
+				"required": ["runs", "shapes"],
+				"title": "QueryLog",
+				"description": "The latest runs and the timings per shape."
+			},
+			"QueryPlan": {
+				"properties": {
+					"world": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World"
+					},
+					"start": {
+						"$ref": "#/components/schemas/Start"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/Step"
+						},
+						"type": "array",
+						"maxItems": 3,
+						"title": "Steps",
+						"default": []
+					},
+					"limit": {
+						"type": "integer",
+						"maximum": 200.0,
+						"minimum": 1.0,
+						"title": "Limit",
+						"default": 25
+					}
+				},
+				"type": "object",
+				"required": ["start"],
+				"title": "QueryPlan",
+				"description": "A start, up to three steps, and how many paths to return, in a World (the default one when absent)."
+			},
+			"QueryRunOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"world_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World Id"
+					},
+					"caller_kind": {
+						"$ref": "#/components/schemas/CallerKind"
+					},
+					"shape_hash": {
+						"type": "string",
+						"title": "Shape Hash"
+					},
+					"protocol": {
+						"type": "string",
+						"title": "Protocol"
+					},
+					"status": {
+						"$ref": "#/components/schemas/RunStatus"
+					},
+					"error_code": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error Code"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"world_id",
+					"caller_kind",
+					"shape_hash",
+					"protocol",
+					"status",
+					"error_code",
+					"rows",
+					"took_ms",
+					"created_at"
+				],
+				"title": "QueryRunOut",
+				"description": "A recorded run."
+			},
 			"Range": {
 				"type": "string",
 				"enum": [
@@ -5732,6 +6658,58 @@
 				"title": "Role",
 				"description": "What a user may do: admins manage the install, members use it."
 			},
+			"RunStatus": {
+				"type": "string",
+				"enum": ["ok", "refused", "failed"],
+				"title": "RunStatus",
+				"description": "How a run ended."
+			},
+			"ShapeStats": {
+				"properties": {
+					"shape_hash": {
+						"type": "string",
+						"title": "Shape Hash"
+					},
+					"shape": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Shape"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"ok": {
+						"type": "integer",
+						"title": "Ok"
+					},
+					"avg_ms": {
+						"type": "number",
+						"title": "Avg Ms"
+					},
+					"max_ms": {
+						"type": "number",
+						"title": "Max Ms"
+					},
+					"last_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Last At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"shape_hash",
+					"shape",
+					"runs",
+					"ok",
+					"avg_ms",
+					"max_ms",
+					"last_at"
+				],
+				"title": "ShapeStats",
+				"description": "Runs of one shape, timed."
+			},
 			"SignIn": {
 				"properties": {
 					"username": {
@@ -5747,6 +6725,26 @@
 				"required": ["username", "password"],
 				"title": "SignIn",
 				"description": "A username and password."
+			},
+			"Start": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"title": "Where",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["type"],
+				"title": "Start",
+				"description": "Where a plan starts: a node type, as ``Model.type``, filtered."
 			},
 			"Starter": {
 				"properties": {
@@ -5767,6 +6765,36 @@
 				"required": ["name", "title", "description"],
 				"title": "Starter",
 				"description": "A starter, as listed."
+			},
+			"Step": {
+				"properties": {
+					"via": {
+						"type": "string",
+						"title": "Via"
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in", "both"],
+						"title": "Direction",
+						"default": "out"
+					},
+					"to": {
+						"type": "string",
+						"title": "To"
+					},
+					"where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"title": "Where",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["via", "to"],
+				"title": "Step",
+				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."
 			},
 			"StitchCheck": {
 				"properties": {
@@ -6537,6 +7565,38 @@
 						"type": "array",
 						"title": "Hidden",
 						"default": []
+					},
+					"window_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window From"
+					},
+					"window_to": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window To"
+					},
+					"regions": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Regions",
+						"default": []
 					}
 				},
 				"type": "object",
@@ -6573,6 +7633,37 @@
 						"type": "array",
 						"title": "Hidden"
 					},
+					"window_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window From"
+					},
+					"window_to": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window To"
+					},
+					"regions": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Regions"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -6592,6 +7683,9 @@
 					"description",
 					"models",
 					"hidden",
+					"window_from",
+					"window_to",
+					"regions",
 					"updated_at",
 					"lens",
 					"counts"
@@ -6650,6 +7744,49 @@
 							}
 						],
 						"title": "Hidden"
+					},
+					"window_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window From"
+					},
+					"window_to": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window To"
+					},
+					"regions": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Regions"
+					},
+					"clear_window": {
+						"type": "boolean",
+						"title": "Clear Window",
+						"default": false
 					}
 				},
 				"type": "object",
@@ -6685,6 +7822,37 @@
 						"type": "array",
 						"title": "Hidden"
 					},
+					"window_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window From"
+					},
+					"window_to": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window To"
+					},
+					"regions": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Regions"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -6698,6 +7866,9 @@
 					"description",
 					"models",
 					"hidden",
+					"window_from",
+					"window_to",
+					"regions",
 					"updated_at"
 				],
 				"title": "WorldSummary",

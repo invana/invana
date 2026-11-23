@@ -13,18 +13,23 @@ from gremlin_python.driver.driver_remote_connection import DriverRemoteConnectio
 from gremlin_python.driver.protocol import GremlinServerError
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
-from gremlin_python.process.traversal import Column, P, T
+from gremlin_python.process.traversal import Column, P, T, TextP
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
     PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
+    CompiledQuery,
     Duplicates,
     Edge,
+    ExplainPlan,
+    ExplainStep,
     GraphConnector,
     GraphSchema,
     Join,
     LabelInfo,
+    Match,
+    MatchNode,
     Node,
     Subgraph,
     ValueProfile,
@@ -75,6 +80,57 @@ def to_edge(fields: dict[str, Any]) -> Edge:
         target=fields["target"],
         properties={str(k): plain(v) for k, v in fields["properties"].items()},
     )
+
+
+OPS: dict[str, Callable[[Any], Any]] = {
+    "eq": P.eq,
+    "ne": P.neq,
+    "lt": P.lt,
+    "lte": P.lte,
+    "gt": P.gt,
+    "gte": P.gte,
+    "in": lambda values: P.within(*values),
+    "contains": TextP.containing,
+}
+
+
+def _filtered(t: GraphTraversal, node: MatchNode) -> GraphTraversal:
+    t = t.has_label(node.label)
+    for f in node.where:
+        t = t.has(f.key, OPS[f.op](f.value))
+    return t
+
+
+def _key(key: str, fold: bool) -> GraphTraversal:
+    return __.values(key).to_lower() if fold else __.values(key)
+
+
+def traverse(g: GraphTraversalSource, match: Match) -> tuple[GraphTraversal, list[str]]:
+    """The traversal a resolved plan stands for, and the step names it selects (``n0``, ``r1``, ``n1``, …).
+
+    Values reach the server as bytecode arguments, never as query text.
+    """
+    t = _filtered(g.V(), match.start).as_("n0")
+    names = ["n0"]
+    for i, hop in enumerate(match.hops, 1):
+        if hop.anchor is not None:
+            before, this = hop.anchor
+            t = _filtered(t.V(), hop.node).as_(f"n{i}")
+            t = t.where(f"n{i}", P.eq(f"n{i - 1}")).by(_key(this, hop.fold)).by(_key(before, hop.fold))
+            names.append(f"n{i}")
+            continue
+        edges = {"out": t.out_e, "in": t.in_e, "both": t.both_e}[hop.direction](hop.type).as_(f"r{i}")
+        ends = {"out": edges.in_v, "in": edges.out_v, "both": edges.other_v}[hop.direction]()
+        t = _filtered(ends, hop.node).as_(f"n{i}")
+        names += [f"r{i}", f"n{i}"]
+    return t.limit(match.limit), names
+
+
+def _selected(t: GraphTraversal, names: list[str]) -> GraphTraversal:
+    t = t.select(*names) if len(names) > 1 else t.select(names[0])
+    for name in names:
+        t = t.by(__.element_map()) if name.startswith("n") else t.by(edge_fields(__.identity()))
+    return t
 
 
 class GremlinConnector(GraphConnector):
@@ -230,3 +286,37 @@ class GremlinConnector(GraphConnector):
             return nodes.count().to_list()[0]
 
         return await self.run(read)
+
+    async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
+        def read(g: GraphTraversalSource) -> list[Any]:
+            t, names = traverse(g, compiled.match)
+            rows = _selected(t, names).to_list()
+            return [row if len(names) > 1 else {names[0]: row} for row in rows]
+
+        nodes: dict[str, Node] = {}
+        edges: dict[str, Edge] = {}
+        for row in await self.run(read):
+            for name, value in row.items():
+                if name.startswith("n"):
+                    node = to_node(value)
+                    nodes.setdefault(node.id, node)
+                else:
+                    edge = to_edge(value)
+                    edges.setdefault(edge.id, edge)
+        return Subgraph(nodes=list(nodes.values()), edges=list(edges.values()))
+
+    async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
+        """The traversal's ``profile()``: each step with the elements it passed on."""
+
+        def read(g: GraphTraversalSource) -> Any:
+            t, _ = traverse(g, compiled.match)
+            return t.profile().next()
+
+        metrics = await self.run(read)
+        found = metrics.get("metrics", []) if isinstance(metrics, dict) else []
+        steps = [
+            ExplainStep(operator=str(m.get("name", "?")), actual_rows=(m.get("counts") or {}).get("elementCount"))
+            for m in found
+            if isinstance(m, dict)
+        ]
+        return ExplainPlan(steps=steps)

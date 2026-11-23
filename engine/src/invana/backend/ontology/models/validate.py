@@ -11,7 +11,7 @@ from collections import Counter
 
 from pydantic import BaseModel
 
-from invana.backend.ontology.models.base import Content, IndexChoice, Property, Range
+from invana.backend.ontology.models.base import Content, IndexChoice, Property, PropertyRole, Range
 
 
 class Issue(BaseModel):
@@ -26,6 +26,10 @@ INDEX_RANGES = {
     IndexChoice.TEXT: {Range.STRING, Range.ENUM},
     IndexChoice.POINT: {Range.POINT},
 }
+ROLE_RANGES = {  # what a World's window (time) and regions (geo) filter
+    PropertyRole.TIME: {Range.DATE, Range.DATETIME},
+    PropertyRole.GEO: {Range.STRING, Range.ENUM},
+}
 
 
 def _properties(owner: str, properties: list[Property]) -> list[Issue]:
@@ -39,6 +43,15 @@ def _properties(owner: str, properties: list[Property]) -> list[Issue]:
         where = f"{owner}.{p.name}"
         if p.range is Range.ENUM and not p.values:
             issues.append(Issue(code="property.bad_enum", where=where, message=f"{where} is an enum with no values."))
+        roles = ROLE_RANGES.get(p.role)
+        if roles is not None and p.range not in roles:
+            issues.append(
+                Issue(
+                    code="property.bad_role",
+                    where=where,
+                    message=f"A {p.role.value} role does not fit {where}, a {p.range.value}.",
+                )
+            )
         allowed = INDEX_RANGES.get(p.index)
         if allowed is not None and p.range not in allowed:
             issues.append(

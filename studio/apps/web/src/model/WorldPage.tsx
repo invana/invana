@@ -99,6 +99,20 @@ function WorldCard({
 						{plural(c.hidden_edge_types, "edge type")} ·{" "}
 						{plural(c.hidden_stitches, "stitch", "stitches")}
 					</dd>
+					{(world.window_from || world.window_to) && (
+						<>
+							<dt className="text-muted-foreground">Window</dt>
+							<dd>
+								{world.window_from ?? "…"} to {world.window_to ?? "…"}
+							</dd>
+						</>
+					)}
+					{world.regions.length > 0 && (
+						<>
+							<dt className="text-muted-foreground">Regions</dt>
+							<dd>{world.regions.join(", ")}</dd>
+						</>
+					)}
 				</dl>
 				{world.hidden.length > 0 && (
 					<div className="flex flex-col gap-1">

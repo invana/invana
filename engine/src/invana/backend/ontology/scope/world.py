@@ -12,11 +12,12 @@ touch it. The Graph's default World is not stored: it sees every model. Its
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import ForeignKey, UniqueConstraint, delete, select
+from sqlalchemy import ForeignKey, Text, UniqueConstraint, delete, select, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +42,11 @@ class World(HasId, HasTimestamps, Base):
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
     name: Mapped[str]  # unique per Graph; never "default"
     description: Mapped[str] = mapped_column(default="")
+    window_from: Mapped[date | None]  # role: time properties on or after
+    window_to: Mapped[date | None]  # role: time properties on or before
+    regions: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )  # role: geo properties in these
 
 
 class WorldModel(Base):
@@ -82,6 +88,9 @@ class WorldIn(BaseModel):
     description: str = ""
     models: list[str] = []  # the models it sees, by name
     hidden: list[HiddenType] = []
+    window_from: date | None = None
+    window_to: date | None = None
+    regions: list[str] = []
 
 
 class WorldPatch(BaseModel):
@@ -91,6 +100,10 @@ class WorldPatch(BaseModel):
     description: str | None = None
     models: list[str] | None = None
     hidden: list[HiddenType] | None = None
+    window_from: date | None = None
+    window_to: date | None = None
+    regions: list[str] | None = None
+    clear_window: bool = False  # set both window ends to none
 
 
 class WorldSummary(BaseModel):
@@ -101,6 +114,9 @@ class WorldSummary(BaseModel):
     description: str
     models: list[str]
     hidden: list[HiddenOut]  # a type a later publish dropped is left out
+    window_from: date | None
+    window_to: date | None
+    regions: list[str]
     updated_at: datetime
 
 
@@ -195,8 +211,16 @@ async def world_summary(session: AsyncSession, graph: Graph, world: World) -> Wo
         description=world.description,
         models=names,
         hidden=sorted(out, key=lambda h: (h.model, h.type)),
+        window_from=world.window_from,
+        window_to=world.window_to,
+        regions=list(world.regions or []),
         updated_at=world.updated_at,
     )
+
+
+def _check_window(world: World) -> None:
+    if world.window_from and world.window_to and world.window_from > world.window_to:
+        raise WorldInvalid(f"The window starts on {world.window_from}, after it ends on {world.window_to}.")
 
 
 async def list_worlds(session: AsyncSession, graph: Graph) -> list[World]:
@@ -214,7 +238,15 @@ async def get_world(session: AsyncSession, graph: Graph, name: str) -> World:
 
 async def create_world(session: AsyncSession, graph: Graph, data: WorldIn) -> World:
     """Create a World after checking its models and hidden types."""
-    world = World(graph_id=graph.id, name=_check_name(data.name), description=data.description)
+    world = World(
+        graph_id=graph.id,
+        name=_check_name(data.name),
+        description=data.description,
+        window_from=data.window_from,
+        window_to=data.window_to,
+        regions=data.regions,
+    )
+    _check_window(world)
     session.add(world)
     await _flush(session, graph, world.name)
     await _set_scope(session, graph, world, data.models, data.hidden)
@@ -229,6 +261,15 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
         world.name = _check_name(patch.name)
     if patch.description is not None:
         world.description = patch.description
+    if patch.clear_window:
+        world.window_from = world.window_to = None
+    if patch.window_from is not None:
+        world.window_from = patch.window_from
+    if patch.window_to is not None:
+        world.window_to = patch.window_to
+    if patch.regions is not None:
+        world.regions = patch.regions
+    _check_window(world)
     if patch.models is not None or patch.hidden is not None:
         current = await world_summary(session, graph, world)
         models = patch.models if patch.models is not None else current.models
@@ -248,9 +289,21 @@ async def delete_world(session: AsyncSession, graph: Graph, name: str) -> None:
     await session.flush()
 
 
-async def lens(session: AsyncSession, graph: Graph, world: World) -> Lens:
-    """What ``world`` leaves of the global model, and the counts of what it shows and hides."""
-    seen, hidden = await _scope(session, world)
+async def world_lens(session: AsyncSession, graph: Graph, name: str | None) -> tuple[World | None, Lens]:
+    """The World a query runs in and its Lens; no name, or ``default``, is the default World, which sees every model."""
+    if name in (None, DEFAULT_WORLD):
+        return None, await lens(session, graph, None)
+    world = await get_world(session, graph, name)
+    return world, await lens(session, graph, world)
+
+
+async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens:
+    """What ``world`` leaves of the global model, and the counts of what it shows and hides; ``None`` sees all."""
+    if world is None:
+        seen = {m.id for m in await list_models(session, graph)}
+        hidden: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    else:
+        seen, hidden = await _scope(session, world)
     models: list[tuple[Model, Content]] = []
     shown: set[tuple[str, str]] = set()
     hidden_nodes = hidden_edges = 0

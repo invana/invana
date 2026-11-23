@@ -1,0 +1,195 @@
+"""The query log: every QueryPlan run, recorded without its values or results.
+
+A run keeps the plan's shape (every filter value replaced by ``?``), so runs of
+the same shape group and time together, and a guardrail can never be read back
+through the log. Runs older than ``query_log_retention_days`` are pruned when a
+run is recorded::
+
+    run = await record_run(session, graph, plan, status="ok", rows=12, took_ms=4.2, caller=caller)
+    log = await query_log(session, graph, since=None, shape=None)
+"""
+
+import hashlib
+import json
+import uuid
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel
+from sqlalchemy import Enum, ForeignKey, Index, delete, func, select
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.core.config import get_settings
+from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
+from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.queryplan.ir import QueryPlan
+
+LOG_LIMIT = 100
+
+
+class CallerKind(StrEnum):
+    """Who ran a plan."""
+
+    USER = "user"
+    API_KEY = "api_key"
+    AGENT = "agent"
+
+
+class RunStatus(StrEnum):
+    """How a run ended."""
+
+    OK = "ok"
+    REFUSED = "refused"  # the validator stopped it
+    FAILED = "failed"  # the database did
+
+
+def _enum(kind: type[StrEnum], name: str) -> Enum:
+    return Enum(kind, name=name, values_callable=lambda e: [m.value for m in e])
+
+
+class QueryRun(HasId, HasCreatedAt, Base):
+    """One QueryPlan run: its shape, how it ended and how long it took."""
+
+    __tablename__ = "query_runs"
+    __table_args__ = (Index("ix_query_runs_graph_id_created_at", "graph_id", "created_at"),)
+
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
+    caller_kind: Mapped[CallerKind] = mapped_column(_enum(CallerKind, "query_run_caller_kind"))
+    caller_id: Mapped[uuid.UUID | None]
+    shape: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the plan, every filter value a "?"
+    shape_hash: Mapped[str]  # groups runs of one shape
+    protocol: Mapped[str]  # cypher, gremlin
+    status: Mapped[RunStatus] = mapped_column(_enum(RunStatus, "query_run_status"))
+    error_code: Mapped[str | None]
+    rows: Mapped[int] = mapped_column(default=0)  # nodes + edges returned
+    took_ms: Mapped[float] = mapped_column(default=0.0)
+
+
+class Caller(BaseModel):
+    """Who runs a plan."""
+
+    kind: CallerKind
+    id: uuid.UUID | None
+
+
+class QueryRunOut(BaseModel):
+    """A recorded run."""
+
+    id: uuid.UUID
+    world_id: uuid.UUID | None
+    caller_kind: CallerKind
+    shape_hash: str
+    protocol: str
+    status: RunStatus
+    error_code: str | None
+    rows: int
+    took_ms: float
+    created_at: datetime
+
+
+class ShapeStats(BaseModel):
+    """Runs of one shape, timed."""
+
+    shape_hash: str
+    shape: dict[str, Any]
+    runs: int
+    ok: int
+    avg_ms: float
+    max_ms: float
+    last_at: datetime
+
+
+class QueryLog(BaseModel):
+    """The latest runs and the timings per shape."""
+
+    runs: list[QueryRunOut]
+    shapes: list[ShapeStats]
+
+
+def plan_shape(plan: QueryPlan) -> tuple[dict[str, Any], str]:
+    """The plan with every filter value replaced by ``?``, and a hash that groups runs of it."""
+    shape = plan.model_dump(mode="json")
+    for where in [shape["start"]["where"], *(s["where"] for s in shape["steps"])]:
+        for f in where:
+            f["value"] = "?"
+    text = json.dumps(shape, sort_keys=True)
+    return shape, hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+async def record_run(
+    session: AsyncSession,
+    graph: Graph,
+    plan: QueryPlan,
+    *,
+    world_id: uuid.UUID | None,
+    caller: Caller,
+    protocol: str,
+    status: RunStatus,
+    error_code: str | None = None,
+    rows: int = 0,
+    took_ms: float = 0.0,
+) -> QueryRun:
+    """Record one run, and prune the runs older than the retention."""
+    shape, shape_hash = plan_shape(plan)
+    run = QueryRun(
+        graph_id=graph.id,
+        world_id=world_id,
+        caller_kind=caller.kind,
+        caller_id=caller.id,
+        shape=shape,
+        shape_hash=shape_hash,
+        protocol=protocol,
+        status=status,
+        error_code=error_code,
+        rows=rows,
+        took_ms=took_ms,
+    )
+    session.add(run)
+    cutoff = utcnow() - timedelta(days=get_settings().query_log_retention_days)
+    await session.execute(delete(QueryRun).where(QueryRun.created_at < cutoff))
+    await session.flush()
+    return run
+
+
+async def query_log(session: AsyncSession, graph: Graph, *, since: datetime | None, shape: str | None) -> QueryLog:
+    """The latest ``LOG_LIMIT`` runs, and per shape: how many ran, how many were ok, their mean and worst times."""
+    conditions = [QueryRun.graph_id == graph.id]
+    if since is not None:
+        conditions.append(QueryRun.created_at >= since)
+    if shape is not None:
+        conditions.append(QueryRun.shape_hash == shape)
+    runs = await session.scalars(
+        select(QueryRun).where(*conditions).order_by(QueryRun.created_at.desc()).limit(LOG_LIMIT)
+    )
+    stats = await session.execute(
+        select(
+            QueryRun.shape_hash,
+            func.count(),
+            func.count().filter(QueryRun.status == RunStatus.OK),
+            func.coalesce(func.avg(QueryRun.took_ms), 0.0),
+            func.coalesce(func.max(QueryRun.took_ms), 0.0),
+            func.max(QueryRun.created_at),
+            func.array_agg(QueryRun.shape, type_=ARRAY(JSONB))[1],  # every run of a hash has the same shape
+        )
+        .where(*conditions)
+        .group_by(QueryRun.shape_hash)
+        .order_by(func.count().desc())
+    )
+    shapes = []
+    for shape_hash, count, ok, avg_ms, max_ms, last_at, plan in stats:
+        shapes.append(
+            ShapeStats(
+                shape_hash=shape_hash,
+                shape=plan,
+                runs=count,
+                ok=ok,
+                avg_ms=round(float(avg_ms), 2),
+                max_ms=round(float(max_ms), 2),
+                last_at=last_at,
+            )
+        )
+    return QueryLog(runs=[QueryRunOut.model_validate(r, from_attributes=True) for r in runs], shapes=shapes)

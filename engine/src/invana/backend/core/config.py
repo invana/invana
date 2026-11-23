@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     encryption_key: str = DEV_ENCRYPTION_KEY  # Fernet key for stored connection secrets
     access_token_minutes: int = Field(default=15, ge=1)
     refresh_token_days: int = Field(default=30, ge=1)
+    query_log_retention_days: int = Field(default=90, ge=1)  # query runs older than this are pruned
 
     @model_validator(mode="after")
     def _check(self) -> Self:

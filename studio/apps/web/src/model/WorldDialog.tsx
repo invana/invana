@@ -2,6 +2,7 @@
  * New World and Edit World, one modal: its name, description, the models it
  * sees and, under each seen model, the node and edge types it hides. The
  * types listed are the model's active version, the only one a World reads.
+ * The window and regions filter every type with a time or geo property.
  */
 import { Checkbox, Input, Label, Textarea } from "@invana/forms";
 import {
@@ -46,6 +47,9 @@ export function WorldDialog({
 	const [hidden, setHidden] = useState<Hidden[]>(
 		world?.hidden.map(({ model, type }) => ({ model, type })) ?? [],
 	);
+	const [windowFrom, setWindowFrom] = useState(world?.window_from ?? "");
+	const [windowTo, setWindowTo] = useState(world?.window_to ?? "");
+	const [regions, setRegions] = useState(world?.regions.join(", ") ?? "");
 	const published = (global.data?.models ?? []).filter((m) => m.active_version);
 
 	const see = (model: string, on: boolean) => {
@@ -57,10 +61,25 @@ export function WorldDialog({
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
-		const body = { name: name.trim(), description, models, hidden };
+		const body = {
+			name: name.trim(),
+			description,
+			models,
+			hidden,
+			window_from: windowFrom || null,
+			window_to: windowTo || null,
+			regions: regions
+				.split(",")
+				.map((r) => r.trim())
+				.filter(Boolean),
+		};
 		edit.mutate(
 			world
-				? { op: "change", world: world.name, body }
+				? {
+						op: "change",
+						world: world.name,
+						body: { ...body, clear_window: true },
+					}
 				: { op: "create", body },
 			{
 				onSuccess: (saved) => {
@@ -108,6 +127,43 @@ export function WorldDialog({
 								onChange={(e) => setDescription(e.target.value)}
 								placeholder="Who works in this World, and on what"
 							/>
+						</div>
+						<div className="grid grid-cols-2 gap-3">
+							<div className="grid gap-1.5">
+								<Label htmlFor="world-from">Window from</Label>
+								<Input
+									id="world-from"
+									type="date"
+									value={windowFrom}
+									onChange={(e) => setWindowFrom(e.target.value)}
+								/>
+							</div>
+							<div className="grid gap-1.5">
+								<Label htmlFor="world-to">Window to</Label>
+								<Input
+									id="world-to"
+									type="date"
+									value={windowTo}
+									onChange={(e) => setWindowTo(e.target.value)}
+								/>
+							</div>
+						</div>
+						<div className="grid gap-1.5">
+							<Label htmlFor="world-regions">Regions</Label>
+							<Input
+								id="world-regions"
+								value={regions}
+								onChange={(e) => setRegions(e.target.value)}
+								placeholder="GB, IE"
+								aria-describedby="world-regions-hint"
+							/>
+							<p
+								id="world-regions-hint"
+								className="text-muted-foreground text-sm"
+							>
+								The window filters every type with a time property, the regions
+								every type with a geo property; leave them empty for no filter.
+							</p>
 						</div>
 					</div>
 

@@ -26,6 +26,13 @@ and for drift::
     profiles = await graph.profile("airport", ("code", "runways"))   # ValueProfile per key
     joins = await graph.joins(["route"])                              # Join(type, source, target)
     codes = await graph.distinct_values("airport", "code")            # for an anchor stitch's match count
+
+A QueryPlan reaches the database only as a ``CompiledQuery``: Cypher text with
+``$params`` that a Cypher connector runs, or a ``Match`` (the plan resolved to
+labels, types and keys) that a Gremlin connector builds its traversal from::
+
+    found = await graph.run_compiled(compiled)    # Subgraph
+    plan = await graph.explain(compiled)          # ExplainPlan
 """
 
 import re
@@ -71,6 +78,75 @@ class Subgraph(BaseModel):
 
     nodes: list[Node]
     edges: list[Edge]
+
+
+FilterOp = Literal["eq", "ne", "lt", "lte", "gt", "gte", "in", "contains"]
+
+
+class MatchFilter(BaseModel):
+    """A condition on one stored key; the value is always passed as a parameter."""
+
+    key: str
+    op: FilterOp
+    value: Any
+
+
+class MatchNode(BaseModel):
+    """Nodes of one label, filtered."""
+
+    label: str
+    where: list[MatchFilter] = []
+
+
+class MatchHop(BaseModel):
+    """One step from the previous node: along a relationship type, or across an anchor's key pair."""
+
+    type: str | None = None  # the relationship type; None for an anchor
+    direction: Literal["out", "in", "both"] = "out"
+    node: MatchNode
+    anchor: tuple[str, str] | None = None  # (key on the previous node, key on this one)
+    fold: bool = False  # an anchor compared case-insensitively
+
+
+class Match(BaseModel):
+    """A QueryPlan resolved to database names: a start, up to three hops, and how many paths to return."""
+
+    start: MatchNode
+    hops: list[MatchHop] = []
+    limit: int = 25
+
+
+class CompiledQuery(BaseModel):
+    """What a QueryPlan compiler hands a connector; the only query a connector runs."""
+
+    protocol: Literal["cypher", "gremlin"]
+    text: str  # Cypher with $params, or the traversal rendered for people
+    params: dict[str, Any] = {}
+    match: Match
+
+
+class ExplainStep(BaseModel):
+    """One operator of the database's plan."""
+
+    operator: str
+    estimated_rows: float | None = None
+    actual_rows: int | None = None
+    index: str | None = None  # the index it used, if any
+
+
+class ExplainPlan(BaseModel):
+    """The database's plan for a compiled query, normalised, and what to look at."""
+
+    steps: list[ExplainStep]
+    warnings: list[str] = []
+
+
+def scan_warnings(steps: list[ExplainStep], filtered: bool) -> list[str]:
+    """A label scan under a filter, with no index used anywhere, is worth an index."""
+    scans = [s for s in steps if "scan" in s.operator.lower()]
+    if filtered and scans and not any(s.index for s in steps):
+        return [f"{scans[0].operator}: the filter reads every node of the label; an index on it would help."]
+    return []
 
 
 class LabelInfo(BaseModel):
@@ -260,6 +336,14 @@ class GraphConnector(Connector):
     @abstractmethod
     async def violations(self, label: str, key: str, rule: ValueRule) -> int:
         """How many ``label`` nodes break ``rule`` on ``key``; a node without the key breaks only ``missing``."""
+
+    @abstractmethod
+    async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
+        """The nodes and edges on every path ``compiled`` finds, each once."""
+
+    @abstractmethod
+    async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
+        """The database's plan for ``compiled``, run once to count rows where the database can."""
 
     async def refuse_repeats(self, index: IndexInfo) -> None:
         """Refuse a uniqueness constraint whose keys already repeat; for a database that would build it anyway."""

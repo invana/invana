@@ -66,6 +66,7 @@ export const modelKeys = {
 	drift: (graph: string) => ["graphs", graph, "database"] as const,
 	stitches: (graph: string) => ["graphs", graph, "stitches"] as const,
 	worlds: (graph: string) => ["graphs", graph, "worlds"] as const,
+	guardrails: (graph: string) => ["graphs", graph, "guardrails"] as const,
 	world: (graph: string, world: string) =>
 		["graphs", graph, "worlds", world] as const,
 };
@@ -536,7 +537,7 @@ export function useWorld(graph: string, world: string) {
 
 export type WorldEdit =
 	| { op: "create"; body: WorldInput }
-	| { op: "change"; world: string; body: Partial<WorldInput> }
+	| { op: "change"; world: string; body: components["schemas"]["WorldPatch"] }
 	| { op: "delete"; world: string };
 
 /** Create, change or delete a World; the list and the World refetch. */
@@ -564,5 +565,51 @@ export function useWorldEdit(graph: string) {
 		},
 		onSuccess: () =>
 			void queries.invalidateQueries({ queryKey: modelKeys.worlds(graph) }),
+	});
+}
+
+// ── guardrails ──────────────────────────────────────────────────────────────
+
+export type GuardrailInfo = components["schemas"]["GuardrailOut"];
+export type GuardrailInput = components["schemas"]["GuardrailIn"];
+
+export function useGuardrails(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.guardrails(graph),
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}/guardrails", path(graph))),
+	});
+}
+
+export type GuardrailEdit =
+	| { op: "create"; body: GuardrailInput }
+	| { op: "change"; id: string; body: Partial<GuardrailInput> }
+	| { op: "delete"; id: string };
+
+/** Create, change or delete a guardrail; the list refetches. */
+export function useGuardrailEdit(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: async (edit: GuardrailEdit) => {
+			if (edit.op === "create")
+				return unwrap(
+					api.POST("/api/graphs/{graph}/guardrails", {
+						...path(graph),
+						body: edit.body,
+					}),
+				);
+			const at = { params: { path: { graph, rail_id: edit.id } } };
+			if (edit.op === "change")
+				return unwrap(
+					api.PATCH("/api/graphs/{graph}/guardrails/{rail_id}", {
+						...at,
+						body: edit.body,
+					}),
+				);
+			await unwrap(api.DELETE("/api/graphs/{graph}/guardrails/{rail_id}", at));
+			return null;
+		},
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.guardrails(graph) }),
 	});
 }

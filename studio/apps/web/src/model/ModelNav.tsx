@@ -1,6 +1,6 @@
 /**
  * The Model product's left section: the open Graph (and a switch to another),
- * the global model, the Stitches page, the Database page with the Graph's drift count, and every
+ * the global model, the Stitches and Guardrails pages, the Database page with the Graph's drift count, and every
  * model with its version state and drift count, and the Graph's Worlds. Admins add a
  * model or a World from here.
  */
@@ -13,6 +13,7 @@ import {
 	Globe,
 	Network,
 	Plus,
+	ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
@@ -69,6 +70,13 @@ export function ModelNav() {
 				>
 					<Cable className="size-3.5 text-muted-foreground" />
 					Stitches
+				</NavLink>
+				<NavLink
+					to={modelPaths.guardrails(graph)}
+					className={({ isActive }) => cn(row, isActive && active)}
+				>
+					<ShieldCheck className="size-3.5 text-muted-foreground" />
+					Guardrails
 				</NavLink>
 				<NavLink
 					to={modelPaths.database(graph)}
