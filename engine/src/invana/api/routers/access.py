@@ -36,26 +36,37 @@ class AccessEventOut(BaseModel):
 
 
 class AccessEventsOut(BaseModel):
-    """A page of events, newest first; pass ``next_before`` as ``before`` for the next page."""
+    """One page of events, newest first; pass ``until`` back to keep later pages where they were."""
 
     events: list[AccessEventOut]
-    next_before: uuid.UUID | None
+    total: int
+    until: uuid.UUID | None
 
 
 @router.get("/events")
 async def events(
     _: AdminPrincipal,
     database: DatabaseDep,
-    action: AccessAction | None = None,
+    action: Annotated[list[AccessAction] | None, Query()] = None,
+    outcome: Outcome | None = None,
     user_id: uuid.UUID | None = None,
-    before: uuid.UUID | None = None,
+    username: str | None = None,
+    until: uuid.UUID | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> AccessEventsOut:
-    """List access events, newest first."""
+    """List access events, newest first, a page at a time."""
     async with database.session() as session:
-        rows = await list_events(session, action=action, user_id=user_id, before=before, limit=limit + 1)
-    page = rows[:limit]
+        page = await list_events(
+            session,
+            actions=action or (),
+            outcome=outcome,
+            user_id=user_id,
+            username=username,
+            until=until,
+            offset=offset,
+            limit=limit,
+        )
     return AccessEventsOut(
-        events=[AccessEventOut.model_validate(r) for r in page],
-        next_before=page[-1].id if len(rows) > limit else None,
+        events=[AccessEventOut.model_validate(e) for e in page.events], total=page.total, until=page.until
     )

@@ -1,0 +1,172 @@
+/**
+ * Settings › Access record: every security event, newest first, a page at a
+ * time from the engine, for admins.
+ *
+ * The first page pins the paging to the newest event (`until`); later pages
+ * send it back, so events that arrive meanwhile do not shift them. Going back
+ * to the first page — a new filter, search or page size — reads afresh.
+ *
+ * A member who reaches it by URL sees the engine's refusal; Settings only
+ * lists it for admins.
+ */
+
+import {
+	type ColumnDef,
+	type RemotePageQuery,
+	RemotePaginatedTable,
+	type TableFilter,
+} from "@invana/tables";
+import { Badge } from "@invana/ui";
+import { type components, problemMessage } from "@invana-studio/api-client";
+import { useRef } from "react";
+import { api } from "@/app/session";
+
+type Event = components["schemas"]["AccessEventOut"];
+type Action = components["schemas"]["AccessAction"];
+type Outcome = components["schemas"]["Outcome"];
+
+const ACTIONS: Record<Action, string> = {
+	sign_in: "Signed in",
+	sign_in_failed: "Sign-in failed",
+	sign_out: "Signed out",
+	refresh_reused: "Session token reused",
+	api_key_created: "API key created",
+	api_key_revoked: "API key revoked",
+	access_denied: "Access denied",
+	connection_created: "Connection added",
+	connection_updated: "Connection changed",
+	connection_deleted: "Connection deleted",
+	data_read: "Data read",
+};
+
+const time = new Intl.DateTimeFormat(undefined, {
+	dateStyle: "medium",
+	timeStyle: "medium",
+});
+
+const FILTERS: TableFilter<Event>[] = [
+	{
+		id: "action",
+		label: "Action",
+		options: Object.entries(ACTIONS).map(([value, label]) => ({
+			value,
+			label,
+		})),
+	},
+	{
+		id: "outcome",
+		label: "Outcome",
+		single: true,
+		options: [
+			{ value: "allowed", label: "Allowed" },
+			{ value: "denied", label: "Denied" },
+		],
+	},
+];
+
+const muted = (value: string | null) => (
+	<span className="text-muted-foreground">{value ?? "—"}</span>
+);
+
+const COLUMNS: ColumnDef<Event>[] = [
+	{
+		id: "when",
+		header: "When",
+		cell: ({ row }) => (
+			<span className="whitespace-nowrap">
+				{time.format(new Date(row.original.occurred_at))}
+			</span>
+		),
+	},
+	{
+		id: "action",
+		header: "Action",
+		cell: ({ row }) => ACTIONS[row.original.action],
+	},
+	{
+		id: "outcome",
+		header: "Outcome",
+		cell: ({ row }) => (
+			<Badge
+				variant="soft"
+				tone={row.original.outcome === "allowed" ? "success" : "destructive"}
+			>
+				{row.original.outcome}
+			</Badge>
+		),
+	},
+	{
+		id: "user",
+		header: "User",
+		cell: ({ row }) => row.original.username ?? "—",
+	},
+	{ id: "via", header: "Via", cell: ({ row }) => muted(row.original.via) },
+	{
+		id: "address",
+		header: "Address",
+		cell: ({ row }) => muted(row.original.ip),
+	},
+	{
+		id: "request",
+		header: "Request",
+		cell: ({ row }) => (
+			<span
+				className="font-mono text-muted-foreground"
+				title={row.original.request_id}
+			>
+				{row.original.request_id.slice(-8)}
+			</span>
+		),
+	},
+];
+
+export function AccessRecordSection() {
+	const until = useRef<string | null>(null);
+
+	const fetchPage = async ({
+		pageIndex,
+		pageSize,
+		search,
+		filters,
+		signal,
+	}: RemotePageQuery) => {
+		const { data, error } = await api.GET("/api/access/events", {
+			params: {
+				query: {
+					action: filters.action as Action[] | undefined,
+					outcome: filters.outcome?.[0] as Outcome | undefined,
+					username: search || undefined,
+					until: pageIndex === 0 ? undefined : (until.current ?? undefined),
+					offset: pageIndex * pageSize,
+					limit: pageSize,
+				},
+			},
+			signal,
+		});
+		if (error || !data) throw new Error(problemMessage(error));
+		if (pageIndex === 0) until.current = data.until;
+		return { rows: data.events, total: data.total };
+	};
+
+	return (
+		<div className="space-y-4">
+			<p className="text-muted-foreground">
+				Every sign-in, sign-out, key and connection change, data read and
+				refusal, newest first.
+			</p>
+			<RemotePaginatedTable<Event>
+				columns={COLUMNS}
+				fetchPage={fetchPage}
+				getRowId={(event) => event.id}
+				filters={FILTERS}
+				noun="events"
+				searchPlaceholder="Search by user"
+				enableSorting={false}
+				pageSize={50}
+				pageSizeOptions={[25, 50, 100, 200]}
+				allowCustomPageSize={false}
+				emptyState="Nothing recorded yet."
+			/>
+		</div>
+	);
+}

@@ -47,19 +47,36 @@ def test_a_member_is_refused_and_the_refusal_is_recorded(client: TestClient, add
     assert (denial["username"], denial["status"], denial["path"]) == ("ada", 403, "/api/access/events")
 
 
-def test_events_page_newest_first(client: TestClient, add_user: Callable[..., Account]) -> None:
+def _page(client: TestClient, token: str, **params: object) -> dict:
+    response = client.get("/api/access/events", params=params, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_pages_hold_still_while_new_events_arrive(client: TestClient, add_user: Callable[..., Account]) -> None:
     admin = add_user("grace", role=Role.ADMIN)
+    client.post("/api/auth/login", json={"username": "grace", "password": "not-the-password"})
     for _ in range(3):
         token = _token(client, admin)
+    filters = {"action": ["sign_in", "sign_in_failed"], "username": "GRA", "limit": 2}
 
-    first = client.get(
-        "/api/access/events", params={"action": "sign_in", "limit": 2}, headers={"Authorization": f"Bearer {token}"}
-    ).json()
-    rest = _events(client, token, action="sign_in", before=first["next_before"])
+    first = _page(client, token, **filters)
+    _token(client, admin)  # a newer sign-in, after the first page was read
+    second = _page(client, token, **filters, offset=2, until=first["until"])
 
-    ids = [e["id"] for e in first["events"] + rest]
-    assert len(ids) == 3
-    assert ids == sorted(ids, reverse=True)
+    assert first["total"] == second["total"] == 4
+    ids = [e["id"] for e in first["events"] + second["events"]]
+    assert ids == sorted(ids, reverse=True) and len(set(ids)) == 4
+    assert second["events"][-1]["action"] == "sign_in_failed"
+    assert _page(client, token, **filters)["total"] == 5
+
+
+def test_a_negative_offset_is_refused(client: TestClient, add_user: Callable[..., Account]) -> None:
+    token = _token(client, add_user("grace", role=Role.ADMIN))
+
+    response = client.get("/api/access/events", params={"offset": -1}, headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 422
 
 
 def test_sign_in_works_when_the_record_cannot_be_written(app: FastAPI, add_user: Callable[..., Account]) -> None:

@@ -14,3 +14,4 @@
 /* @invana/forms ships no CSS, and Tailwind skips node_modules when it scans,
    so its classes are generated only if its build is named here. */
 @source "../../node_modules/@invana/forms/dist";
+@source "../../node_modules/@invana/tables/dist";

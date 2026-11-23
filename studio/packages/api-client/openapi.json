@@ -321,7 +321,7 @@
 			"get": {
 				"tags": ["access"],
 				"summary": "Events",
-				"description": "List access events, newest first.",
+				"description": "List access events, newest first, a page at a time.",
 				"operationId": "events_api_access_events_get",
 				"security": [
 					{
@@ -336,13 +336,32 @@
 						"schema": {
 							"anyOf": [
 								{
-									"$ref": "#/components/schemas/AccessAction"
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AccessAction"
+									}
 								},
 								{
 									"type": "null"
 								}
 							],
 							"title": "Action"
+						}
+					},
+					{
+						"name": "outcome",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Outcome"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Outcome"
 						}
 					},
 					{
@@ -363,7 +382,23 @@
 						}
 					},
 					{
-						"name": "before",
+						"name": "username",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Username"
+						}
+					},
+					{
+						"name": "until",
 						"in": "query",
 						"required": false,
 						"schema": {
@@ -376,7 +411,18 @@
 									"type": "null"
 								}
 							],
-							"title": "Before"
+							"title": "Until"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
 						}
 					},
 					{
@@ -1050,7 +1096,11 @@
 						"type": "array",
 						"title": "Events"
 					},
-					"next_before": {
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"until": {
 						"anyOf": [
 							{
 								"type": "string",
@@ -1060,13 +1110,13 @@
 								"type": "null"
 							}
 						],
-						"title": "Next Before"
+						"title": "Until"
 					}
 				},
 				"type": "object",
-				"required": ["events", "next_before"],
+				"required": ["events", "total", "until"],
 				"title": "AccessEventsOut",
-				"description": "A page of events, newest first; pass ``next_before`` as ``before`` for the next page."
+				"description": "One page of events, newest first; pass ``until`` back to keep later pages where they were."
 			},
 			"ApiKeyIn": {
 				"properties": {

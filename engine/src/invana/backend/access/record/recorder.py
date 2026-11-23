@@ -8,6 +8,7 @@ as ``access_record_failed`` instead)::
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -125,20 +126,47 @@ class AccessRecorder:
             log.exception("access_record_failed", action=action.value, request_id=context.request_id)
 
 
+@dataclass(frozen=True)
+class EventPage:
+    """One page of events, how many match in all, and the newest id the paging is pinned to."""
+
+    events: list[AccessEvent]
+    total: int
+    until: uuid.UUID | None
+
+
 async def list_events(
     session: AsyncSession,
     *,
-    action: AccessAction | None = None,
+    actions: Sequence[AccessAction] = (),
+    outcome: Outcome | None = None,
     user_id: uuid.UUID | None = None,
-    before: uuid.UUID | None = None,
+    username: str | None = None,
+    until: uuid.UUID | None = None,
+    offset: int = 0,
     limit: int = 50,
-) -> list[AccessEvent]:
-    """Return up to ``limit`` events, newest first, older than ``before`` when given."""
-    query = select(AccessEvent).order_by(AccessEvent.id.desc()).limit(limit)
-    if action is not None:
-        query = query.where(AccessEvent.action == action)
+) -> EventPage:
+    """Return one page of events, newest first, and the total that match.
+
+    ``until`` pins paging to the events that existed when the first page was
+    read, so new events do not shift later pages; leave it out to pin to the
+    newest event now. ``username`` matches any part of the name, ignoring case.
+    """
+    if until is None:
+        until = await session.scalar(select(AccessEvent.id).order_by(AccessEvent.id.desc()).limit(1))
+    if until is None:
+        return EventPage(events=[], total=0, until=None)
+    where = [AccessEvent.id <= until]
+    if actions:
+        where.append(AccessEvent.action.in_(actions))
+    if outcome is not None:
+        where.append(AccessEvent.outcome == outcome)
     if user_id is not None:
-        query = query.where(AccessEvent.user_id == user_id)
-    if before is not None:
-        query = query.where(AccessEvent.id < before)
-    return list(await session.scalars(query))
+        where.append(AccessEvent.user_id == user_id)
+    if username:
+        where.append(AccessEvent.username.icontains(username, autoescape=True))
+    total = await session.scalar(select(func.count()).select_from(AccessEvent).where(*where))
+    rows = await session.scalars(
+        select(AccessEvent).where(*where).order_by(AccessEvent.id.desc()).offset(offset).limit(limit)
+    )
+    return EventPage(events=list(rows), total=total or 0, until=until)

@@ -35,7 +35,7 @@ import {
 	useDeleteConnection,
 } from "./queries";
 
-export function ConnectionsTab({
+export function ConnectionsSection({
 	onOpen,
 }: {
 	onOpen: (connection: Connection) => void;

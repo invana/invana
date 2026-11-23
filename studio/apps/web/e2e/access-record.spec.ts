@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN, E2E_PASSWORD } from "./account";
 
-test("an admin sees their own sign-in in the access record", async ({
+test("an admin sees their own sign-in in the access record, and Back reopens it", async ({
 	page,
 }) => {
 	await page.goto("/sign-in");
@@ -12,7 +12,16 @@ test("an admin sees their own sign-in in the access record", async ({
 	await page.getByRole("button", { name: E2E_ADMIN }).click();
 	await page.getByRole("menuitem", { name: "Access record" }).click();
 
-	await expect(page).toHaveURL(/\/access$/);
-	const own = page.getByRole("row").filter({ hasText: E2E_ADMIN }).first();
+	await expect(page).toHaveURL(/[?&]settings=access$/);
+	const settings = page.getByRole("dialog", { name: "Settings" });
+	const own = settings.getByRole("row").filter({ hasText: E2E_ADMIN }).first();
 	await expect(own).toContainText("Signed in");
+
+	await page.keyboard.press("Escape");
+	await expect(settings).toBeHidden();
+	await page.goBack();
+	await expect(page).toHaveURL(/[?&]settings=access$/);
+	await expect(
+		settings.getByRole("button", { name: "Access record" }),
+	).toHaveAttribute("aria-current", "page");
 });

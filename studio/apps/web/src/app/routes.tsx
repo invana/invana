@@ -1,8 +1,9 @@
-/** Every route in Studio. Pages that need a signed-in user sit under `RequireAuth`. */
+/**
+ * Every route in Studio. Pages that need a signed-in user sit under `RequireAuth`.
+ * Settings is not a route: it is a modal over any page (`settings/route.ts`).
+ */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
-import { AccessRecordPage } from "@/access/AccessRecordPage";
-import { ConnectionPage } from "@/connections/ConnectionPage";
 import { Home } from "./Home";
 import { Shell } from "./Shell";
 
@@ -13,11 +14,7 @@ export const router = createBrowserRouter([
 		children: [
 			{
 				element: <Shell />,
-				children: [
-					{ index: true, element: <Home /> },
-					{ path: "access", element: <AccessRecordPage /> },
-					{ path: "connections/:id", element: <ConnectionPage /> },
-				],
+				children: [{ index: true, element: <Home /> }],
 			},
 		],
 	},

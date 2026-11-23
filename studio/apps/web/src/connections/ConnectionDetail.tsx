@@ -1,6 +1,6 @@
 /**
- * One connection: what its graph holds, by label, and sample nodes of the
- * label chosen. Drawing the graph comes with Explore.
+ * Settings › Connections › one connection: what its graph holds, by label, and
+ * sample nodes of the label chosen. Drawing the graph comes with Explore.
  */
 
 import {
@@ -11,6 +11,7 @@ import {
 	CardDescription,
 	CardHeader,
 	CardTitle,
+	RecordHeader,
 	Spinner,
 	Table,
 	TableBody,
@@ -21,7 +22,6 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { useConnections, useSample, useSchema } from "./queries";
 
 const count = new Intl.NumberFormat();
@@ -137,28 +137,36 @@ function Sample({ id, label }: { id: string; label: string }) {
 	);
 }
 
-export function ConnectionPage() {
-	const { id = "" } = useParams();
+export function ConnectionDetail({
+	id,
+	onBack,
+}: {
+	id: string;
+	onBack: () => void;
+}) {
 	const connection = useConnections().data?.find((c) => c.id === id);
 	const schema = useSchema(id);
 	const [label, setLabel] = useState<string | null>(null);
 
 	return (
-		<div className="mx-auto flex h-full max-w-7xl flex-col gap-6 overflow-auto p-6">
-			<header className="flex items-center gap-3">
-				<h1 className="text-2xl font-semibold">
-					{connection?.name ?? "Connection"}
-				</h1>
-				{connection && <Badge variant="outline">{connection.kind}</Badge>}
-				<Button
-					variant="outline"
-					size="sm"
-					className="ml-auto"
-					onClick={() => void schema.refetch()}
-				>
-					Refresh
-				</Button>
-			</header>
+		<div className="flex flex-col gap-6">
+			<RecordHeader
+				variant="page"
+				crumbs={[
+					{ label: "Connections", onClick: onBack },
+					connection?.name ?? "Connection",
+				]}
+				chips={connection && <Badge variant="outline">{connection.kind}</Badge>}
+				actions={
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => void schema.refetch()}
+					>
+						Refresh
+					</Button>
+				}
+			/>
 
 			{schema.isPending ? (
 				<div className="flex justify-center p-10">
@@ -170,7 +178,7 @@ export function ConnectionPage() {
 				</p>
 			) : (
 				<>
-					<div className="grid gap-6 lg:grid-cols-2">
+					<div className="grid gap-6">
 						<Labels
 							title="Node labels"
 							description="Choose one to see a sample."

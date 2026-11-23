@@ -16,9 +16,11 @@
 		"@invana-studio/auth": "workspace:*",
 		"@invana/forms": "^0.0.36",
 		"@invana/styling": "^0.0.36",
+		"@invana/tables": "^0.0.36",
 		"@invana/themes": "^0.0.36",
 		"@invana/ui": "^0.0.36",
 		"@tanstack/react-query": "^5.108.2",
+		"lucide-react": "^1.77.0",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
 		"react-router": "^8.5.2"

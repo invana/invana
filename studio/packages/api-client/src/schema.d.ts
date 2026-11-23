@@ -180,7 +180,7 @@ export interface paths {
 		};
 		/**
 		 * Events
-		 * @description List access events, newest first.
+		 * @description List access events, newest first, a page at a time.
 		 */
 		get: operations["events_api_access_events_get"];
 		put?: never;
@@ -422,13 +422,15 @@ export interface components {
 		};
 		/**
 		 * AccessEventsOut
-		 * @description A page of events, newest first; pass ``next_before`` as ``before`` for the next page.
+		 * @description One page of events, newest first; pass ``until`` back to keep later pages where they were.
 		 */
 		AccessEventsOut: {
 			/** Events */
 			events: components["schemas"]["AccessEventOut"][];
-			/** Next Before */
-			next_before: string | null;
+			/** Total */
+			total: number;
+			/** Until */
+			until: string | null;
 		};
 		/**
 		 * ApiKeyIn
@@ -998,9 +1000,12 @@ export interface operations {
 	events_api_access_events_get: {
 		parameters: {
 			query?: {
-				action?: components["schemas"]["AccessAction"] | null;
+				action?: components["schemas"]["AccessAction"][] | null;
+				outcome?: components["schemas"]["Outcome"] | null;
 				user_id?: string | null;
-				before?: string | null;
+				username?: string | null;
+				until?: string | null;
+				offset?: number;
 				limit?: number;
 			};
 			header?: never;
