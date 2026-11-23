@@ -21,6 +21,7 @@ export type UsageList = components["schemas"]["UsageList"];
 export type ConnectionUsage = components["schemas"]["ConnectionUsage"];
 export type IndexInfo = components["schemas"]["IndexInfo"];
 export type BoardTab = "overview" | "usage";
+export type Dataset = components["schemas"]["Dataset"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -98,6 +99,36 @@ export function useIndexes(id: string, enabled = true) {
 			unwrap(
 				api.GET("/api/connections/{connection_id}/indexes", {
 					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
+/** Every dataset a source holds, with its kind, count and fields. */
+export function useDatasets(id: string) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "datasets"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/datasets", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
+/** The first rows of one dataset. */
+export function useRows(id: string, dataset: string | null) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "rows", dataset],
+		enabled: dataset !== null,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/rows", {
+					params: {
+						path: { connection_id: id },
+						query: { dataset: dataset ?? "", limit: 50 },
+					},
 				}),
 			),
 	});

@@ -2,7 +2,8 @@
  * Make sure the `e2e` analyst and the `e2e-admin` admin exist with their role
  * and a known password, through the engine's own CLI; they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
- * (`docker compose --profile test up -d`) for the connections spec, and start
+ * (`docker compose --profile test up -d`) for the connections spec, a table
+ * into the throwaway test Postgres for the datasets spec, and start
  * the engine's test MCP server on port 8199 for the tools spec; the engine must
  * allow loopback (`INVANA_EGRESS_ALLOW=127.0.0.1`) to reach it.
  */
@@ -64,6 +65,26 @@ function seedTestGraph() {
 	);
 }
 
+function seedTestDatabase() {
+	execFileSync(
+		"docker",
+		[
+			"compose",
+			"exec",
+			"-T",
+			"postgres-test",
+			"psql",
+			"-U",
+			"postgres",
+			"-d",
+			"datasets",
+			"-c",
+			"DROP TABLE IF EXISTS public.e2e_people; CREATE TABLE public.e2e_people (name text); INSERT INTO public.e2e_people VALUES ('Ada'), ('Grace');",
+		],
+		{ cwd: repo, stdio: "pipe" },
+	);
+}
+
 /** The test MCP server; returns a function that stops it. */
 function startMcpServer(): () => void {
 	const server = spawn(
@@ -81,5 +102,6 @@ export default function globalSetup() {
 	ensureUser(E2E_USER, "analyst");
 	ensureUser(E2E_ADMIN, "admin");
 	seedTestGraph();
+	seedTestDatabase();
 	return startMcpServer();
 }

@@ -1,0 +1,27 @@
+# A dataset source's Overview and Usage boards, filled by fill_board (connectors/boards.py).
+overview:
+  rows:
+    - panels:
+        - block: grid
+          title: What it holds
+          from: stats
+          keys: [datasets, rows, size_bytes, loaded]
+    - panels:
+        - block: grid
+          title: Use, last 30 days
+          from: usage
+          keys: [calls, refused, failed, p95_ms]
+usage:
+  rows:
+    - panels:
+        - block: grid
+          from: usage
+          keys: [calls, refused, failed, p50_ms, p95_ms]
+    - panels:
+        - {block: timeseries, from: usage, key: per_day, title: Calls a day}
+    - panels:
+        - {block: ranked, from: usage, key: by_dataset, title: By dataset}
+        - {block: ranked, from: usage, key: by_tool, title: By tool}
+        - {block: ranked, from: usage, key: by_person, title: By person or agent}
+    - panels:
+        - {block: table, from: usage, key: latest_refused, title: Latest refused}

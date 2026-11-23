@@ -31,10 +31,15 @@ class Family(StrEnum):
     """The connector families, each with its own board; the folder under ``sources/`` that holds it."""
 
     GRAPH = "graph"
+    DATASETS = "datasets"
     TOOLS = "tools"
 
 
-FAMILY_OF = {Category.GRAPH_DATABASE: Family.GRAPH, Category.TOOLS: Family.TOOLS}
+FAMILY_OF = {
+    Category.GRAPH_DATABASE: Family.GRAPH,
+    Category.SQL_DATABASE: Family.DATASETS,
+    Category.TOOLS: Family.TOOLS,
+}
 
 USAGE_LABELS = {
     "calls": "Calls",

@@ -151,9 +151,15 @@ async def _by(session: AsyncSession, where: list[ColumnElement[bool]], key: Any,
 
 
 async def usage_summary(
-    session: AsyncSession, connection_id: uuid.UUID, *, start: date, end: date, llm: bool = False
+    session: AsyncSession,
+    connection_id: uuid.UUID,
+    *,
+    start: date,
+    end: date,
+    datasets: bool = False,
+    llm: bool = False,
 ) -> Usage:
-    """``connection_id``'s use from ``start`` to ``end``; ``llm`` adds tokens, as for an LLM provider."""
+    """``connection_id``'s use from ``start`` to ``end``; ``datasets`` adds By dataset, ``llm`` the tokens."""
     where = [UsageDaily.connection_id == connection_id, UsageDaily.day >= start, UsageDaily.day <= end]
     rows = (await session.scalars(select(UsageDaily).where(*where))).all()
     buckets: list[int] = []
@@ -188,7 +194,11 @@ async def usage_summary(
         by_tool=_ranked(await _by(session, where, UsageDaily.tool)),
         by_person=_ranked(await _by(session, where, person, (User, User.id == UsageDaily.user_id))),
         by_world=_ranked(await _by(session, where, world, (_worlds, _worlds.c.id == UsageDaily.world_id))),
-        by_dataset=None,
+        by_dataset=(
+            _ranked(await _by(session, [*where, UsageDaily.dataset.is_not(None)], UsageDaily.dataset))
+            if datasets
+            else None
+        ),
         by_llm=None,
         latest_refused=[
             Refusal(at=at, who=who or NO_PERSON, tool=tool or "", why=str(detail.get("why", "")))

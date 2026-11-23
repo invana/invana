@@ -856,6 +856,7 @@ dev = [
     { name = "invana-janusgraph" },
     { name = "invana-memgraph" },
     { name = "invana-neo4j" },
+    { name = "invana-postgres" },
     { name = "invana-tavily" },
     { name = "invana-tinkergraph" },
     { name = "mcp" },
@@ -897,6 +898,7 @@ dev = [
     { name = "invana-janusgraph", editable = "../connectors/graphdb/janusgraph" },
     { name = "invana-memgraph", editable = "../connectors/graphdb/memgraph" },
     { name = "invana-neo4j", editable = "../connectors/graphdb/neo4j" },
+    { name = "invana-postgres", editable = "../connectors/sql/postgres" },
     { name = "invana-tavily", editable = "../connectors/tools/tavily" },
     { name = "invana-tinkergraph", editable = "../connectors/graphdb/tinkergraph" },
     { name = "mcp", specifier = ">=2.3" },
@@ -985,6 +987,20 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "invana", extras = ["cypher"], editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.4" }]
+
+[[package]]
+name = "invana-postgres"
+version = "0.0.0"
+source = { editable = "../connectors/sql/postgres" }
+dependencies = [
+    { name = "invana" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "invana", editable = "." }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.4" }]

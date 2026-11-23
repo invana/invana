@@ -10,6 +10,7 @@ import type { Connector, Stats } from "./queries";
 
 export const CATEGORIES: Record<Connector["category"], string> = {
 	"graph-database": "Graph databases",
+	"sql-database": "SQL databases",
 	tools: "Tools",
 };
 
@@ -23,6 +24,7 @@ export type Tab =
 	| "schema"
 	| "sample"
 	| "indexes"
+	| "datasets"
 	| "tools"
 	| "usage"
 	| "settings";
@@ -37,6 +39,7 @@ const TABS: {
 	{ key: "schema", label: "Schema", needs: "schema", admin: true },
 	{ key: "sample", label: "Sample", needs: "sample", admin: true },
 	{ key: "indexes", label: "Indexes", needs: "indexes", admin: true },
+	{ key: "datasets", label: "Datasets", needs: "datasets" },
 	{ key: "tools", label: "Tools" },
 	{ key: "usage", label: "Usage", admin: true },
 	{ key: "settings", label: "Settings", admin: true },

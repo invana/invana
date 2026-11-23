@@ -153,6 +153,24 @@ services:
       retries: 20
       start_period: 20s
 
+  postgres-test:
+    image: timescale/timescaledb:latest-pg17
+    container_name: invana-postgres-test
+    profiles: ["test"]
+    ports:
+      - "5433:5432" # PostgreSQL with TimescaleDB; serves both Postgres kinds
+    environment:
+      POSTGRES_PASSWORD: testpassword
+      POSTGRES_DB: datasets
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "datasets"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   gremlin-test:
     image: tinkerpop/gremlin-server:3.8.2
     container_name: invana-gremlin-test

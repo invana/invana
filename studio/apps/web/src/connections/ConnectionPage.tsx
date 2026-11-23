@@ -36,6 +36,7 @@ import { useRole } from "@invana-studio/auth";
 import { useState } from "react";
 import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, type Tab, tabsFor } from "./categories";
+import { DatasetsTab } from "./DatasetsTab";
 import { IndexesTab, SampleTab, SchemaTab } from "./GraphTabs";
 import {
 	type BoardTab,
@@ -140,6 +141,7 @@ export function ConnectionPage({
 			{open === "schema" && <SchemaTab id={id} />}
 			{open === "sample" && <SampleTab id={id} />}
 			{open === "indexes" && <IndexesTab id={id} />}
+			{open === "datasets" && <DatasetsTab id={id} />}
 			{open === "tools" && <Tools id={id} admin={admin} />}
 			{open === "usage" && <ConnectionBoard id={id} tab="usage" />}
 			{open === "settings" && (

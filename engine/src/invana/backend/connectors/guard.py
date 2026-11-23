@@ -21,6 +21,7 @@ to the access record as ``tool_called``: the connection, the tool, the World
     await graph.within(world.id).sample("Airport", 25, scope)   # recorded with the World
 """
 
+import inspect
 import time
 import uuid
 from collections.abc import Iterable
@@ -128,7 +129,10 @@ class Guarded:
             raise PermissionDenied(f"{name} is not a tool of {self.connector.manifest.title}.")
 
         async def checked(*args: Any, **kwargs: Any) -> Any:
-            return await self._call(t, {"method": name}, member, *args, **kwargs)
+            dataset = None
+            if t.dataset_arg is not None:
+                dataset = inspect.signature(member).bind(*args, **kwargs).arguments.get(t.dataset_arg)
+            return await self._call(t, {"method": name}, member, *args, dataset=dataset, **kwargs)
 
         return checked
 
@@ -142,12 +146,14 @@ class Guarded:
 
         return checked
 
-    async def _call(self, t: Tool, detail: dict[str, Any], member: Any, *args: Any, **kwargs: Any) -> Any:
-        """Check ``t``, run the call, and record it: refused, failed or settled."""
+    async def _call(
+        self, t: Tool, detail: dict[str, Any], member: Any, *args: Any, dataset: str | None = None, **kwargs: Any
+    ) -> Any:
+        """Check ``t``, run the call, and record it, with the dataset it reads: refused, failed or settled."""
         try:
             self.access.require(t)
         except PermissionDenied as error:
-            await self._record(t, {**detail, "why": error.detail}, status=error.status, refused=True)
+            await self._record(t, {**detail, "why": error.detail}, dataset, status=error.status, refused=True)
             error.recorded = True
             raise
         started = time.perf_counter()
@@ -155,15 +161,16 @@ class Guarded:
             result = await member(*args, **kwargs)
         except Exception as error:
             status = error.status if isinstance(error, InvanaError) else 500
-            await self._record(t, detail, status=status, started=started, ok=False)
+            await self._record(t, detail, dataset, status=status, started=started, ok=False)
             raise
-        await self._record(t, detail, status=200, started=started, ok=not getattr(result, "is_error", False))
+        await self._record(t, detail, dataset, status=200, started=started, ok=not getattr(result, "is_error", False))
         return result
 
     async def _record(
         self,
         t: Tool,
         detail: dict[str, Any],
+        dataset: str | None,
         *,
         status: int,
         refused: bool = False,
@@ -184,6 +191,7 @@ class Guarded:
             refused=refused,
             connection_id=self.connection_id,
             tool=t.name,
+            dataset=dataset,
             world_id=self.world_id,
             duration_ms=round((time.perf_counter() - started) * 1000) if started is not None else None,
             ok=ok,

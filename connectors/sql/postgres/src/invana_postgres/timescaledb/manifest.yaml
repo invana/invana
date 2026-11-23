@@ -1,0 +1,13 @@
+manifest: 1
+kind: timescaledb
+title: TimescaleDB
+summary: PostgreSQL with TimescaleDB; hypertables, tables and views as datasets.
+category: sql-database
+protocol: sql
+publisher: Invana
+released: 2026-11-23
+links:
+  docs: https://docs.timescale.com/
+address: host
+capabilities: [check, datasets, rows]
+connector: invana_postgres.timescaledb.connector:TimescaleDBConnector

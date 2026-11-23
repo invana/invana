@@ -1,0 +1,13 @@
+manifest: 1
+kind: postgres
+title: PostgreSQL
+summary: PostgreSQL 14 and later, and databases that speak its protocol; tables and views as datasets.
+category: sql-database
+protocol: sql
+publisher: Invana
+released: 2026-11-23
+links:
+  docs: https://www.postgresql.org/docs/
+address: host
+capabilities: [check, datasets, rows]
+connector: invana_postgres.postgres.connector:PostgresConnector

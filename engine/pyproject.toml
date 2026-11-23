@@ -46,6 +46,7 @@ dev = [
     "invana-janusgraph",
     "invana-memgraph",
     "invana-neo4j",
+    "invana-postgres",
     "invana-tavily",
     "invana-tinkergraph",
     "mcp>=2.3",
@@ -62,6 +63,7 @@ invana-github = { path = "../connectors/tools/github", editable = true }
 invana-janusgraph = { path = "../connectors/graphdb/janusgraph", editable = true }
 invana-memgraph = { path = "../connectors/graphdb/memgraph", editable = true }
 invana-neo4j = { path = "../connectors/graphdb/neo4j", editable = true }
+invana-postgres = { path = "../connectors/sql/postgres", editable = true }
 invana-tavily = { path = "../connectors/tools/tavily", editable = true }
 invana-tinkergraph = { path = "../connectors/graphdb/tinkergraph", editable = true }
 

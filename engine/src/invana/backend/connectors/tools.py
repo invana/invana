@@ -58,6 +58,7 @@ class Tool:
     default_roles: frozenset[Role] = field(default=NOBODY)
     needs: Capability | None = None  # a connector without it does not offer the tool
     input_schema: dict[str, Any] | None = None  # for a tool called by name
+    dataset_arg: str | None = None  # the argument naming the dataset it reads; recorded with each call
 
     def __hash__(self) -> int:
         return hash(self.name)

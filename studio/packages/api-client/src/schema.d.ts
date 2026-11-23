@@ -399,6 +399,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/{connection_id}/datasets": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Datasets
+		 * @description Every dataset the source holds, with its kind, count and fields.
+		 */
+		get: operations["datasets_api_connections__connection_id__datasets_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/rows": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Rows
+		 * @description The first ``limit`` rows of ``dataset``; it is a query parameter, as file paths hold ``/``.
+		 */
+		get: operations["rows_api_connections__connection_id__rows_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/connections/{connection_id}/tools": {
 		parameters: {
 			query?: never;
@@ -1522,6 +1562,8 @@ export interface components {
 			| "sample"
 			| "neighbours"
 			| "indexes"
+			| "datasets"
+			| "rows"
 			| "tools"
 			| "call";
 		/**
@@ -1529,7 +1571,7 @@ export interface components {
 		 * @description Which kind of source a connector reaches.
 		 * @enum {string}
 		 */
-		Category: "graph-database" | "tools";
+		Category: "graph-database" | "sql-database" | "tools";
 		/**
 		 * Change
 		 * @description One difference between two versions.
@@ -1741,6 +1783,39 @@ export interface components {
 			max?: number | string | null;
 			/** Values */
 			values?: string[] | null;
+		};
+		/**
+		 * Dataset
+		 * @description Something a source holds as rows, by the name its reads take.
+		 */
+		Dataset: {
+			/** Name */
+			name: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind:
+				| "table"
+				| "view"
+				| "hypertable"
+				| "measurement"
+				| "collection"
+				| "file";
+			/** Count */
+			count: number | null;
+			/** Fields */
+			fields: components["schemas"]["DatasetField"][];
+		};
+		/**
+		 * DatasetField
+		 * @description A column or field, with the source's own name for its type.
+		 */
+		DatasetField: {
+			/** Name */
+			name: string;
+			/** Type */
+			type: string;
 		};
 		/**
 		 * DraftCheck
@@ -2625,7 +2700,7 @@ export interface components {
 		 * @description The query language a connector speaks.
 		 * @enum {string}
 		 */
-		Protocol: "cypher" | "gremlin" | "mcp" | "http" | "smtp";
+		Protocol: "cypher" | "gremlin" | "sql" | "mcp" | "http" | "smtp";
 		/**
 		 * PublishIn
 		 * @description How to publish the draft.
@@ -2781,6 +2856,18 @@ export interface components {
 		 * @enum {string}
 		 */
 		Role: "analyst" | "modeller" | "admin";
+		/**
+		 * RowsOut
+		 * @description The first rows of one dataset, as plain JSON values.
+		 */
+		RowsOut: {
+			/** Dataset */
+			dataset: string;
+			/** Rows */
+			rows: {
+				[key: string]: unknown;
+			}[];
+		};
 		/**
 		 * RunStatus
 		 * @description How a run ended.
@@ -4158,6 +4245,71 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["IndexInfo"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	datasets_api_connections__connection_id__datasets_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Dataset"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	rows_api_connections__connection_id__rows_get: {
+		parameters: {
+			query: {
+				dataset: string;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RowsOut"];
 				};
 			};
 			/** @description Validation Error */

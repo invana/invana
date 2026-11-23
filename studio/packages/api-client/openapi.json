@@ -1047,6 +1047,125 @@
 				}
 			}
 		},
+		"/api/connections/{connection_id}/datasets": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Datasets",
+				"description": "Every dataset the source holds, with its kind, count and fields.",
+				"operationId": "datasets_api_connections__connection_id__datasets_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Dataset"
+									},
+									"title": "Response Datasets Api Connections  Connection Id  Datasets Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/rows": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Rows",
+				"description": "The first ``limit`` rows of ``dataset``; it is a query parameter, as file paths hold ``/``.",
+				"operationId": "rows_api_connections__connection_id__rows_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "dataset",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Dataset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 25,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RowsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/connections/{connection_id}/tools": {
 			"get": {
 				"tags": ["connections"],
@@ -5037,6 +5156,8 @@
 					"sample",
 					"neighbours",
 					"indexes",
+					"datasets",
+					"rows",
 					"tools",
 					"call"
 				],
@@ -5045,7 +5166,7 @@
 			},
 			"Category": {
 				"type": "string",
-				"enum": ["graph-database", "tools"],
+				"enum": ["graph-database", "sql-database", "tools"],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
 			},
@@ -5609,6 +5730,64 @@
 				"type": "object",
 				"title": "Constraint",
 				"description": "Bounds on a property's values: a range, or a list of allowed values."
+			},
+			"Dataset": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"table",
+							"view",
+							"hypertable",
+							"measurement",
+							"collection",
+							"file"
+						],
+						"title": "Kind"
+					},
+					"count": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Count"
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/DatasetField"
+						},
+						"type": "array",
+						"title": "Fields"
+					}
+				},
+				"type": "object",
+				"required": ["name", "kind", "count", "fields"],
+				"title": "Dataset",
+				"description": "Something a source holds as rows, by the name its reads take."
+			},
+			"DatasetField": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					}
+				},
+				"type": "object",
+				"required": ["name", "type"],
+				"title": "DatasetField",
+				"description": "A column or field, with the source's own name for its type."
 			},
 			"DraftCheck": {
 				"properties": {
@@ -7352,7 +7531,7 @@
 			},
 			"Protocol": {
 				"type": "string",
-				"enum": ["cypher", "gremlin", "mcp", "http", "smtp"],
+				"enum": ["cypher", "gremlin", "sql", "mcp", "http", "smtp"],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},
@@ -7625,6 +7804,26 @@
 				"enum": ["analyst", "modeller", "admin"],
 				"title": "Role",
 				"description": "What a user is for: analysts read and ask, modellers shape the models, admins run the install."
+			},
+			"RowsOut": {
+				"properties": {
+					"dataset": {
+						"type": "string",
+						"title": "Dataset"
+					},
+					"rows": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Rows"
+					}
+				},
+				"type": "object",
+				"required": ["dataset", "rows"],
+				"title": "RowsOut",
+				"description": "The first rows of one dataset, as plain JSON values."
 			},
 			"RunStatus": {
 				"type": "string",

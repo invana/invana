@@ -33,6 +33,7 @@ class Category(StrEnum):
     """Which kind of source a connector reaches."""
 
     GRAPH_DATABASE = "graph-database"
+    SQL_DATABASE = "sql-database"  # read as datasets
     TOOLS = "tools"  # services whose operations are called as tools
 
 
@@ -41,6 +42,7 @@ class Protocol(StrEnum):
 
     CYPHER = "cypher"
     GREMLIN = "gremlin"
+    SQL = "sql"  # the Postgres wire protocol
     MCP = "mcp"
     HTTP = "http"
     SMTP = "smtp"
@@ -54,6 +56,8 @@ class Capability(StrEnum):
     SAMPLE = "sample"
     NEIGHBOURS = "neighbours"
     INDEXES = "indexes"  # lists, creates and drops indexes and constraints
+    DATASETS = "datasets"  # lists what it holds as datasets
+    ROWS = "rows"  # reads a dataset's rows
     TOOLS = "tools"  # lists its tools
     CALL = "call"  # calls an allowed tool
 

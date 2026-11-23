@@ -31,7 +31,7 @@ from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
-from invana.backend.connectors.boards import FAMILY_OF, Tab, fill_board
+from invana.backend.connectors.boards import FAMILY_OF, Family, Tab, fill_board
 from invana.backend.connectors.connections import (
     Connection,
     count_by_kind,
@@ -50,6 +50,7 @@ from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability, Category, InstalledConnector, Protocol
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
+from invana.backend.connectors.sources.datasets.base import Dataset, DatasetConnector
 from invana.backend.connectors.sources.graph.base import (
     MAX_LIMIT,
     GraphConnector,
@@ -404,6 +405,45 @@ async def indexes(
     return await graph.indexes()
 
 
+class RowsOut(BaseModel):
+    """The first rows of one dataset, as plain JSON values."""
+
+    dataset: str
+    rows: list[dict[str, Any]]
+
+
+async def _dataset_source(
+    request: Request, database: DatabaseDep, connection_id: uuid.UUID, principal: Principal
+) -> Guarded:
+    connection, guarded = await _connector(request, database, connection_id, principal)
+    if not isinstance(guarded.connector, DatasetConnector):
+        raise ValidationFailed(f"{connection.name!r} holds no datasets.")
+    return guarded
+
+
+@router.get("/api/connections/{connection_id}/datasets")
+async def datasets(
+    connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[Dataset]:
+    """Every dataset the source holds, with its kind, count and fields."""
+    source = await _dataset_source(request, database, connection_id, principal)
+    return await source.datasets()
+
+
+@router.get("/api/connections/{connection_id}/rows")
+async def rows(
+    connection_id: uuid.UUID,
+    dataset: str,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    limit: Limit = 25,
+) -> RowsOut:
+    """The first ``limit`` rows of ``dataset``; it is a query parameter, as file paths hold ``/``."""
+    source = await _dataset_source(request, database, connection_id, principal)
+    return RowsOut(dataset=dataset, rows=await source.rows(dataset, limit))
+
+
 class ToolRoles(BaseModel):
     """Whether each role may call a tool on this connection."""
 
@@ -614,8 +654,9 @@ async def stats(
 
 async def _usage(database: DatabaseDep, connection: Connection, start: date | None, end: date | None) -> Usage:
     start, end = window(start, end)
+    family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
     async with database.session() as session:
-        return await usage_summary(session, connection.id, start=start, end=end)
+        return await usage_summary(session, connection.id, start=start, end=end, datasets=family is Family.DATASETS)
 
 
 @router.get("/api/connections/{connection_id}/usage")
