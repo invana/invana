@@ -31,11 +31,8 @@ test("an admin adds PostgreSQL from the catalog, checks it, saves it, opens Data
 	await settings.getByRole("cell", { name: "public.e2e_people" }).click();
 	await expect(settings.getByRole("cell", { name: "Grace" })).toBeVisible();
 
-	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
-	await page
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Delete" })
-		.click();
+	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 });

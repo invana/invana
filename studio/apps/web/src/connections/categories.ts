@@ -31,7 +31,8 @@ export type Tab =
 	| "llms"
 	| "tools"
 	| "usage"
-	| "settings";
+	| "settings"
+	| "advanced";
 
 const TABS: {
 	key: Tab;
@@ -48,6 +49,7 @@ const TABS: {
 	{ key: "tools", label: "Tools" },
 	{ key: "usage", label: "Usage", admin: true },
 	{ key: "settings", label: "Settings", admin: true },
+	{ key: "advanced", label: "Advanced", admin: true },
 ];
 
 /** What a dataset source calls its datasets, by protocol: "Files" for a store of files, else "Datasets". */
@@ -55,7 +57,7 @@ export function datasetsLabel(connector: Connector | undefined): string {
 	return connector?.protocol === "s3" ? "Files" : "Datasets";
 }
 
-/** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage and Settings. */
+/** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage, Settings and Advanced. */
 export function tabsFor(
 	connector: Connector | undefined,
 	admin: boolean,

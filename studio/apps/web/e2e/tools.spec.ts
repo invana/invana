@@ -56,11 +56,8 @@ test("an admin connects an MCP server, signs in with OAuth, switches a tool on p
 	await settings.getByRole("button", { name: "Back to the defaults" }).click();
 	await expect(forAnalysts).not.toBeChecked();
 
-	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
-	await page
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Delete" })
-		.click();
+	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 });

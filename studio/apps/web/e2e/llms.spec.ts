@@ -46,11 +46,8 @@ test("an admin adds Ollama, switches its LLM on, tries it and sees its tokens on
 	await expect(settings.getByText("Tokens in").first()).toBeVisible();
 	await expect(settings.getByText("Tokens by LLM")).toBeVisible();
 
-	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
-	await page
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Delete" })
-		.click();
+	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 });

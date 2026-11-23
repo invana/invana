@@ -5,20 +5,13 @@
  * connection holds and its use (a board the engine fills), and the Graphs over
  * it; the category's tabs come from its connector's capabilities; Tools has a
  * switch per role; Usage (admins) is the engine's Usage board; Settings
- * (admins) changes or deletes it. A tab the user may not see opens Overview.
+ * (admins) changes it; Advanced (admins) deletes it. A tab the user may not
+ * see opens Overview.
  */
 
 import type { AnyBoardSpec } from "@invana/boards";
 import { Board } from "@invana/boards";
 import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
 	BrandMark,
 	Button,
 	CheckResult,
@@ -33,6 +26,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
@@ -123,9 +117,13 @@ export function ConnectionPage({
 				value={open}
 				onValueChange={(next) => go(`connections/${id}/${next}`)}
 			>
-				<TabsList>
+				<TabsList className="w-full justify-start">
 					{tabs.map((t) => (
-						<TabsTrigger key={t.key} value={t.key}>
+						<TabsTrigger
+							key={t.key}
+							value={t.key}
+							className={t.key === "advanced" ? "ml-auto" : undefined}
+						>
 							{t.label}
 						</TabsTrigger>
 					))}
@@ -149,11 +147,15 @@ export function ConnectionPage({
 			{open === "tools" && <Tools id={id} admin={admin} />}
 			{open === "usage" && <ConnectionBoard id={id} tab="usage" />}
 			{open === "settings" && (
-				<Settings
+				<ConnectionForm
+					kind={connection.kind}
 					connection={connection}
 					onSaved={() => go(`connections/${id}`)}
-					onDeleted={list}
+					onCancel={() => go(`connections/${id}`)}
 				/>
+			)}
+			{open === "advanced" && (
+				<Advanced connection={connection} onDeleted={list} />
 			)}
 		</div>
 	);
@@ -263,55 +265,74 @@ function ConnectionBoard({
 	return <Board spec={spec} />;
 }
 
-function Settings({
+/**
+ * What cannot be undone: deleting the connection. Delete connection turns the
+ * box into its own confirmation, in place, rather than a dialog over the
+ * Settings dialog.
+ */
+function Advanced({
 	connection,
-	onSaved,
 	onDeleted,
 }: {
 	connection: Connection;
-	onSaved: () => void;
 	onDeleted: () => void;
 }) {
-	const [deleting, setDeleting] = useState(false);
+	const [confirming, setConfirming] = useState(false);
 	const remove = useDeleteConnection();
+	const forgets =
+		"Invana forgets this connection and its secrets. The source itself is not touched.";
 	return (
-		<div className="flex flex-col gap-6">
-			<ConnectionForm
-				kind={connection.kind}
-				connection={connection}
-				onSaved={onSaved}
-				onCancel={onSaved}
-			/>
-			<div className="flex items-center justify-between gap-4 border-border border-t pt-4">
-				<span className="text-muted-foreground">
-					Invana forgets this connection and its secrets. The source itself is
-					not touched.
-				</span>
-				<Button variant="destructive" onClick={() => setDeleting(true)}>
-					Delete connection
-				</Button>
-			</div>
-			<AlertDialog open={deleting} onOpenChange={setDeleting}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {connection.name}?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Invana forgets this connection and its secrets. The source itself
-							is not touched.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
+		<div className="mx-auto flex min-h-[50vh] w-full max-w-[40rem] flex-col justify-center">
+			{confirming ? (
+				<section
+					aria-label={`Delete ${connection.name}?`}
+					className="flex flex-col gap-4 rounded-md border border-destructive p-4"
+				>
+					<div className="flex items-start gap-3">
+						<TriangleAlert
+							aria-hidden
+							className="mt-0.5 size-5 shrink-0 text-destructive"
+						/>
+						<span className="flex flex-col gap-1">
+							<strong>Delete {connection.name}?</strong>
+							<span className="text-muted-foreground">
+								This cannot be undone. {forgets} Anything that uses this
+								connection, such as a Graph, a load or a tool, may stop working.
+							</span>
+						</span>
+					</div>
+					{remove.error && (
+						<p role="alert" className="text-destructive">
+							{problemMessage(remove.error)}
+						</p>
+					)}
+					<div className="flex justify-end gap-2">
+						<Button
+							variant="outline"
+							onClick={() => setConfirming(false)}
+							disabled={remove.isPending}
+						>
+							Cancel
+						</Button>
+						<Button
+							variant="destructive"
 							onClick={() =>
 								remove.mutate(connection.id, { onSuccess: onDeleted })
 							}
+							disabled={remove.isPending}
 						>
-							Delete
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+							{remove.isPending ? "Deleting…" : "Delete"}
+						</Button>
+					</div>
+				</section>
+			) : (
+				<div className="flex items-center justify-between gap-4 rounded-md border border-destructive/40 p-4">
+					<span className="text-muted-foreground">{forgets}</span>
+					<Button variant="destructive" onClick={() => setConfirming(true)}>
+						Delete connection
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }

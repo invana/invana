@@ -41,12 +41,9 @@ test("an admin connects Neo4j from the catalog, sees what it holds, browses it, 
 	await expect(settings.getByText("By tool")).toBeVisible();
 	await expect(settings.getByText("browse_nodes")).toBeVisible();
 
-	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
-	await page
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Delete" })
-		.click();
+	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 	await expect(settings.getByRole("button", { name, exact: true })).toHaveCount(
 		0,

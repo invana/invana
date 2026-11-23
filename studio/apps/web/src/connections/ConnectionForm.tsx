@@ -9,9 +9,9 @@
  * signs in with OAuth shows the sign-in panel; unsaved settings are checked and
  * saved with the sign-in it finished.
  *
- * The form is at most 40rem wide, each field with its description under it; up
- * to four settings sit in one column, five or more in two, with Name and the
- * connector's address field across both. Beside it, the connector's mark,
+ * The form is at most 40rem wide, each field with its description under it, in
+ * two columns, with Name and the connector's address field across both; on a
+ * narrow screen, one. Beside it, the connector's mark,
  * summary, documentation and quick links, from its manifest; on a narrow
  * screen they move below the form.
  */
@@ -29,7 +29,6 @@ import {
 	Button,
 	Card,
 	CheckResult,
-	cn,
 	Eyebrow,
 	Link,
 	RecordHeader,
@@ -217,17 +216,14 @@ function Fields({
 				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
 	const failed = check.data?.ok === false;
-	const two = fields.length >= 5; // five or more settings: two columns
-	const span = two ? "@md/field-group:col-span-2" : undefined;
+	const span = "@md/field-group:col-span-2"; // Name and the address field
 
 	return (
 		<form className="flex min-w-0 flex-col gap-5" onSubmit={submit}>
 			<p className="text-muted-foreground">
 				Secrets are stored encrypted and never shown again.
 			</p>
-			<FieldGroup
-				className={cn("grid gap-5", two && "@md/field-group:grid-cols-2")}
-			>
+			<FieldGroup className="grid gap-5 @md/field-group:grid-cols-2">
 				<Field className={span}>
 					<FieldLabel htmlFor="connection-name">Name</FieldLabel>
 					<Input
