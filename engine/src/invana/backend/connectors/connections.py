@@ -47,6 +47,7 @@ class Connection(HasId, HasTimestamps, Base):
     last_check_latency_ms: Mapped[float | None]
     last_check_error: Mapped[str | None]
     last_checked_at: Mapped[datetime | None]
+    allowed_tools: Mapped[list[str] | None] = mapped_column(JSONB)  # tool names; null for the connector's defaults
 
 
 def installed_connector(kind: str) -> InstalledConnector:
@@ -158,6 +159,13 @@ async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: C
     connection.last_check_latency_ms = check.latency_ms
     connection.last_check_error = check.error
     connection.last_checked_at = utcnow()
+    return connection
+
+
+async def set_allowed_tools(session: AsyncSession, connection_id: uuid.UUID, names: list[str] | None) -> Connection:
+    """Store the tools a connection may call; ``None`` returns it to its connector's defaults."""
+    connection = await get_connection(session, connection_id)
+    connection.allowed_tools = sorted(set(names)) if names is not None else None
     return connection
 
 

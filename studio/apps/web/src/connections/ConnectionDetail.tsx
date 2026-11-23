@@ -1,7 +1,7 @@
 /**
  * Settings › Connections › one connection: its connector, address and last
  * check, then what its graph holds by label and sample nodes of the label
- * chosen, as its connector's capabilities allow. ⋯ checks it again, and for
+ * chosen, or the tools it offers, as its connector's capabilities allow. ⋯ checks it again, and for
  * admins edits or deletes it. Drawing the graph comes with Explore.
  */
 
@@ -41,6 +41,7 @@ import {
 	useSchema,
 } from "./queries";
 import { ago, checkLabel, checkTone, ms } from "./status";
+import { Tools } from "./Tools";
 
 const count = new Intl.NumberFormat();
 
@@ -267,6 +268,9 @@ export function ConnectionDetail({
 			)}
 
 			<Graph id={id} connector={connector} />
+			{connector?.capabilities.includes("tools") && (
+				<Tools id={id} admin={admin} />
+			)}
 
 			<DeleteConnection
 				connection={deleting}

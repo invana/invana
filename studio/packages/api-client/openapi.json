@@ -996,6 +996,176 @@
 				}
 			}
 		},
+		"/api/connections/{connection_id}/tools": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Tools",
+				"description": "The connection's tools, each marked allowed or not.",
+				"operationId": "tools_api_connections__connection_id__tools_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ToolsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["connections"],
+				"summary": "Allow Tools",
+				"description": "Choose the tools the connection may call, or return to its connector's defaults.",
+				"operationId": "allow_tools_api_connections__connection_id__tools_patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AllowedToolsIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ToolsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/tools/{name}/call": {
+			"post": {
+				"tags": ["connections"],
+				"summary": "Call Tool",
+				"description": "Call an allowed tool with JSON arguments; what the service refuses comes back with ``is_error``.",
+				"operationId": "call_tool_api_connections__connection_id__tools__name__call_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"additionalProperties": true,
+								"title": "Arguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ToolResult"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs": {
 			"get": {
 				"tags": ["graphs"],
@@ -3413,6 +3583,7 @@
 					"connection_updated",
 					"connection_deleted",
 					"data_read",
+					"tool_called",
 					"model_repaired"
 				],
 				"title": "AccessAction",
@@ -3586,6 +3757,28 @@
 				"required": ["label", "keys", "kind"],
 				"title": "AdoptIn",
 				"description": "An index the database holds, to declare in the draft."
+			},
+			"AllowedToolsIn": {
+				"properties": {
+					"allowed": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Allowed"
+					}
+				},
+				"type": "object",
+				"required": ["allowed"],
+				"title": "AllowedToolsIn",
+				"description": "The tools a connection may call; null returns it to its connector's defaults."
 			},
 			"ApiKeyIn": {
 				"properties": {
@@ -6010,6 +6203,123 @@
 				"required": ["access_token", "expires_in", "user"],
 				"title": "TokenOut",
 				"description": "A fresh access token and the user it belongs to."
+			},
+			"ToolContent": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": ["text", "json"],
+						"title": "Type"
+					},
+					"text": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Text"
+					},
+					"data": {
+						"title": "Data"
+					}
+				},
+				"type": "object",
+				"required": ["type"],
+				"title": "ToolContent",
+				"description": "One part of a result: text, or JSON data."
+			},
+			"ToolOut": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"title": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Title"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"input_schema": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Input Schema"
+					},
+					"read_only": {
+						"type": "boolean",
+						"title": "Read Only"
+					},
+					"destructive": {
+						"type": "boolean",
+						"title": "Destructive"
+					},
+					"allowed": {
+						"type": "boolean",
+						"title": "Allowed"
+					}
+				},
+				"type": "object",
+				"required": [
+					"name",
+					"description",
+					"input_schema",
+					"read_only",
+					"destructive",
+					"allowed"
+				],
+				"title": "ToolOut",
+				"description": "A tool, and whether this connection may call it."
+			},
+			"ToolResult": {
+				"properties": {
+					"content": {
+						"items": {
+							"$ref": "#/components/schemas/ToolContent"
+						},
+						"type": "array",
+						"title": "Content"
+					},
+					"is_error": {
+						"type": "boolean",
+						"title": "Is Error",
+						"default": false
+					}
+				},
+				"type": "object",
+				"required": ["content"],
+				"title": "ToolResult",
+				"description": "What a call returned, and whether the app refused it."
+			},
+			"ToolsOut": {
+				"properties": {
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/ToolOut"
+						},
+						"type": "array",
+						"title": "Tools"
+					},
+					"defaults": {
+						"type": "boolean",
+						"title": "Defaults"
+					}
+				},
+				"type": "object",
+				"required": ["tools", "defaults"],
+				"title": "ToolsOut",
+				"description": "A connection's tools, and whether its allowed list is still its connector's defaults."
 			},
 			"UserOut": {
 				"properties": {

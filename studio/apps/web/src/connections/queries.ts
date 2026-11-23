@@ -12,6 +12,8 @@ export type Connector = components["schemas"]["ConnectorOut"];
 export type ConnectorDetail = components["schemas"]["ConnectorDetailOut"];
 export type Connection = components["schemas"]["ConnectionOut"];
 export type ConnectionCheck = components["schemas"]["ConnectionCheck"];
+export type ToolInfo = components["schemas"]["ToolOut"];
+export type ToolResult = components["schemas"]["ToolResult"];
 export type Values = Record<string, string | null>;
 
 async function unwrap<T>(
@@ -76,6 +78,49 @@ export function useSample(id: string, label: string | null) {
 						path: { connection_id: id },
 						query: { label: label ?? "", limit: 50 },
 					},
+				}),
+			),
+	});
+}
+
+/** A tool connection's tools, each marked allowed or not. */
+export function useTools(id: string, enabled = true) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "tools"],
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/tools", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
+/** Set the tools a connection may call; `null` returns it to the defaults (admins only). */
+export function useAllowTools(id: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (allowed: string[] | null) =>
+			unwrap(
+				api.PATCH("/api/connections/{connection_id}/tools", {
+					params: { path: { connection_id: id } },
+					body: { allowed },
+				}),
+			),
+		onSuccess: (data) =>
+			queries.setQueryData([...keys.connection(id), "tools"], data),
+	});
+}
+
+/** Call an allowed tool with JSON arguments (admins only). */
+export function useCallTool(id: string) {
+	return useMutation({
+		mutationFn: (input: { name: string; arguments: Record<string, unknown> }) =>
+			unwrap(
+				api.POST("/api/connections/{connection_id}/tools/{name}/call", {
+					params: { path: { connection_id: id, name: input.name } },
+					body: input.arguments,
 				}),
 			),
 	});

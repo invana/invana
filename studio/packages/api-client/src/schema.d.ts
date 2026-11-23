@@ -379,6 +379,50 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/{connection_id}/tools": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Tools
+		 * @description The connection's tools, each marked allowed or not.
+		 */
+		get: operations["tools_api_connections__connection_id__tools_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/**
+		 * Allow Tools
+		 * @description Choose the tools the connection may call, or return to its connector's defaults.
+		 */
+		patch: operations["allow_tools_api_connections__connection_id__tools_patch"];
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/tools/{name}/call": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Call Tool
+		 * @description Call an allowed tool with JSON arguments; what the service refuses comes back with ``is_error``.
+		 */
+		post: operations["call_tool_api_connections__connection_id__tools__name__call_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs": {
 		parameters: {
 			query?: never;
@@ -1036,6 +1080,7 @@ export interface components {
 			| "connection_updated"
 			| "connection_deleted"
 			| "data_read"
+			| "tool_called"
 			| "model_repaired";
 		/**
 		 * AccessEventOut
@@ -1099,6 +1144,14 @@ export interface components {
 			/** Keys */
 			keys: string[];
 			kind: components["schemas"]["IndexKind"];
+		};
+		/**
+		 * AllowedToolsIn
+		 * @description The tools a connection may call; null returns it to its connector's defaults.
+		 */
+		AllowedToolsIn: {
+			/** Allowed */
+			allowed: string[] | null;
 		};
 		/**
 		 * ApiKeyIn
@@ -2236,6 +2289,66 @@ export interface components {
 			user: components["schemas"]["UserOut"];
 		};
 		/**
+		 * ToolContent
+		 * @description One part of a result: text, or JSON data.
+		 */
+		ToolContent: {
+			/**
+			 * Type
+			 * @enum {string}
+			 */
+			type: "text" | "json";
+			/** Text */
+			text?: string | null;
+			/** Data */
+			data?: unknown;
+		};
+		/**
+		 * ToolOut
+		 * @description A tool, and whether this connection may call it.
+		 */
+		ToolOut: {
+			/** Name */
+			name: string;
+			/** Title */
+			title?: string | null;
+			/** Description */
+			description: string;
+			/** Input Schema */
+			input_schema: {
+				[key: string]: unknown;
+			};
+			/** Read Only */
+			read_only: boolean;
+			/** Destructive */
+			destructive: boolean;
+			/** Allowed */
+			allowed: boolean;
+		};
+		/**
+		 * ToolResult
+		 * @description What a call returned, and whether the app refused it.
+		 */
+		ToolResult: {
+			/** Content */
+			content: components["schemas"]["ToolContent"][];
+			/**
+			 * Is Error
+			 * @default false
+			 */
+			is_error: boolean;
+		};
+		/**
+		 * ToolsOut
+		 * @description A connection's tools, and whether its allowed list is still its connector's defaults.
+		 */
+		ToolsOut: {
+			/** Tools */
+			tools: components["schemas"]["ToolOut"][];
+			/** Defaults */
+			defaults: boolean;
+		};
+		/**
 		 * UserOut
 		 * @description A user as the API shows them.
 		 */
@@ -3016,6 +3129,110 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Subgraph"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	tools_api_connections__connection_id__tools_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ToolsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	allow_tools_api_connections__connection_id__tools_patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["AllowedToolsIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ToolsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	call_tool_api_connections__connection_id__tools__name__call_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					[key: string]: unknown;
+				};
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ToolResult"];
 				};
 			};
 			/** @description Validation Error */

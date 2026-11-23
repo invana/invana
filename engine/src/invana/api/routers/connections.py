@@ -5,7 +5,9 @@ connector's settings form (``/api/connectors/{kind}``) loads it. Admins create,
 change and delete connections; anyone signed in lists, checks and reads them,
 and every check of a saved connection is stored on it. Secrets are accepted on
 the way in and never returned. Every graph read is written to the access record
-as ``data_read``.
+as ``data_read``. A tool connection lists its tools to anyone signed in; only
+admins choose which may be called and call them, and every call is written as
+``tool_called`` with its arguments' keys, never their values.
 """
 
 import uuid
@@ -29,6 +31,7 @@ from invana.backend.connectors.connections import (
     installed_connector,
     list_connections,
     record_check,
+    set_allowed_tools,
     update_connection,
     validate_values,
 )
@@ -36,8 +39,9 @@ from invana.backend.connectors.manifest import Capability, Category, InstalledCo
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import MAX_LIMIT, GraphConnector, GraphSchema, Node, Subgraph
+from invana.backend.connectors.sources.tools.base import Tool, ToolConnector, ToolResult
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import NotFound, SourceUnavailable, ValidationFailed
+from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 
 router = APIRouter(tags=["connections"])
@@ -381,4 +385,110 @@ async def neighbours(
         read="neighbours",
         node=node_id,
     )
+    return result
+
+
+class ToolOut(Tool):
+    """A tool, and whether this connection may call it."""
+
+    allowed: bool
+
+
+class ToolsOut(BaseModel):
+    """A connection's tools, and whether its allowed list is still its connector's defaults."""
+
+    tools: list[ToolOut]
+    defaults: bool
+
+
+class AllowedToolsIn(BaseModel):
+    """The tools a connection may call; null returns it to its connector's defaults."""
+
+    allowed: list[str] | None
+
+
+async def _tool_connection(
+    request: Request, database: DatabaseDep, connection_id: uuid.UUID
+) -> tuple[Connection, ToolConnector]:
+    connection, connector = await _connector(request, database, connection_id)
+    if not isinstance(connector, ToolConnector):
+        raise ValidationFailed(f"{connection.name!r} offers no tools.")
+    return connection, connector
+
+
+def _allowed(connection: Connection, connector: ToolConnector, tools: list[Tool]) -> set[str]:
+    if connection.allowed_tools is not None:
+        return set(connection.allowed_tools)
+    return set(connector.default_allowed(tools))
+
+
+def _tools_out(connection: Connection, connector: ToolConnector, tools: list[Tool]) -> ToolsOut:
+    allowed = _allowed(connection, connector, tools)
+    return ToolsOut(
+        tools=[ToolOut(**tool.model_dump(), allowed=tool.name in allowed) for tool in tools],
+        defaults=connection.allowed_tools is None,
+    )
+
+
+@router.get("/api/connections/{connection_id}/tools")
+async def tools(connection_id: uuid.UUID, request: Request, _: CurrentPrincipal, database: DatabaseDep) -> ToolsOut:
+    """The connection's tools, each marked allowed or not."""
+    connection, connector = await _tool_connection(request, database, connection_id)
+    return _tools_out(connection, connector, await connector.tools())
+
+
+@router.patch("/api/connections/{connection_id}/tools")
+async def allow_tools(
+    connection_id: uuid.UUID,
+    body: AllowedToolsIn,
+    request: Request,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> ToolsOut:
+    """Choose the tools the connection may call, or return to its connector's defaults."""
+    _, connector = await _tool_connection(request, database, connection_id)
+    offered = await connector.tools()
+    unknown = sorted(set(body.allowed or ()) - {tool.name for tool in offered})
+    if unknown:
+        raise ValidationFailed(f"The connection offers no tool named {', '.join(map(repr, unknown))}.")
+    async with database.session() as session:
+        connection = await set_allowed_tools(session, connection_id, body.allowed)
+    await _record(
+        recorder,
+        AccessAction.CONNECTION_UPDATED,
+        context,
+        principal,
+        200,
+        name=connection.name,
+        kind=connection.kind,
+        allowed_tools=connection.allowed_tools,
+    )
+    return _tools_out(connection, connector, offered)
+
+
+@router.post("/api/connections/{connection_id}/tools/{name}/call")
+async def call_tool(
+    connection_id: uuid.UUID,
+    name: str,
+    arguments: dict[str, Any],
+    request: Request,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> ToolResult:
+    """Call an allowed tool with JSON arguments; what the service refuses comes back with ``is_error``."""
+    connection, connector = await _tool_connection(request, database, connection_id)
+    if name not in _allowed(connection, connector, await connector.tools()):
+        raise PermissionDenied(f"{name!r} is not allowed on {connection.name!r}.")
+    detail = {"connection": connection.name, "tool": name, "argument_keys": sorted(arguments)}
+    try:
+        result = await connector.call(name, arguments)
+    except Exception as error:
+        status_code = error.status if isinstance(error, InvanaError) else 500
+        await _record(recorder, AccessAction.TOOL_CALLED, context, principal, status_code, **detail, ok=False)
+        raise
+    await _record(recorder, AccessAction.TOOL_CALLED, context, principal, 200, **detail, ok=not result.is_error)
     return result

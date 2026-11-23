@@ -18,10 +18,14 @@ import { type Connector, useConnectors } from "./queries";
 
 const CATEGORIES: Record<Connector["category"], string> = {
 	"graph-database": "Graph databases",
+	tools: "Tools",
 };
 const PROTOCOLS: Record<Connector["protocol"], string> = {
 	cypher: "Cypher",
 	gremlin: "Gremlin",
+	mcp: "MCP",
+	http: "HTTP",
+	smtp: "SMTP",
 };
 const ALL = "all";
 

@@ -2,9 +2,11 @@
  * Make sure the `e2e` member and the `e2e-admin` admin exist with a known
  * password, through the engine's own CLI; they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
- * (`docker compose --profile test up -d`) for the connections spec.
+ * (`docker compose --profile test up -d`) for the connections spec, and start
+ * the engine's test MCP server on port 8199 for the tools spec; the engine must
+ * allow loopback (`INVANA_EGRESS_ALLOW=127.0.0.1`) to reach it.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
 
 const engine = new URL("../../../../engine", import.meta.url).pathname;
@@ -60,8 +62,22 @@ function seedTestGraph() {
 	);
 }
 
+/** The test MCP server; returns a function that stops it. */
+function startMcpServer(): () => void {
+	const server = spawn(
+		"uv",
+		["run", "python", "-m", "tests.mcp_server", "8199"],
+		{
+			cwd: engine,
+			stdio: "ignore",
+		},
+	);
+	return () => server.kill();
+}
+
 export default function globalSetup() {
 	ensureUser(E2E_USER, false);
 	ensureUser(E2E_ADMIN, true);
 	seedTestGraph();
+	return startMcpServer();
 }
