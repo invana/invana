@@ -171,6 +171,23 @@ export function useCreateModel(graph: string) {
 	});
 }
 
+export type FromData = components["schemas"]["FromDataOut"];
+
+/** A new model drafted from picked labels; each choice comes back with a reason, shown once. */
+export function useDraftFromData(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (body: { name: string; labels: string[] }) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/models/draft-from-data", {
+					...path(graph),
+					body,
+				}),
+			),
+		onSuccess: (drafted) => settle(queries, graph, drafted.model),
+	});
+}
+
 // ── versions ────────────────────────────────────────────────────────────────
 
 export function useVersions(graph: string, model: string) {

@@ -515,6 +515,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/draft-from-data": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * From Data
+		 * @description Draft a new model from the picked labels and the relationship types joining them; each choice says why.
+		 */
+		post: operations["from_data_api_graphs__graph__models_draft_from_data_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}": {
 		parameters: {
 			query?: never;
@@ -1289,6 +1309,7 @@ export interface components {
 				| "type.undeclared"
 				| "key.unseen"
 				| "key.undeclared"
+				| "range.unfit"
 				| "index.missing"
 				| "index.undeclared";
 			/** Model */
@@ -1298,6 +1319,25 @@ export interface components {
 			/** Message */
 			message: string;
 			index?: components["schemas"]["IndexInfo"] | null;
+		};
+		/**
+		 * FromDataIn
+		 * @description The new model's name and the labels to draft it from.
+		 */
+		FromDataIn: {
+			/** Name */
+			name: string;
+			/** Labels */
+			labels: string[];
+		};
+		/**
+		 * FromDataOut
+		 * @description The model drafted from the data, and why each choice was made.
+		 */
+		FromDataOut: {
+			model: components["schemas"]["ModelOut"];
+			/** Reasons */
+			reasons: components["schemas"]["Reason"][];
 		};
 		/**
 		 * GlobalModelOut
@@ -1780,6 +1820,16 @@ export interface components {
 			 * @constant
 			 */
 			status: "ready";
+		};
+		/**
+		 * Reason
+		 * @description Why the data drafted one choice.
+		 */
+		Reason: {
+			/** Where */
+			where: string;
+			/** Reason */
+			reason: string;
 		};
 		/**
 		 * RepairOut
@@ -2869,6 +2919,41 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	from_data_api_graphs__graph__models_draft_from_data_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["FromDataIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["FromDataOut"];
 				};
 			};
 			/** @description Validation Error */

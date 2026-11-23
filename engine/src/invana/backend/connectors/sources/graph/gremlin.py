@@ -17,16 +17,20 @@ from gremlin_python.process.traversal import Column, P, T
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
+    PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
     Duplicates,
     Edge,
     GraphConnector,
     GraphSchema,
+    Join,
     LabelInfo,
     Node,
     Subgraph,
+    ValueProfile,
     ValueRule,
     plain,
+    summarise,
 )
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
@@ -164,6 +168,34 @@ class GremlinConnector(GraphConnector):
             others = g.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
             nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
             return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
+
+        return await self.run(read)
+
+    async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
+        def read(g: GraphTraversalSource) -> list[dict[str, Any]]:
+            if not keys:
+                return [{} for _ in g.V().has_label(label).limit(PROFILE_SAMPLE).id_().to_list()]
+            maps = g.V().has_label(label).limit(PROFILE_SAMPLE).value_map(*keys).to_list()
+            return [{k: v[0] if isinstance(v, list) and len(v) == 1 else v for k, v in m.items()} for m in maps]
+
+        return summarise(keys, await self.run(read))
+
+    async def joins(self, types: list[str]) -> list[Join]:
+        def read(g: GraphTraversalSource) -> list[Join]:
+            found: list[Join] = []
+            for name in types:
+                ends = (
+                    g.E()
+                    .has_label(name)
+                    .limit(PROFILE_SAMPLE)
+                    .project("s", "t")
+                    .by(__.out_v().label())
+                    .by(__.in_v().label())
+                    .dedup()
+                    .to_list()
+                )
+                found += [Join(type=name, source=e["s"], target=e["t"]) for e in ends]
+            return found
 
         return await self.run(read)
 

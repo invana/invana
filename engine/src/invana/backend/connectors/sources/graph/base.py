@@ -18,6 +18,13 @@ before it creates one and warn about rules the database does not enforce::
 
     repeats = await graph.duplicates("Engine", ("serial",))           # Duplicates(values=14, nodes=31)
     missing = await graph.violations("Engine", "serial", ValueRule(kind="missing"))
+
+And it reads a label's values back, sampled, to say what kind they are, and
+which labels each relationship type joins, for a model drafted from the data
+and for drift::
+
+    profiles = await graph.profile("airport", ("code", "runways"))   # ValueProfile per key
+    joins = await graph.joins(["route"])                              # Join(type, source, target)
 """
 
 import re
@@ -34,6 +41,10 @@ from invana.backend.core.errors import InvanaError, ValidationFailed
 
 MAX_LIMIT = 200
 PROPERTY_SAMPLE = 100
+PROFILE_SAMPLE = 2000
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ISO_DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*")
+ValueType = Literal["int", "float", "string", "bool", "date", "datetime", "other"]
 
 
 class Node(BaseModel):
@@ -128,6 +139,68 @@ class ValueRule(BaseModel):
     values: list[str] = []  # for outside: the allowed values
 
 
+class ValueProfile(BaseModel):
+    """What a sample of one key's values holds."""
+
+    key: str
+    types: dict[ValueType, int]  # each type seen, and how many values had it
+    distinct: int
+    empty: int  # absent, null or empty text
+    sampled: int  # nodes read
+
+
+class Join(BaseModel):
+    """A relationship type and the labels at its ends."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str
+    source: str
+    target: str
+
+
+KINDS: tuple[tuple[type, ValueType], ...] = (
+    (bool, "bool"),  # before int: a bool is an int in Python
+    (int, "int"),
+    (float, "float"),
+    (datetime, "datetime"),  # before date: a datetime is a date
+    (date, "date"),
+)
+DRIVER_TEMPORALS: dict[str, ValueType] = {"Date": "date", "DateTime": "datetime", "LocalDateTime": "datetime"}
+
+
+def value_type(value: Any) -> ValueType:
+    """The kind of one stored value; a driver's own date or time, or ISO 8601 text, is a date or datetime."""
+    if isinstance(value, str):
+        if ISO_DATE.fullmatch(value):
+            return "date"
+        return "datetime" if ISO_DATETIME.fullmatch(value) else "string"
+    for kind, name in KINDS:
+        if isinstance(value, kind):
+            return name
+    return DRIVER_TEMPORALS.get(type(value).__name__, "other")
+
+
+def summarise(keys: tuple[str, ...], rows: list[dict[str, Any]]) -> list[ValueProfile]:
+    """A ``ValueProfile`` per key from sampled rows of ``{key: value}``; a list value counts each element."""
+    profiles = []
+    for key in keys:
+        types: dict[ValueType, int] = {}
+        seen: set[str] = set()
+        empty = 0
+        for row in rows:
+            value = row.get(key)
+            if value is None or value in ("", []):
+                empty += 1
+                continue
+            for one in value if isinstance(value, list) else [value]:
+                kind = value_type(one)
+                types[kind] = types.get(kind, 0) + 1
+            seen.add(repr(value))
+        profiles.append(ValueProfile(key=key, types=types, distinct=len(seen), empty=empty, sampled=len(rows)))
+    return profiles
+
+
 class AppliedChanges(BaseModel):
     """What ``apply_index_changes`` did: the changes applied, and the one that failed with its reason."""
 
@@ -166,6 +239,14 @@ class GraphConnector(Connector):
     @abstractmethod
     async def neighbours(self, node_id: str, limit: int) -> Subgraph:
         """The node, up to ``limit`` of its neighbours, and the edges joining them."""
+
+    @abstractmethod
+    async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
+        """A ``ValueProfile`` per key, from up to ``PROFILE_SAMPLE`` nodes of ``label``."""
+
+    @abstractmethod
+    async def joins(self, types: list[str]) -> list[Join]:
+        """Which labels each relationship type joins, from up to ``PROFILE_SAMPLE`` relationships per type."""
 
     @abstractmethod
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:

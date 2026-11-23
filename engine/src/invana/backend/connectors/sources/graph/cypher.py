@@ -14,6 +14,7 @@ from neo4j.graph import Relationship
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
+    PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
     AppliedChanges,
     Duplicates,
@@ -23,11 +24,14 @@ from invana.backend.connectors.sources.graph.base import (
     IndexChange,
     IndexInfo,
     IndexKind,
+    Join,
     LabelInfo,
     Node,
     Subgraph,
+    ValueProfile,
     ValueRule,
     plain,
+    summarise,
 )
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
@@ -168,6 +172,25 @@ class CypherConnector(GraphConnector):
                 nodes.setdefault(record["m"].element_id, to_node(record["m"]))
                 edges.append(to_edge(record["r"]))
         return Subgraph(nodes=list(nodes.values()), edges=edges)
+
+    async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
+        records = await self.run(
+            f"MATCH (n:{quote(label)}) WITH n LIMIT $limit RETURN [k IN $keys | n[k]] AS v",
+            limit=PROFILE_SAMPLE,
+            keys=list(keys),
+        )
+        return summarise(keys, [dict(zip(keys, r["v"], strict=True)) for r in records])
+
+    async def joins(self, types: list[str]) -> list[Join]:
+        found: list[Join] = []
+        for name in types:
+            records = await self.run(
+                f"MATCH (a)-[:{quote(name)}]->(b) WITH a, b LIMIT $limit "
+                "UNWIND labels(a) AS s UNWIND labels(b) AS t RETURN DISTINCT s, t",
+                limit=PROFILE_SAMPLE,
+            )
+            found += [Join(type=name, source=r["s"], target=r["t"]) for r in records]
+        return found
 
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
         held = " AND ".join(f"n.{quote(k)} IS NOT NULL" for k in keys)

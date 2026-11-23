@@ -1,5 +1,6 @@
 """Graph connectors list, create and drop indexes and uniqueness constraints in real databases,
-and count what a uniqueness constraint or a value rule would meet in the data.
+count what a uniqueness constraint or a value rule would meet in the data, and
+profile a label's values and the labels a relationship type joins.
 
 Runs against the compose ``test`` profile: Neo4j, Memgraph, JanusGraph and ArcadeDB
 manage indexes; TinkerGraph refuses, and counts like the rest. Each test loads a
@@ -17,7 +18,15 @@ from gremlin_python.process.anonymous_traversal import traversal
 from neo4j import GraphDatabase
 
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.graph.base import Duplicates, IndexChange, IndexInfo, IndexKind, ValueRule
+from invana.backend.connectors.sources.graph.base import (
+    Duplicates,
+    IndexChange,
+    IndexInfo,
+    IndexKind,
+    Join,
+    ValueProfile,
+    ValueRule,
+)
 from invana.backend.core.errors import ValidationFailed
 
 LABEL = "IxPlace"
@@ -207,3 +216,43 @@ def test_data_that_keeps_the_rules_counts_nothing(places: str) -> None:
     )
 
     assert counts == [Duplicates(values=0, nodes=0), 0, 0]
+
+
+def _link(kind: str, source: str, target: str) -> None:
+    """Join the places coded ``source`` and ``target`` with an ``IX_ROUTE``."""
+    config = COUNTING[kind]
+    if "uri" in config:
+        auth = (config.get("username", "neo4j"), config["password"])
+        with GraphDatabase.driver(config["uri"], auth=auth) as driver, driver.session() as session:
+            session.run(
+                f"MATCH (a:{LABEL} {{code: $s}}), (b:{LABEL} {{code: $t}}) CREATE (a)-[:IX_ROUTE]->(b)",
+                s=source,
+                t=target,
+            ).consume()
+        return
+    connection = DriverRemoteConnection(
+        config["url"], "g", username=config.get("username", ""), password=config.get("password", "")
+    )
+    try:
+        g = traversal().with_(connection)
+        g.V().has(LABEL, "code", source).as_("a").V().has(LABEL, "code", target).add_e("IX_ROUTE").from_("a").constant(
+            1
+        ).next()  # an edge id may not be readable (JanusGraph)
+    finally:
+        connection.close()
+
+
+def test_values_are_profiled_and_joins_listed(places: str) -> None:
+    _link(places, "DXB", "DXB")
+    profiles, joins = _counts(
+        places,
+        lambda c: c.profile(LABEL, ("code", "runways", "absent")),
+        lambda c: c.joins(["IX_ROUTE"]),
+    )
+
+    assert profiles == [
+        ValueProfile(key="code", types={"string": 3}, distinct=2, empty=1, sampled=4),
+        ValueProfile(key="runways", types={"int": 4}, distinct=3, empty=0, sampled=4),
+        ValueProfile(key="absent", types={}, distinct=0, empty=4, sampled=4),
+    ]
+    assert joins == [Join(type="IX_ROUTE", source=LABEL, target=LABEL)]

@@ -1,4 +1,11 @@
-"""Reading the data back against the models: ``drift(graph)``.
+"""Reading the data back against the models: ``draft_from_data()`` and ``drift(graph)``.
+
+A model can be drafted from the data: the picked labels become node types,
+their keys properties whose range is inferred from a profile of their values,
+and the relationship types joining them edge types. Each choice comes back with
+a one-line reason; the model is an ordinary draft from then on::
+
+    model, reasons = await draft_from_data(session, graph, connector, name="AirRoutes", labels=["airport"])
 
 Drift keeps the models and the database in step. It compares every model's
 active version with the live database (its labels, relationship types and the
@@ -16,21 +23,34 @@ draft, which declares it from then on; nothing in the database changes::
     await adopt(session, model, IndexInfo(label="airport", keys=("icao",), kind=IndexKind.UNIQUE))
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.manifest import Capability
-from invana.backend.connectors.sources.graph.base import GraphConnector, GraphSchema, IndexInfo, IndexKind
+from invana.backend.connectors.sources.graph.base import (
+    GraphConnector,
+    GraphSchema,
+    IndexInfo,
+    IndexKind,
+    ValueProfile,
+    ValueType,
+)
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Content, IndexChoice, Model
+from invana.backend.ontology.models.base import Content, IndexChoice, Model, Property, Range
 from invana.backend.ontology.models.publish import wanted_indexes
 from invana.backend.ontology.models.store import (
+    EdgeTypeIn,
+    ModelDraft,
+    NodeTypeIn,
     NodeTypePatch,
     active_version,
+    check_model_name,
+    create_model_from_draft,
     draft_version,
     list_models,
     start_draft,
@@ -45,9 +65,33 @@ FindingKind = Literal[
     "type.undeclared",
     "key.unseen",
     "key.undeclared",
+    "range.unfit",
     "index.missing",
     "index.undeclared",
 ]
+
+
+TAKES: dict[Range, set[ValueType]] = {
+    Range.INT: {"int"},
+    Range.FLOAT: {"int", "float"},
+    Range.MONEY: {"int", "float"},
+    Range.BOOL: {"bool"},
+    Range.DATE: {"date"},
+    Range.DATETIME: {"date", "datetime"},
+    Range.STRING: {"string"},
+    Range.ENUM: {"string"},
+    Range.POINT: {"other"},
+}
+KEY_ORDER = ("id", "code")
+ENUM_MOST = 12  # distinct strings, at most, for a possible enum
+ENUM_REPEAT = 5  # times each is seen, on average
+
+
+class Reason(BaseModel):
+    """Why the data drafted one choice."""
+
+    where: str  # type, or type.property
+    reason: str
 
 
 class Finding(BaseModel):
@@ -146,10 +190,34 @@ def _index_findings(models: list[tuple[Model, Content]], present: list[IndexInfo
     return findings
 
 
+async def _range_findings(
+    models: list[tuple[Model, Content]], connector: GraphConnector, held: set[str]
+) -> list[Finding]:
+    """Properties whose sampled values have a type their range does not take."""
+    findings: list[Finding] = []
+    for model, content in models:
+        for t in content.node_types:
+            if t.db_label not in held or not t.properties:
+                continue
+            profiles = await connector.profile(t.db_label, tuple(p.db_key for p in t.properties))
+            for p, profile in zip(t.properties, profiles, strict=True):
+                unfit = {k: n for k, n in profile.types.items() if k not in TAKES[p.range]}
+                if unfit:
+                    where = f"{t.name}.{p.name}"
+                    message = (
+                        f"{where}: {p.range.value}, but {sum(unfit.values())} of {sum(profile.types.values())} "
+                        f"sampled values are {', '.join(sorted(unfit))}."
+                    )
+                    findings.append(Finding(kind="range.unfit", model=model.name, where=where, message=message))
+    return findings
+
+
 async def drift(session: AsyncSession, graph: Graph, connector: GraphConnector) -> list[Finding]:
     """Every mismatch between the active versions and the database; stores the counts on the Graph and its models."""
     models = await actives(session, graph)
-    findings = _type_findings(models, await connector.schema())
+    schema = await connector.schema()
+    findings = _type_findings(models, schema)
+    findings += await _range_findings(models, connector, {i.name for i in schema.node_labels if i.count})
     if Capability.INDEXES in connector.manifest.capabilities:
         findings += _index_findings(models, await connector.indexes())
     graph.drift = len(findings)
@@ -178,3 +246,105 @@ async def adopt(session: AsyncSession, model: Model, index: IndexInfo) -> None:
         for p in node.properties
     ]
     await update_node_type(session, model, node.key, NodeTypePatch(properties=properties))
+
+
+# ── drafting from the data ──────────────────────────────────────────────────
+
+
+def _name(raw: str) -> str:
+    """A database name as a model name: letters, digits and ``_``, not starting with a digit."""
+    name = re.sub(r"[^A-Za-z0-9_]", "_", raw)[:63]
+    return name if re.match(r"[A-Za-z_]", name) else f"_{name}"[:63]
+
+
+RANGE_RULES: tuple[tuple[set[ValueType], bool, Range, str], ...] = (
+    # (types, whether the sample's types must be exactly these or may be a subset, range, why)
+    ({"int"}, True, Range.INT, "all {n} sampled values are whole numbers"),
+    ({"int", "float"}, False, Range.FLOAT, "the {n} sampled values are whole and fractional numbers"),
+    ({"bool"}, True, Range.BOOL, "every sampled value is true or false"),
+    ({"date"}, True, Range.DATE, "every sampled value is a date"),
+    ({"date", "datetime"}, False, Range.DATETIME, "the sampled values are dates and times"),
+)
+
+
+def infer_range(profile: ValueProfile) -> tuple[Range, str]:
+    """The range a profile's values fit, and why."""
+    types, values = set(profile.types), sum(profile.types.values())
+    for rule, exact, value_range, why in RANGE_RULES:
+        if types and (types == rule if exact else types <= rule):
+            return value_range, why.format(n=values)
+    if not types:
+        return Range.STRING, "no values were sampled, so string"
+    if types != {"string"}:
+        return Range.STRING, f"a mix of {', '.join(sorted(types))}, so string"
+    if profile.distinct <= ENUM_MOST and values >= ENUM_REPEAT * profile.distinct:
+        return Range.STRING, f"text with {profile.distinct} distinct values, a possible enum"
+    return Range.STRING, "the sampled values are text"
+
+
+def _key_order(name: str) -> tuple[int, str]:
+    if name in KEY_ORDER:
+        return KEY_ORDER.index(name), name
+    return (len(KEY_ORDER), name) if name.endswith("_id") else (len(KEY_ORDER) + 1, name)
+
+
+async def draft_from_data(
+    session: AsyncSession, graph: Graph, connector: GraphConnector, *, name: str, labels: list[str]
+) -> tuple[Model, list[Reason]]:
+    """A model whose v1 draft holds ``labels`` and the relationship types joining them, with a reason per choice."""
+    check_model_name(name)
+    if not labels:
+        raise ValidationFailed("Pick at least one label to draft a model from.")
+    schema = await connector.schema()
+    held = {i.name: i for i in schema.node_labels if i.count}
+    unknown = [label for label in labels if label not in held]
+    if unknown:
+        raise ValidationFailed(f"{graph.name} holds no nodes labelled {', '.join(unknown)}.")
+    reasons: list[Reason] = []
+    node_types: list[NodeTypeIn] = []
+    for label in labels:
+        type_name, keys = _name(label), tuple(held[label].properties)
+        properties: list[Property] = []
+        profiles = await connector.profile(label, keys)
+        for profile in profiles:
+            prop = _name(profile.key)
+            value_range, reason = infer_range(profile)
+            properties.append(
+                Property(name=prop, property=None if prop == profile.key else profile.key, range=value_range)
+            )
+            reasons.append(Reason(where=f"{type_name}.{prop}", reason=f"{value_range.value}: {reason}."))
+        distinct = [
+            p
+            for p, profile in zip(properties, profiles, strict=True)
+            if profile.sampled and not profile.empty and profile.distinct == profile.sampled
+        ]
+        if distinct:
+            key = min(distinct, key=lambda p: _key_order(p.name))
+            properties = [p.model_copy(update={"key": True, "required": True}) if p is key else p for p in properties]
+            reasons.append(Reason(where=f"{type_name}.{key.name}", reason="key: distinct in every sampled node."))
+        else:
+            reasons.append(Reason(where=type_name, reason="no property is distinct in every sampled node; pick a key."))
+        node_types.append(
+            NodeTypeIn(name=type_name, label=None if type_name == label else label, properties=properties)
+        )
+        reasons.append(Reason(where=type_name, reason=f"node type for the {held[label].count} {label} nodes."))
+    joins = [
+        j
+        for j in await connector.joins([t.name for t in schema.relationship_types if t.count])
+        if j.source in labels and j.target in labels
+    ]
+    edge_types: list[EdgeTypeIn] = []
+    for join in joins:
+        pairs = sum(1 for j in joins if j.type == join.type)
+        edge = _name(join.type if pairs == 1 else f"{join.type}_{join.source}_{join.target}")
+        edge_types.append(
+            EdgeTypeIn(
+                name=edge,
+                type=None if edge == join.type else join.type,
+                source=_name(join.source),
+                target=_name(join.target),
+            )
+        )
+        reasons.append(Reason(where=edge, reason=f"edge type: {join.type} joins {join.source} to {join.target}."))
+    draft = ModelDraft(name=name, node_types=node_types, edge_types=edge_types)
+    return await create_model_from_draft(session, graph, draft), reasons

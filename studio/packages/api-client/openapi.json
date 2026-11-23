@@ -1470,6 +1470,62 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/draft-from-data": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "From Data",
+				"description": "Draft a new model from the picked labels and the relationship types joining them; each choice says why.",
+				"operationId": "from_data_api_graphs__graph__models_draft_from_data_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FromDataIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FromDataOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}": {
 			"get": {
 				"tags": ["ontology"],
@@ -3761,6 +3817,7 @@
 							"type.undeclared",
 							"key.unseen",
 							"key.undeclared",
+							"range.unfit",
 							"index.missing",
 							"index.undeclared"
 						],
@@ -3800,6 +3857,43 @@
 				"required": ["kind", "model", "where", "message"],
 				"title": "Finding",
 				"description": "One mismatch between a model's active version and the database."
+			},
+			"FromDataIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"labels": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Labels"
+					}
+				},
+				"type": "object",
+				"required": ["name", "labels"],
+				"title": "FromDataIn",
+				"description": "The new model's name and the labels to draft it from."
+			},
+			"FromDataOut": {
+				"properties": {
+					"model": {
+						"$ref": "#/components/schemas/ModelOut"
+					},
+					"reasons": {
+						"items": {
+							"$ref": "#/components/schemas/Reason"
+						},
+						"type": "array",
+						"title": "Reasons"
+					}
+				},
+				"type": "object",
+				"required": ["model", "reasons"],
+				"title": "FromDataOut",
+				"description": "The model drafted from the data, and why each choice was made."
 			},
 			"GlobalModelOut": {
 				"properties": {
@@ -4720,6 +4814,22 @@
 				"type": "object",
 				"title": "Ready",
 				"description": "Every dependency answers."
+			},
+			"Reason": {
+				"properties": {
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"reason": {
+						"type": "string",
+						"title": "Reason"
+					}
+				},
+				"type": "object",
+				"required": ["where", "reason"],
+				"title": "Reason",
+				"description": "Why the data drafted one choice."
 			},
 			"RepairOut": {
 				"properties": {

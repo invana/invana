@@ -23,7 +23,7 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
-from invana.backend.ontology.introspect import Finding, adopt, drift
+from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.linkml import from_linkml, to_linkml
@@ -151,6 +151,20 @@ class PublishIn(BaseModel):
 
     note: str = ""
     drop_undeclared: bool = False  # also drop indexes the active version asked for and the draft does not
+
+
+class FromDataIn(BaseModel):
+    """The new model's name and the labels to draft it from."""
+
+    name: str
+    labels: list[str]
+
+
+class FromDataOut(BaseModel):
+    """The model drafted from the data, and why each choice was made."""
+
+    model: ModelOut
+    reasons: list[Reason]
 
 
 class DriftOut(BaseModel):
@@ -311,6 +325,20 @@ async def from_starter(graph: str, name: str, _: AdminPrincipal, database: Datab
         model = await create_model_from_draft(session, await get_graph(session, graph), draft)
         await session.refresh(model)
         return await _model_out(session, model)
+
+
+@router.post("/models/draft-from-data", status_code=status.HTTP_201_CREATED)
+async def from_data(
+    graph: str, body: FromDataIn, request: Request, _: AdminPrincipal, database: DatabaseDep
+) -> FromDataOut:
+    """Draft a new model from the picked labels and the relationship types joining them; each choice says why."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        model, reasons = await draft_from_data(
+            session, g, await _require_connector(request, session, g), name=body.name, labels=body.labels
+        )
+        await session.refresh(model)
+        return FromDataOut(model=await _model_out(session, model), reasons=reasons)
 
 
 @router.get("/models/{model}")

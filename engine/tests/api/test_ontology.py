@@ -226,3 +226,38 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
     )
     assert city["index"] == "range"
     assert client.get(graph, headers=admin).json()["drift"] == len(after)
+
+
+def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_that_no_longer_fits(
+    client: TestClient, admin: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _graph(client, admin, "neo4j", NEO4J)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query(
+            "CREATE (uk:Country {code: 'UK'}), (ae:Country {code: 'AE'}),"
+            " (l:Port {code: 'LHR', lat: 51.47, runways: 2})-[:IN]->(uk),"
+            " (d:Port {code: 'DXB', lat: 25, runways: 2})-[:IN]->(ae), (l)-[:ROUTE]->(d)"
+        )
+        unknown = client.post(
+            f"{graph}/models/draft-from-data", json={"name": "Ports", "labels": ["Harbour"]}, headers=admin
+        )
+        drafted = client.post(
+            f"{graph}/models/draft-from-data", json={"name": "Ports", "labels": ["Port", "Country"]}, headers=admin
+        ).json()
+        published = client.post(f"{graph}/models/Ports/publish", json={}, headers=admin)
+        driver.execute_query("MATCH (p:Port {code: 'DXB'}) SET p.runways = 'two'")
+    findings = client.get(f"{graph}/database", headers=admin).json()["findings"]
+
+    port = next(t for t in drafted["model"]["draft_version"]["node_types"] if t["name"] == "Port")
+    ranges = {p["name"]: (p["range"], p["key"]) for p in port["properties"]}
+    edges = {(e["name"], e["source"], e["target"]) for e in drafted["model"]["draft_version"]["edge_types"]}
+    assert (unknown.status_code, unknown.json()["code"]) == (422, "validation_failed")
+    assert ranges == {"code": ("string", True), "lat": ("float", False), "runways": ("int", False)}
+    assert edges == {("IN", "Port", "Country"), ("ROUTE", "Port", "Port")}
+    assert {"where": "Port.lat", "reason": "float: the 2 sampled values are whole and fractional numbers."} in drafted[
+        "reasons"
+    ]
+    assert published.status_code == 200
+    assert {(f["kind"], f["where"]) for f in findings if f["kind"] == "range.unfit"} == {
+        ("range.unfit", "Port.runways")
+    }

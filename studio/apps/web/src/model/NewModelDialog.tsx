@@ -1,8 +1,10 @@
 /**
- * New model: start blank, from a starter, or from a LinkML file. Each opens as
- * a draft (v1), so nothing is live until it is published.
+ * New model: start blank, from a starter, from a LinkML file, or from the
+ * data (pick labels; the engine drafts types from them and says why for each
+ * choice, which this dialog shows once before opening the model). Each opens
+ * as a draft (v1), so nothing is live until it is published.
  */
-import { Input, Label, Textarea } from "@invana/forms";
+import { Checkbox, Input, Label, Textarea } from "@invana/forms";
 import {
 	Button,
 	Dialog,
@@ -11,16 +13,24 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	Spinner,
 	ToggleGroup,
 	ToggleGroupItem,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
+import { useSchema } from "@/connections/queries";
 import { modelPaths } from "./paths";
-import { useCreateModel, useStarters } from "./queries";
+import {
+	type FromData,
+	useCreateModel,
+	useDraftFromData,
+	useGraph,
+	useStarters,
+} from "./queries";
 
-type From = "blank" | "starter" | "linkml";
+type From = "blank" | "starter" | "linkml" | "data";
 
 export function NewModelDialog({
 	graph,
@@ -33,20 +43,36 @@ export function NewModelDialog({
 }) {
 	const navigate = useNavigate();
 	const create = useCreateModel(graph);
+	const fromData = useDraftFromData(graph);
 	const starters = useStarters(graph);
+	const connection = useGraph(graph).data?.connection_id ?? "";
 	const [from, setFrom] = useState<From>("blank");
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [starter, setStarter] = useState("");
 	const [linkml, setLinkml] = useState("");
+	const [labels, setLabels] = useState<string[]>([]);
+	const [drafted, setDrafted] = useState<FromData | null>(null);
+	const schema = useSchema(connection, open && from === "data" && !!connection);
 
 	const ready =
 		(from === "blank" && name.trim() !== "") ||
 		(from === "starter" && starter !== "") ||
-		(from === "linkml" && linkml !== "");
+		(from === "linkml" && linkml !== "") ||
+		(from === "data" && name.trim() !== "" && labels.length > 0);
+	const failure = create.error ?? fromData.error;
+
+	const close = (next: boolean) => {
+		if (!next) setDrafted(null);
+		onOpenChange(next);
+	};
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
+		if (from === "data") {
+			fromData.mutate({ name: name.trim(), labels }, { onSuccess: setDrafted });
+			return;
+		}
 		const input =
 			from === "blank"
 				? { from, name: name.trim(), description }
@@ -61,8 +87,41 @@ export function NewModelDialog({
 		});
 	};
 
+	if (drafted)
+		return (
+			<Dialog open={open} onOpenChange={close}>
+				<DialogContent className="sm:max-w-xl">
+					<DialogHeader>
+						<DialogTitle>
+							Drafted {drafted.model.name} from the data
+						</DialogTitle>
+						<DialogDescription>
+							Why each choice was made. Change any of it in the draft.
+						</DialogDescription>
+					</DialogHeader>
+					<ul className="flex max-h-[50vh] flex-col gap-1 overflow-auto text-sm">
+						{drafted.reasons.map((r) => (
+							<li key={`${r.where}:${r.reason}`}>
+								<span className="font-semibold">{r.where}</span> · {r.reason}
+							</li>
+						))}
+					</ul>
+					<DialogFooter>
+						<Button
+							onClick={() => {
+								close(false);
+								navigate(modelPaths.model(graph, drafted.model.name, "types"));
+							}}
+						>
+							Open {drafted.model.name}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+		);
+
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={close}>
 			<DialogContent className="sm:max-w-xl">
 				<form onSubmit={submit} className="flex flex-col gap-4">
 					<DialogHeader>
@@ -81,9 +140,10 @@ export function NewModelDialog({
 						<ToggleGroupItem value="blank">Blank</ToggleGroupItem>
 						<ToggleGroupItem value="starter">A starter</ToggleGroupItem>
 						<ToggleGroupItem value="linkml">A LinkML file</ToggleGroupItem>
+						<ToggleGroupItem value="data">From the data</ToggleGroupItem>
 					</ToggleGroup>
 
-					{from === "blank" && (
+					{(from === "blank" || from === "data") && (
 						<div className="grid gap-3">
 							<div className="grid gap-1.5">
 								<Label htmlFor="model-name">Name</Label>
@@ -102,16 +162,53 @@ export function NewModelDialog({
 									Letters, digits and _, with no spaces.
 								</p>
 							</div>
-							<div className="grid gap-1.5">
-								<Label htmlFor="model-description">Description</Label>
-								<Textarea
-									id="model-description"
-									value={description}
-									onChange={(e) => setDescription(e.target.value)}
-									placeholder="What this model describes"
-								/>
-							</div>
+							{from === "blank" && (
+								<div className="grid gap-1.5">
+									<Label htmlFor="model-description">Description</Label>
+									<Textarea
+										id="model-description"
+										value={description}
+										onChange={(e) => setDescription(e.target.value)}
+										placeholder="What this model describes"
+									/>
+								</div>
+							)}
 						</div>
+					)}
+
+					{from === "data" && (
+						<fieldset className="grid max-h-64 gap-1.5 overflow-auto">
+							<legend className="pb-1.5 text-sm">Labels to draft from</legend>
+							{schema.isPending && <Spinner />}
+							{schema.data?.node_labels
+								.filter((l) => l.count > 0)
+								.map((l) => (
+									<div key={l.name} className="flex items-center gap-2 text-sm">
+										<Checkbox
+											id={`label-${l.name}`}
+											checked={labels.includes(l.name)}
+											onCheckedChange={(on) =>
+												setLabels((now) =>
+													on === true
+														? [...now, l.name]
+														: now.filter((x) => x !== l.name),
+												)
+											}
+										/>
+										<Label htmlFor={`label-${l.name}`} className="flex-1">
+											{l.name}
+										</Label>
+										<span className="text-muted-foreground">
+											{l.count} nodes
+										</span>
+									</div>
+								))}
+							<p className="text-muted-foreground text-sm">
+								Each label becomes a node type, its keys properties typed from a
+								sample of their values, and the relationships between the labels
+								edge types.
+							</p>
+						</fieldset>
 					)}
 
 					{from === "starter" && (
@@ -159,9 +256,9 @@ export function NewModelDialog({
 						</div>
 					)}
 
-					{create.isError && (
+					{failure && (
 						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(create.error)}
+							{problemMessage(failure)}
 						</p>
 					)}
 
@@ -169,11 +266,14 @@ export function NewModelDialog({
 						<Button
 							type="button"
 							variant="outline"
-							onClick={() => onOpenChange(false)}
+							onClick={() => close(false)}
 						>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={!ready || create.isPending}>
+						<Button
+							type="submit"
+							disabled={!ready || create.isPending || fromData.isPending}
+						>
 							Create draft
 						</Button>
 					</DialogFooter>

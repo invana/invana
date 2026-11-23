@@ -33,6 +33,7 @@ const KIND: Record<
 	"type.undeclared": { text: "type in no model", tone: "muted" },
 	"key.unseen": { text: "key not seen", tone: "warning" },
 	"key.undeclared": { text: "key not declared", tone: "muted" },
+	"range.unfit": { text: "value doesn't fit", tone: "warning" },
 	"index.missing": { text: "index missing", tone: "warning" },
 	"index.undeclared": { text: "index not declared", tone: "muted" },
 };
