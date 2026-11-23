@@ -9,6 +9,8 @@ const src = (path: string) => new URL(path, import.meta.url).pathname;
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
 	resolve: {
+		// LOCAL ONLY — revert before commit: the linked design-kit brings its own React.
+		dedupe: ["react", "react-dom"],
 		alias: {
 			"@": src("./src"),
 			// @invana/themes 0.0.36 imports `cn` from `@invana/ui/lib/utils`, a path

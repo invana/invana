@@ -8,3 +8,7 @@ minimumReleaseAge: 60
 minimumReleaseAgeExclude:
   # First-party packages — published by us, safe to install the moment they land.
   - "@invana/*"
+
+# LOCAL ONLY — revert before commit: NavDialog is unreleased.
+overrides:
+  "@invana/ui": link:../../design-kit/packages/ui
