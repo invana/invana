@@ -99,13 +99,14 @@ connector.
 
 ### LLM providers
 
+Built into the engine; each is a connection under Settings › Connections.
+
 | Provider | How it connects |
 |---|---|
-| Anthropic (Claude) | The official Anthropic API |
-| Claude Agent SDK | Claude through a local Claude Code install, with an API key or a Claude subscription token |
-| OpenAI | The OpenAI API |
-| OpenAI-compatible servers | Any `/chat/completions` endpoint, such as vLLM, LM Studio or LocalAI |
-| Ollama | Local models, no API key |
+| Anthropic (Claude) | The Anthropic API, with an API key |
+| Claude Agent SDK | Claude through the Claude Code CLI on the engine host: Sign in with Claude, or an API key |
+| OpenAI-compatible | OpenAI, or any server with its API, such as vLLM, LM Studio or LocalAI |
+| Ollama | LLMs served by Ollama, no API key |
 
 ### Data and standards
 
