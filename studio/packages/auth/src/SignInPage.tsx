@@ -82,7 +82,7 @@ function Backdrop() {
 
 function Brand() {
 	return (
-		<section className="flex-1 max-lg:hidden">
+		<section className="hidden flex-1 lg:block">
 			<h1 className="text-4xl font-bold tracking-tight">Invana</h1>
 			<p className="mt-1 text-xl font-medium text-primary">
 				One knowledge graph, one set of rules, for people and the agents they
@@ -147,7 +147,7 @@ export function SignInPage() {
 			<div className="relative mx-auto flex min-h-screen max-w-7xl items-center gap-20 px-6 py-12 lg:px-14">
 				<Brand />
 
-				<main className="w-full max-w-md max-lg:mx-auto">
+				<main className="w-full max-w-md mx-auto lg:mx-0">
 					<div className="rounded-lg border border-foreground/10 bg-card/60 p-8 shadow-2xl backdrop-blur-xl">
 						<h2 className="text-2xl font-semibold">Sign in</h2>
 						<p className="mt-1 text-muted-foreground">

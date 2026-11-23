@@ -1,5 +1,5 @@
 /* Tailwind first, then the design kit: its @theme (the type ladder and tokens),
-   its precompiled component styles, and the default theme. */
+   its base styles, and the default theme. */
 @import "tailwindcss";
 @import "@invana/styling";
 @import "@invana/ui/styles.css";
@@ -11,7 +11,9 @@
    A plain directory: a glob here matched nothing. */
 @source "../../../../packages";
 
-/* @invana/forms ships no CSS, and Tailwind skips node_modules when it scans,
+/* The kit ships no utilities, and Tailwind skips node_modules when it scans,
    so its classes are generated only if its build is named here. */
+@source "../../node_modules/@invana/ui/dist";
+@source "../../node_modules/@invana/themes/dist";
 @source "../../node_modules/@invana/forms/dist";
 @source "../../node_modules/@invana/tables/dist";

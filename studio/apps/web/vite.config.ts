@@ -11,13 +11,7 @@ export default defineConfig({
 	resolve: {
 		// LOCAL ONLY — revert before commit: the linked design-kit brings its own React.
 		dedupe: ["react", "react-dom"],
-		alias: {
-			"@": src("./src"),
-			// @invana/themes 0.0.36 imports `cn` from `@invana/ui/lib/utils`, a path
-			// @invana/ui 0.0.36 does not export; `cn` is on its main entry. Remove
-			// once design-kit ships the fix.
-			"@invana/ui/lib/utils": src("./node_modules/@invana/ui/dist/index.js"),
-		},
+		alias: { "@": src("./src") },
 	},
 	server: { host: "localhost", port: 8300, strictPort: true },
 });
