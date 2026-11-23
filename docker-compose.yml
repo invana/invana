@@ -159,8 +159,9 @@ services:
     profiles: ["test"]
     ports:
       - "8183:8182" # Gremlin WebSocket, TinkerGraph in memory
+    # The server binds to the container's own address, not localhost, so the probe dials its hostname.
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 8182"]
+      test: ["CMD-SHELL", "nc -z $$(hostname) 8182"]
       interval: 5s
       timeout: 5s
       retries: 20

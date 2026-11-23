@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
+from gremlin_python.driver.protocol import GremlinServerError
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
 from gremlin_python.process.traversal import T
@@ -25,7 +26,7 @@ from invana.backend.connectors.sources.graph.base import (
     Subgraph,
     plain,
 )
-from invana.backend.core.errors import SourceUnavailable
+from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 
 class GremlinConnectionSettings(BaseModel):
@@ -102,13 +103,20 @@ class GremlinConnector(GraphConnector):
             self._connection = self._g = None
 
     async def run[R](self, read: Callable[[GraphTraversalSource], R]) -> R:
-        """Run ``read`` against the traversal source in a worker thread."""
+        """Run ``read`` against the traversal source in a worker thread.
+
+        A server that answers with an error status is ``SourceRefused``, carrying
+        its message; anything else (no connection, a dropped socket) is
+        ``SourceUnavailable``.
+        """
         if self._g is None:
             await self.open()
         g = self._g
         assert g is not None
         try:
             return await asyncio.to_thread(read, g)
+        except GremlinServerError as error:
+            raise SourceRefused(f"{self.manifest.title} refused the request: {error}") from error
         except Exception as error:
             raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
 

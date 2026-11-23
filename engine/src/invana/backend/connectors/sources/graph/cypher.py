@@ -8,7 +8,7 @@ portable Cypher; a vendor subclass replaces what its database does faster, as
 from typing import Any
 
 from neo4j import READ_ACCESS, AsyncDriver, AsyncGraphDatabase
-from neo4j.exceptions import Neo4jError, ServiceUnavailable
+from neo4j.exceptions import Neo4jError, ServiceUnavailable, SessionExpired
 from neo4j.graph import Node as Neo4jNode
 from neo4j.graph import Relationship
 from pydantic import BaseModel, Field, SecretStr
@@ -23,7 +23,7 @@ from invana.backend.connectors.sources.graph.base import (
     Subgraph,
     plain,
 )
-from invana.backend.core.errors import SourceUnavailable
+from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 
 class CypherConnectionSettings(BaseModel):
@@ -78,7 +78,11 @@ class CypherConnector(GraphConnector):
             self._driver = None
 
     async def run(self, query: str, **parameters: Any) -> list[Any]:
-        """Run a read query and return its records; an unreachable source is ``SourceUnavailable``."""
+        """Run a read query and return its records.
+
+        A source that cannot be reached is ``SourceUnavailable``; one that answers
+        with an error is ``SourceRefused``, carrying the source's own message.
+        """
         if self._driver is None:
             await self.open()
         assert self._driver is not None
@@ -86,7 +90,9 @@ class CypherConnector(GraphConnector):
             async with self._driver.session(database=self.config.database, default_access_mode=READ_ACCESS) as s:
                 result = await s.run(query, parameters)
                 return [record async for record in result]
-        except (ServiceUnavailable, Neo4jError, OSError) as error:
+        except Neo4jError as error:
+            raise SourceRefused(f"{self.manifest.title} refused the request: {error.message or error}") from error
+        except (ServiceUnavailable, SessionExpired, OSError) as error:
             raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
 
     async def version(self) -> str | None:

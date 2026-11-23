@@ -65,11 +65,19 @@ class ValidationFailed(InvanaError):
 
 
 class SourceUnavailable(InvanaError):
-    """A data source Invana connects to could not be reached or refused the request."""
+    """A data source Invana connects to could not be reached."""
 
     status = 502
     code = "source_unavailable"
     title = "Source unavailable"
+
+
+class SourceRefused(InvanaError):
+    """A data source answered, with an error: a query it cannot run, credentials it does not accept."""
+
+    status = 502
+    code = "source_refused"
+    title = "Source refused the request"
 
 
 class NotReady(InvanaError):
