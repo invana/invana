@@ -1,10 +1,11 @@
 /**
- * Add a connection of one connector kind, or change one. The kind comes from
- * the URL, so there is no kind to choose here. The fields come from the
- * connector's settings schema; secret fields are password inputs, and when
- * editing a blank one keeps the stored secret. Test checks the settings
- * without saving them; after a failed Test, Save becomes "Save anyway", since a
- * database can be down while it is being set up.
+ * Add a connection of one connector kind, or change one on its Settings tab.
+ * The kind comes from the URL, so there is no kind to choose here; Add a
+ * connection in the breadcrumb goes back to choose another. The fields come
+ * from the connector's settings schema; secret fields are password inputs, and
+ * when changing a connection a blank one keeps the stored secret. Check checks
+ * the settings without saving them; after a failed check, Save becomes "Save
+ * anyway", since a source can be down while it is being set up.
  */
 
 import { Input, Label, PasswordInput } from "@invana/forms";
@@ -33,31 +34,38 @@ export function ConnectionForm({
 	connection,
 	onSaved,
 	onCancel,
-	onBack = onCancel,
+	onBack,
+	onChange,
 }: {
 	kind: string;
+	/** Given, the form changes it, without a header of its own. */
 	connection?: Connection;
 	onSaved: (id: string) => void;
 	onCancel: () => void;
-	/** The breadcrumb's way back to the list; defaults to `onCancel`. */
+	/** Back to the connections, from the breadcrumb of a new one. */
 	onBack?: () => void;
+	/** Back to choose another connector, from the breadcrumb of a new one. */
+	onChange?: () => void;
 }) {
 	const connector = useConnector(kind);
 	const title = connector.data?.title ?? kind;
 
 	return (
 		<div className="space-y-5">
-			<div className="flex items-center gap-3">
-				<BrandMark name={title} src={connector.data?.icon} size="sm" />
-				<RecordHeader
-					variant="page"
-					className="flex-1 px-0"
-					crumbs={[
-						{ label: "Connections", onClick: onBack },
-						connection ? `Edit ${connection.name}` : `New ${title} connection`,
-					]}
-				/>
-			</div>
+			{!connection && (
+				<div className="flex items-center gap-3">
+					<BrandMark name={title} src={connector.data?.icon} size="sm" />
+					<RecordHeader
+						variant="page"
+						className="flex-1 px-0"
+						crumbs={[
+							{ label: "Connections", onClick: onBack },
+							{ label: "Add a connection", onClick: onChange },
+							title,
+						]}
+					/>
+				</div>
+			)}
 			{connector.isError ? (
 				<p role="alert" className="text-destructive">
 					{problemMessage(connector.error)}
@@ -193,7 +201,7 @@ function Fields({
 					onClick={test}
 					disabled={check.isPending}
 				>
-					{check.isPending ? "Testing…" : "Test"}
+					{check.isPending ? "Checking…" : "Check"}
 				</Button>
 				<Button type="submit" disabled={save.isPending}>
 					{save.isPending ? "Saving…" : failed ? "Save anyway" : "Save"}

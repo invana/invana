@@ -11,6 +11,7 @@ imports a driver. The connector class it names is imported on first use::
 
 import base64
 import re
+from datetime import date
 from enum import StrEnum
 from functools import cached_property
 from importlib import import_module, resources
@@ -77,6 +78,7 @@ class ConnectorManifest(BaseModel):
     category: Category
     protocol: Protocol
     publisher: str = Field(min_length=1, max_length=60)
+    released: date  # when this connector last changed
     icon: str | None = None  # a file beside the manifest
     links: ManifestLinks = ManifestLinks()
     address: str | None = None  # the settings field shown as a connection's address

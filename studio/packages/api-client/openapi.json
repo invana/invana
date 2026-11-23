@@ -996,6 +996,57 @@
 				}
 			}
 		},
+		"/api/connections/{connection_id}/indexes": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Indexes",
+				"description": "Every index and uniqueness constraint on the graph's node labels: an admin's diagnostic.",
+				"operationId": "indexes_api_connections__connection_id__indexes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/IndexInfo"
+									},
+									"title": "Response Indexes Api Connections  Connection Id  Indexes Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/connections/{connection_id}/tools": {
 			"get": {
 				"tags": ["connections"],
@@ -1170,7 +1221,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Connections Usage",
-				"description": "How each used connection was used between ``from`` and ``to``, for the Connections list.",
+				"description": "How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list.",
 				"operationId": "connections_usage_api_connections_usage_get",
 				"security": [
 					{
@@ -1223,11 +1274,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/ConnectionUsage"
-									},
-									"title": "Response Connections Usage Api Connections Usage Get"
+									"$ref": "#/components/schemas/UsageList"
 								}
 							}
 						}
@@ -5339,6 +5386,11 @@
 						"type": "string",
 						"title": "Publisher"
 					},
+					"released": {
+						"type": "string",
+						"format": "date",
+						"title": "Released"
+					},
 					"icon": {
 						"anyOf": [
 							{
@@ -5404,6 +5456,7 @@
 					"category",
 					"protocol",
 					"publisher",
+					"released",
 					"icon",
 					"docs_url",
 					"capabilities",
@@ -5438,6 +5491,11 @@
 					"publisher": {
 						"type": "string",
 						"title": "Publisher"
+					},
+					"released": {
+						"type": "string",
+						"format": "date",
+						"title": "Released"
 					},
 					"icon": {
 						"anyOf": [
@@ -5492,6 +5550,7 @@
 					"category",
 					"protocol",
 					"publisher",
+					"released",
 					"icon",
 					"docs_url",
 					"capabilities",
@@ -8622,6 +8681,43 @@
 				],
 				"title": "Usage",
 				"description": "One connection's use between ``start`` and ``end``, both UTC days, inclusive."
+			},
+			"UsageList": {
+				"properties": {
+					"from": {
+						"type": "string",
+						"format": "date",
+						"title": "From"
+					},
+					"to": {
+						"type": "string",
+						"format": "date",
+						"title": "To"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"connections": {
+						"items": {
+							"$ref": "#/components/schemas/ConnectionUsage"
+						},
+						"type": "array",
+						"title": "Connections"
+					}
+				},
+				"type": "object",
+				"required": ["from", "to", "calls", "refused", "failed", "connections"],
+				"title": "UsageList",
+				"description": "Every used connection's use, and the totals across them."
 			},
 			"UserOut": {
 				"properties": {

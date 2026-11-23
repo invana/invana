@@ -16,14 +16,17 @@ test("an admin connects an MCP server, switches a tool on per role, tries it and
 	await page.getByRole("menuitem", { name: "Settings" }).click();
 	const settings = page.getByRole("dialog", { name: "Settings" });
 	await settings.getByRole("button", { name: "Connections" }).click();
-	await settings.getByRole("button", { name: "New connection" }).click();
+	await settings.getByRole("button", { name: "Add a connection" }).click();
 	await settings.getByRole("button", { name: /^MCP server/ }).click();
 	await settings.getByLabel("Name", { exact: true }).fill(name);
 	await settings.getByLabel("URL").fill(MCP_URL);
 	await settings.getByLabel("Token").fill("test-token");
-	await settings.getByRole("button", { name: "Test" }).click();
-	await expect(settings.getByRole("status")).toContainText("Connected");
+	await settings.getByRole("button", { name: "Check", exact: true }).click();
+	await expect(
+		settings.getByRole("status").filter({ hasText: "Connected" }),
+	).toBeVisible();
 	await settings.getByRole("button", { name: "Save" }).click();
+	await settings.getByRole("tab", { name: "Tools" }).click();
 
 	const forAnalysts = settings.getByLabel("find_flight for Analysts");
 	await expect(forAnalysts).not.toBeChecked(); // an arbitrary server's tools start off
@@ -47,8 +50,8 @@ test("an admin connects an MCP server, switches a tool on per role, tries it and
 	await settings.getByRole("button", { name: "Back to the defaults" }).click();
 	await expect(forAnalysts).not.toBeChecked();
 
-	await settings.getByRole("button", { name: `More for ${name}` }).click();
-	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("button", { name: "Delete connection" }).click();
 	await page
 		.getByRole("alertdialog")
 		.getByRole("button", { name: "Delete" })

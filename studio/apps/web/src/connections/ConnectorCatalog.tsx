@@ -1,7 +1,7 @@
 /**
- * Settings › Connections › New connection: the installed connectors as cards,
- * read from their manifests. Picking one opens its form. A category switch
- * appears once more than one category is installed.
+ * Settings › Connections › Add a connection: every installed connector, read
+ * from its manifest, under a heading per category, a card each: its mark,
+ * title, summary, publisher and when it last changed. A card opens its form.
  */
 
 import {
@@ -9,25 +9,13 @@ import {
 	CatalogCard,
 	RecordHeader,
 	SearchInput,
-	SegmentedControl,
+	SectionHeader,
 	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
-import { type Connector, useConnectors } from "./queries";
-
-const CATEGORIES: Record<Connector["category"], string> = {
-	"graph-database": "Graph databases",
-	tools: "Tools",
-};
-const PROTOCOLS: Record<Connector["protocol"], string> = {
-	cypher: "Cypher",
-	gremlin: "Gremlin",
-	mcp: "MCP",
-	http: "HTTP",
-	smtp: "SMTP",
-};
-const ALL = "all";
+import { CATEGORIES, CATEGORY_ORDER, day } from "./categories";
+import { useConnectors } from "./queries";
 
 export function ConnectorCatalog({
 	onPick,
@@ -38,45 +26,31 @@ export function ConnectorCatalog({
 }) {
 	const connectors = useConnectors();
 	const [search, setSearch] = useState("");
-	const [category, setCategory] = useState(ALL);
 
-	const categories = [
-		...new Set(connectors.data?.map((c) => c.category) ?? []),
-	];
 	const needle = search.trim().toLowerCase();
-	const shown = (connectors.data ?? []).filter(
-		(c) =>
-			(category === ALL || c.category === category) &&
-			[c.title, c.summary, c.protocol].some((text) =>
-				text.toLowerCase().includes(needle),
-			),
+	const shown = (connectors.data ?? []).filter((c) =>
+		[c.title, c.summary, c.protocol].some((text) =>
+			text.toLowerCase().includes(needle),
+		),
 	);
+	const groups = CATEGORY_ORDER.map((category) => ({
+		category,
+		cards: shown.filter((c) => c.category === category),
+	})).filter((g) => g.cards.length > 0);
 
 	return (
-		<div className="space-y-4">
+		<div className="flex flex-col gap-4">
 			<RecordHeader
 				variant="page"
-				crumbs={[{ label: "Connections", onClick: onBack }, "New connection"]}
+				crumbs={[{ label: "Connections", onClick: onBack }, "Add a connection"]}
 			/>
-			<div className="flex flex-wrap items-center gap-2">
+			<div className="w-72">
 				<SearchInput
 					aria-label="Search connectors"
 					placeholder="Search connectors"
 					value={search}
 					onChange={setSearch}
 				/>
-				{categories.length > 1 && (
-					<SegmentedControl
-						className="shrink-0"
-						aria-label="Category"
-						options={[
-							{ value: ALL, label: "All" },
-							...categories.map((c) => ({ value: c, label: CATEGORIES[c] })),
-						]}
-						value={category}
-						onValueChange={setCategory}
-					/>
-				)}
 			</div>
 
 			{connectors.isError ? (
@@ -88,27 +62,34 @@ export function ConnectorCatalog({
 					<Spinner />
 				</div>
 			) : (
-				<div className="grid gap-1 md:grid-cols-2">
-					{shown.map((c) => (
-						<CatalogCard
-							key={c.kind}
-							media={<BrandMark name={c.title} src={c.icon} size="lg" />}
-							title={c.title}
-							description={c.summary}
-							meta={[
-								PROTOCOLS[c.protocol],
-								`By ${c.publisher}`,
-								c.connections > 0 && `${c.connections} connected`,
-							]}
-							onClick={() => onPick(c.kind)}
-						/>
+				<>
+					{groups.map(({ category, cards }) => (
+						<section key={category} className="flex flex-col gap-2">
+							<SectionHeader
+								title={CATEGORIES[category]}
+								count={cards.length}
+								bare
+							/>
+							<div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2">
+								{cards.map((c) => (
+									<CatalogCard
+										key={c.kind}
+										media={<BrandMark name={c.title} src={c.icon} size="lg" />}
+										title={c.title}
+										description={c.summary}
+										meta={[`By ${c.publisher}`, `Updated ${day(c.released)}`]}
+										onClick={() => onPick(c.kind)}
+									/>
+								))}
+							</div>
+						</section>
 					))}
 					{shown.length === 0 && (
 						<p className="p-4 text-muted-foreground">
 							No connector matches “{search}”.
 						</p>
 					)}
-				</div>
+				</>
 			)}
 		</div>
 	);

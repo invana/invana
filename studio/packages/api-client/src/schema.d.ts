@@ -379,6 +379,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/{connection_id}/indexes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Indexes
+		 * @description Every index and uniqueness constraint on the graph's node labels: an admin's diagnostic.
+		 */
+		get: operations["indexes_api_connections__connection_id__indexes_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/connections/{connection_id}/tools": {
 		parameters: {
 			query?: never;
@@ -432,7 +452,7 @@ export interface paths {
 		};
 		/**
 		 * Connections Usage
-		 * @description How each used connection was used between ``from`` and ``to``, for the Connections list.
+		 * @description How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list.
 		 */
 		get: operations["connections_usage_api_connections_usage_get"];
 		put?: never;
@@ -1657,6 +1677,11 @@ export interface components {
 			protocol: components["schemas"]["Protocol"];
 			/** Publisher */
 			publisher: string;
+			/**
+			 * Released
+			 * Format: date
+			 */
+			released: string;
 			/** Icon */
 			icon: string | null;
 			/** Docs Url */
@@ -1689,6 +1714,11 @@ export interface components {
 			protocol: components["schemas"]["Protocol"];
 			/** Publisher */
 			publisher: string;
+			/**
+			 * Released
+			 * Format: date
+			 */
+			released: string;
 			/** Icon */
 			icon: string | null;
 			/** Docs Url */
@@ -3220,6 +3250,30 @@ export interface components {
 			latest_refused: components["schemas"]["Refusal"][];
 		};
 		/**
+		 * UsageList
+		 * @description Every used connection's use, and the totals across them.
+		 */
+		UsageList: {
+			/**
+			 * From
+			 * Format: date
+			 */
+			from: string;
+			/**
+			 * To
+			 * Format: date
+			 */
+			to: string;
+			/** Calls */
+			calls: number;
+			/** Refused */
+			refused: number;
+			/** Failed */
+			failed: number;
+			/** Connections */
+			connections: components["schemas"]["ConnectionUsage"][];
+		};
+		/**
 		 * UserOut
 		 * @description A user as the API shows them.
 		 */
@@ -4086,6 +4140,37 @@ export interface operations {
 			};
 		};
 	};
+	indexes_api_connections__connection_id__indexes_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["IndexInfo"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	tools_api_connections__connection_id__tools_get: {
 		parameters: {
 			query?: never;
@@ -4210,7 +4295,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ConnectionUsage"][];
+					"application/json": components["schemas"]["UsageList"];
 				};
 			};
 			/** @description Validation Error */

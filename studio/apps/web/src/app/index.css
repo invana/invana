@@ -6,6 +6,7 @@
 @import "@invana/themes/styles.css";
 @import "@invana/styling/themes/default.css";
 @import "@invana/styling/themes/tailwind.css";
+@import "@invana/styling/themes/data-palette.css";
 
 /* Studio's own packages live outside this app, so Tailwind is told to scan them.
    A plain directory: a glob here matched nothing. */
@@ -17,4 +18,7 @@
 @source "../../node_modules/@invana/themes/dist";
 @source "../../node_modules/@invana/forms/dist";
 @source "../../node_modules/@invana/tables/dist";
+@source "../../node_modules/@invana/blocks/dist";
+@source "../../node_modules/@invana/boards/dist";
+@source "../../node_modules/@invana/charts/dist";
 @source "../../node_modules/@invana/canvas-ui/dist";

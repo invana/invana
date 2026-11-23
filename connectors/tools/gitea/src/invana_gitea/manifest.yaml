@@ -5,6 +5,7 @@ summary: Repositories, issues and pull requests, through a Gitea MCP server.
 category: tools
 protocol: mcp
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://gitea.com/gitea/gitea-mcp
 address: url

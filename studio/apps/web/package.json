@@ -14,7 +14,11 @@
 	"dependencies": {
 		"@invana-studio/api-client": "workspace:*",
 		"@invana-studio/auth": "workspace:*",
+		"@invana/blocks": "^0.0.36",
+		"@invana/boards": "^0.0.36",
 		"@invana/canvas-ui": "0.0.18",
+		"@invana/charts": "^0.0.36",
+		"@invana/editor": "^0.0.36",
 		"@invana/forms": "^0.0.36",
 		"@invana/graph": "0.0.18",
 		"@invana/styling": "^0.0.36",
@@ -25,6 +29,7 @@
 		"lucide-react": "^1.77.0",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
+		"react-hook-form": "^7.92.0",
 		"react-router": "^8.5.2"
 	},
 	"devDependencies": {

@@ -5,6 +5,7 @@ summary: ArcadeDB, a multi-model database, through its Gremlin Server plugin.
 category: graph-database
 protocol: gremlin
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://docs.arcadedb.com/#gremlin-api
 address: url

@@ -16,6 +16,11 @@ export type ToolInfo = components["schemas"]["ToolOut"];
 export type Role = components["schemas"]["Role"];
 export type ToolResult = components["schemas"]["ToolResult"];
 export type Values = Record<string, string | null>;
+export type Stats = components["schemas"]["Stats"];
+export type UsageList = components["schemas"]["UsageList"];
+export type ConnectionUsage = components["schemas"]["ConnectionUsage"];
+export type IndexInfo = components["schemas"]["IndexInfo"];
+export type BoardTab = "overview" | "usage";
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -81,6 +86,68 @@ export function useSample(id: string, label: string | null) {
 					},
 				}),
 			),
+	});
+}
+
+/** Every index and uniqueness constraint a graph holds (admins only). */
+export function useIndexes(id: string, enabled = true) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "indexes"],
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/indexes", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
+/** Read what a connection holds from its source; the engine stores it on the connection. */
+export function useStats(id: string) {
+	const queries = useQueryClient();
+	return useQuery({
+		queryKey: [...keys.connection(id), "stats"],
+		retry: false,
+		queryFn: async () => {
+			const stats = await unwrap(
+				api.GET("/api/connections/{connection_id}/stats", {
+					params: { path: { connection_id: id } },
+				}),
+			);
+			void queries.invalidateQueries({ queryKey: keys.connections });
+			return stats;
+		},
+	});
+}
+
+/** How every connection was used in the last 30 days, with the totals (admins only). */
+export function useConnectionsUsage(enabled: boolean) {
+	return useQuery({
+		queryKey: [...keys.connections, "usage"],
+		enabled,
+		queryFn: () => unwrap(api.GET("/api/connections/usage")),
+	});
+}
+
+/** A connection's Overview or Usage board, filled by the engine; `version` refetches it when the figures move. */
+export function useBoard(id: string, tab: BoardTab, version = 0) {
+	return useQuery({
+		queryKey: [...keys.connection(id), "board", tab, version],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/board", {
+					params: { path: { connection_id: id }, query: { tab } },
+				}),
+			),
+	});
+}
+
+/** The Graphs over each connection: what uses it. */
+export function useGraphs() {
+	return useQuery({
+		queryKey: ["graphs"],
+		queryFn: () => unwrap(api.GET("/api/graphs")),
 	});
 }
 

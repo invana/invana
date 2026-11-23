@@ -5,6 +5,7 @@ summary: Memgraph, the in-memory graph database, over Bolt.
 category: graph-database
 protocol: cypher
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://memgraph.com/docs
 address: uri

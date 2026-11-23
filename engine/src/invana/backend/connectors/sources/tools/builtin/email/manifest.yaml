@@ -5,6 +5,7 @@ summary: Sends mail over SMTP and searches and reads it over IMAP, on any mail s
 category: tools
 protocol: smtp
 publisher: Invana
+released: 2026-11-23
 address: smtp_host
 capabilities: [check, tools, call]
 connector: invana.backend.connectors.sources.tools.builtin.email.connector:EmailConnector

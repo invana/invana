@@ -7,7 +7,7 @@ Studio shows are counted by the engine::
     usage = await usage_summary(session, connection, start=date(2026, 11, 1), end=date(2026, 11, 30))
     usage.calls, usage.p95_ms, usage.by_tool[0]          # Ranked(name="read_schema", calls=412)
 
-    rows = await usage_by_connection(session, start=..., end=...)   # one row per connection, for the list
+    listed = await usage_by_connection(session, start=..., end=...)   # totals, and one row per connection
 
 p50 and p95 are the upper edge of the duration bucket they fall in.
 """
@@ -92,6 +92,17 @@ class ConnectionUsage(BaseModel):
     per_day: list[PerDay]
     top_person: str | None
     last_used_at: datetime | None
+
+
+class UsageList(BaseModel):
+    """Every used connection's use, and the totals across them."""
+
+    start: date = Field(serialization_alias="from")
+    end: date = Field(serialization_alias="to")
+    calls: int
+    refused: int
+    failed: int
+    connections: list[ConnectionUsage]
 
 
 def window(start: date | None, end: date | None) -> tuple[date, date]:
@@ -186,8 +197,8 @@ async def usage_summary(
     )
 
 
-async def usage_by_connection(session: AsyncSession, *, start: date, end: date) -> list[ConnectionUsage]:
-    """Every used connection's calls, refusals, failures, p95, calls a day, top person and last use."""
+async def usage_by_connection(session: AsyncSession, *, start: date, end: date) -> UsageList:
+    """Every used connection's calls, refusals, failures, p95, calls a day, top person and last use, with totals."""
     where = [UsageDaily.day >= start, UsageDaily.day <= end]
     rows = (await session.scalars(select(UsageDaily).where(*where))).all()
     person = func.coalesce(User.username, NO_PERSON)
@@ -233,4 +244,11 @@ async def usage_by_connection(session: AsyncSession, *, start: date, end: date) 
                 last_used_at=last_used.get(connection_id),
             )
         )
-    return out
+    return UsageList(
+        start=start,
+        end=end,
+        calls=sum(r.calls for r in rows),
+        refused=sum(r.refused for r in rows),
+        failed=sum(r.failed for r in rows),
+        connections=out,
+    )

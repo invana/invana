@@ -199,3 +199,24 @@ def test_schema_sample_and_neighbours(
     assert sorted(p["properties"]["name"] for p in people) == ["Ada", "Grace"]
     assert sorted(n["properties"]["name"] for n in around["nodes"]) == ["Ada", "Grace", "London"]
     assert sorted(e["type"] for e in around["edges"]) == ["KNOWS", "LIVES_IN"]
+
+
+@pytest.mark.usefixtures("neo4j_graph", "gremlin_graph")
+def test_an_admin_lists_a_graphs_indexes_where_its_database_manages_them(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    analyst = _bearer(client, add_user("ada"))
+    ids = {
+        kind: client.post(
+            "/api/connections", json={"name": kind, "kind": kind, "config": config}, headers=admin
+        ).json()["id"]
+        for kind, config in (("neo4j", NEO4J), ("tinkergraph", GREMLIN))
+    }
+
+    listed = client.get(f"/api/connections/{ids['neo4j']}/indexes", headers=admin)
+    by_analyst = client.get(f"/api/connections/{ids['neo4j']}/indexes", headers=analyst)
+    unmanaged = client.get(f"/api/connections/{ids['tinkergraph']}/indexes", headers=admin)
+
+    assert (listed.status_code, listed.json()) == (200, [])
+    assert (by_analyst.status_code, unmanaged.status_code) == (403, 422)

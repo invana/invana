@@ -89,7 +89,8 @@ def test_every_call_is_counted_by_the_engine_and_only_admins_see_how_a_connectio
     assert usage["by_world"] == [{"name": "No World", "calls": 3}]
     assert len(usage["per_day"]) == 30 and usage["per_day"][-1]["calls"] == 3
     assert (usage["tokens_in"], usage["by_dataset"], usage["by_llm"]) == (None, None, None)
-    assert [(c["calls"], c["top_person"]) for c in listed] == [(3, "grace")]
+    assert (listed["calls"], listed["refused"], listed["failed"]) == (3, 0, 0)
+    assert [(c["calls"], c["top_person"]) for c in listed["connections"]] == [(3, "grace")]
     assert [r.status_code for r in by_analyst] == [403, 403, 403]
     assert [p["title"] for row in overview["rows"] for p in row["panels"]] == ["What it holds"]  # no use for analysts
 

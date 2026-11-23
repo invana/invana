@@ -1,50 +1,59 @@
 /**
- * Settings › Connections: every saved connection, with its connector's mark,
- * its state from its last check, and its address. Admins add one from here
- * (New connection opens the catalog) and change or delete one from its ⋯.
+ * Settings › Connections: every saved connection, grouped by category. Admins
+ * see tiles for the last 30 days (connections, calls, refused, failed) and, on
+ * each row, calls with a sparkline, refused, failed, p95, who used it most and
+ * when it was last used; everyone sees its state, its connector and what it
+ * holds. Every number comes from the engine. A connection's name opens it.
  */
 
+import { Sparkline } from "@invana/charts";
 import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	BrandMark,
 	Button,
-	CatalogItem,
 	EmptyState,
-	OverflowMenu,
+	MetricGrid,
+	MetricTile,
 	SearchInput,
 	Spinner,
 	StatusDot,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { CATEGORIES, CATEGORY_ORDER, holds } from "./categories";
 import {
 	type Connection,
-	useCheck,
+	type ConnectionUsage,
 	useConnections,
+	useConnectionsUsage,
 	useConnectors,
-	useDeleteConnection,
 } from "./queries";
-import { ago, checkLabel, checkTone } from "./status";
+import { ago, checkLabel, checkTone, ms } from "./status";
+
+const count = new Intl.NumberFormat();
 
 export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 	const { isAdmin: admin } = useRole();
 	const connections = useConnections();
 	const connectors = useConnectors();
-	const check = useCheck();
+	const usage = useConnectionsUsage(admin);
 	const [filter, setFilter] = useState("");
-	const [deleting, setDeleting] = useState<Connection | null>(null);
 
 	const connector = (kind: string) =>
 		connectors.data?.find((c) => c.kind === kind);
 	const title = (kind: string) => connector(kind)?.title ?? kind;
+	const used = (id: string) =>
+		usage.data?.connections.find((u) => u.connection_id === id);
+	const add = admin && (
+		<Button size="sm" onClick={() => go("connections/new")}>
+			Add a connection
+		</Button>
+	);
 
 	if (connections.isError) {
 		return (
@@ -66,16 +75,10 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 				title="No connections yet"
 				description={
 					admin
-						? "Connect a graph database to start reading it."
+						? "Add a graph database or a tool to start."
 						: "Ask an admin to add one."
 				}
-				actions={
-					admin && (
-						<Button onClick={() => go("connections/new")}>
-							New connection
-						</Button>
-					)
-				}
+				actions={add}
 			/>
 		);
 	}
@@ -86,132 +89,187 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 			text.toLowerCase().includes(needle),
 		),
 	);
+	const groups = CATEGORY_ORDER.map((category) => ({
+		category,
+		rows: shown.filter((c) => connector(c.kind)?.category === category),
+	})).filter((g) => g.rows.length > 0);
+	const columns = admin ? 9 : 4;
 
 	return (
-		<div className="space-y-4">
-			<div className="flex items-center gap-2">
+		<div className="flex flex-col gap-4">
+			<div className="flex items-center gap-3">
+				<div className="flex flex-1 flex-col">
+					<strong>Connections</strong>
+					<span className="text-muted-foreground">
+						Every source and tool Invana reaches
+						{admin && ", and how each was used in the last 30 days"}
+					</span>
+				</div>
+				{add}
+			</div>
+
+			{admin && (
+				<MetricGrid columns={4}>
+					<MetricTile label="Connections" value={connections.data.length} />
+					<MetricTile
+						label="Calls"
+						value={usage.data ? count.format(usage.data.calls) : "—"}
+						caption="last 30 days"
+					/>
+					<MetricTile
+						label="Refused"
+						value={usage.data ? count.format(usage.data.refused) : "—"}
+						caption="by a role switch or a World"
+						tone={usage.data?.refused ? "warning" : undefined}
+						flagged={Boolean(usage.data?.refused)}
+					/>
+					<MetricTile
+						label="Failed"
+						value={usage.data ? count.format(usage.data.failed) : "—"}
+						caption="the source answered with an error"
+					/>
+				</MetricGrid>
+			)}
+
+			<div className="w-72">
 				<SearchInput
-					aria-label="Filter connections"
-					placeholder="Filter connections"
+					aria-label="Find a connection"
+					placeholder="Find a connection"
 					value={filter}
 					onChange={setFilter}
 				/>
-				{admin && (
-					<Button onClick={() => go("connections/new")}>New connection</Button>
-				)}
 			</div>
 
-			<div>
-				{shown.map((connection) => {
-					const last = connection.last_check;
-					return (
-						<CatalogItem
-							key={connection.id}
-							media={
-								<BrandMark
-									name={title(connection.kind)}
-									src={connector(connection.kind)?.icon}
-								/>
-							}
-							title={connection.name}
-							titleMark={
-								<StatusDot tone={checkTone(last)} label={checkLabel(last)} />
-							}
-							meta={[
-								title(connection.kind),
-								last && !last.ok
-									? `unreachable · ${ago(last.checked_at)}`
-									: connection.address,
-							]}
-							onOpen={() => go(`connections/${connection.id}`)}
-							menu={
-								<OverflowMenu
-									label={`More for ${connection.name}`}
-									items={[
-										{
-											key: "open",
-											label: "Open",
-											onSelect: () => go(`connections/${connection.id}`),
-										},
-										{
-											key: "check",
-											label: "Check",
-											onSelect: () => check.mutate({ id: connection.id }),
-										},
-										...(admin
-											? [
-													{
-														key: "edit",
-														label: "Edit",
-														onSelect: () =>
-															go(`connections/${connection.id}/edit`),
-													},
-													{
-														key: "delete",
-														label: "Delete",
-														destructive: true,
-														separatorBefore: true,
-														onSelect: () => setDeleting(connection),
-													},
-												]
-											: []),
-									]}
-								/>
-							}
-						/>
-					);
-				})}
-				{shown.length === 0 && (
-					<p className="p-4 text-center text-muted-foreground">
-						No connection matches “{filter}”.
-					</p>
-				)}
+			<div className="border border-border">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Connection</TableHead>
+							<TableHead>Kind</TableHead>
+							<TableHead>Holds</TableHead>
+							{admin ? (
+								<>
+									<TableHead>Calls</TableHead>
+									<TableHead className="text-right">Refused</TableHead>
+									<TableHead className="text-right">Failed</TableHead>
+									<TableHead className="text-right">p95</TableHead>
+									<TableHead>Most used by</TableHead>
+									<TableHead>Last used</TableHead>
+								</>
+							) : (
+								<TableHead>Last check</TableHead>
+							)}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{groups.map(({ category, rows }) => (
+							<Fragment key={category}>
+								<TableRow className="bg-secondary hover:bg-secondary">
+									<TableCell colSpan={columns}>
+										<span className="font-semibold text-xs uppercase tracking-wider">
+											{CATEGORIES[category]}
+										</span>
+									</TableCell>
+								</TableRow>
+								{rows.map((c) => (
+									<Row
+										key={c.id}
+										connection={c}
+										kind={title(c.kind)}
+										usage={admin ? (used(c.id) ?? null) : undefined}
+										onOpen={() => go(`connections/${c.id}`)}
+									/>
+								))}
+							</Fragment>
+						))}
+						{shown.length === 0 && (
+							<TableRow>
+								<TableCell
+									colSpan={columns}
+									className="text-center text-muted-foreground"
+								>
+									No connection matches “{filter}”.
+								</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
 			</div>
-
-			<DeleteConnection
-				connection={deleting}
-				onClose={() => setDeleting(null)}
-			/>
 		</div>
 	);
 }
 
-/** Asks before deleting a connection; the database itself is never touched. */
-export function DeleteConnection({
+/** One connection; `usage` is null for an unused one, and left out for someone who may not see use. */
+function Row({
 	connection,
-	onClose,
-	onDeleted,
+	kind,
+	usage,
+	onOpen,
 }: {
-	connection: Connection | null;
-	onClose: () => void;
-	onDeleted?: () => void;
+	connection: Connection;
+	kind: string;
+	usage?: ConnectionUsage | null;
+	onOpen: () => void;
 }) {
-	const remove = useDeleteConnection();
+	const last = connection.last_check;
 	return (
-		<AlertDialog
-			open={connection !== null}
-			onOpenChange={(open) => !open && onClose()}
-		>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Delete {connection?.name}?</AlertDialogTitle>
-					<AlertDialogDescription>
-						Invana forgets this connection and its secrets. The database itself
-						is not touched.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={() =>
-							connection &&
-							remove.mutate(connection.id, { onSuccess: onDeleted })
+		<TableRow>
+			<TableCell>
+				<span className="flex items-center gap-2">
+					<StatusDot tone={checkTone(last)} label={checkLabel(last)} />
+					<button
+						type="button"
+						className="font-semibold hover:underline"
+						onClick={onOpen}
+					>
+						{connection.name}
+					</button>
+				</span>
+			</TableCell>
+			<TableCell>{kind}</TableCell>
+			<TableCell className="text-muted-foreground">
+				{holds(connection.stats)}
+			</TableCell>
+			{usage === undefined ? (
+				<TableCell className="text-muted-foreground">
+					{last ? ago(last.checked_at) : "Not checked yet"}
+				</TableCell>
+			) : (
+				<>
+					<TableCell>
+						<span className="flex items-center gap-2.5 tabular-nums">
+							{usage && (
+								<Sparkline
+									values={usage.per_day.map((d) => d.calls)}
+									width={96}
+									height={22}
+									label={`${connection.name}, calls a day`}
+								/>
+							)}
+							{count.format(usage?.calls ?? 0)}
+						</span>
+					</TableCell>
+					<TableCell
+						className={
+							usage?.refused
+								? "text-right text-warning tabular-nums"
+								: "text-right text-muted-foreground tabular-nums"
 						}
 					>
-						Delete
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+						{count.format(usage?.refused ?? 0)}
+					</TableCell>
+					<TableCell className="text-right tabular-nums">
+						{count.format(usage?.failed ?? 0)}
+					</TableCell>
+					<TableCell className="text-right text-muted-foreground tabular-nums">
+						{usage?.p95_ms != null ? ms(usage.p95_ms) : "—"}
+					</TableCell>
+					<TableCell>{usage?.top_person ?? "—"}</TableCell>
+					<TableCell className="text-muted-foreground">
+						{usage?.last_used_at ? ago(usage.last_used_at) : "Never"}
+					</TableCell>
+				</>
+			)}
+		</TableRow>
 	);
 }

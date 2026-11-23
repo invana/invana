@@ -1,0 +1,77 @@
+/**
+ * What a connector's category and capabilities mean on screen: the category's
+ * heading, the tabs its connection page has, and how Holds reads. The engine
+ * sends every figure; Studio only words and formats them.
+ *
+ *     tabsFor(connector.capabilities, isAdmin)   // [{ key: "overview", label: "Overview" }, …]
+ *     holds(connection.stats)                    // "3 nodes · 2 relationships"
+ */
+import type { Connector, Stats } from "./queries";
+
+export const CATEGORIES: Record<Connector["category"], string> = {
+	"graph-database": "Graph databases",
+	tools: "Tools",
+};
+
+/** Categories in the order the list and the catalog show them. */
+export const CATEGORY_ORDER = Object.keys(
+	CATEGORIES,
+) as Connector["category"][];
+
+export type Tab =
+	| "overview"
+	| "schema"
+	| "sample"
+	| "indexes"
+	| "tools"
+	| "usage"
+	| "settings";
+
+const TABS: {
+	key: Tab;
+	label: string;
+	needs?: Connector["capabilities"][number];
+	admin?: boolean;
+}[] = [
+	{ key: "overview", label: "Overview" },
+	{ key: "schema", label: "Schema", needs: "schema", admin: true },
+	{ key: "sample", label: "Sample", needs: "sample", admin: true },
+	{ key: "indexes", label: "Indexes", needs: "indexes", admin: true },
+	{ key: "tools", label: "Tools" },
+	{ key: "usage", label: "Usage", admin: true },
+	{ key: "settings", label: "Settings", admin: true },
+];
+
+/** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage and Settings. */
+export function tabsFor(
+	capabilities: Connector["capabilities"],
+	admin: boolean,
+): { key: Tab; label: string }[] {
+	return TABS.filter(
+		(t) => (!t.needs || capabilities.includes(t.needs)) && (!t.admin || admin),
+	).map(({ key, label }) => ({ key, label }));
+}
+
+const count = new Intl.NumberFormat();
+
+/** The first two figures a connection holds, as one line: "3 nodes · 2 relationships". */
+export function holds(stats: Stats | null | undefined): string {
+	if (!stats) return "—";
+	return stats.figures
+		.slice(0, 2)
+		.map(
+			(f) =>
+				`${typeof f.value === "number" ? count.format(f.value) : (f.value ?? "—")} ${f.label.toLowerCase()}`,
+		)
+		.join(" · ");
+}
+
+/** "18 Nov 2026", from an ISO date. */
+export function day(iso: string): string {
+	return new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+}

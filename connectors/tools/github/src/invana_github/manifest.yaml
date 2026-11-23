@@ -5,6 +5,7 @@ summary: Repositories, issues and pull requests, through GitHub's MCP server.
 category: tools
 protocol: mcp
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/use-the-github-mcp-server
 address: url

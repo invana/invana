@@ -50,11 +50,18 @@ from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability, Category, InstalledConnector, Protocol
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.graph.base import MAX_LIMIT, GraphConnector, GraphSchema, Node, Subgraph
+from invana.backend.connectors.sources.graph.base import (
+    MAX_LIMIT,
+    GraphConnector,
+    GraphSchema,
+    IndexInfo,
+    Node,
+    Subgraph,
+)
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolResult
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of, used_by
-from invana.backend.connectors.usage import ConnectionUsage, Usage, usage_by_connection, usage_summary, window
+from invana.backend.connectors.usage import Usage, UsageList, usage_by_connection, usage_summary, window
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
@@ -76,6 +83,7 @@ class ConnectorOut(BaseModel):
     category: Category
     protocol: Protocol
     publisher: str
+    released: date  # when the connector last changed
     icon: str | None  # a data: URI; draw it through <img>, never inline
     docs_url: str | None
     capabilities: list[Capability]
@@ -179,6 +187,7 @@ def _connector_out(installed: InstalledConnector, connections: int) -> dict[str,
         "category": manifest.category,
         "protocol": manifest.protocol,
         "publisher": manifest.publisher,
+        "released": manifest.released,
         "icon": installed.icon,
         "docs_url": str(manifest.links.docs) if manifest.links.docs else None,
         "capabilities": manifest.capabilities,
@@ -386,6 +395,15 @@ async def neighbours(
     return await graph.neighbours(node_id, limit)
 
 
+@router.get("/api/connections/{connection_id}/indexes")
+async def indexes(
+    connection_id: uuid.UUID, request: Request, principal: AdminPrincipal, database: DatabaseDep
+) -> list[IndexInfo]:
+    """Every index and uniqueness constraint on the graph's node labels: an admin's diagnostic."""
+    _, graph = await _graph(request, database, connection_id, principal)
+    return await graph.indexes()
+
+
 class ToolRoles(BaseModel):
     """Whether each role may call a tool on this connection."""
 
@@ -578,10 +596,8 @@ async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Gu
 
 
 @router.get("/api/connections/usage")
-async def connections_usage(
-    _: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
-) -> list[ConnectionUsage]:
-    """How each used connection was used between ``from`` and ``to``, for the Connections list."""
+async def connections_usage(_: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None) -> UsageList:
+    """How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list."""
     start, end = window(start, end)
     async with database.session() as session:
         return await usage_by_connection(session, start=start, end=end)

@@ -16,6 +16,7 @@ summary: An example graph database.
 category: graph-database
 protocol: cypher
 publisher: Invana
+released: 2026-11-18
 icon: icon.svg
 capabilities: [check]
 connector: {package}.connector:Missing

@@ -5,6 +5,7 @@ summary: Any remote MCP server's tools, over streamable HTTP.
 category: tools
 protocol: mcp
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://modelcontextprotocol.io/
 address: url

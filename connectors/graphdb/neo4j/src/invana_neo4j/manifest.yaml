@@ -5,6 +5,7 @@ summary: Neo4j 5 and later, over Bolt.
 category: graph-database
 protocol: cypher
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://neo4j.com/docs/
 address: uri

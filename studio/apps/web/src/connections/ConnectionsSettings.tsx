@@ -1,24 +1,22 @@
 /**
  * Settings › Connections: which screen the URL's path names.
  *
- * | Path               | Screen                       |
- * |--------------------|------------------------------|
- * | (none)             | the connections              |
- * | `new`              | choose a connector           |
- * | `new/<kind>`       | a new connection of `kind`   |
- * | `<id>`             | one connection               |
- * | `<id>/edit`        | change it                    |
+ * | Path               | Screen                            |
+ * |--------------------|-----------------------------------|
+ * | (none)             | the connections, by category      |
+ * | `new`              | add a connection: every connector |
+ * | `new/<kind>`       | a new connection of `kind`        |
+ * | `<id>[/<tab>]`     | one connection, on one tab        |
  *
- * Adding and changing are for admins; a member who opens one of those paths
- * sees the connections instead.
+ * Adding is for admins; a member who opens one of those paths sees the
+ * connections instead.
  */
 
 import { useRole } from "@invana-studio/auth";
-import { ConnectionDetail } from "./ConnectionDetail";
 import { ConnectionForm } from "./ConnectionForm";
+import { ConnectionPage } from "./ConnectionPage";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { ConnectorCatalog } from "./ConnectorCatalog";
-import { useConnections } from "./queries";
 
 export function ConnectionsSettings({
 	path,
@@ -29,12 +27,18 @@ export function ConnectionsSettings({
 }) {
 	const { isAdmin } = useRole();
 	const list = () => go("connections");
-	const open = (id: string) => go(`connections/${id}`);
-	const changes = path[0] === "new" || path[1] === "edit";
-	const [first, second] = changes && !isAdmin ? [] : path;
+	const [first, second] = path[0] === "new" && !isAdmin ? [] : path;
 
 	if (first === "new" && second) {
-		return <ConnectionForm kind={second} onSaved={open} onCancel={list} />;
+		return (
+			<ConnectionForm
+				kind={second}
+				onSaved={(id) => go(`connections/${id}`)}
+				onCancel={list}
+				onBack={list}
+				onChange={() => go("connections/new")}
+			/>
+		);
 	}
 	if (first === "new") {
 		return (
@@ -44,39 +48,8 @@ export function ConnectionsSettings({
 			/>
 		);
 	}
-	if (first && second === "edit") {
-		return <EditConnection id={first} onDone={open} onBack={list} />;
-	}
 	if (first) {
-		return (
-			<ConnectionDetail
-				id={first}
-				onBack={list}
-				onEdit={() => go(`connections/${first}/edit`)}
-			/>
-		);
+		return <ConnectionPage id={first} tab={second} go={go} />;
 	}
 	return <ConnectionsSection go={go} />;
-}
-
-function EditConnection({
-	id,
-	onDone,
-	onBack,
-}: {
-	id: string;
-	onDone: (id: string) => void;
-	onBack: () => void;
-}) {
-	const connection = useConnections().data?.find((c) => c.id === id);
-	if (!connection) return null;
-	return (
-		<ConnectionForm
-			kind={connection.kind}
-			connection={connection}
-			onSaved={onDone}
-			onCancel={() => onDone(id)}
-			onBack={onBack}
-		/>
-	);
 }

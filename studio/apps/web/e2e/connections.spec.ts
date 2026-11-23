@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
 
-test("an admin connects Neo4j from the catalog, browses it, and deletes it", async ({
+test("an admin connects Neo4j from the catalog, sees what it holds, browses it, and deletes it", async ({
 	page,
 }) => {
 	const name = `e2e-graph-${Date.now()}`;
@@ -14,7 +14,7 @@ test("an admin connects Neo4j from the catalog, browses it, and deletes it", asy
 	await page.getByRole("menuitem", { name: "Settings" }).click();
 	const settings = page.getByRole("dialog", { name: "Settings" });
 	await settings.getByRole("button", { name: "Connections" }).click();
-	await settings.getByRole("button", { name: "New connection" }).click();
+	await settings.getByRole("button", { name: "Add a connection" }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections\/new$/);
 
 	await settings.getByRole("button", { name: /^Neo4j/ }).click();
@@ -22,22 +22,35 @@ test("an admin connects Neo4j from the catalog, browses it, and deletes it", asy
 	await settings.getByLabel("Name", { exact: true }).fill(name);
 	await settings.getByLabel("URI").fill("bolt://localhost:7688");
 	await settings.getByLabel("Password", { exact: true }).fill("testpassword");
-	await settings.getByRole("button", { name: "Test" }).click();
-	await expect(settings.getByRole("status")).toContainText("Connected");
+	await settings.getByRole("button", { name: "Check", exact: true }).click();
+	await expect(
+		settings.getByRole("status").filter({ hasText: "Connected" }),
+	).toBeVisible();
 	await settings.getByRole("button", { name: "Save" }).click();
 
 	await expect(page).toHaveURL(/[?&]settings=connections\/[\w-]{36}$/);
+	await expect(settings.getByText("What it holds")).toBeVisible(); // the engine's board, drawn
+	await expect(settings.getByText("Nodes", { exact: true })).toBeVisible();
+
+	await settings.getByRole("tab", { name: "Sample" }).click();
+	await expect(page).toHaveURL(/[?&]settings=connections\/[\w-]{36}\/sample$/);
 	await settings.getByRole("cell", { name: "Person", exact: true }).click();
 	await expect(settings.getByRole("cell", { name: "Grace" })).toBeVisible();
 
-	await settings.getByRole("button", { name: `More for ${name}` }).click();
-	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await settings.getByRole("tab", { name: "Usage" }).click(); // the reads above, counted by the engine
+	await expect(settings.getByText("By tool")).toBeVisible();
+	await expect(settings.getByText("browse_nodes")).toBeVisible();
+
+	await settings.getByRole("tab", { name: "Settings" }).click();
+	await settings.getByRole("button", { name: "Delete connection" }).click();
 	await page
 		.getByRole("alertdialog")
 		.getByRole("button", { name: "Delete" })
 		.click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
-	await expect(settings.getByRole("button", { name })).toHaveCount(0);
+	await expect(settings.getByRole("button", { name, exact: true })).toHaveCount(
+		0,
+	);
 });
 
 test("an analyst cannot add a connection, even from its link", async ({
@@ -58,6 +71,6 @@ test("an analyst cannot add a connection, even from its link", async ({
 	await expect(settings.getByLabel("URI")).toHaveCount(0);
 	await expect(settings.getByLabel("Search connectors")).toHaveCount(0);
 	await expect(
-		settings.getByRole("button", { name: "New connection" }),
+		settings.getByRole("button", { name: "Add a connection" }),
 	).toHaveCount(0);
 });

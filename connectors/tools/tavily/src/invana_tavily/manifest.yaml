@@ -5,6 +5,7 @@ summary: Web search and page extraction, through Tavily's MCP server. Queries le
 category: tools
 protocol: mcp
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://docs.tavily.com/documentation/mcp
 address: url

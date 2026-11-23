@@ -5,6 +5,7 @@ summary: JanusGraph, a distributed graph database, over Gremlin Server.
 category: graph-database
 protocol: gremlin
 publisher: Invana
+released: 2026-11-23
 links:
   docs: https://docs.janusgraph.org/
 address: url
