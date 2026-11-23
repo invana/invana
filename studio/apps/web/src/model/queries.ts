@@ -37,7 +37,6 @@ export function newProperty(
 		multivalued: false,
 		index: "none",
 		constraint: null,
-		role: "none",
 		description: "",
 		...partial,
 	};
@@ -514,6 +513,26 @@ export function useStitch(graph: string) {
 export type WorldSummary = components["schemas"]["WorldSummary"];
 export type WorldInfo = components["schemas"]["WorldOut"];
 export type WorldInput = components["schemas"]["WorldIn"];
+export type WorldField = components["schemas"]["FieldIn"];
+export type FieldCandidates = components["schemas"]["Candidates"];
+
+/** Per type of ``models``: the properties each time and geo field may read, and the suggested pick. */
+export function useFieldCandidates(graph: string, models: string[]) {
+	return useQuery({
+		queryKey: [
+			...modelKeys.worlds(graph),
+			"field-candidates",
+			models.join(","),
+		],
+		enabled: models.length > 0,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/worlds/field-candidates", {
+					params: { path: { graph }, query: { models: models.join(",") } },
+				}),
+			),
+	});
+}
 
 export function useWorlds(graph: string) {
 	return useQuery({

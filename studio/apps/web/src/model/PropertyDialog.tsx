@@ -1,7 +1,7 @@
 /**
  * Add or edit one property of a type in the draft: its range, the key it maps
- * to in the database, its flags, the index publishing creates, and the role a
- * World's window (time) or regions (geo) read it as.
+ * to in the database, its flags, and the index publishing creates. Which
+ * property a World's window or box reads is the World's choice, not the model's.
  */
 import {
 	Input,
@@ -21,8 +21,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	ToggleGroup,
-	ToggleGroupItem,
 } from "@invana/ui";
 import { type FormEvent, useEffect, useState } from "react";
 import { newProperty, type Property } from "./queries";
@@ -177,24 +175,6 @@ export function PropertyDialog({
 							/>
 						</div>
 					)}
-
-					<div className="grid gap-1.5">
-						<span className="text-sm">Role</span>
-						<ToggleGroup
-							type="single"
-							value={p.role ?? "none"}
-							onValueChange={(v) => v && set({ role: v as Property["role"] })}
-							className="justify-start"
-						>
-							<ToggleGroupItem value="none">none</ToggleGroupItem>
-							<ToggleGroupItem value="time">time</ToggleGroupItem>
-							<ToggleGroupItem value="geo">geo</ToggleGroupItem>
-						</ToggleGroup>
-						<p className="text-muted-foreground text-sm">
-							A World's time window filters on a time property; its regions on a
-							geo one.
-						</p>
-					</div>
 
 					<div className="grid grid-cols-2 gap-2">
 						{FLAGS.map(([flag, label]) => (

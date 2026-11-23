@@ -25,15 +25,13 @@ class Change(BaseModel):
 
 
 def describe_property(p: Property) -> str:
-    """A property in one line: ``date · key · index range · role time · from opened_on``."""
+    """A property in one line: ``date · key · index range · from opened_on``."""
     parts = [p.range.value]
     for flag in ("key", "required", "unique", "multivalued"):
         if getattr(p, flag):
             parts.append(flag)
     if p.index.value != "none":
         parts.append(f"index {p.index.value}")
-    if p.role.value != "none":
-        parts.append(f"role {p.role.value}")
     if p.property and p.property != p.name:
         parts.append(f"from {p.property}")
     return " · ".join(parts)

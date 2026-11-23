@@ -33,6 +33,14 @@ labels, types and keys) that a Gremlin connector builds its traversal from::
 
     found = await graph.run_compiled(compiled)    # Subgraph
     plan = await graph.explain(compiled)          # ExplainPlan
+
+Every read of data for a person runs inside a ``Scope`` (a World compiled to
+database names): only the labels and relationship types it names, filtered, are
+there, as a virtual subgraph. Gremlin applies it as ``SubgraphStrategy``, Cypher
+as conditions on every node and relationship::
+
+    nodes = await graph.scoped_nodes(scope, "airport", 25)
+    found = await graph.scoped_neighbours(scope, node_id, 25)   # empty when the node is outside
 """
 
 import re
@@ -84,11 +92,50 @@ FilterOp = Literal["eq", "ne", "lt", "lte", "gt", "gte", "in", "contains"]
 
 
 class MatchFilter(BaseModel):
-    """A condition on one stored key; the value is always passed as a parameter."""
+    """A condition on one stored key; every value is passed as a parameter.
+
+    ``any_of`` holds the same bound in other stored forms, any one of which may
+    satisfy ``op``; ``or_missing`` lets an element without the key pass. A
+    ``text`` filter is a time bound: ``value`` is its ISO 8601 text and ``any_of``
+    its native forms. Cypher compares ``toString(key)`` with the text alone, since
+    some databases refuse to compare a date with a string; Gremlin tries each
+    form. ``outside`` takes ``[low, high]`` and holds for values at or below low,
+    or at or above high (a box across the antimeridian).
+    """
 
     key: str
-    op: FilterOp
+    op: FilterOp | Literal["outside"]
     value: Any
+    any_of: list[Any] = []
+    or_missing: bool = False
+    text: bool = False
+
+    @property
+    def values(self) -> list[Any]:
+        """``value`` and every other form of it."""
+        return [self.value, *self.any_of]
+
+
+class ScopeRule(BaseModel):
+    """A label or relationship type inside a Scope, and the filters its elements must pass."""
+
+    name: str
+    where: list[MatchFilter] = []
+
+
+class Scope(BaseModel):
+    """A World compiled to database names: an element is inside when a rule names it and its filters hold."""
+
+    nodes: list[ScopeRule]
+    edges: list[ScopeRule]
+
+    def node_rule(self, label: str) -> ScopeRule | None:
+        """The rule for ``label``, if the Scope has one."""
+        return next((r for r in self.nodes if r.name == label), None)
+
+    def edge_rule(self, type_: str) -> ScopeRule | None:
+        """The rule for relationship type ``type_``, if the Scope has one."""
+        return next((r for r in self.edges if r.name == type_), None)
 
 
 class MatchNode(BaseModel):
@@ -114,6 +161,7 @@ class Match(BaseModel):
     start: MatchNode
     hops: list[MatchHop] = []
     limit: int = 25
+    scope: Scope | None = None  # None reads the whole database (an admin's diagnostic only)
 
 
 class CompiledQuery(BaseModel):
@@ -336,6 +384,14 @@ class GraphConnector(Connector):
     @abstractmethod
     async def violations(self, label: str, key: str, rule: ValueRule) -> int:
         """How many ``label`` nodes break ``rule`` on ``key``; a node without the key breaks only ``missing``."""
+
+    @abstractmethod
+    async def scoped_nodes(self, scope: Scope, label: str, limit: int) -> list[Node]:
+        """Up to ``limit`` nodes of ``label`` inside ``scope``."""
+
+    @abstractmethod
+    async def scoped_neighbours(self, scope: Scope, node_id: str, limit: int) -> Subgraph:
+        """The node, up to ``limit`` neighbours and their edges, all inside ``scope``; empty when it is outside."""
 
     @abstractmethod
     async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:

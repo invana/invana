@@ -8,15 +8,16 @@ Every function here calls the ontology backend, which an assistant calls too.
 
 import uuid
 from datetime import datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
-from invana.backend.access.identity.models import User
-from invana.backend.access.record.recorder import AccessAction
+from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import GraphConnector, IndexInfo, IndexKind
@@ -35,6 +36,7 @@ from invana.backend.ontology.models.store import (
     NodeTypeIn,
     NodeTypePatch,
     active_version,
+    actives,
     add_edge_type,
     add_node_type,
     create_model,
@@ -58,6 +60,7 @@ from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.validator import validate
+from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
     GuardrailOut,
@@ -67,6 +70,8 @@ from invana.backend.ontology.scope.guardrails import (
     list_guardrails,
     update_guardrail,
 )
+from invana.backend.ontology.scope.reads import ScopedRead, scoped_neighbours, scoped_nodes
+from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
     LensCounts,
     WorldIn,
@@ -75,7 +80,6 @@ from invana.backend.ontology.scope.world import (
     create_world,
     delete_world,
     get_world,
-    lens,
     list_worlds,
     update_world,
     world_summary,
@@ -237,10 +241,12 @@ class GlobalModelOut(BaseModel):
 
 
 class WorldOut(WorldSummary):
-    """A World with its Lens: the global model as the World sees it, and the counts."""
+    """A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on."""
 
     lens: GlobalModelOut
     counts: LensCounts
+    filters: list[TypeFields]  # every type it sees, with the property each filter reads
+    broken: list[str]  # Model.type.property fields whose property is gone; the World refuses reads until re-picked
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -717,10 +723,10 @@ async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: AdminPrincipal, dat
 
 
 async def _world_out(session: AsyncSession, graph: Graph, world_name: str) -> WorldOut:
-    world = await get_world(session, graph, world_name)
-    view = await lens(session, graph, world)
+    ws = await world_scope(session, graph, world_name)
+    assert ws.world is not None
     models = []
-    for model, content in view.models:
+    for model, content in ws.lens.models:
         full = await _model_out(session, model)
         if full.active_version is None:  # a Lens draws active versions only
             continue
@@ -736,12 +742,36 @@ async def _world_out(session: AsyncSession, graph: Graph, world_name: str) -> Wo
                 }
             )
         )
-    summary = await world_summary(session, graph, world)
+    summary = await world_summary(session, graph, ws.world)
     return WorldOut(
         **summary.model_dump(),
-        lens=GlobalModelOut(models=models, stitches=view.stitches),
-        counts=view.counts,
+        lens=GlobalModelOut(models=models, stitches=ws.lens.stitches),
+        counts=ws.lens.counts,
+        filters=ws.type_fields(),
+        broken=ws.broken,
     )
+
+
+async def _record_change(
+    recorder: AccessRecorder,
+    context: AccessContext,
+    principal: Principal,
+    action: AccessAction,
+    detail: dict[str, Any],
+) -> None:
+    await recorder.record(
+        action,
+        context,
+        status=200,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail=detail,
+    )
+
+
+def _dump(model: BaseModel | None) -> dict[str, Any] | None:
+    return model.model_dump(mode="json", exclude={"updated_at", "lens", "counts"}) if model else None
 
 
 @router.get("/worlds")
@@ -752,39 +782,102 @@ async def worlds(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list
         return [await world_summary(session, g, w) for w in await list_worlds(session, g)]
 
 
+@router.get("/worlds/field-candidates")
+async def world_field_candidates(
+    graph: str, _: CurrentPrincipal, database: DatabaseDep, models: str = ""
+) -> list[Candidates]:
+    """Per type of the named models (comma-separated): the properties each time and geo field may read."""
+    names = {m for m in models.split(",") if m}
+    async with database.session() as session:
+        found = await actives(session, await get_graph(session, graph))
+        return field_candidates([(m, c) for m, c in found if m.name in names])
+
+
 @router.post("/worlds", status_code=status.HTTP_201_CREATED)
-async def create_a_world(graph: str, body: WorldIn, _: AdminPrincipal, database: DatabaseDep) -> WorldOut:
-    """Create a World: the models it sees and the types it hides."""
+async def create_a_world(
+    graph: str,
+    body: WorldIn,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> WorldOut:
+    """Create a World: the models it sees, the types it hides, and the fields its filters read."""
     async with database.session() as session:
         g = await get_graph(session, graph)
         world = await create_world(session, g, body)
-        return await _world_out(session, g, world.name)
+        out = await _world_out(session, g, world.name)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.WORLD_CHANGED,
+        {"graph": graph, "name": out.name, "before": None, "after": _dump(out)},
+    )
+    return out
 
 
 @router.get("/worlds/{world}")
 async def world(graph: str, world: str, _: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
-    """A World with its Lens on the global model."""
+    """A World with its Lens on the global model and the fields each type is filtered on."""
     async with database.session() as session:
         return await _world_out(session, await get_graph(session, graph), world)
 
 
 @router.patch("/worlds/{world}")
-async def change_world(graph: str, world: str, body: WorldPatch, _: AdminPrincipal, database: DatabaseDep) -> WorldOut:
-    """Rename a World, or change what it sees or hides."""
+async def change_world(
+    graph: str,
+    world: str,
+    body: WorldPatch,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> WorldOut:
+    """Rename a World, or change what it sees, hides or filters."""
     async with database.session() as session:
         g = await get_graph(session, graph)
+        before = await world_summary(session, g, await get_world(session, g, world))
         changed = await update_world(session, g, world, body)
-        return await _world_out(session, g, changed.name)
+        out = await _world_out(session, g, changed.name)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.WORLD_CHANGED,
+        {"graph": graph, "name": out.name, "before": _dump(before), "after": _dump(out)},
+    )
+    return out
 
 
 @router.delete("/worlds/{world}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_world(graph: str, world: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def remove_world(
+    graph: str,
+    world: str,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> None:
     """Delete a World."""
     async with database.session() as session:
-        await delete_world(session, await get_graph(session, graph), world)
+        g = await get_graph(session, graph)
+        before = await world_summary(session, g, await get_world(session, g, world))
+        await delete_world(session, g, world)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.WORLD_CHANGED,
+        {"graph": graph, "name": world, "before": _dump(before), "after": None},
+    )
 
 
 # ── guardrails ──────────────────────────────────────────────────────────────
+
+
+async def _guardrail(session: AsyncSession, graph: Graph, rail_id: uuid.UUID) -> GuardrailOut | None:
+    return next((r for r in await list_guardrails(session, graph) if r.id == rail_id), None)
 
 
 @router.get("/guardrails")
@@ -795,26 +888,110 @@ async def guardrails(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> 
 
 
 @router.post("/guardrails", status_code=status.HTTP_201_CREATED)
-async def create_a_guardrail(graph: str, body: GuardrailIn, _: AdminPrincipal, database: DatabaseDep) -> GuardrailOut:
+async def create_a_guardrail(
+    graph: str,
+    body: GuardrailIn,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> GuardrailOut:
     """Add a guardrail; it is in force at once, in every World."""
     async with database.session() as session:
-        return await create_guardrail(session, await get_graph(session, graph), body)
+        out = await create_guardrail(session, await get_graph(session, graph), body)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.GUARDRAIL_CHANGED,
+        {"graph": graph, "name": out.name, "before": None, "after": _dump(out)},
+    )
+    return out
 
 
 @router.patch("/guardrails/{rail_id}")
 async def change_guardrail(
-    graph: str, rail_id: uuid.UUID, body: GuardrailPatch, _: AdminPrincipal, database: DatabaseDep
+    graph: str,
+    rail_id: uuid.UUID,
+    body: GuardrailPatch,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
 ) -> GuardrailOut:
     """Rename a guardrail, or change its rule or target."""
     async with database.session() as session:
-        return await update_guardrail(session, await get_graph(session, graph), rail_id, body)
+        g = await get_graph(session, graph)
+        before = await _guardrail(session, g, rail_id)
+        out = await update_guardrail(session, g, rail_id, body)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.GUARDRAIL_CHANGED,
+        {"graph": graph, "name": out.name, "before": _dump(before), "after": _dump(out)},
+    )
+    return out
 
 
 @router.delete("/guardrails/{rail_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_guardrail(graph: str, rail_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def remove_guardrail(
+    graph: str,
+    rail_id: uuid.UUID,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> None:
     """Delete a guardrail."""
     async with database.session() as session:
-        await delete_guardrail(session, await get_graph(session, graph), rail_id)
+        g = await get_graph(session, graph)
+        before = await _guardrail(session, g, rail_id)
+        await delete_guardrail(session, g, rail_id)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.GUARDRAIL_CHANGED,
+        {"graph": graph, "name": before.name if before else None, "before": _dump(before), "after": None},
+    )
+
+
+# ── reads inside a World ────────────────────────────────────────────────────
+
+
+@router.get("/nodes")
+async def world_nodes(
+    graph: str,
+    type: str,
+    request: Request,
+    _: CurrentPrincipal,
+    database: DatabaseDep,
+    world: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 25,
+) -> ScopedRead:
+    """Up to ``limit`` nodes of a type (``Model.type``), inside the World."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        connector = await _require_connector(request, session, g)
+        return await scoped_nodes(session, g, connector, type_name=type, world=world, limit=limit)
+
+
+@router.get("/nodes/{node_id}/neighbours")
+async def world_neighbours(
+    graph: str,
+    node_id: str,
+    request: Request,
+    _: CurrentPrincipal,
+    database: DatabaseDep,
+    world: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 25,
+) -> ScopedRead:
+    """A node and its neighbours, inside the World; 404 when the node is outside it."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        connector = await _require_connector(request, session, g)
+        return await scoped_neighbours(session, g, connector, node_id=node_id, world=world, limit=limit)
 
 
 # ── queries ─────────────────────────────────────────────────────────────────

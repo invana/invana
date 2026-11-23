@@ -860,7 +860,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Nodes",
-				"description": "Sample nodes with ``label``.",
+				"description": "Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World.",
 				"operationId": "nodes_api_connections__connection_id__nodes_get",
 				"security": [
 					{
@@ -3350,7 +3350,7 @@
 			"post": {
 				"tags": ["ontology"],
 				"summary": "Create A World",
-				"description": "Create a World: the models it sees and the types it hides.",
+				"description": "Create a World: the models it sees, the types it hides, and the fields its filters read.",
 				"operationId": "create_a_world_api_graphs__graph__worlds_post",
 				"security": [
 					{
@@ -3402,11 +3402,71 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/worlds/field-candidates": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World Field Candidates",
+				"description": "Per type of the named models (comma-separated): the properties each time and geo field may read.",
+				"operationId": "world_field_candidates_api_graphs__graph__worlds_field_candidates_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "models",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"default": "",
+							"title": "Models"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Candidates"
+									},
+									"title": "Response World Field Candidates Api Graphs  Graph  Worlds Field Candidates Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/worlds/{world}": {
 			"get": {
 				"tags": ["ontology"],
 				"summary": "World",
-				"description": "A World with its Lens on the global model.",
+				"description": "A World with its Lens on the global model and the fields each type is filtered on.",
 				"operationId": "world_api_graphs__graph__worlds__world__get",
 				"security": [
 					{
@@ -3459,7 +3519,7 @@
 			"patch": {
 				"tags": ["ontology"],
 				"summary": "Change World",
-				"description": "Rename a World, or change what it sees or hides.",
+				"description": "Rename a World, or change what it sees, hides or filters.",
 				"operationId": "change_world_api_graphs__graph__worlds__world__patch",
 				"security": [
 					{
@@ -3783,6 +3843,172 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/nodes": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World Nodes",
+				"description": "Up to ``limit`` nodes of a type (``Model.type``), inside the World.",
+				"operationId": "world_nodes_api_graphs__graph__nodes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 25,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ScopedRead"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/nodes/{node_id}/neighbours": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World Neighbours",
+				"description": "A node and its neighbours, inside the World; 404 when the node is outside it.",
+				"operationId": "world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "node_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Node Id"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 25,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ScopedRead"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/query": {
 			"post": {
 				"tags": ["ontology"],
@@ -4052,7 +4278,9 @@
 					"connection_deleted",
 					"data_read",
 					"tool_called",
-					"model_repaired"
+					"model_repaired",
+					"world_changed",
+					"guardrail_changed"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -4337,6 +4565,50 @@
 				"enum": ["user", "api_key", "agent"],
 				"title": "CallerKind",
 				"description": "Who ran a plan."
+			},
+			"Candidates": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"options": {
+						"additionalProperties": {
+							"items": {
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/FieldKind"
+						},
+						"type": "object",
+						"title": "Options"
+					},
+					"suggested": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/FieldKind"
+						},
+						"type": "object",
+						"title": "Suggested"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "kind", "options", "suggested"],
+				"title": "Candidates",
+				"description": "What each field of one type may read, and the suggested pick."
 			},
 			"Capability": {
 				"type": "string",
@@ -5169,6 +5441,67 @@
 				"required": ["compiled", "plan"],
 				"title": "Explained",
 				"description": "A plan's compiled query and the database's plan for it."
+			},
+			"FieldIn": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"field": {
+						"$ref": "#/components/schemas/FieldKind"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "field", "property"],
+				"title": "FieldIn",
+				"description": "A field to set: a type (``model`` and ``type`` names), which field, and the property it reads."
+			},
+			"FieldKind": {
+				"type": "string",
+				"enum": ["time", "time_start", "time_end", "lat", "lon", "region"],
+				"title": "FieldKind",
+				"description": "What a World's filter reads a property as."
+			},
+			"FieldOut": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"field": {
+						"$ref": "#/components/schemas/FieldKind"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"ok": {
+						"type": "boolean",
+						"title": "Ok"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "field", "property", "kind", "ok"],
+				"title": "FieldOut",
+				"description": "A field as set, and whether its property is still on the type's active version."
 			},
 			"Filter": {
 				"properties": {
@@ -6244,7 +6577,7 @@
 				"type": "object",
 				"required": ["id", "type", "source", "target", "properties"],
 				"title": "PlanEdge",
-				"description": "An edge in a plan's result."
+				"description": "An edge in a result."
 			},
 			"PlanIssue": {
 				"properties": {
@@ -6285,7 +6618,7 @@
 				"type": "object",
 				"required": ["id", "type", "properties"],
 				"title": "PlanNode",
-				"description": "A node in a plan's result, by its type's model name."
+				"description": "A node in a result, by its type's model name."
 			},
 			"PlanResult": {
 				"properties": {
@@ -6328,7 +6661,15 @@
 					},
 					"rule": {
 						"type": "string",
-						"enum": ["unique", "required", "min", "max", "values", "stitch"],
+						"enum": [
+							"unique",
+							"required",
+							"min",
+							"max",
+							"values",
+							"stitch",
+							"world"
+						],
 						"title": "Rule"
 					},
 					"count": {
@@ -6413,10 +6754,6 @@
 							}
 						]
 					},
-					"role": {
-						"$ref": "#/components/schemas/PropertyRole",
-						"default": "none"
-					},
 					"description": {
 						"type": "string",
 						"title": "Description",
@@ -6428,12 +6765,6 @@
 				"required": ["name"],
 				"title": "Property",
 				"description": "A typed field of a node or edge type, and the key it maps to in the database."
-			},
-			"PropertyRole": {
-				"type": "string",
-				"enum": ["none", "time", "geo"],
-				"title": "PropertyRole",
-				"description": "What a World's filters read a property as."
 			},
 			"Protocol": {
 				"type": "string",
@@ -6537,6 +6868,17 @@
 						],
 						"title": "World Id"
 					},
+					"world_hash": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World Hash"
+					},
 					"caller_kind": {
 						"$ref": "#/components/schemas/CallerKind"
 					},
@@ -6580,6 +6922,7 @@
 				"required": [
 					"id",
 					"world_id",
+					"world_hash",
 					"caller_kind",
 					"shape_hash",
 					"protocol",
@@ -6663,6 +7006,29 @@
 				"enum": ["ok", "refused", "failed"],
 				"title": "RunStatus",
 				"description": "How a run ended."
+			},
+			"ScopedRead": {
+				"properties": {
+					"nodes": {
+						"items": {
+							"$ref": "#/components/schemas/PlanNode"
+						},
+						"type": "array",
+						"title": "Nodes"
+					},
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/PlanEdge"
+						},
+						"type": "array",
+						"title": "Edges",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["nodes"],
+				"title": "ScopedRead",
+				"description": "Nodes and the edges among them, by model names, inside a World."
 			},
 			"ShapeStats": {
 				"properties": {
@@ -7349,6 +7715,33 @@
 				"title": "ToolsOut",
 				"description": "A connection's tools, and whether its allowed list is still its connector's defaults."
 			},
+			"TypeFields": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"fields": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/FieldKind"
+						},
+						"type": "object",
+						"title": "Fields"
+					}
+				},
+				"type": "object",
+				"required": ["type", "kind", "fields"],
+				"title": "TypeFields",
+				"description": "Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered."
+			},
 			"UserOut": {
 				"properties": {
 					"id": {
@@ -7566,11 +7959,19 @@
 						"title": "Hidden",
 						"default": []
 					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldIn"
+						},
+						"type": "array",
+						"title": "Fields",
+						"default": []
+					},
 					"window_from": {
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7582,13 +7983,29 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
 							}
 						],
 						"title": "Window To"
+					},
+					"bbox": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "number"
+								},
+								"type": "array",
+								"maxItems": 4,
+								"minItems": 4
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bbox"
 					},
 					"regions": {
 						"items": {
@@ -7597,6 +8014,11 @@
 						"type": "array",
 						"title": "Regions",
 						"default": []
+					},
+					"include_missing": {
+						"type": "boolean",
+						"title": "Include Missing",
+						"default": false
 					}
 				},
 				"type": "object",
@@ -7633,11 +8055,18 @@
 						"type": "array",
 						"title": "Hidden"
 					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldOut"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
 					"window_from": {
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7649,7 +8078,7 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7657,12 +8086,30 @@
 						],
 						"title": "Window To"
 					},
+					"bbox": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "number"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bbox"
+					},
 					"regions": {
 						"items": {
 							"type": "string"
 						},
 						"type": "array",
 						"title": "Regions"
+					},
+					"include_missing": {
+						"type": "boolean",
+						"title": "Include Missing"
 					},
 					"updated_at": {
 						"type": "string",
@@ -7674,6 +8121,20 @@
 					},
 					"counts": {
 						"$ref": "#/components/schemas/LensCounts"
+					},
+					"filters": {
+						"items": {
+							"$ref": "#/components/schemas/TypeFields"
+						},
+						"type": "array",
+						"title": "Filters"
+					},
+					"broken": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Broken"
 					}
 				},
 				"type": "object",
@@ -7683,15 +8144,20 @@
 					"description",
 					"models",
 					"hidden",
+					"fields",
 					"window_from",
 					"window_to",
+					"bbox",
 					"regions",
+					"include_missing",
 					"updated_at",
 					"lens",
-					"counts"
+					"counts",
+					"filters",
+					"broken"
 				],
 				"title": "WorldOut",
-				"description": "A World with its Lens: the global model as the World sees it, and the counts."
+				"description": "A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on."
 			},
 			"WorldPatch": {
 				"properties": {
@@ -7745,11 +8211,25 @@
 						],
 						"title": "Hidden"
 					},
+					"fields": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/FieldIn"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Fields"
+					},
 					"window_from": {
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7761,13 +8241,29 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
 							}
 						],
 						"title": "Window To"
+					},
+					"bbox": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "number"
+								},
+								"type": "array",
+								"maxItems": 4,
+								"minItems": 4
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bbox"
 					},
 					"regions": {
 						"anyOf": [
@@ -7783,15 +8279,31 @@
 						],
 						"title": "Regions"
 					},
-					"clear_window": {
+					"include_missing": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Include Missing"
+					},
+					"set_window": {
 						"type": "boolean",
-						"title": "Clear Window",
+						"title": "Set Window",
+						"default": false
+					},
+					"set_bbox": {
+						"type": "boolean",
+						"title": "Set Bbox",
 						"default": false
 					}
 				},
 				"type": "object",
 				"title": "WorldPatch",
-				"description": "What to change on a World; a field left out stays, a list given replaces the old one."
+				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window and box are replaced whole: send both window ends (or none) and the whole box (or none)."
 			},
 			"WorldSummary": {
 				"properties": {
@@ -7822,11 +8334,18 @@
 						"type": "array",
 						"title": "Hidden"
 					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldOut"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
 					"window_from": {
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7838,7 +8357,7 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "date"
+								"format": "date-time"
 							},
 							{
 								"type": "null"
@@ -7846,12 +8365,30 @@
 						],
 						"title": "Window To"
 					},
+					"bbox": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "number"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bbox"
+					},
 					"regions": {
 						"items": {
 							"type": "string"
 						},
 						"type": "array",
 						"title": "Regions"
+					},
+					"include_missing": {
+						"type": "boolean",
+						"title": "Include Missing"
 					},
 					"updated_at": {
 						"type": "string",
@@ -7866,9 +8403,12 @@
 					"description",
 					"models",
 					"hidden",
+					"fields",
 					"window_from",
 					"window_to",
+					"bbox",
 					"regions",
+					"include_missing",
 					"updated_at"
 				],
 				"title": "WorldSummary",

@@ -348,7 +348,7 @@ export interface paths {
 		};
 		/**
 		 * Nodes
-		 * @description Sample nodes with ``label``.
+		 * @description Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World.
 		 */
 		get: operations["nodes_api_connections__connection_id__nodes_get"];
 		put?: never;
@@ -1022,9 +1022,29 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create A World
-		 * @description Create a World: the models it sees and the types it hides.
+		 * @description Create a World: the models it sees, the types it hides, and the fields its filters read.
 		 */
 		post: operations["create_a_world_api_graphs__graph__worlds_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/worlds/field-candidates": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World Field Candidates
+		 * @description Per type of the named models (comma-separated): the properties each time and geo field may read.
+		 */
+		get: operations["world_field_candidates_api_graphs__graph__worlds_field_candidates_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1040,7 +1060,7 @@ export interface paths {
 		};
 		/**
 		 * World
-		 * @description A World with its Lens on the global model.
+		 * @description A World with its Lens on the global model and the fields each type is filtered on.
 		 */
 		get: operations["world_api_graphs__graph__worlds__world__get"];
 		put?: never;
@@ -1054,7 +1074,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change World
-		 * @description Rename a World, or change what it sees or hides.
+		 * @description Rename a World, or change what it sees, hides or filters.
 		 */
 		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
 		trace?: never;
@@ -1105,6 +1125,46 @@ export interface paths {
 		 * @description Rename a guardrail, or change its rule or target.
 		 */
 		patch: operations["change_guardrail_api_graphs__graph__guardrails__rail_id__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/nodes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World Nodes
+		 * @description Up to ``limit`` nodes of a type (``Model.type``), inside the World.
+		 */
+		get: operations["world_nodes_api_graphs__graph__nodes_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/nodes/{node_id}/neighbours": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World Neighbours
+		 * @description A node and its neighbours, inside the World; 404 when the node is outside it.
+		 */
+		get: operations["world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/query": {
@@ -1209,7 +1269,9 @@ export interface components {
 			| "connection_deleted"
 			| "data_read"
 			| "tool_called"
-			| "model_repaired";
+			| "model_repaired"
+			| "world_changed"
+			| "guardrail_changed";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -1321,6 +1383,29 @@ export interface components {
 		 * @enum {string}
 		 */
 		CallerKind: "user" | "api_key" | "agent";
+		/**
+		 * Candidates
+		 * @description What each field of one type may read, and the suggested pick.
+		 */
+		Candidates: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Options */
+			options: {
+				[key: string]: string[];
+			};
+			/** Suggested */
+			suggested: {
+				[key: string]: string;
+			};
+		};
 		/**
 		 * Capability
 		 * @description What Studio may offer on a connection.
@@ -1671,6 +1756,45 @@ export interface components {
 		Explained: {
 			compiled: components["schemas"]["Compiled"];
 			plan: components["schemas"]["ExplainPlan"];
+		};
+		/**
+		 * FieldIn
+		 * @description A field to set: a type (``model`` and ``type`` names), which field, and the property it reads.
+		 */
+		FieldIn: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			field: components["schemas"]["FieldKind"];
+			/** Property */
+			property: string;
+		};
+		/**
+		 * FieldKind
+		 * @description What a World's filter reads a property as.
+		 * @enum {string}
+		 */
+		FieldKind: "time" | "time_start" | "time_end" | "lat" | "lon" | "region";
+		/**
+		 * FieldOut
+		 * @description A field as set, and whether its property is still on the type's active version.
+		 */
+		FieldOut: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			field: components["schemas"]["FieldKind"];
+			/** Property */
+			property: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Ok */
+			ok: boolean;
 		};
 		/**
 		 * Filter
@@ -2194,7 +2318,7 @@ export interface components {
 		Outcome: "allowed" | "denied";
 		/**
 		 * PlanEdge
-		 * @description An edge in a plan's result.
+		 * @description An edge in a result.
 		 */
 		PlanEdge: {
 			/** Id */
@@ -2224,7 +2348,7 @@ export interface components {
 		};
 		/**
 		 * PlanNode
-		 * @description A node in a plan's result, by its type's model name.
+		 * @description A node in a result, by its type's model name.
 		 */
 		PlanNode: {
 			/** Id */
@@ -2262,7 +2386,14 @@ export interface components {
 			 * Rule
 			 * @enum {string}
 			 */
-			rule: "unique" | "required" | "min" | "max" | "values" | "stitch";
+			rule:
+				| "unique"
+				| "required"
+				| "min"
+				| "max"
+				| "values"
+				| "stitch"
+				| "world";
 			/** Count */
 			count: number;
 			/** Refuses */
@@ -2309,20 +2440,12 @@ export interface components {
 			/** @default none */
 			index: components["schemas"]["IndexChoice"];
 			constraint?: components["schemas"]["Constraint"] | null;
-			/** @default none */
-			role: components["schemas"]["PropertyRole"];
 			/**
 			 * Description
 			 * @default
 			 */
 			description: string;
 		};
-		/**
-		 * PropertyRole
-		 * @description What a World's filters read a property as.
-		 * @enum {string}
-		 */
-		PropertyRole: "none" | "time" | "geo";
 		/**
 		 * Protocol
 		 * @description The query language a connector speaks.
@@ -2386,6 +2509,8 @@ export interface components {
 			id: string;
 			/** World Id */
 			world_id: string | null;
+			/** World Hash */
+			world_hash: string | null;
 			caller_kind: components["schemas"]["CallerKind"];
 			/** Shape Hash */
 			shape_hash: string;
@@ -2461,6 +2586,19 @@ export interface components {
 		 * @enum {string}
 		 */
 		RunStatus: "ok" | "refused" | "failed";
+		/**
+		 * ScopedRead
+		 * @description Nodes and the edges among them, by model names, inside a World.
+		 */
+		ScopedRead: {
+			/** Nodes */
+			nodes: components["schemas"]["PlanNode"][];
+			/**
+			 * Edges
+			 * @default []
+			 */
+			edges: components["schemas"]["PlanEdge"][];
+		};
 		/**
 		 * ShapeStats
 		 * @description Runs of one shape, timed.
@@ -2777,6 +2915,23 @@ export interface components {
 			defaults: boolean;
 		};
 		/**
+		 * TypeFields
+		 * @description Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered.
+		 */
+		TypeFields: {
+			/** Type */
+			type: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Fields */
+			fields: {
+				[key: string]: string;
+			};
+		};
+		/**
 		 * UserOut
 		 * @description A user as the API shows them.
 		 */
@@ -2875,19 +3030,31 @@ export interface components {
 			 * @default []
 			 */
 			hidden: components["schemas"]["HiddenType"][];
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: components["schemas"]["FieldIn"][];
 			/** Window From */
 			window_from?: string | null;
 			/** Window To */
 			window_to?: string | null;
+			/** Bbox */
+			bbox?: number[] | null;
 			/**
 			 * Regions
 			 * @default []
 			 */
 			regions: string[];
+			/**
+			 * Include Missing
+			 * @default false
+			 */
+			include_missing: boolean;
 		};
 		/**
 		 * WorldOut
-		 * @description A World with its Lens: the global model as the World sees it, and the counts.
+		 * @description A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.
 		 */
 		WorldOut: {
 			/**
@@ -2903,12 +3070,18 @@ export interface components {
 			models: string[];
 			/** Hidden */
 			hidden: components["schemas"]["HiddenOut"][];
+			/** Fields */
+			fields: components["schemas"]["FieldOut"][];
 			/** Window From */
 			window_from: string | null;
 			/** Window To */
 			window_to: string | null;
+			/** Bbox */
+			bbox: number[] | null;
 			/** Regions */
 			regions: string[];
+			/** Include Missing */
+			include_missing: boolean;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -2916,10 +3089,16 @@ export interface components {
 			updated_at: string;
 			lens: components["schemas"]["GlobalModelOut"];
 			counts: components["schemas"]["LensCounts"];
+			/** Filters */
+			filters: components["schemas"]["TypeFields"][];
+			/** Broken */
+			broken: string[];
 		};
 		/**
 		 * WorldPatch
 		 * @description What to change on a World; a field left out stays, a list given replaces the old one.
+		 *
+		 *     The window and box are replaced whole: send both window ends (or none) and the whole box (or none).
 		 */
 		WorldPatch: {
 			/** Name */
@@ -2930,17 +3109,28 @@ export interface components {
 			models?: string[] | null;
 			/** Hidden */
 			hidden?: components["schemas"]["HiddenType"][] | null;
+			/** Fields */
+			fields?: components["schemas"]["FieldIn"][] | null;
 			/** Window From */
 			window_from?: string | null;
 			/** Window To */
 			window_to?: string | null;
+			/** Bbox */
+			bbox?: number[] | null;
 			/** Regions */
 			regions?: string[] | null;
+			/** Include Missing */
+			include_missing?: boolean | null;
 			/**
-			 * Clear Window
+			 * Set Window
 			 * @default false
 			 */
-			clear_window: boolean;
+			set_window: boolean;
+			/**
+			 * Set Bbox
+			 * @default false
+			 */
+			set_bbox: boolean;
 		};
 		/**
 		 * WorldSummary
@@ -2960,12 +3150,18 @@ export interface components {
 			models: string[];
 			/** Hidden */
 			hidden: components["schemas"]["HiddenOut"][];
+			/** Fields */
+			fields: components["schemas"]["FieldOut"][];
 			/** Window From */
 			window_from: string | null;
 			/** Window To */
 			window_to: string | null;
+			/** Bbox */
+			bbox: number[] | null;
 			/** Regions */
 			regions: string[];
+			/** Include Missing */
+			include_missing: boolean;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -5021,6 +5217,39 @@ export interface operations {
 			};
 		};
 	};
+	world_field_candidates_api_graphs__graph__worlds_field_candidates_get: {
+		parameters: {
+			query?: {
+				models?: string;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Candidates"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	world_api_graphs__graph__worlds__world__get: {
 		parameters: {
 			query?: never;
@@ -5238,6 +5467,76 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["GuardrailOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	world_nodes_api_graphs__graph__nodes_get: {
+		parameters: {
+			query: {
+				type: string;
+				world?: string | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ScopedRead"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				node_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ScopedRead"];
 				};
 			};
 			/** @description Validation Error */

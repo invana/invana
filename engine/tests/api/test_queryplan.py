@@ -1,15 +1,18 @@
 """QueryPlans through the API, on all five test graph databases.
 
 The same small graph is loaded into each (``docker compose --profile test up -d``):
-two ports with a route between them and a hub serving one. Two models are
-drafted from it, Ports and Hubs, joined by an anchor (``code = iata``) and a
-relationship stitch (``SERVES``). One plan crosses both, and must return the same
-types and properties everywhere.
+two ports with a route between them, each with the date it opened, and two hubs
+with their coordinates, one serving a port. Two models are drafted from it,
+Ports and Hubs, joined by an anchor (``code = iata``) and a relationship stitch
+(``SERVES``). One plan crosses both, and must return the same types and
+properties everywhere; so must a World's window and box, through a plan and a
+raw read. Cypher stores the dates natively, Gremlin as ISO text.
 """
 
 import os
 from collections.abc import Callable, Iterator
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,7 +40,13 @@ DATABASES: dict[str, dict[str, Any]] = {
     "janusgraph": JANUSGRAPH,
     "arcadedb": ARCADEDB,
 }
-CYPHER_LOAD = "CREATE (lhr:Port {code: 'LHR'})-[:ROUTE]->(:Port {code: 'JFK'}), (lhr)-[:SERVES]->(:Hub {iata: 'LHR'})"
+CYPHER_LOAD = (
+    "CREATE (lhr:Port {code: 'LHR', opened: date('1946-05-31')})-[:ROUTE]->"
+    "(:Port {code: 'JFK', opened: date('1948-07-01')}), "
+    "(lhr)-[:SERVES]->(:Hub {iata: 'LHR', lat: 51.47, lon: -0.45}), (:Hub {iata: 'JFK', lat: 40.64, lon: -73.78})"
+)
+PORTS = (("LHR", "1946-05-31"), ("JFK", "1948-07-01"))
+HUBS = (("LHR", 51.47, -0.45), ("JFK", 40.64, -73.78))
 
 # JFK ← ROUTE ← LHR → SERVES → Hub LHR ≡ (anchor) Port LHR
 PLAN = {
@@ -70,8 +79,10 @@ def _load(kind: str, config: dict[str, Any], *, wipe_only: bool = False) -> None
         g.V().drop().to_list()
         if wipe_only:
             return
-        for label, key, value in (("Port", "code", "LHR"), ("Port", "code", "JFK"), ("Hub", "iata", "LHR")):
-            g.add_v(label).property(key, value).constant(1).next()  # constant: some servers' ids cannot be read
+        for code, opened in PORTS:  # constant: some servers' ids cannot be read
+            g.add_v("Port").property("code", code).property("opened", opened).constant(1).next()
+        for iata, lat, lon in HUBS:
+            g.add_v("Hub").property("iata", iata).property("lat", lat).property("lon", lon).constant(1).next()
         for edge, target in (
             ("ROUTE", __.V().has("Port", "code", "JFK")),
             ("SERVES", __.V().has("Hub", "iata", "LHR")),
@@ -111,7 +122,7 @@ def _stitched(client: TestClient, admin: dict[str, str], kind: str) -> Iterator[
 
 def _found(result: dict[str, Any]) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:
     """A result without database ids: nodes as (type, key value), edges as (type, source key, target key)."""
-    keys = {n["id"]: next(iter(n["properties"].values())) for n in result["nodes"]}
+    keys = {n["id"]: n["properties"].get("code") or n["properties"].get("iata") for n in result["nodes"]}
     return (
         {(n["type"], keys[n["id"]]) for n in result["nodes"]},
         {(e["type"], keys[e["source"]], keys[e["target"]]) for e in result["edges"]},
@@ -171,3 +182,102 @@ def test_a_hidden_type_a_guarded_filter_and_an_injection_are_refused_or_kept_lit
         assert [r["status"] for r in log["runs"]] == ["ok", "refused", "ok", "refused"]
         assert "JFK" not in str(log) and "1=1" not in str(log)
         assert sum(s["runs"] for s in log["shapes"]) == 4
+
+
+EARLY_EUROPE = {
+    "name": "early-europe",
+    "models": ["Ports", "Hubs"],
+    "fields": [
+        {"model": "Ports", "type": "Port", "field": "time", "property": "opened"},
+        {"model": "Hubs", "type": "Hub", "field": "lat", "property": "lat"},
+        {"model": "Hubs", "type": "Hub", "field": "lon", "property": "lon"},
+    ],
+    "window_from": "1940-01-01T00:00:00Z",
+    "window_to": "1947-12-31T23:59:59Z",
+    "bbox": [35, -15, 60, 30],
+}
+
+
+@pytest.mark.parametrize("kind", list(DATABASES))
+def test_a_worlds_window_and_box_keep_the_same_nodes_everywhere_through_a_plan_and_a_raw_read(
+    client: TestClient, admin: dict[str, str], kind: str
+) -> None:
+    for graph in _stitched(client, admin, kind):
+        created = client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=admin)
+        ports = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "early-europe"}, headers=admin)
+        hubs = client.get(f"{graph}/nodes", params={"type": "Hubs.Hub", "world": "early-europe"}, headers=admin)
+        every = client.get(f"{graph}/nodes", params={"type": "Ports.Port"}, headers=admin).json()["nodes"]
+        ids = {n["properties"]["code"]: n["id"] for n in every}
+        around = client.get(
+            f"{graph}/nodes/{quote(ids['LHR'], safe='')}/neighbours", params={"world": "early-europe"}, headers=admin
+        )
+        outside = client.get(
+            f"{graph}/nodes/{quote(ids['JFK'], safe='')}/neighbours", params={"world": "early-europe"}, headers=admin
+        )
+        planned = client.post(
+            f"{graph}/query",
+            json={
+                "world": "early-europe",
+                "start": {"type": "Ports.Port"},
+                "steps": [{"via": "Ports.ROUTE", "direction": "both", "to": "Ports.Port"}],
+            },
+            headers=admin,
+        )
+        served = client.post(
+            f"{graph}/query",
+            json={
+                "world": "early-europe",
+                "start": {"type": "Ports.Port"},
+                "steps": [{"via": "SERVES", "to": "Hubs.Hub"}],
+            },
+            headers=admin,
+        )
+
+        assert created.status_code == 201, created.text
+        assert {f["type"]: f["fields"] for f in created.json()["filters"]}["Ports.Port"] == {"time": "opened"}
+        assert [n["properties"]["code"] for n in ports.json()["nodes"]] == ["LHR"], ports.text
+        assert [n["properties"]["iata"] for n in hubs.json()["nodes"]] == ["LHR"], hubs.text
+        assert _found(around.json()) == (
+            {("Ports.Port", "LHR"), ("Hubs.Hub", "LHR")},
+            {("SERVES", "LHR", "LHR")},
+        ), around.text
+        assert outside.status_code == 404
+        assert planned.json()["nodes"] == [], planned.text
+        assert _found(served.json())[0] == {("Ports.Port", "LHR"), ("Hubs.Hub", "LHR")}, served.text
+
+
+def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_refused_and_changes_are_recorded(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    member = _bearer(client, add_user("ada"))
+    for graph in _stitched(client, admin, "neo4j"):
+        client.post(
+            f"{graph}/guardrails",
+            json={"name": "where", "rule": "never_leaves", "target": "Hubs.Hub.lat"},
+            headers=admin,
+        )
+        guarded = client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=admin)
+        dated = {**EARLY_EUROPE, "name": "dated", "fields": EARLY_EUROPE["fields"][:1], "bbox": None}
+        client.post(f"{graph}/worlds", json=dated, headers=admin)
+        client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=admin)
+        client.post(f"{graph}/models/Ports/draft", headers=admin)
+        port = client.get(f"{graph}/models/Ports", headers=admin).json()["draft_version"]["node_types"][0]
+        kept = [p for p in port["properties"] if p["name"] != "opened"]
+        client.patch(f"{graph}/models/Ports/draft/node-types/{port['key']}", json={"properties": kept}, headers=admin)
+        warned = client.get(f"{graph}/models/Ports/draft/check", headers=admin).json()["prechecks"]
+        client.post(f"{graph}/models/Ports/publish", json={}, headers=admin)
+        broken = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "dated"}, headers=admin)
+        refused = client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=admin)
+        connection = client.get(graph, headers=admin).json()["connection_id"]
+        raw = client.get(f"/api/connections/{connection}/nodes", params={"label": "Port"}, headers=member)
+        runs = client.get(f"{graph}/query-runs", headers=admin).json()["runs"]
+        events = client.get("/api/access/events", params={"action": "world_changed"}, headers=admin).json()["events"]
+
+        assert (guarded.status_code, guarded.json()["code"]) == (422, "world.invalid")
+        assert "never leaves" in guarded.json()["detail"]
+        assert [w["rule"] for w in warned if w["rule"] == "world"] == ["world"]
+        assert (broken.status_code, broken.json()["code"]) == (422, "world.invalid")
+        assert (refused.status_code, refused.json()["code"]) == (422, "plan.out_of_world")
+        assert raw.status_code == 403
+        assert runs[-1]["world_hash"]
+        assert [e["detail"]["name"] for e in events] == ["dated"]

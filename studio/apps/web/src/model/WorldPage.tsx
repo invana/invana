@@ -103,7 +103,17 @@ function WorldCard({
 						<>
 							<dt className="text-muted-foreground">Window</dt>
 							<dd>
-								{world.window_from ?? "…"} to {world.window_to ?? "…"}
+								{world.window_from?.slice(0, 10) ?? "…"} to{" "}
+								{world.window_to?.slice(0, 10) ?? "…"} (UTC)
+							</dd>
+						</>
+					)}
+					{world.bbox && (
+						<>
+							<dt className="text-muted-foreground">Box</dt>
+							<dd>
+								{world.bbox[0]}°…{world.bbox[2]}° lat · {world.bbox[1]}°…
+								{world.bbox[3]}° lon
 							</dd>
 						</>
 					)}
@@ -114,6 +124,40 @@ function WorldCard({
 						</>
 					)}
 				</dl>
+				{world.broken.length > 0 && (
+					<p role="alert" className="text-destructive">
+						Filters on {world.broken.join(", ")}, which is gone. Reads in this
+						World are refused until its fields are picked again.
+					</p>
+				)}
+				{(world.window_from ||
+					world.window_to ||
+					world.bbox ||
+					world.regions.length > 0) && (
+					<div className="flex flex-col gap-1">
+						<Eyebrow>Filtered on</Eyebrow>
+						<ul className="flex flex-col gap-1">
+							{world.filters.map((f) => {
+								const on = Object.entries(f.fields)
+									.map(([field, prop]) => `${field}: ${prop}`)
+									.join(" · ");
+								return (
+									<li key={f.type} className="flex flex-col">
+										<span className="flex items-center gap-2">
+											<span className="flex-1 truncate">{f.type}</span>
+											{!on && (
+												<Badge variant="outline" tone="muted">
+													not filtered
+												</Badge>
+											)}
+										</span>
+										{on && <span className="text-muted-foreground">{on}</span>}
+									</li>
+								);
+							})}
+						</ul>
+					</div>
+				)}
 				{world.hidden.length > 0 && (
 					<div className="flex flex-col gap-1">
 						<Eyebrow>Hidden types</Eyebrow>

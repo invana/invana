@@ -3,7 +3,7 @@
 LinkML is the exchange format, never the store. A node type is a class; an edge
 type is a class with ``represents_relationship: true`` whose ``subject`` and
 ``object`` slots name its ends. What LinkML has no word for (the label, the
-property key, index, role) rides in ``annotations`` under ``invana_*``, so an
+property key, index) rides in ``annotations`` under ``invana_*``, so an
 export imports back to the same types::
 
     text = to_linkml("AirRoutes", "Airports and routes", content)
@@ -49,7 +49,6 @@ def _invana_annotations(p: Property) -> dict[str, Any]:
         "invana_property": p.property if p.property and p.property != p.name else None,
         "invana_unique": True if p.unique else None,
         "invana_index": p.index.value if p.index.value != "none" else None,
-        "invana_role": p.role.value if p.role.value != "none" else None,
         "invana_allowed": list(p.constraint.values) if p.constraint and p.constraint.values else None,
     }
     return {k: v for k, v in found.items() if v is not None}
@@ -141,7 +140,6 @@ def _property(name: str, slot: dict[str, Any], enums: dict[str, Any]) -> Propert
             "unique": bool(annotations.get("invana_unique")),
             "multivalued": bool(slot.get("multivalued")),
             "index": annotations.get("invana_index", "none"),
-            "role": annotations.get("invana_role", "none"),
             "constraint": constraint,
             "description": slot.get("description") or "",
         }

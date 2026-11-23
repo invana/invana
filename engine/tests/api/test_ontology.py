@@ -56,7 +56,7 @@ def test_a_draft_is_published_then_changed_into_v2_and_v1_retires(client: TestCl
     v1 = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "first"}, headers=admin).json()
     client.post(f"{graph}/models/AirRoutes/draft", headers=admin)
     airport = next(t for t in v1["active_version"]["node_types"] if t["name"] == "airport")
-    properties = [*airport["properties"], {"name": "opened", "range": "date", "role": "time"}]
+    properties = [*airport["properties"], {"name": "opened", "range": "date"}]
     client.patch(
         f"{graph}/models/AirRoutes/draft/node-types/{airport['key']}", json={"properties": properties}, headers=admin
     )
@@ -74,7 +74,7 @@ def test_a_draft_is_published_then_changed_into_v2_and_v1_retires(client: TestCl
         (1, "retired", "grace"),
     ]
     assert changes == [{"kind": "added", "target": "property", "where": "airport.opened", "before": None,
-                        "after": "date · role time"}]  # fmt: skip
+                        "after": "date"}]  # fmt: skip
     assert [m["name"] for m in board["models"]] == ["AirRoutes"]
 
 

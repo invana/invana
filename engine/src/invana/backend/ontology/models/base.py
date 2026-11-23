@@ -59,14 +59,6 @@ class IndexChoice(StrEnum):
     POINT = "point"
 
 
-class PropertyRole(StrEnum):
-    """What a World's filters read a property as."""
-
-    NONE = "none"
-    TIME = "time"
-    GEO = "geo"
-
-
 class Constraint(BaseModel):
     """Bounds on a property's values: a range, or a list of allowed values."""
 
@@ -92,7 +84,6 @@ class Property(BaseModel):
     multivalued: bool = False
     index: IndexChoice = IndexChoice.NONE
     constraint: Constraint | None = None
-    role: PropertyRole = PropertyRole.NONE
     description: str = ""
 
     @builtins.property  # the field above is named ``property``

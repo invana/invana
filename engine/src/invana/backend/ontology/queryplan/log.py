@@ -58,6 +58,7 @@ class QueryRun(HasId, HasCreatedAt, Base):
 
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
+    world_hash: Mapped[str | None]  # the World's scope as it was when this ran
     caller_kind: Mapped[CallerKind] = mapped_column(_enum(CallerKind, "query_run_caller_kind"))
     caller_id: Mapped[uuid.UUID | None]
     shape: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the plan, every filter value a "?"
@@ -81,6 +82,7 @@ class QueryRunOut(BaseModel):
 
     id: uuid.UUID
     world_id: uuid.UUID | None
+    world_hash: str | None
     caller_kind: CallerKind
     shape_hash: str
     protocol: str
@@ -126,6 +128,7 @@ async def record_run(
     plan: QueryPlan,
     *,
     world_id: uuid.UUID | None,
+    world_hash: str | None = None,
     caller: Caller,
     protocol: str,
     status: RunStatus,
@@ -138,6 +141,7 @@ async def record_run(
     run = QueryRun(
         graph_id=graph.id,
         world_id=world_id,
+        world_hash=world_hash,
         caller_kind=caller.kind,
         caller_id=caller.id,
         shape=shape,

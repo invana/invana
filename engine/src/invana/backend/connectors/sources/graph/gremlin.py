@@ -13,6 +13,7 @@ from gremlin_python.driver.driver_remote_connection import DriverRemoteConnectio
 from gremlin_python.driver.protocol import GremlinServerError
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
+from gremlin_python.process.strategies import SubgraphStrategy
 from gremlin_python.process.traversal import Column, P, T, TextP
 from pydantic import BaseModel, Field, SecretStr
 
@@ -29,8 +30,11 @@ from invana.backend.connectors.sources.graph.base import (
     Join,
     LabelInfo,
     Match,
+    MatchFilter,
     MatchNode,
     Node,
+    Scope,
+    ScopeRule,
     Subgraph,
     ValueProfile,
     ValueRule,
@@ -94,11 +98,40 @@ OPS: dict[str, Callable[[Any], Any]] = {
 }
 
 
-def _filtered(t: GraphTraversal, node: MatchNode) -> GraphTraversal:
-    t = t.has_label(node.label)
-    for f in node.where:
-        t = t.has(f.key, OPS[f.op](f.value))
+def _predicate(f: MatchFilter) -> Any:
+    def one(value: Any) -> Any:
+        if f.op == "outside":
+            low, high = value
+            return P.lte(low).or_(P.gte(high))
+        return OPS[f.op](value)
+
+    found = one(f.value)
+    for value in f.any_of:
+        found = found.or_(one(value))
+    return found
+
+
+def _has(t: GraphTraversal, where: list[MatchFilter]) -> GraphTraversal:
+    for f in where:
+        t = t.or_(__.has(f.key, _predicate(f)), __.has_not(f.key)) if f.or_missing else t.has(f.key, _predicate(f))
     return t
+
+
+def _filtered(t: GraphTraversal, node: MatchNode) -> GraphTraversal:
+    return _has(t.has_label(node.label), node.where)
+
+
+def _rules(rules: list[ScopeRule]) -> GraphTraversal:
+    if not rules:
+        return __.not_(__.identity())
+    return __.or_(*(_has(__.has_label(r.name), r.where) for r in rules))
+
+
+def scoped(g: GraphTraversalSource, scope: Scope | None) -> GraphTraversalSource:
+    """``g`` seeing only what ``scope`` holds, through ``SubgraphStrategy``; all of it when there is none."""
+    if scope is None:
+        return g
+    return g.with_strategies(SubgraphStrategy(vertices=_rules(scope.nodes), edges=_rules(scope.edges)))
 
 
 def _key(key: str, fold: bool) -> GraphTraversal:
@@ -110,7 +143,7 @@ def traverse(g: GraphTraversalSource, match: Match) -> tuple[GraphTraversal, lis
 
     Values reach the server as bytecode arguments, never as query text.
     """
-    t = _filtered(g.V(), match.start).as_("n0")
+    t = _filtered(scoped(g, match.scope).V(), match.start).as_("n0")
     names = ["n0"]
     for i, hop in enumerate(match.hops, 1):
         if hop.anchor is not None:
@@ -320,3 +353,25 @@ class GremlinConnector(GraphConnector):
             if isinstance(m, dict)
         ]
         return ExplainPlan(steps=steps)
+
+    async def scoped_nodes(self, scope: Scope, label: str, limit: int) -> list[Node]:
+        def read(g: GraphTraversalSource) -> list[Node]:
+            found = scoped(g, scope).V().has_label(label).limit(limit).element_map().to_list()
+            return [to_node(n) for n in found]
+
+        return await self.run(read)
+
+    async def scoped_neighbours(self, scope: Scope, node_id: str, limit: int) -> Subgraph:
+        vid = self.parse_id(node_id)
+
+        def read(g: GraphTraversalSource) -> Subgraph:
+            s = scoped(g, scope)
+            start = s.V(vid).element_map().to_list()
+            if not start:
+                return Subgraph(nodes=[], edges=[])
+            edges = edge_fields(s.V(vid).both_e().limit(limit)).to_list()
+            others = s.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
+            nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
+            return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
+
+        return await self.run(read)

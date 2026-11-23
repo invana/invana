@@ -339,13 +339,13 @@ async def nodes(
     connection_id: uuid.UUID,
     label: str,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
     limit: Limit = 25,
 ) -> list[Node]:
-    """Sample nodes with ``label``."""
+    """Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World."""
     connection, graph = await _graph(request, database, connection_id)
     result = await graph.sample(label, limit)
     await _record(
@@ -366,7 +366,7 @@ async def neighbours(
     connection_id: uuid.UUID,
     node_id: str,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,

@@ -1,10 +1,12 @@
-"""Worlds: the scope a query or an assistant runs in.
+"""Worlds: the boundary every read of a Graph's data runs in.
 
 A World sees the models it lists and no other, and hides single node or edge
 types of those models by lineage key, so a hidden type stays hidden across a
 rename. Hiding a node type also hides its edge types and the stitches that
-touch it. The Graph's default World is not stored: it sees every model. Its
-**Lens** is what it leaves of the global model, computed here::
+touch it. Per type it picks the time and geo fields its window, box and regions
+filter on (``fields.py``). The Graph's default World is not stored: it sees
+every model and filters nothing. Its **Lens** is what it leaves of the global
+model, computed here; ``scope.py`` compiles it for the database::
 
     world = await create_world(session, graph, WorldIn(name="ports", models=["Ports", "Hubs"]))
     view = await lens(session, graph, world)   # the seen active versions, the stitches, the counts
@@ -12,11 +14,11 @@ touch it. The Graph's default World is not stored: it sees every model. Its
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel
-from sqlalchemy import ForeignKey, Text, UniqueConstraint, delete, select, text
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import Float, ForeignKey, Text, UniqueConstraint, delete, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +30,8 @@ from invana.backend.graphs.graphs import NAME_PATTERN, Graph
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives, list_models
+from invana.backend.ontology.scope.fields import FieldIn, FieldOut, WorldField, check_fields
+from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.ontology.stitches import StitchOut, StitchState, list_stitches
 
 DEFAULT_WORLD = "default"
@@ -42,11 +46,11 @@ class World(HasId, HasTimestamps, Base):
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
     name: Mapped[str]  # unique per Graph; never "default"
     description: Mapped[str] = mapped_column(default="")
-    window_from: Mapped[date | None]  # role: time properties on or after
-    window_to: Mapped[date | None]  # role: time properties on or before
-    regions: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), default=list, server_default=text("'{}'")
-    )  # role: geo properties in these
+    window_from: Mapped[datetime | None]  # UTC; time fields on or after
+    window_to: Mapped[datetime | None]  # UTC; time fields on or before
+    bbox: Mapped[list[float] | None] = mapped_column(ARRAY(Float))  # south, west, north, east; lat/lon fields inside
+    regions: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=text("'{}'"))
+    include_missing: Mapped[bool] = mapped_column(default=False, server_default=text("false"))  # absent values pass
 
 
 class WorldModel(Base):
@@ -81,6 +85,16 @@ class HiddenOut(HiddenType):
     kind: Literal["node", "edge"]
 
 
+def _utc(value: datetime | None) -> datetime | None:
+    """A window end in UTC; one given without a zone is read as UTC."""
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+Bbox = list[float]  # south, west, north, east
+
+
 class WorldIn(BaseModel):
     """A new World."""
 
@@ -88,22 +102,36 @@ class WorldIn(BaseModel):
     description: str = ""
     models: list[str] = []  # the models it sees, by name
     hidden: list[HiddenType] = []
-    window_from: date | None = None
-    window_to: date | None = None
+    fields: list[FieldIn] = []
+    window_from: datetime | None = None
+    window_to: datetime | None = None
+    bbox: Bbox | None = Field(default=None, min_length=4, max_length=4)
     regions: list[str] = []
+    include_missing: bool = False
+
+    utc_window = field_validator("window_from", "window_to")(_utc)
 
 
 class WorldPatch(BaseModel):
-    """What to change on a World; a field left out stays, a list given replaces the old one."""
+    """What to change on a World; a field left out stays, a list given replaces the old one.
+
+    The window and box are replaced whole: send both window ends (or none) and the whole box (or none).
+    """
 
     name: str | None = None
     description: str | None = None
     models: list[str] | None = None
     hidden: list[HiddenType] | None = None
-    window_from: date | None = None
-    window_to: date | None = None
+    fields: list[FieldIn] | None = None
+    window_from: datetime | None = None
+    window_to: datetime | None = None
+    bbox: Bbox | None = Field(default=None, min_length=4, max_length=4)
     regions: list[str] | None = None
-    clear_window: bool = False  # set both window ends to none
+    include_missing: bool | None = None
+    set_window: bool = False  # replace the window with window_from and window_to, either of which may be none
+    set_bbox: bool = False  # replace the box with bbox, which may be none
+
+    utc_window = field_validator("window_from", "window_to")(_utc)
 
 
 class WorldSummary(BaseModel):
@@ -114,9 +142,12 @@ class WorldSummary(BaseModel):
     description: str
     models: list[str]
     hidden: list[HiddenOut]  # a type a later publish dropped is left out
-    window_from: date | None
-    window_to: date | None
+    fields: list[FieldOut]  # one whose property a later publish dropped is not ok
+    window_from: datetime | None
+    window_to: datetime | None
+    bbox: Bbox | None
     regions: list[str]
+    include_missing: bool
     updated_at: datetime
 
 
@@ -161,7 +192,12 @@ async def _flush(session: AsyncSession, graph: Graph, name: str) -> None:
 
 
 async def _set_scope(
-    session: AsyncSession, graph: Graph, world: World, models: list[str], hidden: list[HiddenType]
+    session: AsyncSession,
+    graph: Graph,
+    world: World,
+    models: list[str],
+    hidden: list[HiddenType],
+    fields: list[FieldIn],
 ) -> None:
     by_name = {m.name: m for m in await list_models(session, graph)}
     content = {m.name: c for m, c in await actives(session, graph)}
@@ -177,10 +213,20 @@ async def _set_scope(
         if not found:
             raise WorldInvalid(f"{h.model}'s active version has no node or edge type named {h.type!r}.")
         keys.add((by_name[h.model].id, found.key))
-    await session.execute(delete(WorldModel).where(WorldModel.world_id == world.id))
-    await session.execute(delete(WorldHiddenType).where(WorldHiddenType.world_id == world.id))
+    seen = {name: (by_name[name], content[name]) for name in models if name in content}
+    rows = check_fields(fields, seen, keys, await guarded(session, graph))
+    for table in (WorldModel, WorldHiddenType, WorldField):
+        await session.execute(delete(table).where(table.world_id == world.id))
     session.add_all(WorldModel(world_id=world.id, model_id=by_name[name].id) for name in dict.fromkeys(models))
     session.add_all(WorldHiddenType(world_id=world.id, model_id=m, type_key=k) for m, k in keys)
+    for row in rows:
+        row.world_id = world.id
+    session.add_all(rows)
+
+
+async def world_fields(session: AsyncSession, world: World) -> list[WorldField]:
+    """The fields ``world`` set, as stored."""
+    return list(await session.scalars(select(WorldField).where(WorldField.world_id == world.id)))
 
 
 async def _scope(session: AsyncSession, world: World) -> tuple[set[uuid.UUID], set[tuple[uuid.UUID, uuid.UUID]]]:
@@ -205,22 +251,48 @@ async def world_summary(session: AsyncSession, graph: Graph, world: World) -> Wo
         edge = next((e for e in active.edge_types if e.key == key), None)
         if node or edge:
             out.append(HiddenOut(model=model.name, type=(node or edge).name, kind="node" if node else "edge"))
+    fields: list[FieldOut] = []
+    for row in await world_fields(session, world):
+        if row.model_id not in content:
+            continue
+        model, active = content[row.model_id]
+        node = next((t for t in active.node_types if t.key == row.type_key), None)
+        shape = node or next((e for e in active.edge_types if e.key == row.type_key), None)
+        if shape is not None:
+            ok = any(p.name == row.property for p in shape.properties)
+            fields.append(
+                FieldOut(
+                    model=model.name,
+                    type=shape.name,
+                    field=row.field,
+                    property=row.property,
+                    kind="node" if node else "edge",
+                    ok=ok,
+                )
+            )
     return WorldSummary(
         id=world.id,
         name=world.name,
         description=world.description,
         models=names,
         hidden=sorted(out, key=lambda h: (h.model, h.type)),
+        fields=sorted(fields, key=lambda f: (f.model, f.type, f.field)),
         window_from=world.window_from,
         window_to=world.window_to,
+        bbox=list(world.bbox) if world.bbox else None,
         regions=list(world.regions or []),
+        include_missing=world.include_missing,
         updated_at=world.updated_at,
     )
 
 
-def _check_window(world: World) -> None:
+def _check_bounds(world: World) -> None:
     if world.window_from and world.window_to and world.window_from > world.window_to:
         raise WorldInvalid(f"The window starts on {world.window_from}, after it ends on {world.window_to}.")
+    if world.bbox:
+        south, west, north, east = world.bbox
+        if not (-90 <= south <= north <= 90) or not (-180 <= west <= 180 and -180 <= east <= 180):
+            raise WorldInvalid("A box is south ≤ north within ±90 and west, east within ±180.")
 
 
 async def list_worlds(session: AsyncSession, graph: Graph) -> list[World]:
@@ -244,12 +316,14 @@ async def create_world(session: AsyncSession, graph: Graph, data: WorldIn) -> Wo
         description=data.description,
         window_from=data.window_from,
         window_to=data.window_to,
+        bbox=data.bbox,
         regions=data.regions,
+        include_missing=data.include_missing,
     )
-    _check_window(world)
+    _check_bounds(world)
     session.add(world)
     await _flush(session, graph, world.name)
-    await _set_scope(session, graph, world, data.models, data.hidden)
+    await _set_scope(session, graph, world, data.models, data.hidden, data.fields)
     await session.flush()
     return world
 
@@ -261,16 +335,16 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
         world.name = _check_name(patch.name)
     if patch.description is not None:
         world.description = patch.description
-    if patch.clear_window:
-        world.window_from = world.window_to = None
-    if patch.window_from is not None:
-        world.window_from = patch.window_from
-    if patch.window_to is not None:
-        world.window_to = patch.window_to
+    if patch.set_window:
+        world.window_from, world.window_to = patch.window_from, patch.window_to
+    if patch.set_bbox:
+        world.bbox = patch.bbox
     if patch.regions is not None:
         world.regions = patch.regions
-    _check_window(world)
-    if patch.models is not None or patch.hidden is not None:
+    if patch.include_missing is not None:
+        world.include_missing = patch.include_missing
+    _check_bounds(world)
+    if patch.models is not None or patch.hidden is not None or patch.fields is not None:
         current = await world_summary(session, graph, world)
         models = patch.models if patch.models is not None else current.models
         hidden = (
@@ -278,7 +352,17 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
             if patch.hidden is not None
             else [HiddenType(model=h.model, type=h.type) for h in current.hidden]
         )
-        await _set_scope(session, graph, world, models, hidden)
+        hidden_names = {(h.model, h.type) for h in hidden}
+        fields = (
+            patch.fields
+            if patch.fields is not None
+            else [  # kept while their type is still seen and shown
+                FieldIn(model=f.model, type=f.type, field=f.field, property=f.property)
+                for f in current.fields
+                if f.ok and f.model in models and (f.model, f.type) not in hidden_names
+            ]
+        )
+        await _set_scope(session, graph, world, models, hidden, fields)
     await _flush(session, graph, world.name)
     return world
 

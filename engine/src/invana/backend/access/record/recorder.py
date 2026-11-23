@@ -41,6 +41,8 @@ class AccessAction(StrEnum):
     DATA_READ = "data_read"
     TOOL_CALLED = "tool_called"
     MODEL_REPAIRED = "model_repaired"
+    WORLD_CHANGED = "world_changed"
+    GUARDRAIL_CHANGED = "guardrail_changed"
 
 
 class Outcome(StrEnum):

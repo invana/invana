@@ -11,6 +11,7 @@ from invana.backend.connectors.connections import Connection
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.queryplan.log import QueryRun
+from invana.backend.ontology.scope.fields import WorldField
 from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
 from invana.backend.ontology.stitches import Stitch
@@ -30,6 +31,7 @@ __all__ = [
     "Stitch",
     "User",
     "World",
+    "WorldField",
     "WorldHiddenType",
     "WorldModel",
 ]

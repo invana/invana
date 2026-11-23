@@ -231,7 +231,6 @@ export function TypePage() {
 								<TableHead>Property in DB</TableHead>
 								<TableHead>Flags</TableHead>
 								<TableHead>Index</TableHead>
-								<TableHead>Role</TableHead>
 								<TableHead>Staged</TableHead>
 								{editable && <TableHead className="w-20" />}
 							</TableRow>
@@ -250,9 +249,6 @@ export function TypePage() {
 											{describe.flags(p)}
 										</TableCell>
 										<TableCell>{describe.index(p)}</TableCell>
-										<TableCell>
-											{p.role && p.role !== "none" ? p.role : "—"}
-										</TableCell>
 										<TableCell
 											className={
 												change ? "text-warning" : "text-muted-foreground"

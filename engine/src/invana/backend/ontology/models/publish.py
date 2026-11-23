@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.manifest import Capability
@@ -61,7 +62,7 @@ class IndexPlan(BaseModel):
     drop: list[IndexInfo] = []  # asked for by the active version, no longer by the draft, present in the database
 
 
-Rule = Literal["unique", "required", "min", "max", "values", "stitch"]
+Rule = Literal["unique", "required", "min", "max", "values", "stitch", "world"]
 
 
 class Precheck(BaseModel):
@@ -191,6 +192,35 @@ async def precheck(
     return found
 
 
+async def _world_fields_dropped(session: AsyncSession, model: Model, content: Content) -> list[Precheck]:
+    """World fields whose property ``content`` drops; after publish those Worlds refuse reads until re-picked."""
+    from invana.backend.ontology.scope.fields import WorldField  # noqa: PLC0415 — scope builds on models
+    from invana.backend.ontology.scope.world import World  # noqa: PLC0415
+
+    rows = await session.execute(
+        select(WorldField, World.name)
+        .join(World, World.id == WorldField.world_id)
+        .where(WorldField.model_id == model.id)
+    )
+    found = []
+    for field, world in rows:
+        shape = next((t for t in [*content.node_types, *content.edge_types] if t.key == field.type_key), None)
+        if shape is None or any(p.name == field.property for p in shape.properties):
+            continue
+        where = f"{model.name}.{shape.name}.{field.property}"
+        found.append(
+            Precheck(
+                where=where,
+                rule="world",
+                count=1,
+                refuses=False,
+                message=f"World {world} filters on {where}, which this draft removes; it will refuse reads until its "
+                f"{field.field.value} field is picked again.",
+            )
+        )
+    return found
+
+
 async def check_draft(session: AsyncSession, model: Model, connector: GraphConnector | None) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
     draft = await require_draft(session, model)
@@ -208,6 +238,7 @@ async def check_draft(session: AsyncSession, model: Model, connector: GraphConne
         )
         for s in await stitches_dropped_by(session, model, draft_content)
     ]
+    dropped += await _world_fields_dropped(session, model, draft_content)
     return DraftCheck(
         number=draft.number,
         staged=diff(active_content, draft_content),

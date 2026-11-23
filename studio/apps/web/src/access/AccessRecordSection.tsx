@@ -39,6 +39,8 @@ const ACTIONS: Record<Action, string> = {
 	data_read: "Data read",
 	tool_called: "Tool called",
 	model_repaired: "Model repaired",
+	world_changed: "World changed",
+	guardrail_changed: "Guardrail changed",
 };
 
 const time = new Intl.DateTimeFormat(undefined, {
