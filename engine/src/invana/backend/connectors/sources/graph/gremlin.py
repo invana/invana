@@ -58,7 +58,6 @@ def to_edge(element: dict[Any, Any]) -> Edge:
 class GremlinConnector(GraphConnector):
     """A Gremlin Server, read with bytecode traversals."""
 
-    Config = GremlinConfig
     config: GremlinConfig
 
     def __init__(self, config: BaseModel) -> None:

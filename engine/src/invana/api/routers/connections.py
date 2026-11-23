@@ -197,7 +197,7 @@ async def connectors(_: CurrentPrincipal, database: DatabaseDep) -> list[Connect
 async def connector(kind: str, _: AdminPrincipal, database: DatabaseDep) -> ConnectorDetailOut:
     """One installed connector and the settings it takes, for the new-connection form."""
     installed = installed_connector(kind)
-    config = installed.connector().Config
+    config = installed.connector().config_model()
     async with database.session() as session:
         counts = await count_by_kind(session)
     return ConnectorDetailOut(

@@ -60,7 +60,6 @@ def to_edge(relationship: Relationship) -> Edge:
 class CypherConnector(GraphConnector):
     """A Bolt graph database, read with portable Cypher."""
 
-    Config = CypherConfig
     config: CypherConfig
 
     def __init__(self, config: BaseModel) -> None:

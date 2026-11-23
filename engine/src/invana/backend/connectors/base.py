@@ -1,13 +1,21 @@
 """``Connector``: the contract every source kind fulfils.
 
 A subclass is named by its package's manifest (``manifest``, set when the class
-is loaded) and declares its settings as a Pydantic ``Config``; ``SecretStr`` fields are the secrets, stored
-encrypted and never returned. ``open`` and ``close`` start and stop its driver;
-``check`` reports whether the source answers and never raises.
+is loaded) and declares its settings once, as the type of ``config``::
+
+    class CypherConnector(GraphConnector):
+        config: CypherConfig
+
+``config_model()`` reads that annotation, so the engine validates settings and
+draws the form from ``CypherConfig`` while the connector reads ``self.config``
+typed. ``SecretStr`` fields are the secrets, stored encrypted and never returned.
+``open`` and ``close`` start and stop its driver; ``check`` reports whether the
+source answers and never raises.
 """
 
 import time
 from abc import ABC, abstractmethod
+from annotationlib import Format, ForwardRef, get_annotations
 from typing import Any, ClassVar, Self
 
 from pydantic import BaseModel, SecretStr
@@ -50,15 +58,26 @@ class Connector(ABC):
     """One kind of data source, and an open handle to one instance of it."""
 
     manifest: ClassVar[ConnectorManifest]  # set by InstalledConnector.connector()
-    Config: ClassVar[type[BaseModel]]
+    config: BaseModel  # a subclass narrows it to its settings model
 
     def __init__(self, config: BaseModel) -> None:
         self.config = config
 
     @classmethod
+    def config_model(cls) -> type[BaseModel]:
+        """The settings model: the type of the nearest ``config`` annotation; ``TypeError`` when none names one."""
+        for klass in cls.__mro__:
+            annotation = get_annotations(klass, format=Format.FORWARDREF).get("config")
+            if isinstance(annotation, ForwardRef):
+                annotation = annotation.evaluate(owner=klass)
+            if isinstance(annotation, type) and issubclass(annotation, BaseModel) and annotation is not BaseModel:
+                return annotation
+        raise TypeError(f"{cls.__name__} declares no settings; annotate `config: <a Pydantic model>`.")
+
+    @classmethod
     def from_values(cls, values: dict[str, Any]) -> Self:
         """Build a connector from settings and secrets in one dict; raises ``pydantic.ValidationError``."""
-        return cls(cls.Config.model_validate(values))
+        return cls(cls.config_model().model_validate(values))
 
     @abstractmethod
     async def open(self) -> None:

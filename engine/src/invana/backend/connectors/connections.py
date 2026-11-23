@@ -1,7 +1,7 @@
 """Saved connections: a name, a connector kind, its settings and its encrypted secrets.
 
 Every function takes the caller's session and leaves committing to it. Settings
-and secrets arrive together in one dict; the kind's ``Config`` says which fields
+and secrets arrive together in one dict; the kind's settings model says which fields
 are secret, and those are stored only encrypted. Each check of a saved
 connection is stored on it (``record_check``), so its state is known without
 contacting the source::

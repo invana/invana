@@ -72,7 +72,7 @@ class ConnectorManifest(BaseModel):
     publisher: str = Field(min_length=1, max_length=60)
     icon: str | None = None  # a file beside the manifest
     links: ManifestLinks = ManifestLinks()
-    address: str | None = None  # the Config field shown as a connection's address
+    address: str | None = None  # the settings field shown as a connection's address
     capabilities: list[Capability]
     connector: str = Field(pattern=r"^[\w.]+:\w+$")  # module:Class
 
@@ -93,6 +93,7 @@ class InstalledConnector:
         cls = getattr(import_module(module), name)
         if not (isinstance(cls, type) and issubclass(cls, Connector)):
             raise TypeError(f"{self.manifest.connector} is not a Connector.")
+        cls.config_model()  # fails loudly when the connector declares no settings
         cls.manifest = self.manifest
         return cls
 
