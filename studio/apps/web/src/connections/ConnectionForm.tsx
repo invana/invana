@@ -23,6 +23,12 @@ import {
 	FieldLabel,
 	Input,
 	PasswordInput,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Switch,
 } from "@invana/forms";
 import {
 	BrandMark,
@@ -239,11 +245,12 @@ function Fields({
 				</Field>
 				{fields.map((field) => {
 					const id = `connection-${field.name}`;
+					const set = (value: string) =>
+						setValues((v) => ({ ...v, [field.name]: value }));
 					const props = {
 						id,
 						value: values[field.name],
-						onChange: (e: { target: { value: string } }) =>
-							setValues((v) => ({ ...v, [field.name]: e.target.value })),
+						onChange: (e: { target: { value: string } }) => set(e.target.value),
 						required: field.required && !(field.secret && connection),
 						placeholder:
 							field.secret && connection?.has_secrets
@@ -260,8 +267,30 @@ function Fields({
 							<FieldLabel htmlFor={id}>{field.title}</FieldLabel>
 							{field.secret ? (
 								<PasswordInput {...props} />
+							) : field.control === "choice" ? (
+								<Select value={values[field.name]} onValueChange={set}>
+									<SelectTrigger id={id}>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{field.options.map((option) => (
+											<SelectItem key={option} value={option}>
+												{option}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							) : field.control === "switch" ? (
+								<Switch
+									id={id}
+									checked={values[field.name] === "true"}
+									onCheckedChange={(on) => set(String(on))}
+								/>
 							) : (
-								<Input {...props} />
+								<Input
+									{...props}
+									type={field.control === "number" ? "number" : undefined}
+								/>
 							)}
 							{field.description && (
 								<FieldDescription>{field.description}</FieldDescription>

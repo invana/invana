@@ -39,7 +39,7 @@ class SqlConnectionSettings(BaseModel):
     username: str = Field(default="postgres", title="Username", description="A role that can read; it needs no writes.")
     password: SecretStr = Field(title="Password", description="The role's password.")
     ssl: Literal["disable", "prefer", "require", "verify-full"] = Field(
-        default="prefer", title="SSL", description="disable, prefer, require or verify-full"
+        default="prefer", title="SSL", description="prefer tries SSL first; verify-full also checks the certificate."
     )
 
 

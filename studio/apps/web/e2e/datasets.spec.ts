@@ -20,7 +20,8 @@ test("an admin adds PostgreSQL from the catalog, checks it, saves it, opens Data
 	await settings.getByLabel("Port").fill("5433");
 	await settings.getByLabel("Database").fill("e2e");
 	await settings.getByLabel("Password", { exact: true }).fill("testpassword");
-	await settings.getByLabel("SSL").fill("disable");
+	await settings.getByLabel("SSL").click();
+	await page.getByRole("option", { name: "disable" }).click();
 	await settings.getByRole("button", { name: "Check", exact: true }).click();
 	await expect(
 		settings.getByRole("status").filter({ hasText: "Connected" }),
