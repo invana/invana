@@ -25,6 +25,7 @@ and for drift::
 
     profiles = await graph.profile("airport", ("code", "runways"))   # ValueProfile per key
     joins = await graph.joins(["route"])                              # Join(type, source, target)
+    codes = await graph.distinct_values("airport", "code")            # for an anchor stitch's match count
 """
 
 import re
@@ -247,6 +248,10 @@ class GraphConnector(Connector):
     @abstractmethod
     async def joins(self, types: list[str]) -> list[Join]:
         """Which labels each relationship type joins, from up to ``PROFILE_SAMPLE`` relationships per type."""
+
+    @abstractmethod
+    async def distinct_values(self, label: str, key: str) -> list[Any]:
+        """Up to ``PROFILE_SAMPLE`` distinct values of ``key`` on ``label``, as plain JSON values."""
 
     @abstractmethod
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:

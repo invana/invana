@@ -24,7 +24,8 @@ export function GlobalModelPage() {
 	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
 	const [adding, setAdding] = useState(false);
 	const models = board.data?.models ?? [];
-	const data = useMemo(() => globalBoard(models), [models]);
+	const stitches = board.data?.stitches ?? [];
+	const data = useMemo(() => globalBoard(models, stitches), [models, stitches]);
 
 	if (board.isPending)
 		return (

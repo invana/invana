@@ -10,6 +10,7 @@ import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GraphsPage } from "@/model/GraphsPage";
 import { ModelNav } from "@/model/ModelNav";
 import { ModelPage } from "@/model/ModelPage";
+import { StitchesPage } from "@/model/StitchesPage";
 import { TypePage } from "@/model/TypePage";
 import { Home } from "./Home";
 import { Shell, type ShellHandle } from "./Shell";
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
 						children: [
 							{ index: true, element: <GlobalModelPage /> },
 							{ path: "database", element: <DatabasePage /> },
+							{ path: "stitches", element: <StitchesPage /> },
 							{ path: "models/:model", element: <ModelPage /> },
 							{ path: "models/:model/types/:type", element: <TypePage /> },
 						],

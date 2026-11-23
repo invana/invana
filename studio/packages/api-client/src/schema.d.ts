@@ -875,6 +875,94 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/stitches": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Stitches
+		 * @description Every stitch in the Graph, active and removed.
+		 */
+		get: operations["stitches_api_graphs__graph__stitches_get"];
+		put?: never;
+		/**
+		 * Declare
+		 * @description Declare a stitch; it is active at once.
+		 */
+		post: operations["declare_api_graphs__graph__stitches_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/stitches/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Stitch Check
+		 * @description What a stitch would join: matching values for an anchor, whether the data holds a relationship.
+		 */
+		post: operations["stitch_check_api_graphs__graph__stitches_check_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/stitches/suggestions": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Stitch Suggestions
+		 * @description Anchors the data suggests: key properties in two models whose sampled values overlap.
+		 */
+		get: operations["stitch_suggestions_api_graphs__graph__stitches_suggestions_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/stitches/{stitch_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Remove Stitch
+		 * @description Delete a stitch.
+		 */
+		delete: operations["remove_stitch_api_graphs__graph__stitches__stitch_id__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change Stitch
+		 * @description Rename a relationship stitch, or change whether queries may cross it.
+		 */
+		patch: operations["change_stitch_api_graphs__graph__stitches__stitch_id__patch"];
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -999,13 +1087,20 @@ export interface components {
 		 * @description What Studio may offer on a connection.
 		 * @enum {string}
 		 */
-		Capability: "check" | "schema" | "sample" | "neighbours" | "indexes";
+		Capability:
+			| "check"
+			| "schema"
+			| "sample"
+			| "neighbours"
+			| "indexes"
+			| "tools"
+			| "call";
 		/**
 		 * Category
 		 * @description Which kind of source a connector reaches.
 		 * @enum {string}
 		 */
-		Category: "graph-database";
+		Category: "graph-database" | "tools";
 		/**
 		 * Change
 		 * @description One difference between two versions.
@@ -1341,11 +1436,13 @@ export interface components {
 		};
 		/**
 		 * GlobalModelOut
-		 * @description Every model's active version, for the global model board.
+		 * @description Every model's active version and the active stitches, for the global model board.
 		 */
 		GlobalModelOut: {
 			/** Models */
 			models: components["schemas"]["ModelOut"][];
+			/** Stitches */
+			stitches: components["schemas"]["StitchOut"][];
 		};
 		/**
 		 * GraphIn
@@ -1711,7 +1808,7 @@ export interface components {
 			 * Rule
 			 * @enum {string}
 			 */
-			rule: "unique" | "required" | "min" | "max" | "values";
+			rule: "unique" | "required" | "min" | "max" | "values" | "stitch";
 			/** Count */
 			count: number;
 			/** Refuses */
@@ -1777,7 +1874,7 @@ export interface components {
 		 * @description The query language a connector speaks.
 		 * @enum {string}
 		 */
-		Protocol: "cypher" | "gremlin";
+		Protocol: "cypher" | "gremlin" | "mcp" | "http" | "smtp";
 		/**
 		 * PublishIn
 		 * @description How to publish the draft.
@@ -1868,6 +1965,110 @@ export interface components {
 			description: string;
 		};
 		/**
+		 * StitchCheck
+		 * @description What a stitch would join in the data.
+		 */
+		StitchCheck: {
+			/** Matched */
+			matched?: number | null;
+			/** From Sampled */
+			from_sampled?: number | null;
+			/** To Sampled */
+			to_sampled?: number | null;
+			/** Holds */
+			holds?: boolean | null;
+		};
+		/**
+		 * StitchIn
+		 * @description A stitch to declare, its ends by model and node type name.
+		 */
+		StitchIn: {
+			kind: components["schemas"]["StitchKind"];
+			/** From Model */
+			from_model: string;
+			/** From Type */
+			from_type: string;
+			/** To Model */
+			to_model: string;
+			/** To Type */
+			to_type: string;
+			/** From Property */
+			from_property?: string | null;
+			/** To Property */
+			to_property?: string | null;
+			/** @default exact */
+			match: components["schemas"]["StitchMatch"];
+			/** Name */
+			name?: string | null;
+			/** Type */
+			type?: string | null;
+			/**
+			 * Crossable
+			 * @default true
+			 */
+			crossable: boolean;
+		};
+		/**
+		 * StitchKind
+		 * @description What a stitch says about its ends.
+		 * @enum {string}
+		 */
+		StitchKind: "anchor" | "relationship";
+		/**
+		 * StitchMatch
+		 * @description How an anchor compares its property values.
+		 * @enum {string}
+		 */
+		StitchMatch: "exact" | "case_insensitive";
+		/**
+		 * StitchOut
+		 * @description A stitch, its ends by model and node type name.
+		 */
+		StitchOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			kind: components["schemas"]["StitchKind"];
+			/** From Model */
+			from_model: string;
+			/** From Type */
+			from_type: string;
+			/** To Model */
+			to_model: string;
+			/** To Type */
+			to_type: string;
+			/** From Property */
+			from_property: string | null;
+			/** To Property */
+			to_property: string | null;
+			match: components["schemas"]["StitchMatch"] | null;
+			/** Name */
+			name: string | null;
+			/** Type */
+			type: string | null;
+			/** Crossable */
+			crossable: boolean;
+			state: components["schemas"]["StitchState"];
+		};
+		/**
+		 * StitchPatch
+		 * @description What to change on a stitch; a field left out stays.
+		 */
+		StitchPatch: {
+			/** Name */
+			name?: string | null;
+			/** Crossable */
+			crossable?: boolean | null;
+		};
+		/**
+		 * StitchState
+		 * @description Whether both ends are still in their models' active versions.
+		 * @enum {string}
+		 */
+		StitchState: "active" | "removed";
+		/**
 		 * StoredCheck
 		 * @description A check of a saved connection, and when it ran.
 		 */
@@ -1895,6 +2096,30 @@ export interface components {
 			nodes: components["schemas"]["Node"][];
 			/** Edges */
 			edges: components["schemas"]["Edge"][];
+		};
+		/**
+		 * Suggestion
+		 * @description An anchor the data suggests: two key properties whose sampled values overlap.
+		 */
+		Suggestion: {
+			/** From Model */
+			from_model: string;
+			/** From Type */
+			from_type: string;
+			/** From Property */
+			from_property: string;
+			/** To Model */
+			to_model: string;
+			/** To Type */
+			to_type: string;
+			/** To Property */
+			to_property: string;
+			/** Matched */
+			matched: number;
+			/** From Sampled */
+			from_sampled: number;
+			/** To Sampled */
+			to_sampled: number;
 		};
 		/**
 		 * TokenOut
@@ -3658,6 +3883,204 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["GlobalModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stitches_api_graphs__graph__stitches_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StitchOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	declare_api_graphs__graph__stitches_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StitchIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StitchOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stitch_check_api_graphs__graph__stitches_check_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StitchIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StitchCheck"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stitch_suggestions_api_graphs__graph__stitches_suggestions_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Suggestion"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_stitch_api_graphs__graph__stitches__stitch_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				stitch_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_stitch_api_graphs__graph__stitches__stitch_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				stitch_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StitchPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StitchOut"];
 				};
 			};
 			/** @description Validation Error */

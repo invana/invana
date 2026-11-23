@@ -64,6 +64,7 @@ export const modelKeys = {
 		["graphs", graph, "models", model] as const,
 	global: (graph: string) => ["graphs", graph, "global-model"] as const,
 	drift: (graph: string) => ["graphs", graph, "database"] as const,
+	stitches: (graph: string) => ["graphs", graph, "stitches"] as const,
 };
 
 const path = (graph: string, model?: string) => ({
@@ -172,6 +173,9 @@ export function useCreateModel(graph: string) {
 }
 
 export type FromData = components["schemas"]["FromDataOut"];
+export type StitchInfo = components["schemas"]["StitchOut"];
+export type StitchInput = components["schemas"]["StitchIn"];
+export type StitchSuggestion = components["schemas"]["Suggestion"];
 
 /** A new model drafted from picked labels; each choice comes back with a reason, shown once. */
 export function useDraftFromData(graph: string) {
@@ -426,6 +430,77 @@ export function useAdopt(graph: string) {
 		onSuccess: (model) => {
 			settle(queries, graph, model);
 			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) });
+		},
+	});
+}
+
+// ── stitches ────────────────────────────────────────────────────────────────
+
+export function useStitches(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.stitches(graph),
+		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/stitches", path(graph))),
+	});
+}
+
+/** Anchors the data suggests; reads values from the database, so only when asked. */
+export function useStitchSuggestions(graph: string, enabled: boolean) {
+	return useQuery({
+		queryKey: [...modelKeys.stitches(graph), "suggestions"],
+		enabled,
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}/stitches/suggestions", path(graph))),
+	});
+}
+
+/** What a stitch would join, before it is declared. */
+export function useStitchCheck(graph: string) {
+	return useMutation({
+		mutationFn: (body: StitchInput) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/stitches/check", {
+					...path(graph),
+					body,
+				}),
+			),
+	});
+}
+
+export type StitchEdit =
+	| { op: "declare"; body: StitchInput }
+	| { op: "change"; id: string; body: { name?: string; crossable?: boolean } }
+	| { op: "delete"; id: string };
+
+/** Declare, change or delete a stitch; the list and the board refetch. */
+export function useStitch(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: async (edit: StitchEdit) => {
+			const at = (id: string) => ({
+				params: { path: { graph, stitch_id: id } },
+			});
+			if (edit.op === "declare")
+				return unwrap(
+					api.POST("/api/graphs/{graph}/stitches", {
+						...path(graph),
+						body: edit.body,
+					}),
+				);
+			if (edit.op === "change")
+				return unwrap(
+					api.PATCH("/api/graphs/{graph}/stitches/{stitch_id}", {
+						...at(edit.id),
+						body: edit.body,
+					}),
+				);
+			await unwrap(
+				api.DELETE("/api/graphs/{graph}/stitches/{stitch_id}", at(edit.id)),
+			);
+			return null;
+		},
+		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: modelKeys.stitches(graph) });
+			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
 		},
 	});
 }

@@ -1,11 +1,11 @@
 /**
  * The Model product's left section: the open Graph (and a switch to another),
- * the global model, the Database page with the Graph's drift count, and every
+ * the global model, the Stitches page, the Database page with the Graph's drift count, and every
  * model with its version state and drift count. Admins add a model from here.
  */
 import { Badge, Button, cn, Eyebrow, Spinner } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { ChevronsUpDown, Database, Network, Plus } from "lucide-react";
+import { Cable, ChevronsUpDown, Database, Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { hueOf } from "./board";
@@ -51,6 +51,13 @@ export function ModelNav() {
 				>
 					<Network className="size-3.5 text-muted-foreground" />
 					Global model
+				</NavLink>
+				<NavLink
+					to={modelPaths.stitches(graph)}
+					className={({ isActive }) => cn(row, isActive && active)}
+				>
+					<Cable className="size-3.5 text-muted-foreground" />
+					Stitches
 				</NavLink>
 				<NavLink
 					to={modelPaths.database(graph)}

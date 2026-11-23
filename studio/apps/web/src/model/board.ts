@@ -12,7 +12,7 @@
  */
 import { SCHEMA_FRAME_TYPE } from "@invana/canvas-ui";
 import type { GraphData } from "@invana/graph";
-import type { ModelInfo, VersionContent } from "./queries";
+import type { ModelInfo, StitchInfo, VersionContent } from "./queries";
 
 /** The id a node type has on the board. */
 export const typeId = (model: string, type: string) => `${model}.${type}`;
@@ -65,8 +65,14 @@ function typesOf(
 	return { nodes, edges } as unknown as GraphData;
 }
 
-/** Every model framed, for the global model. */
-export function globalBoard(models: ModelInfo[]): GraphData {
+/** How a stitch is drawn: dashed, the only edges that cross frames. */
+const STITCH_DASH = [6, 4];
+
+/** Every model framed, for the global model, with the stitches between them. */
+export function globalBoard(
+	models: ModelInfo[],
+	stitches: StitchInfo[] = [],
+): GraphData {
 	const all: GraphData = { nodes: [], edges: [] } as unknown as GraphData;
 	for (const model of models) {
 		const version = drawnVersion(model);
@@ -80,6 +86,19 @@ export function globalBoard(models: ModelInfo[]): GraphData {
 		all.nodes.push(...part.nodes);
 		all.edges.push(...part.edges);
 	}
+	for (const s of stitches)
+		all.edges.push({
+			id: `stitch:${s.id}`,
+			type:
+				s.kind === "anchor" ? `${s.from_property} = ${s.to_property}` : s.name,
+			source: typeId(s.from_model, s.from_type),
+			target: typeId(s.to_model, s.to_type),
+			style: { strokeDashArray: STITCH_DASH },
+			data: {
+				kind: "edge",
+				rows: [{ label: "kind", value: `${s.kind} stitch` }],
+			},
+		} as never);
 	return all;
 }
 

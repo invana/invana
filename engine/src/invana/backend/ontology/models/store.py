@@ -203,6 +203,16 @@ async def require_draft(session: AsyncSession, model: Model) -> ModelVersion:
     return draft
 
 
+async def actives(session: AsyncSession, graph: Graph) -> list[tuple[Model, Content]]:
+    """Every model of ``graph`` that has an active version, with its content."""
+    found = []
+    for model in await list_models(session, graph):
+        version = await active_version(session, model)
+        if version is not None:
+            found.append((model, await version_content(session, version)))
+    return found
+
+
 async def version_content(session: AsyncSession, version: ModelVersion) -> Content:
     """A version's node and edge types, by name."""
     nodes = await session.scalars(select(NodeType).where(NodeType.version_id == version.id).order_by(NodeType.name))

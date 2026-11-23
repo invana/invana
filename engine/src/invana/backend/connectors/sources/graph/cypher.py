@@ -192,6 +192,14 @@ class CypherConnector(GraphConnector):
             found += [Join(type=name, source=r["s"], target=r["t"]) for r in records]
         return found
 
+    async def distinct_values(self, label: str, key: str) -> list[Any]:
+        value = f"n.{quote(key)}"
+        records = await self.run(
+            f"MATCH (n:{quote(label)}) WHERE {value} IS NOT NULL RETURN DISTINCT {value} AS v LIMIT $limit",
+            limit=PROFILE_SAMPLE,
+        )
+        return [plain(r["v"]) for r in records]
+
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
         held = " AND ".join(f"n.{quote(k)} IS NOT NULL" for k in keys)
         values = ", ".join(f"n.{quote(k)}" for k in keys)

@@ -2804,6 +2804,329 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/stitches": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Stitches",
+				"description": "Every stitch in the Graph, active and removed.",
+				"operationId": "stitches_api_graphs__graph__stitches_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/StitchOut"
+									},
+									"title": "Response Stitches Api Graphs  Graph  Stitches Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Declare",
+				"description": "Declare a stitch; it is active at once.",
+				"operationId": "declare_api_graphs__graph__stitches_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StitchIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StitchOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/stitches/check": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Stitch Check",
+				"description": "What a stitch would join: matching values for an anchor, whether the data holds a relationship.",
+				"operationId": "stitch_check_api_graphs__graph__stitches_check_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StitchIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StitchCheck"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/stitches/suggestions": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Stitch Suggestions",
+				"description": "Anchors the data suggests: key properties in two models whose sampled values overlap.",
+				"operationId": "stitch_suggestions_api_graphs__graph__stitches_suggestions_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Suggestion"
+									},
+									"title": "Response Stitch Suggestions Api Graphs  Graph  Stitches Suggestions Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/stitches/{stitch_id}": {
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Change Stitch",
+				"description": "Rename a relationship stitch, or change whether queries may cross it.",
+				"operationId": "change_stitch_api_graphs__graph__stitches__stitch_id__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "stitch_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Stitch Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StitchPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StitchOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Remove Stitch",
+				"description": "Delete a stitch.",
+				"operationId": "remove_stitch_api_graphs__graph__stitches__stitch_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "stitch_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Stitch Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -3082,13 +3405,21 @@
 			},
 			"Capability": {
 				"type": "string",
-				"enum": ["check", "schema", "sample", "neighbours", "indexes"],
+				"enum": [
+					"check",
+					"schema",
+					"sample",
+					"neighbours",
+					"indexes",
+					"tools",
+					"call"
+				],
 				"title": "Capability",
 				"description": "What Studio may offer on a connection."
 			},
 			"Category": {
 				"type": "string",
-				"enum": ["graph-database"],
+				"enum": ["graph-database", "tools"],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
 			},
@@ -3903,12 +4234,19 @@
 						},
 						"type": "array",
 						"title": "Models"
+					},
+					"stitches": {
+						"items": {
+							"$ref": "#/components/schemas/StitchOut"
+						},
+						"type": "array",
+						"title": "Stitches"
 					}
 				},
 				"type": "object",
-				"required": ["models"],
+				"required": ["models", "stitches"],
 				"title": "GlobalModelOut",
-				"description": "Every model's active version, for the global model board."
+				"description": "Every model's active version and the active stitches, for the global model board."
 			},
 			"GraphIn": {
 				"properties": {
@@ -4656,7 +4994,7 @@
 					},
 					"rule": {
 						"type": "string",
-						"enum": ["unique", "required", "min", "max", "values"],
+						"enum": ["unique", "required", "min", "max", "values", "stitch"],
 						"title": "Rule"
 					},
 					"count": {
@@ -4765,7 +5103,7 @@
 			},
 			"Protocol": {
 				"type": "string",
-				"enum": ["cypher", "gremlin"],
+				"enum": ["cypher", "gremlin", "mcp", "http", "smtp"],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},
@@ -4888,6 +5226,291 @@
 				"title": "Starter",
 				"description": "A starter, as listed."
 			},
+			"StitchCheck": {
+				"properties": {
+					"matched": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Matched"
+					},
+					"from_sampled": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "From Sampled"
+					},
+					"to_sampled": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "To Sampled"
+					},
+					"holds": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Holds"
+					}
+				},
+				"type": "object",
+				"title": "StitchCheck",
+				"description": "What a stitch would join in the data."
+			},
+			"StitchIn": {
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/StitchKind"
+					},
+					"from_model": {
+						"type": "string",
+						"title": "From Model"
+					},
+					"from_type": {
+						"type": "string",
+						"title": "From Type"
+					},
+					"to_model": {
+						"type": "string",
+						"title": "To Model"
+					},
+					"to_type": {
+						"type": "string",
+						"title": "To Type"
+					},
+					"from_property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "From Property"
+					},
+					"to_property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "To Property"
+					},
+					"match": {
+						"$ref": "#/components/schemas/StitchMatch",
+						"default": "exact"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"crossable": {
+						"type": "boolean",
+						"title": "Crossable",
+						"default": true
+					}
+				},
+				"type": "object",
+				"required": ["kind", "from_model", "from_type", "to_model", "to_type"],
+				"title": "StitchIn",
+				"description": "A stitch to declare, its ends by model and node type name."
+			},
+			"StitchKind": {
+				"type": "string",
+				"enum": ["anchor", "relationship"],
+				"title": "StitchKind",
+				"description": "What a stitch says about its ends."
+			},
+			"StitchMatch": {
+				"type": "string",
+				"enum": ["exact", "case_insensitive"],
+				"title": "StitchMatch",
+				"description": "How an anchor compares its property values."
+			},
+			"StitchOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/StitchKind"
+					},
+					"from_model": {
+						"type": "string",
+						"title": "From Model"
+					},
+					"from_type": {
+						"type": "string",
+						"title": "From Type"
+					},
+					"to_model": {
+						"type": "string",
+						"title": "To Model"
+					},
+					"to_type": {
+						"type": "string",
+						"title": "To Type"
+					},
+					"from_property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "From Property"
+					},
+					"to_property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "To Property"
+					},
+					"match": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StitchMatch"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"crossable": {
+						"type": "boolean",
+						"title": "Crossable"
+					},
+					"state": {
+						"$ref": "#/components/schemas/StitchState"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"kind",
+					"from_model",
+					"from_type",
+					"to_model",
+					"to_type",
+					"from_property",
+					"to_property",
+					"match",
+					"name",
+					"type",
+					"crossable",
+					"state"
+				],
+				"title": "StitchOut",
+				"description": "A stitch, its ends by model and node type name."
+			},
+			"StitchPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"crossable": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crossable"
+					}
+				},
+				"type": "object",
+				"title": "StitchPatch",
+				"description": "What to change on a stitch; a field left out stays."
+			},
+			"StitchState": {
+				"type": "string",
+				"enum": ["active", "removed"],
+				"title": "StitchState",
+				"description": "Whether both ends are still in their models' active versions."
+			},
 			"StoredCheck": {
 				"properties": {
 					"ok": {
@@ -4959,6 +5582,60 @@
 				"required": ["nodes", "edges"],
 				"title": "Subgraph",
 				"description": "Some nodes and the edges among them."
+			},
+			"Suggestion": {
+				"properties": {
+					"from_model": {
+						"type": "string",
+						"title": "From Model"
+					},
+					"from_type": {
+						"type": "string",
+						"title": "From Type"
+					},
+					"from_property": {
+						"type": "string",
+						"title": "From Property"
+					},
+					"to_model": {
+						"type": "string",
+						"title": "To Model"
+					},
+					"to_type": {
+						"type": "string",
+						"title": "To Type"
+					},
+					"to_property": {
+						"type": "string",
+						"title": "To Property"
+					},
+					"matched": {
+						"type": "integer",
+						"title": "Matched"
+					},
+					"from_sampled": {
+						"type": "integer",
+						"title": "From Sampled"
+					},
+					"to_sampled": {
+						"type": "integer",
+						"title": "To Sampled"
+					}
+				},
+				"type": "object",
+				"required": [
+					"from_model",
+					"from_type",
+					"from_property",
+					"to_model",
+					"to_type",
+					"to_property",
+					"matched",
+					"from_sampled",
+					"to_sampled"
+				],
+				"title": "Suggestion",
+				"description": "An anchor the data suggests: two key properties whose sampled values overlap."
 			},
 			"TokenOut": {
 				"properties": {

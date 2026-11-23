@@ -30,3 +30,10 @@ class PublishPrecheckFailed(ValidationFailed):
 
     code = "publish.precheck_failed"
     title = "Data breaks a constraint"
+
+
+class StitchInvalid(ValidationFailed):
+    """A stitch cannot be declared as asked; the detail says why."""
+
+    code = "stitch.invalid"
+    title = "Stitch not valid"

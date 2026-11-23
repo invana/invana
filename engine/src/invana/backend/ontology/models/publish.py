@@ -8,7 +8,8 @@ succeeds; when one fails it stays a draft and the error says what was applied.
 On a connector without the ``indexes`` capability nothing in the database
 changes and the indexes stay declared.
 
-Before any change, the data is counted against the draft: a uniqueness
+A stitch whose end the published version no longer has is marked removed;
+the draft check says so first. Before any change, the data is counted against the draft: a uniqueness
 constraint publish would create over values that already repeat refuses the
 publish; a ``required``, ``min``, ``max`` or allowed-values rule that is new or
 changed on a node type, which the database never enforces, only warns::
@@ -49,6 +50,7 @@ from invana.backend.ontology.models.base import (
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
 from invana.backend.ontology.models.validate import Issue, validate_content
+from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by
 
 
 class IndexPlan(BaseModel):
@@ -59,7 +61,7 @@ class IndexPlan(BaseModel):
     drop: list[IndexInfo] = []  # asked for by the active version, no longer by the draft, present in the database
 
 
-Rule = Literal["unique", "required", "min", "max", "values"]
+Rule = Literal["unique", "required", "min", "max", "values", "stitch"]
 
 
 class Precheck(BaseModel):
@@ -196,12 +198,22 @@ async def check_draft(session: AsyncSession, model: Model, connector: GraphConne
     draft_content = await version_content(session, draft)
     active_content = await version_content(session, active) if active else None
     plan = await plan_indexes(draft_content, active_content, connector)
+    dropped = [
+        Precheck(
+            where=f"{s.from_model}.{s.from_type} → {s.to_model}.{s.to_type}",
+            rule="stitch",
+            count=1,
+            refuses=False,
+            message=f"The {s.kind.value} stitch {s.from_type} → {s.to_type} is removed: an end leaves {model.name}.",
+        )
+        for s in await stitches_dropped_by(session, model, draft_content)
+    ]
     return DraftCheck(
         number=draft.number,
         staged=diff(active_content, draft_content),
         issues=validate_content(draft_content),
         indexes=plan,
-        prechecks=await precheck(draft_content, active_content, plan, connector),
+        prechecks=await precheck(draft_content, active_content, plan, connector) + dropped,
     )
 
 
@@ -250,6 +262,7 @@ async def publish(
     draft.published_at = utcnow()
     draft.published_by = publisher_id
     await session.flush()
+    await remove_dropped_stitches(session, model, draft_content)
     return draft
 
 

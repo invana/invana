@@ -261,3 +261,73 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
     assert {(f["kind"], f["where"]) for f in findings if f["kind"] == "range.unfit"} == {
         ("range.unfit", "Port.runways")
     }
+
+
+def _ports_and_hubs(client: TestClient, admin: dict[str, str]) -> str:
+    """Two published models over the test Neo4j, Ports and Hubs, drafted from the data."""
+    graph = _graph(client, admin, "neo4j", NEO4J)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query(
+            "CREATE (:Port {code: 'DXB'}), (p:Port {code: 'LHR'})-[:SERVES]->(:Hub {iata: 'LHR'}), (:Hub {iata: 'JFK'})"
+        )
+    for name, label in (("Ports", "Port"), ("Hubs", "Hub")):
+        client.post(f"{graph}/models/draft-from-data", json={"name": name, "labels": [label]}, headers=admin)
+        assert client.post(f"{graph}/models/{name}/publish", json={}, headers=admin).status_code == 200
+    return graph
+
+
+ANCHOR = {
+    "kind": "anchor",
+    "from_model": "Ports",
+    "from_type": "Port",
+    "from_property": "code",
+    "to_model": "Hubs",
+    "to_type": "Hub",
+    "to_property": "iata",
+}
+SERVES = {"kind": "relationship", "from_model": "Ports", "from_type": "Port", "to_model": "Hubs", "to_type": "Hub"}
+
+
+def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_removes_them(
+    client: TestClient, admin: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, admin)
+
+    check = client.post(f"{graph}/stitches/check", json=ANCHOR, headers=admin).json()
+    suggested = client.get(f"{graph}/stitches/suggestions", headers=admin).json()
+    anchor = client.post(f"{graph}/stitches", json=ANCHOR, headers=admin)
+    serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=admin)
+    board = client.get(f"{graph}/global-model", headers=admin).json()["stitches"]
+    client.post(f"{graph}/models/Hubs/draft", headers=admin)
+    hubs = client.get(f"{graph}/models/Hubs", headers=admin).json()
+    hub_key = hubs["draft_version"]["node_types"][0]["key"]
+    client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=admin)
+    warned = client.get(f"{graph}/models/Hubs/draft/check", headers=admin).json()["prechecks"]
+    client.post(f"{graph}/models/Hubs/publish", json={}, headers=admin)
+    after = client.get(f"{graph}/stitches", headers=admin).json()
+
+    assert check == {"matched": 1, "from_sampled": 2, "to_sampled": 2, "holds": None}
+    assert [({s["from_type"], s["to_type"]}, s["matched"]) for s in suggested] == [({"Port", "Hub"}, 1)]
+    assert (anchor.status_code, serves.status_code) == (201, 201)
+    assert serves.json()["name"] == "SERVES"
+    assert len(board) == 2
+    assert [w["rule"] for w in warned if w["rule"] == "stitch"] == ["stitch", "stitch"]
+    assert [s["state"] for s in after] == ["removed", "removed"]
+
+
+def test_a_stitch_inside_one_model_to_a_missing_type_or_not_in_the_data_is_refused(
+    client: TestClient, admin: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, admin)
+
+    refused = [
+        client.post(f"{graph}/stitches", json=body, headers=admin)
+        for body in (
+            {**ANCHOR, "to_model": "Ports", "to_type": "Port", "to_property": "code"},
+            {**ANCHOR, "to_type": "Harbour"},
+            {**SERVES, "type": "FLIES_TO"},
+        )
+    ]
+
+    assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "stitch.invalid")] * 3
+    assert "no FLIES_TO relationships" in refused[2].json()["detail"]

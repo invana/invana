@@ -249,6 +249,7 @@ def test_values_are_profiled_and_joins_listed(places: str) -> None:
         lambda c: c.profile(LABEL, ("code", "runways", "absent")),
         lambda c: c.joins(["IX_ROUTE"]),
     )
+    (codes,) = _counts(places, lambda c: c.distinct_values(LABEL, "code"))
 
     assert profiles == [
         ValueProfile(key="code", types={"string": 3}, distinct=2, empty=1, sampled=4),
@@ -256,3 +257,4 @@ def test_values_are_profiled_and_joins_listed(places: str) -> None:
         ValueProfile(key="absent", types={}, distinct=0, empty=4, sampled=4),
     ]
     assert joins == [Join(type="IX_ROUTE", source=LABEL, target=LABEL)]
+    assert sorted(codes) == ["DXB", "LHR"]

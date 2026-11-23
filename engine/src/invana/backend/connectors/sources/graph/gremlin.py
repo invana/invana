@@ -199,6 +199,10 @@ class GremlinConnector(GraphConnector):
 
         return await self.run(read)
 
+    async def distinct_values(self, label: str, key: str) -> list[Any]:
+        values = await self.run(lambda g: g.V().has_label(label).values(key).dedup().limit(PROFILE_SAMPLE).to_list())
+        return [plain(v) for v in values]
+
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
         def read(g: GraphTraversalSource) -> list[int]:
             held = g.V().has_label(label)

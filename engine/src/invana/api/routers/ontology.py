@@ -53,6 +53,20 @@ from invana.backend.ontology.models.store import (
     update_node_type,
     version_content,
 )
+from invana.backend.ontology.stitches import (
+    StitchCheck,
+    StitchIn,
+    StitchOut,
+    StitchPatch,
+    StitchState,
+    Suggestion,
+    check_stitch,
+    declare_stitch,
+    delete_stitch,
+    list_stitches,
+    suggest_anchors,
+    update_stitch,
+)
 from invana.backend.ontology.templates.base import Starter, load_starter, starters
 
 router = APIRouter(prefix="/api/graphs/{graph}", tags=["ontology"])
@@ -189,9 +203,10 @@ class AdoptIn(BaseModel):
 
 
 class GlobalModelOut(BaseModel):
-    """Every model's active version, for the global model board."""
+    """Every model's active version and the active stitches, for the global model board."""
 
     models: list[ModelOut]
+    stitches: list[StitchOut]
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -601,4 +616,64 @@ async def global_model(graph: str, _: CurrentPrincipal, database: DatabaseDep) -
     """Every model with its active version and draft, for the board."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return GlobalModelOut(models=[await _model_out(session, m) for m in await list_models(session, g)])
+        return GlobalModelOut(
+            models=[await _model_out(session, m) for m in await list_models(session, g)],
+            stitches=[s for s in await list_stitches(session, g) if s.state is StitchState.ACTIVE],
+        )
+
+
+# ── stitches ────────────────────────────────────────────────────────────────
+
+
+@router.get("/stitches")
+async def stitches(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[StitchOut]:
+    """Every stitch in the Graph, active and removed."""
+    async with database.session() as session:
+        return await list_stitches(session, await get_graph(session, graph))
+
+
+@router.post("/stitches/check")
+async def stitch_check(
+    graph: str, body: StitchIn, request: Request, _: AdminPrincipal, database: DatabaseDep
+) -> StitchCheck:
+    """What a stitch would join: matching values for an anchor, whether the data holds a relationship."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await check_stitch(session, g, await _require_connector(request, session, g), body)
+
+
+@router.get("/stitches/suggestions")
+async def stitch_suggestions(
+    graph: str, request: Request, _: CurrentPrincipal, database: DatabaseDep
+) -> list[Suggestion]:
+    """Anchors the data suggests: key properties in two models whose sampled values overlap."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await suggest_anchors(session, g, await _require_connector(request, session, g))
+
+
+@router.post("/stitches", status_code=status.HTTP_201_CREATED)
+async def declare(
+    graph: str, body: StitchIn, request: Request, principal: AdminPrincipal, database: DatabaseDep
+) -> StitchOut:
+    """Declare a stitch; it is active at once."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        connector = await _require_connector(request, session, g)
+        return await declare_stitch(session, g, connector, body, created_by=principal.user_id)
+
+
+@router.patch("/stitches/{stitch_id}")
+async def change_stitch(
+    graph: str, stitch_id: uuid.UUID, body: StitchPatch, _: AdminPrincipal, database: DatabaseDep
+) -> StitchOut:
+    """Rename a relationship stitch, or change whether queries may cross it."""
+    async with database.session() as session:
+        return await update_stitch(session, await get_graph(session, graph), stitch_id, body)
+
+
+@router.delete("/stitches/{stitch_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep) -> None:
+    """Delete a stitch."""
+    async with database.session() as session:
+        await delete_stitch(session, await get_graph(session, graph), stitch_id)

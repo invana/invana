@@ -48,7 +48,7 @@ from invana.backend.ontology.models.store import (
     ModelDraft,
     NodeTypeIn,
     NodeTypePatch,
-    active_version,
+    actives,
     check_model_name,
     create_model_from_draft,
     draft_version,
@@ -115,16 +115,6 @@ def _where(content: Content, index: IndexInfo) -> str:
             names = [p.name for p in t.properties if p.db_key in index.keys]
             return f"{t.name}.{', '.join(names or index.keys)}"
     return f"{index.label}({', '.join(index.keys)})"
-
-
-async def actives(session: AsyncSession, graph: Graph) -> list[tuple[Model, Content]]:
-    """Every model of ``graph`` that has an active version, with its content."""
-    found = []
-    for model in await list_models(session, graph):
-        version = await active_version(session, model)
-        if version is not None:
-            found.append((model, await version_content(session, version)))
-    return found
 
 
 def _type_findings(models: list[tuple[Model, Content]], schema: GraphSchema) -> list[Finding]:
