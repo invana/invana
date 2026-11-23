@@ -18,7 +18,7 @@ test("an admin adds PostgreSQL from the catalog, checks it, saves it, opens Data
 	await settings.getByLabel("Name", { exact: true }).fill(name);
 	await settings.getByLabel("Host").fill("localhost");
 	await settings.getByLabel("Port").fill("5433");
-	await settings.getByLabel("Database").fill("datasets");
+	await settings.getByLabel("Database").fill("e2e");
 	await settings.getByLabel("Password", { exact: true }).fill("testpassword");
 	await settings.getByLabel("SSL").fill("disable");
 	await settings.getByRole("button", { name: "Check", exact: true }).click();

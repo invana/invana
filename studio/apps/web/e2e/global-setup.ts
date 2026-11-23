@@ -65,23 +65,31 @@ function seedTestGraph() {
 	);
 }
 
+/** Its own database `e2e` in `postgres-test`, so the engine tests' `datasets` database holds only theirs. */
 function seedTestDatabase() {
-	execFileSync(
-		"docker",
-		[
-			"compose",
-			"exec",
-			"-T",
-			"postgres-test",
-			"psql",
-			"-U",
-			"postgres",
-			"-d",
-			"datasets",
-			"-c",
-			"DROP TABLE IF EXISTS public.e2e_people; CREATE TABLE public.e2e_people (name text); INSERT INTO public.e2e_people VALUES ('Ada'), ('Grace');",
-		],
-		{ cwd: repo, stdio: "pipe" },
+	const psql = (database: string, sql: string) =>
+		execFileSync(
+			"docker",
+			[
+				"compose",
+				"exec",
+				"-T",
+				"postgres-test",
+				"psql",
+				"-U",
+				"postgres",
+				"-d",
+				database,
+				"-Atc",
+				sql,
+			],
+			{ cwd: repo, stdio: "pipe" },
+		).toString();
+	if (!psql("postgres", "SELECT 1 FROM pg_database WHERE datname = 'e2e'"))
+		psql("postgres", "CREATE DATABASE e2e");
+	psql(
+		"e2e",
+		"DROP TABLE IF EXISTS public.e2e_people; CREATE TABLE public.e2e_people (name text); INSERT INTO public.e2e_people VALUES ('Ada'), ('Grace');",
 	);
 }
 
