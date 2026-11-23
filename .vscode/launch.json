@@ -25,7 +25,8 @@
       "cwd": "${workspaceFolder}/engine",
       "env": {
         "INVANA_TELEMETRY_ENABLED": "true",
-        "INVANA_TELEMETRY_OTLP_ENDPOINT": "http://localhost:4317"
+        "INVANA_TELEMETRY_OTLP_ENDPOINT": "http://localhost:4317",
+        "INVANA_EGRESS_ALLOW": "127.0.0.1,localhost"
       },
       "subProcess": true
     },
