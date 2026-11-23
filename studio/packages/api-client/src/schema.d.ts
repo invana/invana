@@ -2609,6 +2609,8 @@ export interface components {
 			title: string;
 			/** Context Tokens */
 			context_tokens?: number | null;
+			/** Loaded */
+			loaded?: boolean | null;
 			/**
 			 * Retired
 			 * @default false

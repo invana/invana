@@ -43,6 +43,7 @@ webhook = "invana.backend.connectors.sources.tools.builtin.webhook"
 s3 = "invana.backend.connectors.sources.datasets.builtin.s3"
 openai-compatible = "invana.backend.connectors.sources.llm.builtin.openai_compatible"
 ollama = "invana.backend.connectors.sources.llm.builtin.ollama"
+lmstudio = "invana.backend.connectors.sources.llm.builtin.lmstudio"
 anthropic = "invana.backend.connectors.sources.llm.builtin.anthropic"
 claude-agent-sdk = "invana.backend.connectors.sources.llm.builtin.claude_agent_sdk"
 

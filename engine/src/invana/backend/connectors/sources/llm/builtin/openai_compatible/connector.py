@@ -33,6 +33,9 @@ class OpenAiCompatibleConnector(LlmProvider):
     def _url(self, path: str) -> str:
         return f"{self.config.url.rstrip('/')}{path}"
 
+    def _chat_url(self) -> str:
+        return self._url("/chat/completions")
+
     def _headers(self) -> dict[str, str]:
         key = self.config.api_key.get_secret_value() if self.config.api_key else ""
         return {"Authorization": f"Bearer {key}"} if key else {}
@@ -53,9 +56,7 @@ class OpenAiCompatibleConnector(LlmProvider):
             "messages": [{"role": m.role, "content": m.text} for m in messages],
             "max_tokens": max_tokens,
         }
-        answer = await call_json(
-            self.manifest.title, "POST", self._url("/chat/completions"), headers=self._headers(), json=body
-        )
+        answer = await call_json(self.manifest.title, "POST", self._chat_url(), headers=self._headers(), json=body)
         choice = (answer.get("choices") or [{}])[0]
         usage = answer.get("usage") or {}
         return Generated(

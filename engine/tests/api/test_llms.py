@@ -50,7 +50,7 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
     stats = client.get(f"{connection}/stats", headers=admin).json()
     usage = client.get(f"{connection}/usage", headers=admin).json()
 
-    assert listed == [
+    assert [{k: v for k, v in llm.items() if k != "loaded"} for llm in listed] == [
         {
             "id": LLM,
             "title": LLM,
@@ -116,3 +116,26 @@ def test_the_anthropic_kinds_need_a_key_and_answer_with_one(kind: str) -> None:
     answer = asyncio.run(provider.generate("claude-haiku-5-5", [Message(role="user", text="Say hi.")], 64))
     assert any(llm.id == "claude-haiku-5-5" for llm in offered)
     assert answer.text and answer.tokens_in > 0 and answer.tokens_out > 0
+
+
+@pytest.mark.parametrize(
+    ("kind", "url", "key"),
+    [
+        ("lmstudio", os.environ.get("INVANA_TEST_LMSTUDIO_URL"), os.environ.get("INVANA_TEST_LMSTUDIO_TOKEN")),
+        (
+            "ollama",
+            "https://ollama.com" if os.environ.get("OLLAMA_API_KEY") else None,
+            os.environ.get("OLLAMA_API_KEY"),
+        ),
+    ],
+    ids=["lmstudio", "ollama-cloud"],
+)
+def test_lm_studio_and_ollama_cloud_list_their_llms_and_answer(kind: str, url: str | None, key: str | None) -> None:
+    if not url:
+        pytest.skip(f"no {kind} server to reach")
+    provider = connector_registry.get(kind).connector().from_values({"url": url, "api_key": key})
+    offered = asyncio.run(provider.llms())
+    assert offered and all(llm.context_tokens for llm in offered)
+    pick = next((llm for llm in offered if llm.loaded), offered[0])  # a loaded LLM answers without loading one
+    answer = asyncio.run(provider.generate(pick.id, [Message(role="user", text="Say hi.")], 512))
+    assert answer.tokens_in > 0 and answer.tokens_out > 0  # a reasoning LLM may spend a short limit thinking

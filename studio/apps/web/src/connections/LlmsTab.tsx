@@ -1,7 +1,8 @@
 /**
  * An LLM provider's LLMs: each with its exact version, context, **In use** and,
  * once in use, a switch per role, which admins change; the jobs it is the
- * default for; Retired when the provider no longer offers it. **Try** asks an
+ * default for; Loaded when it is in memory now (Ollama, LM Studio); Retired when
+ * the provider no longer offers it. **Try** asks an
  * LLM in use for the caller's role one question and shows the answer with the
  * tokens it took. Below, **Defaults**: the default LLM for each job, picked
  * from the LLMs in use on every provider. The engine records every call and
@@ -134,6 +135,7 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 										<div className="flex items-center gap-2">
 											<span className="font-medium">{llm.title}</span>
 											{llm.retired && <Badge tone="warning">Retired</Badge>}
+											{llm.loaded && <Badge tone="success">Loaded</Badge>}
 										</div>
 										{llm.title !== llm.id && (
 											<div className="text-muted-foreground">{llm.id}</div>

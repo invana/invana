@@ -1,6 +1,7 @@
-"""The LLM providers built into the engine: ``openai-compatible``, ``ollama``, ``anthropic``, ``claude-agent-sdk``.
+"""The LLM providers built into the engine.
 
-Each kind is a folder with its ``manifest.yaml``, registered by ``invana``'s own
-``pyproject.toml`` under ``invana.connectors`` like any package's, so listing
-them imports no connector code.
+``openai-compatible``, ``ollama``, ``lmstudio``, ``anthropic`` and
+``claude-agent-sdk``. Each kind is a folder with its ``manifest.yaml``,
+registered by ``invana``'s own ``pyproject.toml`` under ``invana.connectors``
+like any package's, so listing them imports no connector code.
 """

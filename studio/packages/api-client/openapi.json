@@ -7517,6 +7517,17 @@
 						],
 						"title": "Context Tokens"
 					},
+					"loaded": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Loaded"
+					},
 					"retired": {
 						"type": "boolean",
 						"title": "Retired",

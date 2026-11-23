@@ -1,0 +1,13 @@
+manifest: 1
+kind: lmstudio
+title: LM Studio
+summary: The LLMs an LM Studio server (0.4 or later) has downloaded, run on your own machine.
+category: llm-provider
+protocol: openai
+publisher: Invana
+released: 2026-11-24
+links:
+  docs: https://lmstudio.ai/docs/developer/rest
+address: url
+capabilities: [check, llms]
+connector: invana.backend.connectors.sources.llm.builtin.lmstudio.connector:LmStudioConnector

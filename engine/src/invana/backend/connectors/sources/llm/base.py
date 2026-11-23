@@ -43,6 +43,7 @@ class Llm(BaseModel):
     id: str  # the exact version, e.g. claude-opus-5-5
     title: str
     context_tokens: int | None = None  # null when the provider does not say
+    loaded: bool | None = None  # in memory now; null when the provider does not say
     retired: bool = False  # pinned here, but the provider no longer offers it
 
 
