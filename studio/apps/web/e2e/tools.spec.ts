@@ -3,7 +3,7 @@ import { E2E_ADMIN, E2E_PASSWORD } from "./account";
 
 const MCP_URL = "http://127.0.0.1:8199/mcp";
 
-test("an admin connects an MCP server, switches a tool on per role, tries it and returns to the defaults", async ({
+test("an admin connects an MCP server, signs in with OAuth, switches a tool on per role, tries it and returns to the defaults", async ({
 	page,
 }) => {
 	const name = `e2e-tools-${Date.now()}`;
@@ -20,7 +20,13 @@ test("an admin connects an MCP server, switches a tool on per role, tries it and
 	await settings.getByRole("button", { name: /^MCP server/ }).click();
 	await settings.getByLabel("Name", { exact: true }).fill(name);
 	await settings.getByLabel("URL").fill(MCP_URL);
-	await settings.getByLabel("Token").fill("test-token");
+	// The test server approves every sign-in: the window lands on the engine's callback and closes.
+	const window = page.waitForEvent("popup");
+	await settings.getByRole("button", { name: "Sign in", exact: true }).click();
+	await (await window).waitForEvent("close");
+	await expect(
+		settings.getByRole("status").filter({ hasText: "Signed in as 127.0.0.1" }),
+	).toBeVisible();
 	await settings.getByRole("button", { name: "Check", exact: true }).click();
 	await expect(
 		settings.getByRole("status").filter({ hasText: "Connected" }),

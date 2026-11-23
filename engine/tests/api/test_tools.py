@@ -10,21 +10,23 @@ import pytest
 from fastapi.testclient import TestClient
 
 from invana.backend.access.roles import Role
+from tests.api.sign_in import sign_in
 from tests.api.test_connections import NEO4J, _bearer
 from tests.conftest import Account
-from tests.mcp_server import MCP_TOKEN, start_mcp_server
+from tests.mcp_server import start_mcp_server
 
 
 @pytest.fixture
 def flights(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     monkeypatch.setenv("INVANA_EGRESS_ALLOW", "127.0.0.1")
-    url, stop = start_mcp_server()
-    yield url
-    stop()
+    server = start_mcp_server()
+    yield server.url
+    server.stop()
 
 
 def _connect(client: TestClient, admin: dict[str, str], url: str) -> str:
-    body = {"name": "flights", "kind": "mcp-server", "config": {"url": url, "token": MCP_TOKEN}}
+    pending = sign_in(client, admin, {"kind": "mcp-server", "url": url})
+    body = {"name": "flights", "kind": "mcp-server", "config": {"url": url}, "oauth_pending_id": pending}
     return f"/api/connections/{client.post('/api/connections', json=body, headers=admin).json()['id']}/tools"
 
 

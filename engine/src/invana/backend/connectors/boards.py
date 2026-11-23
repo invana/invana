@@ -38,6 +38,7 @@ class Family(StrEnum):
 FAMILY_OF = {
     Category.GRAPH_DATABASE: Family.GRAPH,
     Category.SQL_DATABASE: Family.DATASETS,
+    Category.DOCUMENT_DATABASE: Family.DATASETS,
     Category.FILES: Family.DATASETS,
     Category.TOOLS: Family.TOOLS,
 }

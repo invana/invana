@@ -22,6 +22,8 @@ export type ConnectionUsage = components["schemas"]["ConnectionUsage"];
 export type IndexInfo = components["schemas"]["IndexInfo"];
 export type BoardTab = "overview" | "usage";
 export type Dataset = components["schemas"]["Dataset"];
+export type SignInStart = components["schemas"]["StartOut"];
+export type SignInState = components["schemas"]["PendingOut"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -234,12 +236,18 @@ export function useSaveConnection() {
 			name: string;
 			kind: string;
 			config: Values;
+			/** A finished sign-in whose tokens the connection takes. */
+			oauthPendingId?: string | null;
 		}) =>
 			input.id
 				? unwrap(
 						api.PATCH("/api/connections/{connection_id}", {
 							params: { path: { connection_id: input.id } },
-							body: { name: input.name, config: input.config },
+							body: {
+								name: input.name,
+								config: input.config,
+								oauth_pending_id: input.oauthPendingId,
+							},
 						}),
 					)
 				: unwrap(
@@ -248,6 +256,7 @@ export function useSaveConnection() {
 								name: input.name,
 								kind: input.kind,
 								config: input.config,
+								oauth_pending_id: input.oauthPendingId,
 							},
 						}),
 					),
@@ -282,7 +291,9 @@ export function useCheck() {
 	const queries = useQueryClient();
 	return useMutation({
 		mutationFn: (
-			input: { id: string } | { kind: string; config: Values },
+			input:
+				| { id: string }
+				| { kind: string; config: Values; oauthPendingId?: string | null },
 		): Promise<ConnectionCheck> =>
 			"id" in input
 				? unwrap(
@@ -292,13 +303,81 @@ export function useCheck() {
 					)
 				: unwrap(
 						api.POST("/api/connectors/{kind}/check", {
-							params: { path: { kind: input.kind } },
+							params: {
+								path: { kind: input.kind },
+								query: { oauth_pending_id: input.oauthPendingId },
+							},
 							body: input.config,
 						}),
 					),
 		onSuccess: (_, input) => {
 			if ("id" in input)
 				void queries.invalidateQueries({ queryKey: keys.connections });
+		},
+	});
+}
+
+/**
+ * Start an OAuth sign-in for a saved connection or for unsaved settings. The
+ * engine answers the URL to open, or that the server needs a client ID and
+ * secret first.
+ */
+export function useStartSignIn() {
+	return useMutation({
+		mutationFn: (input: {
+			connectionId?: string;
+			kind?: string;
+			url?: string;
+			clientId?: string;
+			clientSecret?: string;
+		}) =>
+			unwrap(
+				api.POST("/api/connections/oauth/start", {
+					body: {
+						connection_id: input.connectionId,
+						kind: input.kind,
+						url: input.url,
+						client_id: input.clientId || null,
+						client_secret: input.clientSecret || null,
+					},
+				}),
+			),
+	});
+}
+
+/** Where a started sign-in stands, asked every second while it waits. */
+export function useSignInState(pendingId: string | null) {
+	const queries = useQueryClient();
+	return useQuery({
+		queryKey: ["sign-in", pendingId],
+		enabled: pendingId !== null,
+		refetchInterval: (query) =>
+			query.state.data?.status === "waiting" ? 1000 : false,
+		queryFn: async () => {
+			const state = await unwrap(
+				api.GET("/api/connections/oauth/{pending_id}", {
+					params: { path: { pending_id: pendingId ?? "" } },
+				}),
+			);
+			if (state.status === "signed_in")
+				void queries.invalidateQueries({ queryKey: keys.connections });
+			return state;
+		},
+	});
+}
+
+/** Sign a connection out: the engine asks the server to revoke its tokens, and deletes them. */
+export function useSignOut() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) =>
+			unwrap(
+				api.DELETE("/api/connections/{connection_id}/oauth", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: keys.connections });
 		},
 	});
 }

@@ -11,13 +11,15 @@ draws the form from ``CypherConnectionSettings`` while the connector reads ``sel
 typed. ``SecretStr`` fields are the secrets, stored encrypted and never returned.
 ``open`` and ``close`` start and stop its driver; ``check`` reports whether the
 source answers and never raises; ``stats`` reads what it holds as a few figures,
-each family once on its contract (``stats.py``).
+each family once on its contract (``stats.py``). A kind whose connections sign
+in with OAuth sets ``oauth``; the pool then hands its connector ``tokens``, which
+gives the access token to send and refreshes it.
 """
 
 import time
 from abc import ABC, abstractmethod
 from annotationlib import Format, ForwardRef, get_annotations
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Protocol, Self
 
 from pydantic import BaseModel, SecretStr
 
@@ -56,14 +58,28 @@ def split_config(config: BaseModel) -> tuple[dict[str, Any], dict[str, str]]:
     return public, hidden
 
 
+class AccessTokens(Protocol):
+    """Where a signed-in connector gets its access token."""
+
+    async def token(self) -> str:
+        """The access token to send, refreshed first when it is about to expire."""
+        ...
+
+    async def refresh(self, spent: str) -> str:
+        """A new access token after ``spent`` was refused; ``SourceRefused`` when the sign-in cannot be renewed."""
+        ...
+
+
 class Connector(ABC):
     """One kind of data source, and an open handle to one instance of it."""
 
     manifest: ClassVar[ConnectorManifest]  # set by InstalledConnector.connector()
+    oauth: ClassVar[bool] = False  # its connections sign in with OAuth
     config: BaseModel  # a subclass narrows it to its settings model
 
     def __init__(self, config: BaseModel) -> None:
         self.config = config
+        self.tokens: AccessTokens | None = None  # set by the pool for an oauth kind that is signed in
 
     @classmethod
     def config_model(cls) -> type[BaseModel]:

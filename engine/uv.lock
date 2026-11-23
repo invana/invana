@@ -883,8 +883,6 @@ s3 = [
 dev = [
     { name = "boto3" },
     { name = "invana-arcadedb" },
-    { name = "invana-gitea" },
-    { name = "invana-github" },
     { name = "invana-janusgraph" },
     { name = "invana-memgraph" },
     { name = "invana-neo4j" },
@@ -927,8 +925,6 @@ provides-extras = ["cypher", "gremlin", "mcp", "s3"]
 dev = [
     { name = "boto3", specifier = ">=1.40" },
     { name = "invana-arcadedb", editable = "../connectors/graphdb/arcadedb" },
-    { name = "invana-gitea", editable = "../connectors/tools/gitea" },
-    { name = "invana-github", editable = "../connectors/tools/github" },
     { name = "invana-janusgraph", editable = "../connectors/graphdb/janusgraph" },
     { name = "invana-memgraph", editable = "../connectors/graphdb/memgraph" },
     { name = "invana-neo4j", editable = "../connectors/graphdb/neo4j" },
@@ -951,34 +947,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "invana", extras = ["gremlin"], editable = "." }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.4" }]
-
-[[package]]
-name = "invana-gitea"
-version = "0.0.0"
-source = { editable = "../connectors/tools/gitea" }
-dependencies = [
-    { name = "invana", extra = ["mcp"] },
-]
-
-[package.metadata]
-requires-dist = [{ name = "invana", extras = ["mcp"], editable = "." }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.4" }]
-
-[[package]]
-name = "invana-github"
-version = "0.0.0"
-source = { editable = "../connectors/tools/github" }
-dependencies = [
-    { name = "invana", extra = ["mcp"] },
-]
-
-[package.metadata]
-requires-dist = [{ name = "invana", extras = ["mcp"], editable = "." }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.4" }]

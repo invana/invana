@@ -1,0 +1,22 @@
+# Connectors that are planned but not built: listed with `coming_soon: true`, never installable.
+# Each is kind, title, summary, category and protocol, as in a manifest.
+- kind: github
+  title: GitHub
+  summary: GitHub's MCP server, signed in with an OAuth App.
+  category: tools
+  protocol: mcp
+- kind: gitea
+  title: Gitea
+  summary: A self-hosted Gitea MCP server.
+  category: tools
+  protocol: mcp
+- kind: mongodb
+  title: MongoDB
+  summary: MongoDB collections, read as datasets.
+  category: document-database
+  protocol: mongodb
+- kind: influxdb
+  title: InfluxDB 3
+  summary: InfluxDB 3 tables, read as datasets over SQL.
+  category: sql-database
+  protocol: sql

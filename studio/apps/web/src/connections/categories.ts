@@ -11,6 +11,7 @@ import type { Connector, Stats } from "./queries";
 export const CATEGORIES: Record<Connector["category"], string> = {
 	"graph-database": "Graph databases",
 	"sql-database": "SQL databases",
+	"document-database": "Document databases",
 	files: "Files",
 	tools: "Tools",
 };

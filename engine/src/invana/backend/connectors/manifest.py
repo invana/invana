@@ -7,13 +7,16 @@ imports a driver. The connector class it names is imported on first use::
     installed = read_manifest(entry_point)   # reads invana_neo4j/manifest.yaml
     installed.manifest.title                 # "Neo4j"
     installed.connector()                    # imports Neo4jConnector, once
+
+``coming_soon()`` reads ``coming_soon.yaml``: connectors that are planned but not
+built, listed so admins see them and never installable.
 """
 
 import base64
 import re
 from datetime import date
 from enum import StrEnum
-from functools import cached_property
+from functools import cache, cached_property
 from importlib import import_module, resources
 from importlib.metadata import EntryPoint
 from typing import TYPE_CHECKING, Literal
@@ -34,6 +37,7 @@ class Category(StrEnum):
 
     GRAPH_DATABASE = "graph-database"
     SQL_DATABASE = "sql-database"  # read as datasets
+    DOCUMENT_DATABASE = "document-database"  # read as datasets
     FILES = "files"  # files in a store, read as datasets
     TOOLS = "tools"  # services whose operations are called as tools
 
@@ -44,6 +48,7 @@ class Protocol(StrEnum):
     CYPHER = "cypher"
     GREMLIN = "gremlin"
     SQL = "sql"  # the Postgres wire protocol
+    MONGODB = "mongodb"
     S3 = "s3"  # S3 and S3-compatible stores
     MCP = "mcp"
     HTTP = "http"
@@ -90,6 +95,25 @@ class ConnectorManifest(BaseModel):
     address: str | None = None  # the settings field shown as a connection's address
     capabilities: list[Capability]
     connector: str = Field(pattern=r"^[\w.]+:\w+$")  # module:Class
+
+
+class ComingSoon(BaseModel):
+    """A connector that is planned but not built: listed, never installable."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: str = Field(pattern=r"^[a-z][a-z0-9-]{1,39}$")
+    title: str = Field(min_length=1, max_length=60)
+    summary: str = Field(min_length=1, max_length=120)
+    category: Category
+    protocol: Protocol
+
+
+@cache
+def coming_soon() -> list[ComingSoon]:
+    """The connectors listed as Coming soon, from ``coming_soon.yaml`` beside this module."""
+    text = (resources.files(__package__) / "coming_soon.yaml").read_text()
+    return [ComingSoon.model_validate(entry) for entry in yaml.safe_load(text)]
 
 
 class InstalledConnector:

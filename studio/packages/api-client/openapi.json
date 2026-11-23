@@ -462,11 +462,150 @@
 				}
 			}
 		},
+		"/api/connections/oauth/start": {
+			"post": {
+				"tags": ["connections"],
+				"summary": "Start",
+				"description": "Discover the server's OAuth, register Invana when it can, and return the URL to sign in at.",
+				"operationId": "start_api_connections_oauth_start_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StartOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/connections/oauth/{pending_id}": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Pending State",
+				"description": "Where the caller's sign-in stands: waiting, signed in as an account, or failed and why.",
+				"operationId": "pending_state_api_connections_oauth__pending_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "pending_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Pending Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PendingOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/oauth": {
+			"delete": {
+				"tags": ["connections"],
+				"summary": "Delete Sign In",
+				"description": "Sign a connection out: ask the server to revoke its tokens, and delete them.",
+				"operationId": "delete_sign_in_api_connections__connection_id__oauth_delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignOutOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/connectors": {
 			"get": {
 				"tags": ["connections"],
 				"summary": "Connectors",
-				"description": "List the installed connectors from their manifests, with how many connections each has.",
+				"description": "List the installed connectors from their manifests, with their connection counts, then those Coming soon.",
 				"operationId": "connectors_api_connectors_get",
 				"responses": {
 					"200": {
@@ -541,7 +680,7 @@
 			"post": {
 				"tags": ["connections"],
 				"summary": "Check Settings",
-				"description": "Check unsaved settings, for the form's Test button.",
+				"description": "Check unsaved settings, for the form's Test button; an OAuth kind with the tokens of a finished sign-in.",
 				"operationId": "check_settings_api_connectors__kind__check_post",
 				"security": [
 					{
@@ -556,6 +695,23 @@
 						"schema": {
 							"type": "string",
 							"title": "Kind"
+						}
+					},
+					{
+						"name": "oauth_pending_id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Oauth Pending Id"
 						}
 					}
 				],
@@ -5166,7 +5322,13 @@
 			},
 			"Category": {
 				"type": "string",
-				"enum": ["graph-database", "sql-database", "files", "tools"],
+				"enum": [
+					"graph-database",
+					"sql-database",
+					"document-database",
+					"files",
+					"tools"
+				],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
 			},
@@ -5289,12 +5451,24 @@
 						"additionalProperties": true,
 						"type": "object",
 						"title": "Config"
+					},
+					"oauth_pending_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Oauth Pending Id"
 					}
 				},
 				"type": "object",
 				"required": ["name", "kind", "config"],
 				"title": "ConnectionIn",
-				"description": "A new connection: settings and secrets together in ``config``."
+				"description": "A new connection: settings and secrets together in ``config``, and a finished sign-in for an OAuth kind."
 			},
 			"ConnectionOut": {
 				"properties": {
@@ -5351,6 +5525,16 @@
 							}
 						]
 					},
+					"sign_in": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/SignInOut"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -5372,6 +5556,7 @@
 					"address",
 					"last_check",
 					"stats",
+					"sign_in",
 					"created_at",
 					"updated_at"
 				],
@@ -5402,11 +5587,23 @@
 							}
 						],
 						"title": "Config"
+					},
+					"oauth_pending_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Oauth Pending Id"
 					}
 				},
 				"type": "object",
 				"title": "ConnectionPatch",
-				"description": "What to change; a secret left out of ``config`` keeps its stored value."
+				"description": "What to change; a secret left out of ``config`` keeps its value; a finished sign-in replaces the tokens."
 			},
 			"ConnectionUsage": {
 				"properties": {
@@ -5508,8 +5705,15 @@
 						"title": "Publisher"
 					},
 					"released": {
-						"type": "string",
-						"format": "date",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Released"
 					},
 					"icon": {
@@ -5556,6 +5760,11 @@
 						"type": "integer",
 						"title": "Connections"
 					},
+					"coming_soon": {
+						"type": "boolean",
+						"title": "Coming Soon",
+						"default": false
+					},
 					"config_schema": {
 						"additionalProperties": true,
 						"type": "object",
@@ -5567,6 +5776,10 @@
 						},
 						"type": "array",
 						"title": "Secret Fields"
+					},
+					"oauth": {
+						"type": "boolean",
+						"title": "Oauth"
 					}
 				},
 				"type": "object",
@@ -5584,7 +5797,8 @@
 					"version",
 					"connections",
 					"config_schema",
-					"secret_fields"
+					"secret_fields",
+					"oauth"
 				],
 				"title": "ConnectorDetailOut",
 				"description": "An installed connector and the settings it takes."
@@ -5614,8 +5828,15 @@
 						"title": "Publisher"
 					},
 					"released": {
-						"type": "string",
-						"format": "date",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Released"
 					},
 					"icon": {
@@ -5661,6 +5882,11 @@
 					"connections": {
 						"type": "integer",
 						"title": "Connections"
+					},
+					"coming_soon": {
+						"type": "boolean",
+						"title": "Coming Soon",
+						"default": false
 					}
 				},
 				"type": "object",
@@ -5679,7 +5905,7 @@
 					"connections"
 				],
 				"title": "ConnectorOut",
-				"description": "An installed connector, from its manifest."
+				"description": "An installed connector, from its manifest, or one Coming soon."
 			},
 			"Constraint": {
 				"properties": {
@@ -7289,6 +7515,41 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"PendingOut": {
+				"properties": {
+					"status": {
+						"type": "string",
+						"enum": ["waiting", "signed_in", "failed"],
+						"title": "Status"
+					},
+					"account": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Account"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					}
+				},
+				"type": "object",
+				"required": ["status", "account", "error"],
+				"title": "PendingOut",
+				"description": "Where a sign-in stands while the form waits."
+			},
 			"PerDay": {
 				"properties": {
 					"day": {
@@ -7524,7 +7785,16 @@
 			},
 			"Protocol": {
 				"type": "string",
-				"enum": ["cypher", "gremlin", "sql", "s3", "mcp", "http", "smtp"],
+				"enum": [
+					"cypher",
+					"gremlin",
+					"sql",
+					"mongodb",
+					"s3",
+					"mcp",
+					"http",
+					"smtp"
+				],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},
@@ -7909,6 +8179,47 @@
 				"title": "SignIn",
 				"description": "A username and password."
 			},
+			"SignInOut": {
+				"properties": {
+					"account": {
+						"type": "string",
+						"title": "Account"
+					},
+					"scopes": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Scopes"
+					},
+					"signed_in_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Signed In At"
+					},
+					"status": {
+						"type": "string",
+						"enum": ["signed_in", "sign_in_again"],
+						"title": "Status"
+					}
+				},
+				"type": "object",
+				"required": ["account", "scopes", "signed_in_at", "status"],
+				"title": "SignInOut",
+				"description": "Who a connection is signed in as; never its tokens."
+			},
+			"SignOutOut": {
+				"properties": {
+					"revoked": {
+						"type": "boolean",
+						"title": "Revoked"
+					}
+				},
+				"type": "object",
+				"required": ["revoked"],
+				"title": "SignOutOut",
+				"description": "Whether the server revoked the tokens; they are deleted either way."
+			},
 			"Start": {
 				"properties": {
 					"type": {
@@ -7928,6 +8239,118 @@
 				"required": ["type"],
 				"title": "Start",
 				"description": "Where a plan starts: a node type, as ``Model.type``, filtered."
+			},
+			"StartIn": {
+				"properties": {
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"kind": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Kind"
+					},
+					"url": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Url"
+					},
+					"client_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Client Id"
+					},
+					"client_secret": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Client Secret"
+					}
+				},
+				"type": "object",
+				"title": "StartIn",
+				"description": "What to sign in to: a saved connection, or unsaved settings' kind and URL; a client when the server needs one."
+			},
+			"StartOut": {
+				"properties": {
+					"issuer": {
+						"type": "string",
+						"title": "Issuer"
+					},
+					"redirect_uri": {
+						"type": "string",
+						"title": "Redirect Uri"
+					},
+					"needs_client": {
+						"type": "boolean",
+						"title": "Needs Client"
+					},
+					"pending_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Pending Id"
+					},
+					"authorize_url": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Authorize Url"
+					}
+				},
+				"type": "object",
+				"required": [
+					"issuer",
+					"redirect_uri",
+					"needs_client",
+					"pending_id",
+					"authorize_url"
+				],
+				"title": "StartOut",
+				"description": "A started sign-in to open in a new window, or the client ID and secret it needs first."
 			},
 			"Starter": {
 				"properties": {

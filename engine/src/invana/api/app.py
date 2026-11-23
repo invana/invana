@@ -18,7 +18,7 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import access, connections, graphs, health, ontology
+from invana.api.routers import access, connections, graphs, health, ontology, sign_in
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings)
     database = Database(settings)
     secret_box = SecretBox(settings.encryption_key)
-    connector_pool = ConnectorPool(secret_box)
+    connector_pool = ConnectorPool(secret_box, database)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -79,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth_routes.router)
     app.include_router(access.router)
+    app.include_router(sign_in.router)
     app.include_router(connections.router)
     app.include_router(graphs.router)
     app.include_router(ontology.router)

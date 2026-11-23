@@ -12,7 +12,10 @@ access record as ``tool_called``. Anyone signed in lists a connection's tools;
 admins set which roles may call each; a tool called by name is called by the
 roles it allows, its arguments' keys recorded, never their values. Admins read
 how each connection is used (``/usage``); its Overview and Usage boards
-(``/board``) are the family's ``board.yml`` filled with both.
+(``/board``) are the family's ``board.yml`` filled with both. Coming soon
+connectors are listed after the installed ones and cannot be added. A connection
+that signs in with OAuth (``sign_in.py`` router) takes its tokens on create or
+update from a finished pending sign-in, ``oauth_pending_id``.
 """
 
 import inspect
@@ -20,10 +23,11 @@ import uuid
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
@@ -47,7 +51,7 @@ from invana.backend.connectors.connections import (
     validate_values,
 )
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.manifest import Capability, Category, InstalledConnector, Protocol
+from invana.backend.connectors.manifest import Capability, Category, InstalledConnector, Protocol, coming_soon
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.datasets.base import Dataset, DatasetConnector
@@ -60,6 +64,14 @@ from invana.backend.connectors.sources.graph.base import (
     Subgraph,
 )
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolResult
+from invana.backend.connectors.sources.tools.sign_in import (
+    StaticTokens,
+    claim_pending,
+    get_pending,
+    pending_sign_in,
+    read_sign_in,
+    seal_sign_in,
+)
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of, used_by
 from invana.backend.connectors.usage import Usage, UsageList, usage_by_connection, usage_summary, window
@@ -76,7 +88,7 @@ To = Annotated[date | None, Query(alias="to", description="The last UTC day; tod
 
 
 class ConnectorOut(BaseModel):
-    """An installed connector, from its manifest."""
+    """An installed connector, from its manifest, or one Coming soon."""
 
     kind: str
     title: str
@@ -84,12 +96,13 @@ class ConnectorOut(BaseModel):
     category: Category
     protocol: Protocol
     publisher: str
-    released: date  # when the connector last changed
+    released: date | None  # when the connector last changed; null when Coming soon
     icon: str | None  # a data: URI; draw it through <img>, never inline
     docs_url: str | None
     capabilities: list[Capability]
     version: str | None  # the package's
     connections: int  # how many are saved
+    coming_soon: bool = False  # planned, not built: listed, never added
 
 
 class ConnectorDetailOut(ConnectorOut):
@@ -97,21 +110,33 @@ class ConnectorDetailOut(ConnectorOut):
 
     config_schema: dict[str, Any]  # JSON Schema; secret fields have "writeOnly": true
     secret_fields: list[str]
+    oauth: bool  # its connections sign in with OAuth
 
 
 class ConnectionIn(BaseModel):
-    """A new connection: settings and secrets together in ``config``."""
+    """A new connection: settings and secrets together in ``config``, and a finished sign-in for an OAuth kind."""
 
     name: str
     kind: str
     config: dict[str, Any]
+    oauth_pending_id: uuid.UUID | None = None
 
 
 class ConnectionPatch(BaseModel):
-    """What to change; a secret left out of ``config`` keeps its stored value."""
+    """What to change; a secret left out of ``config`` keeps its value; a finished sign-in replaces the tokens."""
 
     name: str | None = None
     config: dict[str, Any] | None = None
+    oauth_pending_id: uuid.UUID | None = None
+
+
+class SignInOut(BaseModel):
+    """Who a connection is signed in as; never its tokens."""
+
+    account: str
+    scopes: list[str]
+    signed_in_at: datetime
+    status: Literal["signed_in", "sign_in_again"]
 
 
 class StoredCheck(ConnectionCheck):
@@ -131,6 +156,7 @@ class ConnectionOut(BaseModel):
     address: str | None  # the setting the connector's manifest names as its address
     last_check: StoredCheck | None  # null until checked
     stats: Stats | None  # what it held when last read; null until read
+    sign_in: SignInOut | None  # an OAuth kind's sign-in; null when not signed in
     created_at: datetime
     updated_at: datetime
 
@@ -174,8 +200,21 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         address=_address(connection),
         last_check=_last_check(connection),
         stats=Stats.model_validate(connection.last_stats) if connection.last_stats else None,
+        sign_in=_sign_in_out(connection, box),
         created_at=connection.created_at,
         updated_at=connection.updated_at,
+    )
+
+
+def _sign_in_out(connection: Connection, box: SecretBox) -> SignInOut | None:
+    sign_in = read_sign_in(connection, box)
+    if sign_in is None:
+        return None
+    return SignInOut(
+        account=sign_in.account,
+        scopes=sign_in.scopes,
+        signed_in_at=sign_in.signed_in_at,
+        status="sign_in_again" if sign_in.failed else "signed_in",
     )
 
 
@@ -218,12 +257,24 @@ async def _record(
 
 @router.get("/api/connectors")
 async def connectors(_: CurrentPrincipal, database: DatabaseDep) -> list[ConnectorOut]:
-    """List the installed connectors from their manifests, with how many connections each has."""
+    """List the installed connectors from their manifests, with their connection counts, then those Coming soon."""
     async with database.session() as session:
         counts = await count_by_kind(session)
-    return [
-        ConnectorOut(**_connector_out(installed, counts.get(kind, 0)))
-        for kind, installed in connector_registry.items().items()
+    installed = connector_registry.items()
+    return [ConnectorOut(**_connector_out(one, counts.get(kind, 0))) for kind, one in installed.items()] + [
+        ConnectorOut(
+            **soon.model_dump(),
+            publisher="Invana",
+            released=None,
+            icon=None,
+            docs_url=None,
+            capabilities=[],
+            version=None,
+            connections=0,
+            coming_soon=True,
+        )
+        for soon in coming_soon()
+        if soon.kind not in installed
     ]
 
 
@@ -238,13 +289,26 @@ async def connector(kind: str, _: AdminPrincipal, database: DatabaseDep) -> Conn
         **_connector_out(installed, counts.get(kind, 0)),
         config_schema=config.model_json_schema(),
         secret_fields=sorted(secret_fields(config)),
+        oauth=installed.connector().oauth,
     )
 
 
 @router.post("/api/connectors/{kind}/check")
-async def check_settings(kind: str, config: dict[str, Any], _: AdminPrincipal) -> ConnectionCheck:
-    """Check unsaved settings, for the form's Test button."""
+async def check_settings(
+    kind: str,
+    config: dict[str, Any],
+    request: Request,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    oauth_pending_id: uuid.UUID | None = None,
+) -> ConnectionCheck:
+    """Check unsaved settings, for the form's Test button; an OAuth kind with the tokens of a finished sign-in."""
     connector = validate_values(kind, config)
+    if oauth_pending_id is not None:
+        async with database.session() as session:
+            pending = await get_pending(session, oauth_pending_id, principal.user_id)
+        url = str(connector.config.model_dump().get("url") or "")
+        connector.tokens = StaticTokens(pending_sign_in(pending, _box(request), kind=kind, url=url).access_token)
     try:
         await connector.open()
         return await connector.check()
@@ -275,10 +339,36 @@ async def create(
         connection = await create_connection(
             session, _box(request), name=body.name, kind=body.kind, values=body.config, created_by=principal.user_id
         )
+        signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _record(
-        recorder, AccessAction.CONNECTION_CREATED, context, principal, 201, name=connection.name, kind=connection.kind
+        recorder,
+        AccessAction.CONNECTION_CREATED,
+        context,
+        principal,
+        201,
+        name=connection.name,
+        kind=connection.kind,
+        **signed_in,
     )
     return _out(connection, _box(request))
+
+
+async def _take_sign_in(
+    session: AsyncSession, request: Request, connection: Connection, principal: Principal, pending_id: uuid.UUID | None
+) -> dict[str, Any]:
+    """Move a finished sign-in's tokens onto ``connection``; the record's ``sign_in`` detail, or nothing."""
+    if pending_id is None:
+        return {}
+    sign_in = await claim_pending(
+        session,
+        _box(request),
+        pending_id,
+        started_by=principal.user_id,
+        kind=connection.kind,
+        url=str(connection.config.get("url") or ""),
+    )
+    connection.oauth = seal_sign_in(_box(request), sign_in)
+    return {"sign_in": {"account": sign_in.account}}
 
 
 @router.patch("/api/connections/{connection_id}")
@@ -294,9 +384,17 @@ async def update(
     """Rename a connection or change its settings."""
     async with database.session() as session:
         connection = await update_connection(session, _box(request), connection_id, name=body.name, values=body.config)
+        signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _pool(request).drop(connection_id)
     await _record(
-        recorder, AccessAction.CONNECTION_UPDATED, context, principal, 200, name=connection.name, kind=connection.kind
+        recorder,
+        AccessAction.CONNECTION_UPDATED,
+        context,
+        principal,
+        200,
+        name=connection.name,
+        kind=connection.kind,
+        **signed_in,
     )
     return _out(connection, _box(request))
 

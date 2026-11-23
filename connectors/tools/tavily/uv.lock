@@ -574,6 +574,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.18" },
     { name = "argon2-cffi", specifier = ">=25.1" },
     { name = "asyncpg", specifier = ">=0.31" },
+    { name = "boto3", marker = "extra == 's3'", specifier = ">=1.40" },
     { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.135" },
     { name = "gremlinpython", marker = "extra == 'gremlin'", specifier = ">=3.8.2" },
@@ -592,16 +593,16 @@ requires-dist = [
     { name = "typer", specifier = ">=0.16" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.44" },
 ]
-provides-extras = ["cypher", "gremlin", "mcp"]
+provides-extras = ["cypher", "gremlin", "mcp", "s3"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "boto3", specifier = ">=1.40" },
     { name = "invana-arcadedb", editable = "../../graphdb/arcadedb" },
-    { name = "invana-gitea", editable = "../gitea" },
-    { name = "invana-github", editable = "../github" },
     { name = "invana-janusgraph", editable = "../../graphdb/janusgraph" },
     { name = "invana-memgraph", editable = "../../graphdb/memgraph" },
     { name = "invana-neo4j", editable = "../../graphdb/neo4j" },
+    { name = "invana-postgres", editable = "../../sql/postgres" },
     { name = "invana-tavily", editable = "." },
     { name = "invana-tinkergraph", editable = "../../graphdb/tinkergraph" },
     { name = "mcp", specifier = ">=2.3" },

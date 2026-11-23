@@ -44,8 +44,6 @@ s3 = "invana.backend.connectors.sources.datasets.builtin.s3"
 dev = [
     "boto3>=1.40",
     "invana-arcadedb",
-    "invana-gitea",
-    "invana-github",
     "invana-janusgraph",
     "invana-memgraph",
     "invana-neo4j",
@@ -61,8 +59,6 @@ dev = [
 [tool.uv.sources]
 # The connector packages, editable, so the dev server and tests find their kinds.
 invana-arcadedb = { path = "../connectors/graphdb/arcadedb", editable = true }
-invana-gitea = { path = "../connectors/tools/gitea", editable = true }
-invana-github = { path = "../connectors/tools/github", editable = true }
 invana-janusgraph = { path = "../connectors/graphdb/janusgraph", editable = true }
 invana-memgraph = { path = "../connectors/graphdb/memgraph", editable = true }
 invana-neo4j = { path = "../connectors/graphdb/neo4j", editable = true }

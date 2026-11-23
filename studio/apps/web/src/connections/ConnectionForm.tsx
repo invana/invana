@@ -5,7 +5,9 @@
  * from the connector's settings schema; secret fields are password inputs, and
  * when changing a connection a blank one keeps the stored secret. Check checks
  * the settings without saving them; after a failed check, Save becomes "Save
- * anyway", since a source can be down while it is being set up.
+ * anyway", since a source can be down while it is being set up. A kind that
+ * signs in with OAuth shows the sign-in panel; unsaved settings are checked and
+ * saved with the sign-in it finished.
  */
 
 import { Input, Label, PasswordInput } from "@invana/forms";
@@ -27,6 +29,7 @@ import {
 	useSaveConnection,
 	type Values,
 } from "./queries";
+import { SignInPanel } from "./SignInPanel";
 import { ms } from "./status";
 
 export function ConnectionForm({
@@ -109,6 +112,7 @@ function Fields({
 	);
 	const save = useSaveConnection();
 	const check = useCheck();
+	const [pendingId, setPendingId] = useState<string | null>(null);
 
 	const config = (): Values =>
 		Object.fromEntries(
@@ -121,15 +125,21 @@ function Fields({
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		save.mutate(
-			{ id: connection?.id, name, kind: connector.kind, config: config() },
+			{
+				id: connection?.id,
+				name,
+				kind: connector.kind,
+				config: config(),
+				oauthPendingId: connection ? null : pendingId,
+			},
 			{ onSuccess: (saved) => onSaved(saved.id) },
 		);
 	};
 	const test = () =>
 		check.mutate(
-			connection && blankSecrets
+			connection && (blankSecrets || connector.oauth)
 				? { id: connection.id }
-				: { kind: connector.kind, config: config() },
+				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
 	const failed = check.data?.ok === false;
 
@@ -168,6 +178,15 @@ function Fields({
 					</div>
 				);
 			})}
+
+			{connector.oauth && (
+				<SignInPanel
+					kind={connector.kind}
+					url={values.url ?? ""}
+					connection={connection}
+					onSignedIn={setPendingId}
+				/>
+			)}
 
 			{(check.isPending || check.data) && (
 				<CheckResult

@@ -11,13 +11,18 @@ differs from a plain server::
     class GitHubConnector(McpConnector):
         config: GitHubSettings
 
-``auth_headers`` sends the token as ``Authorization: Bearer``. A tool's kind comes
-from the server's marks; its default roles from ``default_roles``: none for an
-arbitrary server, every role for a read tool when a preset sets ``trust_marks``. An HTTP error status (a refused
-token) or a protocol error is ``SourceRefused``; no answer is ``SourceUnavailable``.
+A connection signs in with OAuth (``oauth``; ``sign_in.py``): ``auth_headers``
+sends the access token the pool's ``tokens`` gives as ``Authorization: Bearer``,
+and a 401 renews it once and tries again. A connector without ``tokens`` is not
+signed in and is refused. A preset whose server takes a key sets ``oauth = False``
+and sends the key from its own ``auth_headers``. A tool's kind comes from the
+server's marks; its default roles from ``default_roles``: none for an arbitrary
+server, every role for a read tool when a preset sets ``trust_marks``. An HTTP
+error status (a refused token) or a protocol error is ``SourceRefused``; no answer
+is ``SourceUnavailable``.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any, ClassVar
@@ -27,10 +32,10 @@ from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, TextContent, ToolAnnotations
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field
 
 from invana.backend.access.roles import EVERYONE, NOBODY, Role
-from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult, extra_headers
+from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
 from invana.backend.connectors.sources.tools.egress import check_egress
 from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import InvanaError, SourceRefused, SourceUnavailable
@@ -41,19 +46,13 @@ UNREACHABLE = (httpx2.TransportError, OSError, TimeoutError)
 
 
 class McpSettings(BaseModel):
-    """Where an MCP server is, and what to send it."""
+    """Where an MCP server is; it signs in with OAuth, so no token is typed."""
 
     url: str = Field(title="URL", description="The server's streamable HTTP endpoint, e.g. https://example.com/mcp")
-    token: SecretStr | None = Field(default=None, title="Token", description="Sent as Authorization: Bearer.")
-    headers: SecretStr | None = Field(
-        default=None, title="Extra headers", description='A JSON object, e.g. {"X-Team": "core"}'
-    )
 
-    @field_validator("headers")
-    @classmethod
-    def _json_object(cls, value: SecretStr | None) -> SecretStr | None:
-        extra_headers(value)
-        return value
+
+class Unauthorized(SourceRefused):
+    """The server answered 401: the access token was refused."""
 
 
 def _leaves(error: BaseException) -> list[BaseException]:
@@ -85,6 +84,7 @@ class McpConnector(ToolConnector):
     """A remote MCP server, reached over streamable HTTP."""
 
     config: McpSettings
+    oauth: ClassVar[bool] = True  # a preset whose server takes a key sets False
     trust_marks: ClassVar[bool] = False  # a preset trusts its server's read-only marks
 
     async def open(self) -> None:
@@ -93,17 +93,29 @@ class McpConnector(ToolConnector):
     async def close(self) -> None:
         """Nothing held between reads."""
 
-    def auth_headers(self) -> dict[str, str]:
-        """The headers that sign in; ``Authorization: Bearer <token>`` when a token is set."""
-        token = self.config.token.get_secret_value() if self.config.token else ""
-        return {"Authorization": f"Bearer {token}"} if token else {}
+    async def auth_headers(self) -> dict[str, str]:
+        """The headers that sign in: the access token as ``Authorization: Bearer``; refused when not signed in."""
+        if self.tokens is None:
+            raise SourceRefused(f"{self.manifest.title} is not signed in; sign in on the connection's Settings.")
+        return {"Authorization": f"Bearer {await self.tokens.token()}"}
 
-    def _headers(self) -> dict[str, str]:
-        return {**extra_headers(self.config.headers), **self.auth_headers()}
+    async def _run[T](self, work: Callable[[ClientSession, Implementation], Awaitable[T]]) -> T:
+        """Run ``work`` in a session; after a 401, renew a signed-in connection's token once and run it again."""
+        headers = await self.auth_headers()
+        try:
+            async with self.session(headers) as (session, server):
+                return await work(session, server)
+        except Unauthorized:
+            if not (self.oauth and self.tokens):
+                raise
+            spent = headers["Authorization"].removeprefix("Bearer ")
+            renewed = {"Authorization": f"Bearer {await self.tokens.refresh(spent)}"}
+        async with self.session(renewed) as (session, server):
+            return await work(session, server)
 
     @asynccontextmanager
-    async def session(self) -> AsyncIterator[tuple[ClientSession, Implementation]]:
-        """An initialised MCP session and the server's name and version, closed on exit."""
+    async def session(self, headers: dict[str, str]) -> AsyncIterator[tuple[ClientSession, Implementation]]:
+        """An initialised MCP session sending ``headers``, and the server's name and version, closed on exit."""
         await check_egress(self.config.url)
         statuses: list[httpx2.Response] = []
 
@@ -112,7 +124,7 @@ class McpConnector(ToolConnector):
                 statuses.append(response)
 
         try:
-            client = create_mcp_http_client(headers=self._headers(), timeout=httpx2.Timeout(TIMEOUT))
+            client = create_mcp_http_client(headers=headers, timeout=httpx2.Timeout(TIMEOUT))
             client.event_hooks["response"].append(keep_failure)
             async with (
                 client,
@@ -135,7 +147,8 @@ class McpConnector(ToolConnector):
             return own
         if statuses:
             response = statuses[-1]
-            return SourceRefused(f"{title} answered {response.status_code} {response.reason_phrase}.")
+            refused = Unauthorized if response.status_code == 401 else SourceRefused
+            return refused(f"{title} answered {response.status_code} {response.reason_phrase}.")
         if unreachable := next((leaf for leaf in leaves if isinstance(leaf, UNREACHABLE)), None):
             return SourceUnavailable(f"{title} did not answer: {unreachable or type(unreachable).__name__}")
         if refused := next((leaf for leaf in leaves if isinstance(leaf, MCPError)), None):
@@ -147,12 +160,14 @@ class McpConnector(ToolConnector):
         return EVERYONE if self.trust_marks and tool.kind is Kind.READ else NOBODY
 
     async def version(self) -> str | None:
-        async with self.session() as (_, server):
+        async def named(_: ClientSession, server: Implementation) -> str:
             return f"{server.name} {server.version}".strip()
 
+        return await self._run(named)
+
     async def tools(self) -> list[Tool]:
-        found: list[Tool] = []
-        async with self.session() as (session, _):
+        async def listed(session: ClientSession, _: Implementation) -> list[Tool]:
+            found: list[Tool] = []
             cursor: str | None = None
             while True:
                 page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor) if cursor else None)
@@ -170,9 +185,13 @@ class McpConnector(ToolConnector):
                 if not cursor:
                     return found
 
+        return await self._run(listed)
+
     async def call(self, name: str, arguments: dict[str, Any]) -> ToolResult:
-        async with self.session() as (session, _):
-            result = await session.call_tool(name, arguments)
+        async def called(session: ClientSession, _: Implementation) -> Any:
+            return await session.call_tool(name, arguments)
+
+        result = await self._run(called)
         if not isinstance(result, CallToolResult):
             raise SourceRefused(f"{self.manifest.title} asked for input Invana cannot give ({type(result).__name__}).")
         return ToolResult(content=_content(result), is_error=result.is_error)

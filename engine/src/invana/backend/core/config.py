@@ -23,6 +23,7 @@ DEV_DATABASE_PASSWORD = "change_this_password"
 DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@localhost:5432/invana_db"
 DEV_SECRET_KEY = "development-only-secret-key-never-use-in-production"
 DEV_ENCRYPTION_KEY = "L_WlRgIJif7g26mCXQ6YzdWkEAIW0GivE7NiwNzz06A="
+DEV_PUBLIC_URL = "http://localhost:8200"
 
 
 class Environment(StrEnum):
@@ -45,8 +46,8 @@ class Settings(BaseSettings):
 
     ``log_format`` defaults by environment: ``console`` in development, ``json``
     elsewhere. In production, a database URL that still carries the development
-    password, the development secret key or the development encryption key, is
-    refused.
+    password, the development secret key, the development encryption key or the
+    default public URL, is refused.
     """
 
     model_config = SettingsConfigDict(env_prefix="INVANA_", env_file=".env", extra="ignore")
@@ -61,6 +62,7 @@ class Settings(BaseSettings):
     telemetry_enabled: bool = False
     telemetry_otlp_endpoint: str = "http://localhost:4317"  # OTLP gRPC
     telemetry_service_name: str = "invana"
+    public_url: str = DEV_PUBLIC_URL  # where a browser reaches the engine; OAuth sign-ins return here
     cors_origins: list[str] = ["http://localhost:8300"]  # JSON list in the environment
     secret_key: str = Field(default=DEV_SECRET_KEY, min_length=32)  # signs access tokens
     encryption_key: str = DEV_ENCRYPTION_KEY  # Fernet key for stored connection secrets
@@ -78,6 +80,9 @@ class Settings(BaseSettings):
             raise ValueError("INVANA_SECRET_KEY is the development key; set a production one")
         if self.env is Environment.PRODUCTION and self.encryption_key == DEV_ENCRYPTION_KEY:
             raise ValueError("INVANA_ENCRYPTION_KEY is the development key; set a production one")
+        if self.env is Environment.PRODUCTION and self.public_url == DEV_PUBLIC_URL:
+            raise ValueError("INVANA_PUBLIC_URL is the development default; set the address browsers reach Invana at")
+        self.public_url = self.public_url.rstrip("/")
         if self.log_format is None:
             self.log_format = LogFormat.CONSOLE if self.env is Environment.DEVELOPMENT else LogFormat.JSON
         return self

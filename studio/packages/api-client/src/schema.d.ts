@@ -191,6 +191,66 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/oauth/start": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Start
+		 * @description Discover the server's OAuth, register Invana when it can, and return the URL to sign in at.
+		 */
+		post: operations["start_api_connections_oauth_start_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/oauth/{pending_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Pending State
+		 * @description Where the caller's sign-in stands: waiting, signed in as an account, or failed and why.
+		 */
+		get: operations["pending_state_api_connections_oauth__pending_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/oauth": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete Sign In
+		 * @description Sign a connection out: ask the server to revoke its tokens, and delete them.
+		 */
+		delete: operations["delete_sign_in_api_connections__connection_id__oauth_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/connectors": {
 		parameters: {
 			query?: never;
@@ -200,7 +260,7 @@ export interface paths {
 		};
 		/**
 		 * Connectors
-		 * @description List the installed connectors from their manifests, with how many connections each has.
+		 * @description List the installed connectors from their manifests, with their connection counts, then those Coming soon.
 		 */
 		get: operations["connectors_api_connectors_get"];
 		put?: never;
@@ -242,7 +302,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check Settings
-		 * @description Check unsaved settings, for the form's Test button.
+		 * @description Check unsaved settings, for the form's Test button; an OAuth kind with the tokens of a finished sign-in.
 		 */
 		post: operations["check_settings_api_connectors__kind__check_post"];
 		delete?: never;
@@ -1571,7 +1631,12 @@ export interface components {
 		 * @description Which kind of source a connector reaches.
 		 * @enum {string}
 		 */
-		Category: "graph-database" | "sql-database" | "files" | "tools";
+		Category:
+			| "graph-database"
+			| "sql-database"
+			| "document-database"
+			| "files"
+			| "tools";
 		/**
 		 * Change
 		 * @description One difference between two versions.
@@ -1620,7 +1685,7 @@ export interface components {
 		};
 		/**
 		 * ConnectionIn
-		 * @description A new connection: settings and secrets together in ``config``.
+		 * @description A new connection: settings and secrets together in ``config``, and a finished sign-in for an OAuth kind.
 		 */
 		ConnectionIn: {
 			/** Name */
@@ -1631,6 +1696,8 @@ export interface components {
 			config: {
 				[key: string]: unknown;
 			};
+			/** Oauth Pending Id */
+			oauth_pending_id?: string | null;
 		};
 		/**
 		 * ConnectionOut
@@ -1656,6 +1723,7 @@ export interface components {
 			address: string | null;
 			last_check: components["schemas"]["StoredCheck"] | null;
 			stats: components["schemas"]["Stats"] | null;
+			sign_in: components["schemas"]["SignInOut"] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -1669,7 +1737,7 @@ export interface components {
 		};
 		/**
 		 * ConnectionPatch
-		 * @description What to change; a secret left out of ``config`` keeps its stored value.
+		 * @description What to change; a secret left out of ``config`` keeps its value; a finished sign-in replaces the tokens.
 		 */
 		ConnectionPatch: {
 			/** Name */
@@ -1678,6 +1746,8 @@ export interface components {
 			config?: {
 				[key: string]: unknown;
 			} | null;
+			/** Oauth Pending Id */
+			oauth_pending_id?: string | null;
 		};
 		/**
 		 * ConnectionUsage
@@ -1719,11 +1789,8 @@ export interface components {
 			protocol: components["schemas"]["Protocol"];
 			/** Publisher */
 			publisher: string;
-			/**
-			 * Released
-			 * Format: date
-			 */
-			released: string;
+			/** Released */
+			released: string | null;
 			/** Icon */
 			icon: string | null;
 			/** Docs Url */
@@ -1734,16 +1801,23 @@ export interface components {
 			version: string | null;
 			/** Connections */
 			connections: number;
+			/**
+			 * Coming Soon
+			 * @default false
+			 */
+			coming_soon: boolean;
 			/** Config Schema */
 			config_schema: {
 				[key: string]: unknown;
 			};
 			/** Secret Fields */
 			secret_fields: string[];
+			/** Oauth */
+			oauth: boolean;
 		};
 		/**
 		 * ConnectorOut
-		 * @description An installed connector, from its manifest.
+		 * @description An installed connector, from its manifest, or one Coming soon.
 		 */
 		ConnectorOut: {
 			/** Kind */
@@ -1756,11 +1830,8 @@ export interface components {
 			protocol: components["schemas"]["Protocol"];
 			/** Publisher */
 			publisher: string;
-			/**
-			 * Released
-			 * Format: date
-			 */
-			released: string;
+			/** Released */
+			released: string | null;
 			/** Icon */
 			icon: string | null;
 			/** Docs Url */
@@ -1771,6 +1842,11 @@ export interface components {
 			version: string | null;
 			/** Connections */
 			connections: number;
+			/**
+			 * Coming Soon
+			 * @default false
+			 */
+			coming_soon: boolean;
 		};
 		/**
 		 * Constraint
@@ -2547,6 +2623,21 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * PendingOut
+		 * @description Where a sign-in stands while the form waits.
+		 */
+		PendingOut: {
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "waiting" | "signed_in" | "failed";
+			/** Account */
+			account: string | null;
+			/** Error */
+			error: string | null;
+		};
+		/**
 		 * PerDay
 		 * @description Calls on one UTC day.
 		 */
@@ -2694,7 +2785,15 @@ export interface components {
 		 * @description The query language a connector speaks.
 		 * @enum {string}
 		 */
-		Protocol: "cypher" | "gremlin" | "sql" | "s3" | "mcp" | "http" | "smtp";
+		Protocol:
+			| "cypher"
+			| "gremlin"
+			| "sql"
+			| "mongodb"
+			| "s3"
+			| "mcp"
+			| "http"
+			| "smtp";
 		/**
 		 * PublishIn
 		 * @description How to publish the draft.
@@ -2917,6 +3016,34 @@ export interface components {
 			password: string;
 		};
 		/**
+		 * SignInOut
+		 * @description Who a connection is signed in as; never its tokens.
+		 */
+		SignInOut: {
+			/** Account */
+			account: string;
+			/** Scopes */
+			scopes: string[];
+			/**
+			 * Signed In At
+			 * Format: date-time
+			 */
+			signed_in_at: string;
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "signed_in" | "sign_in_again";
+		};
+		/**
+		 * SignOutOut
+		 * @description Whether the server revoked the tokens; they are deleted either way.
+		 */
+		SignOutOut: {
+			/** Revoked */
+			revoked: boolean;
+		};
+		/**
 		 * Start
 		 * @description Where a plan starts: a node type, as ``Model.type``, filtered.
 		 */
@@ -2928,6 +3055,38 @@ export interface components {
 			 * @default []
 			 */
 			where: components["schemas"]["Filter"][];
+		};
+		/**
+		 * StartIn
+		 * @description What to sign in to: a saved connection, or unsaved settings' kind and URL; a client when the server needs one.
+		 */
+		StartIn: {
+			/** Connection Id */
+			connection_id?: string | null;
+			/** Kind */
+			kind?: string | null;
+			/** Url */
+			url?: string | null;
+			/** Client Id */
+			client_id?: string | null;
+			/** Client Secret */
+			client_secret?: string | null;
+		};
+		/**
+		 * StartOut
+		 * @description A started sign-in to open in a new window, or the client ID and secret it needs first.
+		 */
+		StartOut: {
+			/** Issuer */
+			issuer: string;
+			/** Redirect Uri */
+			redirect_uri: string;
+			/** Needs Client */
+			needs_client: boolean;
+			/** Pending Id */
+			pending_id: string | null;
+			/** Authorize Url */
+			authorize_url: string | null;
 		};
 		/**
 		 * Starter
@@ -3886,6 +4045,101 @@ export interface operations {
 			};
 		};
 	};
+	start_api_connections_oauth_start_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StartIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StartOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	pending_state_api_connections_oauth__pending_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				pending_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PendingOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_sign_in_api_connections__connection_id__oauth_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SignOutOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	connectors_api_connectors_get: {
 		parameters: {
 			query?: never;
@@ -3939,7 +4193,9 @@ export interface operations {
 	};
 	check_settings_api_connectors__kind__check_post: {
 		parameters: {
-			query?: never;
+			query?: {
+				oauth_pending_id?: string | null;
+			};
 			header?: never;
 			path: {
 				kind: string;

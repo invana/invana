@@ -4,7 +4,8 @@ Every function takes the caller's session and leaves committing to it. Settings
 and secrets arrive together in one dict; the kind's settings model says which fields
 are secret, and those are stored only encrypted. Each check of a saved
 connection is stored on it (``record_check``), so its state is known without
-contacting the source::
+contacting the source. A kind that signs in with OAuth keeps its tokens in
+``oauth`` (``sources/tools/sign_in.py``); changing its address deletes them::
 
     connection = await create_connection(session, box, name="airways", kind="neo4j",
                                          values={"uri": "bolt://…", "password": "…"})
@@ -43,6 +44,9 @@ class Connection(HasId, HasTimestamps, Base):
     kind: Mapped[str]  # a registered connector kind
     config: Mapped[dict[str, Any]] = mapped_column(JSONB)  # settings, no secrets
     secrets: Mapped[bytes] = mapped_column(LargeBinary)  # Fernet-encrypted JSON
+    oauth: Mapped[bytes | None] = mapped_column(
+        LargeBinary
+    )  # an OAuth sign-in's tokens, encrypted; null: not signed in
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     last_check_ok: Mapped[bool | None]  # null until checked
     last_check_version: Mapped[str | None]
@@ -140,12 +144,19 @@ async def update_connection(
     name: str | None = None,
     values: dict[str, Any] | None = None,
 ) -> Connection:
-    """Rename a connection or change its settings; a secret left out of ``values`` keeps its stored value."""
+    """Rename a connection or change its settings; a secret left out of ``values`` keeps its stored value.
+
+    A new address deletes the connection's OAuth tokens, which were issued for the old one.
+    """
     connection = await get_connection(session, connection_id)
     if name is not None:
         connection.name = _check_name(name)
     current = {**connection.config, **box.decrypt(connection.secrets)}
+    address = installed_connector(connection.kind).manifest.address
+    before = connection.config.get(address) if address else None
     _store(connection, validate_values(connection.kind, {**current, **(values or {})}), box)
+    if address and connection.config.get(address) != before:
+        connection.oauth = None
     await _flush(session, connection.name)
     return connection
 

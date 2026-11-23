@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from tests.mcp_server import MCP_TOKEN, free_port, start_mcp_server
+from tests.mcp_server import McpTestServer, free_port, start_mcp_server
 
 
 @pytest.fixture(autouse=True)
@@ -23,19 +23,14 @@ def egress_allows_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def mcp_token() -> str:
-    return MCP_TOKEN
-
-
-@pytest.fixture
 def absent_url() -> str:
     """A local URL nothing listens on."""
     return f"http://127.0.0.1:{free_port()}/mcp"
 
 
 @pytest.fixture(scope="session")
-def mcp_url() -> Iterator[str]:
-    """A real MCP server over streamable HTTP that refuses requests without the token."""
-    url, stop = start_mcp_server()
-    yield url
-    stop()
+def mcp_server() -> Iterator[McpTestServer]:
+    """A real MCP server over streamable HTTP that takes only its own OAuth tokens."""
+    server = start_mcp_server()
+    yield server
+    server.stop()

@@ -1,7 +1,8 @@
 /**
  * Settings › Connections › Add a connection: every installed connector, read
  * from its manifest, under a heading per category, a card each: its mark,
- * title, summary, publisher and when it last changed. A card opens its form.
+ * title, summary, publisher and when it last changed. A card opens its form;
+ * a connector that is Coming soon is drawn disabled and opens nothing.
  */
 
 import {
@@ -77,7 +78,12 @@ export function ConnectorCatalog({
 										media={<BrandMark name={c.title} src={c.icon} size="lg" />}
 										title={c.title}
 										description={c.summary}
-										meta={[`By ${c.publisher}`, `Updated ${day(c.released)}`]}
+										meta={
+											c.coming_soon || !c.released
+												? ["Coming soon"]
+												: [`By ${c.publisher}`, `Updated ${day(c.released)}`]
+										}
+										disabled={c.coming_soon}
 										onClick={() => onPick(c.kind)}
 									/>
 								))}

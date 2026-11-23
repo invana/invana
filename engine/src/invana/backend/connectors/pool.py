@@ -2,7 +2,9 @@
 
 A connector is opened on first use and kept, so its driver's connection pool is
 reused across requests. Editing a connection changes its ``updated_at``, and the
-next use reopens it; deleting one drops it. ``close_all`` runs at shutdown.
+next use reopens it; deleting one drops it. ``close_all`` runs at shutdown. A
+connector whose connection is signed in with OAuth is given a ``TokenSource``,
+which reads and renews its tokens (``sign_in.py``).
 
 A request reaches a connector only through ``guarded``, which checks each call
 against the caller's role and the connection's tool switches (``guard.py``).
@@ -17,14 +19,17 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.connections import Connection, connector_kind, open_values
 from invana.backend.connectors.guard import Access, CallRecord, Guarded
+from invana.backend.connectors.sources.tools.sign_in import TokenSource
+from invana.backend.core.db import Database
 from invana.backend.core.secrets import SecretBox
 
 
 class ConnectorPool:
     """Open connectors, keyed by connection id."""
 
-    def __init__(self, box: SecretBox) -> None:
+    def __init__(self, box: SecretBox, database: Database) -> None:
         self.box = box
+        self.database = database
         self._open: dict[uuid.UUID, tuple[datetime, Connector]] = {}
         self._lock = asyncio.Lock()
 
@@ -37,6 +42,8 @@ class ConnectorPool:
             if held is not None:
                 await held[1].close()
             connector = connector_kind(connection.kind).from_values(open_values(connection, self.box))
+            if connector.oauth and connection.oauth:
+                connector.tokens = TokenSource(self.database, self.box, connection.id)
             await connector.open()
             self._open[connection.id] = (connection.updated_at, connector)
             return connector
