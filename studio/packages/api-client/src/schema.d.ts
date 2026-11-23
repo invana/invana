@@ -963,6 +963,58 @@ export interface paths {
 		patch: operations["change_stitch_api_graphs__graph__stitches__stitch_id__patch"];
 		trace?: never;
 	};
+	"/api/graphs/{graph}/worlds": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Worlds
+		 * @description Every World in the Graph, by name; the default World is not listed.
+		 */
+		get: operations["worlds_api_graphs__graph__worlds_get"];
+		put?: never;
+		/**
+		 * Create A World
+		 * @description Create a World: the models it sees and the types it hides.
+		 */
+		post: operations["create_a_world_api_graphs__graph__worlds_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/worlds/{world}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World
+		 * @description A World with its Lens on the global model.
+		 */
+		get: operations["world_api_graphs__graph__worlds__world__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Remove World
+		 * @description Delete a World.
+		 */
+		delete: operations["remove_world_api_graphs__graph__worlds__world__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change World
+		 * @description Rename a World, or change what it sees or hides.
+		 */
+		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1542,6 +1594,31 @@ export interface components {
 			version: string;
 		};
 		/**
+		 * HiddenOut
+		 * @description A hidden type, with whether it is a node or an edge type.
+		 */
+		HiddenOut: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+		};
+		/**
+		 * HiddenType
+		 * @description A type to hide, by model and type name.
+		 */
+		HiddenType: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+		};
+		/**
 		 * IndexChoice
 		 * @description The index a property asks for; created in the database on publish.
 		 * @enum {string}
@@ -1607,6 +1684,26 @@ export interface components {
 			count: number;
 			/** Properties */
 			properties: string[];
+		};
+		/**
+		 * LensCounts
+		 * @description What a World's Lens shows and leaves out.
+		 */
+		LensCounts: {
+			/** Models */
+			models: number;
+			/** Node Types */
+			node_types: number;
+			/** Edge Types */
+			edge_types: number;
+			/** Stitches */
+			stitches: number;
+			/** Hidden Node Types */
+			hidden_node_types: number;
+			/** Hidden Edge Types */
+			hidden_edge_types: number;
+			/** Hidden Stitches */
+			hidden_stitches: number;
 		};
 		/**
 		 * LinkMLIn
@@ -2214,6 +2311,93 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+		};
+		/**
+		 * WorldIn
+		 * @description A new World.
+		 */
+		WorldIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+			/**
+			 * Models
+			 * @default []
+			 */
+			models: string[];
+			/**
+			 * Hidden
+			 * @default []
+			 */
+			hidden: components["schemas"]["HiddenType"][];
+		};
+		/**
+		 * WorldOut
+		 * @description A World with its Lens: the global model as the World sees it, and the counts.
+		 */
+		WorldOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Models */
+			models: string[];
+			/** Hidden */
+			hidden: components["schemas"]["HiddenOut"][];
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			lens: components["schemas"]["GlobalModelOut"];
+			counts: components["schemas"]["LensCounts"];
+		};
+		/**
+		 * WorldPatch
+		 * @description What to change on a World; a field left out stays, a list given replaces the old one.
+		 */
+		WorldPatch: {
+			/** Name */
+			name?: string | null;
+			/** Description */
+			description?: string | null;
+			/** Models */
+			models?: string[] | null;
+			/** Hidden */
+			hidden?: components["schemas"]["HiddenType"][] | null;
+		};
+		/**
+		 * WorldSummary
+		 * @description A World as listed.
+		 */
+		WorldSummary: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Models */
+			models: string[];
+			/** Hidden */
+			hidden: components["schemas"]["HiddenOut"][];
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
 		};
 	};
 	responses: never;
@@ -4081,6 +4265,170 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["StitchOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	worlds_api_graphs__graph__worlds_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldSummary"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_a_world_api_graphs__graph__worlds_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["WorldIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	world_api_graphs__graph__worlds__world__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				world: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_world_api_graphs__graph__worlds__world__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				world: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_world_api_graphs__graph__worlds__world__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				world: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["WorldPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldOut"];
 				};
 			};
 			/** @description Validation Error */

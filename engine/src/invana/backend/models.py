@@ -10,6 +10,7 @@ from invana.backend.access.record.recorder import AccessEvent
 from invana.backend.connectors.connections import Connection
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
+from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
 from invana.backend.ontology.stitches import Stitch
 
 __all__ = [
@@ -24,4 +25,7 @@ __all__ = [
     "RefreshToken",
     "Stitch",
     "User",
+    "World",
+    "WorldHiddenType",
+    "WorldModel",
 ]

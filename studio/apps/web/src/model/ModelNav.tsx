@@ -1,17 +1,26 @@
 /**
  * The Model product's left section: the open Graph (and a switch to another),
  * the global model, the Stitches page, the Database page with the Graph's drift count, and every
- * model with its version state and drift count. Admins add a model from here.
+ * model with its version state and drift count, and the Graph's Worlds. Admins add a
+ * model or a World from here.
  */
 import { Badge, Button, cn, Eyebrow, Spinner } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { Cable, ChevronsUpDown, Database, Network, Plus } from "lucide-react";
+import {
+	Cable,
+	ChevronsUpDown,
+	Database,
+	Globe,
+	Network,
+	Plus,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { hueOf } from "./board";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
-import { type ModelSummary, useGraph, useModels } from "./queries";
+import { type ModelSummary, useGraph, useModels, useWorlds } from "./queries";
+import { WorldDialog } from "./WorldDialog";
 
 const row =
 	"flex h-control-sm items-center gap-2 rounded-control px-2 text-foreground hover:bg-accent";
@@ -29,7 +38,9 @@ export function ModelNav() {
 	const { user } = useAuth();
 	const models = useModels(graph);
 	const drift = useGraph(graph).data?.drift;
+	const worlds = useWorlds(graph);
 	const [adding, setAdding] = useState(false);
+	const [addingWorld, setAddingWorld] = useState(false);
 
 	return (
 		<div className="flex h-full flex-col gap-4 p-2.5">
@@ -117,8 +128,49 @@ export function ModelNav() {
 						<p className="px-2 text-muted-foreground text-sm">No models yet.</p>
 					)}
 				</div>
+
+				<div className="flex flex-col gap-0.5">
+					<div className="flex items-center px-2 pb-1">
+						<Eyebrow className="flex-1">Worlds</Eyebrow>
+						{user?.role === "admin" && (
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								aria-label="New World"
+								onClick={() => setAddingWorld(true)}
+							>
+								<Plus />
+							</Button>
+						)}
+					</div>
+					{worlds.data?.map((w) => (
+						<NavLink
+							key={w.id}
+							to={modelPaths.world(graph, w.name)}
+							className={({ isActive }) => cn(row, isActive && active)}
+						>
+							<Globe className="size-3.5 text-muted-foreground" />
+							<span className="flex-1 truncate">{w.name}</span>
+							<span className="text-muted-foreground text-sm">
+								{w.models.length} models
+							</span>
+						</NavLink>
+					))}
+					{worlds.data?.length === 0 && (
+						<p className="px-2 text-muted-foreground text-sm">
+							Every query sees every model.
+						</p>
+					)}
+				</div>
 			</nav>
 			<NewModelDialog graph={graph} open={adding} onOpenChange={setAdding} />
+			{addingWorld && (
+				<WorldDialog
+					graph={graph}
+					open={addingWorld}
+					onOpenChange={setAddingWorld}
+				/>
+			)}
 		</div>
 	);
 }

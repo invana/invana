@@ -65,6 +65,9 @@ export const modelKeys = {
 	global: (graph: string) => ["graphs", graph, "global-model"] as const,
 	drift: (graph: string) => ["graphs", graph, "database"] as const,
 	stitches: (graph: string) => ["graphs", graph, "stitches"] as const,
+	worlds: (graph: string) => ["graphs", graph, "worlds"] as const,
+	world: (graph: string, world: string) =>
+		["graphs", graph, "worlds", world] as const,
 };
 
 const path = (graph: string, model?: string) => ({
@@ -502,5 +505,64 @@ export function useStitch(graph: string) {
 			void queries.invalidateQueries({ queryKey: modelKeys.stitches(graph) });
 			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
 		},
+	});
+}
+
+// ── worlds ──────────────────────────────────────────────────────────────────
+
+export type WorldSummary = components["schemas"]["WorldSummary"];
+export type WorldInfo = components["schemas"]["WorldOut"];
+export type WorldInput = components["schemas"]["WorldIn"];
+
+export function useWorlds(graph: string) {
+	return useQuery({
+		queryKey: modelKeys.worlds(graph),
+		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/worlds", path(graph))),
+	});
+}
+
+/** A World with its Lens: the global model as it sees it, and the counts. */
+export function useWorld(graph: string, world: string) {
+	return useQuery({
+		queryKey: modelKeys.world(graph, world),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/worlds/{world}", {
+					params: { path: { graph, world } },
+				}),
+			),
+	});
+}
+
+export type WorldEdit =
+	| { op: "create"; body: WorldInput }
+	| { op: "change"; world: string; body: Partial<WorldInput> }
+	| { op: "delete"; world: string };
+
+/** Create, change or delete a World; the list and the World refetch. */
+export function useWorldEdit(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: async (edit: WorldEdit) => {
+			if (edit.op === "create")
+				return unwrap(
+					api.POST("/api/graphs/{graph}/worlds", {
+						...path(graph),
+						body: edit.body,
+					}),
+				);
+			const at = { params: { path: { graph, world: edit.world } } };
+			if (edit.op === "change")
+				return unwrap(
+					api.PATCH("/api/graphs/{graph}/worlds/{world}", {
+						...at,
+						body: edit.body,
+					}),
+				);
+			await unwrap(api.DELETE("/api/graphs/{graph}/worlds/{world}", at));
+			return null;
+		},
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.worlds(graph) }),
 	});
 }

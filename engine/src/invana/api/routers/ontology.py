@@ -1,4 +1,4 @@
-"""``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing and the global model.
+"""``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model and Worlds.
 
 Anyone signed in reads; admins change. Only a draft changes, and publishing is
 the one step that writes to the graph database (its indexes and constraints).
@@ -52,6 +52,19 @@ from invana.backend.ontology.models.store import (
     update_model,
     update_node_type,
     version_content,
+)
+from invana.backend.ontology.scope.world import (
+    LensCounts,
+    WorldIn,
+    WorldPatch,
+    WorldSummary,
+    create_world,
+    delete_world,
+    get_world,
+    lens,
+    list_worlds,
+    update_world,
+    world_summary,
 )
 from invana.backend.ontology.stitches import (
     StitchCheck,
@@ -207,6 +220,13 @@ class GlobalModelOut(BaseModel):
 
     models: list[ModelOut]
     stitches: list[StitchOut]
+
+
+class WorldOut(WorldSummary):
+    """A World with its Lens: the global model as the World sees it, and the counts."""
+
+    lens: GlobalModelOut
+    counts: LensCounts
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -677,3 +697,74 @@ async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: AdminPrincipal, dat
     """Delete a stitch."""
     async with database.session() as session:
         await delete_stitch(session, await get_graph(session, graph), stitch_id)
+
+
+# ── worlds ──────────────────────────────────────────────────────────────────
+
+
+async def _world_out(session: AsyncSession, graph: Graph, world_name: str) -> WorldOut:
+    world = await get_world(session, graph, world_name)
+    view = await lens(session, graph, world)
+    models = []
+    for model, content in view.models:
+        full = await _model_out(session, model)
+        if full.active_version is None:  # a Lens draws active versions only
+            continue
+        nodes, edges = _content_out(content)
+        active = full.active_version.model_copy(update={"node_types": nodes, "edge_types": edges})
+        models.append(
+            full.model_copy(
+                update={
+                    "node_types": len(nodes),
+                    "edge_types": len(edges),
+                    "active_version": active,
+                    "draft_version": None,
+                }
+            )
+        )
+    summary = await world_summary(session, graph, world)
+    return WorldOut(
+        **summary.model_dump(),
+        lens=GlobalModelOut(models=models, stitches=view.stitches),
+        counts=view.counts,
+    )
+
+
+@router.get("/worlds")
+async def worlds(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[WorldSummary]:
+    """Every World in the Graph, by name; the default World is not listed."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return [await world_summary(session, g, w) for w in await list_worlds(session, g)]
+
+
+@router.post("/worlds", status_code=status.HTTP_201_CREATED)
+async def create_a_world(graph: str, body: WorldIn, _: AdminPrincipal, database: DatabaseDep) -> WorldOut:
+    """Create a World: the models it sees and the types it hides."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        world = await create_world(session, g, body)
+        return await _world_out(session, g, world.name)
+
+
+@router.get("/worlds/{world}")
+async def world(graph: str, world: str, _: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
+    """A World with its Lens on the global model."""
+    async with database.session() as session:
+        return await _world_out(session, await get_graph(session, graph), world)
+
+
+@router.patch("/worlds/{world}")
+async def change_world(graph: str, world: str, body: WorldPatch, _: AdminPrincipal, database: DatabaseDep) -> WorldOut:
+    """Rename a World, or change what it sees or hides."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        changed = await update_world(session, g, world, body)
+        return await _world_out(session, g, changed.name)
+
+
+@router.delete("/worlds/{world}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_world(graph: str, world: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+    """Delete a World."""
+    async with database.session() as session:
+        await delete_world(session, await get_graph(session, graph), world)

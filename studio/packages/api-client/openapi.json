@@ -3127,6 +3127,274 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/worlds": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Worlds",
+				"description": "Every World in the Graph, by name; the default World is not listed.",
+				"operationId": "worlds_api_graphs__graph__worlds_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/WorldSummary"
+									},
+									"title": "Response Worlds Api Graphs  Graph  Worlds Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Create A World",
+				"description": "Create a World: the models it sees and the types it hides.",
+				"operationId": "create_a_world_api_graphs__graph__worlds_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WorldIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorldOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/worlds/{world}": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World",
+				"description": "A World with its Lens on the global model.",
+				"operationId": "world_api_graphs__graph__worlds__world__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorldOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["ontology"],
+				"summary": "Change World",
+				"description": "Rename a World, or change what it sees or hides.",
+				"operationId": "change_world_api_graphs__graph__worlds__world__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "World"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WorldPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorldOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Remove World",
+				"description": "Delete a World.",
+				"operationId": "remove_world_api_graphs__graph__worlds__world__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -4435,6 +4703,43 @@
 				"title": "Health",
 				"description": "The process is up."
 			},
+			"HiddenOut": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "kind"],
+				"title": "HiddenOut",
+				"description": "A hidden type, with whether it is a node or an edge type."
+			},
+			"HiddenType": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type"],
+				"title": "HiddenType",
+				"description": "A type to hide, by model and type name."
+			},
 			"IndexChoice": {
 				"type": "string",
 				"enum": ["none", "range", "text", "point"],
@@ -4550,6 +4855,50 @@
 				"required": ["name", "count", "properties"],
 				"title": "LabelInfo",
 				"description": "A node label or relationship type, how many there are, and the property keys seen."
+			},
+			"LensCounts": {
+				"properties": {
+					"models": {
+						"type": "integer",
+						"title": "Models"
+					},
+					"node_types": {
+						"type": "integer",
+						"title": "Node Types"
+					},
+					"edge_types": {
+						"type": "integer",
+						"title": "Edge Types"
+					},
+					"stitches": {
+						"type": "integer",
+						"title": "Stitches"
+					},
+					"hidden_node_types": {
+						"type": "integer",
+						"title": "Hidden Node Types"
+					},
+					"hidden_edge_types": {
+						"type": "integer",
+						"title": "Hidden Edge Types"
+					},
+					"hidden_stitches": {
+						"type": "integer",
+						"title": "Hidden Stitches"
+					}
+				},
+				"type": "object",
+				"required": [
+					"models",
+					"node_types",
+					"edge_types",
+					"stitches",
+					"hidden_node_types",
+					"hidden_edge_types",
+					"hidden_stitches"
+				],
+				"title": "LensCounts",
+				"description": "What a World's Lens shows and leaves out."
 			},
 			"LinkMLIn": {
 				"properties": {
@@ -5851,6 +6200,198 @@
 				],
 				"title": "VersionOut",
 				"description": "A version without its types."
+			},
+			"WorldIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					},
+					"models": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Models",
+						"default": []
+					},
+					"hidden": {
+						"items": {
+							"$ref": "#/components/schemas/HiddenType"
+						},
+						"type": "array",
+						"title": "Hidden",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "WorldIn",
+				"description": "A new World."
+			},
+			"WorldOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"models": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"hidden": {
+						"items": {
+							"$ref": "#/components/schemas/HiddenOut"
+						},
+						"type": "array",
+						"title": "Hidden"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"lens": {
+						"$ref": "#/components/schemas/GlobalModelOut"
+					},
+					"counts": {
+						"$ref": "#/components/schemas/LensCounts"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"models",
+					"hidden",
+					"updated_at",
+					"lens",
+					"counts"
+				],
+				"title": "WorldOut",
+				"description": "A World with its Lens: the global model as the World sees it, and the counts."
+			},
+			"WorldPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"description": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Description"
+					},
+					"models": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Models"
+					},
+					"hidden": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/HiddenType"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Hidden"
+					}
+				},
+				"type": "object",
+				"title": "WorldPatch",
+				"description": "What to change on a World; a field left out stays, a list given replaces the old one."
+			},
+			"WorldSummary": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"models": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"hidden": {
+						"items": {
+							"$ref": "#/components/schemas/HiddenOut"
+						},
+						"type": "array",
+						"title": "Hidden"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"models",
+					"hidden",
+					"updated_at"
+				],
+				"title": "WorldSummary",
+				"description": "A World as listed."
 			}
 		},
 		"securitySchemes": {

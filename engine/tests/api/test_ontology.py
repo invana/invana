@@ -331,3 +331,63 @@ def test_a_stitch_inside_one_model_to_a_missing_type_or_not_in_the_data_is_refus
 
     assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "stitch.invalid")] * 3
     assert "no FLIES_TO relationships" in refused[2].json()["detail"]
+
+
+def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
+    client: TestClient, admin: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, admin)
+    client.post(f"{graph}/stitches", json=ANCHOR, headers=admin)
+
+    created = client.post(
+        f"{graph}/worlds",
+        json={"name": "ports-only", "models": ["Ports", "Hubs"], "hidden": [{"model": "Hubs", "type": "Hub"}]},
+        headers=admin,
+    )
+    world = client.get(f"{graph}/worlds/ports-only", headers=admin).json()
+    listed = client.get(f"{graph}/worlds", headers=admin).json()
+    client.delete(f"{graph}/models/Hubs", headers=admin)
+    after = client.get(f"{graph}/worlds/ports-only", headers=admin).json()
+
+    assert created.status_code == 201
+    assert world["hidden"] == [{"model": "Hubs", "type": "Hub", "kind": "node"}]
+    assert {m["name"]: [t["name"] for t in m["active_version"]["node_types"]] for m in world["lens"]["models"]} == {
+        "Ports": ["Port"],
+        "Hubs": [],
+    }
+    assert world["lens"]["stitches"] == []
+    assert world["counts"] == {
+        "models": 2,
+        "node_types": 1,
+        "edge_types": 0,
+        "stitches": 0,
+        "hidden_node_types": 1,
+        "hidden_edge_types": 0,
+        "hidden_stitches": 1,
+    }
+    assert [w["name"] for w in listed] == ["ports-only"]
+    assert (after["models"], after["hidden"]) == (["Ports"], [])
+
+
+def test_a_world_that_hides_outside_its_models_or_is_made_by_a_member_is_refused(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, admin)
+    member = _bearer(client, add_user("ada"))
+    client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
+
+    refused = [
+        client.post(f"{graph}/worlds", json=body, headers=admin)
+        for body in (
+            {"name": "unseen", "models": ["Ports"], "hidden": [{"model": "Hubs", "type": "Hub"}]},
+            {"name": "harbour", "models": ["Ports"], "hidden": [{"model": "Ports", "type": "Harbour"}]},
+            {"name": "default", "models": ["Ports"]},
+        )
+    ]
+    again = client.post(f"{graph}/worlds", json={"name": "ports"}, headers=admin)
+    by_member = client.post(f"{graph}/worlds", json={"name": "mine"}, headers=member)
+
+    assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 3
+    assert "does not see Hubs" in refused[0].json()["detail"]
+    assert again.status_code == 409
+    assert by_member.status_code == 403

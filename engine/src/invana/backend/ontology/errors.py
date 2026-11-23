@@ -37,3 +37,10 @@ class StitchInvalid(ValidationFailed):
 
     code = "stitch.invalid"
     title = "Stitch not valid"
+
+
+class WorldInvalid(ValidationFailed):
+    """A World cannot be saved as asked; the detail says why."""
+
+    code = "world.invalid"
+    title = "World not valid"

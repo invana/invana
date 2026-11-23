@@ -12,6 +12,7 @@ import { ModelNav } from "@/model/ModelNav";
 import { ModelPage } from "@/model/ModelPage";
 import { StitchesPage } from "@/model/StitchesPage";
 import { TypePage } from "@/model/TypePage";
+import { WorldPage } from "@/model/WorldPage";
 import { Home } from "./Home";
 import { Shell, type ShellHandle } from "./Shell";
 
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
 							{ path: "stitches", element: <StitchesPage /> },
 							{ path: "models/:model", element: <ModelPage /> },
 							{ path: "models/:model/types/:type", element: <TypePage /> },
+							{ path: "worlds/:world", element: <WorldPage /> },
 						],
 					},
 				],
