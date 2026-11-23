@@ -157,6 +157,7 @@ class Model(HasId, HasTimestamps, Base):
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
     name: Mapped[str]  # unique per Graph
     description: Mapped[str] = mapped_column(default="")
+    drift: Mapped[int | None]  # this model's findings at the last drift check
 
 
 class ModelVersion(HasId, HasCreatedAt, Base):

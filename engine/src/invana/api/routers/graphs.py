@@ -44,6 +44,8 @@ class GraphOut(BaseModel):
     connection_name: str
     connection_kind: str
     models: int
+    drift: int | None  # findings at the last drift check; null before the first
+    drift_checked_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -59,6 +61,8 @@ async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
         connection_name=connection.name,
         connection_kind=connection.kind,
         models=len(await list_models(session, graph)),
+        drift=graph.drift,
+        drift_checked_at=graph.drift_checked_at,
         created_at=graph.created_at,
         updated_at=graph.updated_at,
     )

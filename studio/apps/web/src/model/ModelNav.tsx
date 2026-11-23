@@ -1,17 +1,17 @@
 /**
  * The Model product's left section: the open Graph (and a switch to another),
- * the global model, and every model with its version state. Admins add a model
- * from here.
+ * the global model, the Database page with the Graph's drift count, and every
+ * model with its version state and drift count. Admins add a model from here.
  */
-import { Button, cn, Eyebrow, Spinner } from "@invana/ui";
+import { Badge, Button, cn, Eyebrow, Spinner } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { ChevronsUpDown, Network, Plus } from "lucide-react";
+import { ChevronsUpDown, Database, Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { hueOf } from "./board";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
-import { type ModelSummary, useModels } from "./queries";
+import { type ModelSummary, useGraph, useModels } from "./queries";
 
 const row =
 	"flex h-control-sm items-center gap-2 rounded-control px-2 text-foreground hover:bg-accent";
@@ -28,6 +28,7 @@ export function ModelNav() {
 	const { graph = "" } = useParams();
 	const { user } = useAuth();
 	const models = useModels(graph);
+	const drift = useGraph(graph).data?.drift;
 	const [adding, setAdding] = useState(false);
 
 	return (
@@ -50,6 +51,18 @@ export function ModelNav() {
 				>
 					<Network className="size-3.5 text-muted-foreground" />
 					Global model
+				</NavLink>
+				<NavLink
+					to={modelPaths.database(graph)}
+					className={({ isActive }) => cn(row, isActive && active)}
+				>
+					<Database className="size-3.5 text-muted-foreground" />
+					<span className="flex-1">Database</span>
+					{drift ? (
+						<Badge tone="warning" aria-label={`${drift} drift findings`}>
+							{drift}
+						</Badge>
+					) : null}
 				</NavLink>
 
 				<div className="flex flex-col gap-0.5">
@@ -81,6 +94,14 @@ export function ModelNav() {
 									style={{ background: `var(--color-data-${hueOf(m.name)})` }}
 								/>
 								<span className="flex-1 truncate">{m.name}</span>
+								{m.drift ? (
+									<Badge
+										tone="warning"
+										aria-label={`${m.drift} drift findings`}
+									>
+										{m.drift}
+									</Badge>
+								) : null}
 								<span className={cn("text-sm", state.tone)}>{state.text}</span>
 							</NavLink>
 						);

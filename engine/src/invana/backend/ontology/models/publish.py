@@ -15,6 +15,13 @@ changed on a node type, which the database never enforces, only warns::
 
     check = await check_draft(session, model, connector)     # staged diff, issues, index changes
     version = await publish(session, model, connector, note="…", drop_undeclared=False, publisher_id=user.id)
+
+Repair is the same database step for the active version when the database has
+lost what it declares (an index dropped by hand): it creates what is missing,
+behind the same pre-check, and makes no new version since the model did not
+change::
+
+    created = await repair(session, model, connector)   # the indexes and constraints it created
 """
 
 import uuid
@@ -27,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import GraphConnector, IndexChange, IndexInfo, IndexKind, ValueRule
 from invana.backend.core.db import utcnow
+from invana.backend.core.errors import Conflict, ValidationFailed
 from invana.backend.ontology.errors import PublishChangeFailed, PublishPrecheckFailed, VersionInvalid
 from invana.backend.ontology.models.base import (
     Content,
@@ -243,3 +251,22 @@ async def publish(
     draft.published_by = publisher_id
     await session.flush()
     return draft
+
+
+async def repair(session: AsyncSession, model: Model, connector: GraphConnector) -> list[IndexInfo]:
+    """Create the indexes and constraints the active version declares and the database lacks; return them."""
+    active = await active_version(session, model)
+    if active is None:
+        raise Conflict(f"{model.name} has no active version to repair.")
+    content = await version_content(session, active)
+    plan = await plan_indexes(content, content, connector)
+    if not plan.supported:
+        raise ValidationFailed(f"{connector.manifest.title} does not manage indexes through Invana.")
+    refusals = [c.message for c in await precheck(content, content, plan, connector) if c.refuses]
+    if refusals:
+        raise PublishPrecheckFailed(" ".join(refusals) + " Nothing changed.")
+    result = await connector.apply_index_changes([IndexChange(action="create", index=i) for i in plan.create])
+    if result.failed is not None:
+        applied = "; ".join(_describe(c) for c in result.applied) or "nothing"
+        raise PublishChangeFailed(f"{_describe(result.failed)} failed: {result.error}. Applied before it: {applied}.")
+    return [c.index for c in result.applied]

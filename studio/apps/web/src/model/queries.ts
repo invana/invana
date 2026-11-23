@@ -45,6 +45,8 @@ export function newProperty(
 export type Change = components["schemas"]["Change"];
 export type DraftCheck = components["schemas"]["DraftCheck"];
 export type Starter = components["schemas"]["Starter"];
+export type Finding = components["schemas"]["Finding"];
+export type IndexInfo = components["schemas"]["IndexInfo"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -61,6 +63,7 @@ export const modelKeys = {
 	model: (graph: string, model: string) =>
 		["graphs", graph, "models", model] as const,
 	global: (graph: string) => ["graphs", graph, "global-model"] as const,
+	drift: (graph: string) => ["graphs", graph, "database"] as const,
 };
 
 const path = (graph: string, model?: string) => ({
@@ -345,4 +348,67 @@ export async function downloadLinkML(
 	link.download = name;
 	link.click();
 	URL.revokeObjectURL(url);
+}
+
+// ── drift ───────────────────────────────────────────────────────────────────
+
+/**
+ * Run drift on the Graph. The engine stores the counts as it answers, so the
+ * Graph's and the models' badges are refetched with it.
+ */
+export function useDrift(graph: string) {
+	const queries = useQueryClient();
+	return useQuery({
+		queryKey: modelKeys.drift(graph),
+		staleTime: 0,
+		queryFn: async () => {
+			const drift = await unwrap(
+				api.GET("/api/graphs/{graph}/database", path(graph)),
+			);
+			// Exact: the drift query sits under the Graph's key, and invalidating by prefix would rerun it forever.
+			void queries.invalidateQueries({
+				queryKey: modelKeys.graph(graph),
+				exact: true,
+			});
+			void queries.invalidateQueries({
+				queryKey: modelKeys.models(graph),
+				exact: true,
+			});
+			return drift;
+		},
+	});
+}
+
+/** Create a model's missing indexes and constraints; no new version. */
+export function useRepair(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (model: string) =>
+			unwrap(
+				api.POST(
+					"/api/graphs/{graph}/models/{model}/repair",
+					path(graph, model),
+				),
+			),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) }),
+	});
+}
+
+/** Declare an index the database holds in a model's draft. */
+export function useAdopt(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({ model, index }: { model: string; index: IndexInfo }) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/models/{model}/draft/adopt", {
+					...path(graph, model),
+					body: { label: index.label, keys: index.keys, kind: index.kind },
+				}),
+			),
+		onSuccess: (model) => {
+			settle(queries, graph, model);
+			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) });
+		},
+	});
 }

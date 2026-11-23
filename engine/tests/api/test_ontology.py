@@ -7,6 +7,7 @@ runs over ``neo4j-test``; both come from ``docker compose --profile test up -d``
 
 import os
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 import yaml
@@ -182,3 +183,46 @@ def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_war
 
     assert (published.status_code, published.json()["active"]) == (200, 1)
     assert after["indexes"]["create"] == []
+
+
+def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
+) -> None:
+    member = _bearer(client, add_user("lin"))
+    graph = _graph(client, admin, "neo4j", NEO4J)
+    model = f"{graph}/models/AirRoutes"
+    client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
+        assert client.post(f"{model}/publish", json={}, headers=admin).status_code == 200
+        code = driver.execute_query(
+            "SHOW CONSTRAINTS YIELD name, labelsOrTypes, properties "
+            "WHERE labelsOrTypes = ['airport'] AND properties = ['code'] RETURN name"
+        ).records[0]["name"]
+        driver.execute_query(f"DROP CONSTRAINT `{code}`")
+        driver.execute_query("CREATE INDEX by_hand FOR (n:airport) ON (n.city)")
+
+    before = client.get(f"{graph}/database", headers=admin).json()["findings"]
+    by_member = client.post(f"{model}/repair", headers=member)
+    repaired = client.post(f"{model}/repair", headers=admin)
+    after = client.get(f"{graph}/database", headers=admin).json()["findings"]
+    adopted = client.post(
+        f"{model}/draft/adopt", json={"label": "airport", "keys": ["city"], "kind": "range"}, headers=admin
+    )
+
+    def found(findings: list[dict[str, Any]]) -> set[tuple[str, str]]:
+        return {(f["kind"], f["where"]) for f in findings if f["kind"].startswith("index.")}
+
+    assert found(before) == {("index.missing", "airport.code"), ("index.undeclared", "airport.city")}
+    assert by_member.status_code == 403
+    assert [(i["keys"], i["kind"]) for i in repaired.json()["created"]] == [(["code"], "unique")]
+    assert found(after) == {("index.undeclared", "airport.city")}
+    city = next(
+        p
+        for t in adopted.json()["draft_version"]["node_types"]
+        if t["name"] == "airport"
+        for p in t["properties"]
+        if p["name"] == "city"
+    )
+    assert city["index"] == "range"
+    assert client.get(graph, headers=admin).json()["drift"] == len(after)

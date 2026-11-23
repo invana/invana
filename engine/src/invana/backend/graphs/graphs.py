@@ -10,6 +10,7 @@ function takes the caller's session and leaves committing to it::
 
 import re
 import uuid
+from datetime import datetime
 
 from sqlalchemy import ForeignKey, select
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +32,8 @@ class Graph(HasId, HasTimestamps, Base):
     name: Mapped[str] = mapped_column(unique=True)  # lowercase; in every URL
     connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"), unique=True)
     description: Mapped[str] = mapped_column(default="")
+    drift: Mapped[int | None]  # findings at the last drift check; null before the first
+    drift_checked_at: Mapped[datetime | None]
 
 
 def _check_name(name: str) -> str:

@@ -5,6 +5,7 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
+import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GraphsPage } from "@/model/GraphsPage";
 import { ModelNav } from "@/model/ModelNav";
@@ -30,6 +31,7 @@ export const router = createBrowserRouter([
 						handle: model,
 						children: [
 							{ index: true, element: <GlobalModelPage /> },
+							{ path: "database", element: <DatabasePage /> },
 							{ path: "models/:model", element: <ModelPage /> },
 							{ path: "models/:model/types/:type", element: <TypePage /> },
 						],

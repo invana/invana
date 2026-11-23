@@ -2,9 +2,11 @@
  * The Model product on a throwaway Graph over the test Neo4j
  * (`docker compose --profile test up -d`): an admin edits a property into the
  * draft and publishes it, which creates its index and constraint in Neo4j; a
- * member can read the model but not change it. The Graph, its connection and
- * the database indexes are removed afterwards.
+ * member can read the model but not change it; a constraint dropped by hand
+ * shows on the Database page and Repair brings it back. The Graph, its
+ * connection and the database indexes are removed afterwards.
  */
+import { execFileSync } from "node:child_process";
 import {
 	type APIRequestContext,
 	expect,
@@ -142,4 +144,35 @@ test("a member reads the model but cannot change it", async ({ page }) => {
 	await expect(page.getByRole("button", { name: "Add node type" })).toHaveCount(
 		0,
 	);
+});
+
+test("a constraint dropped by hand shows as drift and Repair brings it back", async ({
+	page,
+}) => {
+	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
+	if (!(await ok(api.get(model))).active)
+		await ok(api.post(`${model}/publish`, { data: {} }));
+	execFileSync(
+		"docker",
+		[
+			"compose",
+			"exec",
+			"-T",
+			"neo4j-test",
+			"cypher-shell",
+			"-u",
+			"neo4j",
+			"-p",
+			"testpassword",
+			"DROP CONSTRAINT invana_e2eaircraft_tail_unique IF EXISTS",
+		],
+		{ cwd: new URL("../../../../", import.meta.url).pathname, stdio: "pipe" },
+	);
+
+	await signIn(page, E2E_ADMIN);
+	await page.goto(`/g/${GRAPH}/model/database`);
+	const missing = page.getByRole("row", { name: /index missing/ });
+	await expect(missing).toContainText("Aircraft.tail");
+	await page.getByRole("button", { name: `Repair ${MODEL} · 1` }).click();
+	await expect(missing).toHaveCount(0);
 });

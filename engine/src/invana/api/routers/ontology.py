@@ -13,17 +13,21 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
-from invana.api.deps import DatabaseDep
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
 from invana.backend.access.identity.models import User
+from invana.backend.access.record.recorder import AccessAction
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.graph.base import GraphConnector
-from invana.backend.core.errors import NotFound
+from invana.backend.connectors.sources.graph.base import GraphConnector, IndexInfo, IndexKind
+from invana.backend.core.db import utcnow
+from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
+from invana.backend.core.logging import get_logger
 from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
+from invana.backend.ontology.introspect import Finding, adopt, drift
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.linkml import from_linkml, to_linkml
-from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish
+from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
     EdgeTypePatch,
@@ -52,6 +56,7 @@ from invana.backend.ontology.models.store import (
 from invana.backend.ontology.templates.base import Starter, load_starter, starters
 
 router = APIRouter(prefix="/api/graphs/{graph}", tags=["ontology"])
+log = get_logger(__name__)
 
 
 # ── shapes ──────────────────────────────────────────────────────────────────
@@ -110,6 +115,7 @@ class ModelSummaryOut(BaseModel):
     node_types: int  # in the active version, else the draft
     edge_types: int
     staged: int  # changes in the draft against the active version
+    drift: int | None  # findings at the last drift check
     updated_at: datetime
 
 
@@ -145,6 +151,27 @@ class PublishIn(BaseModel):
 
     note: str = ""
     drop_undeclared: bool = False  # also drop indexes the active version asked for and the draft does not
+
+
+class DriftOut(BaseModel):
+    """Every mismatch between the Graph's active versions and its database, as of ``checked_at``."""
+
+    checked_at: datetime
+    findings: list[Finding]
+
+
+class RepairOut(BaseModel):
+    """The indexes and constraints a repair created."""
+
+    created: list[IndexInfo]
+
+
+class AdoptIn(BaseModel):
+    """An index the database holds, to declare in the draft."""
+
+    label: str
+    keys: tuple[str, ...]
+    kind: IndexKind
 
 
 class GlobalModelOut(BaseModel):
@@ -214,6 +241,7 @@ async def _model_out(session: AsyncSession, model: Model) -> ModelOut:
         node_types=len(shown.node_types),
         edge_types=len(shown.edge_types),
         staged=len(diff(active_content, draft_content)) if draft_content else 0,
+        drift=model.drift,
         updated_at=model.updated_at,
         active_version=await _version_content_out(session, active) if active else None,
         draft_version=await _version_content_out(session, draft) if draft else None,
@@ -457,14 +485,83 @@ async def publish_draft(
     async with database.session() as session:
         g = await get_graph(session, graph)
         m = await get_model(session, g, model)
+        connector = await _connector(request, session, g)
         await publish(
             session,
             m,
-            await _connector(request, session, g),
+            connector,
             note=body.note,
             drop_undeclared=body.drop_undeclared,
             publisher_id=principal.user_id,
         )
+        await _refresh_drift(session, g, connector)
+        return await _model_out(session, m)
+
+
+# ── drift ───────────────────────────────────────────────────────────────────
+
+
+async def _refresh_drift(session: AsyncSession, graph: Graph, connector: GraphConnector | None) -> None:
+    """Recount drift after a change to the database; a source that does not answer leaves the last counts."""
+    if connector is None:
+        return
+    try:
+        await drift(session, graph, connector)
+    except InvanaError as error:
+        log.warning("drift_refresh_failed", graph=graph.name, error=error.detail)
+
+
+async def _require_connector(request: Request, session: AsyncSession, graph: Graph) -> GraphConnector:
+    connector = await _connector(request, session, graph)
+    if connector is None:
+        raise ValidationFailed(f"The connector of {graph.name} is not installed.")
+    return connector
+
+
+@router.get("/database")
+async def database_drift(graph: str, request: Request, _: CurrentPrincipal, database: DatabaseDep) -> DriftOut:
+    """Run drift: every mismatch between the active versions and the database. The counts are stored."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        findings = await drift(session, g, await _require_connector(request, session, g))
+        return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
+
+
+@router.post("/models/{model}/repair")
+async def repair_model(
+    graph: str,
+    model: str,
+    request: Request,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> RepairOut:
+    """Create the indexes and constraints the active version declares and the database lacks; no new version."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        m = await get_model(session, g, model)
+        connector = await _require_connector(request, session, g)
+        created = await repair(session, m, connector)
+        await _refresh_drift(session, g, connector)
+    await recorder.record(
+        AccessAction.MODEL_REPAIRED,
+        context,
+        status=200,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"graph": graph, "model": model, "created": [i.default_name() for i in created]},
+    )
+    return RepairOut(created=created)
+
+
+@router.post("/models/{model}/draft/adopt")
+async def adopt_index(graph: str, model: str, body: AdoptIn, _: AdminPrincipal, database: DatabaseDep) -> ModelOut:
+    """Declare an index the database holds in the draft, started if there is none; the database does not change."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph), model)
+        await adopt(session, m, IndexInfo(label=body.label, keys=body.keys, kind=body.kind))
         return await _model_out(session, m)
 
 

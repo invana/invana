@@ -39,6 +39,7 @@ class AccessAction(StrEnum):
     CONNECTION_UPDATED = "connection_updated"
     CONNECTION_DELETED = "connection_deleted"
     DATA_READ = "data_read"
+    MODEL_REPAIRED = "model_repaired"
 
 
 class Outcome(StrEnum):

@@ -37,6 +37,7 @@ const ACTIONS: Record<Action, string> = {
 	connection_updated: "Connection changed",
 	connection_deleted: "Connection deleted",
 	data_read: "Data read",
+	model_repaired: "Model repaired",
 };
 
 const time = new Intl.DateTimeFormat(undefined, {

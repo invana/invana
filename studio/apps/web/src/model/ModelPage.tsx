@@ -25,6 +25,7 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { drawnVersion, hueOf, modelBoard } from "./board";
+import { Drift } from "./Drift";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
@@ -44,7 +45,7 @@ const TONE = {
 	changed: "warning",
 	removed: "destructive",
 } as const;
-type Tab = "board" | "types" | "versions";
+type Tab = "board" | "types" | "versions" | "database";
 
 function Header({
 	graph,
@@ -466,6 +467,7 @@ export function ModelPage() {
 						<TabsTrigger value="board">Board</TabsTrigger>
 						<TabsTrigger value="types">Types</TabsTrigger>
 						<TabsTrigger value="versions">Versions</TabsTrigger>
+						<TabsTrigger value="database">Database</TabsTrigger>
 					</TabsList>
 				</Tabs>
 			</div>
@@ -481,6 +483,7 @@ export function ModelPage() {
 					<TypesTab graph={graph} model={model.data} admin={admin} />
 				)}
 				{tab === "versions" && <VersionsTab graph={graph} model={model.data} />}
+				{tab === "database" && <Drift graph={graph} model={model.data.name} />}
 			</div>
 		</div>
 	);

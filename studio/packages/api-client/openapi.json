@@ -2537,6 +2537,172 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/database": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Database Drift",
+				"description": "Run drift: every mismatch between the active versions and the database. The counts are stored.",
+				"operationId": "database_drift_api_graphs__graph__database_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DriftOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/repair": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Repair Model",
+				"description": "Create the indexes and constraints the active version declares and the database lacks; no new version.",
+				"operationId": "repair_model_api_graphs__graph__models__model__repair_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RepairOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/adopt": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Adopt Index",
+				"description": "Declare an index the database holds in the draft, started if there is none; the database does not change.",
+				"operationId": "adopt_index_api_graphs__graph__models__model__draft_adopt_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdoptIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/global-model": {
 			"get": {
 				"tags": ["ontology"],
@@ -2599,7 +2765,8 @@
 					"connection_created",
 					"connection_updated",
 					"connection_deleted",
-					"data_read"
+					"data_read",
+					"model_repaired"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -2750,6 +2917,28 @@
 				"required": ["events", "total", "until"],
 				"title": "AccessEventsOut",
 				"description": "One page of events, newest first; pass ``until`` back to keep later pages where they were."
+			},
+			"AdoptIn": {
+				"properties": {
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"keys": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Keys"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/IndexKind"
+					}
+				},
+				"type": "object",
+				"required": ["label", "keys", "kind"],
+				"title": "AdoptIn",
+				"description": "An index the database holds, to declare in the draft."
 			},
 			"ApiKeyIn": {
 				"properties": {
@@ -3330,6 +3519,26 @@
 				"title": "DraftCheck",
 				"description": "Everything a person sees before publishing a draft."
 			},
+			"DriftOut": {
+				"properties": {
+					"checked_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Checked At"
+					},
+					"findings": {
+						"items": {
+							"$ref": "#/components/schemas/Finding"
+						},
+						"type": "array",
+						"title": "Findings"
+					}
+				},
+				"type": "object",
+				"required": ["checked_at", "findings"],
+				"title": "DriftOut",
+				"description": "Every mismatch between the Graph's active versions and its database, as of ``checked_at``."
+			},
 			"Edge": {
 				"properties": {
 					"id": {
@@ -3541,6 +3750,57 @@
 				"title": "EdgeTypePatch",
 				"description": "What to change on a draft's edge type; a field left out stays."
 			},
+			"Finding": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"label.missing",
+							"label.undeclared",
+							"type.missing",
+							"type.undeclared",
+							"key.unseen",
+							"key.undeclared",
+							"index.missing",
+							"index.undeclared"
+						],
+						"title": "Kind"
+					},
+					"model": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					},
+					"index": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/IndexInfo"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": ["kind", "model", "where", "message"],
+				"title": "Finding",
+				"description": "One mismatch between a model's active version and the database."
+			},
 			"GlobalModelOut": {
 				"properties": {
 					"models": {
@@ -3610,6 +3870,29 @@
 						"type": "integer",
 						"title": "Models"
 					},
+					"drift": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Drift"
+					},
+					"drift_checked_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Drift Checked At"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -3630,6 +3913,8 @@
 					"connection_name",
 					"connection_kind",
 					"models",
+					"drift",
+					"drift_checked_at",
 					"created_at",
 					"updated_at"
 				],
@@ -3912,6 +4197,17 @@
 						"type": "integer",
 						"title": "Staged"
 					},
+					"drift": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Drift"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -3948,6 +4244,7 @@
 					"node_types",
 					"edge_types",
 					"staged",
+					"drift",
 					"updated_at",
 					"active_version",
 					"draft_version"
@@ -4033,6 +4330,17 @@
 						"type": "integer",
 						"title": "Staged"
 					},
+					"drift": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Drift"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -4049,6 +4357,7 @@
 					"node_types",
 					"edge_types",
 					"staged",
+					"drift",
 					"updated_at"
 				],
 				"title": "ModelSummaryOut",
@@ -4411,6 +4720,21 @@
 				"type": "object",
 				"title": "Ready",
 				"description": "Every dependency answers."
+			},
+			"RepairOut": {
+				"properties": {
+					"created": {
+						"items": {
+							"$ref": "#/components/schemas/IndexInfo"
+						},
+						"type": "array",
+						"title": "Created"
+					}
+				},
+				"type": "object",
+				"required": ["created"],
+				"title": "RepairOut",
+				"description": "The indexes and constraints a repair created."
 			},
 			"Role": {
 				"type": "string",

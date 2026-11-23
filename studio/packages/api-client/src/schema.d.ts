@@ -775,6 +775,66 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/database": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Database Drift
+		 * @description Run drift: every mismatch between the active versions and the database. The counts are stored.
+		 */
+		get: operations["database_drift_api_graphs__graph__database_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/repair": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Repair Model
+		 * @description Create the indexes and constraints the active version declares and the database lacks; no new version.
+		 */
+		post: operations["repair_model_api_graphs__graph__models__model__repair_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/adopt": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Adopt Index
+		 * @description Declare an index the database holds in the draft, started if there is none; the database does not change.
+		 */
+		post: operations["adopt_index_api_graphs__graph__models__model__draft_adopt_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/global-model": {
 		parameters: {
 			query?: never;
@@ -815,7 +875,8 @@ export interface components {
 			| "connection_created"
 			| "connection_updated"
 			| "connection_deleted"
-			| "data_read";
+			| "data_read"
+			| "model_repaired";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -867,6 +928,17 @@ export interface components {
 			total: number;
 			/** Until */
 			until: string | null;
+		};
+		/**
+		 * AdoptIn
+		 * @description An index the database holds, to declare in the draft.
+		 */
+		AdoptIn: {
+			/** Label */
+			label: string;
+			/** Keys */
+			keys: string[];
+			kind: components["schemas"]["IndexKind"];
 		};
 		/**
 		 * ApiKeyIn
@@ -1096,6 +1168,19 @@ export interface components {
 			prechecks: components["schemas"]["Precheck"][];
 		};
 		/**
+		 * DriftOut
+		 * @description Every mismatch between the Graph's active versions and its database, as of ``checked_at``.
+		 */
+		DriftOut: {
+			/**
+			 * Checked At
+			 * Format: date-time
+			 */
+			checked_at: string;
+			/** Findings */
+			findings: components["schemas"]["Finding"][];
+		};
+		/**
 		 * Edge
 		 * @description A relationship between two nodes, by their ids.
 		 */
@@ -1189,6 +1274,32 @@ export interface components {
 			properties?: components["schemas"]["Property"][] | null;
 		};
 		/**
+		 * Finding
+		 * @description One mismatch between a model's active version and the database.
+		 */
+		Finding: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind:
+				| "label.missing"
+				| "label.undeclared"
+				| "type.missing"
+				| "type.undeclared"
+				| "key.unseen"
+				| "key.undeclared"
+				| "index.missing"
+				| "index.undeclared";
+			/** Model */
+			model: string | null;
+			/** Where */
+			where: string;
+			/** Message */
+			message: string;
+			index?: components["schemas"]["IndexInfo"] | null;
+		};
+		/**
 		 * GlobalModelOut
 		 * @description Every model's active version, for the global model board.
 		 */
@@ -1239,6 +1350,10 @@ export interface components {
 			connection_kind: string;
 			/** Models */
 			models: number;
+			/** Drift */
+			drift: number | null;
+			/** Drift Checked At */
+			drift_checked_at: string | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -1401,6 +1516,8 @@ export interface components {
 			edge_types: number;
 			/** Staged */
 			staged: number;
+			/** Drift */
+			drift: number | null;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -1443,6 +1560,8 @@ export interface components {
 			edge_types: number;
 			/** Staged */
 			staged: number;
+			/** Drift */
+			drift: number | null;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -1661,6 +1780,14 @@ export interface components {
 			 * @constant
 			 */
 			status: "ready";
+		};
+		/**
+		 * RepairOut
+		 * @description The indexes and constraints a repair created.
+		 */
+		RepairOut: {
+			/** Created */
+			created: components["schemas"]["IndexInfo"][];
 		};
 		/**
 		 * Role
@@ -3306,6 +3433,105 @@ export interface operations {
 		requestBody: {
 			content: {
 				"application/json": components["schemas"]["PublishIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	database_drift_api_graphs__graph__database_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DriftOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	repair_model_api_graphs__graph__models__model__repair_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RepairOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	adopt_index_api_graphs__graph__models__model__draft_adopt_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["AdoptIn"];
 			};
 		};
 		responses: {
