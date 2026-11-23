@@ -1,0 +1,12 @@
+manifest: 1
+kind: tavily
+title: Tavily web search
+summary: Web search and page extraction, through Tavily's MCP server. Queries leave this install.
+category: tools
+protocol: mcp
+publisher: Invana
+links:
+  docs: https://docs.tavily.com/documentation/mcp
+address: url
+capabilities: [check, tools, call]
+connector: invana_tavily.connector:TavilyConnector

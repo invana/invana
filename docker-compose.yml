@@ -216,6 +216,24 @@ services:
       retries: 30
       start_period: 30s
 
+  greenmail-test:
+    image: greenmail/standalone:2.1.3
+    container_name: invana-greenmail-test
+    profiles: ["test"]
+    ports:
+      - "3025:3025" # SMTP, no TLS
+      - "3143:3143" # IMAP, no TLS
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=ada:testpassword@example.com -Dgreenmail.users.login=email
+    healthcheck:
+      # The image has no nc.
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/3143'"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   hyperdx:
     image: docker.hyperdx.io/hyperdx/hyperdx-local:latest
     container_name: invana-hyperdx

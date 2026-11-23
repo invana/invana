@@ -1,0 +1,12 @@
+manifest: 1
+kind: gitea
+title: Gitea
+summary: Repositories, issues and pull requests, through a Gitea MCP server.
+category: tools
+protocol: mcp
+publisher: Invana
+links:
+  docs: https://gitea.com/gitea/gitea-mcp
+address: url
+capabilities: [check, tools, call]
+connector: invana_gitea.connector:GiteaConnector

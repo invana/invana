@@ -1,0 +1,10 @@
+manifest: 1
+kind: email
+title: Email
+summary: Sends mail over SMTP and searches and reads it over IMAP, on any mail server.
+category: tools
+protocol: smtp
+publisher: Invana
+address: smtp_host
+capabilities: [check, tools, call]
+connector: invana.backend.connectors.sources.tools.builtin.email.connector:EmailConnector

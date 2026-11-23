@@ -1,0 +1,12 @@
+manifest: 1
+kind: mcp-server
+title: MCP server
+summary: Any remote MCP server's tools, over streamable HTTP.
+category: tools
+protocol: mcp
+publisher: Invana
+links:
+  docs: https://modelcontextprotocol.io/
+address: url
+capabilities: [check, tools, call]
+connector: invana.backend.connectors.sources.tools.mcp:McpConnector

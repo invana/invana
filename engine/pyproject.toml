@@ -10,6 +10,7 @@ dependencies = [
     "asyncpg>=0.31",
     "cryptography>=46",
     "fastapi>=0.135",
+    "httpx2>=2.16",
     "opentelemetry-exporter-otlp-proto-grpc>=1.41",
     "opentelemetry-instrumentation-fastapi>=0.62b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.62b0",
@@ -26,29 +27,42 @@ dependencies = [
 [project.optional-dependencies]
 cypher = ["neo4j>=6.4"]  # Bolt: Neo4j, Memgraph, …
 gremlin = ["gremlinpython>=3.8.2"]  # Gremlin Server: TinkerGraph, JanusGraph, …
+mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
 
 [project.scripts]
 invana = "invana.cli.main:app"
 
+[project.entry-points."invana.connectors"]
+# The tool connectors built into the engine; packages register theirs the same way.
+email = "invana.backend.connectors.sources.tools.builtin.email"
+mcp-server = "invana.backend.connectors.sources.tools.builtin.mcp"
+webhook = "invana.backend.connectors.sources.tools.builtin.webhook"
+
 [dependency-groups]
 dev = [
-    "httpx2>=2.16",
     "invana-arcadedb",
+    "invana-gitea",
+    "invana-github",
     "invana-janusgraph",
     "invana-memgraph",
     "invana-neo4j",
+    "invana-tavily",
     "invana-tinkergraph",
+    "mcp>=2.3",
     "pytest>=8.4",
     "pytest-cov>=6.2",
     "ruff>=0.15",
 ]
 
 [tool.uv.sources]
-# The rewritten connector packages, editable, so the dev server and tests find their kinds.
+# The connector packages, editable, so the dev server and tests find their kinds.
 invana-arcadedb = { path = "../connectors/graphdb/arcadedb", editable = true }
+invana-gitea = { path = "../connectors/tools/gitea", editable = true }
+invana-github = { path = "../connectors/tools/github", editable = true }
 invana-janusgraph = { path = "../connectors/graphdb/janusgraph", editable = true }
 invana-memgraph = { path = "../connectors/graphdb/memgraph", editable = true }
 invana-neo4j = { path = "../connectors/graphdb/neo4j", editable = true }
+invana-tavily = { path = "../connectors/tools/tavily", editable = true }
 invana-tinkergraph = { path = "../connectors/graphdb/tinkergraph", editable = true }
 
 [build-system]

@@ -32,6 +32,7 @@ class Category(StrEnum):
     """Which kind of source a connector reaches."""
 
     GRAPH_DATABASE = "graph-database"
+    TOOLS = "tools"  # services whose operations are called as tools
 
 
 class Protocol(StrEnum):
@@ -39,6 +40,9 @@ class Protocol(StrEnum):
 
     CYPHER = "cypher"
     GREMLIN = "gremlin"
+    MCP = "mcp"
+    HTTP = "http"
+    SMTP = "smtp"
 
 
 class Capability(StrEnum):
@@ -49,6 +53,8 @@ class Capability(StrEnum):
     SAMPLE = "sample"
     NEIGHBOURS = "neighbours"
     INDEXES = "indexes"  # lists, creates and drops indexes and constraints
+    TOOLS = "tools"  # lists its tools
+    CALL = "call"  # calls an allowed tool
 
 
 class ManifestLinks(BaseModel):
