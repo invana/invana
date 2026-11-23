@@ -68,7 +68,7 @@ studio-e2e: ## Run the Playwright specs (starts the engine and Studio unless run
 
 api-client: ## Regenerate the Studio API client from the engine's OpenAPI (no server needed)
 	cd engine && uv run python -c "import json; from invana.api.app import create_app; print(json.dumps(create_app().openapi(), indent=2))" > ../studio/packages/api-client/openapi.json
-	cd studio && pnpm --filter @invana-studio/api-client generate && pnpm biome format --write packages/api-client/src/schema.d.ts > /dev/null
+	cd studio && pnpm --filter @invana-studio/api-client generate && pnpm biome format --write packages/api-client/openapi.json packages/api-client/src/schema.d.ts > /dev/null
 
 # ─── All ────────────────────────────────────────────────────────
 test: engine-test connectors-test studio-test ## Run all tests

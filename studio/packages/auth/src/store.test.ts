@@ -34,11 +34,14 @@ async function engine(request: Request): Promise<Response> {
 	);
 }
 
-function setUp() {
+function setUp(seen: string[] = []) {
 	let auth: ReturnType<typeof createAuth> | undefined;
 	const api = createApiClient({
 		baseUrl: "http://engine",
-		fetch: engine,
+		fetch: (request: Request) => {
+			seen.push(new URL(request.url).pathname);
+			return engine(request);
+		},
 		getAccessToken: () => auth?.getAccessToken() ?? null,
 		refresh: () => auth?.refresh() ?? Promise.resolve(false),
 	});
@@ -67,5 +70,15 @@ describe("createAuth", () => {
 		expect(await auth.signIn("ada", "wrong")).toBe(
 			"Invalid username or password.",
 		);
+	});
+
+	it("sends one refresh when two are asked for at once, as React's StrictMode does on load", async () => {
+		const seen: string[] = [];
+		const auth = setUp(seen);
+
+		const results = await Promise.all([auth.refresh(), auth.refresh()]);
+
+		expect(results).toEqual([false, false]);
+		expect(seen.filter((path) => path === "/api/auth/refresh")).toHaveLength(1);
 	});
 });

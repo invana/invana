@@ -8,8 +8,12 @@
  * | `new/<kind>`       | a new connection of `kind`   |
  * | `<id>`             | one connection               |
  * | `<id>/edit`        | change it                    |
+ *
+ * Adding and changing are for admins; a member who opens one of those paths
+ * sees the connections instead.
  */
 
+import { useAuth } from "@invana-studio/auth";
 import { ConnectionDetail } from "./ConnectionDetail";
 import { ConnectionForm } from "./ConnectionForm";
 import { ConnectionsSection } from "./ConnectionsSection";
@@ -23,9 +27,11 @@ export function ConnectionsSettings({
 	path: string[];
 	go: (path: string) => void;
 }) {
+	const { user } = useAuth();
 	const list = () => go("connections");
 	const open = (id: string) => go(`connections/${id}`);
-	const [first, second] = path;
+	const changes = path[0] === "new" || path[1] === "edit";
+	const [first, second] = changes && user?.role !== "admin" ? [] : path;
 
 	if (first === "new" && second) {
 		return <ConnectionForm kind={second} onSaved={open} onCancel={list} />;

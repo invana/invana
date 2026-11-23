@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
 
 test("an admin connects Neo4j from the catalog, browses it, and deletes it", async ({
 	page,
@@ -38,4 +38,26 @@ test("an admin connects Neo4j from the catalog, browses it, and deletes it", asy
 		.click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 	await expect(settings.getByRole("button", { name })).toHaveCount(0);
+});
+
+test("a member cannot add a connection, even from its link", async ({
+	page,
+}) => {
+	await page.goto("/sign-in");
+	await page.getByLabel("Username").fill(E2E_USER);
+	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
+
+	await page.goto("/?settings=connections/new/neo4j");
+	const settings = page.getByRole("dialog", { name: "Settings" });
+
+	await expect(
+		settings.getByRole("button", { name: "Connections" }),
+	).toHaveAttribute("aria-current", "page");
+	await expect(settings.getByLabel("URI")).toHaveCount(0);
+	await expect(settings.getByLabel("Search connectors")).toHaveCount(0);
+	await expect(
+		settings.getByRole("button", { name: "New connection" }),
+	).toHaveCount(0);
 });

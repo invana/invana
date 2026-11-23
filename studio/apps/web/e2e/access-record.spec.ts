@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN, E2E_PASSWORD } from "./account";
 
-test("an admin sees their own sign-in in the access record, and Back reopens it", async ({
+test("an admin sees their own sign-in in the access record, and Back and a reload reopen it", async ({
 	page,
 }) => {
 	await page.goto("/sign-in");
@@ -24,4 +24,12 @@ test("an admin sees their own sign-in in the access record, and Back reopens it"
 	await expect(
 		settings.getByRole("button", { name: "Access record" }),
 	).toHaveAttribute("aria-current", "page");
+
+	await page.reload();
+	await expect(
+		settings.getByRole("button", { name: "Access record" }),
+	).toHaveAttribute("aria-current", "page");
+	await expect(
+		settings.getByRole("row").filter({ hasText: E2E_ADMIN }).first(),
+	).toBeVisible();
 });

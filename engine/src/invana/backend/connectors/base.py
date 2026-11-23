@@ -4,10 +4,10 @@ A subclass is named by its package's manifest (``manifest``, set when the class
 is loaded) and declares its settings once, as the type of ``config``::
 
     class CypherConnector(GraphConnector):
-        config: CypherConfig
+        config: CypherConnectionSettings
 
 ``config_model()`` reads that annotation, so the engine validates settings and
-draws the form from ``CypherConfig`` while the connector reads ``self.config``
+draws the form from ``CypherConnectionSettings`` while the connector reads ``self.config``
 typed. ``SecretStr`` fields are the secrets, stored encrypted and never returned.
 ``open`` and ``close`` start and stop its driver; ``check`` reports whether the
 source answers and never raises.

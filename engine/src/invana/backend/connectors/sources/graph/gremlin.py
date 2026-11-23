@@ -28,7 +28,7 @@ from invana.backend.connectors.sources.graph.base import (
 from invana.backend.core.errors import SourceUnavailable
 
 
-class GremlinConfig(BaseModel):
+class GremlinConnectionSettings(BaseModel):
     """Where a Gremlin Server is, and how to sign in to it."""
 
     url: str = Field(title="URL", description="ws://host:8182/gremlin")
@@ -58,7 +58,7 @@ def to_edge(element: dict[Any, Any]) -> Edge:
 class GremlinConnector(GraphConnector):
     """A Gremlin Server, read with bytecode traversals."""
 
-    config: GremlinConfig
+    config: GremlinConnectionSettings
 
     def __init__(self, config: BaseModel) -> None:
         super().__init__(config)

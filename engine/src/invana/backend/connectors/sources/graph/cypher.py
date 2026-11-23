@@ -26,7 +26,7 @@ from invana.backend.connectors.sources.graph.base import (
 from invana.backend.core.errors import SourceUnavailable
 
 
-class CypherConfig(BaseModel):
+class CypherConnectionSettings(BaseModel):
     """Where a Bolt database is, and how to sign in to it."""
 
     uri: str = Field(title="URI", description="bolt://host:7687 or neo4j://host:7687")
@@ -60,7 +60,7 @@ def to_edge(relationship: Relationship) -> Edge:
 class CypherConnector(GraphConnector):
     """A Bolt graph database, read with portable Cypher."""
 
-    config: CypherConfig
+    config: CypherConnectionSettings
 
     def __init__(self, config: BaseModel) -> None:
         super().__init__(config)

@@ -3,7 +3,9 @@
  *
  * The access token lives only here, in memory. A reload starts at `loading`
  * and `refresh()` restores the session from the httpOnly refresh cookie, which
- * page scripts cannot read.
+ * page scripts cannot read. Calls to `refresh()` made while one is running
+ * share it: the engine rotates the cookie on every refresh and treats a second
+ * use of the old one as theft, so two at once would sign the user out.
  *
  *   const auth = createAuth(api);
  *   await auth.signIn("ada", "…");   // null, or the message to show
@@ -51,15 +53,23 @@ export function createAuth(api: ApiClient): Auth {
 		});
 	const signedOut = () =>
 		store.setState({ status: "signed-out", user: null, accessToken: null });
+	let refreshing: Promise<boolean> | null = null;
 
 	return {
 		store,
 		getAccessToken: () => store.getState().accessToken,
-		async refresh() {
-			const { data } = await api.POST("/api/auth/refresh");
-			if (data) signedIn(data);
-			else signedOut();
-			return data !== undefined;
+		refresh() {
+			refreshing ??= api
+				.POST("/api/auth/refresh")
+				.then(({ data }) => {
+					if (data) signedIn(data);
+					else signedOut();
+					return data !== undefined;
+				})
+				.finally(() => {
+					refreshing = null;
+				});
+			return refreshing;
 		},
 		async signIn(username, password) {
 			const { data, error } = await api.POST("/api/auth/login", {
