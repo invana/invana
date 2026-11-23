@@ -70,8 +70,9 @@ export function ConnectorCatalog({
 								title={CATEGORIES[category]}
 								count={cards.length}
 								bare
+								className="uppercase"
 							/>
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2">
+							<div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
 								{cards.map((c) => (
 									<CatalogCard
 										key={c.kind}
