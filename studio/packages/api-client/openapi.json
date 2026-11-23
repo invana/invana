@@ -415,6 +415,494 @@
 					}
 				}
 			}
+		},
+		"/api/connectors": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Connector Kinds",
+				"description": "List the installed connector kinds.",
+				"operationId": "connector_kinds_api_connectors_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ConnectorKindOut"
+									},
+									"type": "array",
+									"title": "Response Connector Kinds Api Connectors Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/connectors/{kind}/check": {
+			"post": {
+				"tags": ["connections"],
+				"summary": "Check Settings",
+				"description": "Check unsaved settings, for the form's Test button.",
+				"operationId": "check_settings_api_connectors__kind__check_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "kind",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Kind"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"additionalProperties": true,
+								"title": "Config"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConnectionCheck"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Connections",
+				"description": "List every connection, without secrets.",
+				"operationId": "connections_api_connections_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ConnectionOut"
+									},
+									"type": "array",
+									"title": "Response Connections Api Connections Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["connections"],
+				"summary": "Create",
+				"description": "Save a connection. It is not contacted, so a source that is down can still be saved.",
+				"operationId": "create_api_connections_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConnectionIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConnectionOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/connections/{connection_id}": {
+			"patch": {
+				"tags": ["connections"],
+				"summary": "Update",
+				"description": "Rename a connection or change its settings.",
+				"operationId": "update_api_connections__connection_id__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConnectionPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConnectionOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["connections"],
+				"summary": "Delete",
+				"description": "Delete a connection and close its driver.",
+				"operationId": "delete_api_connections__connection_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/check": {
+			"post": {
+				"tags": ["connections"],
+				"summary": "Check",
+				"description": "Report whether a saved connection's source answers.",
+				"operationId": "check_api_connections__connection_id__check_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConnectionCheck"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/schema": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Schema",
+				"description": "Every node label and relationship type, with counts and property keys.",
+				"operationId": "schema_api_connections__connection_id__schema_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GraphSchema"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/nodes": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Nodes",
+				"description": "Sample nodes with ``label``.",
+				"operationId": "nodes_api_connections__connection_id__nodes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "label",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Label"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 25,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Node"
+									},
+									"title": "Response Nodes Api Connections  Connection Id  Nodes Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/nodes/{node_id}/neighbours": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Neighbours",
+				"description": "A node, its neighbours and the edges joining them.",
+				"operationId": "neighbours_api_connections__connection_id__nodes__node_id__neighbours_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "node_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Node Id"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 25,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Subgraph"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -428,7 +916,11 @@
 					"refresh_reused",
 					"api_key_created",
 					"api_key_revoked",
-					"access_denied"
+					"access_denied",
+					"connection_created",
+					"connection_updated",
+					"connection_deleted",
+					"data_read"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -660,6 +1152,239 @@
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
 			},
+			"ConnectionCheck": {
+				"properties": {
+					"ok": {
+						"type": "boolean",
+						"title": "Ok"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"latency_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latency Ms"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					}
+				},
+				"type": "object",
+				"required": ["ok"],
+				"title": "ConnectionCheck",
+				"description": "Whether a source answered, which version it runs, and how long it took."
+			},
+			"ConnectionIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"config": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Config"
+					}
+				},
+				"type": "object",
+				"required": ["name", "kind", "config"],
+				"title": "ConnectionIn",
+				"description": "A new connection: settings and secrets together in ``config``."
+			},
+			"ConnectionOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"config": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Config"
+					},
+					"has_secrets": {
+						"type": "boolean",
+						"title": "Has Secrets"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"kind",
+					"config",
+					"has_secrets",
+					"created_at",
+					"updated_at"
+				],
+				"title": "ConnectionOut",
+				"description": "A connection without its secrets."
+			},
+			"ConnectionPatch": {
+				"properties": {
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"config": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Config"
+					}
+				},
+				"type": "object",
+				"title": "ConnectionPatch",
+				"description": "What to change; a secret left out of ``config`` keeps its stored value."
+			},
+			"ConnectorKindOut": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"protocol": {
+						"type": "string",
+						"title": "Protocol"
+					},
+					"config_schema": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Config Schema"
+					},
+					"secret_fields": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Secret Fields"
+					}
+				},
+				"type": "object",
+				"required": [
+					"kind",
+					"title",
+					"protocol",
+					"config_schema",
+					"secret_fields"
+				],
+				"title": "ConnectorKindOut",
+				"description": "An installed connector kind and the settings it takes."
+			},
+			"Edge": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"properties": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["id", "type", "source", "target", "properties"],
+				"title": "Edge",
+				"description": "A relationship between two nodes, by their ids."
+			},
+			"GraphSchema": {
+				"properties": {
+					"node_labels": {
+						"items": {
+							"$ref": "#/components/schemas/LabelInfo"
+						},
+						"type": "array",
+						"title": "Node Labels"
+					},
+					"relationship_types": {
+						"items": {
+							"$ref": "#/components/schemas/LabelInfo"
+						},
+						"type": "array",
+						"title": "Relationship Types"
+					}
+				},
+				"type": "object",
+				"required": ["node_labels", "relationship_types"],
+				"title": "GraphSchema",
+				"description": "What a graph holds, by label."
+			},
 			"HTTPValidationError": {
 				"properties": {
 					"detail": {
@@ -690,6 +1415,29 @@
 				"required": ["version"],
 				"title": "Health",
 				"description": "The process is up."
+			},
+			"LabelInfo": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					},
+					"properties": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["name", "count", "properties"],
+				"title": "LabelInfo",
+				"description": "A node label or relationship type, how many there are, and the property keys seen."
 			},
 			"NewApiKeyOut": {
 				"properties": {
@@ -727,6 +1475,30 @@
 				"required": ["id", "name", "prefix", "key", "expires_at"],
 				"title": "NewApiKeyOut",
 				"description": "A just-created API key; ``key`` is shown this once."
+			},
+			"Node": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"labels": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Labels"
+					},
+					"properties": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["id", "labels", "properties"],
+				"title": "Node",
+				"description": "A vertex: its id as a string, its labels and its properties."
 			},
 			"Outcome": {
 				"type": "string",
@@ -768,6 +1540,28 @@
 				"required": ["username", "password"],
 				"title": "SignIn",
 				"description": "A username and password."
+			},
+			"Subgraph": {
+				"properties": {
+					"nodes": {
+						"items": {
+							"$ref": "#/components/schemas/Node"
+						},
+						"type": "array",
+						"title": "Nodes"
+					},
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/Edge"
+						},
+						"type": "array",
+						"title": "Edges"
+					}
+				},
+				"type": "object",
+				"required": ["nodes", "edges"],
+				"title": "Subgraph",
+				"description": "Some nodes and the edges among them."
 			},
 			"TokenOut": {
 				"properties": {

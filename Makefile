@@ -1,5 +1,5 @@
 .PHONY: help setup dev docs docs-build \
-       engine-test engine-lint engine-format engine-migrate engine-migration \
+       engine-test engine-lint engine-format engine-migrate engine-migration connectors-test \
        studio-test studio-lint studio-format studio-check-types api-client studio-e2e \
        test lint format build clean
 
@@ -30,11 +30,16 @@ docs-build: ## Build the docs site, failing on any warning
 	NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs build --strict
 
 # ─── Engine ─────────────────────────────────────────────────────
-engine-test: ## Run engine tests with coverage
+engine-test: ## Run engine tests with coverage (needs: docker compose --profile test up -d)
 	cd engine && uv run pytest -q
 
-engine-lint: ## Lint engine (ruff check + format check)
-	cd engine && uv run ruff check . && uv run ruff format --check .
+connectors-test: ## Run each rewritten connector package's tests
+	@for dir in connectors/graphdb/invana-neo4j connectors/graphdb/invana-tinkergraph; do \
+		(echo "  $$dir" && cd $$dir && uv run pytest -q) || exit 1; \
+	done
+
+engine-lint: ## Lint engine and the connector packages (ruff check + format check)
+	cd engine && uv run ruff check . ../connectors/graphdb/invana-neo4j ../connectors/graphdb/invana-tinkergraph && uv run ruff format --check . ../connectors/graphdb/invana-neo4j ../connectors/graphdb/invana-tinkergraph
 
 engine-format: ## Format engine
 	cd engine && uv run ruff check --fix . && uv run ruff format .
@@ -66,7 +71,7 @@ api-client: ## Regenerate the Studio API client from the engine's OpenAPI (no se
 	cd studio && pnpm --filter @invana-studio/api-client generate && pnpm biome format --write packages/api-client/src/schema.d.ts > /dev/null
 
 # ─── All ────────────────────────────────────────────────────────
-test: engine-test studio-test ## Run all tests
+test: engine-test connectors-test studio-test ## Run all tests
 
 lint: engine-lint studio-lint studio-check-types ## Lint everything
 

@@ -1,0 +1,141 @@
+"""Saved connections: a name, a connector kind, its settings and its encrypted secrets.
+
+Every function takes the caller's session and leaves committing to it. Settings
+and secrets arrive together in one dict; the kind's ``Config`` says which fields
+are secret, and those are stored only encrypted::
+
+    connection = await create_connection(session, box, name="airways", kind="neo4j",
+                                         values={"uri": "bolt://…", "password": "…"})
+"""
+
+import re
+import uuid
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import ForeignKey, LargeBinary, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.connectors.base import Connector, split_config
+from invana.backend.connectors.registry import connector_registry
+from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
+from invana.backend.core.secrets import SecretBox
+
+NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
+
+
+class Connection(HasId, HasTimestamps, Base):
+    """A saved instance of a connector kind."""
+
+    __tablename__ = "connections"
+
+    name: Mapped[str] = mapped_column(unique=True)  # lowercase
+    kind: Mapped[str]  # a registered connector kind
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB)  # settings, no secrets
+    secrets: Mapped[bytes] = mapped_column(LargeBinary)  # Fernet-encrypted JSON
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+def connector_kind(kind: str) -> type[Connector]:
+    """Return the connector class for ``kind``; an unknown kind is ``ValidationFailed``."""
+    try:
+        return connector_registry.get(kind)
+    except NotFound as error:
+        raise ValidationFailed(error.detail) from error
+
+
+def validate_values(kind: str, values: dict[str, Any]) -> Connector:
+    """Build a connector of ``kind`` from ``values``, turning bad settings into ``ValidationFailed``."""
+    cls = connector_kind(kind)
+    try:
+        return cls.from_values(values)
+    except ValidationError as error:
+        problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+        raise ValidationFailed(f"The {cls.title} settings are not valid: {problems}.") from error
+
+
+def _check_name(name: str) -> str:
+    name = name.strip().lower()
+    if not NAME_PATTERN.fullmatch(name):
+        raise ValidationFailed(
+            "A connection name is 2 to 63 lowercase letters, digits, '_' or '-', starting with a letter or digit."
+        )
+    return name
+
+
+def _store(connection: Connection, connector: Connector, box: SecretBox) -> None:
+    public, secrets = split_config(connector.config)
+    connection.config = public
+    connection.secrets = box.encrypt(secrets)
+
+
+async def _flush(session: AsyncSession, name: str) -> None:
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        raise Conflict(f"A connection named {name!r} already exists.") from error
+
+
+async def create_connection(
+    session: AsyncSession,
+    box: SecretBox,
+    *,
+    name: str,
+    kind: str,
+    values: dict[str, Any],
+    created_by: uuid.UUID | None = None,
+) -> Connection:
+    """Save a connection; it is not contacted, so a source that is down can still be saved."""
+    name = _check_name(name)
+    connection = Connection(name=name, kind=kind, created_by=created_by)
+    _store(connection, validate_values(kind, values), box)
+    session.add(connection)
+    await _flush(session, name)
+    return connection
+
+
+async def list_connections(session: AsyncSession) -> list[Connection]:
+    """Every connection, by name."""
+    return list(await session.scalars(select(Connection).order_by(Connection.name)))
+
+
+async def get_connection(session: AsyncSession, connection_id: uuid.UUID) -> Connection:
+    """Return the connection, or raise ``NotFound``."""
+    connection = await session.get(Connection, connection_id)
+    if connection is None:
+        raise NotFound("No such connection.")
+    return connection
+
+
+async def update_connection(
+    session: AsyncSession,
+    box: SecretBox,
+    connection_id: uuid.UUID,
+    *,
+    name: str | None = None,
+    values: dict[str, Any] | None = None,
+) -> Connection:
+    """Rename a connection or change its settings; a secret left out of ``values`` keeps its stored value."""
+    connection = await get_connection(session, connection_id)
+    if name is not None:
+        connection.name = _check_name(name)
+    current = {**connection.config, **box.decrypt(connection.secrets)}
+    _store(connection, validate_values(connection.kind, {**current, **(values or {})}), box)
+    await _flush(session, connection.name)
+    return connection
+
+
+async def delete_connection(session: AsyncSession, connection_id: uuid.UUID) -> Connection:
+    """Delete a connection and return it."""
+    connection = await get_connection(session, connection_id)
+    await session.delete(connection)
+    return connection
+
+
+def open_values(connection: Connection, box: SecretBox) -> dict[str, Any]:
+    """A connection's settings and decrypted secrets, as one dict for its connector."""
+    return {**connection.config, **box.decrypt(connection.secrets)}

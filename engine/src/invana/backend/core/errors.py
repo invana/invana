@@ -64,6 +64,14 @@ class ValidationFailed(InvanaError):
     title = "Validation failed"
 
 
+class SourceUnavailable(InvanaError):
+    """A data source Invana connects to could not be reached or refused the request."""
+
+    status = 502
+    code = "source_unavailable"
+    title = "Source unavailable"
+
+
 class NotReady(InvanaError):
     """A dependency Invana needs, such as the database, is unreachable."""
 

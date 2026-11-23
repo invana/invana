@@ -1,7 +1,7 @@
 """The FastAPI application factory.
 
 ``create_app`` wires settings, logging, the database, the auth chain, the
-access recorder, error
+access recorder, the connector pool, error
 handling, the request-context and CORS middleware, telemetry and the routers. uvicorn runs it as a
 factory (``invana serve``); tests call it with their own ``Settings``::
 
@@ -18,14 +18,16 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import access, health
+from invana.api.routers import access, connections, health
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder
+from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.core.config import Settings, get_settings
 from invana.backend.core.db import Database
 from invana.backend.core.logging import configure_logging, get_logger
+from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
 
 log = get_logger(__name__)
@@ -36,11 +38,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings)
     database = Database(settings)
+    secret_box = SecretBox(settings.encryption_key)
+    connector_pool = ConnectorPool(secret_box)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
         yield
+        await connector_pool.close_all()
         await database.dispose()
         if tracer_provider is not None:
             tracer_provider.shutdown()
@@ -58,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.auth_chain = AuthChain([ApiKeyAuth(), JWTAuth(settings)])
     app.state.access_recorder = AccessRecorder(database)
+    app.state.secret_box = secret_box
+    app.state.connector_pool = connector_pool
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     # Added last, so it is outermost: even a last-resort 500 carries CORS headers.
@@ -72,5 +79,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth_routes.router)
     app.include_router(access.router)
+    app.include_router(connections.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

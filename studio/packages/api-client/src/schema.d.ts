@@ -191,6 +191,174 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connectors": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Connector Kinds
+		 * @description List the installed connector kinds.
+		 */
+		get: operations["connector_kinds_api_connectors_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connectors/{kind}/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Check Settings
+		 * @description Check unsaved settings, for the form's Test button.
+		 */
+		post: operations["check_settings_api_connectors__kind__check_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Connections
+		 * @description List every connection, without secrets.
+		 */
+		get: operations["connections_api_connections_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Save a connection. It is not contacted, so a source that is down can still be saved.
+		 */
+		post: operations["create_api_connections_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete
+		 * @description Delete a connection and close its driver.
+		 */
+		delete: operations["delete_api_connections__connection_id__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Update
+		 * @description Rename a connection or change its settings.
+		 */
+		patch: operations["update_api_connections__connection_id__patch"];
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Check
+		 * @description Report whether a saved connection's source answers.
+		 */
+		post: operations["check_api_connections__connection_id__check_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/schema": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Schema
+		 * @description Every node label and relationship type, with counts and property keys.
+		 */
+		get: operations["schema_api_connections__connection_id__schema_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/nodes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Nodes
+		 * @description Sample nodes with ``label``.
+		 */
+		get: operations["nodes_api_connections__connection_id__nodes_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/nodes/{node_id}/neighbours": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Neighbours
+		 * @description A node, its neighbours and the edges joining them.
+		 */
+		get: operations["neighbours_api_connections__connection_id__nodes__node_id__neighbours_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -207,7 +375,11 @@ export interface components {
 			| "refresh_reused"
 			| "api_key_created"
 			| "api_key_revoked"
-			| "access_denied";
+			| "access_denied"
+			| "connection_created"
+			| "connection_updated"
+			| "connection_deleted"
+			| "data_read";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -292,6 +464,123 @@ export interface components {
 			 */
 			created_at: string;
 		};
+		/**
+		 * ConnectionCheck
+		 * @description Whether a source answered, which version it runs, and how long it took.
+		 */
+		ConnectionCheck: {
+			/** Ok */
+			ok: boolean;
+			/** Version */
+			version?: string | null;
+			/** Latency Ms */
+			latency_ms?: number | null;
+			/** Error */
+			error?: string | null;
+		};
+		/**
+		 * ConnectionIn
+		 * @description A new connection: settings and secrets together in ``config``.
+		 */
+		ConnectionIn: {
+			/** Name */
+			name: string;
+			/** Kind */
+			kind: string;
+			/** Config */
+			config: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * ConnectionOut
+		 * @description A connection without its secrets.
+		 */
+		ConnectionOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Kind */
+			kind: string;
+			/** Config */
+			config: {
+				[key: string]: unknown;
+			};
+			/** Has Secrets */
+			has_secrets: boolean;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * ConnectionPatch
+		 * @description What to change; a secret left out of ``config`` keeps its stored value.
+		 */
+		ConnectionPatch: {
+			/** Name */
+			name?: string | null;
+			/** Config */
+			config?: {
+				[key: string]: unknown;
+			} | null;
+		};
+		/**
+		 * ConnectorKindOut
+		 * @description An installed connector kind and the settings it takes.
+		 */
+		ConnectorKindOut: {
+			/** Kind */
+			kind: string;
+			/** Title */
+			title: string;
+			/** Protocol */
+			protocol: string;
+			/** Config Schema */
+			config_schema: {
+				[key: string]: unknown;
+			};
+			/** Secret Fields */
+			secret_fields: string[];
+		};
+		/**
+		 * Edge
+		 * @description A relationship between two nodes, by their ids.
+		 */
+		Edge: {
+			/** Id */
+			id: string;
+			/** Type */
+			type: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/** Properties */
+			properties: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * GraphSchema
+		 * @description What a graph holds, by label.
+		 */
+		GraphSchema: {
+			/** Node Labels */
+			node_labels: components["schemas"]["LabelInfo"][];
+			/** Relationship Types */
+			relationship_types: components["schemas"]["LabelInfo"][];
+		};
 		/** HTTPValidationError */
 		HTTPValidationError: {
 			/** Detail */
@@ -312,6 +601,18 @@ export interface components {
 			version: string;
 		};
 		/**
+		 * LabelInfo
+		 * @description A node label or relationship type, how many there are, and the property keys seen.
+		 */
+		LabelInfo: {
+			/** Name */
+			name: string;
+			/** Count */
+			count: number;
+			/** Properties */
+			properties: string[];
+		};
+		/**
 		 * NewApiKeyOut
 		 * @description A just-created API key; ``key`` is shown this once.
 		 */
@@ -329,6 +630,20 @@ export interface components {
 			key: string;
 			/** Expires At */
 			expires_at: string | null;
+		};
+		/**
+		 * Node
+		 * @description A vertex: its id as a string, its labels and its properties.
+		 */
+		Node: {
+			/** Id */
+			id: string;
+			/** Labels */
+			labels: string[];
+			/** Properties */
+			properties: {
+				[key: string]: unknown;
+			};
 		};
 		/**
 		 * Outcome
@@ -363,6 +678,16 @@ export interface components {
 			username: string;
 			/** Password */
 			password: string;
+		};
+		/**
+		 * Subgraph
+		 * @description Some nodes and the edges among them.
+		 */
+		Subgraph: {
+			/** Nodes */
+			nodes: components["schemas"]["Node"][];
+			/** Edges */
+			edges: components["schemas"]["Edge"][];
 		};
 		/**
 		 * TokenOut
@@ -691,6 +1016,310 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["AccessEventsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	connector_kinds_api_connectors_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectorKindOut"][];
+				};
+			};
+		};
+	};
+	check_settings_api_connectors__kind__check_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				kind: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					[key: string]: unknown;
+				};
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionCheck"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	connections_api_connections_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionOut"][];
+				};
+			};
+		};
+	};
+	create_api_connections_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ConnectionIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_api_connections__connection_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	update_api_connections__connection_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ConnectionPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	check_api_connections__connection_id__check_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionCheck"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	schema_api_connections__connection_id__schema_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphSchema"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	nodes_api_connections__connection_id__nodes_get: {
+		parameters: {
+			query: {
+				label: string;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Node"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	neighbours_api_connections__connection_id__nodes__node_id__neighbours_get: {
+		parameters: {
+			query?: {
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				connection_id: string;
+				node_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Subgraph"];
 				};
 			};
 			/** @description Validation Error */

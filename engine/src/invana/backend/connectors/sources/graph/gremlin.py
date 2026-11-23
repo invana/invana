@@ -1,0 +1,143 @@
+"""``GremlinConnector``: graph databases behind a Gremlin Server.
+
+Needs the ``invana[gremlin]`` extra (``gremlinpython``). The driver blocks, so
+every traversal runs in a worker thread. Ids are returned as strings; a vendor
+whose ids are not numbers or strings overrides ``parse_id``.
+"""
+
+import asyncio
+from collections.abc import Callable
+from typing import Any
+
+from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
+from gremlin_python.process.anonymous_traversal import traversal
+from gremlin_python.process.graph_traversal import GraphTraversalSource
+from gremlin_python.process.traversal import Direction, T
+from pydantic import BaseModel, Field, SecretStr
+
+from invana.backend.connectors.sources.graph.base import (
+    PROPERTY_SAMPLE,
+    Edge,
+    GraphConnector,
+    GraphSchema,
+    LabelInfo,
+    Node,
+    Subgraph,
+    plain,
+)
+from invana.backend.core.errors import SourceUnavailable
+
+
+class GremlinConfig(BaseModel):
+    """Where a Gremlin Server is, and how to sign in to it."""
+
+    url: str = Field(title="URL", description="ws://host:8182/gremlin")
+    traversal_source: str = Field(default="g", title="Traversal source")
+    username: str | None = Field(default=None, title="Username", description="Only if the server asks for one.")
+    password: SecretStr | None = Field(default=None, title="Password")
+
+
+def to_node(element: dict[Any, Any]) -> Node:
+    """Convert a vertex ``elementMap()``."""
+    properties = {str(k): plain(v) for k, v in element.items() if k not in (T.id, T.label)}
+    return Node(id=str(element[T.id]), labels=[element[T.label]], properties=properties)
+
+
+def to_edge(element: dict[Any, Any]) -> Edge:
+    """Convert an edge ``elementMap()``, whose ends arrive under ``Direction.OUT`` and ``IN``."""
+    properties = {str(k): plain(v) for k, v in element.items() if k not in (T.id, T.label, Direction.OUT, Direction.IN)}
+    return Edge(
+        id=str(element[T.id]),
+        type=element[T.label],
+        source=str(element[Direction.OUT][T.id]),
+        target=str(element[Direction.IN][T.id]),
+        properties=properties,
+    )
+
+
+class GremlinConnector(GraphConnector):
+    """A Gremlin Server, read with bytecode traversals."""
+
+    protocol = "gremlin"
+    Config = GremlinConfig
+    config: GremlinConfig
+
+    def __init__(self, config: BaseModel) -> None:
+        super().__init__(config)
+        self._connection: DriverRemoteConnection | None = None
+        self._g: GraphTraversalSource | None = None
+
+    def _connect(self) -> None:
+        password = self.config.password.get_secret_value() if self.config.password else ""
+        self._connection = DriverRemoteConnection(
+            self.config.url,
+            self.config.traversal_source,
+            username=self.config.username or "",
+            password=password,
+        )
+        self._g = traversal().with_(self._connection)
+
+    async def open(self) -> None:
+        try:
+            await asyncio.to_thread(self._connect)
+        except Exception as error:
+            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+
+    async def close(self) -> None:
+        if self._connection is not None:
+            await asyncio.to_thread(self._connection.close)
+            self._connection = self._g = None
+
+    async def run[R](self, read: Callable[[GraphTraversalSource], R]) -> R:
+        """Run ``read`` against the traversal source in a worker thread."""
+        if self._g is None:
+            await self.open()
+        g = self._g
+        assert g is not None
+        try:
+            return await asyncio.to_thread(read, g)
+        except Exception as error:
+            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+
+    def parse_id(self, node_id: str) -> Any:
+        """Turn an id from the API back into the database's own: digits become an integer."""
+        return int(node_id) if node_id.lstrip("-").isdigit() else node_id
+
+    async def version(self) -> str | None:
+        await self.run(lambda g: g.inject(1).next())
+        return None
+
+    async def schema(self) -> GraphSchema:
+        def read(g: GraphTraversalSource) -> GraphSchema:
+            labels = g.V().group_count().by(T.label).next() if g.V().has_next() else {}
+            types = g.E().group_count().by(T.label).next() if g.E().has_next() else {}
+
+            def keys(start: Any, name: str) -> list[str]:
+                return sorted(start.has_label(name).limit(PROPERTY_SAMPLE).properties().key().dedup().to_list())
+
+            return GraphSchema(
+                node_labels=[LabelInfo(name=n, count=c, properties=keys(g.V(), n)) for n, c in sorted(labels.items())],
+                relationship_types=[
+                    LabelInfo(name=n, count=c, properties=keys(g.E(), n)) for n, c in sorted(types.items())
+                ],
+            )
+
+        return await self.run(read)
+
+    async def sample(self, label: str, limit: int) -> list[Node]:
+        elements = await self.run(lambda g: g.V().has_label(label).limit(limit).element_map().to_list())
+        return [to_node(e) for e in elements]
+
+    async def neighbours(self, node_id: str, limit: int) -> Subgraph:
+        vid = self.parse_id(node_id)
+
+        def read(g: GraphTraversalSource) -> Subgraph:
+            start = g.V(vid).element_map().to_list()
+            if not start:
+                return Subgraph(nodes=[], edges=[])
+            edges = g.V(vid).both_e().limit(limit).element_map().to_list()
+            others = g.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
+            nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
+            return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
+
+        return await self.run(read)

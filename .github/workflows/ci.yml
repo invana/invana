@@ -55,9 +55,26 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      neo4j-test:
+        image: neo4j:5-community
+        env:
+          NEO4J_AUTH: neo4j/testpassword
+        ports:
+          - 7688:7687
+      gremlin-test:
+        image: tinkerpop/gremlin-server:3.8.2
+        ports:
+          - 8183:8182
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+
+      - name: Wait for the test graphs
+        run: |
+          for i in $(seq 1 60); do (echo > /dev/tcp/localhost/7688) 2>/dev/null && (echo > /dev/tcp/localhost/8183) 2>/dev/null && exit 0; sleep 2; done; exit 1
+
+      - name: Connector packages
+        run: make connectors-test
 
       - name: Run unit tests
         run: |

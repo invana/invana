@@ -134,6 +134,38 @@ services:
   # the Beacon API (Beacon is always credentialed, and `*` + credentials is rejected). In
   # the canvas Studio/Storybook that's handled by passing `headers` to the OTLP exporter,
   # which forces the non-credentialed XHR transport (apps/storybook/stories/canvas-store/otel.ts).
+  # ── Test databases (opt-in: --profile test) ─────────────────────────────
+  # Throwaway graphs for the engine's and connectors' tests, never the dev graph.
+  neo4j-test:
+    image: neo4j:5-community
+    container_name: invana-neo4j-test
+    profiles: ["test"]
+    ports:
+      - "7688:7687" # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/testpassword
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "neo4j", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  gremlin-test:
+    image: tinkerpop/gremlin-server:3.8.2
+    container_name: invana-gremlin-test
+    profiles: ["test"]
+    ports:
+      - "8183:8182" # Gremlin WebSocket, TinkerGraph in memory
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8182"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   hyperdx:
     image: docker.hyperdx.io/hyperdx/hyperdx-local:latest
     container_name: invana-hyperdx

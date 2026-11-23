@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.18",
     "argon2-cffi>=25.1",
     "asyncpg>=0.31",
+    "cryptography>=46",
     "fastapi>=0.135",
     "opentelemetry-exporter-otlp-proto-grpc>=1.41",
     "opentelemetry-instrumentation-fastapi>=0.62b0",
@@ -21,16 +22,27 @@ dependencies = [
     "uvicorn[standard]>=0.44",
 ]
 
+[project.optional-dependencies]
+cypher = ["neo4j>=6.4"]  # Bolt: Neo4j, Memgraph, …
+gremlin = ["gremlinpython>=3.8.2"]  # Gremlin Server: TinkerGraph, JanusGraph, …
+
 [project.scripts]
 invana = "invana.cli.main:app"
 
 [dependency-groups]
 dev = [
     "httpx2>=2.16",
+    "invana-neo4j",
+    "invana-tinkergraph",
     "pytest>=8.4",
     "pytest-cov>=6.2",
     "ruff>=0.15",
 ]
+
+[tool.uv.sources]
+# The rewritten connector packages, editable, so the dev server and tests find their kinds.
+invana-neo4j = { path = "../connectors/graphdb/invana-neo4j", editable = true }
+invana-tinkergraph = { path = "../connectors/graphdb/invana-tinkergraph", editable = true }
 
 [build-system]
 requires = ["hatchling"]

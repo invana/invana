@@ -1,20 +1,19 @@
 [project]
 name = "invana-tinkergraph"
 version = "0.0.0"
-description = "TinkerGraph connector for Invana (dev/testing)"
-requires-python = ">=3.11"
+description = "TinkerGraph (Gremlin Server) connector for Invana"
+requires-python = ">=3.14"
 license = "Apache-2.0"
-dependencies = [
-    "invana",
-]
+dependencies = ["invana[gremlin]"]
+
+[project.entry-points."invana.connectors"]
+tinkergraph = "invana_tinkergraph:TinkerGraphConnector"
 
 [dependency-groups]
-dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.25",
-    "pytest-cov>=6.0",
-    "ruff>=0.11",
-]
+dev = ["pytest>=8.4"]
+
+[tool.uv.sources]
+invana = { path = "../../../engine", editable = true }
 
 [build-system]
 requires = ["hatchling"]
@@ -23,13 +22,5 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/invana_tinkergraph"]
 
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-testpaths = ["tests"]
-
 [tool.ruff]
-target-version = "py311"
-line-length = 120
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+extend = "../../../engine/pyproject.toml"

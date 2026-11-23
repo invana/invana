@@ -22,6 +22,7 @@ from sqlalchemy import make_url
 DEV_DATABASE_PASSWORD = "change_this_password"
 DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@localhost:5432/invana_db"
 DEV_SECRET_KEY = "development-only-secret-key-never-use-in-production"
+DEV_ENCRYPTION_KEY = "L_WlRgIJif7g26mCXQ6YzdWkEAIW0GivE7NiwNzz06A="
 
 
 class Environment(StrEnum):
@@ -44,7 +45,8 @@ class Settings(BaseSettings):
 
     ``log_format`` defaults by environment: ``console`` in development, ``json``
     elsewhere. In production, a database URL that still carries the development
-    password, or the development secret key, is refused.
+    password, the development secret key or the development encryption key, is
+    refused.
     """
 
     model_config = SettingsConfigDict(env_prefix="INVANA_", env_file=".env", extra="ignore")
@@ -61,6 +63,7 @@ class Settings(BaseSettings):
     telemetry_service_name: str = "invana"
     cors_origins: list[str] = ["http://localhost:8300"]  # JSON list in the environment
     secret_key: str = Field(default=DEV_SECRET_KEY, min_length=32)  # signs access tokens
+    encryption_key: str = DEV_ENCRYPTION_KEY  # Fernet key for stored connection secrets
     access_token_minutes: int = Field(default=15, ge=1)
     refresh_token_days: int = Field(default=30, ge=1)
 
@@ -72,6 +75,8 @@ class Settings(BaseSettings):
             raise ValueError("INVANA_DATABASE_URL still uses the development password; set a production one")
         if self.env is Environment.PRODUCTION and self.secret_key == DEV_SECRET_KEY:
             raise ValueError("INVANA_SECRET_KEY is the development key; set a production one")
+        if self.env is Environment.PRODUCTION and self.encryption_key == DEV_ENCRYPTION_KEY:
+            raise ValueError("INVANA_ENCRYPTION_KEY is the development key; set a production one")
         if self.log_format is None:
             self.log_format = LogFormat.CONSOLE if self.env is Environment.DEVELOPMENT else LogFormat.JSON
         return self

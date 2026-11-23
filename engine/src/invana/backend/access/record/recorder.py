@@ -34,6 +34,10 @@ class AccessAction(StrEnum):
     API_KEY_CREATED = "api_key_created"
     API_KEY_REVOKED = "api_key_revoked"
     ACCESS_DENIED = "access_denied"
+    CONNECTION_CREATED = "connection_created"
+    CONNECTION_UPDATED = "connection_updated"
+    CONNECTION_DELETED = "connection_deleted"
+    DATA_READ = "data_read"
 
 
 class Outcome(StrEnum):

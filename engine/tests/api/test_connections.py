@@ -1,0 +1,147 @@
+"""Saving connections, keeping their secrets, and reading graphs through them.
+
+The graph reads run against the compose ``test`` profile (``docker compose
+--profile test up -d``): a throwaway Neo4j and a TinkerGraph Gremlin Server. Each
+test loads a three-node graph there and wipes it afterwards.
+"""
+
+import asyncio
+import os
+from collections.abc import Callable, Iterator
+
+import asyncpg
+import pytest
+from fastapi.testclient import TestClient
+from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
+from gremlin_python.process.anonymous_traversal import traversal
+from neo4j import GraphDatabase
+from sqlalchemy import make_url
+
+from invana.backend.access.identity.models import Role
+from tests.conftest import Account
+
+NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
+GREMLIN = {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}
+
+
+@pytest.fixture
+def neo4j_graph() -> Iterator[None]:
+    """Ada knows Grace, who lives in London, in the test Neo4j."""
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("MATCH (n) DETACH DELETE n")
+        driver.execute_query(
+            "CREATE (a:Person {name: 'Ada'})-[:KNOWS {since: 2020}]->(g:Person {name: 'Grace'}),"
+            " (g)-[:LIVES_IN]->(:City {name: 'London'})"
+        )
+        yield
+        driver.execute_query("MATCH (n) DETACH DELETE n")
+
+
+@pytest.fixture
+def gremlin_graph() -> Iterator[None]:
+    """The same graph in the test TinkerGraph."""
+    connection = DriverRemoteConnection(GREMLIN["url"], "g")
+    g = traversal().with_(connection)
+    g.V().drop().iterate()
+    ada = g.add_v("Person").property("name", "Ada").next()
+    grace = g.add_v("Person").property("name", "Grace").next()
+    london = g.add_v("City").property("name", "London").next()
+    g.add_e("KNOWS").from_(ada).to(grace).property("since", 2020).iterate()
+    g.add_e("LIVES_IN").from_(grace).to(london).iterate()
+    yield
+    g.V().drop().iterate()
+    connection.close()
+
+
+def _bearer(client: TestClient, account: Account) -> dict[str, str]:
+    response = client.post("/api/auth/login", json={"username": account.username, "password": account.password})
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_the_installed_kinds_are_offered_and_an_unknown_one_is_refused(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+
+    kinds = {k["kind"]: k for k in client.get("/api/connectors", headers=admin).json()}
+    unknown = client.post("/api/connections", json={"name": "x1", "kind": "nosuch", "config": {}}, headers=admin)
+
+    assert {"neo4j", "tinkergraph"} <= kinds.keys()
+    assert kinds["neo4j"]["secret_fields"] == ["password"]
+    assert unknown.status_code == 422
+
+
+def test_a_secret_is_stored_encrypted_and_never_returned(
+    client: TestClient, add_user: Callable[..., Account], database_url: str
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    member = _bearer(client, add_user("ada"))
+    body = {"name": "people", "kind": "neo4j", "config": NEO4J}
+
+    created = client.post("/api/connections", json=body, headers=admin)
+    refused = client.post("/api/connections", json={**body, "name": "other"}, headers=member)
+
+    assert created.status_code == 201
+    assert created.json()["has_secrets"] is True
+    assert "password" not in created.json()["config"]
+    assert refused.status_code == 403
+
+    async def stored() -> bytes:
+        url = make_url(database_url)
+        conn = await asyncpg.connect(
+            host=url.host, port=url.port, user=url.username, password=url.password, database=url.database
+        )
+        try:
+            return await conn.fetchval("SELECT secrets FROM connections WHERE name = 'people'")
+        finally:
+            await conn.close()
+
+    assert b"testpassword" not in asyncio.run(stored())
+
+
+def test_check_reports_reachable_and_unreachable_sources(client: TestClient, add_user: Callable[..., Account]) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    saved = client.post(
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin
+    ).json()
+
+    reachable = client.post(f"/api/connections/{saved['id']}/check", headers=admin).json()
+    unreachable = client.post(
+        "/api/connectors/neo4j/check", json={**NEO4J, "uri": "bolt://127.0.0.1:1"}, headers=admin
+    ).json()
+
+    assert reachable["ok"] is True
+    assert reachable["version"].startswith("Neo4j/")
+    assert unreachable["ok"] is False
+    assert unreachable["error"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "config", "graph"),
+    [("neo4j", NEO4J, "neo4j_graph"), ("tinkergraph", GREMLIN, "gremlin_graph")],
+)
+def test_schema_sample_and_neighbours(
+    kind: str,
+    config: dict[str, str],
+    graph: str,
+    request: pytest.FixtureRequest,
+    client: TestClient,
+    add_user: Callable[..., Account],
+) -> None:
+    request.getfixturevalue(graph)
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    connection = client.post(
+        "/api/connections", json={"name": "people", "kind": kind, "config": config}, headers=admin
+    ).json()
+    base = f"/api/connections/{connection['id']}"
+
+    schema = client.get(f"{base}/schema", headers=admin).json()
+    people = client.get(f"{base}/nodes", params={"label": "Person"}, headers=admin).json()
+    grace = next(p for p in people if p["properties"]["name"] == "Grace")
+    around = client.get(f"{base}/nodes/{grace['id']}/neighbours", headers=admin).json()
+
+    assert {(label["name"], label["count"]) for label in schema["node_labels"]} == {("City", 1), ("Person", 2)}
+    assert {t["name"]: t["properties"] for t in schema["relationship_types"]} == {"KNOWS": ["since"], "LIVES_IN": []}
+    assert sorted(p["properties"]["name"] for p in people) == ["Ada", "Grace"]
+    assert sorted(n["properties"]["name"] for n in around["nodes"]) == ["Ada", "Grace", "London"]
+    assert sorted(e["type"] for e in around["edges"]) == ["KNOWS", "LIVES_IN"]

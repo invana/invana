@@ -38,6 +38,10 @@ const ACTIONS: Record<Action, string> = {
 	api_key_created: "API key created",
 	api_key_revoked: "API key revoked",
 	access_denied: "Access denied",
+	connection_created: "Connection added",
+	connection_updated: "Connection changed",
+	connection_deleted: "Connection deleted",
+	data_read: "Data read",
 };
 
 const ALL = "all";
@@ -73,7 +77,8 @@ export function AccessRecordPage() {
 				<div>
 					<h1 className="text-2xl font-semibold">Access record</h1>
 					<p className="text-muted-foreground">
-						Every sign-in, sign-out, API key change and refusal, newest first.
+						Every sign-in, sign-out, key and connection change, data read and
+						refusal, newest first.
 					</p>
 				</div>
 				<Select

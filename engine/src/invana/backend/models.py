@@ -7,5 +7,6 @@ from invana.backend.access.auth.api_key import ApiKey
 from invana.backend.access.auth.tokens import RefreshToken
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessEvent
+from invana.backend.connectors.connections import Connection
 
-__all__ = ["AccessEvent", "ApiKey", "RefreshToken", "User"]
+__all__ = ["AccessEvent", "ApiKey", "Connection", "RefreshToken", "User"]

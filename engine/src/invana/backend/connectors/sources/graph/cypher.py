@@ -1,0 +1,149 @@
+"""``CypherConnector``: graph databases spoken to over Bolt with Cypher.
+
+Needs the ``invana[cypher]`` extra (the ``neo4j`` driver). This base uses only
+portable Cypher; a vendor subclass replaces what its database does faster, as
+``Neo4jConnector`` does with the count store and ``db.labels()``.
+"""
+
+from typing import Any
+
+from neo4j import READ_ACCESS, AsyncDriver, AsyncGraphDatabase
+from neo4j.exceptions import Neo4jError, ServiceUnavailable
+from neo4j.graph import Node as Neo4jNode
+from neo4j.graph import Relationship
+from pydantic import BaseModel, Field, SecretStr
+
+from invana.backend.connectors.sources.graph.base import (
+    PROPERTY_SAMPLE,
+    Edge,
+    GraphConnector,
+    GraphSchema,
+    LabelInfo,
+    Node,
+    Subgraph,
+    plain,
+)
+from invana.backend.core.errors import SourceUnavailable
+
+
+class CypherConfig(BaseModel):
+    """Where a Bolt database is, and how to sign in to it."""
+
+    uri: str = Field(title="URI", description="bolt://host:7687 or neo4j://host:7687")
+    username: str = Field(default="neo4j", title="Username")
+    password: SecretStr = Field(title="Password")
+    database: str | None = Field(default=None, title="Database", description="Empty for the server's default.")
+
+
+def quote(name: str) -> str:
+    """Quote a label or type for Cypher."""
+    return "`" + name.replace("`", "``") + "`"
+
+
+def to_node(node: Neo4jNode) -> Node:
+    """Convert a driver node."""
+    return Node(id=node.element_id, labels=sorted(node.labels), properties=plain(dict(node)))
+
+
+def to_edge(relationship: Relationship) -> Edge:
+    """Convert a driver relationship."""
+    assert relationship.start_node is not None and relationship.end_node is not None
+    return Edge(
+        id=relationship.element_id,
+        type=relationship.type,
+        source=relationship.start_node.element_id,
+        target=relationship.end_node.element_id,
+        properties=plain(dict(relationship)),
+    )
+
+
+class CypherConnector(GraphConnector):
+    """A Bolt graph database, read with portable Cypher."""
+
+    protocol = "cypher"
+    Config = CypherConfig
+    config: CypherConfig
+
+    def __init__(self, config: BaseModel) -> None:
+        super().__init__(config)
+        self._driver: AsyncDriver | None = None
+
+    async def open(self) -> None:
+        self._driver = AsyncGraphDatabase.driver(
+            self.config.uri, auth=(self.config.username, self.config.password.get_secret_value())
+        )
+
+    async def close(self) -> None:
+        if self._driver is not None:
+            await self._driver.close()
+            self._driver = None
+
+    async def run(self, query: str, **parameters: Any) -> list[Any]:
+        """Run a read query and return its records; an unreachable source is ``SourceUnavailable``."""
+        if self._driver is None:
+            await self.open()
+        assert self._driver is not None
+        try:
+            async with self._driver.session(database=self.config.database, default_access_mode=READ_ACCESS) as s:
+                result = await s.run(query, parameters)
+                return [record async for record in result]
+        except (ServiceUnavailable, Neo4jError, OSError) as error:
+            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+
+    async def version(self) -> str | None:
+        if self._driver is None:
+            await self.open()
+        assert self._driver is not None
+        info = await self._driver.get_server_info()
+        return info.agent
+
+    async def label_counts(self) -> dict[str, int]:
+        """Nodes per label. Portable, so it scans every node; vendors override it."""
+        records = await self.run("MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS count")
+        return {r["label"]: r["count"] for r in records}
+
+    async def type_counts(self) -> dict[str, int]:
+        """Relationships per type. Portable, so it scans every relationship; vendors override it."""
+        records = await self.run("MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS count")
+        return {r["type"]: r["count"] for r in records}
+
+    async def _keys(self, pattern: str) -> list[str]:
+        records = await self.run(
+            f"MATCH {pattern} WITH x LIMIT $sample UNWIND keys(x) AS key RETURN DISTINCT key ORDER BY key",
+            sample=PROPERTY_SAMPLE,
+        )
+        return [r["key"] for r in records]
+
+    async def schema(self) -> GraphSchema:
+        labels = await self.label_counts()
+        types = await self.type_counts()
+        return GraphSchema(
+            node_labels=[
+                LabelInfo(name=name, count=count, properties=await self._keys(f"(x:{quote(name)})"))
+                for name, count in sorted(labels.items())
+            ],
+            relationship_types=[
+                LabelInfo(name=name, count=count, properties=await self._keys(f"()-[x:{quote(name)}]->()"))
+                for name, count in sorted(types.items())
+            ],
+        )
+
+    async def sample(self, label: str, limit: int) -> list[Node]:
+        records = await self.run(f"MATCH (n:{quote(label)}) RETURN n LIMIT $limit", limit=limit)
+        return [to_node(r["n"]) for r in records]
+
+    async def neighbours(self, node_id: str, limit: int) -> Subgraph:
+        records = await self.run(
+            "MATCH (n) WHERE elementId(n) = $id OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m LIMIT $limit",
+            id=node_id,
+            limit=limit,
+        )
+        if not records:
+            return Subgraph(nodes=[], edges=[])
+        nodes = {records[0]["n"].element_id: to_node(records[0]["n"])}
+        edges = []
+        for record in records:
+            if record["m"] is not None:
+                nodes.setdefault(record["m"].element_id, to_node(record["m"]))
+                edges.append(to_edge(record["r"]))
+        return Subgraph(nodes=list(nodes.values()), edges=edges)

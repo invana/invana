@@ -1,0 +1,84 @@
+"""``Connector``: the contract every source kind fulfils.
+
+A subclass names itself (``kind``, ``title``, ``protocol``) and declares its
+settings as a Pydantic ``Config``; ``SecretStr`` fields are the secrets, stored
+encrypted and never returned. ``open`` and ``close`` start and stop its driver;
+``check`` reports whether the source answers and never raises.
+"""
+
+import time
+from abc import ABC, abstractmethod
+from typing import Any, ClassVar, Self
+
+from pydantic import BaseModel, SecretStr
+
+from invana.backend.core.logging import get_logger
+
+log = get_logger(__name__)
+
+
+class ConnectionCheck(BaseModel):
+    """Whether a source answered, which version it runs, and how long it took."""
+
+    ok: bool
+    version: str | None = None
+    latency_ms: float | None = None
+    error: str | None = None
+
+
+def secret_fields(config: type[BaseModel]) -> set[str]:
+    """The names of ``config``'s ``SecretStr`` fields."""
+    return {name for name, field in config.model_fields.items() if SecretStr in _types(field.annotation)}
+
+
+def _types(annotation: Any) -> tuple[Any, ...]:
+    return getattr(annotation, "__args__", None) or (annotation,)
+
+
+def split_config(config: BaseModel) -> tuple[dict[str, Any], dict[str, str]]:
+    """Split a validated config into its public settings and its secrets (as plain strings)."""
+    secrets = secret_fields(type(config))
+    public = config.model_dump(mode="json", exclude=secrets)
+    hidden = {
+        name: value.get_secret_value() for name in secrets if isinstance(value := getattr(config, name), SecretStr)
+    }
+    return public, hidden
+
+
+class Connector(ABC):
+    """One kind of data source, and an open handle to one instance of it."""
+
+    kind: ClassVar[str]
+    title: ClassVar[str]
+    protocol: ClassVar[str]
+    Config: ClassVar[type[BaseModel]]
+
+    def __init__(self, config: BaseModel) -> None:
+        self.config = config
+
+    @classmethod
+    def from_values(cls, values: dict[str, Any]) -> Self:
+        """Build a connector from settings and secrets in one dict; raises ``pydantic.ValidationError``."""
+        return cls(cls.Config.model_validate(values))
+
+    @abstractmethod
+    async def open(self) -> None:
+        """Start the driver."""
+
+    @abstractmethod
+    async def close(self) -> None:
+        """Stop the driver and release its connections."""
+
+    @abstractmethod
+    async def version(self) -> str | None:
+        """Ask the source for its version; raises if it cannot be reached."""
+
+    async def check(self) -> ConnectionCheck:
+        """Report whether the source answers. Never raises."""
+        started = time.perf_counter()
+        try:
+            version = await self.version()
+        except Exception as error:
+            log.info("connection_check_failed", kind=self.kind, error=str(error))
+            return ConnectionCheck(ok=False, error=str(error) or type(error).__name__)
+        return ConnectionCheck(ok=True, version=version, latency_ms=round((time.perf_counter() - started) * 1000, 1))
