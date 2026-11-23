@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://docs.tavily.com/documentation/mcp
+  quick:
+    - title: Get an API key
+      url: https://app.tavily.com/home
+    - title: Credits
+      url: https://docs.tavily.com/documentation/api-credits
+    - title: Rate limits
+      url: https://docs.tavily.com/documentation/rate-limits
 address: url
 capabilities: [check, tools, call]
 connector: invana_tavily.connector:TavilyConnector

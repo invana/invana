@@ -75,12 +75,22 @@ class Capability(StrEnum):
     LLMS = "llms"  # lists its LLMs and answers with one
 
 
+class QuickLink(BaseModel):
+    """One vendor page a person needs while filling in the form."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    title: str = Field(min_length=1, max_length=40)
+    url: HttpUrl
+
+
 class ManifestLinks(BaseModel):
-    """Where to read more."""
+    """Where to read more: the vendor's documentation, and the pages listed beside the form."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     docs: HttpUrl | None = None
+    quick: list[QuickLink] = Field(default_factory=list, max_length=4)
 
 
 class ConnectorManifest(BaseModel):

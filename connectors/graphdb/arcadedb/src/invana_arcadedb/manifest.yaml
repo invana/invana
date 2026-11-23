@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://docs.arcadedb.com/#gremlin-api
+  quick:
+    - title: HTTP API
+      url: https://docs.arcadedb.com/#http-api
+    - title: Users and security
+      url: https://docs.arcadedb.com/#security
+    - title: Run in Docker
+      url: https://docs.arcadedb.com/#docker
 address: url
 capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_arcadedb.connector:ArcadeDBConnector

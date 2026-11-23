@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://docs.timescale.com/
+  quick:
+    - title: Hypertables
+      url: https://docs.timescale.com/use-timescale/latest/hypertables/
+    - title: Run in Docker
+      url: https://docs.timescale.com/self-hosted/latest/install/installation-docker/
+    - title: SSL modes
+      url: https://www.postgresql.org/docs/current/libpq-ssl.html
 address: host
 capabilities: [check, datasets, rows]
 connector: invana_postgres.timescaledb.connector:TimescaleDBConnector

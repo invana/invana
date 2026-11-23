@@ -87,6 +87,13 @@ From = Annotated[date | None, Query(alias="from", description="The first UTC day
 To = Annotated[date | None, Query(alias="to", description="The last UTC day; today by default.")]
 
 
+class QuickLinkOut(BaseModel):
+    """A vendor page listed beside a connector's form."""
+
+    title: str
+    url: str
+
+
 class ConnectorOut(BaseModel):
     """An installed connector, from its manifest, or one Coming soon."""
 
@@ -99,6 +106,7 @@ class ConnectorOut(BaseModel):
     released: date | None  # when the connector last changed; null when Coming soon
     icon: str | None  # a data: URI; draw it through <img>, never inline
     docs_url: str | None
+    quick_links: list[QuickLinkOut] = []  # vendor pages listed beside the form
     capabilities: list[Capability]
     version: str | None  # the package's
     connections: int  # how many are saved
@@ -111,6 +119,7 @@ class ConnectorDetailOut(ConnectorOut):
     config_schema: dict[str, Any]  # JSON Schema; secret fields have "writeOnly": true
     secret_fields: list[str]
     oauth: bool  # its connections sign in with OAuth
+    address_field: str | None  # the setting the manifest names as a connection's address; the form sets it full width
 
 
 class ConnectionIn(BaseModel):
@@ -230,6 +239,7 @@ def _connector_out(installed: InstalledConnector, connections: int) -> dict[str,
         "released": manifest.released,
         "icon": installed.icon,
         "docs_url": str(manifest.links.docs) if manifest.links.docs else None,
+        "quick_links": [QuickLinkOut(title=link.title, url=str(link.url)) for link in manifest.links.quick],
         "capabilities": manifest.capabilities,
         "version": installed.version,
         "connections": connections,
@@ -290,6 +300,7 @@ async def connector(kind: str, _: AdminPrincipal, database: DatabaseDep) -> Conn
         config_schema=config.model_json_schema(),
         secret_fields=sorted(secret_fields(config)),
         oauth=installed.connector().oauth,
+        address_field=installed.manifest.address,
     )
 
 

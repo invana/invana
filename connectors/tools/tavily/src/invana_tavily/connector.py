@@ -21,7 +21,7 @@ READ_TOOLS = ("tavily_search", "tavily_extract")
 class TavilySettings(McpSettings):
     """Tavily's MCP server and an API key."""
 
-    url: str = Field(default=URL, title="URL")
+    url: str = Field(default=URL, title="URL", description="Tavily's MCP server; keep the default.")
     api_key: SecretStr = Field(title="API key", description="A Tavily API key.")
 
 

@@ -48,9 +48,11 @@ class GremlinConnectionSettings(BaseModel):
     """Where a Gremlin Server is, and how to sign in to it."""
 
     url: str = Field(title="URL", description="ws://host:8182/gremlin")
-    traversal_source: str = Field(default="g", title="Traversal source")
+    traversal_source: str = Field(
+        default="g", title="Traversal source", description="The graph's name on the server; g unless it serves several."
+    )
     username: str | None = Field(default=None, title="Username", description="Only if the server asks for one.")
-    password: SecretStr | None = Field(default=None, title="Password")
+    password: SecretStr | None = Field(default=None, title="Password", description="Only with a username.")
 
 
 def to_node(element: dict[Any, Any]) -> Node:

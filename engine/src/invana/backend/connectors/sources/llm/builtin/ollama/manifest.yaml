@@ -8,6 +8,15 @@ publisher: Invana
 released: 2026-11-24
 links:
   docs: https://docs.ollama.com/api
+  quick:
+    - title: Download Ollama
+      url: https://ollama.com/download
+    - title: Ollama Cloud
+      url: https://docs.ollama.com/cloud
+    - title: Get an API key
+      url: https://ollama.com/settings/keys
+    - title: Models
+      url: https://ollama.com/library
 address: url
 capabilities: [check, llms]
 connector: invana.backend.connectors.sources.llm.builtin.ollama.connector:OllamaConnector

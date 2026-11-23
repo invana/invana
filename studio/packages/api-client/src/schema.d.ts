@@ -1866,6 +1866,11 @@ export interface components {
 			icon: string | null;
 			/** Docs Url */
 			docs_url: string | null;
+			/**
+			 * Quick Links
+			 * @default []
+			 */
+			quick_links: components["schemas"]["QuickLinkOut"][];
 			/** Capabilities */
 			capabilities: components["schemas"]["Capability"][];
 			/** Version */
@@ -1885,6 +1890,8 @@ export interface components {
 			secret_fields: string[];
 			/** Oauth */
 			oauth: boolean;
+			/** Address Field */
+			address_field: string | null;
 		};
 		/**
 		 * ConnectorOut
@@ -1907,6 +1914,11 @@ export interface components {
 			icon: string | null;
 			/** Docs Url */
 			docs_url: string | null;
+			/**
+			 * Quick Links
+			 * @default []
+			 */
+			quick_links: components["schemas"]["QuickLinkOut"][];
 			/** Capabilities */
 			capabilities: components["schemas"]["Capability"][];
 			/** Version */
@@ -3090,6 +3102,16 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+		};
+		/**
+		 * QuickLinkOut
+		 * @description A vendor page listed beside a connector's form.
+		 */
+		QuickLinkOut: {
+			/** Title */
+			title: string;
+			/** Url */
+			url: string;
 		};
 		/**
 		 * Range

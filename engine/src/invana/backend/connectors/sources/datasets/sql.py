@@ -33,11 +33,11 @@ POOL_SIZE = 4
 class SqlConnectionSettings(BaseModel):
     """Where a Postgres-protocol database is, and how to sign in to it."""
 
-    host: str = Field(title="Host")
-    port: int = Field(default=5432, ge=1, le=65535, title="Port")
-    database: str = Field(title="Database")
-    username: str = Field(default="postgres", title="Username")
-    password: SecretStr = Field(title="Password")
+    host: str = Field(title="Host", description="The server's name or IP address, e.g. db.example.com")
+    port: int = Field(default=5432, ge=1, le=65535, title="Port", description="5432 unless the server moved it.")
+    database: str = Field(title="Database", description="The database whose tables and views are read.")
+    username: str = Field(default="postgres", title="Username", description="A role that can read; it needs no writes.")
+    password: SecretStr = Field(title="Password", description="The role's password.")
     ssl: Literal["disable", "prefer", "require", "verify-full"] = Field(
         default="prefer", title="SSL", description="disable, prefer, require or verify-full"
     )

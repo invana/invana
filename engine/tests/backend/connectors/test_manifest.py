@@ -20,14 +20,15 @@ released: 2026-11-18
 icon: icon.svg
 capabilities: [check]
 connector: {package}.connector:Missing
-"""
+{extra}"""
+QUICK_LINKS = "links:\n  quick:\n" + "    - {title: Page, url: https://example.com/}\n" * 5
 
 
-def _package(root: Path, package: str, kind: str, icon: bytes) -> None:
+def _package(root: Path, package: str, kind: str, icon: bytes, extra: str = "") -> None:
     folder = root / package
     folder.mkdir()
     (folder / "__init__.py").write_text("")
-    (folder / "manifest.yaml").write_text(MANIFEST.format(kind=kind, package=package))
+    (folder / "manifest.yaml").write_text(MANIFEST.format(kind=kind, package=package, extra=extra))
     (folder / "icon.svg").write_bytes(icon)
 
 
@@ -44,16 +45,17 @@ def test_a_manifest_is_read_without_importing_the_connector(tmp_path: Path, monk
 
 
 @pytest.mark.parametrize(
-    ("package", "kind", "icon", "reason"),
+    ("package", "kind", "icon", "extra", "reason"),
     [
-        ("example_kind", "other", b"<svg/>", "entry point is 'example'"),
-        ("example_icon", "example", b"x" * (MAX_ICON_BYTES + 1), "the most is"),
+        ("example_kind", "other", b"<svg/>", "", "entry point is 'example'"),
+        ("example_icon", "example", b"x" * (MAX_ICON_BYTES + 1), "", "the most is"),
+        ("example_links", "example", b"<svg/>", QUICK_LINKS, "at most 4 items"),
     ],
 )
 def test_a_bad_manifest_is_refused(
-    package: str, kind: str, icon: bytes, reason: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    package: str, kind: str, icon: bytes, extra: str, reason: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _package(tmp_path, package, kind, icon)
+    _package(tmp_path, package, kind, icon, extra)
     monkeypatch.syspath_prepend(tmp_path)
     entry_point = EntryPoint("example", package, "invana.connectors")
 
@@ -77,5 +79,5 @@ def test_a_package_that_failed_to_load_is_picked_up_once_it_loads(
 
     assert registry.items() == {}
     manifest = tmp_path / "example_later" / "manifest.yaml"
-    manifest.write_text(MANIFEST.format(kind="example", package="example_later"))  # fixed on disk
+    manifest.write_text(MANIFEST.format(kind="example", package="example_later", extra=""))  # fixed on disk
     assert list(registry.items()) == ["example"]

@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://docs.janusgraph.org/
+  quick:
+    - title: Gremlin Server
+      url: https://docs.janusgraph.org/operations/server/
+    - title: Run in Docker
+      url: https://docs.janusgraph.org/operations/container/
+    - title: Indexes
+      url: https://docs.janusgraph.org/schema/index-management/index-performance/
 address: url
 capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_janusgraph.connector:JanusGraphConnector

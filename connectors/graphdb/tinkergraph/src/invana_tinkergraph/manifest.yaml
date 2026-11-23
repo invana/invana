@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://tinkerpop.apache.org/docs/current/reference/#tinkergraph-gremlin
+  quick:
+    - title: Gremlin Server
+      url: https://tinkerpop.apache.org/docs/current/reference/#gremlin-server
+    - title: Connecting to the server
+      url: https://tinkerpop.apache.org/docs/current/reference/#connecting-gremlin-server
+    - title: Run in Docker
+      url: https://hub.docker.com/r/tinkerpop/gremlin-server
 address: url
 capabilities: [check, schema, sample, neighbours]
 connector: invana_tinkergraph.connector:TinkerGraphConnector

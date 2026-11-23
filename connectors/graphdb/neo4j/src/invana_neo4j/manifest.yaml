@@ -8,6 +8,15 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://neo4j.com/docs/
+  quick:
+    - title: Connection URIs
+      url: https://neo4j.com/docs/python-manual/current/connect-advanced/
+    - title: Users and roles
+      url: https://neo4j.com/docs/operations-manual/current/authentication-authorization/
+    - title: Run in Docker
+      url: https://neo4j.com/docs/operations-manual/current/docker/
+    - title: Neo4j Aura
+      url: https://neo4j.com/docs/aura/
 address: uri
 capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_neo4j.connector:Neo4jConnector

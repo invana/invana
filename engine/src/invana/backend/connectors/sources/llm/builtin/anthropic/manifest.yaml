@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-24
 links:
   docs: https://platform.claude.com/docs
+  quick:
+    - title: Get an API key
+      url: https://platform.claude.com/settings/keys
+    - title: Models
+      url: https://platform.claude.com/docs/en/about-claude/models/overview
+    - title: Rate limits
+      url: https://platform.claude.com/docs/en/api/rate-limits
 address: url
 capabilities: [check, llms]
 connector: invana.backend.connectors.sources.llm.builtin.anthropic.connector:AnthropicConnector

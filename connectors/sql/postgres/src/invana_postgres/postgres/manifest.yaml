@@ -8,6 +8,15 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://www.postgresql.org/docs/
+  quick:
+    - title: Connection settings
+      url: https://www.postgresql.org/docs/current/libpq-connect.html
+    - title: Roles
+      url: https://www.postgresql.org/docs/current/user-manag.html
+    - title: SSL modes
+      url: https://www.postgresql.org/docs/current/libpq-ssl.html
+    - title: Run in Docker
+      url: https://hub.docker.com/_/postgres
 address: host
 capabilities: [check, datasets, rows]
 connector: invana_postgres.postgres.connector:PostgresConnector

@@ -8,6 +8,15 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://docs.aws.amazon.com/s3/
+  quick:
+    - title: Access keys
+      url: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+    - title: Read-only bucket policy
+      url: https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-policies-s3.html
+    - title: Regions and endpoints
+      url: https://docs.aws.amazon.com/general/latest/gr/s3.html
+    - title: MinIO
+      url: https://min.io/docs/minio/linux/index.html
 address: bucket
 capabilities: [check, datasets, rows]
 connector: invana.backend.connectors.sources.datasets.builtin.s3.connector:S3Connector

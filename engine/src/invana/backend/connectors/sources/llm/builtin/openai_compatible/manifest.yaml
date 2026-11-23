@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-24
 links:
   docs: https://platform.openai.com/docs/api-reference/chat
+  quick:
+    - title: Get an OpenAI API key
+      url: https://platform.openai.com/api-keys
+    - title: Models
+      url: https://platform.openai.com/docs/models
+    - title: Rate limits
+      url: https://platform.openai.com/docs/guides/rate-limits
 address: url
 capabilities: [check, llms]
 connector: invana.backend.connectors.sources.llm.builtin.openai_compatible.connector:OpenAiCompatibleConnector

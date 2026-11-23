@@ -8,6 +8,11 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://modelcontextprotocol.io/
+  quick:
+    - title: Transports
+      url: https://modelcontextprotocol.io/specification/2025-06-18/basic/transports
+    - title: Authorization
+      url: https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization
 address: url
 capabilities: [check, tools, call]
 connector: invana.backend.connectors.sources.tools.mcp:McpConnector

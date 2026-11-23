@@ -8,5 +8,12 @@ publisher: Invana
 released: 2026-11-24
 links:
   docs: https://code.claude.com/docs/en/agent-sdk
+  quick:
+    - title: Get an API key
+      url: https://platform.claude.com/settings/keys
+    - title: Claude Code setup
+      url: https://code.claude.com/docs/en/setup
+    - title: Models
+      url: https://platform.claude.com/docs/en/about-claude/models/overview
 capabilities: [check, llms]
 connector: invana.backend.connectors.sources.llm.builtin.claude_agent_sdk.connector:ClaudeAgentConnector

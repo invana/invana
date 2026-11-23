@@ -5990,6 +5990,14 @@
 						],
 						"title": "Docs Url"
 					},
+					"quick_links": {
+						"items": {
+							"$ref": "#/components/schemas/QuickLinkOut"
+						},
+						"type": "array",
+						"title": "Quick Links",
+						"default": []
+					},
 					"capabilities": {
 						"items": {
 							"$ref": "#/components/schemas/Capability"
@@ -6032,6 +6040,17 @@
 					"oauth": {
 						"type": "boolean",
 						"title": "Oauth"
+					},
+					"address_field": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Address Field"
 					}
 				},
 				"type": "object",
@@ -6050,7 +6069,8 @@
 					"connections",
 					"config_schema",
 					"secret_fields",
-					"oauth"
+					"oauth",
+					"address_field"
 				],
 				"title": "ConnectorDetailOut",
 				"description": "An installed connector and the settings it takes."
@@ -6112,6 +6132,14 @@
 							}
 						],
 						"title": "Docs Url"
+					},
+					"quick_links": {
+						"items": {
+							"$ref": "#/components/schemas/QuickLinkOut"
+						},
+						"type": "array",
+						"title": "Quick Links",
+						"default": []
 					},
 					"capabilities": {
 						"items": {
@@ -8489,6 +8517,22 @@
 				],
 				"title": "QueryRunOut",
 				"description": "A recorded run."
+			},
+			"QuickLinkOut": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"url": {
+						"type": "string",
+						"title": "Url"
+					}
+				},
+				"type": "object",
+				"required": ["title", "url"],
+				"title": "QuickLinkOut",
+				"description": "A vendor page listed beside a connector's form."
 			},
 			"Range": {
 				"type": "string",

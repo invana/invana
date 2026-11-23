@@ -46,8 +46,8 @@ class CypherConnectionSettings(BaseModel):
     """Where a Bolt database is, and how to sign in to it."""
 
     uri: str = Field(title="URI", description="bolt://host:7687 or neo4j://host:7687")
-    username: str = Field(default="neo4j", title="Username")
-    password: SecretStr = Field(title="Password")
+    username: str = Field(default="neo4j", title="Username", description="A user that can read; it needs no writes.")
+    password: SecretStr = Field(title="Password", description="The user's password.")
     database: str | None = Field(default=None, title="Database", description="Empty for the server's default.")
 
 

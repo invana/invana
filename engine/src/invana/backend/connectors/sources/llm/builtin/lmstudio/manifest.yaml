@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-24
 links:
   docs: https://lmstudio.ai/docs/developer/rest
+  quick:
+    - title: Download LM Studio
+      url: https://lmstudio.ai/download
+    - title: Start the server
+      url: https://lmstudio.ai/docs/developer/core/server
+    - title: OpenAI compatibility
+      url: https://lmstudio.ai/docs/developer/openai-compat
 address: url
 capabilities: [check, llms]
 connector: invana.backend.connectors.sources.llm.builtin.lmstudio.connector:LmStudioConnector

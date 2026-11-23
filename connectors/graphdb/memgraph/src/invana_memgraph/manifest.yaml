@@ -8,6 +8,13 @@ publisher: Invana
 released: 2026-11-23
 links:
   docs: https://memgraph.com/docs
+  quick:
+    - title: Connect over Bolt
+      url: https://memgraph.com/docs/client-libraries
+    - title: Users and roles
+      url: https://memgraph.com/docs/database-management/authentication-and-authorization
+    - title: Run in Docker
+      url: https://memgraph.com/docs/getting-started/install-memgraph/docker
 address: uri
 capabilities: [check, schema, sample, neighbours, indexes]
 connector: invana_memgraph.connector:MemgraphConnector

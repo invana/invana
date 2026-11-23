@@ -36,7 +36,7 @@ READ_TIMEOUT = 10  # seconds
 class S3ConnectionSettings(BaseModel):
     """Which bucket, where its store is, and the keys to read it with."""
 
-    bucket: str = Field(min_length=1, title="Bucket")
+    bucket: str = Field(min_length=1, title="Bucket", description="The bucket's name, without s3://")
     prefix: str | None = Field(
         default=None, title="Prefix", description="Only files under this path; empty for the bucket"
     )
@@ -44,8 +44,10 @@ class S3ConnectionSettings(BaseModel):
     endpoint_url: str | None = Field(
         default=None, title="Endpoint URL", description="For S3-compatible stores such as MinIO; empty for AWS"
     )
-    access_key_id: str = Field(min_length=1, title="Access key ID")
-    secret_access_key: SecretStr = Field(title="Secret access key")
+    access_key_id: str = Field(
+        min_length=1, title="Access key ID", description="A key that can list and read the bucket."
+    )
+    secret_access_key: SecretStr = Field(title="Secret access key", description="The key's secret.")
 
 
 class S3Connector(FileConnector):

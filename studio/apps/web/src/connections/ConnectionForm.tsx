@@ -8,17 +8,35 @@
  * anyway", since a source can be down while it is being set up. A kind that
  * signs in with OAuth shows the sign-in panel; unsaved settings are checked and
  * saved with the sign-in it finished.
+ *
+ * The form is at most 40rem wide, each field with its description under it; up
+ * to four settings sit in one column, five or more in two, with Name and the
+ * connector's address field across both. Beside it, the connector's mark,
+ * summary, documentation and quick links, from its manifest; on a narrow
+ * screen they move below the form.
  */
 
-import { Input, Label, PasswordInput } from "@invana/forms";
+import {
+	Field,
+	FieldDescription,
+	FieldGroup,
+	FieldLabel,
+	Input,
+	PasswordInput,
+} from "@invana/forms";
 import {
 	BrandMark,
 	Button,
+	Card,
 	CheckResult,
+	cn,
+	Eyebrow,
+	Link,
 	RecordHeader,
 	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { ExternalLink } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { fieldsOf } from "./fields";
 import {
@@ -78,14 +96,71 @@ export function ConnectionForm({
 					<Spinner />
 				</div>
 			) : (
-				<Fields
-					connector={connector.data}
-					connection={connection}
-					onSaved={onSaved}
-					onCancel={onCancel}
-				/>
+				<div className="@container">
+					<div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,40rem)_18rem]">
+						<Fields
+							connector={connector.data}
+							connection={connection}
+							onSaved={onSaved}
+							onCancel={onCancel}
+						/>
+						<ConnectorAside connector={connector.data} />
+					</div>
+				</div>
 			)}
 		</div>
+	);
+}
+
+/** The connector beside its form: mark, summary, documentation and quick links. */
+function ConnectorAside({ connector }: { connector: ConnectorDetail }) {
+	return (
+		<aside aria-label="About this connector">
+			<Card className="flex flex-col gap-4 p-4">
+				<div className="flex items-center gap-3">
+					<BrandMark name={connector.title} src={connector.icon} size="lg" />
+					<span className="min-w-0">
+						<span className="block truncate font-medium">
+							{connector.title}
+						</span>
+						<span className="block text-muted-foreground text-sm">
+							By {connector.publisher}
+						</span>
+					</span>
+				</div>
+				<p className="text-muted-foreground">{connector.summary}</p>
+				{connector.docs_url && (
+					<Link
+						href={connector.docs_url}
+						external
+						className="inline-flex items-center gap-1.5"
+					>
+						Documentation
+						<ExternalLink aria-hidden className="size-3.5" />
+					</Link>
+				)}
+				{connector.quick_links.length > 0 && (
+					<nav aria-label="Quick links" className="flex flex-col gap-2">
+						<Eyebrow>Quick links</Eyebrow>
+						<ul className="flex flex-col gap-1.5">
+							{connector.quick_links.map((link) => (
+								<li key={link.url}>
+									<Link
+										href={link.url}
+										external
+										variant="quiet"
+										className="inline-flex items-center gap-1.5"
+									>
+										{link.title}
+										<ExternalLink aria-hidden className="size-3.5" />
+									</Link>
+								</li>
+							))}
+						</ul>
+					</nav>
+				)}
+			</Card>
+		</aside>
 	);
 }
 
@@ -142,42 +217,63 @@ function Fields({
 				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
 	const failed = check.data?.ok === false;
+	const two = fields.length >= 5; // five or more settings: two columns
+	const span = two ? "@md/field-group:col-span-2" : undefined;
 
 	return (
-		<form className="space-y-5" onSubmit={submit}>
+		<form className="flex min-w-0 flex-col gap-5" onSubmit={submit}>
 			<p className="text-muted-foreground">
-				{connector.summary} Secrets are stored encrypted and never shown again.
+				Secrets are stored encrypted and never shown again.
 			</p>
-			<div className="space-y-2">
-				<Label htmlFor="connection-name">Name</Label>
-				<Input
-					id="connection-name"
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					placeholder="airways"
-					required
-				/>
-			</div>
-			{fields.map((field) => {
-				const id = `connection-${field.name}`;
-				const props = {
-					id,
-					value: values[field.name],
-					onChange: (e: { target: { value: string } }) =>
-						setValues((v) => ({ ...v, [field.name]: e.target.value })),
-					required: field.required && !(field.secret && connection),
-					placeholder:
-						field.secret && connection?.has_secrets
-							? "Leave empty to keep the saved one"
-							: field.description,
-				};
-				return (
-					<div key={field.name} className="space-y-2">
-						<Label htmlFor={id}>{field.title}</Label>
-						{field.secret ? <PasswordInput {...props} /> : <Input {...props} />}
-					</div>
-				);
-			})}
+			<FieldGroup
+				className={cn("grid gap-5", two && "@md/field-group:grid-cols-2")}
+			>
+				<Field className={span}>
+					<FieldLabel htmlFor="connection-name">Name</FieldLabel>
+					<Input
+						id="connection-name"
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+						placeholder="airways"
+						required
+					/>
+					<FieldDescription>
+						What this connection is called in Invana.
+					</FieldDescription>
+				</Field>
+				{fields.map((field) => {
+					const id = `connection-${field.name}`;
+					const props = {
+						id,
+						value: values[field.name],
+						onChange: (e: { target: { value: string } }) =>
+							setValues((v) => ({ ...v, [field.name]: e.target.value })),
+						required: field.required && !(field.secret && connection),
+						placeholder:
+							field.secret && connection?.has_secrets
+								? "Leave empty to keep the saved one"
+								: undefined,
+					};
+					return (
+						<Field
+							key={field.name}
+							className={
+								field.name === connector.address_field ? span : undefined
+							}
+						>
+							<FieldLabel htmlFor={id}>{field.title}</FieldLabel>
+							{field.secret ? (
+								<PasswordInput {...props} />
+							) : (
+								<Input {...props} />
+							)}
+							{field.description && (
+								<FieldDescription>{field.description}</FieldDescription>
+							)}
+						</Field>
+					);
+				})}
+			</FieldGroup>
 
 			{connector.oauth && (
 				<SignInPanel

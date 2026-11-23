@@ -43,15 +43,15 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 class EmailSettings(BaseModel):
     """One mail account: where it sends, where it reads, and how it signs in."""
 
-    smtp_host: str = Field(title="SMTP host")
-    smtp_port: int = Field(default=587, ge=1, le=65535, title="SMTP port")
+    smtp_host: str = Field(title="SMTP host", description="The server that sends mail, e.g. smtp.gmail.com")
+    smtp_port: int = Field(default=587, ge=1, le=65535, title="SMTP port", description="587 for starttls, 465 for ssl.")
     smtp_security: Literal["starttls", "ssl", "none"] = Field(
         default="starttls", title="SMTP security", description="starttls, ssl or none"
     )
     imap_host: str | None = Field(default=None, title="IMAP host", description="Empty to send only.")
-    imap_port: int = Field(default=993, ge=1, le=65535, title="IMAP port")
-    imap_ssl: bool = Field(default=True, title="IMAP over SSL")
-    username: str = Field(title="Username")
+    imap_port: int = Field(default=993, ge=1, le=65535, title="IMAP port", description="993 over SSL, 143 without.")
+    imap_ssl: bool = Field(default=True, title="IMAP over SSL", description="Off only for a local test server.")
+    username: str = Field(title="Username", description="The mailbox to sign in as, usually its address.")
     password: SecretStr = Field(title="Password", description="An app password where the provider offers one.")
     from_address: str | None = Field(default=None, title="From address", description="Defaults to the username.")
 
