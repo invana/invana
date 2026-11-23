@@ -25,7 +25,7 @@ An ontology-governed decision intelligence platform for humans and AI agents. Th
 |---|---|
 | Engine | Python 3.14 · FastAPI + uvicorn (async) · uv · Ruff · pytest + pytest-asyncio + pytest-cov · SQLAlchemy async on PostgreSQL only · structlog + OpenTelemetry · JWT + OAuth2/SSO |
 | Studio | React 19 + Vite · pnpm · TailwindCSS 4 · `@invana/design-kit` (shadcn) · `@invana/canvas` (PixiJS 8, WebGPU + WebGL) · Zustand + TanStack Query · Biome · Vitest + Testing Library + Playwright · CodeMirror 6 |
-| Connectors | `connectors/graphdb/invana-{db}/` — an independent pip package each (neo4j, memgraph, arcadedb, janusgraph, tinkergraph), own `pyproject.toml`, `.venv` and tests, depending on `invana` |
+| Connectors | `connectors/graphdb/{db}/` — an independent pip package each (`invana-{db}`, imported as `invana_{db}`) (neo4j, memgraph, arcadedb, janusgraph, tinkergraph), own `pyproject.toml`, `.venv` and tests, depending on `invana` |
 | Infrastructure | GitHub Actions · pre-commit (ruff, biome, commitizen) · unified SemVer + CalVer tags · changesets · multi-target Dockerfile (engine, studio) on Docker Hub (`invana/engine`, `invana/studio`) · MkDocs Material |
 
 ## Supported graph databases

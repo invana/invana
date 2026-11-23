@@ -1,0 +1,12 @@
+manifest: 1
+kind: janusgraph
+title: JanusGraph
+summary: JanusGraph, a distributed graph database, over Gremlin Server.
+category: graph-database
+protocol: gremlin
+publisher: Invana
+links:
+  docs: https://docs.janusgraph.org/
+address: url
+capabilities: [check, schema, sample, neighbours]
+connector: invana_janusgraph.connector:JanusGraphConnector

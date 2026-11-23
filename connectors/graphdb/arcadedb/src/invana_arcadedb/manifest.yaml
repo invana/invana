@@ -1,0 +1,12 @@
+manifest: 1
+kind: arcadedb
+title: ArcadeDB
+summary: ArcadeDB, a multi-model database, through its Gremlin Server plugin.
+category: graph-database
+protocol: gremlin
+publisher: Invana
+links:
+  docs: https://docs.arcadedb.com/#gremlin-api
+address: url
+capabilities: [check, schema, sample, neighbours]
+connector: invana_arcadedb.connector:ArcadeDBConnector

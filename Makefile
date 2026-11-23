@@ -34,12 +34,12 @@ engine-test: ## Run engine tests with coverage (needs: docker compose --profile 
 	cd engine && uv run pytest -q
 
 connectors-test: ## Run each rewritten connector package's tests
-	@for dir in connectors/graphdb/invana-neo4j connectors/graphdb/invana-tinkergraph; do \
+	@for dir in connectors/*/*/; do \
 		(echo "  $$dir" && cd $$dir && uv run pytest -q) || exit 1; \
 	done
 
 engine-lint: ## Lint engine and the connector packages (ruff check + format check)
-	cd engine && uv run ruff check . ../connectors/graphdb/invana-neo4j ../connectors/graphdb/invana-tinkergraph && uv run ruff format --check . ../connectors/graphdb/invana-neo4j ../connectors/graphdb/invana-tinkergraph
+	cd engine && uv run ruff check . ../connectors && uv run ruff format --check . ../connectors
 
 engine-format: ## Format engine
 	cd engine && uv run ruff check --fix . && uv run ruff format .

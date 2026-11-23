@@ -1,19 +1,22 @@
 """Saving connections, keeping their secrets, and reading graphs through them.
 
 The graph reads run against the compose ``test`` profile (``docker compose
---profile test up -d``): a throwaway Neo4j and a TinkerGraph Gremlin Server. Each
-test loads a three-node graph there and wipes it afterwards.
+--profile test up -d``): throwaway Neo4j, Memgraph, TinkerGraph, ArcadeDB and
+JanusGraph servers. Each test loads a three-node graph there and wipes it afterwards.
 """
 
 import asyncio
 import os
 from collections.abc import Callable, Iterator
+from typing import Any
+from urllib.parse import quote
 
 import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
 from gremlin_python.process.anonymous_traversal import traversal
+from gremlin_python.process.graph_traversal import __
 from neo4j import GraphDatabase
 from sqlalchemy import make_url
 
@@ -21,13 +24,19 @@ from invana.backend.access.identity.models import Role
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
+MEMGRAPH = {"uri": os.environ.get("INVANA_TEST_MEMGRAPH_URI", "bolt://localhost:7689"), "username": "", "password": ""}
 GREMLIN = {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}
+ARCADEDB = {
+    "url": os.environ.get("INVANA_TEST_ARCADEDB_URL", "ws://localhost:8184/gremlin"),
+    "username": "root",
+    "password": "testpassword",
+}
+JANUSGRAPH = {"url": os.environ.get("INVANA_TEST_JANUSGRAPH_URL", "ws://localhost:8185/gremlin")}
 
 
-@pytest.fixture
-def neo4j_graph() -> Iterator[None]:
-    """Ada knows Grace, who lives in London, in the test Neo4j."""
-    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+def _cypher_graph(config: dict[str, Any]) -> Iterator[None]:
+    """Ada knows Grace, who lives in London, in a test Bolt database."""
+    with GraphDatabase.driver(config["uri"], auth=(config.get("username", "neo4j"), config["password"])) as driver:
         driver.execute_query("MATCH (n) DETACH DELETE n")
         driver.execute_query(
             "CREATE (a:Person {name: 'Ada'})-[:KNOWS {since: 2020}]->(g:Person {name: 'Grace'}),"
@@ -38,19 +47,46 @@ def neo4j_graph() -> Iterator[None]:
 
 
 @pytest.fixture
-def gremlin_graph() -> Iterator[None]:
-    """The same graph in the test TinkerGraph."""
-    connection = DriverRemoteConnection(GREMLIN["url"], "g")
+def neo4j_graph() -> Iterator[None]:
+    yield from _cypher_graph(NEO4J)
+
+
+@pytest.fixture
+def memgraph_graph() -> Iterator[None]:
+    yield from _cypher_graph(MEMGRAPH)
+
+
+def _gremlin_graph(config: dict[str, Any]) -> Iterator[None]:
+    """The same graph in a test Gremlin Server."""
+    connection = DriverRemoteConnection(
+        config["url"], "g", username=config.get("username", ""), password=config.get("password", "")
+    )
     g = traversal().with_(connection)
-    g.V().drop().iterate()
-    ada = g.add_v("Person").property("name", "Ada").next()
-    grace = g.add_v("Person").property("name", "Grace").next()
-    london = g.add_v("City").property("name", "London").next()
-    g.add_e("KNOWS").from_(ada).to(grace).property("since", 2020).iterate()
-    g.add_e("LIVES_IN").from_(grace).to(london).iterate()
+    g.V().drop().to_list()
+    # Only ids come back, never whole elements: some servers' edge ids are custom types the driver cannot read.
+    ada = g.add_v("Person").property("name", "Ada").id_().next()
+    grace = g.add_v("Person").property("name", "Grace").id_().next()
+    london = g.add_v("City").property("name", "London").id_().next()
+    g.add_e("KNOWS").from_(__.V(ada)).to(__.V(grace)).property("since", 2020).count().next()
+    g.add_e("LIVES_IN").from_(__.V(grace)).to(__.V(london)).count().next()
     yield
-    g.V().drop().iterate()
+    g.V().drop().to_list()
     connection.close()
+
+
+@pytest.fixture
+def gremlin_graph() -> Iterator[None]:
+    yield from _gremlin_graph(GREMLIN)
+
+
+@pytest.fixture
+def arcadedb_graph() -> Iterator[None]:
+    yield from _gremlin_graph(ARCADEDB)
+
+
+@pytest.fixture
+def janusgraph_graph() -> Iterator[None]:
+    yield from _gremlin_graph(JANUSGRAPH)
 
 
 def _bearer(client: TestClient, account: Account) -> dict[str, str]:
@@ -129,11 +165,17 @@ def test_check_reports_reachable_and_unreachable_sources(client: TestClient, add
 
 @pytest.mark.parametrize(
     ("kind", "config", "graph"),
-    [("neo4j", NEO4J, "neo4j_graph"), ("tinkergraph", GREMLIN, "gremlin_graph")],
+    [
+        ("neo4j", NEO4J, "neo4j_graph"),
+        ("memgraph", MEMGRAPH, "memgraph_graph"),
+        ("tinkergraph", GREMLIN, "gremlin_graph"),
+        ("arcadedb", ARCADEDB, "arcadedb_graph"),
+        ("janusgraph", JANUSGRAPH, "janusgraph_graph"),
+    ],
 )
 def test_schema_sample_and_neighbours(
     kind: str,
-    config: dict[str, str],
+    config: dict[str, Any],
     graph: str,
     request: pytest.FixtureRequest,
     client: TestClient,
@@ -149,7 +191,7 @@ def test_schema_sample_and_neighbours(
     schema = client.get(f"{base}/schema", headers=admin).json()
     people = client.get(f"{base}/nodes", params={"label": "Person"}, headers=admin).json()
     grace = next(p for p in people if p["properties"]["name"] == "Grace")
-    around = client.get(f"{base}/nodes/{grace['id']}/neighbours", headers=admin).json()
+    around = client.get(f"{base}/nodes/{quote(grace['id'], safe='')}/neighbours", headers=admin).json()
 
     assert {(label["name"], label["count"]) for label in schema["node_labels"]} == {("City", 1), ("Person", 2)}
     assert {t["name"]: t["properties"] for t in schema["relationship_types"]} == {"KNOWS": ["since"], "LIVES_IN": []}

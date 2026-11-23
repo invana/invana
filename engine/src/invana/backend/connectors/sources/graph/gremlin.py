@@ -11,8 +11,8 @@ from typing import Any
 
 from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
 from gremlin_python.process.anonymous_traversal import traversal
-from gremlin_python.process.graph_traversal import GraphTraversalSource
-from gremlin_python.process.traversal import Direction, T
+from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
+from gremlin_python.process.traversal import T
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
@@ -43,15 +43,30 @@ def to_node(element: dict[Any, Any]) -> Node:
     return Node(id=str(element[T.id]), labels=[element[T.label]], properties=properties)
 
 
-def to_edge(element: dict[Any, Any]) -> Edge:
-    """Convert an edge ``elementMap()``, whose ends arrive under ``Direction.OUT`` and ``IN``."""
-    properties = {str(k): plain(v) for k, v in element.items() if k not in (T.id, T.label, Direction.OUT, Direction.IN)}
+def edge_fields(edges: GraphTraversal) -> GraphTraversal:
+    """Read edges as plain fields, their ids made strings by the server.
+
+    Not ``elementMap()``: some servers' edge ids are custom types the driver
+    cannot read (JanusGraph's ``RelationIdentifier``), and a string id never is.
+    """
+    return (
+        edges.project("id", "type", "source", "target", "properties")
+        .by(__.id_().as_string())
+        .by(__.label())
+        .by(__.out_v().id_().as_string())
+        .by(__.in_v().id_().as_string())
+        .by(__.value_map())
+    )
+
+
+def to_edge(fields: dict[str, Any]) -> Edge:
+    """Convert an edge read by ``edge_fields``."""
     return Edge(
-        id=str(element[T.id]),
-        type=element[T.label],
-        source=str(element[Direction.OUT][T.id]),
-        target=str(element[Direction.IN][T.id]),
-        properties=properties,
+        id=fields["id"],
+        type=fields["type"],
+        source=fields["source"],
+        target=fields["target"],
+        properties={str(k): plain(v) for k, v in fields["properties"].items()},
     )
 
 
@@ -107,8 +122,10 @@ class GremlinConnector(GraphConnector):
 
     async def schema(self) -> GraphSchema:
         def read(g: GraphTraversalSource) -> GraphSchema:
-            labels = g.V().group_count().by(T.label).next() if g.V().has_next() else {}
-            types = g.E().group_count().by(T.label).next() if g.E().has_next() else {}
+            # group_count() always returns one map, empty on an empty graph; asking has_next() instead would
+            # fetch a whole element, which some servers (JanusGraph) send in types the driver cannot read.
+            labels = g.V().group_count().by(T.label).next()
+            types = g.E().group_count().by(T.label).next()
 
             def keys(start: Any, name: str) -> list[str]:
                 return sorted(start.has_label(name).limit(PROPERTY_SAMPLE).properties().key().dedup().to_list())
@@ -133,7 +150,7 @@ class GremlinConnector(GraphConnector):
             start = g.V(vid).element_map().to_list()
             if not start:
                 return Subgraph(nodes=[], edges=[])
-            edges = g.V(vid).both_e().limit(limit).element_map().to_list()
+            edges = edge_fields(g.V(vid).both_e().limit(limit)).to_list()
             others = g.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
             nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
             return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])

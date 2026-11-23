@@ -847,6 +847,9 @@ gremlin = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx2" },
+    { name = "invana-arcadedb" },
+    { name = "invana-janusgraph" },
+    { name = "invana-memgraph" },
     { name = "invana-neo4j" },
     { name = "invana-tinkergraph" },
     { name = "pytest" },
@@ -880,17 +883,62 @@ provides-extras = ["cypher", "gremlin"]
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx2", specifier = ">=2.16" },
-    { name = "invana-neo4j", editable = "../connectors/graphdb/invana-neo4j" },
-    { name = "invana-tinkergraph", editable = "../connectors/graphdb/invana-tinkergraph" },
+    { name = "invana-arcadedb", editable = "../connectors/graphdb/arcadedb" },
+    { name = "invana-janusgraph", editable = "../connectors/graphdb/janusgraph" },
+    { name = "invana-memgraph", editable = "../connectors/graphdb/memgraph" },
+    { name = "invana-neo4j", editable = "../connectors/graphdb/neo4j" },
+    { name = "invana-tinkergraph", editable = "../connectors/graphdb/tinkergraph" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=6.2" },
     { name = "ruff", specifier = ">=0.15" },
 ]
 
 [[package]]
+name = "invana-arcadedb"
+version = "0.0.0"
+source = { editable = "../connectors/graphdb/arcadedb" }
+dependencies = [
+    { name = "invana", extra = ["gremlin"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "invana", extras = ["gremlin"], editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.4" }]
+
+[[package]]
+name = "invana-janusgraph"
+version = "0.0.0"
+source = { editable = "../connectors/graphdb/janusgraph" }
+dependencies = [
+    { name = "invana", extra = ["gremlin"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "invana", extras = ["gremlin"], editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.4" }]
+
+[[package]]
+name = "invana-memgraph"
+version = "0.0.0"
+source = { editable = "../connectors/graphdb/memgraph" }
+dependencies = [
+    { name = "invana", extra = ["cypher"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "invana", extras = ["cypher"], editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.4" }]
+
+[[package]]
 name = "invana-neo4j"
 version = "0.0.0"
-source = { editable = "../connectors/graphdb/invana-neo4j" }
+source = { editable = "../connectors/graphdb/neo4j" }
 dependencies = [
     { name = "invana", extra = ["cypher"] },
 ]
@@ -904,7 +952,7 @@ dev = [{ name = "pytest", specifier = ">=8.4" }]
 [[package]]
 name = "invana-tinkergraph"
 version = "0.0.0"
-source = { editable = "../connectors/graphdb/invana-tinkergraph" }
+source = { editable = "../connectors/graphdb/tinkergraph" }
 dependencies = [
     { name = "invana", extra = ["gremlin"] },
 ]

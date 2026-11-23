@@ -1,0 +1,12 @@
+manifest: 1
+kind: memgraph
+title: Memgraph
+summary: Memgraph, the in-memory graph database, over Bolt.
+category: graph-database
+protocol: cypher
+publisher: Invana
+links:
+  docs: https://memgraph.com/docs
+address: uri
+capabilities: [check, schema, sample, neighbours]
+connector: invana_memgraph.connector:MemgraphConnector

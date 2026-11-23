@@ -752,7 +752,10 @@ provides-extras = ["cypher", "gremlin"]
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx2", specifier = ">=2.16" },
-    { name = "invana-neo4j", editable = "../invana-neo4j" },
+    { name = "invana-arcadedb", editable = "../arcadedb" },
+    { name = "invana-janusgraph", editable = "../janusgraph" },
+    { name = "invana-memgraph", editable = "../memgraph" },
+    { name = "invana-neo4j", editable = "../neo4j" },
     { name = "invana-tinkergraph", editable = "." },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=6.2" },

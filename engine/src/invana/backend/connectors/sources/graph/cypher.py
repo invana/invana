@@ -61,6 +61,7 @@ class CypherConnector(GraphConnector):
     """A Bolt graph database, read with portable Cypher."""
 
     config: CypherConnectionSettings
+    node_by_id = "elementId(n) = $id"  # finds a node by its id; a vendor without elementId overrides it
 
     def __init__(self, config: BaseModel) -> None:
         super().__init__(config)
@@ -132,7 +133,7 @@ class CypherConnector(GraphConnector):
 
     async def neighbours(self, node_id: str, limit: int) -> Subgraph:
         records = await self.run(
-            "MATCH (n) WHERE elementId(n) = $id OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m LIMIT $limit",
+            f"MATCH (n) WHERE {self.node_by_id} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m LIMIT $limit",
             id=node_id,
             limit=limit,
         )

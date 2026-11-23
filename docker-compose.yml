@@ -166,6 +166,54 @@ services:
       retries: 20
       start_period: 10s
 
+  memgraph-test:
+    image: memgraph/memgraph:3.2.1
+    container_name: invana-memgraph-test
+    profiles: ["test"]
+    ports:
+      - "7689:7687" # Bolt, in memory
+    command: ["--telemetry-enabled=false"]
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  arcadedb-test:
+    image: arcadedata/arcadedb:25.5.1
+    container_name: invana-arcadedb-test
+    profiles: ["test"]
+    ports:
+      - "8184:8182" # Gremlin WebSocket, database "graph"
+    environment:
+      JAVA_OPTS: >-
+        -Darcadedb.server.rootPassword=testpassword
+        -Darcadedb.server.plugins=GremlinServer:com.arcadedb.server.gremlin.GremlinServerPlugin
+    healthcheck:
+      # No nc in this image; the Gremlin plugin starts before the HTTP server, so HTTP ready means both.
+      test: ["CMD-SHELL", "wget -q -O- -T3 http://localhost:2480/api/v1/ready >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  janusgraph-test:
+    image: janusgraph/janusgraph:1.1.0
+    container_name: invana-janusgraph-test
+    profiles: ["test"]
+    ports:
+      - "8185:8182" # Gremlin WebSocket, in-memory backend
+    environment:
+      JANUS_PROPS_TEMPLATE: inmemory
+      JAVA_OPTIONS: "-Xms256m -Xmx512m"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/8182'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
   hyperdx:
     image: docker.hyperdx.io/hyperdx/hyperdx-local:latest
     container_name: invana-hyperdx

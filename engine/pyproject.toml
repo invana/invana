@@ -33,6 +33,9 @@ invana = "invana.cli.main:app"
 [dependency-groups]
 dev = [
     "httpx2>=2.16",
+    "invana-arcadedb",
+    "invana-janusgraph",
+    "invana-memgraph",
     "invana-neo4j",
     "invana-tinkergraph",
     "pytest>=8.4",
@@ -42,8 +45,11 @@ dev = [
 
 [tool.uv.sources]
 # The rewritten connector packages, editable, so the dev server and tests find their kinds.
-invana-neo4j = { path = "../connectors/graphdb/invana-neo4j", editable = true }
-invana-tinkergraph = { path = "../connectors/graphdb/invana-tinkergraph", editable = true }
+invana-arcadedb = { path = "../connectors/graphdb/arcadedb", editable = true }
+invana-janusgraph = { path = "../connectors/graphdb/janusgraph", editable = true }
+invana-memgraph = { path = "../connectors/graphdb/memgraph", editable = true }
+invana-neo4j = { path = "../connectors/graphdb/neo4j", editable = true }
+invana-tinkergraph = { path = "../connectors/graphdb/tinkergraph", editable = true }
 
 [build-system]
 requires = ["hatchling"]
