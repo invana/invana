@@ -8,8 +8,7 @@ import { NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
 import { Database, Palette, ShieldCheck } from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
-import { ConnectionDetail } from "@/connections/ConnectionDetail";
-import { ConnectionsSection } from "@/connections/ConnectionsSection";
+import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { AppearanceSection } from "./AppearanceSection";
 import { useSettingsRoute } from "./route";
 
@@ -46,17 +45,9 @@ export function SettingsModal() {
 			onSelect={settings.go}
 		>
 			{section === "appearance" && <AppearanceSection />}
-			{section === "connections" &&
-				(settings.detail ? (
-					<ConnectionDetail
-						id={settings.detail}
-						onBack={() => settings.go("connections")}
-					/>
-				) : (
-					<ConnectionsSection
-						onOpen={(connection) => settings.go(`connections/${connection.id}`)}
-					/>
-				))}
+			{section === "connections" && (
+				<ConnectionsSettings path={settings.path} go={settings.go} />
+			)}
 			{section === "access" && <AccessRecordSection />}
 		</NavDialog>
 	);

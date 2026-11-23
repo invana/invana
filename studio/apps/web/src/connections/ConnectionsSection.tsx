@@ -1,6 +1,7 @@
 /**
- * Settings › Connections: every saved connection, and for admins the means to
- * add, edit and delete them. Anyone may check one or open it.
+ * Settings › Connections: every saved connection, with its connector's mark,
+ * its state from its last check, and its address. Admins add one from here
+ * (New connection opens the catalog) and change or delete one from its ⋯.
  */
 
 import {
@@ -12,177 +13,206 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-	Badge,
+	BrandMark,
 	Button,
+	CatalogItem,
+	EmptyState,
+	OverflowMenu,
+	SearchInput,
 	Spinner,
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
+	StatusDot,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
 import { useState } from "react";
-import { ConnectionForm } from "./ConnectionForm";
 import {
 	type Connection,
-	type ConnectionCheck,
 	useCheck,
 	useConnections,
-	useConnectorKinds,
+	useConnectors,
 	useDeleteConnection,
 } from "./queries";
+import { ago, checkLabel, checkTone } from "./status";
 
-export function ConnectionsSection({
-	onOpen,
-}: {
-	onOpen: (connection: Connection) => void;
-}) {
+export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 	const { user } = useAuth();
 	const admin = user?.role === "admin";
 	const connections = useConnections();
-	const kinds = useConnectorKinds();
-	const [editing, setEditing] = useState<Connection | "new" | null>(null);
+	const connectors = useConnectors();
+	const check = useCheck();
+	const [filter, setFilter] = useState("");
 	const [deleting, setDeleting] = useState<Connection | null>(null);
-	const remove = useDeleteConnection();
 
-	if (editing) {
+	const connector = (kind: string) =>
+		connectors.data?.find((c) => c.kind === kind);
+	const title = (kind: string) => connector(kind)?.title ?? kind;
+
+	if (connections.isError) {
 		return (
-			<ConnectionForm
-				connection={editing === "new" ? undefined : editing}
-				onDone={() => setEditing(null)}
+			<p role="alert" className="text-destructive">
+				{problemMessage(connections.error)}
+			</p>
+		);
+	}
+	if (connections.isPending) {
+		return (
+			<div className="flex justify-center p-8">
+				<Spinner />
+			</div>
+		);
+	}
+	if (connections.data.length === 0) {
+		return (
+			<EmptyState
+				title="No connections yet"
+				description={
+					admin
+						? "Connect a graph database to start reading it."
+						: "Ask an admin to add one."
+				}
+				actions={
+					admin && (
+						<Button onClick={() => go("connections/new")}>
+							New connection
+						</Button>
+					)
+				}
 			/>
 		);
 	}
 
-	const title = (kind: string) =>
-		kinds.data?.find((k) => k.kind === kind)?.title ?? kind;
+	const needle = filter.trim().toLowerCase();
+	const shown = connections.data.filter((c) =>
+		[c.name, title(c.kind), c.address ?? ""].some((text) =>
+			text.toLowerCase().includes(needle),
+		),
+	);
 
 	return (
 		<div className="space-y-4">
-			<div className="flex items-end justify-between gap-4">
-				<p className="text-muted-foreground">
-					The databases Invana reads. Only admins can change them.
-				</p>
+			<div className="flex items-center gap-2">
+				<SearchInput
+					aria-label="Filter connections"
+					placeholder="Filter connections"
+					value={filter}
+					onChange={setFilter}
+				/>
 				{admin && (
-					<Button onClick={() => setEditing("new")}>Add connection</Button>
+					<Button onClick={() => go("connections/new")}>New connection</Button>
 				)}
 			</div>
 
-			{connections.isError ? (
-				<p role="alert" className="text-destructive">
-					{problemMessage(connections.error)}
-				</p>
-			) : connections.isPending ? (
-				<div className="flex justify-center p-8">
-					<Spinner />
-				</div>
-			) : connections.data.length === 0 ? (
-				<p className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
-					No connections yet.
-					{admin && " Add one to start reading a graph."}
-				</p>
-			) : (
-				<div className="rounded-lg border border-border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead>Kind</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{connections.data.map((connection) => (
-								<TableRow key={connection.id}>
-									<TableCell className="font-medium">
-										{connection.name}
-									</TableCell>
-									<TableCell>{title(connection.kind)}</TableCell>
-									<TableCell>
-										<CheckCell id={connection.id} />
-									</TableCell>
-									<TableCell className="space-x-1 text-right">
-										<Button
-											size="sm"
-											variant="ghost"
-											onClick={() => onOpen(connection)}
-										>
-											Open
-										</Button>
-										{admin && (
-											<>
-												<Button
-													size="sm"
-													variant="ghost"
-													onClick={() => setEditing(connection)}
-												>
-													Edit
-												</Button>
-												<Button
-													size="sm"
-													variant="ghost"
-													onClick={() => setDeleting(connection)}
-												>
-													Delete
-												</Button>
-											</>
-										)}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
-			)}
+			<div>
+				{shown.map((connection) => {
+					const last = connection.last_check;
+					return (
+						<CatalogItem
+							key={connection.id}
+							media={
+								<BrandMark
+									name={title(connection.kind)}
+									src={connector(connection.kind)?.icon}
+								/>
+							}
+							title={connection.name}
+							titleMark={
+								<StatusDot tone={checkTone(last)} label={checkLabel(last)} />
+							}
+							meta={[
+								title(connection.kind),
+								last && !last.ok
+									? `unreachable · ${ago(last.checked_at)}`
+									: connection.address,
+							]}
+							onOpen={() => go(`connections/${connection.id}`)}
+							menu={
+								<OverflowMenu
+									label={`More for ${connection.name}`}
+									items={[
+										{
+											key: "open",
+											label: "Open",
+											onSelect: () => go(`connections/${connection.id}`),
+										},
+										{
+											key: "check",
+											label: "Check",
+											onSelect: () => check.mutate({ id: connection.id }),
+										},
+										...(admin
+											? [
+													{
+														key: "edit",
+														label: "Edit",
+														onSelect: () =>
+															go(`connections/${connection.id}/edit`),
+													},
+													{
+														key: "delete",
+														label: "Delete",
+														destructive: true,
+														separatorBefore: true,
+														onSelect: () => setDeleting(connection),
+													},
+												]
+											: []),
+									]}
+								/>
+							}
+						/>
+					);
+				})}
+				{shown.length === 0 && (
+					<p className="p-4 text-center text-muted-foreground">
+						No connection matches “{filter}”.
+					</p>
+				)}
+			</div>
 
-			<AlertDialog
-				open={deleting !== null}
-				onOpenChange={(open) => !open && setDeleting(null)}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Invana forgets this connection and its secrets. The database
-							itself is not touched.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => deleting && remove.mutate(deleting.id)}
-						>
-							Delete
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			<DeleteConnection
+				connection={deleting}
+				onClose={() => setDeleting(null)}
+			/>
 		</div>
 	);
 }
 
-function CheckCell({ id }: { id: string }) {
-	const check = useCheck();
-	const result: ConnectionCheck | undefined = check.data;
-	if (check.isPending) return <Spinner />;
-	if (!result) {
-		return (
-			<Button size="sm" variant="outline" onClick={() => check.mutate({ id })}>
-				Check
-			</Button>
-		);
-	}
+/** Asks before deleting a connection; the database itself is never touched. */
+export function DeleteConnection({
+	connection,
+	onClose,
+	onDeleted,
+}: {
+	connection: Connection | null;
+	onClose: () => void;
+	onDeleted?: () => void;
+}) {
+	const remove = useDeleteConnection();
 	return (
-		<Badge
-			variant="soft"
-			tone={result.ok ? "success" : "destructive"}
-			title={result.error ?? result.version ?? undefined}
+		<AlertDialog
+			open={connection !== null}
+			onOpenChange={(open) => !open && onClose()}
 		>
-			{result.ok ? `ok · ${result.latency_ms} ms` : "unreachable"}
-		</Badge>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Delete {connection?.name}?</AlertDialogTitle>
+					<AlertDialogDescription>
+						Invana forgets this connection and its secrets. The database itself
+						is not touched.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
+					<AlertDialogAction
+						onClick={() =>
+							connection &&
+							remove.mutate(connection.id, { onSuccess: onDeleted })
+						}
+					>
+						Delete
+					</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 	);
 }

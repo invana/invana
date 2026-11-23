@@ -1,7 +1,7 @@
 """``Connector``: the contract every source kind fulfils.
 
-A subclass names itself (``kind``, ``title``, ``protocol``) and declares its
-settings as a Pydantic ``Config``; ``SecretStr`` fields are the secrets, stored
+A subclass is named by its package's manifest (``manifest``, set when the class
+is loaded) and declares its settings as a Pydantic ``Config``; ``SecretStr`` fields are the secrets, stored
 encrypted and never returned. ``open`` and ``close`` start and stop its driver;
 ``check`` reports whether the source answers and never raises.
 """
@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Self
 
 from pydantic import BaseModel, SecretStr
 
+from invana.backend.connectors.manifest import ConnectorManifest
 from invana.backend.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -48,9 +49,7 @@ def split_config(config: BaseModel) -> tuple[dict[str, Any], dict[str, str]]:
 class Connector(ABC):
     """One kind of data source, and an open handle to one instance of it."""
 
-    kind: ClassVar[str]
-    title: ClassVar[str]
-    protocol: ClassVar[str]
+    manifest: ClassVar[ConnectorManifest]  # set by InstalledConnector.connector()
     Config: ClassVar[type[BaseModel]]
 
     def __init__(self, config: BaseModel) -> None:
@@ -79,6 +78,6 @@ class Connector(ABC):
         try:
             version = await self.version()
         except Exception as error:
-            log.info("connection_check_failed", kind=self.kind, error=str(error))
+            log.info("connection_check_failed", kind=self.manifest.kind, error=str(error))
             return ConnectionCheck(ok=False, error=str(error) or type(error).__name__)
         return ConnectionCheck(ok=True, version=version, latency_ms=round((time.perf_counter() - started) * 1000, 1))

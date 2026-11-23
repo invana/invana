@@ -58,16 +58,24 @@ def _bearer(client: TestClient, account: Account) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def test_the_installed_kinds_are_offered_and_an_unknown_one_is_refused(
+def test_the_installed_connectors_are_listed_from_their_manifests_and_an_unknown_one_is_refused(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
 
-    kinds = {k["kind"]: k for k in client.get("/api/connectors", headers=admin).json()}
+    listed = {k["kind"]: k for k in client.get("/api/connectors", headers=admin).json()}
+    neo4j = client.get("/api/connectors/neo4j", headers=admin).json()
     unknown = client.post("/api/connections", json={"name": "x1", "kind": "nosuch", "config": {}}, headers=admin)
 
-    assert {"neo4j", "tinkergraph"} <= kinds.keys()
-    assert kinds["neo4j"]["secret_fields"] == ["password"]
+    assert {"neo4j", "tinkergraph"} <= listed.keys()
+    assert (listed["neo4j"]["title"], listed["neo4j"]["protocol"], listed["neo4j"]["connections"]) == (
+        "Neo4j",
+        "cypher",
+        1,
+    )
+    assert "config_schema" not in listed["neo4j"]
+    assert neo4j["secret_fields"] == ["password"] and "uri" in neo4j["config_schema"]["properties"]
     assert unknown.status_code == 422
 
 
@@ -114,6 +122,9 @@ def test_check_reports_reachable_and_unreachable_sources(client: TestClient, add
     assert reachable["version"].startswith("Neo4j/")
     assert unreachable["ok"] is False
     assert unreachable["error"]
+    [listed] = client.get("/api/connections", headers=admin).json()
+    assert listed["last_check"]["ok"] is True and listed["last_check"]["checked_at"]
+    assert listed["address"] == NEO4J["uri"]
 
 
 @pytest.mark.parametrize(

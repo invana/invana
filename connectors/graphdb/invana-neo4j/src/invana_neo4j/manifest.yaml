@@ -1,0 +1,12 @@
+manifest: 1
+kind: neo4j
+title: Neo4j
+summary: Neo4j 5 and later, over Bolt.
+category: graph-database
+protocol: cypher
+publisher: Invana
+links:
+  docs: https://neo4j.com/docs/
+address: uri
+capabilities: [check, schema, sample, neighbours]
+connector: invana_neo4j.connector:Neo4jConnector

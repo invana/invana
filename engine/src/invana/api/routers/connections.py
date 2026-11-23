@@ -1,8 +1,11 @@
-"""``/api/connectors`` and ``/api/connections``: source kinds, saved connections, and graph reads.
+"""``/api/connectors`` and ``/api/connections``: installed connectors, saved connections, and graph reads.
 
-Admins create, change and delete connections; anyone signed in lists, checks and
-reads them. Secrets are accepted on the way in and never returned. Every graph
-read is written to the access record as ``data_read``.
+Connectors are listed from their manifests, so the list imports no driver; one
+connector's settings form (``/api/connectors/{kind}``) loads it. Admins create,
+change and delete connections; anyone signed in lists, checks and reads them,
+and every check of a saved connection is stored on it. Secrets are accepted on
+the way in and never returned. Every graph read is written to the access record
+as ``data_read``.
 """
 
 import uuid
@@ -19,17 +22,22 @@ from invana.backend.access.record.recorder import AccessAction, AccessContext, A
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
 from invana.backend.connectors.connections import (
     Connection,
+    count_by_kind,
     create_connection,
     delete_connection,
     get_connection,
+    installed_connector,
     list_connections,
+    record_check,
     update_connection,
     validate_values,
 )
+from invana.backend.connectors.manifest import Capability, Category, InstalledConnector, Protocol
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import MAX_LIMIT, GraphConnector, GraphSchema, Node, Subgraph
-from invana.backend.core.errors import SourceUnavailable, ValidationFailed
+from invana.backend.core.db import utcnow
+from invana.backend.core.errors import NotFound, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 
 router = APIRouter(tags=["connections"])
@@ -37,12 +45,25 @@ router = APIRouter(tags=["connections"])
 Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
 
 
-class ConnectorKindOut(BaseModel):
-    """An installed connector kind and the settings it takes."""
+class ConnectorOut(BaseModel):
+    """An installed connector, from its manifest."""
 
     kind: str
     title: str
-    protocol: str
+    summary: str
+    category: Category
+    protocol: Protocol
+    publisher: str
+    icon: str | None  # a data: URI; draw it through <img>, never inline
+    docs_url: str | None
+    capabilities: list[Capability]
+    version: str | None  # the package's
+    connections: int  # how many are saved
+
+
+class ConnectorDetailOut(ConnectorOut):
+    """An installed connector and the settings it takes."""
+
     config_schema: dict[str, Any]  # JSON Schema; secret fields have "writeOnly": true
     secret_fields: list[str]
 
@@ -62,6 +83,12 @@ class ConnectionPatch(BaseModel):
     config: dict[str, Any] | None = None
 
 
+class StoredCheck(ConnectionCheck):
+    """A check of a saved connection, and when it ran."""
+
+    checked_at: datetime
+
+
 class ConnectionOut(BaseModel):
     """A connection without its secrets."""
 
@@ -70,6 +97,8 @@ class ConnectionOut(BaseModel):
     kind: str
     config: dict[str, Any]
     has_secrets: bool
+    address: str | None  # the setting the connector's manifest names as its address
+    last_check: StoredCheck | None  # null until checked
     created_at: datetime
     updated_at: datetime
 
@@ -82,6 +111,27 @@ def _pool(request: Request) -> ConnectorPool:
     return request.app.state.connector_pool
 
 
+def _address(connection: Connection) -> str | None:
+    try:
+        field = connector_registry.get(connection.kind).manifest.address
+    except NotFound:
+        return None
+    value = connection.config.get(field) if field else None
+    return str(value) if value is not None else None
+
+
+def _last_check(connection: Connection) -> StoredCheck | None:
+    if connection.last_checked_at is None or connection.last_check_ok is None:
+        return None
+    return StoredCheck(
+        ok=connection.last_check_ok,
+        version=connection.last_check_version,
+        latency_ms=connection.last_check_latency_ms,
+        error=connection.last_check_error,
+        checked_at=connection.last_checked_at,
+    )
+
+
 def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
     return ConnectionOut(
         id=connection.id,
@@ -89,9 +139,28 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         kind=connection.kind,
         config=connection.config,
         has_secrets=bool(box.decrypt(connection.secrets)),
+        address=_address(connection),
+        last_check=_last_check(connection),
         created_at=connection.created_at,
         updated_at=connection.updated_at,
     )
+
+
+def _connector_out(installed: InstalledConnector, connections: int) -> dict[str, Any]:
+    manifest = installed.manifest
+    return {
+        "kind": manifest.kind,
+        "title": manifest.title,
+        "summary": manifest.summary,
+        "category": manifest.category,
+        "protocol": manifest.protocol,
+        "publisher": manifest.publisher,
+        "icon": installed.icon,
+        "docs_url": str(manifest.links.docs) if manifest.links.docs else None,
+        "capabilities": manifest.capabilities,
+        "version": installed.version,
+        "connections": connections,
+    }
 
 
 async def _record(
@@ -114,18 +183,28 @@ async def _record(
 
 
 @router.get("/api/connectors")
-async def connector_kinds(_: CurrentPrincipal) -> list[ConnectorKindOut]:
-    """List the installed connector kinds."""
+async def connectors(_: CurrentPrincipal, database: DatabaseDep) -> list[ConnectorOut]:
+    """List the installed connectors from their manifests, with how many connections each has."""
+    async with database.session() as session:
+        counts = await count_by_kind(session)
     return [
-        ConnectorKindOut(
-            kind=kind,
-            title=cls.title,
-            protocol=cls.protocol,
-            config_schema=cls.Config.model_json_schema(),
-            secret_fields=sorted(secret_fields(cls.Config)),
-        )
-        for kind, cls in connector_registry.items().items()
+        ConnectorOut(**_connector_out(installed, counts.get(kind, 0)))
+        for kind, installed in connector_registry.items().items()
     ]
+
+
+@router.get("/api/connectors/{kind}")
+async def connector(kind: str, _: AdminPrincipal, database: DatabaseDep) -> ConnectorDetailOut:
+    """One installed connector and the settings it takes, for the new-connection form."""
+    installed = installed_connector(kind)
+    config = installed.connector().Config
+    async with database.session() as session:
+        counts = await count_by_kind(session)
+    return ConnectorDetailOut(
+        **_connector_out(installed, counts.get(kind, 0)),
+        config_schema=config.model_json_schema(),
+        secret_fields=sorted(secret_fields(config)),
+    )
 
 
 @router.post("/api/connectors/{kind}/check")
@@ -222,15 +301,17 @@ async def _graph(
 
 
 @router.post("/api/connections/{connection_id}/check")
-async def check(
-    connection_id: uuid.UUID, request: Request, _: CurrentPrincipal, database: DatabaseDep
-) -> ConnectionCheck:
-    """Report whether a saved connection's source answers."""
+async def check(connection_id: uuid.UUID, request: Request, _: CurrentPrincipal, database: DatabaseDep) -> StoredCheck:
+    """Report whether a saved connection's source answers, and store the answer on it."""
     try:
-        _, connector = await _connector(request, database, connection_id)
+        _, source = await _connector(request, database, connection_id)
+        result = await source.check()
     except SourceUnavailable as error:
-        return ConnectionCheck(ok=False, error=error.detail)
-    return await connector.check()
+        result = ConnectionCheck(ok=False, error=error.detail)
+    async with database.session() as session:
+        connection = await record_check(session, connection_id, result)
+        checked_at = connection.last_checked_at or utcnow()
+    return StoredCheck(**result.model_dump(), checked_at=checked_at)
 
 
 @router.get("/api/connections/{connection_id}/schema")

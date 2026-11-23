@@ -1,17 +1,5 @@
-"""The TinkerGraph connector: Apache TinkerPop's in-memory graph behind a Gremlin Server.
+"""The TinkerGraph connector for Invana. Installed, it registers as the ``tinkergraph`` connector kind.
 
-Installed, it registers as the ``tinkergraph`` connector kind. TinkerGraph needs
-nothing beyond the Gremlin protocol base.
+This package stays empty, so reading its ``manifest.yaml`` imports no driver; the
+connector is in ``connector.py``.
 """
-
-from invana.backend.connectors.sources.graph.gremlin import GremlinConnector
-
-
-class TinkerGraphConnector(GremlinConnector):
-    """TinkerGraph, over a Gremlin Server's WebSocket."""
-
-    kind = "tinkergraph"
-    title = "TinkerGraph"
-
-
-__all__ = ["TinkerGraphConnector"]

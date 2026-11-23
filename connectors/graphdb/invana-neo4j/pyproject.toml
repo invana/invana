@@ -7,7 +7,7 @@ license = "Apache-2.0"
 dependencies = ["invana[cypher]"]
 
 [project.entry-points."invana.connectors"]
-neo4j = "invana_neo4j:Neo4jConnector"
+neo4j = "invana_neo4j"
 
 [dependency-groups]
 dev = ["pytest>=8.4"]

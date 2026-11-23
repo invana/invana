@@ -60,7 +60,6 @@ def to_edge(relationship: Relationship) -> Edge:
 class CypherConnector(GraphConnector):
     """A Bolt graph database, read with portable Cypher."""
 
-    protocol = "cypher"
     Config = CypherConfig
     config: CypherConfig
 
@@ -88,7 +87,7 @@ class CypherConnector(GraphConnector):
                 result = await s.run(query, parameters)
                 return [record async for record in result]
         except (ServiceUnavailable, Neo4jError, OSError) as error:
-            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+            raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
 
     async def version(self) -> str | None:
         if self._driver is None:

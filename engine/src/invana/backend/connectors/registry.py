@@ -1,6 +1,6 @@
-"""``connector_registry``: every installed connector kind, from the ``invana.connectors`` entry points."""
+"""``connector_registry``: every installed connector, read from the manifests of the ``invana.connectors`` packages."""
 
-from invana.backend.connectors.base import Connector
+from invana.backend.connectors.manifest import InstalledConnector, read_manifest
 from invana.backend.core.registry import Registry
 
-connector_registry: Registry[type[Connector]] = Registry("invana.connectors", "connector kind")
+connector_registry: Registry[InstalledConnector] = Registry("invana.connectors", "connector kind", read_manifest)

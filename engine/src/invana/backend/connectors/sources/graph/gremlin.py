@@ -58,7 +58,6 @@ def to_edge(element: dict[Any, Any]) -> Edge:
 class GremlinConnector(GraphConnector):
     """A Gremlin Server, read with bytecode traversals."""
 
-    protocol = "gremlin"
     Config = GremlinConfig
     config: GremlinConfig
 
@@ -81,7 +80,7 @@ class GremlinConnector(GraphConnector):
         try:
             await asyncio.to_thread(self._connect)
         except Exception as error:
-            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+            raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
 
     async def close(self) -> None:
         if self._connection is not None:
@@ -97,7 +96,7 @@ class GremlinConnector(GraphConnector):
         try:
             return await asyncio.to_thread(read, g)
         except Exception as error:
-            raise SourceUnavailable(f"{self.title} did not answer: {error}") from error
+            raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
 
     def parse_id(self, node_id: str) -> Any:
         """Turn an id from the API back into the database's own: digits become an integer."""

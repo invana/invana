@@ -465,9 +465,9 @@
 		"/api/connectors": {
 			"get": {
 				"tags": ["connections"],
-				"summary": "Connector Kinds",
-				"description": "List the installed connector kinds.",
-				"operationId": "connector_kinds_api_connectors_get",
+				"summary": "Connectors",
+				"description": "List the installed connectors from their manifests, with how many connections each has.",
+				"operationId": "connectors_api_connectors_get",
 				"responses": {
 					"200": {
 						"description": "Successful Response",
@@ -475,10 +475,10 @@
 							"application/json": {
 								"schema": {
 									"items": {
-										"$ref": "#/components/schemas/ConnectorKindOut"
+										"$ref": "#/components/schemas/ConnectorOut"
 									},
 									"type": "array",
-									"title": "Response Connector Kinds Api Connectors Get"
+									"title": "Response Connectors Api Connectors Get"
 								}
 							}
 						}
@@ -489,6 +489,52 @@
 						"HTTPBearer": []
 					}
 				]
+			}
+		},
+		"/api/connectors/{kind}": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Connector",
+				"description": "One installed connector and the settings it takes, for the new-connection form.",
+				"operationId": "connector_api_connectors__kind__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "kind",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Kind"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConnectorDetailOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/api/connectors/{kind}/check": {
@@ -720,7 +766,7 @@
 			"post": {
 				"tags": ["connections"],
 				"summary": "Check",
-				"description": "Report whether a saved connection's source answers.",
+				"description": "Report whether a saved connection's source answers, and store the answer on it.",
 				"operationId": "check_api_connections__connection_id__check_post",
 				"security": [
 					{
@@ -745,7 +791,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ConnectionCheck"
+									"$ref": "#/components/schemas/StoredCheck"
 								}
 							}
 						}
@@ -1202,6 +1248,18 @@
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
 			},
+			"Capability": {
+				"type": "string",
+				"enum": ["check", "schema", "sample", "neighbours"],
+				"title": "Capability",
+				"description": "What Studio may offer on a connection."
+			},
+			"Category": {
+				"type": "string",
+				"enum": ["graph-database"],
+				"title": "Category",
+				"description": "Which kind of source a connector reaches."
+			},
 			"ConnectionCheck": {
 				"properties": {
 					"ok": {
@@ -1292,6 +1350,27 @@
 						"type": "boolean",
 						"title": "Has Secrets"
 					},
+					"address": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Address"
+					},
+					"last_check": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StoredCheck"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -1310,6 +1389,8 @@
 					"kind",
 					"config",
 					"has_secrets",
+					"address",
+					"last_check",
 					"created_at",
 					"updated_at"
 				],
@@ -1346,7 +1427,7 @@
 				"title": "ConnectionPatch",
 				"description": "What to change; a secret left out of ``config`` keeps its stored value."
 			},
-			"ConnectorKindOut": {
+			"ConnectorDetailOut": {
 				"properties": {
 					"kind": {
 						"type": "string",
@@ -1356,9 +1437,63 @@
 						"type": "string",
 						"title": "Title"
 					},
-					"protocol": {
+					"summary": {
 						"type": "string",
-						"title": "Protocol"
+						"title": "Summary"
+					},
+					"category": {
+						"$ref": "#/components/schemas/Category"
+					},
+					"protocol": {
+						"$ref": "#/components/schemas/Protocol"
+					},
+					"publisher": {
+						"type": "string",
+						"title": "Publisher"
+					},
+					"icon": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Icon"
+					},
+					"docs_url": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Docs Url"
+					},
+					"capabilities": {
+						"items": {
+							"$ref": "#/components/schemas/Capability"
+						},
+						"type": "array",
+						"title": "Capabilities"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"connections": {
+						"type": "integer",
+						"title": "Connections"
 					},
 					"config_schema": {
 						"additionalProperties": true,
@@ -1377,12 +1512,106 @@
 				"required": [
 					"kind",
 					"title",
+					"summary",
+					"category",
 					"protocol",
+					"publisher",
+					"icon",
+					"docs_url",
+					"capabilities",
+					"version",
+					"connections",
 					"config_schema",
 					"secret_fields"
 				],
-				"title": "ConnectorKindOut",
-				"description": "An installed connector kind and the settings it takes."
+				"title": "ConnectorDetailOut",
+				"description": "An installed connector and the settings it takes."
+			},
+			"ConnectorOut": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"summary": {
+						"type": "string",
+						"title": "Summary"
+					},
+					"category": {
+						"$ref": "#/components/schemas/Category"
+					},
+					"protocol": {
+						"$ref": "#/components/schemas/Protocol"
+					},
+					"publisher": {
+						"type": "string",
+						"title": "Publisher"
+					},
+					"icon": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Icon"
+					},
+					"docs_url": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Docs Url"
+					},
+					"capabilities": {
+						"items": {
+							"$ref": "#/components/schemas/Capability"
+						},
+						"type": "array",
+						"title": "Capabilities"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"connections": {
+						"type": "integer",
+						"title": "Connections"
+					}
+				},
+				"type": "object",
+				"required": [
+					"kind",
+					"title",
+					"summary",
+					"category",
+					"protocol",
+					"publisher",
+					"icon",
+					"docs_url",
+					"capabilities",
+					"version",
+					"connections"
+				],
+				"title": "ConnectorOut",
+				"description": "An installed connector, from its manifest."
 			},
 			"Edge": {
 				"properties": {
@@ -1556,6 +1785,12 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"Protocol": {
+				"type": "string",
+				"enum": ["cypher", "gremlin"],
+				"title": "Protocol",
+				"description": "The query language a connector speaks."
+			},
 			"Ready": {
 				"properties": {
 					"status": {
@@ -1590,6 +1825,56 @@
 				"required": ["username", "password"],
 				"title": "SignIn",
 				"description": "A username and password."
+			},
+			"StoredCheck": {
+				"properties": {
+					"ok": {
+						"type": "boolean",
+						"title": "Ok"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"latency_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latency Ms"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					},
+					"checked_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Checked At"
+					}
+				},
+				"type": "object",
+				"required": ["ok", "checked_at"],
+				"title": "StoredCheck",
+				"description": "A check of a saved connection, and when it ran."
 			},
 			"Subgraph": {
 				"properties": {

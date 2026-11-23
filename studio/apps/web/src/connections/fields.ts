@@ -2,7 +2,7 @@
  * The form fields for a connector kind, read from the JSON Schema the engine
  * sends, so a new kind needs no Studio change.
  */
-import type { ConnectorKind } from "./queries";
+import type { ConnectorDetail } from "./queries";
 
 export interface FieldSpec {
 	name: string;
@@ -19,7 +19,7 @@ interface Property {
 	default?: unknown;
 }
 
-export function fieldsOf(kind: ConnectorKind): FieldSpec[] {
+export function fieldsOf(kind: ConnectorDetail): FieldSpec[] {
 	const schema = kind.config_schema as {
 		properties?: Record<string, Property>;
 		required?: string[];

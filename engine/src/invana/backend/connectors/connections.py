@@ -2,7 +2,9 @@
 
 Every function takes the caller's session and leaves committing to it. Settings
 and secrets arrive together in one dict; the kind's ``Config`` says which fields
-are secret, and those are stored only encrypted::
+are secret, and those are stored only encrypted. Each check of a saved
+connection is stored on it (``record_check``), so its state is known without
+contacting the source::
 
     connection = await create_connection(session, box, name="airways", kind="neo4j",
                                          values={"uri": "bolt://…", "password": "…"})
@@ -10,18 +12,20 @@ are secret, and those are stored only encrypted::
 
 import re
 import uuid
+from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import ForeignKey, LargeBinary, select
+from sqlalchemy import ForeignKey, LargeBinary, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.connectors.base import Connector, split_config
+from invana.backend.connectors.base import ConnectionCheck, Connector, split_config
+from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 
@@ -38,14 +42,24 @@ class Connection(HasId, HasTimestamps, Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSONB)  # settings, no secrets
     secrets: Mapped[bytes] = mapped_column(LargeBinary)  # Fernet-encrypted JSON
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    last_check_ok: Mapped[bool | None]  # null until checked
+    last_check_version: Mapped[str | None]
+    last_check_latency_ms: Mapped[float | None]
+    last_check_error: Mapped[str | None]
+    last_checked_at: Mapped[datetime | None]
 
 
-def connector_kind(kind: str) -> type[Connector]:
-    """Return the connector class for ``kind``; an unknown kind is ``ValidationFailed``."""
+def installed_connector(kind: str) -> InstalledConnector:
+    """Return the installed connector for ``kind``; an unknown kind is ``ValidationFailed``."""
     try:
         return connector_registry.get(kind)
     except NotFound as error:
         raise ValidationFailed(error.detail) from error
+
+
+def connector_kind(kind: str) -> type[Connector]:
+    """Return the connector class for ``kind``, importing it on first use."""
+    return installed_connector(kind).connector()
 
 
 def validate_values(kind: str, values: dict[str, Any]) -> Connector:
@@ -55,7 +69,7 @@ def validate_values(kind: str, values: dict[str, Any]) -> Connector:
         return cls.from_values(values)
     except ValidationError as error:
         problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
-        raise ValidationFailed(f"The {cls.title} settings are not valid: {problems}.") from error
+        raise ValidationFailed(f"The {cls.manifest.title} settings are not valid: {problems}.") from error
 
 
 def _check_name(name: str) -> str:
@@ -134,6 +148,23 @@ async def delete_connection(session: AsyncSession, connection_id: uuid.UUID) -> 
     connection = await get_connection(session, connection_id)
     await session.delete(connection)
     return connection
+
+
+async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: ConnectionCheck) -> Connection:
+    """Store ``check`` as the connection's last check, stamped now, and return the connection."""
+    connection = await get_connection(session, connection_id)
+    connection.last_check_ok = check.ok
+    connection.last_check_version = check.version
+    connection.last_check_latency_ms = check.latency_ms
+    connection.last_check_error = check.error
+    connection.last_checked_at = utcnow()
+    return connection
+
+
+async def count_by_kind(session: AsyncSession) -> dict[str, int]:
+    """How many connections each kind has."""
+    rows = await session.execute(select(Connection.kind, func.count()).group_by(Connection.kind))
+    return {kind: count for kind, count in rows.all()}  # noqa: C416 - a Result has keys(), so dict() misreads it
 
 
 def open_values(connection: Connection, box: SecretBox) -> dict[str, Any]:

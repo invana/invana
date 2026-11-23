@@ -1,100 +1,95 @@
 /**
- * Add or edit a connection. The fields come from the connector kind's schema;
- * secret fields are password inputs, and when editing a blank one keeps the
- * stored secret. Test checks the settings without saving them.
+ * Add a connection of one connector kind, or change one. The kind comes from
+ * the URL, so there is no kind to choose here. The fields come from the
+ * connector's settings schema; secret fields are password inputs, and when
+ * editing a blank one keeps the stored secret. Test checks the settings
+ * without saving them; after a failed Test, Save becomes "Save anyway", since a
+ * database can be down while it is being set up.
  */
 
+import { Input, Label, PasswordInput } from "@invana/forms";
 import {
-	Input,
-	Label,
-	PasswordInput,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@invana/forms";
-import { Button } from "@invana/ui";
+	BrandMark,
+	Button,
+	CheckResult,
+	RecordHeader,
+	Spinner,
+} from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { type FormEvent, useState } from "react";
 import { fieldsOf } from "./fields";
 import {
 	type Connection,
-	type ConnectorKind,
+	type ConnectorDetail,
 	useCheck,
-	useConnectorKinds,
+	useConnector,
 	useSaveConnection,
 	type Values,
 } from "./queries";
+import { ms } from "./status";
 
 export function ConnectionForm({
+	kind,
 	connection,
-	onDone,
+	onSaved,
+	onCancel,
+	onBack = onCancel,
 }: {
+	kind: string;
 	connection?: Connection;
-	onDone: () => void;
+	onSaved: (id: string) => void;
+	onCancel: () => void;
+	/** The breadcrumb's way back to the list; defaults to `onCancel`. */
+	onBack?: () => void;
 }) {
-	const kinds = useConnectorKinds();
-	const [kindName, setKindName] = useState(connection?.kind ?? "");
-	const kind = kinds.data?.find((k) => k.kind === kindName);
+	const connector = useConnector(kind);
+	const title = connector.data?.title ?? kind;
 
 	return (
 		<div className="space-y-5">
-			<div>
-				<h3 className="text-lg font-semibold">
-					{connection ? `Edit ${connection.name}` : "Add a connection"}
-				</h3>
-				<p className="text-muted-foreground">
-					Where the source is and how to sign in to it. Secrets are stored
-					encrypted and never shown again.
-				</p>
-			</div>
-			<div className="space-y-2">
-				<Label htmlFor="connection-kind">Source kind</Label>
-				<Select
-					value={kindName}
-					onValueChange={setKindName}
-					disabled={connection !== undefined}
-				>
-					<SelectTrigger id="connection-kind" className="w-full">
-						<SelectValue placeholder="Choose a kind" />
-					</SelectTrigger>
-					<SelectContent>
-						{kinds.data?.map((k) => (
-							<SelectItem key={k.kind} value={k.kind}>
-								{k.title}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</div>
-			{kind && (
-				<KindFields
-					key={kind.kind}
-					kind={kind}
-					connection={connection}
-					onDone={onDone}
+			<div className="flex items-center gap-3">
+				<BrandMark name={title} src={connector.data?.icon} size="sm" />
+				<RecordHeader
+					variant="page"
+					className="flex-1 px-0"
+					crumbs={[
+						{ label: "Connections", onClick: onBack },
+						connection ? `Edit ${connection.name}` : `New ${title} connection`,
+					]}
 				/>
-			)}
-			{!kind && (
-				<Button variant="outline" onClick={onDone}>
-					Cancel
-				</Button>
+			</div>
+			{connector.isError ? (
+				<p role="alert" className="text-destructive">
+					{problemMessage(connector.error)}
+				</p>
+			) : connector.isPending ? (
+				<div className="flex justify-center p-8">
+					<Spinner />
+				</div>
+			) : (
+				<Fields
+					connector={connector.data}
+					connection={connection}
+					onSaved={onSaved}
+					onCancel={onCancel}
+				/>
 			)}
 		</div>
 	);
 }
 
-function KindFields({
-	kind,
+function Fields({
+	connector,
 	connection,
-	onDone,
+	onSaved,
+	onCancel,
 }: {
-	kind: ConnectorKind;
+	connector: ConnectorDetail;
 	connection?: Connection;
-	onDone: () => void;
+	onSaved: (id: string) => void;
+	onCancel: () => void;
 }) {
-	const fields = fieldsOf(kind);
+	const fields = fieldsOf(connector);
 	const [name, setName] = useState(connection?.name ?? "");
 	const [values, setValues] = useState<Record<string, string>>(() =>
 		Object.fromEntries(
@@ -118,19 +113,23 @@ function KindFields({
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		save.mutate(
-			{ id: connection?.id, name, kind: kind.kind, config: config() },
-			{ onSuccess: onDone },
+			{ id: connection?.id, name, kind: connector.kind, config: config() },
+			{ onSuccess: (saved) => onSaved(saved.id) },
 		);
 	};
 	const test = () =>
 		check.mutate(
 			connection && blankSecrets
 				? { id: connection.id }
-				: { kind: kind.kind, config: config() },
+				: { kind: connector.kind, config: config() },
 		);
+	const failed = check.data?.ok === false;
 
 	return (
 		<form className="space-y-5" onSubmit={submit}>
+			<p className="text-muted-foreground">
+				{connector.summary} Secrets are stored encrypted and never shown again.
+			</p>
 			<div className="space-y-2">
 				<Label htmlFor="connection-name">Name</Label>
 				<Input
@@ -162,12 +161,21 @@ function KindFields({
 				);
 			})}
 
-			{check.data && (
-				<p className={check.data.ok ? "text-primary" : "text-destructive"}>
-					{check.data.ok
-						? `Connected${check.data.version ? ` to ${check.data.version}` : ""} in ${check.data.latency_ms} ms.`
-						: `Could not connect: ${check.data.error}`}
-				</p>
+			{(check.isPending || check.data) && (
+				<CheckResult
+					status={
+						check.isPending ? "checking" : check.data?.ok ? "ok" : "failed"
+					}
+					details={
+						check.data?.ok
+							? [
+									check.data.version,
+									check.data.latency_ms != null && ms(check.data.latency_ms),
+								]
+							: undefined
+					}
+					error={check.data?.error}
+				/>
 			)}
 			{(save.error || check.error) && (
 				<p role="alert" className="text-destructive">
@@ -176,7 +184,7 @@ function KindFields({
 			)}
 
 			<div className="flex justify-end gap-2">
-				<Button type="button" variant="outline" onClick={onDone}>
+				<Button type="button" variant="outline" onClick={onCancel}>
 					Cancel
 				</Button>
 				<Button
@@ -188,7 +196,7 @@ function KindFields({
 					{check.isPending ? "Testing…" : "Test"}
 				</Button>
 				<Button type="submit" disabled={save.isPending}>
-					{save.isPending ? "Saving…" : "Save"}
+					{save.isPending ? "Saving…" : failed ? "Save anyway" : "Save"}
 				</Button>
 			</div>
 		</form>

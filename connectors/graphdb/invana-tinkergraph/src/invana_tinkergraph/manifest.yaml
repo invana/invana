@@ -1,0 +1,12 @@
+manifest: 1
+kind: tinkergraph
+title: TinkerGraph
+summary: Apache TinkerPop's in-memory graph, behind a Gremlin Server.
+category: graph-database
+protocol: gremlin
+publisher: Invana
+links:
+  docs: https://tinkerpop.apache.org/docs/current/reference/#tinkergraph-gremlin
+address: url
+capabilities: [check, schema, sample, neighbours]
+connector: invana_tinkergraph.connector:TinkerGraphConnector

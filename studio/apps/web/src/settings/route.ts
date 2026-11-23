@@ -1,5 +1,5 @@
 /**
- * Where Settings is, in the URL: `?settings=<section>[/<id>]` on whatever page
+ * Where Settings is, in the URL: `?settings=<section>[/<path>…]` on whatever page
  * is open, so the page stays behind the modal, a link reopens it where it was,
  * and Back steps through it.
  *
@@ -17,9 +17,9 @@ export function useSettingsRoute() {
 	const [params] = useSearchParams();
 	const navigate = useNavigate();
 	const value = params.get(SETTINGS_PARAM);
-	const [section = "", detail] = (value ?? "").split("/");
+	const [section = "", ...path] = (value ?? "").split("/").filter(Boolean);
 
-	// `/` is legal in a query, so it stays readable: `?settings=connections/<id>`.
+	// `/` is legal in a query, so it stays readable: `?settings=connections/new/neo4j`.
 	const set = (next: string | null) => {
 		const updated = new URLSearchParams(params);
 		if (next === null) updated.delete(SETTINGS_PARAM);
@@ -30,7 +30,8 @@ export function useSettingsRoute() {
 	return {
 		open: value !== null,
 		section,
-		detail,
+		/** What follows the section: `["new", "neo4j"]`, `[id, "edit"]`. */
+		path,
 		go: (path: string) => set(path),
 		close: () => set(null),
 	};

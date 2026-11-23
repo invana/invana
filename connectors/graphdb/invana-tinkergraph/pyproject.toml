@@ -7,7 +7,7 @@ license = "Apache-2.0"
 dependencies = ["invana[gremlin]"]
 
 [project.entry-points."invana.connectors"]
-tinkergraph = "invana_tinkergraph:TinkerGraphConnector"
+tinkergraph = "invana_tinkergraph"
 
 [dependency-groups]
 dev = ["pytest>=8.4"]

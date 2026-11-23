@@ -199,10 +199,30 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * Connector Kinds
-		 * @description List the installed connector kinds.
+		 * Connectors
+		 * @description List the installed connectors from their manifests, with how many connections each has.
 		 */
-		get: operations["connector_kinds_api_connectors_get"];
+		get: operations["connectors_api_connectors_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connectors/{kind}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Connector
+		 * @description One installed connector and the settings it takes, for the new-connection form.
+		 */
+		get: operations["connector_api_connectors__kind__get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -290,7 +310,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check
-		 * @description Report whether a saved connection's source answers.
+		 * @description Report whether a saved connection's source answers, and store the answer on it.
 		 */
 		post: operations["check_api_connections__connection_id__check_post"];
 		delete?: never;
@@ -467,6 +487,18 @@ export interface components {
 			created_at: string;
 		};
 		/**
+		 * Capability
+		 * @description What Studio may offer on a connection.
+		 * @enum {string}
+		 */
+		Capability: "check" | "schema" | "sample" | "neighbours";
+		/**
+		 * Category
+		 * @description Which kind of source a connector reaches.
+		 * @enum {string}
+		 */
+		Category: "graph-database";
+		/**
 		 * ConnectionCheck
 		 * @description Whether a source answered, which version it runs, and how long it took.
 		 */
@@ -514,6 +546,9 @@ export interface components {
 			};
 			/** Has Secrets */
 			has_secrets: boolean;
+			/** Address */
+			address: string | null;
+			last_check: components["schemas"]["StoredCheck"] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -538,22 +573,62 @@ export interface components {
 			} | null;
 		};
 		/**
-		 * ConnectorKindOut
-		 * @description An installed connector kind and the settings it takes.
+		 * ConnectorDetailOut
+		 * @description An installed connector and the settings it takes.
 		 */
-		ConnectorKindOut: {
+		ConnectorDetailOut: {
 			/** Kind */
 			kind: string;
 			/** Title */
 			title: string;
-			/** Protocol */
-			protocol: string;
+			/** Summary */
+			summary: string;
+			category: components["schemas"]["Category"];
+			protocol: components["schemas"]["Protocol"];
+			/** Publisher */
+			publisher: string;
+			/** Icon */
+			icon: string | null;
+			/** Docs Url */
+			docs_url: string | null;
+			/** Capabilities */
+			capabilities: components["schemas"]["Capability"][];
+			/** Version */
+			version: string | null;
+			/** Connections */
+			connections: number;
 			/** Config Schema */
 			config_schema: {
 				[key: string]: unknown;
 			};
 			/** Secret Fields */
 			secret_fields: string[];
+		};
+		/**
+		 * ConnectorOut
+		 * @description An installed connector, from its manifest.
+		 */
+		ConnectorOut: {
+			/** Kind */
+			kind: string;
+			/** Title */
+			title: string;
+			/** Summary */
+			summary: string;
+			category: components["schemas"]["Category"];
+			protocol: components["schemas"]["Protocol"];
+			/** Publisher */
+			publisher: string;
+			/** Icon */
+			icon: string | null;
+			/** Docs Url */
+			docs_url: string | null;
+			/** Capabilities */
+			capabilities: components["schemas"]["Capability"][];
+			/** Version */
+			version: string | null;
+			/** Connections */
+			connections: number;
 		};
 		/**
 		 * Edge
@@ -654,6 +729,12 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * Protocol
+		 * @description The query language a connector speaks.
+		 * @enum {string}
+		 */
+		Protocol: "cypher" | "gremlin";
+		/**
 		 * Ready
 		 * @description Every dependency answers.
 		 */
@@ -680,6 +761,25 @@ export interface components {
 			username: string;
 			/** Password */
 			password: string;
+		};
+		/**
+		 * StoredCheck
+		 * @description A check of a saved connection, and when it ran.
+		 */
+		StoredCheck: {
+			/** Ok */
+			ok: boolean;
+			/** Version */
+			version?: string | null;
+			/** Latency Ms */
+			latency_ms?: number | null;
+			/** Error */
+			error?: string | null;
+			/**
+			 * Checked At
+			 * Format: date-time
+			 */
+			checked_at: string;
 		};
 		/**
 		 * Subgraph
@@ -1034,7 +1134,7 @@ export interface operations {
 			};
 		};
 	};
-	connector_kinds_api_connectors_get: {
+	connectors_api_connectors_get: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -1049,7 +1149,38 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ConnectorKindOut"][];
+					"application/json": components["schemas"]["ConnectorOut"][];
+				};
+			};
+		};
+	};
+	connector_api_connectors__kind__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				kind: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectorDetailOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};
@@ -1225,7 +1356,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ConnectionCheck"];
+					"application/json": components["schemas"]["StoredCheck"];
 				};
 			};
 			/** @description Validation Error */

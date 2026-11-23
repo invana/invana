@@ -8,7 +8,8 @@ import type { components } from "@invana-studio/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/app/session";
 
-export type ConnectorKind = components["schemas"]["ConnectorKindOut"];
+export type Connector = components["schemas"]["ConnectorOut"];
+export type ConnectorDetail = components["schemas"]["ConnectorDetailOut"];
 export type Connection = components["schemas"]["ConnectionOut"];
 export type ConnectionCheck = components["schemas"]["ConnectionCheck"];
 export type Values = Record<string, string | null>;
@@ -22,14 +23,25 @@ async function unwrap<T>(
 }
 
 const keys = {
+	connectors: ["connectors"] as const,
 	connections: ["connections"] as const,
 	connection: (id: string) => ["connections", id] as const,
 };
 
-export function useConnectorKinds() {
+/** The installed connectors, from their manifests. */
+export function useConnectors() {
 	return useQuery({
-		queryKey: ["connectors"],
+		queryKey: keys.connectors,
 		queryFn: () => unwrap(api.GET("/api/connectors")),
+	});
+}
+
+/** One connector and the settings it takes (admins only). */
+export function useConnector(kind: string) {
+	return useQuery({
+		queryKey: [...keys.connectors, kind],
+		queryFn: () =>
+			unwrap(api.GET("/api/connectors/{kind}", { params: { path: { kind } } })),
 	});
 }
 
@@ -40,9 +52,10 @@ export function useConnections() {
 	});
 }
 
-export function useSchema(id: string) {
+export function useSchema(id: string, enabled = true) {
 	return useQuery({
 		queryKey: [...keys.connection(id), "schema"],
+		enabled,
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/connections/{connection_id}/schema", {
@@ -94,7 +107,10 @@ export function useSaveConnection() {
 							},
 						}),
 					),
-		onSuccess: () => queries.invalidateQueries({ queryKey: keys.connections }),
+		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: keys.connections });
+			void queries.invalidateQueries({ queryKey: keys.connectors });
+		},
 	});
 }
 
@@ -107,12 +123,19 @@ export function useDeleteConnection() {
 					params: { path: { connection_id: id } },
 				}),
 			),
-		onSuccess: () => queries.invalidateQueries({ queryKey: keys.connections }),
+		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: keys.connections });
+			void queries.invalidateQueries({ queryKey: keys.connectors });
+		},
 	});
 }
 
-/** Check a saved connection, or unsaved settings for a kind. */
+/**
+ * Check a saved connection (the engine stores the result on it), or unsaved
+ * settings for a kind (nothing is stored).
+ */
 export function useCheck() {
+	const queries = useQueryClient();
 	return useMutation({
 		mutationFn: (
 			input: { id: string } | { kind: string; config: Values },
@@ -129,5 +152,9 @@ export function useCheck() {
 							body: input.config,
 						}),
 					),
+		onSuccess: (_, input) => {
+			if ("id" in input)
+				void queries.invalidateQueries({ queryKey: keys.connections });
+		},
 	});
 }
