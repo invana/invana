@@ -85,7 +85,7 @@ async def run_plan(
     world_id, world_hash = (world.id if world else None), resolved.scope.hash
     started = time.perf_counter()
     try:
-        found = await connector.run_compiled(compiled)
+        found = await connector.within(world_id).run_compiled(compiled)
     except InvanaError as error:
         took = (time.perf_counter() - started) * 1000
         await record_run(

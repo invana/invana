@@ -2,10 +2,9 @@
 
 ``problem_response`` builds the body; ``install_error_handlers`` maps
 ``InvanaError`` and request validation errors onto it, and records every 401
-and 403 in the access record unless the route already recorded something more
-specific. Unexpected exceptions are
-caught one layer out, by ``RequestContextMiddleware``, so they still carry the
-request id::
+and 403 in the access record unless the route or the guard already recorded
+something more specific. Unexpected exceptions are caught one layer out, by
+``RequestContextMiddleware``, so they still carry the request id::
 
     {"type": "https://invana.io/errors/not_found", "title": "Not found",
      "status": 404, "detail": "No graph named 'x'.", "code": "not_found",
@@ -45,7 +44,7 @@ def problem_response(error: type[InvanaError], detail: str, request_id: str, **e
 
 
 async def _record_denial(request: Request, error: InvanaError) -> None:
-    if getattr(request.state, "access_recorded", False):
+    if error.recorded or getattr(request.state, "access_recorded", False):
         return
     principal: Principal | None = getattr(request.state, "principal", None)
     recorder: AccessRecorder = request.app.state.access_recorder

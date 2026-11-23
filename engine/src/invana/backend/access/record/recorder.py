@@ -1,21 +1,29 @@
-"""``access_events`` and the recorder that writes it.
+"""``access_events``, ``usage_daily`` and the recorder that writes them.
 
 Each event is written in its own transaction, so a request that fails still
 leaves its event, and a write that fails never fails the request (it is logged
 as ``access_record_failed`` instead)::
 
     await recorder.record(AccessAction.SIGN_IN, context, status=200, user_id=user.id, username=user.username)
+
+A ``tool_called`` event carries the connection, tool, World, duration and
+outcome of the call, and adds to its day's ``usage_daily`` row in the same
+transaction, so a connection's use is read from a few rows instead of every
+event. Durations are counted in fixed buckets (``DURATION_EDGES_MS``)::
+
+    await recorder.record(AccessAction.TOOL_CALLED, context, status=200, connection_id=c.id,
+                          tool="read_schema", duration_ms=42, ok=True)
 """
 
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Enum, ForeignKey, func, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, UniqueConstraint, func, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,7 +46,6 @@ class AccessAction(StrEnum):
     CONNECTION_CREATED = "connection_created"
     CONNECTION_UPDATED = "connection_updated"
     CONNECTION_DELETED = "connection_deleted"
-    DATA_READ = "data_read"
     TOOL_CALLED = "tool_called"
     MODEL_REPAIRED = "model_repaired"
     WORLD_CHANGED = "world_changed"
@@ -54,11 +61,20 @@ class Outcome(StrEnum):
 
 DENIED_ACTIONS = frozenset({AccessAction.SIGN_IN_FAILED, AccessAction.REFRESH_REUSED, AccessAction.ACCESS_DENIED})
 
+DURATION_EDGES_MS = (5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 30_000, 60_000)
+"""Upper edges of the duration buckets; one more bucket holds every call past the last."""
+
+
+def duration_bucket(duration_ms: float) -> int:
+    """The index of the bucket ``duration_ms`` falls in."""
+    return next((i for i, edge in enumerate(DURATION_EDGES_MS) if duration_ms <= edge), len(DURATION_EDGES_MS))
+
 
 class AccessEvent(HasId, Base):
     """One security event; ids are UUIDv7, so newest first is ``id`` descending."""
 
     __tablename__ = "access_events"
+    __table_args__ = (Index("ix_access_events_connection_id_occurred_at", "connection_id", "occurred_at"),)
 
     occurred_at: Mapped[datetime] = mapped_column(server_default=func.now())  # set by the database
     action: Mapped[AccessAction] = mapped_column(
@@ -78,6 +94,63 @@ class AccessEvent(HasId, Base):
     user_agent: Mapped[str | None]
     request_id: Mapped[str]
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("connections.id", ondelete="SET NULL"))
+    tool: Mapped[str | None]  # the tool called
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
+    duration_ms: Mapped[int | None]  # null for a refusal
+    ok: Mapped[bool | None]  # false for a source error or an is_error result; null for a refusal
+    tokens_in: Mapped[int | None]  # LLM provider calls only
+    tokens_out: Mapped[int | None]
+
+
+class UsageDaily(Base):
+    """Tool calls rolled up by UTC day, connection, tool, person and World."""
+
+    __tablename__ = "usage_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "day",
+            "connection_id",
+            "tool",
+            "user_id",
+            "world_id",
+            name="uq_usage_daily_key",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    day: Mapped[date]  # UTC
+    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"))
+    tool: Mapped[str]
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
+    calls: Mapped[int] = mapped_column(default=0)  # every call; refused and failed are among them
+    refused: Mapped[int] = mapped_column(default=0)
+    failed: Mapped[int] = mapped_column(default=0)
+    duration_buckets: Mapped[list[int]] = mapped_column(ARRAY(Integer))  # calls per DURATION_EDGES_MS bucket
+    tokens_in: Mapped[int] = mapped_column(BigInteger, default=0)
+    tokens_out: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+_ADD_USAGE = text(
+    """
+    INSERT INTO usage_daily
+        (day, connection_id, tool, user_id, world_id, calls, refused, failed, duration_buckets, tokens_in, tokens_out)
+    VALUES ((now() AT TIME ZONE 'utc')::date, :connection_id, :tool, :user_id, :world_id, 1, :refused, :failed,
+            :buckets, :tokens_in, :tokens_out)
+    ON CONFLICT ON CONSTRAINT uq_usage_daily_key DO UPDATE SET
+        calls = usage_daily.calls + 1,
+        refused = usage_daily.refused + EXCLUDED.refused,
+        failed = usage_daily.failed + EXCLUDED.failed,
+        duration_buckets = (
+            SELECT array_agg(a + b ORDER BY i)
+            FROM unnest(usage_daily.duration_buckets, EXCLUDED.duration_buckets) WITH ORDINALITY AS t(a, b, i)
+        ),
+        tokens_in = usage_daily.tokens_in + EXCLUDED.tokens_in,
+        tokens_out = usage_daily.tokens_out + EXCLUDED.tokens_out
+    """
+)
 
 
 @dataclass(frozen=True)
@@ -107,11 +180,23 @@ class AccessRecorder:
         username: str | None = None,
         via: str | None = None,
         detail: dict[str, Any] | None = None,
+        refused: bool = False,
+        connection_id: uuid.UUID | None = None,
+        tool: str | None = None,
+        world_id: uuid.UUID | None = None,
+        duration_ms: int | None = None,
+        ok: bool | None = None,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
     ) -> None:
-        """Write one event; on failure, log ``access_record_failed`` and return."""
+        """Write one event, and a tool call's ``usage_daily`` row; on failure, log ``access_record_failed``.
+
+        ``refused`` marks a tool call the guard turned away: its outcome is ``denied``.
+        """
+        denied = refused or action in DENIED_ACTIONS
         event = AccessEvent(
             action=action,
-            outcome=Outcome.DENIED if action in DENIED_ACTIONS else Outcome.ALLOWED,
+            outcome=Outcome.DENIED if denied else Outcome.ALLOWED,
             user_id=user_id,
             username=username,
             via=via,
@@ -122,10 +207,35 @@ class AccessRecorder:
             user_agent=context.user_agent,
             request_id=context.request_id,
             detail=detail or {},
+            connection_id=connection_id,
+            tool=tool,
+            world_id=world_id,
+            duration_ms=duration_ms,
+            ok=ok,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
         )
         try:
             async with self.database.session() as session:
                 session.add(event)
+                if action is AccessAction.TOOL_CALLED and connection_id is not None and tool is not None:
+                    buckets = [0] * (len(DURATION_EDGES_MS) + 1)
+                    if duration_ms is not None:
+                        buckets[duration_bucket(duration_ms)] = 1
+                    await session.execute(
+                        _ADD_USAGE,
+                        {
+                            "connection_id": connection_id,
+                            "tool": tool,
+                            "user_id": user_id,
+                            "world_id": world_id,
+                            "refused": int(refused),
+                            "failed": int(ok is False),
+                            "buckets": buckets,
+                            "tokens_in": tokens_in or 0,
+                            "tokens_out": tokens_out or 0,
+                        },
+                    )
         except Exception:
             log.exception("access_record_failed", action=action.value, request_id=context.request_id)
 

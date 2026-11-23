@@ -766,7 +766,7 @@
 			"post": {
 				"tags": ["connections"],
 				"summary": "Check",
-				"description": "Report whether a saved connection's source answers, and store the answer on it.",
+				"description": "Report whether a saved connection's source answers, and store the answer on it, with what it holds.",
 				"operationId": "check_api_connections__connection_id__check_post",
 				"security": [
 					{
@@ -1149,6 +1149,315 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ToolResult"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/usage": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Connections Usage",
+				"description": "How each used connection was used between ``from`` and ``to``, for the Connections list.",
+				"operationId": "connections_usage_api_connections_usage_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "from",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The first UTC day; 29 days before `to` by default.",
+							"title": "From"
+						},
+						"description": "The first UTC day; 29 days before `to` by default."
+					},
+					{
+						"name": "to",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The last UTC day; today by default.",
+							"title": "To"
+						},
+						"description": "The last UTC day; today by default."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ConnectionUsage"
+									},
+									"title": "Response Connections Usage Api Connections Usage Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/stats": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Stats",
+				"description": "Read what the connection holds from its source, store it, and return it.",
+				"operationId": "stats_api_connections__connection_id__stats_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Stats"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/usage": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Usage",
+				"description": "How the connection was used between ``from`` and ``to``, counted from the access record.",
+				"operationId": "usage_api_connections__connection_id__usage_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "from",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The first UTC day; 29 days before `to` by default.",
+							"title": "From"
+						},
+						"description": "The first UTC day; 29 days before `to` by default."
+					},
+					{
+						"name": "to",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The last UTC day; today by default.",
+							"title": "To"
+						},
+						"description": "The last UTC day; today by default."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Usage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/board": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Board",
+				"description": "The connection's Overview or Usage board as a ``BoardSpec``; use is shown to admins only.",
+				"operationId": "board_api_connections__connection_id__board_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "tab",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"enum": ["overview", "usage"],
+							"type": "string",
+							"default": "overview",
+							"title": "Tab"
+						}
+					},
+					{
+						"name": "from",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The first UTC day; 29 days before `to` by default.",
+							"title": "From"
+						},
+						"description": "The first UTC day; 29 days before `to` by default."
+					},
+					{
+						"name": "to",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "The last UTC day; today by default.",
+							"title": "To"
+						},
+						"description": "The last UTC day; today by default."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"additionalProperties": true,
+									"title": "Response Board Api Connections  Connection Id  Board Get"
 								}
 							}
 						}
@@ -4276,7 +4585,6 @@
 					"connection_created",
 					"connection_updated",
 					"connection_deleted",
-					"data_read",
 					"tool_called",
 					"model_repaired",
 					"world_changed",
@@ -4379,6 +4687,85 @@
 						"additionalProperties": true,
 						"type": "object",
 						"title": "Detail"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"tool": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tool"
+					},
+					"world_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World Id"
+					},
+					"duration_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Duration Ms"
+					},
+					"ok": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Ok"
+					},
+					"tokens_in": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens Out"
 					}
 				},
 				"type": "object",
@@ -4396,7 +4783,14 @@
 					"ip",
 					"user_agent",
 					"request_id",
-					"detail"
+					"detail",
+					"connection_id",
+					"tool",
+					"world_id",
+					"duration_ms",
+					"ok",
+					"tokens_in",
+					"tokens_out"
 				],
 				"title": "AccessEventOut",
 				"description": "One access event."
@@ -4779,6 +5173,16 @@
 							}
 						]
 					},
+					"stats": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Stats"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -4799,6 +5203,7 @@
 					"has_secrets",
 					"address",
 					"last_check",
+					"stats",
 					"created_at",
 					"updated_at"
 				],
@@ -4834,6 +5239,81 @@
 				"type": "object",
 				"title": "ConnectionPatch",
 				"description": "What to change; a secret left out of ``config`` keeps its stored value."
+			},
+			"ConnectionUsage": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"p95_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P95 Ms"
+					},
+					"per_day": {
+						"items": {
+							"$ref": "#/components/schemas/PerDay"
+						},
+						"type": "array",
+						"title": "Per Day"
+					},
+					"top_person": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Top Person"
+					},
+					"last_used_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Used At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"connection_id",
+					"calls",
+					"refused",
+					"failed",
+					"p95_ms",
+					"per_day",
+					"top_person",
+					"last_used_at"
+				],
+				"title": "ConnectionUsage",
+				"description": "One connection's use, as the Connections list shows it."
 			},
 			"ConnectorDetailOut": {
 				"properties": {
@@ -5480,6 +5960,50 @@
 				"required": ["model", "type", "field", "property", "kind", "ok"],
 				"title": "FieldOut",
 				"description": "A field as set, and whether its property is still on the type's active version."
+			},
+			"Figure": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"title": "Key"
+					},
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"value": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Value"
+					},
+					"caption": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Caption"
+					}
+				},
+				"type": "object",
+				"required": ["key", "label", "value"],
+				"title": "Figure",
+				"description": "One figure: a stable key, its label, a number or text, and a short caption."
 			},
 			"Filter": {
 				"properties": {
@@ -6534,6 +7058,23 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"PerDay": {
+				"properties": {
+					"day": {
+						"type": "string",
+						"format": "date",
+						"title": "Day"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					}
+				},
+				"type": "object",
+				"required": ["day", "calls"],
+				"title": "PerDay",
+				"description": "Calls on one UTC day."
+			},
 			"PlanEdge": {
 				"properties": {
 					"id": {
@@ -6935,6 +7476,22 @@
 				"title": "Range",
 				"description": "What a property holds."
 			},
+			"Ranked": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					}
+				},
+				"type": "object",
+				"required": ["name", "calls"],
+				"title": "Ranked",
+				"description": "One line of a breakdown: a name and how many calls (tokens, for LLM providers) it had."
+			},
 			"Ready": {
 				"properties": {
 					"status": {
@@ -6963,6 +7520,31 @@
 				"required": ["where", "reason"],
 				"title": "Reason",
 				"description": "Why the data drafted one choice."
+			},
+			"Refusal": {
+				"properties": {
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					},
+					"who": {
+						"type": "string",
+						"title": "Who"
+					},
+					"tool": {
+						"type": "string",
+						"title": "Tool"
+					},
+					"why": {
+						"type": "string",
+						"title": "Why"
+					}
+				},
+				"type": "object",
+				"required": ["at", "who", "tool", "why"],
+				"title": "Refusal",
+				"description": "A call the guard turned away."
 			},
 			"RepairOut": {
 				"properties": {
@@ -7115,6 +7697,26 @@
 				"required": ["name", "title", "description"],
 				"title": "Starter",
 				"description": "A starter, as listed."
+			},
+			"Stats": {
+				"properties": {
+					"figures": {
+						"items": {
+							"$ref": "#/components/schemas/Figure"
+						},
+						"type": "array",
+						"title": "Figures"
+					},
+					"read_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Read At"
+					}
+				},
+				"type": "object",
+				"required": ["figures"],
+				"title": "Stats",
+				"description": "What a source holds, and when it was read."
 			},
 			"Step": {
 				"properties": {
@@ -7866,6 +8468,160 @@
 				"required": ["type", "kind", "fields"],
 				"title": "TypeFields",
 				"description": "Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered."
+			},
+			"Usage": {
+				"properties": {
+					"from": {
+						"type": "string",
+						"format": "date",
+						"title": "From"
+					},
+					"to": {
+						"type": "string",
+						"format": "date",
+						"title": "To"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"p50_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P50 Ms"
+					},
+					"p95_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P95 Ms"
+					},
+					"tokens_in": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens Out"
+					},
+					"per_day": {
+						"items": {
+							"$ref": "#/components/schemas/PerDay"
+						},
+						"type": "array",
+						"title": "Per Day"
+					},
+					"by_tool": {
+						"items": {
+							"$ref": "#/components/schemas/Ranked"
+						},
+						"type": "array",
+						"title": "By Tool"
+					},
+					"by_person": {
+						"items": {
+							"$ref": "#/components/schemas/Ranked"
+						},
+						"type": "array",
+						"title": "By Person"
+					},
+					"by_world": {
+						"items": {
+							"$ref": "#/components/schemas/Ranked"
+						},
+						"type": "array",
+						"title": "By World"
+					},
+					"by_dataset": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/Ranked"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By Dataset"
+					},
+					"by_llm": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/Ranked"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By Llm"
+					},
+					"latest_refused": {
+						"items": {
+							"$ref": "#/components/schemas/Refusal"
+						},
+						"type": "array",
+						"title": "Latest Refused"
+					}
+				},
+				"type": "object",
+				"required": [
+					"from",
+					"to",
+					"calls",
+					"refused",
+					"failed",
+					"p50_ms",
+					"p95_ms",
+					"tokens_in",
+					"tokens_out",
+					"per_day",
+					"by_tool",
+					"by_person",
+					"by_world",
+					"by_dataset",
+					"by_llm",
+					"latest_refused"
+				],
+				"title": "Usage",
+				"description": "One connection's use between ``start`` and ``end``, both UTC days, inclusive."
 			},
 			"UserOut": {
 				"properties": {

@@ -57,6 +57,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from invana.backend.connectors.base import Connector
+from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.tools import (
     BROWSE_NODES,
     CHANGE_INDEXES,
@@ -65,6 +66,7 @@ from invana.backend.connectors.sources.graph.tools import (
     READ_SCHEMA,
     RUN_QUERY_PLAN,
 )
+from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
 from invana.backend.core.errors import InvanaError, ValidationFailed
 
@@ -418,6 +420,27 @@ class GraphConnector(Connector):
     @abstractmethod
     async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
         """The database's plan for ``compiled``, run once to count rows where the database can."""
+
+    async def stats(self) -> Stats:
+        """Nodes, relationships, labels and types from ``schema()``; indexes and constraints when it manages them.
+
+        ``store_bytes`` is left out: a vendor whose database says how much it stores adds it.
+        """
+        held = await self.schema()
+        figures = [
+            Figure(key="nodes", label="Nodes", value=sum(label.count for label in held.node_labels)),
+            Figure(key="relationships", label="Relationships", value=sum(t.count for t in held.relationship_types)),
+            Figure(key="labels", label="Labels", value=len(held.node_labels)),
+            Figure(key="relationship_types", label="Relationship types", value=len(held.relationship_types)),
+        ]
+        if Capability.INDEXES in self.manifest.capabilities:
+            found = await self.indexes()
+            unique = sum(1 for i in found if i.kind is IndexKind.UNIQUE)
+            figures += [
+                Figure(key="indexes", label="Indexes", value=len(found) - unique),
+                Figure(key="constraints", label="Constraints", value=unique, caption="unique"),
+            ]
+        return Stats(figures=figures)
 
     async def refuse_repeats(self, index: IndexInfo) -> None:
         """Refuse a uniqueness constraint whose keys already repeat; for a database that would build it anyway."""

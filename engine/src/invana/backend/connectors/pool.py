@@ -16,7 +16,7 @@ from datetime import datetime
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.connections import Connection, connector_kind, open_values
-from invana.backend.connectors.guard import Access, Guarded
+from invana.backend.connectors.guard import Access, CallRecord, Guarded
 from invana.backend.core.secrets import SecretBox
 
 
@@ -41,10 +41,19 @@ class ConnectorPool:
             self._open[connection.id] = (connection.updated_at, connector)
             return connector
 
-    async def guarded(self, connection: Connection, principal: Principal) -> Guarded:
-        """The open connector for ``connection``, checked against ``principal``'s role on every call."""
+    async def guarded(self, connection: Connection, principal: Principal, record: CallRecord | None = None) -> Guarded:
+        """The open connector for ``connection``, checked against ``principal``'s role on every call.
+
+        Given ``record``, every call is written to the access record as ``tool_called``.
+        """
         connector = await self.get(connection)
-        return Guarded(connector, Access(connection.name, connection.tool_access, principal.role))
+        return Guarded(
+            connector,
+            Access(connection.name, connection.tool_access, principal.role),
+            connection_id=connection.id,
+            principal=principal,
+            record=record,
+        )
 
     async def drop(self, connection_id: uuid.UUID) -> None:
         """Close and forget the connector for ``connection_id``, if open."""

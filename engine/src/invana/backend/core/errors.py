@@ -21,6 +21,7 @@ class InvanaError(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
         self.detail = detail
+        self.recorded = False  # already written to the access record by whoever raised it
 
 
 class NotAuthenticated(InvanaError):

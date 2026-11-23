@@ -26,6 +26,7 @@ from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, Connector, split_config
 from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
+from invana.backend.connectors.stats import Stats
 from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.core.secrets import SecretBox
@@ -51,6 +52,8 @@ class Connection(HasId, HasTimestamps, Base):
     tool_access: Mapped[dict[str, list[str]] | None] = mapped_column(JSONB)  # tool → roles; missing: its defaults
     tool_access_changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     tool_access_changed_at: Mapped[datetime | None]  # null until an admin changes a switch
+    last_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last Stats read; null until read
+    stats_read_at: Mapped[datetime | None]
 
 
 def installed_connector(kind: str) -> InstalledConnector:
@@ -162,6 +165,14 @@ async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: C
     connection.last_check_latency_ms = check.latency_ms
     connection.last_check_error = check.error
     connection.last_checked_at = utcnow()
+    return connection
+
+
+async def record_stats(session: AsyncSession, connection_id: uuid.UUID, stats: Stats) -> Connection:
+    """Store ``stats`` as the connection's last figures and return the connection."""
+    connection = await get_connection(session, connection_id)
+    connection.last_stats = stats.model_dump(mode="json")
+    connection.stats_read_at = stats.read_at
     return connection
 
 

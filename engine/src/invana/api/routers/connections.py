@@ -1,32 +1,37 @@
-"""``/api/connectors`` and ``/api/connections``: installed connectors, saved connections, and graph reads.
+"""``/api/connectors`` and ``/api/connections``: installed connectors, saved connections, graph reads and use.
 
 Connectors are listed from their manifests, so the list imports no driver; one
 connector's settings form (``/api/connectors/{kind}``) loads it. Admins create,
 change and delete connections, and read a graph's schema, nodes and neighbours
 outside any World as a diagnostic; anyone signed in lists and checks them, and
-every check of a saved connection is stored on it. Secrets are accepted on
-the way in and never returned. Every graph read is written to the access record
-as ``data_read``. Every connector is reached through the guard, so each call is
-checked against the caller's role and the connection's tool switches. Anyone
-signed in lists a connection's tools; admins set which roles may call each; a
-tool called by name is called by the roles it allows, and every call is written
-as ``tool_called`` with its arguments' keys, never their values.
+every check of a saved connection is stored on it, with what the source holds
+(``stats``) when it answers. Secrets are accepted on the way in and never
+returned. Every connector is reached through the guard, so each call is checked
+against the caller's role and the connection's tool switches and written to the
+access record as ``tool_called``. Anyone signed in lists a connection's tools;
+admins set which roles may call each; a tool called by name is called by the
+roles it allows, its arguments' keys recorded, never their values. Admins read
+how each connection is used (``/usage``); its Overview and Usage boards
+(``/board``) are the family's ``board.yml`` filled with both.
 """
 
 import inspect
 import uuid
-from datetime import datetime
+from collections.abc import Callable
+from contextlib import suppress
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
-from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
+from invana.backend.connectors.boards import FAMILY_OF, Tab, fill_board
 from invana.backend.connectors.connections import (
     Connection,
     count_by_kind,
@@ -36,6 +41,7 @@ from invana.backend.connectors.connections import (
     installed_connector,
     list_connections,
     record_check,
+    record_stats,
     set_tool_access,
     update_connection,
     validate_values,
@@ -46,14 +52,19 @@ from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import MAX_LIMIT, GraphConnector, GraphSchema, Node, Subgraph
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolResult
+from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of, used_by
+from invana.backend.connectors.usage import ConnectionUsage, Usage, usage_by_connection, usage_summary, window
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
+from invana.backend.ontology.models.store import labels_in_a_model
 
 router = APIRouter(tags=["connections"])
 
 Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
+From = Annotated[date | None, Query(alias="from", description="The first UTC day; 29 days before `to` by default.")]
+To = Annotated[date | None, Query(alias="to", description="The last UTC day; today by default.")]
 
 
 class ConnectorOut(BaseModel):
@@ -110,6 +121,7 @@ class ConnectionOut(BaseModel):
     has_secrets: bool
     address: str | None  # the setting the connector's manifest names as its address
     last_check: StoredCheck | None  # null until checked
+    stats: Stats | None  # what it held when last read; null until read
     created_at: datetime
     updated_at: datetime
 
@@ -152,6 +164,7 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         has_secrets=bool(box.decrypt(connection.secrets)),
         address=_address(connection),
         last_check=_last_check(connection),
+        stats=Stats.model_validate(connection.last_stats) if connection.last_stats else None,
         created_at=connection.created_at,
         updated_at=connection.updated_at,
     )
@@ -301,7 +314,7 @@ async def _connector(
 ) -> tuple[Connection, Guarded]:
     async with database.session() as session:
         connection = await get_connection(session, connection_id)
-    return connection, await _pool(request).guarded(connection, principal)
+    return connection, await _pool(request).guarded(connection, principal, call_record(request))
 
 
 async def _graph(
@@ -317,15 +330,19 @@ async def _graph(
 async def check(
     connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> StoredCheck:
-    """Report whether a saved connection's source answers, and store the answer on it."""
+    """Report whether a saved connection's source answers, and store the answer on it, with what it holds."""
+    source = None
     try:
-        _, source = await _connector(request, database, connection_id, principal)
+        connection, source = await _connector(request, database, connection_id, principal)
         result = await source.check()
     except SourceUnavailable as error:
         result = ConnectionCheck(ok=False, error=error.detail)
     async with database.session() as session:
         connection = await record_check(session, connection_id, result)
         checked_at = connection.last_checked_at or utcnow()
+    if result.ok and source is not None:
+        with suppress(InvanaError):  # the check answered; the figures stay as last read
+            await _read_stats(database, connection, source)
     return StoredCheck(**result.model_dump(), checked_at=checked_at)
 
 
@@ -335,14 +352,10 @@ async def schema(
     request: Request,
     principal: AdminPrincipal,
     database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
 ) -> GraphSchema:
     """Every node label and relationship type, outside any World: an admin's diagnostic."""
-    connection, graph = await _graph(request, database, connection_id, principal)
-    result = await graph.schema()
-    await _record(recorder, AccessAction.DATA_READ, context, principal, 200, connection=connection.name, read="schema")
-    return result
+    _, graph = await _graph(request, database, connection_id, principal)
+    return await graph.schema()
 
 
 @router.get("/api/connections/{connection_id}/nodes")
@@ -352,24 +365,11 @@ async def nodes(
     request: Request,
     principal: AdminPrincipal,
     database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
     limit: Limit = 25,
 ) -> list[Node]:
     """Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World."""
-    connection, graph = await _graph(request, database, connection_id, principal)
-    result = await graph.sample(label, limit)
-    await _record(
-        recorder,
-        AccessAction.DATA_READ,
-        context,
-        principal,
-        200,
-        connection=connection.name,
-        read="sample",
-        label=label,
-    )
-    return result
+    _, graph = await _graph(request, database, connection_id, principal)
+    return await graph.sample(label, limit)
 
 
 @router.get("/api/connections/{connection_id}/nodes/{node_id}/neighbours")
@@ -379,24 +379,11 @@ async def neighbours(
     request: Request,
     principal: AdminPrincipal,
     database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
     limit: Limit = 25,
 ) -> Subgraph:
     """A node, its neighbours and the edges joining them."""
-    connection, graph = await _graph(request, database, connection_id, principal)
-    result = await graph.neighbours(node_id, limit)
-    await _record(
-        recorder,
-        AccessAction.DATA_READ,
-        context,
-        principal,
-        200,
-        connection=connection.name,
-        read="neighbours",
-        node=node_id,
-    )
-    return result
+    _, graph = await _graph(request, database, connection_id, principal)
+    return await graph.neighbours(node_id, limit)
 
 
 class ToolRoles(BaseModel):
@@ -557,21 +544,89 @@ async def call_tool(
     request: Request,
     principal: CurrentPrincipal,
     database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
 ) -> ToolResult:
     """Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``."""
     connection, guarded = await _connector(request, database, connection_id, principal)
     if not isinstance(guarded.connector, ToolConnector):
         raise ValidationFailed(f"{connection.name!r} offers no tools.")
-    detail = {"connection": connection.name, "tool": name, "argument_keys": sorted(arguments)}
-    try:
-        result = await guarded.call(name, arguments)
-    except PermissionDenied, NotFound:
-        raise
-    except Exception as error:
-        status_code = error.status if isinstance(error, InvanaError) else 500
-        await _record(recorder, AccessAction.TOOL_CALLED, context, principal, status_code, **detail, ok=False)
-        raise
-    await _record(recorder, AccessAction.TOOL_CALLED, context, principal, 200, **detail, ok=not result.is_error)
-    return result
+    return await guarded.call(name, arguments)
+
+
+async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Guarded) -> Stats:
+    """Read what the connection holds, add the figures only the engine knows, and store them on it."""
+    stats = await guarded.stats()
+    category = guarded.connector.manifest.category
+    if category is Category.GRAPH_DATABASE:
+        async with database.session() as session:
+            covered = await labels_in_a_model(session, connection.id)
+        stats = stats.with_figures(Figure(key="in_a_model", label="In a model", value=covered, caption="labels"))
+    if category is Category.TOOLS:
+        offered = [t for t, _, _ in await _offered(guarded)]
+
+        def count(of: Callable[[Tool], bool]) -> int:
+            return sum(1 for t in offered if of(t))
+
+        stats = stats.with_figures(
+            Figure(key="tools", label="Tools", value=len(offered)),
+            Figure(key="switched_on", label="Switched on", value=count(lambda t: bool(guarded.access.roles_for(t)))),
+            Figure(key="write", label="Write", value=count(lambda t: t.kind is Kind.WRITE)),
+            Figure(key="destructive", label="Destructive", value=count(lambda t: t.kind is Kind.DESTRUCTIVE)),
+        )
+    async with database.session() as session:
+        await record_stats(session, connection.id, stats)
+    return stats
+
+
+@router.get("/api/connections/usage")
+async def connections_usage(
+    _: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
+) -> list[ConnectionUsage]:
+    """How each used connection was used between ``from`` and ``to``, for the Connections list."""
+    start, end = window(start, end)
+    async with database.session() as session:
+        return await usage_by_connection(session, start=start, end=end)
+
+
+@router.get("/api/connections/{connection_id}/stats")
+async def stats(
+    connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> Stats:
+    """Read what the connection holds from its source, store it, and return it."""
+    connection, guarded = await _connector(request, database, connection_id, principal)
+    return await _read_stats(database, connection, guarded)
+
+
+async def _usage(database: DatabaseDep, connection: Connection, start: date | None, end: date | None) -> Usage:
+    start, end = window(start, end)
+    async with database.session() as session:
+        return await usage_summary(session, connection.id, start=start, end=end)
+
+
+@router.get("/api/connections/{connection_id}/usage")
+async def usage(
+    connection_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
+) -> Usage:
+    """How the connection was used between ``from`` and ``to``, counted from the access record."""
+    async with database.session() as session:
+        connection = await get_connection(session, connection_id)
+    return await _usage(database, connection, start, end)
+
+
+@router.get("/api/connections/{connection_id}/board")
+async def board(
+    connection_id: uuid.UUID,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    tab: Tab = "overview",
+    start: From = None,
+    end: To = None,
+) -> dict[str, Any]:
+    """The connection's Overview or Usage board as a ``BoardSpec``; use is shown to admins only."""
+    if tab == "usage" and principal.role is not Role.ADMIN:
+        raise PermissionDenied("Only admins see how a connection is used.")
+    async with database.session() as session:
+        connection = await get_connection(session, connection_id)
+    family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
+    stored = Stats.model_validate(connection.last_stats) if connection.last_stats else None
+    used = await _usage(database, connection, start, end) if principal.role is Role.ADMIN else None
+    return fill_board(family, tab, stats=stored, usage=used)

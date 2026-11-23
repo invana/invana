@@ -33,6 +33,13 @@ class AccessEventOut(BaseModel):
     user_agent: str | None
     request_id: str
     detail: dict[str, Any]
+    connection_id: uuid.UUID | None  # the connection a tool call reached
+    tool: str | None
+    world_id: uuid.UUID | None
+    duration_ms: int | None  # null for a refusal
+    ok: bool | None  # null for a refusal
+    tokens_in: int | None  # LLM provider calls only
+    tokens_out: int | None
 
 
 class AccessEventsOut(BaseModel):

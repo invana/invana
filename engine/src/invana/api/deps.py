@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from invana.backend.access.record.recorder import AccessContext, AccessRecorder
+from invana.backend.connectors.guard import CallRecord
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 
@@ -33,6 +34,11 @@ def access_context(request: Request) -> AccessContext:
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
     )
+
+
+def call_record(request: Request) -> CallRecord:
+    """Where the guard writes this request's tool calls."""
+    return CallRecord(get_recorder(request), access_context(request))
 
 
 def mark_recorded(request: Request) -> None:

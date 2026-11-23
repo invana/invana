@@ -10,7 +10,8 @@ is loaded) and declares its settings once, as the type of ``config``::
 draws the form from ``CypherConnectionSettings`` while the connector reads ``self.config``
 typed. ``SecretStr`` fields are the secrets, stored encrypted and never returned.
 ``open`` and ``close`` start and stop its driver; ``check`` reports whether the
-source answers and never raises.
+source answers and never raises; ``stats`` reads what it holds as a few figures,
+each family once on its contract (``stats.py``).
 """
 
 import time
@@ -21,6 +22,7 @@ from typing import Any, ClassVar, Self
 from pydantic import BaseModel, SecretStr
 
 from invana.backend.connectors.manifest import ConnectorManifest
+from invana.backend.connectors.stats import Stats
 from invana.backend.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -100,3 +102,7 @@ class Connector(ABC):
             log.info("connection_check_failed", kind=self.manifest.kind, error=str(error))
             return ConnectionCheck(ok=False, error=str(error) or type(error).__name__)
         return ConnectionCheck(ok=True, version=version, latency_ms=round((time.perf_counter() - started) * 1000, 1))
+
+    async def stats(self) -> Stats:
+        """What the source holds, read cheaply; a family overrides it, and a source that does not answer raises."""
+        return Stats(figures=[])

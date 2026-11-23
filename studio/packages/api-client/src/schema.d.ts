@@ -310,7 +310,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check
-		 * @description Report whether a saved connection's source answers, and store the answer on it.
+		 * @description Report whether a saved connection's source answers, and store the answer on it, with what it holds.
 		 */
 		post: operations["check_api_connections__connection_id__check_post"];
 		delete?: never;
@@ -417,6 +417,86 @@ export interface paths {
 		 * @description Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``.
 		 */
 		post: operations["call_tool_api_connections__connection_id__tools__name__call_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/usage": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Connections Usage
+		 * @description How each used connection was used between ``from`` and ``to``, for the Connections list.
+		 */
+		get: operations["connections_usage_api_connections_usage_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/stats": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Stats
+		 * @description Read what the connection holds from its source, store it, and return it.
+		 */
+		get: operations["stats_api_connections__connection_id__stats_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/usage": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Usage
+		 * @description How the connection was used between ``from`` and ``to``, counted from the access record.
+		 */
+		get: operations["usage_api_connections__connection_id__usage_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/board": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Board
+		 * @description The connection's Overview or Usage board as a ``BoardSpec``; use is shown to admins only.
+		 */
+		get: operations["board_api_connections__connection_id__board_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1267,7 +1347,6 @@ export interface components {
 			| "connection_created"
 			| "connection_updated"
 			| "connection_deleted"
-			| "data_read"
 			| "tool_called"
 			| "model_repaired"
 			| "world_changed"
@@ -1311,6 +1390,20 @@ export interface components {
 			detail: {
 				[key: string]: unknown;
 			};
+			/** Connection Id */
+			connection_id: string | null;
+			/** Tool */
+			tool: string | null;
+			/** World Id */
+			world_id: string | null;
+			/** Duration Ms */
+			duration_ms: number | null;
+			/** Ok */
+			ok: boolean | null;
+			/** Tokens In */
+			tokens_in: number | null;
+			/** Tokens Out */
+			tokens_out: number | null;
 		};
 		/**
 		 * AccessEventsOut
@@ -1500,6 +1593,7 @@ export interface components {
 			/** Address */
 			address: string | null;
 			last_check: components["schemas"]["StoredCheck"] | null;
+			stats: components["schemas"]["Stats"] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -1522,6 +1616,31 @@ export interface components {
 			config?: {
 				[key: string]: unknown;
 			} | null;
+		};
+		/**
+		 * ConnectionUsage
+		 * @description One connection's use, as the Connections list shows it.
+		 */
+		ConnectionUsage: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Calls */
+			calls: number;
+			/** Refused */
+			refused: number;
+			/** Failed */
+			failed: number;
+			/** P95 Ms */
+			p95_ms: number | null;
+			/** Per Day */
+			per_day: components["schemas"]["PerDay"][];
+			/** Top Person */
+			top_person: string | null;
+			/** Last Used At */
+			last_used_at: string | null;
 		};
 		/**
 		 * ConnectorDetailOut
@@ -1787,6 +1906,20 @@ export interface components {
 			kind: "node" | "edge";
 			/** Ok */
 			ok: boolean;
+		};
+		/**
+		 * Figure
+		 * @description One figure: a stable key, its label, a number or text, and a short caption.
+		 */
+		Figure: {
+			/** Key */
+			key: string;
+			/** Label */
+			label: string;
+			/** Value */
+			value: number | string | null;
+			/** Caption */
+			caption?: string | null;
 		};
 		/**
 		 * Filter
@@ -2315,6 +2448,19 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * PerDay
+		 * @description Calls on one UTC day.
+		 */
+		PerDay: {
+			/**
+			 * Day
+			 * Format: date
+			 */
+			day: string;
+			/** Calls */
+			calls: number;
+		};
+		/**
 		 * PlanEdge
 		 * @description An edge in a result.
 		 */
@@ -2543,6 +2689,16 @@ export interface components {
 			| "money"
 			| "enum";
 		/**
+		 * Ranked
+		 * @description One line of a breakdown: a name and how many calls (tokens, for LLM providers) it had.
+		 */
+		Ranked: {
+			/** Name */
+			name: string;
+			/** Calls */
+			calls: number;
+		};
+		/**
 		 * Ready
 		 * @description Every dependency answers.
 		 */
@@ -2563,6 +2719,23 @@ export interface components {
 			where: string;
 			/** Reason */
 			reason: string;
+		};
+		/**
+		 * Refusal
+		 * @description A call the guard turned away.
+		 */
+		Refusal: {
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+			/** Who */
+			who: string;
+			/** Tool */
+			tool: string;
+			/** Why */
+			why: string;
 		};
 		/**
 		 * RepairOut
@@ -2656,6 +2829,19 @@ export interface components {
 			title: string;
 			/** Description */
 			description: string;
+		};
+		/**
+		 * Stats
+		 * @description What a source holds, and when it was read.
+		 */
+		Stats: {
+			/** Figures */
+			figures: components["schemas"]["Figure"][];
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at?: string;
 		};
 		/**
 		 * Step
@@ -2988,6 +3174,50 @@ export interface components {
 			fields: {
 				[key: string]: string;
 			};
+		};
+		/**
+		 * Usage
+		 * @description One connection's use between ``start`` and ``end``, both UTC days, inclusive.
+		 */
+		Usage: {
+			/**
+			 * From
+			 * Format: date
+			 */
+			from: string;
+			/**
+			 * To
+			 * Format: date
+			 */
+			to: string;
+			/** Calls */
+			calls: number;
+			/** Refused */
+			refused: number;
+			/** Failed */
+			failed: number;
+			/** P50 Ms */
+			p50_ms: number | null;
+			/** P95 Ms */
+			p95_ms: number | null;
+			/** Tokens In */
+			tokens_in: number | null;
+			/** Tokens Out */
+			tokens_out: number | null;
+			/** Per Day */
+			per_day: components["schemas"]["PerDay"][];
+			/** By Tool */
+			by_tool: components["schemas"]["Ranked"][];
+			/** By Person */
+			by_person: components["schemas"]["Ranked"][];
+			/** By World */
+			by_world: components["schemas"]["Ranked"][];
+			/** By Dataset */
+			by_dataset: components["schemas"]["Ranked"][] | null;
+			/** By Llm */
+			by_llm: components["schemas"]["Ranked"][] | null;
+			/** Latest Refused */
+			latest_refused: components["schemas"]["Refusal"][];
 		};
 		/**
 		 * UserOut
@@ -3947,6 +4177,146 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ToolResult"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	connections_usage_api_connections_usage_get: {
+		parameters: {
+			query?: {
+				/** @description The first UTC day; 29 days before `to` by default. */
+				from?: string | null;
+				/** @description The last UTC day; today by default. */
+				to?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConnectionUsage"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stats_api_connections__connection_id__stats_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Stats"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	usage_api_connections__connection_id__usage_get: {
+		parameters: {
+			query?: {
+				/** @description The first UTC day; 29 days before `to` by default. */
+				from?: string | null;
+				/** @description The last UTC day; today by default. */
+				to?: string | null;
+			};
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Usage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	board_api_connections__connection_id__board_get: {
+		parameters: {
+			query?: {
+				tab?: "overview" | "usage";
+				/** @description The first UTC day; 29 days before `to` by default. */
+				from?: string | null;
+				/** @description The last UTC day; today by default. */
+				to?: string | null;
+			};
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						[key: string]: unknown;
+					};
 				};
 			};
 			/** @description Validation Error */

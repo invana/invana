@@ -36,7 +36,6 @@ const ACTIONS: Record<Action, string> = {
 	connection_created: "Connection added",
 	connection_updated: "Connection changed",
 	connection_deleted: "Connection deleted",
-	data_read: "Data read",
 	tool_called: "Tool called",
 	model_repaired: "Model repaired",
 	world_changed: "World changed",

@@ -44,12 +44,15 @@ def test_an_analyst_calls_a_tool_once_their_role_is_switched_on_and_the_call_is_
     by_analyst = client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=analyst)
     changed = client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=admin).json()["changed"]
     called = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=analyst)
-    [event] = client.get("/api/access/events", params={"action": "tool_called"}, headers=admin).json()["events"]
+    events = client.get("/api/access/events", params={"action": "tool_called"}, headers=admin).json()["events"]
 
     assert _roles(listed) == {"find_flight": [], "cancel_flight": []}  # an arbitrary server: no role by default
     assert (refused.status_code, by_analyst.status_code, called.status_code) == (403, 403, 200)
-    assert event["detail"] == {"connection": "flights", "tool": "find_flight", "argument_keys": ["code"], "ok": True}
-    assert "BA1" not in str(event)
+    allowed, denied = events  # newest first
+    assert (allowed["outcome"], allowed["tool"], allowed["ok"]) == ("allowed", "find_flight", True)
+    assert allowed["detail"] == {"connection": "flights", "argument_keys": ["code"]}
+    assert (denied["outcome"], denied["status"], denied["ok"], denied["duration_ms"]) == ("denied", 403, None, None)
+    assert "BA1" not in str(events)
     assert changed["by"] == "grace"
 
 

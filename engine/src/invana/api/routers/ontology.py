@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
-from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.connectors.guard import Guarded
@@ -333,7 +333,7 @@ async def _connector(request: Request, session: AsyncSession, graph: Graph, prin
     except NotFound:
         return None
     pool: ConnectorPool = request.app.state.connector_pool
-    guarded = await pool.guarded(connection, principal)
+    guarded = await pool.guarded(connection, principal, call_record(request))
     return guarded if isinstance(guarded.connector, GraphConnector) else None
 
 

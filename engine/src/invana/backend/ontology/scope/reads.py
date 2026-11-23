@@ -39,7 +39,7 @@ async def scoped_nodes(
     t = ws.nodes.get(type_name)
     if t is None:
         raise NotFound(f"No node type {type_name} in this World.")
-    found = await connector.sample(t.db, limit, ws.scope())
+    found = await connector.within(ws.world.id if ws.world else None).sample(t.db, limit, ws.scope())
     nodes, _ = ws.shape(Subgraph(nodes=found, edges=[]))
     return ScopedRead(nodes=nodes)
 
@@ -51,7 +51,7 @@ async def scoped_neighbours(
     """A node inside ``world``, up to ``limit`` neighbours and the edges joining them, all inside it too."""
     ws = await world_scope(session, graph, world)
     ws.require_whole()
-    found = await connector.neighbours(node_id, limit, ws.scope())
+    found = await connector.within(ws.world.id if ws.world else None).neighbours(node_id, limit, ws.scope())
     nodes, edges = ws.shape(found)
     if not any(n.id == node_id for n in nodes):
         raise NotFound("No such node in this World.")

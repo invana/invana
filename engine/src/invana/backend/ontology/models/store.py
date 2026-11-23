@@ -190,6 +190,21 @@ async def active_version(session: AsyncSession, model: Model) -> ModelVersion | 
     return await _in_state(session, model, VersionState.ACTIVE)
 
 
+async def labels_in_a_model(session: AsyncSession, connection_id: uuid.UUID) -> int:
+    """How many node labels the published models of the Graphs on ``connection_id`` cover."""
+    label = func.coalesce(NodeType.label, NodeType.name)
+    return (
+        await session.scalar(
+            select(func.count(func.distinct(label)))
+            .join(ModelVersion, ModelVersion.id == NodeType.version_id)
+            .join(Model, Model.id == ModelVersion.model_id)
+            .join(Graph, Graph.id == Model.graph_id)
+            .where(Graph.connection_id == connection_id, ModelVersion.state == VersionState.ACTIVE)
+        )
+        or 0
+    )
+
+
 async def draft_version(session: AsyncSession, model: Model) -> ModelVersion | None:
     """The version being edited, if there is one."""
     return await _in_state(session, model, VersionState.DRAFT)
