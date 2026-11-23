@@ -3,7 +3,7 @@
  * heading, the tabs its connection page has, and how Holds reads. The engine
  * sends every figure; Studio only words and formats them.
  *
- *     tabsFor(connector.capabilities, isAdmin)   // [{ key: "overview", label: "Overview" }, …]
+ *     tabsFor(connector, isAdmin)   // [{ key: "overview", label: "Overview" }, …]
  *     holds(connection.stats)                    // "3 nodes · 2 relationships"
  */
 import type { Connector, Stats } from "./queries";
@@ -11,6 +11,7 @@ import type { Connector, Stats } from "./queries";
 export const CATEGORIES: Record<Connector["category"], string> = {
 	"graph-database": "Graph databases",
 	"sql-database": "SQL databases",
+	files: "Files",
 	tools: "Tools",
 };
 
@@ -45,14 +46,23 @@ const TABS: {
 	{ key: "settings", label: "Settings", admin: true },
 ];
 
+/** What a dataset source calls its datasets, by protocol: "Files" for a store of files, else "Datasets". */
+export function datasetsLabel(connector: Connector | undefined): string {
+	return connector?.protocol === "s3" ? "Files" : "Datasets";
+}
+
 /** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage and Settings. */
 export function tabsFor(
-	capabilities: Connector["capabilities"],
+	connector: Connector | undefined,
 	admin: boolean,
 ): { key: Tab; label: string }[] {
+	const capabilities = connector?.capabilities ?? [];
 	return TABS.filter(
 		(t) => (!t.needs || capabilities.includes(t.needs)) && (!t.admin || admin),
-	).map(({ key, label }) => ({ key, label }));
+	).map(({ key, label }) => ({
+		key,
+		label: key === "datasets" ? datasetsLabel(connector) : label,
+	}));
 }
 
 const count = new Intl.NumberFormat();

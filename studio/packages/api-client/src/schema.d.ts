@@ -1571,7 +1571,7 @@ export interface components {
 		 * @description Which kind of source a connector reaches.
 		 * @enum {string}
 		 */
-		Category: "graph-database" | "sql-database" | "tools";
+		Category: "graph-database" | "sql-database" | "files" | "tools";
 		/**
 		 * Change
 		 * @description One difference between two versions.
@@ -1795,13 +1795,7 @@ export interface components {
 			 * Kind
 			 * @enum {string}
 			 */
-			kind:
-				| "table"
-				| "view"
-				| "hypertable"
-				| "measurement"
-				| "collection"
-				| "file";
+			kind: "table" | "view" | "hypertable" | "file";
 			/** Count */
 			count: number | null;
 			/** Fields */
@@ -2700,7 +2694,7 @@ export interface components {
 		 * @description The query language a connector speaks.
 		 * @enum {string}
 		 */
-		Protocol: "cypher" | "gremlin" | "sql" | "mcp" | "http" | "smtp";
+		Protocol: "cypher" | "gremlin" | "sql" | "s3" | "mcp" | "http" | "smtp";
 		/**
 		 * PublishIn
 		 * @description How to publish the draft.

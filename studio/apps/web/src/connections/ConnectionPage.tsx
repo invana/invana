@@ -35,7 +35,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { useState } from "react";
 import { ConnectionForm } from "./ConnectionForm";
-import { CATEGORIES, type Tab, tabsFor } from "./categories";
+import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
 import { DatasetsTab } from "./DatasetsTab";
 import { IndexesTab, SampleTab, SchemaTab } from "./GraphTabs";
 import {
@@ -84,7 +84,7 @@ export function ConnectionPage({
 		);
 	}
 	const title = connector?.title ?? connection.kind;
-	const tabs = tabsFor(connector?.capabilities ?? [], admin);
+	const tabs = tabsFor(connector, admin);
 	const open: Tab = tabs.find((t) => t.key === tab)?.key ?? "overview";
 	const list = () => go("connections");
 	const last = connection.last_check;
@@ -141,7 +141,9 @@ export function ConnectionPage({
 			{open === "schema" && <SchemaTab id={id} />}
 			{open === "sample" && <SampleTab id={id} />}
 			{open === "indexes" && <IndexesTab id={id} />}
-			{open === "datasets" && <DatasetsTab id={id} />}
+			{open === "datasets" && (
+				<DatasetsTab id={id} label={datasetsLabel(connector)} />
+			)}
 			{open === "tools" && <Tools id={id} admin={admin} />}
 			{open === "usage" && <ConnectionBoard id={id} tab="usage" />}
 			{open === "settings" && (

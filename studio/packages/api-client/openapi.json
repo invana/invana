@@ -5166,7 +5166,7 @@
 			},
 			"Category": {
 				"type": "string",
-				"enum": ["graph-database", "sql-database", "tools"],
+				"enum": ["graph-database", "sql-database", "files", "tools"],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
 			},
@@ -5739,14 +5739,7 @@
 					},
 					"kind": {
 						"type": "string",
-						"enum": [
-							"table",
-							"view",
-							"hypertable",
-							"measurement",
-							"collection",
-							"file"
-						],
+						"enum": ["table", "view", "hypertable", "file"],
 						"title": "Kind"
 					},
 					"count": {
@@ -7531,7 +7524,7 @@
 			},
 			"Protocol": {
 				"type": "string",
-				"enum": ["cypher", "gremlin", "sql", "mcp", "http", "smtp"],
+				"enum": ["cypher", "gremlin", "sql", "s3", "mcp", "http", "smtp"],
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},

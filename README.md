@@ -73,6 +73,7 @@ No user exists until you create one.
 | Studio | <http://localhost:8300> |
 | Engine API | <http://localhost:8200> |
 | Graph database | Neo4j starts by default. Memgraph, JanusGraph and ArcadeDB are Compose profiles, for example `docker compose --profile memgraph up -d` |
+| Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; add it as an S3 connection with that endpoint |
 | Sample data | [The airways demo](demos/airways/README.md): models, records, links between models and rules, step by step |
 
 > **This is the development stack.** Before anyone else can reach it, set `INVANA_SECRET_KEY` and
@@ -96,6 +97,16 @@ connector.
 | JanusGraph | Gremlin | [`invana-janusgraph`](integrations/invana-janusgraph) |
 | TinkerGraph | Gremlin | [`invana-tinkergraph`](integrations/invana-tinkergraph) |
 | Amazon Neptune | Gremlin | planned |
+
+### Data sources
+
+Read as datasets: what each holds, and the first rows of one.
+
+| Source | Read as | Connector |
+|---|---|---|
+| PostgreSQL | tables and views | `invana-postgres` |
+| TimescaleDB | tables, views and hypertables | `invana-postgres` |
+| S3 and S3-compatible stores (MinIO) | CSV, JSON and JSON Lines files | built in |
 
 ### LLM providers
 

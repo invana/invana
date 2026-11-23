@@ -1,1 +1,1 @@
-"""Sources read as datasets: SQL databases, and later document stores, time series and files."""
+"""Sources read as datasets: SQL databases and files in a store."""

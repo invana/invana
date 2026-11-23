@@ -1,5 +1,5 @@
 /**
- * A dataset source's Datasets tab: everything it holds, each with its kind,
+ * A dataset source's Datasets tab (Files for a store of files): everything it holds, each with its kind,
  * count and fields; picking one shows its first rows. Counts are the source's
  * own estimates; what loaded a dataset comes with Loads.
  */
@@ -37,7 +37,7 @@ function Loading({ error }: { error?: unknown }) {
 	);
 }
 
-export function DatasetsTab({ id }: { id: string }) {
+export function DatasetsTab({ id, label }: { id: string; label: string }) {
 	const datasets = useDatasets(id);
 	const [picked, setPicked] = useState<string | null>(null);
 	if (!datasets.data) return <Loading error={datasets.error} />;
@@ -45,7 +45,7 @@ export function DatasetsTab({ id }: { id: string }) {
 		<div className="grid gap-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>Datasets</CardTitle>
+					<CardTitle>{label}</CardTitle>
 					<CardDescription>Choose one to see its first rows.</CardDescription>
 				</CardHeader>
 				<CardContent>

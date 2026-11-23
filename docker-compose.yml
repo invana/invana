@@ -1,6 +1,6 @@
 # Local development environment: the backing infrastructure.
 #
-# By default only the core services start: postgres, neo4j.
+# By default only the core services start: postgres, neo4j, storage.
 #   docker compose up -d
 #
 # Neo4j is the only graph database that starts by default. The extra graph
@@ -51,6 +51,35 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # S3-compatible object storage (RustFS); the bucket invana-storage is made by storage-init.
+  storage:
+    image: rustfs/rustfs:1.0.4
+    container_name: invana-storage
+    ports:
+      - "9000:9000" # S3 API
+    environment:
+      RUSTFS_ACCESS_KEY: invana
+      RUSTFS_SECRET_KEY: change_this_password
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  storage-init:
+    image: rustfs/rustfs:1.0.4
+    container_name: invana-storage-init
+    depends_on:
+      storage:
+        condition: service_healthy
+    # Creates the bucket once; a bucket that already exists answers 409, which is fine.
+    entrypoint: ["curl", "-s", "-o", "/dev/null", "-X", "PUT", "--aws-sigv4", "aws:amz:us-east-1:s3",
+                 "--user", "invana:change_this_password", "http://storage:9000/invana-storage"]
+    restart: "no"
 
   # ── Extra graph databases (opt-in) ──────────────────────────────────────
   janusgraph:
@@ -145,7 +174,7 @@ services:
     environment:
       NEO4J_AUTH: neo4j/testpassword
     tmpfs:
-      - /data
+      - /data:mode=1777
     healthcheck:
       test: ["CMD", "neo4j", "status"]
       interval: 5s
@@ -170,6 +199,24 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+
+  s3-test:
+    image: rustfs/rustfs:1.0.4
+    container_name: invana-s3-test
+    profiles: ["test"]
+    ports:
+      - "9002:9000" # S3 API (RustFS, S3-compatible); the tests create their bucket
+    environment:
+      RUSTFS_ACCESS_KEY: invana-test
+      RUSTFS_SECRET_KEY: testpassword
+    tmpfs:
+      - /data:mode=1777
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
 
   gremlin-test:
     image: tinkerpop/gremlin-server:3.8.2
@@ -274,6 +321,7 @@ services:
 
 volumes:
   postgres-data:
+  storage-data:
   neo4j-data:
   janusgraph-data:
   memgraph-data:

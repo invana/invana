@@ -28,18 +28,21 @@ dependencies = [
 cypher = ["neo4j>=6.4"]  # Bolt: Neo4j, Memgraph, …
 gremlin = ["gremlinpython>=3.8.2"]  # Gremlin Server: TinkerGraph, JanusGraph, …
 mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
+s3 = ["boto3>=1.40"]  # S3 and S3-compatible stores: the built-in s3 kind
 
 [project.scripts]
 invana = "invana.cli.main:app"
 
 [project.entry-points."invana.connectors"]
-# The tool connectors built into the engine; packages register theirs the same way.
+# The connectors built into the engine; packages register theirs the same way.
 email = "invana.backend.connectors.sources.tools.builtin.email"
 mcp-server = "invana.backend.connectors.sources.tools.builtin.mcp"
 webhook = "invana.backend.connectors.sources.tools.builtin.webhook"
+s3 = "invana.backend.connectors.sources.datasets.builtin.s3"
 
 [dependency-groups]
 dev = [
+    "boto3>=1.40",
     "invana-arcadedb",
     "invana-gitea",
     "invana-github",

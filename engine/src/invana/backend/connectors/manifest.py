@@ -34,6 +34,7 @@ class Category(StrEnum):
 
     GRAPH_DATABASE = "graph-database"
     SQL_DATABASE = "sql-database"  # read as datasets
+    FILES = "files"  # files in a store, read as datasets
     TOOLS = "tools"  # services whose operations are called as tools
 
 
@@ -43,6 +44,7 @@ class Protocol(StrEnum):
     CYPHER = "cypher"
     GREMLIN = "gremlin"
     SQL = "sql"  # the Postgres wire protocol
+    S3 = "s3"  # S3 and S3-compatible stores
     MCP = "mcp"
     HTTP = "http"
     SMTP = "smtp"

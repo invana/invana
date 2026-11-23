@@ -85,6 +85,21 @@ function seedTestDatabase() {
 	);
 }
 
+/** A bucket in `s3-test` with one CSV file, made with the engine's own boto3. */
+function seedTestStore() {
+	const seed = [
+		"import boto3",
+		"s3 = boto3.client('s3', endpoint_url='http://localhost:9002', aws_access_key_id='invana-test', aws_secret_access_key='testpassword', region_name='us-east-1')",
+		"names = [b['Name'] for b in s3.list_buckets()['Buckets']]",
+		"'e2e-files' in names or s3.create_bucket(Bucket='e2e-files')",
+		"s3.put_object(Bucket='e2e-files', Key='people.csv', Body=b'name\\nAda\\nGrace\\n')",
+	].join("\n");
+	execFileSync("uv", ["run", "python", "-c", seed], {
+		cwd: engine,
+		stdio: "pipe",
+	});
+}
+
 /** The test MCP server; returns a function that stops it. */
 function startMcpServer(): () => void {
 	const server = spawn(
@@ -103,5 +118,6 @@ export default function globalSetup() {
 	ensureUser(E2E_ADMIN, "admin");
 	seedTestGraph();
 	seedTestDatabase();
+	seedTestStore();
 	return startMcpServer();
 }

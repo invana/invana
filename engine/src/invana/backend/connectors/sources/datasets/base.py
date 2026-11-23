@@ -1,7 +1,7 @@
 """``DatasetConnector`` and the shapes a dataset read returns.
 
-A dataset is anything a source holds as rows: a table or view, a hypertable, a
-measurement, a collection or a file. It is read only through two fixed reads,
+A dataset is anything a source holds as rows: a table or view, a hypertable or
+a file. It is read only through two fixed reads,
 never free text::
 
     for dataset in await connector.datasets():   # name, kind, count, fields
@@ -25,7 +25,7 @@ from invana.backend.connectors.tools import tool
 
 MAX_LIMIT = 200
 
-DatasetKind = Literal["table", "view", "hypertable", "measurement", "collection", "file"]
+DatasetKind = Literal["table", "view", "hypertable", "file"]
 
 
 class DatasetField(BaseModel):
@@ -40,7 +40,7 @@ class Dataset(BaseModel):
 
     name: str
     kind: DatasetKind
-    count: int | None  # rows or documents; null when unknown or costly
+    count: int | None  # rows; null when unknown or costly
     fields: list[DatasetField]
 
 

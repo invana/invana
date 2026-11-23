@@ -1,0 +1,13 @@
+manifest: 1
+kind: s3
+title: S3
+summary: S3 and S3-compatible stores such as MinIO; CSV, JSON and JSON Lines files as datasets.
+category: files
+protocol: s3
+publisher: Invana
+released: 2026-11-23
+links:
+  docs: https://docs.aws.amazon.com/s3/
+address: bucket
+capabilities: [check, datasets, rows]
+connector: invana.backend.connectors.sources.datasets.builtin.s3.connector:S3Connector
