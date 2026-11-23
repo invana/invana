@@ -62,3 +62,19 @@ def test_a_bad_manifest_is_refused(
     registry = Registry("invana.connectors", "connector kind", read_manifest)
     monkeypatch.setattr("invana.backend.core.registry.entry_points", lambda group: [entry_point])
     assert registry.items() == {}  # left out and logged, not raised
+
+
+def test_a_package_that_failed_to_load_is_picked_up_once_it_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reload can catch a package mid-edit; the registry must not keep it out for the process's life."""
+    _package(tmp_path, "example_later", "other", b"<svg/>")  # its kind is not its entry point's name
+    monkeypatch.syspath_prepend(tmp_path)
+    entry_point = EntryPoint("example", "example_later", "invana.connectors")
+    registry = Registry("invana.connectors", "connector kind", read_manifest)
+    monkeypatch.setattr("invana.backend.core.registry.entry_points", lambda group: [entry_point])
+
+    assert registry.items() == {}
+    manifest = tmp_path / "example_later" / "manifest.yaml"
+    manifest.write_text(MANIFEST.format(kind="example", package="example_later"))  # fixed on disk
+    assert list(registry.items()) == ["example"]
