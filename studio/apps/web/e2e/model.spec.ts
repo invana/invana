@@ -2,7 +2,7 @@
  * The Model product on a throwaway Graph over the test Neo4j
  * (`docker compose --profile test up -d`): an admin edits a property into the
  * draft and publishes it, which creates its index and constraint in Neo4j; a
- * member can read the model but not change it; a constraint dropped by hand
+ * analyst can read the model but not change it; a constraint dropped by hand
  * shows on the Database page and Repair brings it back. The Graph, its
  * connection and the database indexes are removed afterwards.
  */
@@ -134,7 +134,7 @@ test("an admin edits a property into the draft and publishes it", async ({
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toHaveCount(0);
 });
 
-test("a member reads the model but cannot change it", async ({ page }) => {
+test("an analyst reads the model but cannot change it", async ({ page }) => {
 	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model`);
 	await page.getByRole("link", { name: MODEL }).click();

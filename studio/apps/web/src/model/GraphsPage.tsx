@@ -15,7 +15,7 @@ import {
 	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useConnections } from "@/connections/queries";
@@ -125,8 +125,7 @@ function NewGraphDialog({
 }
 
 export function GraphsPage() {
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin } = useRole();
 	const graphs = useGraphs();
 	const [adding, setAdding] = useState(false);
 	const taken = new Set((graphs.data ?? []).map((g) => g.connection_id));

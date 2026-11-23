@@ -5,8 +5,8 @@ from collections.abc import Callable
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from invana.backend.access.identity.models import Role
 from invana.backend.access.record.recorder import AccessRecorder
+from invana.backend.access.roles import Role
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from tests.conftest import Account
@@ -37,10 +37,12 @@ def test_a_sign_in_and_a_failed_one_are_both_recorded(client: TestClient, add_us
     assert events[0]["request_id"] and events[0]["via"] == "password"
 
 
-def test_a_member_is_refused_and_the_refusal_is_recorded(client: TestClient, add_user: Callable[..., Account]) -> None:
-    member, admin = add_user("ada"), add_user("grace", role=Role.ADMIN)
+def test_an_analyst_is_refused_and_the_refusal_is_recorded(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    analyst, admin = add_user("ada"), add_user("grace", role=Role.ADMIN)
 
-    refused = client.get("/api/access/events", headers={"Authorization": f"Bearer {_token(client, member)}"})
+    refused = client.get("/api/access/events", headers={"Authorization": f"Bearer {_token(client, analyst)}"})
 
     assert refused.status_code == 403
     denial = _events(client, _token(client, admin), action="access_denied")[0]

@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, Connector, split_config
 from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
@@ -47,7 +48,7 @@ class Connection(HasId, HasTimestamps, Base):
     last_check_latency_ms: Mapped[float | None]
     last_check_error: Mapped[str | None]
     last_checked_at: Mapped[datetime | None]
-    allowed_tools: Mapped[list[str] | None] = mapped_column(JSONB)  # tool names; null for the connector's defaults
+    tool_access: Mapped[dict[str, list[str]] | None] = mapped_column(JSONB)  # tool → roles; missing: its defaults
 
 
 def installed_connector(kind: str) -> InstalledConnector:
@@ -162,10 +163,18 @@ async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: C
     return connection
 
 
-async def set_allowed_tools(session: AsyncSession, connection_id: uuid.UUID, names: list[str] | None) -> Connection:
-    """Store the tools a connection may call; ``None`` returns it to its connector's defaults."""
+async def set_tool_access(
+    session: AsyncSession, connection_id: uuid.UUID, access: dict[str, list[Role] | None] | None
+) -> Connection:
+    """Set the roles allowed per tool; a tool given ``None`` returns to its defaults, ``None`` resets every tool."""
     connection = await get_connection(session, connection_id)
-    connection.allowed_tools = sorted(set(names)) if names is not None else None
+    stored = dict(connection.tool_access or {}) if access is not None else {}
+    for name, roles in (access or {}).items():
+        if roles is None:
+            stored.pop(name, None)
+        else:
+            stored[name] = sorted({Role(r).value for r in roles})
+    connection.tool_access = stored or None
     return connection
 
 

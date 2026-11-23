@@ -23,13 +23,19 @@ from sqlalchemy import Enum, ForeignKey, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.connectors.sources.graph.base import GraphConnector, Join
+from invana.backend.connectors.guard import Guarded
+from invana.backend.connectors.sources.graph.base import Join
+from invana.backend.connectors.sources.graph.tools import PROFILE_DATA
+from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import Base, HasId, HasTimestamps
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import StitchInvalid
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, NodeType, NodeTypeShape
 from invana.backend.ontology.models.store import actives
+
+CHECK_STITCH = Feature("check_stitch", "Check a stitch against the data", (PROFILE_DATA,))
+SUGGEST_ANCHORS = Feature("suggest_anchors", "Suggest anchor stitches", (PROFILE_DATA,))
 
 
 class StitchKind(StrEnum):
@@ -178,7 +184,8 @@ async def _resolve(session: AsyncSession, graph: Graph, data: StitchIn) -> tuple
     return await _end(models, data.from_model, data.from_type), await _end(models, data.to_model, data.to_type)
 
 
-async def check_stitch(session: AsyncSession, graph: Graph, connector: GraphConnector, data: StitchIn) -> StitchCheck:
+@feature(CHECK_STITCH)
+async def check_stitch(session: AsyncSession, graph: Graph, connector: Guarded, data: StitchIn) -> StitchCheck:
     """What ``data`` would join: matching values for an anchor, whether the data holds a relationship."""
     source, target = await _resolve(session, graph, data)
     if data.kind is StitchKind.ANCHOR:
@@ -232,7 +239,7 @@ async def list_stitches(session: AsyncSession, graph: Graph) -> list[StitchOut]:
 async def declare_stitch(
     session: AsyncSession,
     graph: Graph,
-    connector: GraphConnector,
+    connector: Guarded,
     data: StitchIn,
     *,
     created_by: uuid.UUID | None = None,
@@ -332,7 +339,8 @@ async def remove_dropped_stitches(session: AsyncSession, model: Model, content: 
     await session.flush()
 
 
-async def suggest_anchors(session: AsyncSession, graph: Graph, connector: GraphConnector) -> list[Suggestion]:
+@feature(SUGGEST_ANCHORS)
+async def suggest_anchors(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Suggestion]:
     """Key property pairs in two models whose sampled values overlap by at least half the smaller side.
 
     A pair already joined by an anchor is left out; a relationship stitch between them does not count.

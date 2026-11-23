@@ -8,7 +8,7 @@
 import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import { Button, Card, EmptyState, Spinner, StatusDot } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { globalBoard } from "./board";
@@ -19,7 +19,7 @@ import { TypeCard } from "./TypeCard";
 
 export function GlobalModelPage() {
 	const { graph = "" } = useParams();
-	const { user } = useAuth();
+	const { isAdmin } = useRole();
 	const board = useGlobalModel(graph);
 	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
 	const [adding, setAdding] = useState(false);
@@ -46,7 +46,7 @@ export function GlobalModelPage() {
 					title="No models yet"
 					description="The global model draws every model in this Graph. Start one blank, from a starter, or from a LinkML file."
 					actions={
-						user?.role === "admin" && (
+						isAdmin && (
 							<Button onClick={() => setAdding(true)}>New model</Button>
 						)
 					}

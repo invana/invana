@@ -388,7 +388,7 @@ export interface paths {
 		};
 		/**
 		 * Tools
-		 * @description The connection's tools, each marked allowed or not.
+		 * @description Every tool the connection offers, with the roles allowed, what it covers and the features using it.
 		 */
 		get: operations["tools_api_connections__connection_id__tools_get"];
 		put?: never;
@@ -397,10 +397,10 @@ export interface paths {
 		options?: never;
 		head?: never;
 		/**
-		 * Allow Tools
-		 * @description Choose the tools the connection may call, or return to its connector's defaults.
+		 * Set Tools
+		 * @description Set which roles may call each tool, or return tools to their defaults.
 		 */
-		patch: operations["allow_tools_api_connections__connection_id__tools_patch"];
+		patch: operations["set_tools_api_connections__connection_id__tools_patch"];
 		trace?: never;
 	};
 	"/api/connections/{connection_id}/tools/{name}/call": {
@@ -414,7 +414,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Call Tool
-		 * @description Call an allowed tool with JSON arguments; what the service refuses comes back with ``is_error``.
+		 * @description Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``.
 		 */
 		post: operations["call_tool_api_connections__connection_id__tools__name__call_post"];
 		delete?: never;
@@ -1336,14 +1336,6 @@ export interface components {
 			kind: components["schemas"]["IndexKind"];
 		};
 		/**
-		 * AllowedToolsIn
-		 * @description The tools a connection may call; null returns it to its connector's defaults.
-		 */
-		AllowedToolsIn: {
-			/** Allowed */
-			allowed: string[] | null;
-		};
-		/**
 		 * ApiKeyIn
 		 * @description What a new API key is for, and optionally when it expires.
 		 */
@@ -2096,6 +2088,12 @@ export interface components {
 			message: string;
 		};
 		/**
+		 * Kind
+		 * @description What calling a tool does to the source.
+		 * @enum {string}
+		 */
+		Kind: "read" | "write" | "destructive";
+		/**
 		 * LabelInfo
 		 * @description A node label or relationship type, how many there are, and the property keys seen.
 		 */
@@ -2576,10 +2574,10 @@ export interface components {
 		};
 		/**
 		 * Role
-		 * @description What a user may do: admins manage the install, members use it.
+		 * @description What a user is for: analysts read and ask, modellers shape the models, admins run the install.
 		 * @enum {string}
 		 */
-		Role: "admin" | "member";
+		Role: "analyst" | "modeller" | "admin";
 		/**
 		 * RunStatus
 		 * @description How a run ended.
@@ -2855,6 +2853,16 @@ export interface components {
 			user: components["schemas"]["UserOut"];
 		};
 		/**
+		 * ToolAccessIn
+		 * @description Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool.
+		 */
+		ToolAccessIn: {
+			/** Access */
+			access: {
+				[key: string]: components["schemas"]["Role"][] | null;
+			} | null;
+		};
+		/**
 		 * ToolContent
 		 * @description One part of a result: text, or JSON data.
 		 */
@@ -2870,26 +2878,40 @@ export interface components {
 			data?: unknown;
 		};
 		/**
+		 * ToolCovers
+		 * @description A connector method a tool covers, and the first line of its docstring.
+		 */
+		ToolCovers: {
+			/** Method */
+			method: string;
+			/** Summary */
+			summary: string;
+		};
+		/**
 		 * ToolOut
-		 * @description A tool, and whether this connection may call it.
+		 * @description A tool, who may call it on this connection, what it covers and what uses it.
 		 */
 		ToolOut: {
 			/** Name */
 			name: string;
 			/** Title */
-			title?: string | null;
+			title: string;
 			/** Description */
 			description: string;
+			kind: components["schemas"]["Kind"];
+			roles: components["schemas"]["ToolRoles"];
+			/** Defaults */
+			defaults: boolean;
+			/** By Name */
+			by_name: boolean;
 			/** Input Schema */
 			input_schema: {
 				[key: string]: unknown;
-			};
-			/** Read Only */
-			read_only: boolean;
-			/** Destructive */
-			destructive: boolean;
-			/** Allowed */
-			allowed: boolean;
+			} | null;
+			/** Covers */
+			covers: components["schemas"]["ToolCovers"][];
+			/** Used By */
+			used_by: components["schemas"]["ToolUsedBy"][];
 		};
 		/**
 		 * ToolResult
@@ -2905,14 +2927,28 @@ export interface components {
 			is_error: boolean;
 		};
 		/**
-		 * ToolsOut
-		 * @description A connection's tools, and whether its allowed list is still its connector's defaults.
+		 * ToolRoles
+		 * @description Whether each role may call a tool on this connection.
 		 */
-		ToolsOut: {
-			/** Tools */
-			tools: components["schemas"]["ToolOut"][];
-			/** Defaults */
-			defaults: boolean;
+		ToolRoles: {
+			/** Analyst */
+			analyst: boolean;
+			/** Modeller */
+			modeller: boolean;
+			/** Admin */
+			admin: boolean;
+		};
+		/**
+		 * ToolUsedBy
+		 * @description A feature that needs a tool, and the other tools it needs.
+		 */
+		ToolUsedBy: {
+			/** Feature */
+			feature: string;
+			/** Title */
+			title: string;
+			/** Also Needs */
+			also_needs: string[];
 		};
 		/**
 		 * TypeFields
@@ -3815,7 +3851,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ToolsOut"];
+					"application/json": components["schemas"]["ToolOut"][];
 				};
 			};
 			/** @description Validation Error */
@@ -3829,7 +3865,7 @@ export interface operations {
 			};
 		};
 	};
-	allow_tools_api_connections__connection_id__tools_patch: {
+	set_tools_api_connections__connection_id__tools_patch: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -3840,7 +3876,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				"application/json": components["schemas"]["AllowedToolsIn"];
+				"application/json": components["schemas"]["ToolAccessIn"];
 			};
 		};
 		responses: {
@@ -3850,7 +3886,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ToolsOut"];
+					"application/json": components["schemas"]["ToolOut"][];
 				};
 			};
 			/** @description Validation Error */

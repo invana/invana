@@ -29,15 +29,17 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import (
-    GraphConnector,
     GraphSchema,
     IndexInfo,
     IndexKind,
     ValueProfile,
     ValueType,
 )
+from invana.backend.connectors.sources.graph.tools import LIST_INDEXES, PROFILE_DATA, READ_SCHEMA
+from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
@@ -85,6 +87,9 @@ TAKES: dict[Range, set[ValueType]] = {
 KEY_ORDER = ("id", "code")
 ENUM_MOST = 12  # distinct strings, at most, for a possible enum
 ENUM_REPEAT = 5  # times each is seen, on average
+
+DRAFT_FROM_DATA = Feature("draft_from_data", "Draft a model from the data", (READ_SCHEMA, PROFILE_DATA))
+DRIFT = Feature("drift", "Check drift", (READ_SCHEMA, LIST_INDEXES, PROFILE_DATA))
 
 
 class Reason(BaseModel):
@@ -180,9 +185,7 @@ def _index_findings(models: list[tuple[Model, Content]], present: list[IndexInfo
     return findings
 
 
-async def _range_findings(
-    models: list[tuple[Model, Content]], connector: GraphConnector, held: set[str]
-) -> list[Finding]:
+async def _range_findings(models: list[tuple[Model, Content]], connector: Guarded, held: set[str]) -> list[Finding]:
     """Properties whose sampled values have a type their range does not take."""
     findings: list[Finding] = []
     for model, content in models:
@@ -202,7 +205,8 @@ async def _range_findings(
     return findings
 
 
-async def drift(session: AsyncSession, graph: Graph, connector: GraphConnector) -> list[Finding]:
+@feature(DRIFT)
+async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Finding]:
     """Every mismatch between the active versions and the database; stores the counts on the Graph and its models."""
     models = await actives(session, graph)
     schema = await connector.schema()
@@ -278,8 +282,9 @@ def _key_order(name: str) -> tuple[int, str]:
     return (len(KEY_ORDER), name) if name.endswith("_id") else (len(KEY_ORDER) + 1, name)
 
 
+@feature(DRAFT_FROM_DATA)
 async def draft_from_data(
-    session: AsyncSession, graph: Graph, connector: GraphConnector, *, name: str, labels: list[str]
+    session: AsyncSession, graph: Graph, connector: Guarded, *, name: str, labels: list[str]
 ) -> tuple[Model, list[Reason]]:
     """A model whose v1 draft holds ``labels`` and the relationship types joining them, with a reason per choice."""
     check_model_name(name)

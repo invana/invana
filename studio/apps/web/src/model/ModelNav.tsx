@@ -5,7 +5,7 @@
  * model or a World from here.
  */
 import { Badge, Button, cn, Eyebrow, Spinner } from "@invana/ui";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import {
 	Cable,
 	ChevronsUpDown,
@@ -36,7 +36,7 @@ function versionState(m: ModelSummary): { text: string; tone: string } {
 
 export function ModelNav() {
 	const { graph = "" } = useParams();
-	const { user } = useAuth();
+	const { isAdmin } = useRole();
 	const models = useModels(graph);
 	const drift = useGraph(graph).data?.drift;
 	const worlds = useWorlds(graph);
@@ -94,7 +94,7 @@ export function ModelNav() {
 				<div className="flex flex-col gap-0.5">
 					<div className="flex items-center px-2 pb-1">
 						<Eyebrow className="flex-1">Models</Eyebrow>
-						{user?.role === "admin" && (
+						{isAdmin && (
 							<Button
 								variant="ghost"
 								size="icon-xs"
@@ -140,7 +140,7 @@ export function ModelNav() {
 				<div className="flex flex-col gap-0.5">
 					<div className="flex items-center px-2 pb-1">
 						<Eyebrow className="flex-1">Worlds</Eyebrow>
-						{user?.role === "admin" && (
+						{isAdmin && (
 							<Button
 								variant="ghost"
 								size="icon-xs"

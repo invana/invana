@@ -1,12 +1,13 @@
 """The Tavily connector: web search through Tavily's hosted MCP server, signed in with an API key.
 
-Its search and extract tools read the web without changing anything, so a new
-connection allows them even when the server does not mark them read-only.
+Its search and extract tools read the web without changing anything, so they start
+allowed for every role even when the server does not mark them read-only.
 Its package's manifest names it; the engine imports it on first use.
 """
 
-from invana.backend.connectors.sources.tools.base import Tool
+from invana.backend.access.roles import EVERYONE, NOBODY, Role
 from invana.backend.connectors.sources.tools.mcp import McpConnector, McpSettings
+from invana.backend.connectors.tools import Tool
 from pydantic import Field, SecretStr
 
 URL = "https://mcp.tavily.com/mcp/"
@@ -25,6 +26,6 @@ class TavilyConnector(McpConnector):
 
     config: TavilySettings
 
-    def default_allowed(self, tools: list[Tool]) -> list[str]:
-        """Search and extract, which only read the web."""
-        return [tool.name for tool in tools if tool.name in READ_TOOLS]
+    def default_roles(self, tool: Tool) -> frozenset[Role]:
+        """Every role for search and extract, which only read the web; none for the rest."""
+        return EVERYONE if tool.name in READ_TOOLS else NOBODY

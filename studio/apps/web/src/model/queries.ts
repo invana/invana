@@ -380,10 +380,11 @@ export async function downloadLinkML(
  * Run drift on the Graph. The engine stores the counts as it answers, so the
  * Graph's and the models' badges are refetched with it.
  */
-export function useDrift(graph: string) {
+export function useDrift(graph: string, enabled = true) {
 	const queries = useQueryClient();
 	return useQuery({
 		queryKey: modelKeys.drift(graph),
+		enabled,
 		staleTime: 0,
 		queryFn: async () => {
 			const drift = await unwrap(

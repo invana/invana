@@ -38,3 +38,10 @@ export function useAuth(): SessionState & Pick<Auth, "signIn" | "signOut"> {
 		[state, auth],
 	);
 }
+
+/** What the signed-in user's role lets Studio offer: admin screens, and modelling (Modellers and Admins). */
+export function useRole(): { isAdmin: boolean; canModel: boolean } {
+	const { user } = useAuth();
+	const isAdmin = user?.role === "admin";
+	return { isAdmin, canModel: isAdmin || user?.role === "modeller" };
+}

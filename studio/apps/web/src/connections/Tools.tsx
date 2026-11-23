@@ -1,8 +1,10 @@
 /**
- * A tool connection's tools: each with a read or write badge and, for admins,
- * a switch that allows it and Try, which calls it from a form built from its
- * input schema and shows the result. Read tools are allowed by default; the
- * engine records every call.
+ * A connection's tools: each with its kind and a switch per role (Analyst,
+ * Modeller, Admin), which admins change; a destructive tool is for Admins only.
+ * A row opens to what the tool covers on the connector and the features that
+ * use it. A tool called by name has Try, for a role it allows, which calls it
+ * from a form built from its input schema and shows the result. The engine
+ * records every call.
  */
 
 import { Checkbox, Input, Label, Switch, Textarea } from "@invana/forms";
@@ -20,6 +22,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	Eyebrow,
 	Spinner,
 	Table,
 	TableBody,
@@ -29,13 +32,39 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type FormEvent, useState } from "react";
-import { type ToolInfo, useAllowTools, useCallTool, useTools } from "./queries";
+import { useAuth } from "@invana-studio/auth";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { type FormEvent, Fragment, useState } from "react";
+import {
+	type Role,
+	type ToolInfo,
+	useCallTool,
+	useToolAccess,
+	useTools,
+} from "./queries";
+
+const ROLES: { role: Role; title: string }[] = [
+	{ role: "analyst", title: "Analysts" },
+	{ role: "modeller", title: "Modellers" },
+	{ role: "admin", title: "Admins" },
+];
+
+const KINDS: Record<
+	ToolInfo["kind"],
+	{ text: string; tone: "info" | "warning" | "destructive" }
+> = {
+	read: { text: "Read", tone: "info" },
+	write: { text: "Write", tone: "warning" },
+	destructive: { text: "Destructive", tone: "destructive" },
+};
 
 interface Property {
 	type?: string;
+	format?: string;
 	title?: string;
 	description?: string;
+	default?: unknown;
+	anyOf?: Property[];
 }
 
 interface Schema {
@@ -43,10 +72,29 @@ interface Schema {
 	required?: string[];
 }
 
-function Mark({ tool }: { tool: ToolInfo }) {
-	if (tool.destructive) return <Badge tone="destructive">Destructive</Badge>;
-	if (tool.read_only) return <Badge tone="info">Read</Badge>;
-	return <Badge tone="warning">Write</Badge>;
+/** A property with an optional value (`anyOf` with null) read as the type it holds when set. */
+function resolve(property: Property): Property {
+	const held = property.anyOf?.find((p) => p.type !== "null");
+	return held
+		? { ...held, ...property, type: held.type, format: held.format }
+		: property;
+}
+
+function inputType(property: Property): string {
+	if (property.type === "number" || property.type === "integer")
+		return "number";
+	if (property.format === "date") return "date";
+	if (property.format === "date-time") return "datetime-local";
+	return "text";
+}
+
+/** A property's default, shown as the field's placeholder. */
+function placeholder(property: Property): string | undefined {
+	if (property.default === undefined || property.default === null)
+		return undefined;
+	return typeof property.default === "object"
+		? JSON.stringify(property.default)
+		: String(property.default);
 }
 
 /** A form value as the JSON the tool's schema asks for; objects and lists are typed as JSON. */
@@ -66,7 +114,9 @@ function Try({
 	onClose: () => void;
 }) {
 	const schema = tool.input_schema as Schema;
-	const properties = Object.entries(schema.properties ?? {});
+	const properties = Object.entries(schema.properties ?? {}).map(
+		([name, property]) => [name, resolve(property)] as const,
+	);
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [flags, setFlags] = useState<Record<string, boolean>>({});
 	const [invalid, setInvalid] = useState<string | null>(null);
@@ -93,7 +143,7 @@ function Try({
 			<DialogContent className="sm:max-w-xl">
 				<form onSubmit={submit} className="flex flex-col gap-4">
 					<DialogHeader>
-						<DialogTitle>Try {tool.title ?? tool.name}</DialogTitle>
+						<DialogTitle>Try {tool.title}</DialogTitle>
 						<DialogDescription>
 							{tool.description || "Call this tool with the values below."}
 						</DialogDescription>
@@ -123,7 +173,10 @@ function Try({
 									<Textarea
 										id={`arg-${name}`}
 										className="font-mono"
-										placeholder={property.type === "array" ? "[]" : "{}"}
+										placeholder={
+											placeholder(property) ??
+											(property.type === "array" ? "[]" : "{}")
+										}
 										value={values[name] ?? ""}
 										onChange={(e) =>
 											setValues({ ...values, [name]: e.target.value })
@@ -132,11 +185,8 @@ function Try({
 								) : (
 									<Input
 										id={`arg-${name}`}
-										type={
-											property.type === "number" || property.type === "integer"
-												? "number"
-												: "text"
-										}
+										type={inputType(property)}
+										placeholder={placeholder(property)}
 										value={values[name] ?? ""}
 										onChange={(e) =>
 											setValues({ ...values, [name]: e.target.value })
@@ -190,9 +240,46 @@ function Try({
 	);
 }
 
+function Opened({ tool }: { tool: ToolInfo }) {
+	return (
+		<div className="grid gap-6 py-1 pl-8 md:grid-cols-2">
+			<div className="flex flex-col gap-1.5">
+				<Eyebrow>Covers</Eyebrow>
+				{tool.covers.map((c) => (
+					<div key={c.method} className="flex items-baseline gap-2">
+						<code className="rounded-sm bg-muted px-1.5 font-mono text-xs">
+							{c.method}
+						</code>
+						<span className="text-muted-foreground">{c.summary}</span>
+					</div>
+				))}
+			</div>
+			<div className="flex flex-col gap-1.5">
+				<Eyebrow>Used by</Eyebrow>
+				{tool.used_by.length === 0 ? (
+					<span className="text-muted-foreground">No feature yet.</span>
+				) : (
+					tool.used_by.map((f) => (
+						<div key={f.feature} className="flex items-baseline gap-2">
+							<span>{f.title}</span>
+							{f.also_needs.length > 0 && (
+								<span className="text-muted-foreground">
+									with {f.also_needs.join(", ")}
+								</span>
+							)}
+						</div>
+					))
+				)}
+			</div>
+		</div>
+	);
+}
+
 export function Tools({ id, admin }: { id: string; admin: boolean }) {
+	const { user } = useAuth();
 	const tools = useTools(id);
-	const allow = useAllowTools(id);
+	const access = useToolAccess(id);
+	const [open, setOpen] = useState<string | null>(null);
 	const [trying, setTrying] = useState<ToolInfo | null>(null);
 
 	if (tools.isPending) {
@@ -209,29 +296,44 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 			</p>
 		);
 	}
-	const allowed = tools.data.tools.filter((t) => t.allowed).map((t) => t.name);
-	const toggle = (tool: ToolInfo, on: boolean) =>
-		allow.mutate(
-			on ? [...allowed, tool.name] : allowed.filter((n) => n !== tool.name),
+	const toggle = (tool: ToolInfo, role: Role, on: boolean) => {
+		const roles = ROLES.map((r) => r.role).filter((r) =>
+			r === role ? on : tool.roles[r],
 		);
+		access.mutate({ [tool.name]: roles });
+	};
+	const changed = tools.data.some((t) => !t.defaults);
+	const opens = (tool: ToolInfo) =>
+		tool.covers.length > 0 || tool.used_by.length > 0;
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle>Tools</CardTitle>
-				<CardDescription>
-					{tools.data.defaults
-						? "Read tools are allowed; write tools stay off until an admin allows them."
-						: "An admin chose which tools may be called."}
-				</CardDescription>
+			<CardHeader className="flex flex-row items-start gap-3">
+				<div className="flex flex-1 flex-col gap-1.5">
+					<CardTitle>Tools</CardTitle>
+					<CardDescription>
+						Which roles may call each tool. Open a tool to see what it covers
+						and which features need it.
+					</CardDescription>
+				</div>
+				{admin && changed && (
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={access.isPending}
+						onClick={() => access.mutate(null)}
+					>
+						Back to the defaults
+					</Button>
+				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
-				{allow.isError && (
+				{access.isError && (
 					<p role="alert" className="text-destructive">
-						{problemMessage(allow.error)}
+						{problemMessage(access.error)}
 					</p>
 				)}
-				{tools.data.tools.length === 0 ? (
+				{tools.data.length === 0 ? (
 					<p className="text-muted-foreground">
 						This connection offers no tools.
 					</p>
@@ -241,59 +343,94 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 							<TableRow>
 								<TableHead>Tool</TableHead>
 								<TableHead>Kind</TableHead>
-								<TableHead>Allowed</TableHead>
-								{admin && <TableHead className="text-right" />}
+								{ROLES.map((r) => (
+									<TableHead key={r.role}>{r.title.slice(0, -1)}</TableHead>
+								))}
+								<TableHead className="text-right" />
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{tools.data.tools.map((tool) => (
-								<TableRow key={tool.name}>
-									<TableCell>
-										<div className="font-medium">{tool.title ?? tool.name}</div>
-										<div className="text-muted-foreground">
-											{tool.description}
-										</div>
-									</TableCell>
-									<TableCell>
-										<Mark tool={tool} />
-									</TableCell>
-									<TableCell>
-										<Switch
-											aria-label={`Allow ${tool.name}`}
-											checked={tool.allowed}
-											disabled={!admin || allow.isPending}
-											onCheckedChange={(on) => toggle(tool, on)}
-										/>
-									</TableCell>
-									{admin && (
-										<TableCell className="text-right">
-											<Button
-												size="sm"
-												variant="outline"
-												disabled={!tool.allowed}
-												aria-label={`Try ${tool.name}`}
-												onClick={() => setTrying(tool)}
-											>
-												Try
-											</Button>
-										</TableCell>
-									)}
-								</TableRow>
-							))}
+							{tools.data.map((tool) => {
+								const opened = open === tool.name;
+								const mine = user ? tool.roles[user.role] : false;
+								return (
+									<Fragment key={tool.name}>
+										<TableRow>
+											<TableCell>
+												<div className="flex items-start gap-2">
+													{opens(tool) ? (
+														<Button
+															size="icon"
+															variant="ghost"
+															className="size-6"
+															aria-expanded={opened}
+															aria-label={`${opened ? "Close" : "Open"} ${tool.title}`}
+															onClick={() => setOpen(opened ? null : tool.name)}
+														>
+															{opened ? <ChevronDown /> : <ChevronRight />}
+														</Button>
+													) : (
+														<span className="size-6 shrink-0" />
+													)}
+													<div>
+														<div className="font-medium">{tool.title}</div>
+														<div className="text-muted-foreground">
+															{tool.description}
+														</div>
+													</div>
+												</div>
+											</TableCell>
+											<TableCell>
+												<Badge tone={KINDS[tool.kind].tone}>
+													{KINDS[tool.kind].text}
+												</Badge>
+											</TableCell>
+											{ROLES.map((r) => (
+												<TableCell key={r.role}>
+													<Switch
+														aria-label={`${tool.title} for ${r.title}`}
+														checked={tool.roles[r.role]}
+														disabled={
+															!admin ||
+															access.isPending ||
+															(tool.kind === "destructive" &&
+																r.role !== "admin")
+														}
+														onCheckedChange={(on) => toggle(tool, r.role, on)}
+													/>
+												</TableCell>
+											))}
+											<TableCell className="text-right">
+												{tool.by_name && (
+													<Button
+														size="sm"
+														variant="outline"
+														disabled={!mine}
+														aria-label={`Try ${tool.title}`}
+														onClick={() => setTrying(tool)}
+													>
+														Try
+													</Button>
+												)}
+											</TableCell>
+										</TableRow>
+										{opened && (
+											<TableRow>
+												<TableCell colSpan={ROLES.length + 3}>
+													<Opened tool={tool} />
+												</TableCell>
+											</TableRow>
+										)}
+									</Fragment>
+								);
+							})}
 						</TableBody>
 					</Table>
 				)}
-				{admin && !tools.data.defaults && (
-					<Button
-						size="sm"
-						variant="ghost"
-						className="self-start"
-						disabled={allow.isPending}
-						onClick={() => allow.mutate(null)}
-					>
-						Back to the defaults
-					</Button>
-				)}
+				<p className="text-muted-foreground">
+					A tool with every switch off cannot be called. Destructive tools can
+					be allowed for Admins only.
+				</p>
 			</CardContent>
 			{trying && <Try id={id} tool={trying} onClose={() => setTrying(null)} />}
 		</Card>

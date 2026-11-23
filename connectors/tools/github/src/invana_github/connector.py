@@ -1,7 +1,8 @@
 """The GitHub connector: GitHub's hosted MCP server, signed in with a personal access token.
 
 GitHub Enterprise Server has no hosted MCP server; point ``url`` at one the
-customer runs. Its package's manifest names it; the engine imports it on first use.
+customer runs. Its read tools start allowed for every role, as GitHub marks them
+(``trust_marks``). Its package's manifest names it; the engine imports it on first use.
 """
 
 from invana.backend.connectors.sources.tools.mcp import McpConnector, McpSettings
@@ -23,3 +24,4 @@ class GitHubConnector(McpConnector):
     """GitHub, through its MCP server."""
 
     config: GitHubSettings
+    trust_marks = True

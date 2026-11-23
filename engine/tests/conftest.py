@@ -18,8 +18,8 @@ from sqlalchemy import URL, make_url
 
 import invana.backend.models  # noqa: F401 — every table on Base.metadata
 from invana.api.app import create_app
-from invana.backend.access.identity.models import Role
 from invana.backend.access.identity.users import create_user
+from invana.backend.access.roles import Role
 from invana.backend.core.config import DEV_DATABASE_URL, Settings
 from invana.backend.core.db import Base, Database
 from invana.backend.core.migrations import upgrade_to_head
@@ -83,7 +83,7 @@ class Account:
 def add_user(settings: Settings):
     """Create a user directly in the database: ``add_user("ada", role=Role.ADMIN)``."""
 
-    def add(username: str, role: Role = Role.MEMBER) -> Account:
+    def add(username: str, role: Role = Role.ANALYST) -> Account:
         password = f"{username}-password-123"
 
         async def run() -> None:

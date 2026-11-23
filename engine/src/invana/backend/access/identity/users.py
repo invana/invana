@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.identity.models import Role, User
+from invana.backend.access.identity.models import User
 from invana.backend.access.identity.passwords import (
     MIN_PASSWORD_LENGTH,
     dummy_hash,
@@ -21,6 +21,7 @@ from invana.backend.access.identity.passwords import (
     needs_rehash,
     verify_password,
 )
+from invana.backend.access.roles import Role
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import Conflict, NotAuthenticated, NotFound, ValidationFailed
 
@@ -40,7 +41,7 @@ async def create_user(
     email: str,
     password: str,
     display_name: str | None = None,
-    role: Role = Role.MEMBER,
+    role: Role = Role.ANALYST,
 ) -> User:
     """Create a user; the username and email are stored lowercase and must be unused."""
     username, email = username.strip().lower(), email.strip().lower()
@@ -103,3 +104,12 @@ async def set_password(session: AsyncSession, username: str, password: str) -> N
     if user is None:
         raise NotFound(f"No user named {username!r}.")
     user.password_hash = hash_password(password)
+
+
+async def set_role(session: AsyncSession, username: str, role: Role) -> User:
+    """Give the user named ``username`` ``role``; it takes effect on their next request."""
+    user = await get_user_by_username(session, username)
+    if user is None:
+        raise NotFound(f"No user named {username!r}.")
+    user.role = role
+    return user

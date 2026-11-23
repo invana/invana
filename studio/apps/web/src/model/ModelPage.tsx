@@ -20,7 +20,7 @@ import {
 	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -174,7 +174,12 @@ function TypesTab({
 }) {
 	const version = drawnVersion(model);
 	const editable = admin && model.draft !== null;
-	const check = useDraftCheck(graph, model.name, model.draft !== null);
+	const { canModel } = useRole();
+	const check = useDraftCheck(
+		graph,
+		model.name,
+		canModel && model.draft !== null,
+	);
 	const draft = useDraft(graph, model.name);
 	const [adding, setAdding] = useState<"node" | "edge" | null>(null);
 	const staged = (name: string) =>
@@ -441,8 +446,7 @@ function VersionsTab({ graph, model }: { graph: string; model: ModelInfo }) {
 export function ModelPage() {
 	const { graph = "", model: name = "" } = useParams();
 	const [params, setParams] = useSearchParams();
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin } = useRole();
 	const model = useModel(graph, name);
 	const tab = (params.get("tab") as Tab | null) ?? "board";
 

@@ -20,7 +20,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { DeclareStitchDialog } from "./DeclareStitchDialog";
@@ -39,8 +39,7 @@ function joinsOn(s: StitchInfo): string {
 }
 
 export function Stitches({ graph, model }: { graph: string; model?: string }) {
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin, canModel } = useRole();
 	const stitches = useStitches(graph);
 	const edit = useStitch(graph);
 	const [suggesting, setSuggesting] = useState(false);
@@ -69,7 +68,7 @@ export function Stitches({ graph, model }: { graph: string; model?: string }) {
 		<div className="flex flex-col gap-4">
 			<div className="flex items-center gap-2">
 				<Eyebrow className="flex-1">Stitches · {shown.length}</Eyebrow>
-				{model === undefined && (
+				{model === undefined && canModel && (
 					<Button
 						variant="outline"
 						size="sm"

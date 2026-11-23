@@ -14,7 +14,7 @@ import yaml
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
-from invana.backend.access.identity.models import Role
+from invana.backend.access.roles import Role
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
@@ -95,10 +95,10 @@ def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, admi
     assert _types(imported.json()["draft_version"]) == _types(original["draft_version"])
 
 
-def test_an_invalid_draft_a_missing_draft_and_a_member_are_refused(
+def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
-    member = _bearer(client, add_user("ada"))
+    analyst = _bearer(client, add_user("ada"))
     graph = _graph(client, admin, "tinkergraph", GREMLIN)
     client.post(f"{graph}/models", json={"name": "Fleet"}, headers=admin)
     client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Aircraft"}, headers=admin)
@@ -112,7 +112,7 @@ def test_an_invalid_draft_a_missing_draft_and_a_member_are_refused(
     )
     client.post(f"{graph}/models/Fleet/publish", json={}, headers=admin)
     no_draft = client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Engine"}, headers=admin)
-    by_member = client.post(f"{graph}/models", json={"name": "Other"}, headers=member)
+    by_analyst = client.post(f"{graph}/models", json={"name": "Other"}, headers=analyst)
     bad_name = client.post(f"{graph}/models", json={"name": "my own model"}, headers=admin)
     bad_schema = client.post(f"{graph}/models/import", json={"linkml": "name: air-routes\n"}, headers=admin)
     connection_id = client.get(graph, headers=admin).json()["connection_id"]
@@ -121,7 +121,7 @@ def test_an_invalid_draft_a_missing_draft_and_a_member_are_refused(
     assert (no_key.status_code, no_key.json()["code"]) == (422, "version.invalid")
     assert "Aircraft has no key property" in no_key.json()["detail"]
     assert (no_draft.status_code, no_draft.json()["code"]) == (409, "version.not_draft")
-    assert by_member.status_code == 403
+    assert by_analyst.status_code == 403
     assert (bad_name.status_code, bad_name.json()["code"]) == (422, "validation_failed")
     assert "'my own model' is not a model name" in bad_name.json()["detail"]
     assert (bad_schema.status_code, bad_schema.json()["code"]) == (422, "validation_failed")
@@ -188,7 +188,7 @@ def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_war
 def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
 ) -> None:
-    member = _bearer(client, add_user("lin"))
+    analyst = _bearer(client, add_user("lin"))
     graph = _graph(client, admin, "neo4j", NEO4J)
     model = f"{graph}/models/AirRoutes"
     client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
@@ -203,7 +203,7 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
         driver.execute_query("CREATE INDEX by_hand FOR (n:airport) ON (n.city)")
 
     before = client.get(f"{graph}/database", headers=admin).json()["findings"]
-    by_member = client.post(f"{model}/repair", headers=member)
+    by_analyst = client.post(f"{model}/repair", headers=analyst)
     repaired = client.post(f"{model}/repair", headers=admin)
     after = client.get(f"{graph}/database", headers=admin).json()["findings"]
     adopted = client.post(
@@ -214,7 +214,7 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
         return {(f["kind"], f["where"]) for f in findings if f["kind"].startswith("index.")}
 
     assert found(before) == {("index.missing", "airport.code"), ("index.undeclared", "airport.city")}
-    assert by_member.status_code == 403
+    assert by_analyst.status_code == 403
     assert [(i["keys"], i["kind"]) for i in repaired.json()["created"]] == [(["code"], "unique")]
     assert found(after) == {("index.undeclared", "airport.city")}
     city = next(
@@ -369,11 +369,11 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
     assert (after["models"], after["hidden"]) == (["Ports"], [])
 
 
-def test_a_world_that_hides_outside_its_models_or_is_made_by_a_member_is_refused(
+def test_a_world_that_hides_outside_its_models_or_is_made_by_an_analyst_is_refused(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
 ) -> None:
     graph = _ports_and_hubs(client, admin)
-    member = _bearer(client, add_user("ada"))
+    analyst = _bearer(client, add_user("ada"))
     client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
 
     refused = [
@@ -385,9 +385,9 @@ def test_a_world_that_hides_outside_its_models_or_is_made_by_a_member_is_refused
         )
     ]
     again = client.post(f"{graph}/worlds", json={"name": "ports"}, headers=admin)
-    by_member = client.post(f"{graph}/worlds", json={"name": "mine"}, headers=member)
+    by_analyst = client.post(f"{graph}/worlds", json={"name": "mine"}, headers=analyst)
 
     assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 3
     assert "does not see Hubs" in refused[0].json()["detail"]
     assert again.status_code == 409
-    assert by_member.status_code == 403
+    assert by_analyst.status_code == 403

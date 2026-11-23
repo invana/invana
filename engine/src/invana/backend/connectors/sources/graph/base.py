@@ -37,10 +37,14 @@ labels, types and keys) that a Gremlin connector builds its traversal from::
 Every read of data for a person runs inside a ``Scope`` (a World compiled to
 database names): only the labels and relationship types it names, filtered, are
 there, as a virtual subgraph. Gremlin applies it as ``SubgraphStrategy``, Cypher
-as conditions on every node and relationship::
+as conditions on every node and relationship. Without a Scope, a read sees the
+whole graph::
 
-    nodes = await graph.scoped_nodes(scope, "airport", 25)
-    found = await graph.scoped_neighbours(scope, node_id, 25)   # empty when the node is outside
+    nodes = await graph.sample("airport", 25, scope)
+    found = await graph.neighbours(node_id, 25, scope)   # empty when the node is outside
+
+Each contract method is labelled with its tool (``tools.py``); a protocol base or
+vendor that implements it adds no label of its own.
 """
 
 import re
@@ -53,6 +57,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from invana.backend.connectors.base import Connector
+from invana.backend.connectors.sources.graph.tools import (
+    BROWSE_NODES,
+    CHANGE_INDEXES,
+    LIST_INDEXES,
+    PROFILE_DATA,
+    READ_SCHEMA,
+    RUN_QUERY_PLAN,
+)
+from invana.backend.connectors.tools import tool
 from invana.backend.core.errors import InvanaError, ValidationFailed
 
 MAX_LIMIT = 200
@@ -353,50 +366,55 @@ def plain(value: Any) -> Any:
 class GraphConnector(Connector):
     """A graph database: its schema, samples of a label, and a node's neighbours."""
 
+    @tool(READ_SCHEMA)
     @abstractmethod
     async def schema(self) -> GraphSchema:
         """Every node label and relationship type, with counts and property keys."""
 
+    @tool(BROWSE_NODES)
     @abstractmethod
-    async def sample(self, label: str, limit: int) -> list[Node]:
-        """Up to ``limit`` nodes with ``label``."""
+    async def sample(self, label: str, limit: int, scope: Scope | None = None) -> list[Node]:
+        """Up to ``limit`` nodes with ``label``, inside ``scope`` when given."""
 
+    @tool(BROWSE_NODES)
     @abstractmethod
-    async def neighbours(self, node_id: str, limit: int) -> Subgraph:
-        """The node, up to ``limit`` of its neighbours, and the edges joining them."""
+    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
+        """The node, up to ``limit`` of its neighbours and the edges joining them; inside ``scope`` when given.
 
+        Empty when ``scope`` leaves the node out.
+        """
+
+    @tool(PROFILE_DATA)
     @abstractmethod
     async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
         """A ``ValueProfile`` per key, from up to ``PROFILE_SAMPLE`` nodes of ``label``."""
 
+    @tool(PROFILE_DATA)
     @abstractmethod
     async def joins(self, types: list[str]) -> list[Join]:
         """Which labels each relationship type joins, from up to ``PROFILE_SAMPLE`` relationships per type."""
 
+    @tool(PROFILE_DATA)
     @abstractmethod
     async def distinct_values(self, label: str, key: str) -> list[Any]:
         """Up to ``PROFILE_SAMPLE`` distinct values of ``key`` on ``label``, as plain JSON values."""
 
+    @tool(PROFILE_DATA)
     @abstractmethod
     async def duplicates(self, label: str, keys: tuple[str, ...]) -> Duplicates:
         """How many value combinations of ``keys`` repeat among the ``label`` nodes holding every key."""
 
+    @tool(PROFILE_DATA)
     @abstractmethod
     async def violations(self, label: str, key: str, rule: ValueRule) -> int:
         """How many ``label`` nodes break ``rule`` on ``key``; a node without the key breaks only ``missing``."""
 
-    @abstractmethod
-    async def scoped_nodes(self, scope: Scope, label: str, limit: int) -> list[Node]:
-        """Up to ``limit`` nodes of ``label`` inside ``scope``."""
-
-    @abstractmethod
-    async def scoped_neighbours(self, scope: Scope, node_id: str, limit: int) -> Subgraph:
-        """The node, up to ``limit`` neighbours and their edges, all inside ``scope``; empty when it is outside."""
-
+    @tool(RUN_QUERY_PLAN)
     @abstractmethod
     async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
         """The nodes and edges on every path ``compiled`` finds, each once."""
 
+    @tool(RUN_QUERY_PLAN)
     @abstractmethod
     async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
         """The database's plan for ``compiled``, run once to count rows where the database can."""
@@ -409,10 +427,12 @@ class GraphConnector(Connector):
                 f"{index.label}.{', '.join(index.keys)}: {found.values} repeating values across {found.nodes} nodes."
             )
 
+    @tool(LIST_INDEXES)
     async def indexes(self) -> list[IndexInfo]:
         """Every index and uniqueness constraint on node labels. A connector that cannot manage them refuses."""
         raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")
 
+    @tool(CHANGE_INDEXES)
     async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
         """Apply ``changes`` in order, stopping at the first that fails. A connector that cannot manage them refuses."""
         raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")

@@ -1000,7 +1000,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Tools",
-				"description": "The connection's tools, each marked allowed or not.",
+				"description": "Every tool the connection offers, with the roles allowed, what it covers and the features using it.",
 				"operationId": "tools_api_connections__connection_id__tools_get",
 				"security": [
 					{
@@ -1025,7 +1025,11 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ToolsOut"
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ToolOut"
+									},
+									"title": "Response Tools Api Connections  Connection Id  Tools Get"
 								}
 							}
 						}
@@ -1044,9 +1048,9 @@
 			},
 			"patch": {
 				"tags": ["connections"],
-				"summary": "Allow Tools",
-				"description": "Choose the tools the connection may call, or return to its connector's defaults.",
-				"operationId": "allow_tools_api_connections__connection_id__tools_patch",
+				"summary": "Set Tools",
+				"description": "Set which roles may call each tool, or return tools to their defaults.",
+				"operationId": "set_tools_api_connections__connection_id__tools_patch",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -1069,7 +1073,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/AllowedToolsIn"
+								"$ref": "#/components/schemas/ToolAccessIn"
 							}
 						}
 					}
@@ -1080,7 +1084,11 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ToolsOut"
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ToolOut"
+									},
+									"title": "Response Set Tools Api Connections  Connection Id  Tools Patch"
 								}
 							}
 						}
@@ -1102,7 +1110,7 @@
 			"post": {
 				"tags": ["connections"],
 				"summary": "Call Tool",
-				"description": "Call an allowed tool with JSON arguments; what the service refuses comes back with ``is_error``.",
+				"description": "Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``.",
 				"operationId": "call_tool_api_connections__connection_id__tools__name__call_post",
 				"security": [
 					{
@@ -4454,28 +4462,6 @@
 				"title": "AdoptIn",
 				"description": "An index the database holds, to declare in the draft."
 			},
-			"AllowedToolsIn": {
-				"properties": {
-					"allowed": {
-						"anyOf": [
-							{
-								"items": {
-									"type": "string"
-								},
-								"type": "array"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Allowed"
-					}
-				},
-				"type": "object",
-				"required": ["allowed"],
-				"title": "AllowedToolsIn",
-				"description": "The tools a connection may call; null returns it to its connector's defaults."
-			},
 			"ApiKeyIn": {
 				"properties": {
 					"name": {
@@ -6048,6 +6034,12 @@
 				"title": "Issue",
 				"description": "One reason a version cannot be published."
 			},
+			"Kind": {
+				"type": "string",
+				"enum": ["read", "write", "destructive"],
+				"title": "Kind",
+				"description": "What calling a tool does to the source."
+			},
 			"LabelInfo": {
 				"properties": {
 					"name": {
@@ -6997,9 +6989,9 @@
 			},
 			"Role": {
 				"type": "string",
-				"enum": ["admin", "member"],
+				"enum": ["analyst", "modeller", "admin"],
 				"title": "Role",
-				"description": "What a user may do: admins manage the install, members use it."
+				"description": "What a user is for: analysts read and ask, modellers shape the models, admins run the install."
 			},
 			"RunStatus": {
 				"type": "string",
@@ -7598,6 +7590,38 @@
 				"title": "TokenOut",
 				"description": "A fresh access token and the user it belongs to."
 			},
+			"ToolAccessIn": {
+				"properties": {
+					"access": {
+						"anyOf": [
+							{
+								"additionalProperties": {
+									"anyOf": [
+										{
+											"items": {
+												"$ref": "#/components/schemas/Role"
+											},
+											"type": "array"
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Access"
+					}
+				},
+				"type": "object",
+				"required": ["access"],
+				"title": "ToolAccessIn",
+				"description": "Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool."
+			},
 			"ToolContent": {
 				"properties": {
 					"type": {
@@ -7625,6 +7649,22 @@
 				"title": "ToolContent",
 				"description": "One part of a result: text, or JSON data."
 			},
+			"ToolCovers": {
+				"properties": {
+					"method": {
+						"type": "string",
+						"title": "Method"
+					},
+					"summary": {
+						"type": "string",
+						"title": "Summary"
+					}
+				},
+				"type": "object",
+				"required": ["method", "summary"],
+				"title": "ToolCovers",
+				"description": "A connector method a tool covers, and the first line of its docstring."
+			},
 			"ToolOut": {
 				"properties": {
 					"name": {
@@ -7632,49 +7672,69 @@
 						"title": "Name"
 					},
 					"title": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
+						"type": "string",
 						"title": "Title"
 					},
 					"description": {
 						"type": "string",
 						"title": "Description"
 					},
+					"kind": {
+						"$ref": "#/components/schemas/Kind"
+					},
+					"roles": {
+						"$ref": "#/components/schemas/ToolRoles"
+					},
+					"defaults": {
+						"type": "boolean",
+						"title": "Defaults"
+					},
+					"by_name": {
+						"type": "boolean",
+						"title": "By Name"
+					},
 					"input_schema": {
-						"additionalProperties": true,
-						"type": "object",
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Input Schema"
 					},
-					"read_only": {
-						"type": "boolean",
-						"title": "Read Only"
+					"covers": {
+						"items": {
+							"$ref": "#/components/schemas/ToolCovers"
+						},
+						"type": "array",
+						"title": "Covers"
 					},
-					"destructive": {
-						"type": "boolean",
-						"title": "Destructive"
-					},
-					"allowed": {
-						"type": "boolean",
-						"title": "Allowed"
+					"used_by": {
+						"items": {
+							"$ref": "#/components/schemas/ToolUsedBy"
+						},
+						"type": "array",
+						"title": "Used By"
 					}
 				},
 				"type": "object",
 				"required": [
 					"name",
+					"title",
 					"description",
+					"kind",
+					"roles",
+					"defaults",
+					"by_name",
 					"input_schema",
-					"read_only",
-					"destructive",
-					"allowed"
+					"covers",
+					"used_by"
 				],
 				"title": "ToolOut",
-				"description": "A tool, and whether this connection may call it."
+				"description": "A tool, who may call it on this connection, what it covers and what uses it."
 			},
 			"ToolResult": {
 				"properties": {
@@ -7696,24 +7756,48 @@
 				"title": "ToolResult",
 				"description": "What a call returned, and whether the app refused it."
 			},
-			"ToolsOut": {
+			"ToolRoles": {
 				"properties": {
-					"tools": {
-						"items": {
-							"$ref": "#/components/schemas/ToolOut"
-						},
-						"type": "array",
-						"title": "Tools"
-					},
-					"defaults": {
+					"analyst": {
 						"type": "boolean",
-						"title": "Defaults"
+						"title": "Analyst"
+					},
+					"modeller": {
+						"type": "boolean",
+						"title": "Modeller"
+					},
+					"admin": {
+						"type": "boolean",
+						"title": "Admin"
 					}
 				},
 				"type": "object",
-				"required": ["tools", "defaults"],
-				"title": "ToolsOut",
-				"description": "A connection's tools, and whether its allowed list is still its connector's defaults."
+				"required": ["analyst", "modeller", "admin"],
+				"title": "ToolRoles",
+				"description": "Whether each role may call a tool on this connection."
+			},
+			"ToolUsedBy": {
+				"properties": {
+					"feature": {
+						"type": "string",
+						"title": "Feature"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"also_needs": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Also Needs"
+					}
+				},
+				"type": "object",
+				"required": ["feature", "title", "also_needs"],
+				"title": "ToolUsedBy",
+				"description": "A feature that needs a tool, and the other tools it needs."
 			},
 			"TypeFields": {
 				"properties": {

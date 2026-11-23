@@ -13,7 +13,7 @@ filters each type on, and the Graph's guardrails, and answers four things:
 ::
 
     ws = await world_scope(session, graph, "operations")
-    found = await connector.scoped_neighbours(ws.scope(), node_id, 25)
+    found = await connector.neighbours(node_id, 25, ws.scope())
     nodes, edges = ws.shape(found)
 """
 

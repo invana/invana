@@ -24,7 +24,8 @@ const TOPICS: Record<
 		description:
 			"Accounts are created by an operator with access to the engine. Ask them to run:",
 		command: "invana users create --username <name> --email <email>",
-		after: "Add --admin for an admin. The password is prompted for, twice.",
+		after:
+			"Add --role modeller or --role admin for those roles. The password is prompted for, twice.",
 	},
 	password: {
 		title: "Forgot your password?",

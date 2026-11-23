@@ -4,7 +4,9 @@ import asyncio
 
 import pytest
 
+from invana.backend.access.roles import NOBODY
 from invana.backend.connectors.registry import connector_registry
+from invana.backend.connectors.tools import Kind
 from invana.backend.core.errors import SourceRefused, SourceUnavailable, ValidationFailed
 
 McpConnector = connector_registry.get("mcp-server").connector()
@@ -19,11 +21,10 @@ def test_lists_marks_and_calls_the_tools(mcp_url: str, mcp_token: str) -> None:
     check, tools, result = asyncio.run(run())
 
     assert check.ok and check.version == "flights 1.0.0"
-    assert {t.name: (t.read_only, t.destructive) for t in tools} == {
-        "find_flight": (True, False),
-        "cancel_flight": (False, True),
+    assert {t.name: (t.kind, t.default_roles) for t in tools} == {
+        "find_flight": (Kind.READ, NOBODY),  # an arbitrary server's marks are not trusted
+        "cancel_flight": (Kind.DESTRUCTIVE, NOBODY),
     }
-    assert connector.default_allowed(tools) == ["find_flight"]
     assert not result.is_error
     assert next(c.data for c in result.content if c.type == "json") == {"code": "BA1", "from": "LHR", "to": "JFK"}
 

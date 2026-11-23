@@ -11,10 +11,15 @@ result is named by the model and guarded::
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.connectors.sources.graph.base import GraphConnector, Subgraph
+from invana.backend.connectors.guard import Guarded
+from invana.backend.connectors.sources.graph.base import Subgraph
+from invana.backend.connectors.sources.graph.tools import BROWSE_NODES
+from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode, world_scope
+
+BROWSE_WORLD = Feature("browse_world", "Browse a World", (BROWSE_NODES,))
 
 
 class ScopedRead(BaseModel):
@@ -24,8 +29,9 @@ class ScopedRead(BaseModel):
     edges: list[PlanEdge] = []
 
 
+@feature(BROWSE_WORLD)
 async def scoped_nodes(
-    session: AsyncSession, graph: Graph, connector: GraphConnector, *, type_name: str, world: str | None, limit: int
+    session: AsyncSession, graph: Graph, connector: Guarded, *, type_name: str, world: str | None, limit: int
 ) -> ScopedRead:
     """Up to ``limit`` nodes of ``type_name`` (``Model.type``) inside ``world``."""
     ws = await world_scope(session, graph, world)
@@ -33,18 +39,19 @@ async def scoped_nodes(
     t = ws.nodes.get(type_name)
     if t is None:
         raise NotFound(f"No node type {type_name} in this World.")
-    found = await connector.scoped_nodes(ws.scope(), t.db, limit)
+    found = await connector.sample(t.db, limit, ws.scope())
     nodes, _ = ws.shape(Subgraph(nodes=found, edges=[]))
     return ScopedRead(nodes=nodes)
 
 
+@feature(BROWSE_WORLD)
 async def scoped_neighbours(
-    session: AsyncSession, graph: Graph, connector: GraphConnector, *, node_id: str, world: str | None, limit: int
+    session: AsyncSession, graph: Graph, connector: Guarded, *, node_id: str, world: str | None, limit: int
 ) -> ScopedRead:
     """A node inside ``world``, up to ``limit`` neighbours and the edges joining them, all inside it too."""
     ws = await world_scope(session, graph, world)
     ws.require_whole()
-    found = await connector.scoped_neighbours(ws.scope(), node_id, limit)
+    found = await connector.neighbours(node_id, limit, ws.scope())
     nodes, edges = ws.shape(found)
     if not any(n.id == node_id for n in nodes):
         raise NotFound("No such node in this World.")

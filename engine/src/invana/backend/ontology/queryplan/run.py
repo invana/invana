@@ -12,7 +12,10 @@ import time
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.connectors.sources.graph.base import CompiledQuery, ExplainPlan, GraphConnector
+from invana.backend.connectors.guard import Guarded
+from invana.backend.connectors.sources.graph.base import CompiledQuery, ExplainPlan
+from invana.backend.connectors.sources.graph.tools import RUN_QUERY_PLAN
+from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import plan_invalid
@@ -21,6 +24,9 @@ from invana.backend.ontology.queryplan.ir import QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
 from invana.backend.ontology.queryplan.validator import Resolved, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
+
+RUN_QUERY = Feature("run_query", "Run a query", (RUN_QUERY_PLAN,))
+EXPLAIN_QUERY = Feature("explain_query", "Explain a query", (RUN_QUERY_PLAN,))
 
 
 class Compiled(BaseModel):
@@ -48,7 +54,7 @@ class Explained(BaseModel):
 
 
 async def _compiled(
-    session: AsyncSession, graph: Graph, connector: GraphConnector, plan: QueryPlan, caller: Caller | None
+    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, caller: Caller | None
 ) -> tuple[Resolved, CompiledQuery]:
     resolved, issues = await validate(session, graph, plan)
     if resolved is None:
@@ -69,8 +75,9 @@ async def _compiled(
     return resolved, compile_match(connector.manifest.protocol, resolved.match)
 
 
+@feature(RUN_QUERY)
 async def run_plan(
-    session: AsyncSession, graph: Graph, connector: GraphConnector, plan: QueryPlan, *, caller: Caller
+    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, *, caller: Caller
 ) -> PlanResult:
     """Run ``plan`` in its World with the guardrails applied, and record the run."""
     resolved, compiled = await _compiled(session, graph, connector, plan, caller)
@@ -118,7 +125,8 @@ async def run_plan(
     )
 
 
-async def explain_plan(session: AsyncSession, graph: Graph, connector: GraphConnector, plan: QueryPlan) -> Explained:
+@feature(EXPLAIN_QUERY)
+async def explain_plan(session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan) -> Explained:
     """``plan``'s compiled query and the database's plan for it; not recorded as a run."""
     _, compiled = await _compiled(session, graph, connector, plan, None)
     return Explained(

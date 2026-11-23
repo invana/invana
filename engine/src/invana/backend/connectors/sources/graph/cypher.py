@@ -159,15 +159,28 @@ class CypherConnector(GraphConnector):
             ],
         )
 
-    async def sample(self, label: str, limit: int) -> list[Node]:
-        records = await self.run(f"MATCH (n:{quote(label)}) RETURN n LIMIT $limit", limit=limit)
+    async def sample(self, label: str, limit: int, scope: Scope | None = None) -> list[Node]:
+        params: dict[str, Any] = {"limit": limit}
+        clause = ""
+        if scope is not None:
+            rule = scope.node_rule(label)
+            if rule is None:
+                return []
+            where = filters("n", rule.where, params)
+            clause = f" WHERE {' AND '.join(where)}" if where else ""
+        records = await self.run(f"MATCH (n:{quote(label)}){clause} RETURN n LIMIT $limit", **params)
         return [to_node(r["n"]) for r in records]
 
-    async def neighbours(self, node_id: str, limit: int) -> Subgraph:
+    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
+        params: dict[str, Any] = {"id": node_id, "limit": limit}
+        inside = edge = other = ""
+        if scope is not None:
+            inside = f" AND {scope_condition('n', scope.nodes, params)}"
+            edge = scope_condition("r", scope.edges, params, edge=True)
+            other = f" WHERE {edge} AND {scope_condition('m', scope.nodes, params)}"
         records = await self.run(
-            f"MATCH (n) WHERE {self.node_by_id} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m LIMIT $limit",
-            id=node_id,
-            limit=limit,
+            f"MATCH (n) WHERE {self.node_by_id}{inside} OPTIONAL MATCH (n)-[r]-(m){other} RETURN n, r, m LIMIT $limit",
+            **params,
         )
         if not records:
             return Subgraph(nodes=[], edges=[])
@@ -297,34 +310,3 @@ class CypherConnector(GraphConnector):
             walk(summary.profile)
         filtered = any(n.where for n in [compiled.match.start, *(h.node for h in compiled.match.hops)])
         return ExplainPlan(steps=steps, warnings=scan_warnings(steps, filtered))
-
-    async def scoped_nodes(self, scope: Scope, label: str, limit: int) -> list[Node]:
-        rule = scope.node_rule(label)
-        if rule is None:
-            return []
-        params: dict[str, Any] = {"limit": limit}
-        where = filters("n", rule.where, params)
-        clause = f" WHERE {' AND '.join(where)}" if where else ""
-        records = await self.run(f"MATCH (n:{quote(label)}){clause} RETURN n LIMIT $limit", **params)
-        return [to_node(r["n"]) for r in records]
-
-    async def scoped_neighbours(self, scope: Scope, node_id: str, limit: int) -> Subgraph:
-        params: dict[str, Any] = {"id": node_id, "limit": limit}
-        inside = scope_condition("n", scope.nodes, params)
-        edge = scope_condition("r", scope.edges, params, edge=True)
-        other = scope_condition("m", scope.nodes, params)
-        records = await self.run(
-            f"MATCH (n) WHERE {self.node_by_id} AND {inside} "
-            f"OPTIONAL MATCH (n)-[r]-(m) WHERE {edge} AND {other} "
-            "RETURN n, r, m LIMIT $limit",
-            **params,
-        )
-        if not records:
-            return Subgraph(nodes=[], edges=[])
-        nodes = {records[0]["n"].element_id: to_node(records[0]["n"])}
-        edges = []
-        for record in records:
-            if record["m"] is not None:
-                nodes.setdefault(record["m"].element_id, to_node(record["m"]))
-                edges.append(to_edge(record["r"]))
-        return Subgraph(nodes=list(nodes.values()), edges=edges)

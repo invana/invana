@@ -11,3 +11,4 @@ def test_the_manifest_names_the_connector_and_the_server_is_preset() -> None:
     assert connector_registry.get("github").manifest.title == "GitHub"
     assert connector.config.url == "https://api.githubcopilot.com/mcp/"
     assert connector.auth_headers() == {"Authorization": "Bearer ghp_test"}
+    assert GitHubConnector.trust_marks

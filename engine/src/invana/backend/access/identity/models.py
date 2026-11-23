@@ -1,4 +1,4 @@
-"""The ``users`` table, the two roles, and ``Principal``.
+"""The ``users`` table and ``Principal``.
 
 A ``User`` is a row; a ``Principal`` is who a single request runs as, built by
 the auth chain from a token or API key and carried through the call.
@@ -7,20 +7,13 @@ the auth chain from a token or API key and carried through the call.
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Literal
 
 from sqlalchemy import Enum
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.roles import Role
 from invana.backend.core.db import Base, HasId, HasTimestamps
-
-
-class Role(StrEnum):
-    """What a user may do: admins manage the install, members use it."""
-
-    ADMIN = "admin"
-    MEMBER = "member"
 
 
 class User(HasId, HasTimestamps, Base):
@@ -34,7 +27,7 @@ class User(HasId, HasTimestamps, Base):
     password_hash: Mapped[str]  # argon2id
     role: Mapped[Role] = mapped_column(
         Enum(Role, name="user_role", values_callable=lambda roles: [r.value for r in roles]),
-        default=Role.MEMBER,
+        default=Role.ANALYST,
     )
     is_active: Mapped[bool] = mapped_column(default=True)
     last_login_at: Mapped[datetime | None]

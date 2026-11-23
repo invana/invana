@@ -1,8 +1,9 @@
 /**
  * Settings › Connections › one connection: its connector, address and last
  * check, then what its graph holds by label and, for admins, sample nodes of the
- * label chosen (a diagnostic outside any World), or the tools it offers, as its connector's capabilities allow. ⋯ checks it again, and for
- * admins edits or deletes it. Drawing the graph comes with Explore.
+ * label chosen (a diagnostic outside any World), as its connector's capabilities
+ * allow, and its tools with a switch per role. ⋯ checks it again, and for admins
+ * edits or deletes it. Drawing the graph comes with Explore.
  */
 
 import {
@@ -28,7 +29,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { useState } from "react";
 import { DeleteConnection } from "./ConnectionsSection";
 import {
@@ -165,8 +166,7 @@ export function ConnectionDetail({
 	onBack: () => void;
 	onEdit: () => void;
 }) {
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin } = useRole();
 	const connections = useConnections();
 	const connection = connections.data?.find((c) => c.id === id);
 	const connector = useConnectors().data?.find(
@@ -268,9 +268,7 @@ export function ConnectionDetail({
 			)}
 
 			<Graph id={id} connector={connector} admin={admin} />
-			{connector?.capabilities.includes("tools") && (
-				<Tools id={id} admin={admin} />
-			)}
+			<Tools id={id} admin={admin} />
 
 			<DeleteConnection
 				connection={deleting}

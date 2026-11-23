@@ -242,19 +242,23 @@ class GremlinConnector(GraphConnector):
 
         return await self.run(read)
 
-    async def sample(self, label: str, limit: int) -> list[Node]:
-        elements = await self.run(lambda g: g.V().has_label(label).limit(limit).element_map().to_list())
-        return [to_node(e) for e in elements]
+    async def sample(self, label: str, limit: int, scope: Scope | None = None) -> list[Node]:
+        def read(g: GraphTraversalSource) -> list[Node]:
+            source = scoped(g, scope) if scope is not None else g
+            return [to_node(n) for n in source.V().has_label(label).limit(limit).element_map().to_list()]
 
-    async def neighbours(self, node_id: str, limit: int) -> Subgraph:
+        return await self.run(read)
+
+    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
         vid = self.parse_id(node_id)
 
         def read(g: GraphTraversalSource) -> Subgraph:
-            start = g.V(vid).element_map().to_list()
+            source = scoped(g, scope) if scope is not None else g
+            start = source.V(vid).element_map().to_list()
             if not start:
                 return Subgraph(nodes=[], edges=[])
-            edges = edge_fields(g.V(vid).both_e().limit(limit)).to_list()
-            others = g.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
+            edges = edge_fields(source.V(vid).both_e().limit(limit)).to_list()
+            others = source.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
             nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
             return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
 
@@ -353,25 +357,3 @@ class GremlinConnector(GraphConnector):
             if isinstance(m, dict)
         ]
         return ExplainPlan(steps=steps)
-
-    async def scoped_nodes(self, scope: Scope, label: str, limit: int) -> list[Node]:
-        def read(g: GraphTraversalSource) -> list[Node]:
-            found = scoped(g, scope).V().has_label(label).limit(limit).element_map().to_list()
-            return [to_node(n) for n in found]
-
-        return await self.run(read)
-
-    async def scoped_neighbours(self, scope: Scope, node_id: str, limit: int) -> Subgraph:
-        vid = self.parse_id(node_id)
-
-        def read(g: GraphTraversalSource) -> Subgraph:
-            s = scoped(g, scope)
-            start = s.V(vid).element_map().to_list()
-            if not start:
-                return Subgraph(nodes=[], edges=[])
-            edges = edge_fields(s.V(vid).both_e().limit(limit)).to_list()
-            others = s.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
-            nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
-            return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
-
-        return await self.run(read)

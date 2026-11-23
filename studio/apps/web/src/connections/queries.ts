@@ -13,6 +13,7 @@ export type ConnectorDetail = components["schemas"]["ConnectorDetailOut"];
 export type Connection = components["schemas"]["ConnectionOut"];
 export type ConnectionCheck = components["schemas"]["ConnectionCheck"];
 export type ToolInfo = components["schemas"]["ToolOut"];
+export type Role = components["schemas"]["Role"];
 export type ToolResult = components["schemas"]["ToolResult"];
 export type Values = Record<string, string | null>;
 
@@ -83,7 +84,7 @@ export function useSample(id: string, label: string | null) {
 	});
 }
 
-/** A tool connection's tools, each marked allowed or not. */
+/** A connection's tools: who may call each, what it covers and the features using it. */
 export function useTools(id: string, enabled = true) {
 	return useQuery({
 		queryKey: [...keys.connection(id), "tools"],
@@ -97,15 +98,15 @@ export function useTools(id: string, enabled = true) {
 	});
 }
 
-/** Set the tools a connection may call; `null` returns it to the defaults (admins only). */
-export function useAllowTools(id: string) {
+/** Set the roles per tool (`null` for a tool returns it to its defaults); `null` resets every tool (admins only). */
+export function useToolAccess(id: string) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: (allowed: string[] | null) =>
+		mutationFn: (access: Record<string, Role[] | null> | null) =>
 			unwrap(
 				api.PATCH("/api/connections/{connection_id}/tools", {
 					params: { path: { connection_id: id } },
-					body: { allowed },
+					body: { access },
 				}),
 			),
 		onSuccess: (data) =>
@@ -113,7 +114,7 @@ export function useAllowTools(id: string) {
 	});
 }
 
-/** Call an allowed tool with JSON arguments (admins only). */
+/** Call a tool by name with JSON arguments, when the user's role may. */
 export function useCallTool(id: string) {
 	return useMutation({
 		mutationFn: (input: { name: string; arguments: Record<string, unknown> }) =>

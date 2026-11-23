@@ -7,7 +7,7 @@
 import { SchemaBoard } from "@invana/canvas-ui";
 import { Badge, Button, Card, EmptyState, Eyebrow, Spinner } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -28,7 +28,7 @@ function WorldCard({
 	world: WorldInfo;
 	onEdit: () => void;
 }) {
-	const { user } = useAuth();
+	const { isAdmin } = useRole();
 	const navigate = useNavigate();
 	const edit = useWorldEdit(graph);
 	const c = world.counts;
@@ -41,7 +41,7 @@ function WorldCard({
 			<div className="flex h-control-lg items-center gap-2 border-b px-3">
 				<span className="flex-1 truncate font-semibold">{world.name}</span>
 				<span className="text-muted-foreground text-sm">World</span>
-				{user?.role === "admin" && (
+				{isAdmin && (
 					<>
 						<Button
 							variant="ghost"

@@ -23,7 +23,7 @@ import {
 	StatusDot,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { useState } from "react";
 import {
 	type Connection,
@@ -35,8 +35,7 @@ import {
 import { ago, checkLabel, checkTone } from "./status";
 
 export function ConnectionsSection({ go }: { go: (path: string) => void }) {
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin } = useRole();
 	const connections = useConnections();
 	const connectors = useConnectors();
 	const check = useCheck();

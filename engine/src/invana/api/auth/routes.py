@@ -21,9 +21,10 @@ from invana.backend.access.auth.tokens import (
     revoke_refresh_token,
     rotate_refresh_token,
 )
-from invana.backend.access.identity.models import Role, User
+from invana.backend.access.identity.models import User
 from invana.backend.access.identity.users import authenticate, get_user
 from invana.backend.access.record.recorder import AccessAction
+from invana.backend.access.roles import Role
 from invana.backend.core.config import Environment, Settings
 from invana.backend.core.errors import NotAuthenticated
 

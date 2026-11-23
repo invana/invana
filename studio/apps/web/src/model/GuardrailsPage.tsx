@@ -26,7 +26,7 @@ import {
 	ToggleGroupItem,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useParams } from "react-router";
@@ -149,8 +149,7 @@ function GuardrailDialog({
 
 export function GuardrailsPage() {
 	const { graph = "" } = useParams();
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
+	const { isAdmin: admin } = useRole();
 	const rails = useGuardrails(graph);
 	const edit = useGuardrailEdit(graph);
 	const [open, setOpen] = useState<GuardrailInfo | "new" | null>(null);

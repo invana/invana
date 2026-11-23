@@ -58,7 +58,7 @@ export function ConnectorCatalog({
 				variant="page"
 				crumbs={[{ label: "Connections", onClick: onBack }, "New connection"]}
 			/>
-			<div className="flex items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				<SearchInput
 					aria-label="Search connectors"
 					placeholder="Search connectors"
@@ -67,6 +67,7 @@ export function ConnectorCatalog({
 				/>
 				{categories.length > 1 && (
 					<SegmentedControl
+						className="shrink-0"
 						aria-label="Category"
 						options={[
 							{ value: ALL, label: "All" },

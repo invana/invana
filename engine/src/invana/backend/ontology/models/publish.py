@@ -33,8 +33,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability
-from invana.backend.connectors.sources.graph.base import GraphConnector, IndexChange, IndexInfo, IndexKind, ValueRule
+from invana.backend.connectors.sources.graph.base import IndexChange, IndexInfo, IndexKind, ValueRule
+from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, LIST_INDEXES, PROFILE_DATA
+from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import Conflict, ValidationFailed
 from invana.backend.ontology.errors import PublishChangeFailed, PublishPrecheckFailed, VersionInvalid
@@ -52,6 +55,10 @@ from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
 from invana.backend.ontology.models.validate import Issue, validate_content
 from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by
+
+CHECK_DRAFT = Feature("check_draft", "Check a draft against the data", (LIST_INDEXES, PROFILE_DATA))
+PUBLISH = Feature("publish", "Publish a model", (LIST_INDEXES, PROFILE_DATA, CHANGE_INDEXES))
+REPAIR = Feature("repair", "Repair a model's indexes", (LIST_INDEXES, PROFILE_DATA, CHANGE_INDEXES))
 
 
 class IndexPlan(BaseModel):
@@ -99,7 +106,7 @@ def wanted_indexes(content: Content) -> set[IndexInfo]:
     return wanted
 
 
-async def plan_indexes(draft: Content, active: Content | None, connector: GraphConnector | None) -> IndexPlan:
+async def plan_indexes(draft: Content, active: Content | None, connector: Guarded | None) -> IndexPlan:
     """Compare what the draft asks for with what the database holds."""
     if connector is None or Capability.INDEXES not in connector.manifest.capabilities:
         return IndexPlan(supported=False)
@@ -165,7 +172,7 @@ def _warning(where: str, rule: Rule, count: int, p: Property) -> str:
 
 
 async def precheck(
-    draft: Content, active: Content | None, plan: IndexPlan, connector: GraphConnector | None
+    draft: Content, active: Content | None, plan: IndexPlan, connector: Guarded | None
 ) -> list[Precheck]:
     """Count the data against the draft: repeats under the unique constraints ``plan`` creates, and new rules."""
     if connector is None:
@@ -221,7 +228,8 @@ async def _world_fields_dropped(session: AsyncSession, model: Model, content: Co
     return found
 
 
-async def check_draft(session: AsyncSession, model: Model, connector: GraphConnector | None) -> DraftCheck:
+@feature(CHECK_DRAFT)
+async def check_draft(session: AsyncSession, model: Model, connector: Guarded | None) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
     draft = await require_draft(session, model)
     active = await active_version(session, model)
@@ -253,10 +261,11 @@ def _describe(change: IndexChange) -> str:
     return f"{change.action} {i.kind.value} on {i.label}({', '.join(i.keys)})"
 
 
+@feature(PUBLISH)
 async def publish(
     session: AsyncSession,
     model: Model,
-    connector: GraphConnector | None,
+    connector: Guarded | None,
     *,
     note: str = "",
     drop_undeclared: bool = False,
@@ -297,7 +306,8 @@ async def publish(
     return draft
 
 
-async def repair(session: AsyncSession, model: Model, connector: GraphConnector) -> list[IndexInfo]:
+@feature(REPAIR)
+async def repair(session: AsyncSession, model: Model, connector: Guarded) -> list[IndexInfo]:
     """Create the indexes and constraints the active version declares and the database lacks; return them."""
     active = await active_version(session, model)
     if active is None:

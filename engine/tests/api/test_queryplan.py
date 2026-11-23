@@ -21,7 +21,7 @@ from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import __
 from neo4j import GraphDatabase
 
-from invana.backend.access.identity.models import Role
+from invana.backend.access.roles import Role
 from tests.api.test_ontology import GREMLIN, NEO4J, _bearer, _graph
 from tests.conftest import Account
 
@@ -249,7 +249,7 @@ def test_a_worlds_window_and_box_keep_the_same_nodes_everywhere_through_a_plan_a
 def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_refused_and_changes_are_recorded(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
-    member = _bearer(client, add_user("ada"))
+    analyst = _bearer(client, add_user("ada"))
     for graph in _stitched(client, admin, "neo4j"):
         client.post(
             f"{graph}/guardrails",
@@ -269,7 +269,7 @@ def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_r
         broken = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "dated"}, headers=admin)
         refused = client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=admin)
         connection = client.get(graph, headers=admin).json()["connection_id"]
-        raw = client.get(f"/api/connections/{connection}/nodes", params={"label": "Port"}, headers=member)
+        raw = client.get(f"/api/connections/{connection}/nodes", params={"label": "Port"}, headers=analyst)
         runs = client.get(f"{graph}/query-runs", headers=admin).json()["runs"]
         events = client.get("/api/access/events", params={"action": "world_changed"}, headers=admin).json()["events"]
 

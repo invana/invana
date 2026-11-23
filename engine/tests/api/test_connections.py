@@ -20,7 +20,7 @@ from gremlin_python.process.graph_traversal import __
 from neo4j import GraphDatabase
 from sqlalchemy import make_url
 
-from invana.backend.access.identity.models import Role
+from invana.backend.access.roles import Role
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
@@ -119,11 +119,11 @@ def test_a_secret_is_stored_encrypted_and_never_returned(
     client: TestClient, add_user: Callable[..., Account], database_url: str
 ) -> None:
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    member = _bearer(client, add_user("ada"))
+    analyst = _bearer(client, add_user("ada"))
     body = {"name": "people", "kind": "neo4j", "config": NEO4J}
 
     created = client.post("/api/connections", json=body, headers=admin)
-    refused = client.post("/api/connections", json={**body, "name": "other"}, headers=member)
+    refused = client.post("/api/connections", json={**body, "name": "other"}, headers=analyst)
 
     assert created.status_code == 201
     assert created.json()["has_secrets"] is True

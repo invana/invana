@@ -21,8 +21,9 @@ from typing import Any
 import httpx2
 from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 
-from invana.backend.connectors.sources.tools.base import Tool, ToolConnector, ToolContent, ToolResult, extra_headers
+from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult, extra_headers
 from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 TIMEOUT = 10.0  # seconds
@@ -41,8 +42,7 @@ SEND = Tool(
         "required": ["event", "payload"],
         "additionalProperties": False,
     },
-    read_only=False,
-    destructive=False,
+    kind=Kind.WRITE,
 )
 
 

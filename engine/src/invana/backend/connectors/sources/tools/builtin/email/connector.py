@@ -29,8 +29,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
-from invana.backend.connectors.sources.tools.base import Tool, ToolConnector, ToolContent, ToolResult
+from invana.backend.access.roles import EVERYONE
+from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
 from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 TIMEOUT = 15  # seconds, for any one connection
@@ -84,24 +86,23 @@ SEND = Tool(
     title="Send an email",
     description="Send a plain-text email from this account.",
     input_schema=_schema(SendEmail),
-    read_only=False,
-    destructive=False,
+    kind=Kind.WRITE,
 )
 SEARCH = Tool(
     name="search_mail",
     title="Search mail",
     description="Find messages in a folder by sender, subject, date or unread; newest first.",
     input_schema=_schema(SearchMail),
-    read_only=True,
-    destructive=False,
+    kind=Kind.READ,
+    default_roles=EVERYONE,
 )
 READ = Tool(
     name="read_mail",
     title="Read an email",
     description="Read one message: its headers, plain-text body and attachment names.",
     input_schema=_schema(ReadMail),
-    read_only=True,
-    destructive=False,
+    kind=Kind.READ,
+    default_roles=EVERYONE,
 )
 
 

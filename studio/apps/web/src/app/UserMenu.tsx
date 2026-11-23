@@ -9,11 +9,12 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@invana/ui";
-import { useAuth } from "@invana-studio/auth";
+import { useAuth, useRole } from "@invana-studio/auth";
 import { useSettingsRoute } from "@/settings/route";
 
 export function UserMenu() {
 	const { user, signOut } = useAuth();
+	const { isAdmin } = useRole();
 	const settings = useSettingsRoute();
 	if (!user) return null;
 
@@ -30,7 +31,7 @@ export function UserMenu() {
 				<DropdownMenuItem onSelect={() => settings.go("appearance")}>
 					Settings
 				</DropdownMenuItem>
-				{user.role === "admin" && (
+				{isAdmin && (
 					<DropdownMenuItem onSelect={() => settings.go("access")}>
 						Access record
 					</DropdownMenuItem>

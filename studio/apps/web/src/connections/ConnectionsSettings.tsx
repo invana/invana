@@ -13,7 +13,7 @@
  * sees the connections instead.
  */
 
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { ConnectionDetail } from "./ConnectionDetail";
 import { ConnectionForm } from "./ConnectionForm";
 import { ConnectionsSection } from "./ConnectionsSection";
@@ -27,11 +27,11 @@ export function ConnectionsSettings({
 	path: string[];
 	go: (path: string) => void;
 }) {
-	const { user } = useAuth();
+	const { isAdmin } = useRole();
 	const list = () => go("connections");
 	const open = (id: string) => go(`connections/${id}`);
 	const changes = path[0] === "new" || path[1] === "edit";
-	const [first, second] = changes && user?.role !== "admin" ? [] : path;
+	const [first, second] = changes && !isAdmin ? [] : path;
 
 	if (first === "new" && second) {
 		return <ConnectionForm kind={second} onSaved={open} onCancel={list} />;

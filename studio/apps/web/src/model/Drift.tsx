@@ -19,7 +19,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { RefreshCw } from "lucide-react";
 import { type Finding, useAdopt, useDrift, useRepair } from "./queries";
 
@@ -39,11 +39,17 @@ const KIND: Record<
 };
 
 export function Drift({ graph, model }: { graph: string; model?: string }) {
-	const { user } = useAuth();
-	const admin = user?.role === "admin";
-	const drift = useDrift(graph);
+	const { isAdmin: admin, canModel } = useRole();
+	const drift = useDrift(graph, canModel);
 	const repair = useRepair(graph);
 	const adopt = useAdopt(graph);
+
+	if (!canModel)
+		return (
+			<p className="text-muted-foreground text-sm">
+				Modellers and Admins check the database against the models.
+			</p>
+		);
 
 	if (drift.isPending)
 		return (

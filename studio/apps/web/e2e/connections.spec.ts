@@ -40,7 +40,7 @@ test("an admin connects Neo4j from the catalog, browses it, and deletes it", asy
 	await expect(settings.getByRole("button", { name })).toHaveCount(0);
 });
 
-test("a member cannot add a connection, even from its link", async ({
+test("an analyst cannot add a connection, even from its link", async ({
 	page,
 }) => {
 	await page.goto("/sign-in");

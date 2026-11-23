@@ -3,14 +3,20 @@
 A connector is opened on first use and kept, so its driver's connection pool is
 reused across requests. Editing a connection changes its ``updated_at``, and the
 next use reopens it; deleting one drops it. ``close_all`` runs at shutdown.
+
+A request reaches a connector only through ``guarded``, which checks each call
+against the caller's role and the connection's tool switches (``guard.py``).
+``get`` hands out the connector itself, for scheduled work without a caller.
 """
 
 import asyncio
 import uuid
 from datetime import datetime
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.connections import Connection, connector_kind, open_values
+from invana.backend.connectors.guard import Access, Guarded
 from invana.backend.core.secrets import SecretBox
 
 
@@ -23,7 +29,7 @@ class ConnectorPool:
         self._lock = asyncio.Lock()
 
     async def get(self, connection: Connection) -> Connector:
-        """Return the open connector for ``connection``, opening or reopening it as needed."""
+        """The open connector for ``connection``, unchecked: only for scheduled work without a caller."""
         async with self._lock:
             held = self._open.get(connection.id)
             if held is not None and held[0] == connection.updated_at:
@@ -34,6 +40,11 @@ class ConnectorPool:
             await connector.open()
             self._open[connection.id] = (connection.updated_at, connector)
             return connector
+
+    async def guarded(self, connection: Connection, principal: Principal) -> Guarded:
+        """The open connector for ``connection``, checked against ``principal``'s role on every call."""
+        connector = await self.get(connection)
+        return Guarded(connector, Access(connection.name, connection.tool_access, principal.role))
 
     async def drop(self, connection_id: uuid.UUID) -> None:
         """Close and forget the connector for ``connection_id``, if open."""

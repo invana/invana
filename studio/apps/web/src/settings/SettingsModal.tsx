@@ -5,7 +5,7 @@
  */
 
 import { NavDialog, type NavDialogGroup } from "@invana/ui";
-import { useAuth } from "@invana-studio/auth";
+import { useAuth, useRole } from "@invana-studio/auth";
 import { Database, Palette, ShieldCheck } from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
@@ -14,6 +14,7 @@ import { useSettingsRoute } from "./route";
 
 export function SettingsModal() {
 	const { user } = useAuth();
+	const { isAdmin } = useRole();
 	const settings = useSettingsRoute();
 	if (!user) return null;
 
@@ -25,7 +26,7 @@ export function SettingsModal() {
 			],
 		},
 	];
-	if (user.role === "admin") {
+	if (isAdmin) {
 		groups.push({
 			label: "Admin",
 			items: [{ key: "access", label: "Access record", icon: ShieldCheck }],

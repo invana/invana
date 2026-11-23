@@ -11,24 +11,28 @@ differs from a plain server::
     class GitHubConnector(McpConnector):
         config: GitHubSettings
 
-``auth_headers`` sends the token as ``Authorization: Bearer``; ``default_allowed``
-allows the tools the server marks read-only. An HTTP error status (a refused
+``auth_headers`` sends the token as ``Authorization: Bearer``. A tool's kind comes
+from the server's marks; its default roles from ``default_roles``: none for an
+arbitrary server, every role for a read tool when a preset sets ``trust_marks``. An HTTP error status (a refused
 token) or a protocol error is ``SourceRefused``; no answer is ``SourceUnavailable``.
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from dataclasses import replace
+from typing import Any, ClassVar
 
 import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, TextContent
+from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from invana.backend.connectors.sources.tools.base import Tool, ToolConnector, ToolContent, ToolResult, extra_headers
+from invana.backend.access.roles import EVERYONE, NOBODY, Role
+from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult, extra_headers
 from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import InvanaError, SourceRefused, SourceUnavailable
 
 TIMEOUT = 30.0  # seconds, for any one request
@@ -58,6 +62,13 @@ def _leaves(error: BaseException) -> list[BaseException]:
     return [error]
 
 
+def _kind(marks: ToolAnnotations | None) -> Kind:
+    """A tool's kind from the server's marks: destructive, read, or else a write."""
+    if marks and marks.destructive_hint:
+        return Kind.DESTRUCTIVE
+    return Kind.READ if marks and marks.read_only_hint else Kind.WRITE
+
+
 def _content(result: CallToolResult) -> list[ToolContent]:
     parts = [
         ToolContent(type="text", text=item.text)
@@ -74,6 +85,7 @@ class McpConnector(ToolConnector):
     """A remote MCP server, reached over streamable HTTP."""
 
     config: McpSettings
+    trust_marks: ClassVar[bool] = False  # a preset trusts its server's read-only marks
 
     async def open(self) -> None:
         """Nothing to start: a session is opened per read."""
@@ -130,6 +142,10 @@ class McpConnector(ToolConnector):
             return SourceRefused(f"{title} refused the request: {refused}")
         return error
 
+    def default_roles(self, tool: Tool) -> frozenset[Role]:
+        """The roles a tool starts with: every role for a read tool when ``trust_marks``, else none."""
+        return EVERYONE if self.trust_marks and tool.kind is Kind.READ else NOBODY
+
     async def version(self) -> str | None:
         async with self.session() as (_, server):
             return f"{server.name} {server.version}".strip()
@@ -142,16 +158,14 @@ class McpConnector(ToolConnector):
                 page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor) if cursor else None)
                 for tool in page.tools:
                     marks = tool.annotations
-                    found.append(
-                        Tool(
-                            name=tool.name,
-                            title=tool.title or (marks.title if marks else None),
-                            description=tool.description or "",
-                            input_schema=tool.input_schema,
-                            read_only=bool(marks and marks.read_only_hint),
-                            destructive=bool(marks and marks.destructive_hint),
-                        )
+                    offered = Tool(
+                        name=tool.name,
+                        title=tool.title or (marks.title if marks else None) or tool.name,
+                        description=tool.description or "",
+                        kind=_kind(marks),
+                        input_schema=tool.input_schema,
                     )
+                    found.append(replace(offered, default_roles=self.default_roles(offered)))
                 cursor = page.next_cursor
                 if not cursor:
                     return found

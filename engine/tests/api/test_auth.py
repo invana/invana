@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from invana.api.auth.deps import AdminPrincipal
 from invana.api.auth.routes import REFRESH_COOKIE
-from invana.backend.access.identity.models import Role
+from invana.backend.access.roles import Role
 from tests.conftest import Account
 
 
@@ -28,7 +28,7 @@ def test_sign_in_then_read_me(client: TestClient, add_user: Callable[..., Accoun
 
     assert response.status_code == 200
     assert response.json()["username"] == "ada"
-    assert response.json()["role"] == "member"
+    assert response.json()["role"] == "analyst"
 
 
 def test_wrong_password_and_unknown_user_fail_alike(client: TestClient, add_user: Callable[..., Account]) -> None:
@@ -71,14 +71,14 @@ def test_an_api_key_works_until_revoked(client: TestClient, add_user: Callable[.
     assert client.get("/api/auth/me", headers=_bearer(key)).status_code == 401
 
 
-def test_a_member_is_refused_an_admin_route(app: FastAPI, add_user: Callable[..., Account]) -> None:
+def test_an_analyst_is_refused_an_admin_route(app: FastAPI, add_user: Callable[..., Account]) -> None:
     @app.get("/admin-only")
     async def admin_only(principal: AdminPrincipal) -> str:
         return principal.username
 
-    member, admin = add_user("ada"), add_user("grace", role=Role.ADMIN)
+    analyst, admin = add_user("ada"), add_user("grace", role=Role.ADMIN)
     with TestClient(app) as client:
-        refused = client.get("/admin-only", headers=_bearer(_sign_in(client, member)))
+        refused = client.get("/admin-only", headers=_bearer(_sign_in(client, analyst)))
         allowed = client.get("/admin-only", headers=_bearer(_sign_in(client, admin)))
 
     assert refused.status_code == 403

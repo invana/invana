@@ -3,7 +3,7 @@ import { E2E_ADMIN, E2E_PASSWORD } from "./account";
 
 const MCP_URL = "http://127.0.0.1:8199/mcp";
 
-test("an admin connects an MCP server, allows a write tool, and calls a read tool", async ({
+test("an admin connects an MCP server, switches a tool on per role, tries it and returns to the defaults", async ({
 	page,
 }) => {
 	const name = `e2e-tools-${Date.now()}`;
@@ -25,11 +25,15 @@ test("an admin connects an MCP server, allows a write tool, and calls a read too
 	await expect(settings.getByRole("status")).toContainText("Connected");
 	await settings.getByRole("button", { name: "Save" }).click();
 
-	await expect(settings.getByLabel("Allow find_flight")).toBeChecked();
-	const cancel = settings.getByLabel("Allow cancel_flight");
-	await expect(cancel).not.toBeChecked();
-	await cancel.click();
-	await expect(cancel).toBeChecked();
+	const forAnalysts = settings.getByLabel("find_flight for Analysts");
+	await expect(forAnalysts).not.toBeChecked(); // an arbitrary server's tools start off
+	await expect(
+		settings.getByLabel("cancel_flight for Analysts"),
+	).toBeDisabled();
+	await settings.getByLabel("find_flight for Admins").click();
+	await expect(settings.getByLabel("find_flight for Admins")).toBeChecked();
+	await forAnalysts.click();
+	await expect(forAnalysts).toBeChecked();
 
 	await settings.getByRole("button", { name: "Try find_flight" }).click();
 	const trying = page.getByRole("dialog", { name: "Try find_flight" });
@@ -39,6 +43,9 @@ test("an admin connects an MCP server, allows a write tool, and calls a read too
 		'"to": "JFK"',
 	);
 	await trying.getByRole("button", { name: "Close" }).first().click();
+
+	await settings.getByRole("button", { name: "Back to the defaults" }).click();
+	await expect(forAnalysts).not.toBeChecked();
 
 	await settings.getByRole("button", { name: `More for ${name}` }).click();
 	await page.getByRole("menuitem", { name: "Delete" }).click();

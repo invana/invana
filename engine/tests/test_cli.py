@@ -56,15 +56,21 @@ def test_migrate_brings_the_database_to_head(on_test_database: None, database_ur
     assert asyncio.run(_current_revision(database_url)) == head
 
 
-def test_users_create_makes_a_user_who_can_sign_in(on_test_database: None, client: TestClient) -> None:
+def test_users_create_makes_a_user_who_can_sign_in_and_set_role_changes_their_role(
+    on_test_database: None, client: TestClient
+) -> None:
     result = runner.invoke(
         app,
-        ["users", "create", "--username", "Grace", "--email", "grace@example.com", "--admin"],
+        ["users", "create", "--username", "Grace", "--email", "grace@example.com", "--role", "admin"],
         input="grace-password-123\ngrace-password-123\n",
     )
+    changed = runner.invoke(app, ["users", "set-role", "--username", "grace", "--role", "modeller"])
+    unknown = runner.invoke(app, ["users", "set-role", "--username", "grace", "--role", "member"])
+
     assert result.exit_code == 0, result.output
     assert "Created admin grace." in result.stdout
-
+    assert changed.exit_code == 0 and "grace is now modeller." in changed.stdout
+    assert unknown.exit_code != 0
     response = client.post("/api/auth/login", json={"username": "grace", "password": "grace-password-123"})
     assert response.status_code == 200
-    assert response.json()["user"]["role"] == "admin"
+    assert response.json()["user"]["role"] == "modeller"

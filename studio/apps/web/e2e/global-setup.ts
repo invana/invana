@@ -1,6 +1,6 @@
 /**
- * Make sure the `e2e` member and the `e2e-admin` admin exist with a known
- * password, through the engine's own CLI; they are the only users the specs add
+ * Make sure the `e2e` analyst and the `e2e-admin` admin exist with their role
+ * and a known password, through the engine's own CLI; they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
  * (`docker compose --profile test up -d`) for the connections spec, and start
  * the engine's test MCP server on port 8199 for the tools spec; the engine must
@@ -18,7 +18,7 @@ const invana = (...args: string[]) =>
 		stdio: "pipe",
 	});
 
-function ensureUser(username: string, admin: boolean) {
+function ensureUser(username: string, role: "analyst" | "admin") {
 	try {
 		invana(
 			"users",
@@ -29,7 +29,8 @@ function ensureUser(username: string, admin: boolean) {
 			`${username}@example.com`,
 			"--password",
 			E2E_PASSWORD,
-			...(admin ? ["--admin"] : []),
+			"--role",
+			role,
 		);
 	} catch {
 		invana(
@@ -40,6 +41,7 @@ function ensureUser(username: string, admin: boolean) {
 			"--password",
 			E2E_PASSWORD,
 		);
+		invana("users", "set-role", "--username", username, "--role", role);
 	}
 }
 
@@ -76,8 +78,8 @@ function startMcpServer(): () => void {
 }
 
 export default function globalSetup() {
-	ensureUser(E2E_USER, false);
-	ensureUser(E2E_ADMIN, true);
+	ensureUser(E2E_USER, "analyst");
+	ensureUser(E2E_ADMIN, "admin");
 	seedTestGraph();
 	return startMcpServer();
 }

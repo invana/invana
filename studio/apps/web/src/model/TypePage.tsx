@@ -22,7 +22,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
+import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -102,10 +102,14 @@ function RenameDialog({
 
 export function TypePage() {
 	const { graph = "", model: modelName = "", type: key = "" } = useParams();
-	const { user } = useAuth();
+	const { isAdmin, canModel } = useRole();
 	const model = useModel(graph, modelName);
 	const draft = useDraft(graph, modelName);
-	const check = useDraftCheck(graph, modelName, Boolean(model.data?.draft));
+	const check = useDraftCheck(
+		graph,
+		modelName,
+		canModel && Boolean(model.data?.draft),
+	);
 	const [editing, setEditing] = useState<Property | null | undefined>(
 		undefined,
 	);
@@ -132,7 +136,7 @@ export function TypePage() {
 				This model has no such node type.
 			</p>
 		);
-	const editable = user?.role === "admin" && m.draft !== null;
+	const editable = isAdmin && m.draft !== null;
 	const staged = check.data?.staged ?? [];
 	const stagedOn = (property: string) =>
 		staged.find((c) => c.where === `${node.name}.${property}`);
@@ -173,7 +177,7 @@ export function TypePage() {
 							? `${check.data.issues.length} to fix`
 							: "valid"}
 					</span>
-					{user?.role === "admin" && (
+					{isAdmin && (
 						<Button size="xs" onClick={() => setPublishing(true)}>
 							Review and publish
 						</Button>

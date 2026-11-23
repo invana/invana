@@ -1,15 +1,16 @@
-"""Listing, allowing and calling a tool connection's tools, and recording each call.
+"""A connection's tools: who may call each, what it covers and uses it, and recording each call.
 
-Runs against a real MCP server the test starts (``tests/mcp_server.py``).
+Runs against a real MCP server the test starts (``tests/mcp_server.py``) and Neo4j from the compose ``test`` profile.
 """
 
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.identity.models import Role
-from tests.api.test_connections import _bearer
+from invana.backend.access.roles import Role
+from tests.api.test_connections import NEO4J, _bearer
 from tests.conftest import Account
 from tests.mcp_server import MCP_TOKEN, start_mcp_server
 
@@ -27,37 +28,61 @@ def _connect(client: TestClient, admin: dict[str, str], url: str) -> str:
     return f"/api/connections/{client.post('/api/connections', json=body, headers=admin).json()['id']}/tools"
 
 
-def test_read_tools_are_allowed_by_default_and_a_call_is_recorded_without_its_values(
+def _roles(listed: list[dict[str, Any]]) -> dict[str, list[str]]:
+    return {t["name"]: sorted(r for r, on in t["roles"].items() if on) for t in listed}
+
+
+def test_an_analyst_calls_a_tool_once_their_role_is_switched_on_and_the_call_is_recorded_without_its_values(
     flights: str, client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    analyst = _bearer(client, add_user("ada"))
     tools = _connect(client, admin, flights)
 
-    listed = client.get(tools, headers=admin).json()
-    called = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=admin)
+    listed = client.get(tools, headers=analyst).json()
+    refused = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=analyst)
+    by_analyst = client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=analyst)
+    client.patch(tools, json={"access": {"find_flight": ["analyst"]}}, headers=admin)
+    called = client.post(f"{tools}/find_flight/call", json={"code": "BA1"}, headers=analyst)
     [event] = client.get("/api/access/events", params={"action": "tool_called"}, headers=admin).json()["events"]
 
-    assert listed["defaults"] is True
-    assert {t["name"]: t["allowed"] for t in listed["tools"]} == {"find_flight": True, "cancel_flight": False}
-    assert called.status_code == 200 and called.json()["is_error"] is False
+    assert _roles(listed) == {"find_flight": [], "cancel_flight": []}  # an arbitrary server: no role by default
+    assert (refused.status_code, by_analyst.status_code, called.status_code) == (403, 403, 200)
     assert event["detail"] == {"connection": "flights", "tool": "find_flight", "argument_keys": ["code"], "ok": True}
     assert "BA1" not in str(event)
 
 
-def test_a_tool_not_allowed_is_refused_until_an_admin_allows_it(
+def test_a_destructive_tool_is_for_admins_at_most_and_switches_return_to_their_defaults(
     flights: str, client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    member = _bearer(client, add_user("ada"))
+    analyst = _bearer(client, add_user("ada"))
     tools = _connect(client, admin, flights)
 
-    refused = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=admin)
-    by_member = client.patch(tools, json={"allowed": ["cancel_flight"]}, headers=member)
-    unknown = client.patch(tools, json={"allowed": ["nosuch"]}, headers=admin)
-    allowed = client.patch(tools, json={"allowed": ["cancel_flight"]}, headers=admin).json()
-    called = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=admin)
+    unknown = client.patch(tools, json={"access": {"nosuch": ["admin"]}}, headers=admin)
+    switched = client.patch(tools, json={"access": {"cancel_flight": ["analyst", "admin"]}}, headers=admin).json()
+    by_analyst = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=analyst)
+    by_admin = client.post(f"{tools}/cancel_flight/call", json={"code": "BA1"}, headers=admin)
+    reset = client.patch(tools, json={"access": None}, headers=admin).json()
 
-    assert (refused.status_code, by_member.status_code, unknown.status_code) == (403, 403, 422)
-    assert allowed["defaults"] is False
-    assert {t["name"]: t["allowed"] for t in allowed["tools"]} == {"find_flight": False, "cancel_flight": True}
-    assert called.status_code == 200
+    assert unknown.status_code == 422
+    assert _roles(switched)["cancel_flight"] == ["admin"]
+    assert (by_analyst.status_code, by_admin.status_code) == (403, 200)
+    assert all(t["defaults"] for t in reset) and _roles(reset)["cancel_flight"] == []
+
+
+def test_a_graph_lists_its_tools_with_what_each_covers_and_the_features_using_it(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
+
+    listed = {t["name"]: t for t in client.get(f"/api/connections/{created.json()['id']}/tools", headers=admin).json()}
+    schema = listed["read_schema"]
+    drift = next(u for u in schema["used_by"] if u["feature"] == "drift")
+
+    assert _roles(list(listed.values()))["profile_data"] == ["admin", "modeller"]
+    assert schema["covers"] == [
+        {"method": "schema", "summary": "Every node label and relationship type, with counts and property keys."}
+    ]
+    assert sorted(drift["also_needs"]) == ["list_indexes", "profile_data"]
