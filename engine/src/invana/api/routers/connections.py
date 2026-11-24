@@ -583,7 +583,7 @@ class ToolOut(BaseModel):
     title: str
     description: str
     kind: Kind  # the verb: read, create, update or delete
-    destructive: bool  # cannot be put back: admins at most
+    destructive: bool  # says it cannot be put back: a warning, not a limit
     roles: ToolRoles
     defaults: bool  # no stored switches: its roles are its defaults
     by_name: bool  # called through POST …/tools/{name}/call

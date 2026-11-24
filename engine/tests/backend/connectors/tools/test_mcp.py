@@ -32,7 +32,7 @@ def test_lists_marks_and_calls_the_tools(mcp_server: McpTestServer) -> None:
     assert check.ok and check.version == "flights 1.0.0"
     assert {t.name: (t.kind, t.destructive, t.default_roles) for t in tools} == {
         "find_flight": (Kind.READ, False, NOBODY),  # an arbitrary server's marks are not trusted
-        "cancel_flight": (Kind.DELETE, True, NOBODY),
+        "cancel_flight": (Kind.UPDATE, True, NOBODY),  # destructive: a warning
     }
     assert not result.is_error
     assert next(c.data for c in result.content if c.type == "json") == {"code": "BA1", "from": "LHR", "to": "JFK"}

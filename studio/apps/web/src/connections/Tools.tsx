@@ -1,7 +1,7 @@
 /**
  * A connection's tools: each with its verb (Read, Create, Update, Delete) and a
- * switch per role (Analyst, Modeller, Admin), which admins change; a destructive
- * tool is for Admins only.
+ * switch per role (Analyst, Modeller, Admin), which admins change; a tool that
+ * says it cannot be undone carries a Destructive warning.
  * A row opens to what the tool covers on the connector and the features that
  * use it. A tool called by name has Try, for a role it allows, which calls it
  * from a form built from its input schema and shows the result. The engine
@@ -391,7 +391,12 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 														{KINDS[tool.kind].text}
 													</Badge>
 													{tool.destructive && (
-														<Badge tone="destructive">Destructive</Badge>
+														<Badge
+															tone="destructive"
+															title="This tool says what it does cannot be undone"
+														>
+															Destructive
+														</Badge>
 													)}
 												</div>
 											</TableCell>
@@ -400,11 +405,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 													<Switch
 														aria-label={`${tool.title} for ${r.title}`}
 														checked={tool.roles[r.role]}
-														disabled={
-															!admin ||
-															access.isPending ||
-															(tool.destructive && r.role !== "admin")
-														}
+														disabled={!admin || access.isPending}
 														onCheckedChange={(on) => toggle(tool, r.role, on)}
 													/>
 												</TableCell>
@@ -437,8 +438,8 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 					</Table>
 				)}
 				<p className="text-muted-foreground">
-					A tool with every switch off cannot be called. Destructive tools can
-					be allowed for Admins only.
+					A tool with every switch off cannot be called. Destructive marks a
+					tool that says what it does cannot be undone.
 				</p>
 			</CardContent>
 			{trying && <Try id={id} tool={trying} onClose={() => setTrying(null)} />}

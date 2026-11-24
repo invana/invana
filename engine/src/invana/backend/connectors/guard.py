@@ -9,7 +9,7 @@ switches. Each call through it is checked before it runs::
     await graph.run("MATCH ...")    # no tool: PermissionDenied, even for an admin
 
 Calls a connector makes on itself go to the real object and are not checked
-again. A destructive tool is allowed for admins at most. A feature checks all
+again. A feature checks all
 its tools before it starts (``require_all``), and while it runs a tool it did
 not declare is refused with ``UndeclaredTool``. A ``per_run`` tool is declared
 but checked only when the run asks for it, before it is called::
@@ -90,8 +90,8 @@ class Access:
             raise PermissionDenied(f"{llm} is not allowed for {self.role} on {self.connection_name!r}.")
 
     def roles_for(self, t: Tool) -> frozenset[Role]:
-        """The roles allowed to call ``t``: its stored switches, else its defaults; admins at most if destructive."""
-        return allowed_roles(self.stored.get(t.name), t.default_roles, admin_only=t.destructive)
+        """The roles allowed to call ``t``: its stored switches, else its defaults."""
+        return allowed_roles(self.stored.get(t.name), t.default_roles)
 
     def allows(self, t: Tool) -> bool:
         """Whether the caller's role may call ``t`` here."""

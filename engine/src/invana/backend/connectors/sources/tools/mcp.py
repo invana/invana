@@ -62,16 +62,14 @@ def _leaves(error: BaseException) -> list[BaseException]:
 
 
 def _kind(marks: ToolAnnotations | None) -> tuple[Kind, bool]:
-    """A tool's verb, and whether it is destructive, from the server's marks.
+    """A tool's verb, and whether it warns it is destructive, from the server's marks.
 
-    A read-only mark is ``read``; a destructive mark is ``delete`` and destructive; anything else is ``update``,
-    as the server does not say whether it creates or changes.
+    A read-only mark is ``read``; anything else is ``update``, as the server does not say whether it creates,
+    changes or deletes. A destructive mark is kept as a warning.
     """
     if marks and marks.read_only_hint:
         return Kind.READ, False
-    if marks and marks.destructive_hint:
-        return Kind.DELETE, True
-    return Kind.UPDATE, False
+    return Kind.UPDATE, bool(marks and marks.destructive_hint)
 
 
 def _content(result: CallToolResult) -> list[ToolContent]:

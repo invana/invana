@@ -58,7 +58,7 @@ def test_an_analyst_calls_a_tool_once_their_role_is_switched_on_and_the_call_is_
     assert changed["by"] == "grace"
 
 
-def test_a_destructive_tool_is_for_admins_at_most_and_switches_return_to_their_defaults(
+def test_a_destructive_tool_is_switched_like_any_other_and_switches_return_to_their_defaults(
     flights: str, client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     admin = _bearer(client, add_user("grace", role=Role.ADMIN))
@@ -74,8 +74,9 @@ def test_a_destructive_tool_is_for_admins_at_most_and_switches_return_to_their_d
     reset = client.patch(tools, json={"access": None}, headers=admin).json()["tools"]
 
     assert unknown.status_code == 422
-    assert _roles(switched)["cancel_flight"] == ["admin"]
-    assert (by_analyst.status_code, by_admin.status_code) == (403, 200)
+    assert next(t for t in switched if t["name"] == "cancel_flight")["destructive"] is True
+    assert _roles(switched)["cancel_flight"] == ["admin", "analyst"]
+    assert (by_analyst.status_code, by_admin.status_code) == (200, 200)
     assert all(t["defaults"] for t in reset) and _roles(reset)["cancel_flight"] == []
 
 

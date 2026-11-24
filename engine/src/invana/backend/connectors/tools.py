@@ -14,7 +14,7 @@ A label changes nothing about the method; ``tool_of`` finds it up the class chai
 so a protocol base or a vendor that overrides ``schema`` keeps its tool without a
 label of its own. A tool connector's ``call(name, ...)`` is labelled by its
 argument (``by_name``). A tool is one verb (``Kind``) on one resource; one that
-cannot be put back is ``destructive``, which caps it at admins.
+says it cannot be put back is marked ``destructive``, a warning shown beside its switches.
 
 A feature that calls a connection declares the tools it needs, and its function
 is marked so they are all checked before it starts::
@@ -69,7 +69,7 @@ class Tool:
     description: str
     kind: Kind
     default_roles: frozenset[Role] = field(default=NOBODY)
-    destructive: bool = False  # cannot be put back; admins at most, whatever is stored
+    destructive: bool = False  # says it cannot be put back: a warning, not a limit
     needs: Capability | None = None  # a connector without it does not offer the tool
     input_schema: dict[str, Any] | None = None  # for a tool called by name
     dataset_arg: str | None = None  # the argument naming the dataset it reads; recorded with each call
