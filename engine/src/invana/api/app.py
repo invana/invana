@@ -19,7 +19,7 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import access, connections, graphs, health, llms, ontology, sign_in, storage
+from invana.api.routers import access, connections, graphdata, graphs, health, llms, ontology, sign_in, storage
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
@@ -37,6 +37,17 @@ from invana.backend.graphdata.run import stop_loads, sweep_interrupted
 log = get_logger(__name__)
 
 
+async def _sweep_loads(database: Database) -> None:
+    """End the loads a stopped engine left running; a database not up yet is reported by readiness instead."""
+    try:
+        async with database.session() as session:
+            ended = await sweep_interrupted(session)
+        if ended:
+            log.warning("loads_interrupted", loads=ended)
+    except (SQLAlchemyError, OSError) as error:
+        log.warning("loads_not_swept", error=str(error))
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app for ``settings``, or for the process settings when None."""
     settings = settings or get_settings()
@@ -48,13 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
-        try:
-            async with database.session() as session:
-                ended = await sweep_interrupted(session)
-            if ended:
-                log.warning("loads_interrupted", loads=ended)
-        except (SQLAlchemyError, OSError) as error:  # a database not up yet: readiness reports it
-            log.warning("loads_not_swept", error=str(error))
+        await _sweep_loads(database)
         if settings.env is not Environment.TEST:  # tests start apps on purpose-built data; they call it directly
             try:
                 async with database.session() as session:
@@ -105,5 +110,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(storage.router)
     app.include_router(graphs.router)
     app.include_router(ontology.router)
+    app.include_router(graphdata.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

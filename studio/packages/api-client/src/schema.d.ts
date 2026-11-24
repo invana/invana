@@ -1539,6 +1539,318 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/loads/upload": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Upload
+		 * @description A draft load of the file in the body (CSV, JSON or JSON Lines), kept in storage; its suggested mapping.
+		 */
+		post: operations["upload_api_graphs__graph__loads_upload_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Loads
+		 * @description The Graph's loads, newest first; ``model``, ``type`` and ``by`` (a username) are names.
+		 */
+		get: operations["loads_api_graphs__graph__loads_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description A draft load of a connection's dataset; its mapping, as given or suggested.
+		 */
+		post: operations["create_api_graphs__graph__loads_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/summary": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Summary
+		 * @description The Loads tiles: what loads made since ``since`` did (the last seven days when not given).
+		 */
+		get: operations["summary_api_graphs__graph__loads_summary_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One Load
+		 * @description One load, with its ``progress`` while it runs.
+		 */
+		get: operations["one_load_api_graphs__graph__loads__load_id__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Discard
+		 * @description Drop a draft and its upload.
+		 */
+		delete: operations["discard_api_graphs__graph__loads__load_id__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Remap
+		 * @description Change a draft's mapping; its preview is cleared.
+		 */
+		patch: operations["remap_api_graphs__graph__loads__load_id__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/preview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Preview
+		 * @description What the load would write, every row checked; nothing written.
+		 */
+		post: operations["preview_api_graphs__graph__loads__load_id__preview_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/run": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Run
+		 * @description Start writing the draft; it answers at once, ``running``.
+		 */
+		post: operations["run_api_graphs__graph__loads__load_id__run_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/changes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Changes
+		 * @description The values the load wrote, each with the value before it, in write order.
+		 */
+		get: operations["changes_api_graphs__graph__loads__load_id__changes_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/refusals": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Refusals
+		 * @description Why each refused row was kept out, in row order.
+		 */
+		get: operations["refusals_api_graphs__graph__loads__load_id__refusals_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/refusals.csv": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Refusals File
+		 * @description The refused rows as CSV, with a ``reason`` column, to fix and load again.
+		 */
+		get: operations["refusals_file_api_graphs__graph__loads__load_id__refusals_csv_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/file": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The File
+		 * @description The file an upload load read, through storage as the person acting.
+		 */
+		get: operations["the_file_api_graphs__graph__loads__load_id__file_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/undo/preview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Undo Preview
+		 * @description What undoing the load would do, read against the graph now; nothing changes.
+		 */
+		get: operations["undo_preview_api_graphs__graph__loads__load_id__undo_preview_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/loads/{load_id}/undo": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Undo
+		 * @description Start undoing the load; it answers at once with the undo load, ``running``.
+		 */
+		post: operations["undo_api_graphs__graph__loads__load_id__undo_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Records
+		 * @description A type's records in key order, inside ``world``, with the total; ``where`` is ``property:value``, repeated.
+		 */
+		get: operations["records_api_graphs__graph__models__model__types__type__records_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Record
+		 * @description One record by its key: its values with who wrote each, its provenance and its edges.
+		 */
+		get: operations["record_api_graphs__graph__models__model__types__type__records__key__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}/history": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * History
+		 * @description Every load's write to the record, newest first.
+		 */
+		get: operations["history_api_graphs__graph__models__model__types__type__records__key__history_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1735,26 +2047,51 @@ export interface components {
 			| "tools"
 			| "llm-provider";
 		/**
-		 * Change
-		 * @description One difference between two versions.
+		 * ChangeRow
+		 * @description One value a load wrote, with the value before it and the later write that replaced it, if any.
 		 */
-		Change: {
-			/**
-			 * Kind
-			 * @enum {string}
-			 */
-			kind: "added" | "changed" | "removed";
-			/**
-			 * Target
-			 * @enum {string}
-			 */
-			target: "node_type" | "edge_type" | "property";
-			/** Where */
-			where: string;
+		ChangeRow: {
+			/** Id */
+			id: number;
+			/** Record Key */
+			record_key: string;
+			kind: components["schemas"]["RecordKind"];
+			/** Property */
+			property: string;
 			/** Before */
-			before?: string | null;
+			before: unknown;
 			/** After */
-			after?: string | null;
+			after: unknown;
+			since: components["schemas"]["LoadRef"] | null;
+		};
+		/**
+		 * ChangesPage
+		 * @description A page of a load's changes, in write order.
+		 */
+		ChangesPage: {
+			/** Changes */
+			changes: components["schemas"]["ChangeRow"][];
+			/** Next */
+			next: number | null;
+		};
+		/**
+		 * ColumnFit
+		 * @description How one source column reads as the property it is mapped to.
+		 */
+		ColumnFit: {
+			/** Column */
+			column: string;
+			/** Property */
+			property: string | null;
+			range: components["schemas"]["Range"] | null;
+			/** Sample */
+			sample: unknown[];
+			/** Fits */
+			fits: number;
+			/** Refused */
+			refused: {
+				[key: string]: number;
+			};
 		};
 		/**
 		 * Compiled
@@ -2044,7 +2381,7 @@ export interface components {
 			/** Number */
 			number: number;
 			/** Staged */
-			staged: components["schemas"]["Change"][];
+			staged: components["schemas"]["invana__backend__ontology__models__diff__Change"][];
 			/** Issues */
 			issues: components["schemas"]["Issue"][];
 			indexes: components["schemas"]["IndexPlan"];
@@ -2245,6 +2582,12 @@ export interface components {
 			/** Caption */
 			caption?: string | null;
 		};
+		/**
+		 * FileFormat
+		 * @description An uploaded file's format.
+		 * @enum {string}
+		 */
+		FileFormat: "csv" | "json" | "jsonl";
 		/**
 		 * Filter
 		 * @description A condition on one property, by its model name.
@@ -2520,6 +2863,12 @@ export interface components {
 			type: string;
 		};
 		/**
+		 * How
+		 * @description Where a load's rows come from.
+		 * @enum {string}
+		 */
+		How: "upload" | "connection" | "hand" | "undo";
+		/**
 		 * IndexChoice
 		 * @description The index a property asks for; created in the database on publish.
 		 * @enum {string}
@@ -2681,6 +3030,201 @@ export interface components {
 			in_use: boolean;
 			/** Roles */
 			roles?: components["schemas"]["Role"][] | null;
+		};
+		/**
+		 * LoadIn
+		 * @description A load from a connection's dataset.
+		 */
+		LoadIn: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			source: components["schemas"]["SourceIn"];
+			mapping?: components["schemas"]["Mapping"] | null;
+		};
+		/**
+		 * LoadOut
+		 * @description A load: what it reads, where it writes, how far it got and what it did.
+		 */
+		LoadOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			type_kind: components["schemas"]["TypeKind"];
+			/** Version */
+			version: number;
+			how: components["schemas"]["How"];
+			/** Source */
+			source: string;
+			/** Connection Id */
+			connection_id: string | null;
+			/** Dataset */
+			dataset: string | null;
+			/** File Bytes */
+			file_bytes: number | null;
+			file_format: components["schemas"]["FileFormat"] | null;
+			/** Columns */
+			columns: string[];
+			mapping: components["schemas"]["Mapping"];
+			state: components["schemas"]["LoadState"];
+			/** Rows */
+			rows: number | null;
+			/** Progress */
+			progress: number;
+			/** Created */
+			created: number;
+			/** Updated */
+			updated: number;
+			/** Unchanged */
+			unchanged: number;
+			/** Values Changed */
+			values_changed: number;
+			/** Refused */
+			refused: number;
+			/** Removed */
+			removed: number;
+			/** Restored */
+			restored: number;
+			/** Kept */
+			kept: number;
+			/** Preview */
+			preview: {
+				[key: string]: unknown;
+			} | null;
+			/** Steps */
+			steps: {
+				[key: string]: unknown;
+			}[];
+			/** Undo Of */
+			undo_of: string | null;
+			/** Error */
+			error: string | null;
+			/** By */
+			by: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Started At */
+			started_at: string | null;
+			/** Finished At */
+			finished_at: string | null;
+		};
+		/**
+		 * LoadPreview
+		 * @description What a load would write; nothing is written.
+		 */
+		LoadPreview: {
+			/** Rows */
+			rows: number;
+			/** Created */
+			created: number;
+			/** Updated */
+			updated: number;
+			/** Unchanged */
+			unchanged: number;
+			/** Values Changed */
+			values_changed: number;
+			/** Refused */
+			refused: number;
+			/** Columns */
+			columns: components["schemas"]["ColumnFit"][];
+			/** Refusals */
+			refusals: components["schemas"]["invana__backend__graphdata__check__Refusal"][];
+		};
+		/**
+		 * LoadRef
+		 * @description The load behind a value or a record: what it was, who ran it and when.
+		 */
+		LoadRef: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			how: components["schemas"]["How"];
+			/** Source */
+			source: string;
+			/** By */
+			by: string | null;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+		};
+		/**
+		 * LoadState
+		 * @description Where a load is in its life.
+		 * @enum {string}
+		 */
+		LoadState: "draft" | "running" | "written" | "partly" | "failed" | "undone";
+		/**
+		 * LoadsPage
+		 * @description A page of loads, newest first.
+		 */
+		LoadsPage: {
+			/** Loads */
+			loads: components["schemas"]["LoadOut"][];
+			/** Next */
+			next: string | null;
+		};
+		/**
+		 * LoadsSummary
+		 * @description The Loads tiles: what loads did since a moment.
+		 */
+		LoadsSummary: {
+			/** Loads */
+			loads: number;
+			/** Running */
+			running: number;
+			/** Records Written */
+			records_written: number;
+			/** Rows Refused */
+			rows_refused: number;
+			/** Loads With Refusals */
+			loads_with_refusals: number;
+			/** Last */
+			last: string | null;
+		};
+		/**
+		 * Mapping
+		 * @description Which source column feeds which property.
+		 */
+		Mapping: {
+			/**
+			 * Columns
+			 * @default {}
+			 */
+			columns: {
+				[key: string]: string | null;
+			};
+			/** Source */
+			source?: string | null;
+			/** Target */
+			target?: string | null;
+			/**
+			 * Points
+			 * @default {}
+			 */
+			points: {
+				[key: string]: [string, string];
+			};
+		};
+		/**
+		 * MappingIn
+		 * @description A draft's new mapping.
+		 */
+		MappingIn: {
+			mapping: components["schemas"]["Mapping"];
 		};
 		/**
 		 * Message
@@ -3053,6 +3597,24 @@ export interface components {
 			| "anthropic"
 			| "claude-agent";
 		/**
+		 * Provenance
+		 * @description The ``_inv_*`` stamp of the load that last wrote the record.
+		 */
+		Provenance: {
+			/** Model Id */
+			model_id?: string | null;
+			/** Version */
+			version?: number | null;
+			/** Load Id */
+			load_id?: string | null;
+			/** Source */
+			source?: string | null;
+			/** Row */
+			row?: number | null;
+			/** Written At */
+			written_at?: string | null;
+		};
+		/**
 		 * PublishIn
 		 * @description How to publish the draft.
 		 */
@@ -3187,21 +3749,125 @@ export interface components {
 			reason: string;
 		};
 		/**
-		 * Refusal
-		 * @description A call the guard turned away.
+		 * Record
+		 * @description One record: its values with who wrote each, its provenance, and its edges counted.
 		 */
-		Refusal: {
+		Record: {
+			/** Key */
+			key: unknown;
+			/** Values */
+			values: components["schemas"]["RecordValue"][];
+			provenance: components["schemas"]["Provenance"] | null;
+			/** Edges */
+			edges: components["schemas"]["RecordEdges"][];
+		};
+		/**
+		 * RecordEdges
+		 * @description How many edges of one type a record has in one direction, by model names.
+		 */
+		RecordEdges: {
+			/** Type */
+			type: string;
+			/** Direction */
+			direction: string;
+			/** Other */
+			other: string;
+			/** Count */
+			count: number;
+		};
+		/**
+		 * RecordEvent
+		 * @description One load's write to the record.
+		 */
+		RecordEvent: {
+			/** Id */
+			id: number;
+			load: components["schemas"]["LoadRef"];
+			kind: components["schemas"]["RecordKind"];
+			/** Changes */
+			changes: components["schemas"]["invana__backend__graphdata__records__Change"][];
+		};
+		/**
+		 * RecordKind
+		 * @description What a load did to one record.
+		 * @enum {string}
+		 */
+		RecordKind: "created" | "updated" | "removed" | "restored";
+		/**
+		 * RecordPage
+		 * @description A page of a type's records in key order.
+		 */
+		RecordPage: {
+			/** Records */
+			records: components["schemas"]["RecordRow"][];
+			/** Total */
+			total: number;
 			/**
-			 * At
+			 * Counted At
 			 * Format: date-time
 			 */
-			at: string;
-			/** Who */
-			who: string;
-			/** Tool */
-			tool: string;
-			/** Why */
-			why: string;
+			counted_at: string;
+			/** Next */
+			next: unknown | null;
+			/** Previous */
+			previous: unknown | null;
+		};
+		/**
+		 * RecordRow
+		 * @description One record in a list: its key, its values by property name, and the load that last stamped it.
+		 */
+		RecordRow: {
+			/** Key */
+			key: unknown;
+			/** Values */
+			values: {
+				[key: string]: unknown;
+			};
+			source: components["schemas"]["LoadRef"] | null;
+		};
+		/**
+		 * RecordValue
+		 * @description One value of a record.
+		 */
+		RecordValue: {
+			/** Property */
+			property: string;
+			range: components["schemas"]["Range"];
+			/** Value */
+			value: unknown;
+			written_by: components["schemas"]["LoadRef"] | null;
+		};
+		/**
+		 * RefusalRow
+		 * @description One reason a row was kept out.
+		 */
+		RefusalRow: {
+			/** Id */
+			id: number;
+			/** Row */
+			row: number;
+			/** Record Key */
+			record_key: string | null;
+			/** Property */
+			property: string | null;
+			/** Code */
+			code: string;
+			/** Message */
+			message: string;
+			/** Values */
+			values: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * RefusalsPage
+		 * @description A page of a load's refusals, in row order.
+		 */
+		RefusalsPage: {
+			/** Refusals */
+			refusals: components["schemas"]["RefusalRow"][];
+			/** Next */
+			next: number | null;
 		};
 		/**
 		 * RepairOut
@@ -3310,6 +3976,16 @@ export interface components {
 		SignOutOut: {
 			/** Revoked */
 			revoked: boolean;
+		};
+		/**
+		 * SourceIn
+		 * @description A connection's dataset to load.
+		 */
+		SourceIn: {
+			/** Connection */
+			connection: string;
+			/** Dataset */
+			dataset: string;
 		};
 		/**
 		 * Start
@@ -3748,6 +4424,26 @@ export interface components {
 			};
 		};
 		/**
+		 * TypeKind
+		 * @description What a load writes into.
+		 * @enum {string}
+		 */
+		TypeKind: "node" | "edge";
+		/**
+		 * UndoPreview
+		 * @description What an undo would do; nothing changes.
+		 */
+		UndoPreview: {
+			/** Removed */
+			removed: number;
+			/** Edges Removed */
+			edges_removed: number;
+			/** Restored */
+			restored: number;
+			/** Kept */
+			kept: number;
+		};
+		/**
 		 * Usage
 		 * @description One connection's use between ``start`` and ``end``, both UTC days, inclusive.
 		 */
@@ -3789,7 +4485,7 @@ export interface components {
 			/** By Llm */
 			by_llm: components["schemas"]["Ranked"][] | null;
 			/** Latest Refused */
-			latest_refused: components["schemas"]["Refusal"][];
+			latest_refused: components["schemas"]["invana__backend__connectors__usage__Refusal"][];
 		};
 		/**
 		 * UsageList
@@ -4051,6 +4747,77 @@ export interface components {
 			 * Format: date-time
 			 */
 			updated_at: string;
+		};
+		/**
+		 * Refusal
+		 * @description A call the guard turned away.
+		 */
+		invana__backend__connectors__usage__Refusal: {
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+			/** Who */
+			who: string;
+			/** Tool */
+			tool: string;
+			/** Why */
+			why: string;
+		};
+		/**
+		 * Refusal
+		 * @description Why one row is kept out.
+		 */
+		invana__backend__graphdata__check__Refusal: {
+			/** Row */
+			row: number;
+			/** Record Key */
+			record_key: string | null;
+			/** Property */
+			property: string | null;
+			/** Code */
+			code: string;
+			/** Message */
+			message: string;
+			/** Values */
+			values: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * Change
+		 * @description One value a load changed on the record.
+		 */
+		invana__backend__graphdata__records__Change: {
+			/** Property */
+			property: string;
+			/** Before */
+			before: unknown;
+			/** After */
+			after: unknown;
+		};
+		/**
+		 * Change
+		 * @description One difference between two versions.
+		 */
+		invana__backend__ontology__models__diff__Change: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "added" | "changed" | "removed";
+			/**
+			 * Target
+			 * @enum {string}
+			 */
+			target: "node_type" | "edge_type" | "property";
+			/** Where */
+			where: string;
+			/** Before */
+			before?: string | null;
+			/** After */
+			after?: string | null;
 		};
 	};
 	responses: never;
@@ -5893,7 +6660,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["Change"][];
+					"application/json": components["schemas"]["invana__backend__ontology__models__diff__Change"][];
 				};
 			};
 			/** @description Validation Error */
@@ -7102,6 +7869,624 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["QueryLog"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	upload_api_graphs__graph__loads_upload_post: {
+		parameters: {
+			query: {
+				model: string;
+				type: string;
+				name: string;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/octet-stream": string;
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	loads_api_graphs__graph__loads_get: {
+		parameters: {
+			query?: {
+				model?: string | null;
+				type?: string | null;
+				by?: string | null;
+				state?: components["schemas"]["LoadState"] | null;
+				q?: string | null;
+				after?: string | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadsPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_api_graphs__graph__loads_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["LoadIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	summary_api_graphs__graph__loads_summary_get: {
+		parameters: {
+			query?: {
+				since?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadsSummary"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_load_api_graphs__graph__loads__load_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	discard_api_graphs__graph__loads__load_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remap_api_graphs__graph__loads__load_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MappingIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	preview_api_graphs__graph__loads__load_id__preview_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadPreview"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	run_api_graphs__graph__loads__load_id__run_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	changes_api_graphs__graph__loads__load_id__changes_get: {
+		parameters: {
+			query?: {
+				q?: string | null;
+				kind?: components["schemas"]["RecordKind"] | null;
+				property?: string | null;
+				after?: number | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ChangesPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	refusals_api_graphs__graph__loads__load_id__refusals_get: {
+		parameters: {
+			query?: {
+				after?: number | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RefusalsPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	refusals_file_api_graphs__graph__loads__load_id__refusals_csv_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	the_file_api_graphs__graph__loads__load_id__file_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	undo_preview_api_graphs__graph__loads__load_id__undo_preview_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["UndoPreview"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	undo_api_graphs__graph__loads__load_id__undo_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				load_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	records_api_graphs__graph__models__model__types__type__records_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+				where?: string[];
+				q?: string | null;
+				after?: string | null;
+				before?: string | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RecordPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	record_api_graphs__graph__models__model__types__type__records__key__get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Record"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	history_api_graphs__graph__models__model__types__type__records__key__history_get: {
+		parameters: {
+			query?: {
+				after?: number | null;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RecordEvent"][];
 				};
 			};
 			/** @description Validation Error */

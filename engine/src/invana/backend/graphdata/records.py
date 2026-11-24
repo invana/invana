@@ -175,7 +175,7 @@ def _values(ws: WorldScope, t: _Type, raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-async def _loads(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, LoadRef]:
+async def load_refs(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, LoadRef]:
     """The loads ``ids`` names, with who ran each."""
     if not ids:
         return {}
@@ -255,7 +255,7 @@ async def _list(
     backward = before is not None and after is None
     page = (found[-limit:] if more else found) if backward else found[:limit]
     total = await g.count_records(t.scoped.db, t.key.db_key, filters, scope=scope, search=search)
-    sources = await _loads(
+    sources = await load_refs(
         acting.session, {u for n in page if (u := _uuid(n.properties.get("_inv_load_id"))) is not None}
     )
     rows = [
@@ -319,7 +319,7 @@ async def _written_by(session: AsyncSession, graph: Graph, t: _Type, record_key:
         .order_by(LoadChange.property, LoadChange.id.desc())
     )
     last: dict[str, uuid.UUID] = dict(rows.all())
-    loads = await _loads(session, set(last.values()))
+    loads = await load_refs(session, set(last.values()))
     return {name: loads[load_id] for name, load_id in last.items() if load_id in loads}
 
 
@@ -425,7 +425,7 @@ async def _history(
             changes[c.load_id].append(
                 Change(property=c.property, before=before, after=_guarded(ws, t, c.property, c.after)[1])
             )
-    loads = await _loads(session, {r.load_id for r in records})
+    loads = await load_refs(session, {r.load_id for r in records})
     return [
         RecordEvent(id=r.id, load=loads[r.load_id], kind=r.kind, changes=changes[r.load_id])
         for r in records

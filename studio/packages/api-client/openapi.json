@@ -3064,7 +3064,7 @@
 								"schema": {
 									"type": "array",
 									"items": {
-										"$ref": "#/components/schemas/Change"
+										"$ref": "#/components/schemas/invana__backend__ontology__models__diff__Change"
 									},
 									"title": "Response Version Diff Api Graphs  Graph  Models  Model  Versions  Number  Diff Get"
 								}
@@ -5207,6 +5207,1414 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/loads/upload": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Upload",
+				"description": "A draft load of the file in the body (CSV, JSON or JSON Lines), kept in storage; its suggested mapping.",
+				"operationId": "upload_api_graphs__graph__loads_upload_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					},
+					{
+						"name": "name",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/octet-stream": {
+							"schema": {
+								"type": "string",
+								"format": "binary"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Create",
+				"description": "A draft load of a connection's dataset; its mapping, as given or suggested.",
+				"operationId": "create_api_graphs__graph__loads_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LoadIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Loads",
+				"description": "The Graph's loads, newest first; ``model``, ``type`` and ``by`` (a username) are names.",
+				"operationId": "loads_api_graphs__graph__loads_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Type"
+						}
+					},
+					{
+						"name": "by",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "By"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/LoadState"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "State"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Q"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "After"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadsPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/summary": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Summary",
+				"description": "The Loads tiles: what loads made since ``since`` did (the last seven days when not given).",
+				"operationId": "summary_api_graphs__graph__loads_summary_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "since",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Since"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadsSummary"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "One Load",
+				"description": "One load, with its ``progress`` while it runs.",
+				"operationId": "one_load_api_graphs__graph__loads__load_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": ["graph data"],
+				"summary": "Remap",
+				"description": "Change a draft's mapping; its preview is cleared.",
+				"operationId": "remap_api_graphs__graph__loads__load_id__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MappingIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["graph data"],
+				"summary": "Discard",
+				"description": "Drop a draft and its upload.",
+				"operationId": "discard_api_graphs__graph__loads__load_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/preview": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Preview",
+				"description": "What the load would write, every row checked; nothing written.",
+				"operationId": "preview_api_graphs__graph__loads__load_id__preview_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadPreview"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/run": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Run",
+				"description": "Start writing the draft; it answers at once, ``running``.",
+				"operationId": "run_api_graphs__graph__loads__load_id__run_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/changes": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Changes",
+				"description": "The values the load wrote, each with the value before it, in write order.",
+				"operationId": "changes_api_graphs__graph__loads__load_id__changes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Q"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/RecordKind"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Kind"
+						}
+					},
+					{
+						"name": "property",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Property"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "After"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChangesPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/refusals": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Refusals",
+				"description": "Why each refused row was kept out, in row order.",
+				"operationId": "refusals_api_graphs__graph__loads__load_id__refusals_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "After"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RefusalsPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/refusals.csv": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Refusals File",
+				"description": "The refused rows as CSV, with a ``reason`` column, to fix and load again.",
+				"operationId": "refusals_file_api_graphs__graph__loads__load_id__refusals_csv_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/file": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "The File",
+				"description": "The file an upload load read, through storage as the person acting.",
+				"operationId": "the_file_api_graphs__graph__loads__load_id__file_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/undo/preview": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Undo Preview",
+				"description": "What undoing the load would do, read against the graph now; nothing changes.",
+				"operationId": "undo_preview_api_graphs__graph__loads__load_id__undo_preview_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UndoPreview"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/loads/{load_id}/undo": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Undo",
+				"description": "Start undoing the load; it answers at once with the undo load, ``running``.",
+				"operationId": "undo_api_graphs__graph__loads__load_id__undo_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "load_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Load Id"
+						}
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Records",
+				"description": "A type's records in key order, inside ``world``, with the total; ``where`` is ``property:value``, repeated.",
+				"operationId": "records_api_graphs__graph__models__model__types__type__records_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					},
+					{
+						"name": "where",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"default": [],
+							"title": "Where"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Q"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "After"
+						}
+					},
+					{
+						"name": "before",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Before"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RecordPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Record",
+				"description": "One record by its key: its values with who wrote each, its provenance and its edges.",
+				"operationId": "record_api_graphs__graph__models__model__types__type__records__key__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Key"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Record"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}/history": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "History",
+				"description": "Every load's write to the record, newest first.",
+				"operationId": "history_api_graphs__graph__models__model__types__type__records__key__history_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Key"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "After"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/RecordEvent"
+									},
+									"title": "Response History Api Graphs  Graph  Models  Model  Types  Type  Records  Key  History Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -5654,34 +7062,86 @@
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
 			},
-			"Change": {
+			"ChangeRow": {
 				"properties": {
+					"id": {
+						"type": "integer",
+						"title": "Id"
+					},
+					"record_key": {
+						"type": "string",
+						"title": "Record Key"
+					},
 					"kind": {
-						"type": "string",
-						"enum": ["added", "changed", "removed"],
-						"title": "Kind"
+						"$ref": "#/components/schemas/RecordKind"
 					},
-					"target": {
+					"property": {
 						"type": "string",
-						"enum": ["node_type", "edge_type", "property"],
-						"title": "Target"
-					},
-					"where": {
-						"type": "string",
-						"title": "Where"
+						"title": "Property"
 					},
 					"before": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
 						"title": "Before"
 					},
 					"after": {
+						"title": "After"
+					},
+					"since": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LoadRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"record_key",
+					"kind",
+					"property",
+					"before",
+					"after",
+					"since"
+				],
+				"title": "ChangeRow",
+				"description": "One value a load wrote, with the value before it and the later write that replaced it, if any."
+			},
+			"ChangesPage": {
+				"properties": {
+					"changes": {
+						"items": {
+							"$ref": "#/components/schemas/ChangeRow"
+						},
+						"type": "array",
+						"title": "Changes"
+					},
+					"next": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next"
+					}
+				},
+				"type": "object",
+				"required": ["changes", "next"],
+				"title": "ChangesPage",
+				"description": "A page of a load's changes, in write order."
+			},
+			"ColumnFit": {
+				"properties": {
+					"column": {
+						"type": "string",
+						"title": "Column"
+					},
+					"property": {
 						"anyOf": [
 							{
 								"type": "string"
@@ -5690,13 +7150,46 @@
 								"type": "null"
 							}
 						],
-						"title": "After"
+						"title": "Property"
+					},
+					"range": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Range"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"sample": {
+						"items": {},
+						"type": "array",
+						"title": "Sample"
+					},
+					"fits": {
+						"type": "integer",
+						"title": "Fits"
+					},
+					"refused": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"type": "object",
+						"title": "Refused"
 					}
 				},
 				"type": "object",
-				"required": ["kind", "target", "where"],
-				"title": "Change",
-				"description": "One difference between two versions."
+				"required": [
+					"column",
+					"property",
+					"range",
+					"sample",
+					"fits",
+					"refused"
+				],
+				"title": "ColumnFit",
+				"description": "How one source column reads as the property it is mapped to."
 			},
 			"Compiled": {
 				"properties": {
@@ -6436,7 +7929,7 @@
 					},
 					"staged": {
 						"items": {
-							"$ref": "#/components/schemas/Change"
+							"$ref": "#/components/schemas/invana__backend__ontology__models__diff__Change"
 						},
 						"type": "array",
 						"title": "Staged"
@@ -6881,6 +8374,12 @@
 				"required": ["key", "label", "value"],
 				"title": "Figure",
 				"description": "One figure: a stable key, its label, a number or text, and a short caption."
+			},
+			"FileFormat": {
+				"type": "string",
+				"enum": ["csv", "json", "jsonl"],
+				"title": "FileFormat",
+				"description": "An uploaded file's format."
 			},
 			"Filter": {
 				"properties": {
@@ -7388,6 +8887,12 @@
 				"title": "HiddenType",
 				"description": "A type to hide, by model and type name."
 			},
+			"How": {
+				"type": "string",
+				"enum": ["upload", "connection", "hand", "undo"],
+				"title": "How",
+				"description": "Where a load's rows come from."
+			},
 			"IndexChoice": {
 				"type": "string",
 				"enum": ["none", "range", "text", "point"],
@@ -7696,6 +9201,534 @@
 				"required": ["in_use"],
 				"title": "LlmSwitch",
 				"description": "Whether an LLM is in use, and the roles that may call it; switched on with no roles, every role."
+			},
+			"LoadIn": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"source": {
+						"$ref": "#/components/schemas/SourceIn"
+					},
+					"mapping": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Mapping"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "source"],
+				"title": "LoadIn",
+				"description": "A load from a connection's dataset."
+			},
+			"LoadOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"type_kind": {
+						"$ref": "#/components/schemas/TypeKind"
+					},
+					"version": {
+						"type": "integer",
+						"title": "Version"
+					},
+					"how": {
+						"$ref": "#/components/schemas/How"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"dataset": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Dataset"
+					},
+					"file_bytes": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "File Bytes"
+					},
+					"file_format": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/FileFormat"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"columns": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Columns"
+					},
+					"mapping": {
+						"$ref": "#/components/schemas/Mapping"
+					},
+					"state": {
+						"$ref": "#/components/schemas/LoadState"
+					},
+					"rows": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Rows"
+					},
+					"progress": {
+						"type": "integer",
+						"title": "Progress"
+					},
+					"created": {
+						"type": "integer",
+						"title": "Created"
+					},
+					"updated": {
+						"type": "integer",
+						"title": "Updated"
+					},
+					"unchanged": {
+						"type": "integer",
+						"title": "Unchanged"
+					},
+					"values_changed": {
+						"type": "integer",
+						"title": "Values Changed"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"removed": {
+						"type": "integer",
+						"title": "Removed"
+					},
+					"restored": {
+						"type": "integer",
+						"title": "Restored"
+					},
+					"kept": {
+						"type": "integer",
+						"title": "Kept"
+					},
+					"preview": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Preview"
+					},
+					"steps": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Steps"
+					},
+					"undo_of": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Undo Of"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					},
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"started_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Started At"
+					},
+					"finished_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Finished At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"model",
+					"type",
+					"type_kind",
+					"version",
+					"how",
+					"source",
+					"connection_id",
+					"dataset",
+					"file_bytes",
+					"file_format",
+					"columns",
+					"mapping",
+					"state",
+					"rows",
+					"progress",
+					"created",
+					"updated",
+					"unchanged",
+					"values_changed",
+					"refused",
+					"removed",
+					"restored",
+					"kept",
+					"preview",
+					"steps",
+					"undo_of",
+					"error",
+					"by",
+					"created_at",
+					"started_at",
+					"finished_at"
+				],
+				"title": "LoadOut",
+				"description": "A load: what it reads, where it writes, how far it got and what it did."
+			},
+			"LoadPreview": {
+				"properties": {
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"created": {
+						"type": "integer",
+						"title": "Created"
+					},
+					"updated": {
+						"type": "integer",
+						"title": "Updated"
+					},
+					"unchanged": {
+						"type": "integer",
+						"title": "Unchanged"
+					},
+					"values_changed": {
+						"type": "integer",
+						"title": "Values Changed"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"columns": {
+						"items": {
+							"$ref": "#/components/schemas/ColumnFit"
+						},
+						"type": "array",
+						"title": "Columns"
+					},
+					"refusals": {
+						"items": {
+							"$ref": "#/components/schemas/invana__backend__graphdata__check__Refusal"
+						},
+						"type": "array",
+						"title": "Refusals"
+					}
+				},
+				"type": "object",
+				"required": [
+					"rows",
+					"created",
+					"updated",
+					"unchanged",
+					"values_changed",
+					"refused",
+					"columns",
+					"refusals"
+				],
+				"title": "LoadPreview",
+				"description": "What a load would write; nothing is written."
+			},
+			"LoadRef": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"how": {
+						"$ref": "#/components/schemas/How"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "how", "source", "by", "at"],
+				"title": "LoadRef",
+				"description": "The load behind a value or a record: what it was, who ran it and when."
+			},
+			"LoadState": {
+				"type": "string",
+				"enum": ["draft", "running", "written", "partly", "failed", "undone"],
+				"title": "LoadState",
+				"description": "Where a load is in its life."
+			},
+			"LoadsPage": {
+				"properties": {
+					"loads": {
+						"items": {
+							"$ref": "#/components/schemas/LoadOut"
+						},
+						"type": "array",
+						"title": "Loads"
+					},
+					"next": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next"
+					}
+				},
+				"type": "object",
+				"required": ["loads", "next"],
+				"title": "LoadsPage",
+				"description": "A page of loads, newest first."
+			},
+			"LoadsSummary": {
+				"properties": {
+					"loads": {
+						"type": "integer",
+						"title": "Loads"
+					},
+					"running": {
+						"type": "integer",
+						"title": "Running"
+					},
+					"records_written": {
+						"type": "integer",
+						"title": "Records Written"
+					},
+					"rows_refused": {
+						"type": "integer",
+						"title": "Rows Refused"
+					},
+					"loads_with_refusals": {
+						"type": "integer",
+						"title": "Loads With Refusals"
+					},
+					"last": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last"
+					}
+				},
+				"type": "object",
+				"required": [
+					"loads",
+					"running",
+					"records_written",
+					"rows_refused",
+					"loads_with_refusals",
+					"last"
+				],
+				"title": "LoadsSummary",
+				"description": "The Loads tiles: what loads did since a moment."
+			},
+			"Mapping": {
+				"properties": {
+					"columns": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Columns",
+						"default": {}
+					},
+					"source": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Source"
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					},
+					"points": {
+						"additionalProperties": {
+							"prefixItems": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "string"
+								}
+							],
+							"type": "array",
+							"maxItems": 2,
+							"minItems": 2
+						},
+						"type": "object",
+						"title": "Points",
+						"default": {}
+					}
+				},
+				"type": "object",
+				"title": "Mapping",
+				"description": "Which source column feeds which property."
+			},
+			"MappingIn": {
+				"properties": {
+					"mapping": {
+						"$ref": "#/components/schemas/Mapping"
+					}
+				},
+				"type": "object",
+				"required": ["mapping"],
+				"title": "MappingIn",
+				"description": "A draft's new mapping."
 			},
 			"Message": {
 				"properties": {
@@ -8425,6 +10458,79 @@
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},
+			"Provenance": {
+				"properties": {
+					"model_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model Id"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"load_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Load Id"
+					},
+					"source": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Source"
+					},
+					"row": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Row"
+					},
+					"written_at": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Written At"
+					}
+				},
+				"type": "object",
+				"title": "Provenance",
+				"description": "The ``_inv_*`` stamp of the load that last wrote the record."
+			},
 			"PublishIn": {
 				"properties": {
 					"note": {
@@ -8665,30 +10771,276 @@
 				"title": "Reason",
 				"description": "Why the data drafted one choice."
 			},
-			"Refusal": {
+			"Record": {
 				"properties": {
-					"at": {
-						"type": "string",
-						"format": "date-time",
-						"title": "At"
+					"key": {
+						"title": "Key"
 					},
-					"who": {
-						"type": "string",
-						"title": "Who"
+					"values": {
+						"items": {
+							"$ref": "#/components/schemas/RecordValue"
+						},
+						"type": "array",
+						"title": "Values"
 					},
-					"tool": {
-						"type": "string",
-						"title": "Tool"
+					"provenance": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Provenance"
+							},
+							{
+								"type": "null"
+							}
+						]
 					},
-					"why": {
-						"type": "string",
-						"title": "Why"
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/RecordEdges"
+						},
+						"type": "array",
+						"title": "Edges"
 					}
 				},
 				"type": "object",
-				"required": ["at", "who", "tool", "why"],
-				"title": "Refusal",
-				"description": "A call the guard turned away."
+				"required": ["key", "values", "provenance", "edges"],
+				"title": "Record",
+				"description": "One record: its values with who wrote each, its provenance, and its edges counted."
+			},
+			"RecordEdges": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"direction": {
+						"type": "string",
+						"title": "Direction"
+					},
+					"other": {
+						"type": "string",
+						"title": "Other"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["type", "direction", "other", "count"],
+				"title": "RecordEdges",
+				"description": "How many edges of one type a record has in one direction, by model names."
+			},
+			"RecordEvent": {
+				"properties": {
+					"id": {
+						"type": "integer",
+						"title": "Id"
+					},
+					"load": {
+						"$ref": "#/components/schemas/LoadRef"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/RecordKind"
+					},
+					"changes": {
+						"items": {
+							"$ref": "#/components/schemas/invana__backend__graphdata__records__Change"
+						},
+						"type": "array",
+						"title": "Changes"
+					}
+				},
+				"type": "object",
+				"required": ["id", "load", "kind", "changes"],
+				"title": "RecordEvent",
+				"description": "One load's write to the record."
+			},
+			"RecordKind": {
+				"type": "string",
+				"enum": ["created", "updated", "removed", "restored"],
+				"title": "RecordKind",
+				"description": "What a load did to one record."
+			},
+			"RecordPage": {
+				"properties": {
+					"records": {
+						"items": {
+							"$ref": "#/components/schemas/RecordRow"
+						},
+						"type": "array",
+						"title": "Records"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"counted_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Counted At"
+					},
+					"next": {
+						"anyOf": [
+							{},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next"
+					},
+					"previous": {
+						"anyOf": [
+							{},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Previous"
+					}
+				},
+				"type": "object",
+				"required": ["records", "total", "counted_at", "next", "previous"],
+				"title": "RecordPage",
+				"description": "A page of a type's records in key order."
+			},
+			"RecordRow": {
+				"properties": {
+					"key": {
+						"title": "Key"
+					},
+					"values": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Values"
+					},
+					"source": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LoadRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": ["key", "values", "source"],
+				"title": "RecordRow",
+				"description": "One record in a list: its key, its values by property name, and the load that last stamped it."
+			},
+			"RecordValue": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"range": {
+						"$ref": "#/components/schemas/Range"
+					},
+					"value": {
+						"title": "Value"
+					},
+					"written_by": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LoadRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": ["property", "range", "value", "written_by"],
+				"title": "RecordValue",
+				"description": "One value of a record."
+			},
+			"RefusalRow": {
+				"properties": {
+					"id": {
+						"type": "integer",
+						"title": "Id"
+					},
+					"row": {
+						"type": "integer",
+						"title": "Row"
+					},
+					"record_key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Record Key"
+					},
+					"property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Property"
+					},
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					},
+					"values": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Values"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"row",
+					"record_key",
+					"property",
+					"code",
+					"message",
+					"values"
+				],
+				"title": "RefusalRow",
+				"description": "One reason a row was kept out."
+			},
+			"RefusalsPage": {
+				"properties": {
+					"refusals": {
+						"items": {
+							"$ref": "#/components/schemas/RefusalRow"
+						},
+						"type": "array",
+						"title": "Refusals"
+					},
+					"next": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next"
+					}
+				},
+				"type": "object",
+				"required": ["refusals", "next"],
+				"title": "RefusalsPage",
+				"description": "A page of a load's refusals, in row order."
 			},
 			"RepairOut": {
 				"properties": {
@@ -8862,6 +11214,22 @@
 				"required": ["revoked"],
 				"title": "SignOutOut",
 				"description": "Whether the server revoked the tokens; they are deleted either way."
+			},
+			"SourceIn": {
+				"properties": {
+					"connection": {
+						"type": "string",
+						"title": "Connection"
+					},
+					"dataset": {
+						"type": "string",
+						"title": "Dataset"
+					}
+				},
+				"type": "object",
+				"required": ["connection", "dataset"],
+				"title": "SourceIn",
+				"description": "A connection's dataset to load."
 			},
 			"Start": {
 				"properties": {
@@ -9857,6 +12225,36 @@
 				"title": "TypeFields",
 				"description": "Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered."
 			},
+			"TypeKind": {
+				"type": "string",
+				"enum": ["node", "edge"],
+				"title": "TypeKind",
+				"description": "What a load writes into."
+			},
+			"UndoPreview": {
+				"properties": {
+					"removed": {
+						"type": "integer",
+						"title": "Removed"
+					},
+					"edges_removed": {
+						"type": "integer",
+						"title": "Edges Removed"
+					},
+					"restored": {
+						"type": "integer",
+						"title": "Restored"
+					},
+					"kept": {
+						"type": "integer",
+						"title": "Kept"
+					}
+				},
+				"type": "object",
+				"required": ["removed", "edges_removed", "restored", "kept"],
+				"title": "UndoPreview",
+				"description": "What an undo would do; nothing changes."
+			},
 			"Usage": {
 				"properties": {
 					"from": {
@@ -9983,7 +12381,7 @@
 					},
 					"latest_refused": {
 						"items": {
-							"$ref": "#/components/schemas/Refusal"
+							"$ref": "#/components/schemas/invana__backend__connectors__usage__Refusal"
 						},
 						"type": "array",
 						"title": "Latest Refused"
@@ -10719,6 +13117,147 @@
 				],
 				"title": "WorldSummary",
 				"description": "A World as listed."
+			},
+			"invana__backend__connectors__usage__Refusal": {
+				"properties": {
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					},
+					"who": {
+						"type": "string",
+						"title": "Who"
+					},
+					"tool": {
+						"type": "string",
+						"title": "Tool"
+					},
+					"why": {
+						"type": "string",
+						"title": "Why"
+					}
+				},
+				"type": "object",
+				"required": ["at", "who", "tool", "why"],
+				"title": "Refusal",
+				"description": "A call the guard turned away."
+			},
+			"invana__backend__graphdata__check__Refusal": {
+				"properties": {
+					"row": {
+						"type": "integer",
+						"title": "Row"
+					},
+					"record_key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Record Key"
+					},
+					"property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Property"
+					},
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					},
+					"values": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Values"
+					}
+				},
+				"type": "object",
+				"required": [
+					"row",
+					"record_key",
+					"property",
+					"code",
+					"message",
+					"values"
+				],
+				"title": "Refusal",
+				"description": "Why one row is kept out."
+			},
+			"invana__backend__graphdata__records__Change": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"before": {
+						"title": "Before"
+					},
+					"after": {
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["property", "before", "after"],
+				"title": "Change",
+				"description": "One value a load changed on the record."
+			},
+			"invana__backend__ontology__models__diff__Change": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["added", "changed", "removed"],
+						"title": "Kind"
+					},
+					"target": {
+						"type": "string",
+						"enum": ["node_type", "edge_type", "property"],
+						"title": "Target"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"before": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Before"
+					},
+					"after": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "target", "where"],
+				"title": "Change",
+				"description": "One difference between two versions."
 			}
 		},
 		"securitySchemes": {
