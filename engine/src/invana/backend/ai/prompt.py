@@ -2,7 +2,7 @@
 
 The prompt names the Graph, lists its models by type name (each drawn as its draft
 when it has one), the stitches between them and the page the person is on, then the
-rules: it reads, it never writes, and it never sees a record's values::
+rules: it reads, it proposes and never writes, and it never sees a record's values::
 
     text = system_prompt(graph_name, overview, page="Global model, airport selected")
     messages = [Message(role="system", text=text), *history(turns), Message(role="user", text=question)]
@@ -18,7 +18,8 @@ RULES = """\
 You help people understand and shape the ontology of this Graph: its models, their node and edge types, their \
 properties, and the stitches that join models.
 - You read through tools and answer briefly, in Markdown. Call a tool rather than guess.
-- You never change anything. To change a model, say what you would change; the person decides.
+- You never change anything yourself. To change a model or add a stitch, call propose; the person accepts or \
+rejects each step.
 - You never see record values. find_records answers how many records match; the person sees the rows.
 - Name types as Model.type when two models share a type name.
 """

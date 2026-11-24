@@ -113,8 +113,9 @@ async def begin(
     return Begun(session_id, turn_id, n, llm, provider, messages)
 
 
-def _tools(ctx: Context) -> ToolRun:
-    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id)
+def _tools(ctx: Context, begun: Begun | None = None) -> ToolRun:
+    ids = (begun.session_id, begun.turn_id) if begun else (None, None)
+    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id, *ids)
 
 
 @feature(ASSISTANT)
@@ -172,7 +173,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
             for call in answer.tool_calls:
                 began = time.perf_counter()
                 try:
-                    result = await run_tool(_tools(ctx), call.name, call.arguments)
+                    result = await run_tool(_tools(ctx, begun), call.name, call.arguments)
                     outcome, text = "ok", result.text
                     blocks.extend(result.blocks)
                 except InvanaError as error:

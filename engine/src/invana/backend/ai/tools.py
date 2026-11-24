@@ -3,7 +3,7 @@
 Every tool reads through the SDK as the person, so their role, the connections'
 tool switches and the default World apply under it. What a tool answers the LLM is
 the schema and counts, never a record's values; rows a read finds go to the person as
-a block instead::
+a block instead. ``propose`` saves a proposal and changes nothing::
 
     run = ToolRun(database, pool, principal, settings, record, graph_id=graph.id)
     result = await run_tool(run, "find_records", {"model": "AirRoutes", "type": "airport", "q": "Dub"})
@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
+from invana.backend.ai.proposals import KIND_NAMES, block, propose
 from invana.backend.connectors.guard import CallRecord
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.base import ToolSpec
@@ -50,6 +51,8 @@ class ToolRun:
     settings: Settings
     record: CallRecord | None
     graph_id: uuid.UUID
+    session_id: uuid.UUID | None = None  # the turn a proposal belongs to; propose needs both
+    turn_id: uuid.UUID | None = None
 
 
 @dataclass
@@ -233,6 +236,24 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     return ToolResult(_text({"total": page.total, "columns": columns, "shown_to_the_person": True}), [block])
 
 
+async def propose_changes(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """Save the changes the LLM suggests as a proposal the person accepts or rejects; nothing changes yet."""
+    if run.session_id is None or run.turn_id is None:
+        raise ValidationFailed("propose runs only inside a turn.")
+    steps = args.get("steps")
+    if not isinstance(steps, list):
+        raise ValidationFailed("propose needs steps: a list of changes.")
+    async with run.database.session() as session:
+        proposal = await propose(
+            session, await _graph(session, run), run.session_id, run.turn_id, str(args.get("summary") or ""), steps
+        )
+    shown = [{"n": s.n, "kind": s.kind, "target": s.target, "issues": s.issues} for s in proposal.steps]
+    return ToolResult(
+        _text({"proposal": str(proposal.id), "steps": shown, "the_person_accepts_or_rejects_each_step": True}),
+        [block(proposal)],
+    )
+
+
 _STRING = {"type": "string"}
 _MODEL_TYPE = {
     "type": "object",
@@ -295,6 +316,41 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             find_records,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="propose",
+                description=(
+                    "Propose changes to models or stitches. Nothing changes until the person accepts a step. "
+                    "Name models, types and properties as read_model shows them. args holds what the step sets: "
+                    "node_type.add {name, label?, properties?}; edge_type.add {name, source, target, type?}; "
+                    "*.change the fields to change; property.add {name, range?, key?, required?, index?}; "
+                    "stitch.declare {kind: anchor|relationship, from_model, from_type, to_model, to_type, "
+                    "from_property?, to_property?, type?}."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "summary": _STRING,
+                        "steps": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "kind": {"type": "string", "enum": list(KIND_NAMES)},
+                                    "model": _STRING,
+                                    "type": _STRING,
+                                    "property": _STRING,
+                                    "args": {"type": "object"},
+                                },
+                                "required": ["kind"],
+                            },
+                        },
+                    },
+                    "required": ["summary", "steps"],
+                },
+            ),
+            propose_changes,
         ),
     )
 }

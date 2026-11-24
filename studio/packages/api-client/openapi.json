@@ -7573,6 +7573,248 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Proposal",
+				"description": "One of the caller's proposals with its steps.",
+				"operationId": "proposal_api_graphs__graph__assistant_proposals__proposal_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/accept": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Accept",
+				"description": "Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.",
+				"operationId": "accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					},
+					{
+						"name": "n",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "N"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/reject": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Reject",
+				"description": "Reject a step; nothing changes but the step.",
+				"operationId": "reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					},
+					{
+						"name": "n",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "N"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/accept": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Accept Every",
+				"description": "Accept every open step in order; stops at the first that is stale or refused.",
+				"operationId": "accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -11825,6 +12067,52 @@
 				"title": "Property",
 				"description": "A typed field of a node or edge type, and the key it maps to in the database."
 			},
+			"ProposalOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"session_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Session Id"
+					},
+					"turn_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Turn Id"
+					},
+					"summary": {
+						"type": "string",
+						"title": "Summary"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/StepOut"
+						},
+						"type": "array",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"session_id",
+					"turn_id",
+					"summary",
+					"created_at",
+					"steps"
+				],
+				"title": "ProposalOut",
+				"description": "A proposal and its steps, in order."
+			},
 			"Protocol": {
 				"type": "string",
 				"enum": [
@@ -12998,6 +13286,114 @@
 				"required": ["via", "to"],
 				"title": "Step",
 				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."
+			},
+			"StepOut": {
+				"properties": {
+					"n": {
+						"type": "integer",
+						"title": "N"
+					},
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"target": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Target"
+					},
+					"args": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Args"
+					},
+					"issues": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Issues"
+					},
+					"after": {
+						"items": {
+							"type": "integer"
+						},
+						"type": "array",
+						"title": "After"
+					},
+					"state": {
+						"$ref": "#/components/schemas/StepState"
+					},
+					"reason": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Reason"
+					},
+					"result": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Result"
+					},
+					"decided_by": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Decided By"
+					},
+					"decided_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Decided At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"n",
+					"kind",
+					"target",
+					"args",
+					"issues",
+					"after",
+					"state",
+					"reason",
+					"result",
+					"decided_by",
+					"decided_at"
+				],
+				"title": "StepOut",
+				"description": "One step, as the person reads it."
+			},
+			"StepState": {
+				"type": "string",
+				"enum": ["open", "accepted", "rejected", "stale"],
+				"title": "StepState",
+				"description": "Where a step is."
 			},
 			"StitchCheck": {
 				"properties": {

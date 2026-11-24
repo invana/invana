@@ -184,3 +184,92 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     assert (busy.status_code, busy.json()["code"]) == (409, "assistant.busy")
     assert stopped.status_code == 204
     assert [(t["n"], t["state"]) for t in after["turns"]] == [(1, "stopped")]
+
+
+async def _propose(client: TestClient, username: str, session_id: str, steps: list[dict]) -> tuple[dict, list[dict]]:
+    """Run the propose tool as ``username`` inside a turn of their session, as the runtime would, without the LLM."""
+    state = client.app.state
+    async with state.database.session() as session:
+        user = await session.scalar(select(User).where(User.username == username))
+        graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+    principal = Principal(user.id, user.username, user.role, "access_token")
+    ctx = Context(state.database, state.connector_pool, state.settings, principal, None, graph)
+    begun = await begin(ctx, uuid.UUID(session_id), "Change the model", [], None)
+    run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, graph.id)
+    run.session_id, run.turn_id = begun.session_id, begun.turn_id
+    result = await run_tool(run, "propose", {"summary": "Change the model", "steps": steps})
+    return json.loads(result.text), result.blocks
+
+
+IATA = {"kind": "property.add", "model": "Air", "type": "airport", "args": {"name": "iata", "index": "range"}}
+
+
+def _types(client: TestClient, graph: str, headers: dict, number: int) -> dict[str, list[str]]:
+    version = client.get(f"{graph}/models/Air/versions/{number}", headers=headers).json()
+    return {t["name"]: [p["name"] for p in t["properties"]] for t in version["node_types"]}
+
+
+def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_database_until_publish(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, _, _ = _setup(client, add_user)
+    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
+    session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
+    country = {
+        "kind": "node_type.add",
+        "model": "Air",
+        "args": {"name": "country", "properties": [{"name": "code", "key": True}]},
+    }
+
+    told, blocks = client.portal.call(_propose, client, "mona", session["id"], [IATA, country])
+    accepted = client.post(f"{graph}/assistant/proposals/{told['proposal']}/accept", headers=modeller)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        indexed = driver.execute_query("SHOW INDEXES YIELD properties WHERE 'iata' IN properties").records
+
+    assert [(s["n"], s["kind"], s["issues"]) for s in told["steps"]] == [
+        (1, "node_type.add", []),
+        (2, "property.add", []),
+    ]
+    assert blocks[0]["kind"] == "proposal" and blocks[0]["id"] == told["proposal"]
+    assert accepted.status_code == 200, accepted.text
+    assert [(s["state"], s["result"]["draft"]) for s in accepted.json()["steps"]] == [("accepted", 2)] * 2
+    assert _types(client, graph, modeller, 2) == {"airport": ["code", "name", "iata"], "country": ["code"]}
+    assert _types(client, graph, modeller, 1) == {"airport": ["code", "name"]}
+    assert indexed == []
+
+
+def test_a_step_whose_draft_was_discarded_is_stale_and_changes_nothing(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, admin, _ = _setup(client, add_user)
+    session = client.post(f"{graph}/assistant/sessions", json={}, headers=admin).json()
+    client.post(f"{graph}/models/Air/draft", headers=admin)
+
+    told, _ = client.portal.call(_propose, client, "grace", session["id"], [IATA])
+    client.delete(f"{graph}/models/Air/draft", headers=admin)
+    client.post(f"{graph}/models/Air/draft", headers=admin)  # v2 again, but another draft
+    accepted = client.post(f"{graph}/assistant/proposals/{told['proposal']}/steps/1/accept", headers=admin)
+    step = client.get(f"{graph}/assistant/proposals/{told['proposal']}", headers=admin).json()["steps"][0]
+
+    assert (accepted.status_code, accepted.json()["code"]) == (409, "proposal.stale")
+    assert step["state"] == "stale" and "published or discarded" in step["reason"]
+    assert _types(client, graph, admin, 2) == {"airport": ["code", "name"]}
+
+
+def test_an_analysts_accept_is_refused_and_their_proposal_is_not_another_persons(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, admin, analyst = _setup(client, add_user)
+    session = client.post(f"{graph}/assistant/sessions", json={}, headers=analyst).json()
+
+    told, _ = client.portal.call(_propose, client, "ada", session["id"], [IATA])
+    at = f"{graph}/assistant/proposals/{told['proposal']}"
+    refused = client.post(f"{at}/steps/1/accept", headers=analyst)
+    by_admin = client.post(f"{at}/steps/1/accept", headers=admin)
+    rejected = client.post(f"{at}/steps/1/reject", headers=analyst)
+    versions = client.get(f"{graph}/models/Air/versions", headers=analyst).json()
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert by_admin.status_code == 404
+    assert rejected.json()["steps"][0]["state"] == "rejected"
+    assert [v["number"] for v in versions] == [1]

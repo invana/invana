@@ -3,7 +3,8 @@
 Every route is signed in and reads only the caller's own sessions; another
 person's session is not found. A turn answers ``text/event-stream``: ``step`` per
 tool the LLM called, ``block`` per part of the answer, then ``done``, or ``error``.
-What can be refused (busy, no LLM) is refused before the stream starts.
+What can be refused (busy, no LLM) is refused before the stream starts. A proposal's
+steps are accepted or rejected here; accepting needs a modeller.
 """
 
 import json
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.identity.models import Principal
+from invana.backend.ai.proposals import ProposalOut, accept_all, accept_step, get_proposal, reject_step
 from invana.backend.ai.runtime import Context, Event, begin, run, stop
 from invana.backend.ai.sessions import (
     SessionDetail,
@@ -132,3 +134,35 @@ async def stop_turn(
 ) -> None:
     """Stop a running turn; it ends before its next step, and what it read is kept."""
     await stop(await _context(request, database, graph, principal), session_id, n)
+
+
+@router.get("/proposals/{proposal_id}")
+async def proposal(
+    graph: str, proposal_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ProposalOut:
+    """One of the caller's proposals with its steps."""
+    return await get_proposal(await _context(request, database, graph, principal), proposal_id)
+
+
+@router.post("/proposals/{proposal_id}/steps/{n}/accept")
+async def accept(
+    graph: str, proposal_id: uuid.UUID, n: int, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ProposalOut:
+    """Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``."""
+    return await accept_step(await _context(request, database, graph, principal), proposal_id, n)
+
+
+@router.post("/proposals/{proposal_id}/steps/{n}/reject")
+async def reject(
+    graph: str, proposal_id: uuid.UUID, n: int, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ProposalOut:
+    """Reject a step; nothing changes but the step."""
+    return await reject_step(await _context(request, database, graph, principal), proposal_id, n)
+
+
+@router.post("/proposals/{proposal_id}/accept")
+async def accept_every(
+    graph: str, proposal_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ProposalOut:
+    """Accept every open step in order; stops at the first that is stale or refused."""
+    return await accept_all(await _context(request, database, graph, principal), proposal_id)

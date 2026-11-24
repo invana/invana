@@ -2119,6 +2119,86 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Proposal
+		 * @description One of the caller's proposals with its steps.
+		 */
+		get: operations["proposal_api_graphs__graph__assistant_proposals__proposal_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/accept": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Accept
+		 * @description Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.
+		 */
+		post: operations["accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/reject": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Reject
+		 * @description Reject a step; nothing changes but the step.
+		 */
+		post: operations["reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/accept": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Accept Every
+		 * @description Accept every open step in order; stops at the first that is stale or refused.
+		 */
+		post: operations["accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4071,6 +4151,36 @@ export interface components {
 			description: string;
 		};
 		/**
+		 * ProposalOut
+		 * @description A proposal and its steps, in order.
+		 */
+		ProposalOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Session Id
+			 * Format: uuid
+			 */
+			session_id: string;
+			/**
+			 * Turn Id
+			 * Format: uuid
+			 */
+			turn_id: string;
+			/** Summary */
+			summary: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Steps */
+			steps: components["schemas"]["StepOut"][];
+		};
+		/**
 		 * Protocol
 		 * @description The query language a connector speaks.
 		 * @enum {string}
@@ -4652,6 +4762,45 @@ export interface components {
 			 */
 			where: components["schemas"]["Filter"][];
 		};
+		/**
+		 * StepOut
+		 * @description One step, as the person reads it.
+		 */
+		StepOut: {
+			/** N */
+			n: number;
+			/** Kind */
+			kind: string;
+			/** Target */
+			target: {
+				[key: string]: unknown;
+			};
+			/** Args */
+			args: {
+				[key: string]: unknown;
+			};
+			/** Issues */
+			issues: string[];
+			/** After */
+			after: number[];
+			state: components["schemas"]["StepState"];
+			/** Reason */
+			reason: string | null;
+			/** Result */
+			result: {
+				[key: string]: unknown;
+			} | null;
+			/** Decided By */
+			decided_by: string | null;
+			/** Decided At */
+			decided_at: string | null;
+		};
+		/**
+		 * StepState
+		 * @description Where a step is.
+		 * @enum {string}
+		 */
+		StepState: "open" | "accepted" | "rejected" | "stale";
 		/**
 		 * StitchCheck
 		 * @description What a stitch would join in the data.
@@ -9685,6 +9834,136 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	proposal_api_graphs__graph__assistant_proposals__proposal_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				proposal_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				proposal_id: string;
+				n: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				proposal_id: string;
+				n: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				proposal_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
 			};
 			/** @description Validation Error */
 			422: {

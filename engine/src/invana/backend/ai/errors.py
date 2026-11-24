@@ -22,3 +22,10 @@ class AssistantBusy(Conflict):
 
     code = "assistant.busy"
     title = "A turn is running"
+
+
+class ProposalStale(Conflict):
+    """A step no longer fits what it was proposed against; it is saved ``stale`` and nothing was applied."""
+
+    code = "proposal.stale"
+    title = "The step no longer fits"
