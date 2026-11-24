@@ -63,7 +63,7 @@ const ROLES: { role: Role; title: string }[] = [
 ];
 
 const JOBS: Record<Job, string> = {
-	answer_questions: "Answering questions",
+	assistant: "Assistant",
 	draft_models: "Drafting models",
 	explain_queries: "Explaining queries",
 };

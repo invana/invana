@@ -87,7 +87,7 @@ def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
     analyst = _bearer(client, add_user("ada"))
     connection = _add(client, admin, "openai-compatible", f"{OLLAMA}/v1")
     connection_id = connection.rsplit("/", 1)[1]
-    pick = {"answer_questions": {"connection_id": connection_id, "llm": LLM}}
+    pick = {"assistant": {"connection_id": connection_id, "llm": LLM}}
 
     not_in_use = client.put("/api/llm-defaults", json=pick, headers=admin)
     unknown = client.patch(f"{connection}/llms", json={"llms": {"nosuch": {"in_use": True}}}, headers=admin)
@@ -102,11 +102,11 @@ def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
 
     assert not_in_use.status_code == 422 and unknown.status_code == 422
     assert (by_analyst.status_code, by_admin.status_code) == (403, 200)
-    assert picked["answer_questions"] == {"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}
+    assert picked["assistant"] == {"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}
     assert picked["draft_models"] is None
     assert choices == [{"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}]
-    assert used_by == ["answer_questions"]
-    assert after_off["answer_questions"] is None  # switching an LLM off clears the defaults it held
+    assert used_by == ["assistant"]
+    assert after_off["assistant"] is None  # switching an LLM off clears the defaults it held
 
 
 COUNT = ToolSpec(

@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     storage_secret_key: SecretStr = SecretStr(DEV_STORAGE_SECRET)
     load_batch: int = Field(default=1_000, ge=1)  # rows a load checks and writes per transaction
     load_max_bytes: int = Field(default=500_000_000, ge=1)  # the largest upload a load accepts
+    assistant_max_steps: int = Field(default=12, ge=1, le=40)  # tool calls the LLM may make in one turn
+    assistant_max_tokens: int = Field(default=4_096, ge=256, le=32_000)  # the most each LLM step may write
 
     @model_validator(mode="after")
     def _check(self) -> Self:

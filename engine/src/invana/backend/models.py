@@ -7,6 +7,8 @@ from invana.backend.access.auth.api_key import ApiKey
 from invana.backend.access.auth.tokens import RefreshToken
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessEvent
+from invana.backend.ai.proposals import Proposal, ProposalStep
+from invana.backend.ai.sessions import Session, Turn
 from invana.backend.connectors.connections import Connection
 from invana.backend.connectors.sources.llm.access import LlmDefault
 from invana.backend.connectors.sources.tools.sign_in import OAuthClient, OAuthPending
@@ -38,10 +40,14 @@ __all__ = [
     "NodeType",
     "OAuthClient",
     "OAuthPending",
+    "Proposal",
+    "ProposalStep",
     "QueryRun",
     "RefreshToken",
+    "Session",
     "Stitch",
     "StorageSetting",
+    "Turn",
     "User",
     "World",
     "WorldAccess",

@@ -9885,7 +9885,7 @@
 			},
 			"Job": {
 				"type": "string",
-				"enum": ["answer_questions", "draft_models", "explain_queries"],
+				"enum": ["assistant", "draft_models", "explain_queries"],
 				"title": "Job",
 				"description": "What an LLM is picked to do by default."
 			},

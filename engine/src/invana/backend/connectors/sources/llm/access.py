@@ -7,7 +7,7 @@ every ``generate``. Each job (answering questions, drafting models, explaining
 queries) has at most one install-wide default, which must be an LLM in use::
 
     await set_llm_access(session, connection_id, {"qwen2.5:0.5b": LlmSwitch(in_use=True)})
-    await set_default(session, Job.ANSWER_QUESTIONS, connection_id, "qwen2.5:0.5b", changed_by=admin.id)
+    await set_default(session, Job.ASSISTANT, connection_id, "qwen2.5:0.5b", changed_by=admin.id)
 """
 
 import uuid
@@ -27,7 +27,7 @@ from invana.backend.core.errors import ValidationFailed
 class Job(StrEnum):
     """What an LLM is picked to do by default."""
 
-    ANSWER_QUESTIONS = "answer_questions"
+    ASSISTANT = "assistant"
     DRAFT_MODELS = "draft_models"
     EXPLAIN_QUERIES = "explain_queries"
 

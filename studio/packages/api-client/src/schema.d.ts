@@ -3253,7 +3253,7 @@ export interface components {
 		 * @description What an LLM is picked to do by default.
 		 * @enum {string}
 		 */
-		Job: "answer_questions" | "draft_models" | "explain_queries";
+		Job: "assistant" | "draft_models" | "explain_queries";
 		/**
 		 * Kind
 		 * @description The verb a tool is: what calling it does to the source.
