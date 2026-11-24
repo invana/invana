@@ -19,26 +19,23 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, call_record
-from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.identity.models import Principal
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.check import Mapping
 from invana.backend.graphdata.errors import TooLarge
 from invana.backend.graphdata.loads import (
-    FileFormat,
-    How,
     Load,
     LoadsSummary,
     LoadState,
     RecordKind,
-    TypeKind,
     get_load,
     list_loads,
+    load_filters,
     loads_summary,
 )
 from invana.backend.graphdata.log import ChangeRow, RefusalRow, load_changes, load_file, load_refusals, refusals_csv
@@ -46,63 +43,26 @@ from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, ge
 from invana.backend.graphdata.run import (
     Acting,
     LoadPreview,
+    LoadView,
     create_load,
     discard_load,
+    load_views,
     map_load,
     preview_load,
     run_load,
 )
 from invana.backend.graphdata.undo import UndoPreview, preview_undo, undo_load
 from invana.backend.graphs.graphs import Graph, get_graph
-from invana.backend.ontology.models.base import Model, ModelVersion
-from invana.backend.ontology.models.store import active_version, get_model, version_content
 
 router = APIRouter(prefix="/api/graphs/{graph}", tags=["graph data"])
 
 SUMMARY_DAYS = 7  # the Loads tiles' window when none is asked for
 
 
-class LoadOut(BaseModel):
-    """A load: what it reads, where it writes, how far it got and what it did."""
-
-    id: uuid.UUID
-    model: str
-    type: str
-    type_kind: TypeKind
-    version: int  # the pinned version's number
-    how: How
-    source: str
-    connection_id: uuid.UUID | None
-    dataset: str | None
-    file_bytes: int | None
-    file_format: FileFormat | None
-    columns: list[str]
-    mapping: Mapping
-    state: LoadState
-    rows: int | None
-    progress: int
-    created: int
-    updated: int
-    unchanged: int
-    values_changed: int
-    refused: int
-    removed: int
-    restored: int
-    kept: int
-    preview: dict[str, Any] | None
-    steps: list[dict[str, Any]]
-    undo_of: uuid.UUID | None
-    error: str | None
-    by: str | None  # the username of who made it
-    created_at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None
-
-
 class LoadsPage(BaseModel):
     """A page of loads, newest first."""
 
-    loads: list[LoadOut]
+    loads: list[LoadView]
     next: uuid.UUID | None  # the load to read after; null on the last page
 
 
@@ -147,40 +107,8 @@ def _acting(request: Request, session: AsyncSession, principal: Principal) -> Ac
     return Acting(session, state.connector_pool, principal, state.settings, call_record(request))
 
 
-async def _out(session: AsyncSession, loads: list[Load]) -> list[LoadOut]:
-    """Loads as the API shows them, with their model and type by name and who made them."""
-    users = dict(
-        (await session.execute(select(User.id, User.username).where(User.id.in_({x.created_by for x in loads})))).all()
-    )
-    names: dict[uuid.UUID, tuple[str, int, dict[uuid.UUID, str]]] = {}
-    for load in loads:
-        if load.version_id not in names:
-            model = await session.get(Model, load.model_id)
-            version = await session.get(ModelVersion, load.version_id)
-            assert model is not None and version is not None
-            content = await version_content(session, version)
-            types = {t.key: t.name for t in [*content.node_types, *content.edge_types]}
-            names[load.version_id] = (model.name, version.number, types)
-    out = []
-    for load in loads:
-        model, number, types = names[load.version_id]
-        out.append(
-            LoadOut.model_validate(
-                {
-                    **{c.key: getattr(load, c.key) for c in Load.__table__.columns},
-                    "model": model,
-                    "type": types.get(load.type_key, "?"),
-                    "version": number,
-                    "mapping": Mapping.model_validate(load.mapping),
-                    "by": users.get(load.created_by),
-                }
-            )
-        )
-    return out
-
-
-async def _one(session: AsyncSession, load: Load) -> LoadOut:
-    return (await _out(session, [load]))[0]
+async def _one(session: AsyncSession, load: Load) -> LoadView:
+    return (await load_views(session, [load]))[0]
 
 
 async def _load(session: AsyncSession, graph: str, load_id: uuid.UUID) -> tuple[Graph, Load]:
@@ -222,7 +150,7 @@ async def upload(
     model: str,
     type_: Annotated[str, Query(alias="type")],
     name: str,
-) -> LoadOut:
+) -> LoadView:
     """A draft load of the file in the body (CSV, JSON or JSON Lines), kept in storage; its suggested mapping."""
     limit = request.app.state.settings.load_max_bytes
     length = request.headers.get("content-length")
@@ -238,7 +166,7 @@ async def upload(
 @router.post("/loads", status_code=status.HTTP_201_CREATED)
 async def create(
     graph: str, body: LoadIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> LoadOut:
+) -> LoadView:
     """A draft load of a connection's dataset; its mapping, as given or suggested."""
     async with database.session() as session:
         g = await get_graph(session, graph)
@@ -270,36 +198,20 @@ async def loads(
     """The Graph's loads, newest first; ``model``, ``type`` and ``by`` (a username) are names."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        model_id = type_key = user_id = None
-        if model is not None:
-            found = await get_model(session, g, model)
-            model_id = found.id
-            if type_ is not None:
-                active = await active_version(session, found)
-                content = await version_content(session, active) if active else None
-                shapes = [*content.node_types, *content.edge_types] if content else []
-                type_key = next((t.key for t in shapes if t.name == type_), None)
-                if type_key is None:
-                    raise ValidationFailed(f"{model} has no type {type_}.")
-        elif type_ is not None:
-            raise ValidationFailed("A type is named within a model.")
-        if by is not None:
-            user_id = await session.scalar(select(User.id).where(User.username == by.lower()))
-            if user_id is None:
-                return LoadsPage(loads=[], next=None)
+        filters = await load_filters(session, g, model=model, type=type_, by=by)
+        if filters is None:
+            return LoadsPage(loads=[], next=None)
         found_loads = await list_loads(
             session,
             g,
-            model_id=model_id,
-            type_key=type_key,
-            by=user_id,
+            **filters,
             state=state,
             q=q,
             after=after,
             limit=limit + 1,
         )
         page = found_loads[:limit]
-        return LoadsPage(loads=await _out(session, page), next=page[-1].id if len(found_loads) > limit else None)
+        return LoadsPage(loads=await load_views(session, page), next=page[-1].id if len(found_loads) > limit else None)
 
 
 @router.get("/loads/summary")
@@ -313,7 +225,7 @@ async def summary(
 
 
 @router.get("/loads/{load_id}")
-async def one_load(graph: str, load_id: uuid.UUID, _: CurrentPrincipal, database: DatabaseDep) -> LoadOut:
+async def one_load(graph: str, load_id: uuid.UUID, _: CurrentPrincipal, database: DatabaseDep) -> LoadView:
     """One load, with its ``progress`` while it runs."""
     async with database.session() as session:
         _g, load = await _load(session, graph, load_id)
@@ -328,7 +240,7 @@ async def remap(
     request: Request,
     principal: CurrentPrincipal,
     database: DatabaseDep,
-) -> LoadOut:
+) -> LoadView:
     """Change a draft's mapping; its preview is cleared."""
     async with database.session() as session:
         _g, load = await _load(session, graph, load_id)
@@ -360,7 +272,7 @@ async def preview(
 @router.post("/loads/{load_id}/run", status_code=status.HTTP_202_ACCEPTED)
 async def run(
     graph: str, load_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> LoadOut:
+) -> LoadView:
     """Start writing the draft; it answers at once, ``running``."""
     async with database.session() as session:
         _g, load = await _load(session, graph, load_id)
@@ -452,7 +364,7 @@ async def undo_preview(
 @router.post("/loads/{load_id}/undo", status_code=status.HTTP_202_ACCEPTED)
 async def undo(
     graph: str, load_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> LoadOut:
+) -> LoadView:
     """Start undoing the load; it answers at once with the undo load, ``running``."""
     async with database.session() as session:
         _g, load = await _load(session, graph, load_id)

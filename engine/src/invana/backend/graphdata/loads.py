@@ -31,9 +31,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.identity.models import User
 from invana.backend.core.db import Base, HasCreatedAt, HasId
-from invana.backend.core.errors import NotFound
+from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.store import active_version, get_model, version_content
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -258,3 +260,30 @@ async def loads_summary(session: AsyncSession, graph: Graph, *, since: datetime)
         loads_with_refusals=row[4],
         last=row[5],
     )
+
+
+async def load_filters(
+    session: AsyncSession, graph: Graph, *, model: str | None, type: str | None, by: str | None
+) -> dict[str, uuid.UUID | None] | None:
+    """``list_loads``'s filters from names: a model, a type in its active version, a username.
+
+    ``None`` when ``by`` names no user, so the list is empty.
+    """
+    found: dict[str, uuid.UUID | None] = {"model_id": None, "type_key": None, "by": None}
+    if type is not None and model is None:
+        raise ValidationFailed("A type is named within a model.")
+    if model is not None:
+        named = await get_model(session, graph, model)
+        found["model_id"] = named.id
+        if type is not None:
+            active = await active_version(session, named)
+            content = await version_content(session, active) if active else None
+            shapes = [*content.node_types, *content.edge_types] if content else []
+            found["type_key"] = next((t.key for t in shapes if t.name == type), None)
+            if found["type_key"] is None:
+                raise ValidationFailed(f"{model} has no type {type}.")
+    if by is not None:
+        found["by"] = await session.scalar(select(User.id).where(User.username == by.lower()))
+        if found["by"] is None:
+            return None
+    return found

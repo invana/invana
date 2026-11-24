@@ -8,14 +8,22 @@ them together.
 import typer
 
 from invana import __version__
+from invana.cli.commands.loads import loads
 from invana.cli.commands.migrate import migrate
+from invana.cli.commands.records import records
 from invana.cli.commands.serve import serve
+from invana.cli.commands.session import login, logout, whoami
 from invana.cli.commands.users import users
 
 app = typer.Typer(name="invana", help="Invana command line.", no_args_is_help=True)
 app.command()(serve)
 app.command()(migrate)
 app.add_typer(users, name="users")
+app.command()(login)
+app.command()(logout)
+app.command()(whoami)
+app.add_typer(loads, name="loads")
+app.add_typer(records, name="records")
 
 
 @app.command()

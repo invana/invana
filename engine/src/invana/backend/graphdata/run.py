@@ -29,6 +29,7 @@ import uuid
 from collections import Counter
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -37,7 +38,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.identity.models import Principal
+from invana.backend.access.identity.models import Principal, User
 from invana.backend.connectors.connections import Connection, connector_kind, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -82,7 +83,7 @@ from invana.backend.graphdata.loads import (
     TypeKind,
 )
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Content, Model, Range, is_provenance
+from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, is_provenance
 from invana.backend.ontology.models.store import active_version, get_model, version_content
 
 SHOWN_REFUSALS = 100  # refusals a preview returns
@@ -126,6 +127,75 @@ class LoadPreview(BaseModel):
     refused: int  # rows
     columns: list[ColumnFit]
     refusals: list[Refusal]  # the first ``SHOWN_REFUSALS``
+
+
+class LoadView(BaseModel):
+    """A load: what it reads, where it writes, how far it got and what it did."""
+
+    id: uuid.UUID
+    model: str
+    type: str
+    type_kind: TypeKind
+    version: int  # the pinned version's number
+    how: How
+    source: str
+    connection_id: uuid.UUID | None
+    dataset: str | None
+    file_bytes: int | None
+    file_format: FileFormat | None
+    columns: list[str]
+    mapping: Mapping
+    state: LoadState
+    rows: int | None
+    progress: int
+    created: int
+    updated: int
+    unchanged: int
+    values_changed: int
+    refused: int
+    removed: int
+    restored: int
+    kept: int
+    preview: dict[str, Any] | None
+    steps: list[dict[str, Any]]
+    undo_of: uuid.UUID | None
+    error: str | None
+    by: str | None  # the username of who made it
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]:
+    """Loads as the API and the CLI show them, with their model and type by name and who made them."""
+    users = dict(
+        (await session.execute(select(User.id, User.username).where(User.id.in_({x.created_by for x in loads})))).all()
+    )
+    names: dict[uuid.UUID, tuple[str, int, dict[uuid.UUID, str]]] = {}
+    for load in loads:
+        if load.version_id not in names:
+            model = await session.get(Model, load.model_id)
+            version = await session.get(ModelVersion, load.version_id)
+            assert model is not None and version is not None
+            content = await version_content(session, version)
+            types = {t.key: t.name for t in [*content.node_types, *content.edge_types]}
+            names[load.version_id] = (model.name, version.number, types)
+    out = []
+    for load in loads:
+        model, number, types = names[load.version_id]
+        out.append(
+            LoadView.model_validate(
+                {
+                    **{c.key: getattr(load, c.key) for c in Load.__table__.columns},
+                    "model": model,
+                    "type": types.get(load.type_key, "?"),
+                    "version": number,
+                    "mapping": Mapping.model_validate(load.mapping),
+                    "by": users.get(load.created_by),
+                }
+            )
+        )
+    return out
 
 
 # ── the type a load writes into ──
