@@ -1,0 +1,176 @@
+"""Loads: one write of rows into one type of a model, and the log of what it did.
+
+A load writes a file or a dataset into a node or edge type of a model, pinned to
+the active version when it is made. What it wrote is logged in Postgres beside
+the ``_inv_*`` provenance it stamps in the graph: every record it created or
+updated (``LoadRecord``, with the stamp the record had before), every value it
+changed with the value before (``LoadChange``), and every row it refused with
+its reason (``LoadRefusal``). Undo reads that log::
+
+    load = Load(graph_id=graph.id, model_id=model.id, version_id=version.id, type_key=airport.key,
+                type_kind=TypeKind.NODE, how=How.UPLOAD, source="airports-2026.csv", created_by=user.id)
+
+A record's history and each value's last writer are one indexed read, as the
+log rows carry the Graph and the type beside the record's key. One running load
+per type is enforced by the database.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.core.db import Base, HasCreatedAt, HasId
+
+
+def _enum(kind: type[StrEnum], name: str) -> Enum:
+    return Enum(kind, name=name, values_callable=lambda e: [m.value for m in e])
+
+
+class TypeKind(StrEnum):
+    """What a load writes into."""
+
+    NODE = "node"
+    EDGE = "edge"
+
+
+class How(StrEnum):
+    """Where a load's rows come from."""
+
+    UPLOAD = "upload"  # a file sent with the request, kept in storage
+    CONNECTION = "connection"  # a dataset of a connection
+    HAND = "hand"  # values typed in Studio
+    UNDO = "undo"  # the reverse of another load
+
+
+class LoadState(StrEnum):
+    """Where a load is in its life."""
+
+    DRAFT = "draft"  # mapping and preview may change; nothing written
+    RUNNING = "running"
+    WRITTEN = "written"  # every row written or already equal
+    PARTLY = "partly"  # written, with refusals
+    FAILED = "failed"  # stopped part way; what it wrote is logged and can be undone
+    UNDONE = "undone"
+
+
+class FileFormat(StrEnum):
+    """An uploaded file's format."""
+
+    CSV = "csv"
+    JSON = "json"
+    JSONL = "jsonl"
+
+
+class RecordKind(StrEnum):
+    """What a load did to one record."""
+
+    CREATED = "created"
+    UPDATED = "updated"
+    REMOVED = "removed"  # by an undo
+    RESTORED = "restored"  # by an undo
+
+
+class Load(HasId, HasCreatedAt, Base):
+    """One write of rows into one type of a model."""
+
+    __tablename__ = "loads"
+    __table_args__ = (
+        Index("ix_loads_graph_id_created_at", "graph_id", text("created_at DESC")),
+        Index("ix_loads_graph_id_type_key_state", "graph_id", "type_key", "state"),
+        Index(
+            "uq_loads_one_running_per_type",
+            "graph_id",
+            "type_key",
+            unique=True,
+            postgresql_where=text("state = 'running'"),
+        ),
+    )
+
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
+    model_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ontology_models.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ontology_model_versions.id", ondelete="CASCADE"))
+    type_key: Mapped[uuid.UUID]  # the type's lineage key
+    type_kind: Mapped[TypeKind] = mapped_column(_enum(TypeKind, "load_type_kind"))
+    how: Mapped[How] = mapped_column(_enum(How, "load_how"))
+    source: Mapped[str]  # the file name, or "connection · dataset"
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("connections.id", ondelete="SET NULL"))
+    dataset: Mapped[str | None]  # for how=connection
+    file_path: Mapped[str | None]  # for how=upload: the object in storage
+    file_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    file_format: Mapped[FileFormat | None] = mapped_column(_enum(FileFormat, "load_file_format"))
+    mapping: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict
+    )  # column → property or null; from, to, lat, lon
+    state: Mapped[LoadState] = mapped_column(_enum(LoadState, "load_state"), default=LoadState.DRAFT)
+    rows: Mapped[int | None]  # rows in the source, once known
+    progress: Mapped[int] = mapped_column(default=0)  # rows done
+    created: Mapped[int] = mapped_column(default=0)  # records created; set when the load settles
+    updated: Mapped[int] = mapped_column(default=0)  # records with a value changed
+    unchanged: Mapped[int] = mapped_column(default=0)  # rows whose record already held every value
+    values_changed: Mapped[int] = mapped_column(default=0)
+    refused: Mapped[int] = mapped_column(default=0)
+    removed: Mapped[int] = mapped_column(default=0)  # an undo's records removed
+    restored: Mapped[int] = mapped_column(default=0)  # an undo's values put back
+    kept: Mapped[int] = mapped_column(default=0)  # an undo's values changed since, so left as they are
+    preview: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last preview's counts; a new mapping clears it
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # [{step, at, detail}]
+    undo_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("loads.id", ondelete="SET NULL"), index=True)
+    error: Mapped[str | None]  # why it failed
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class LoadRecord(Base):
+    """A record a load created, updated, removed or restored, with the provenance stamp it had before."""
+
+    __tablename__ = "load_records"
+    __table_args__ = (Index("ix_load_records_graph_type_record", "graph_id", "type_key", "record_key", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)  # write order
+    load_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loads.id", ondelete="CASCADE"), index=True)
+    graph_id: Mapped[uuid.UUID]  # the load's, so a record's history is one indexed read
+    type_key: Mapped[uuid.UUID]  # the load's
+    record_key: Mapped[str]  # the key value as text; an edge's is "from→to"
+    kind: Mapped[RecordKind] = mapped_column(_enum(RecordKind, "load_record_kind"))
+    stamp_before: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the _inv_* it had; null when created
+
+
+class LoadChange(Base):
+    """One value a load wrote, with the value before it; a created record logs its values with ``before`` null."""
+
+    __tablename__ = "load_changes"
+    __table_args__ = (
+        Index("ix_load_changes_graph_type_record", "graph_id", "type_key", "record_key", "property", "id"),
+        Index("ix_load_changes_load_id_id", "load_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)  # write order
+    load_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loads.id", ondelete="CASCADE"))
+    graph_id: Mapped[uuid.UUID]
+    type_key: Mapped[uuid.UUID]
+    record_key: Mapped[str]
+    property: Mapped[str]  # the model's property name
+    before: Mapped[Any | None] = mapped_column(JSONB)  # null: it had no value
+    after: Mapped[Any | None] = mapped_column(JSONB)  # null: the value was removed
+
+
+class LoadRefusal(Base):
+    """A row a load kept out, and why."""
+
+    __tablename__ = "load_refusals"
+    __table_args__ = (Index("ix_load_refusals_load_id_row", "load_id", "row"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    load_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loads.id", ondelete="CASCADE"))
+    row: Mapped[int]  # in the source, from 1
+    record_key: Mapped[str | None]  # null when the key itself was missing
+    property: Mapped[str | None]  # the property at fault; null for the whole row
+    code: Mapped[str]  # row.no_key, value.range, edge.no_endpoint, …
+    message: Mapped[str]
+    values: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the row as read
