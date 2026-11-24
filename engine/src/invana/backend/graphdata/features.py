@@ -2,8 +2,8 @@
 
 A load reads rows (a file in storage, or a dataset of a connection) and reads
 and writes the graph; a fix or an add writes rows typed by hand, so it reads no
-source; an undo reads the graph and deletes or restores what a load
-wrote. What it writes is known only once its rows are checked,
+source; a merge reads, writes and deletes records; an undo reads the graph and
+deletes, restores or makes again what a load wrote. What it writes is known only once its rows are checked,
 so the record write tools are ``per_run``: the preview and the run ask for the
 ones they found, before anything is written::
 
@@ -27,5 +27,13 @@ LOAD_DATA = Feature(
 HAND_DATA = Feature(
     "hand_data", "Fix values and add records by hand", (READ_RECORDS,), per_run=(CREATE_RECORDS, UPDATE_RECORDS)
 )
-UNDO_LOAD = Feature("undo_load", "Undo a load", (READ_RECORDS,), per_run=(DELETE_RECORDS, UPDATE_RECORDS))
+MERGE_RECORDS = Feature(
+    "merge_records",
+    "Merge records into one",
+    (READ_RECORDS,),
+    per_run=(CREATE_RECORDS, UPDATE_RECORDS, DELETE_RECORDS),
+)
+UNDO_LOAD = Feature(
+    "undo_load", "Undo a load", (READ_RECORDS,), per_run=(CREATE_RECORDS, DELETE_RECORDS, UPDATE_RECORDS)
+)
 RECORDS = Feature("records", "Read a model's records", (READ_RECORDS,))

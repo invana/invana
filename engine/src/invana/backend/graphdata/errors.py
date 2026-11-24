@@ -100,3 +100,31 @@ class RecordNotFound(NotFound):
 
     code = "record.not_found"
     title = "No such record"
+
+
+class MergeSameRecord(ValidationFailed):
+    """The survivor is among the records merged into it, or a record is named twice."""
+
+    code = "merge.same_record"
+    title = "One record twice"
+
+
+class MergeTooMany(ValidationFailed):
+    """More than ``MERGE_MAX`` records are merged into one, or none."""
+
+    code = "merge.too_many"
+    title = "Too many records"
+
+
+class MergeNotFound(ValidationFailed):
+    """A named key matches no record."""
+
+    code = "merge.not_found"
+    title = "No such record"
+
+
+class MergeOtherEdges(Conflict):
+    """A record merged in has edges of a type the pinned version does not declare on its type."""
+
+    code = "merge.other_edges"
+    title = "Edges the model does not declare"

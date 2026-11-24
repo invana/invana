@@ -10,7 +10,8 @@ An upload is the file itself as the request body, streamed into storage:
 connection's dataset is JSON on ``POST …/loads``. A run and an undo answer 202 at
 once; ``GET …/loads/{id}`` shows their ``progress``. A fix and an add are drafts
 made from rows typed by hand (``POST …/records/fix`` · ``…/records/add``), then
-previewed and run through the same ``…/loads/{id}`` routes.
+previewed and run through the same ``…/loads/{id}`` routes; so is a merge
+(``POST …/records/merge``), whose preview is a ``MergePreview``.
 """
 
 import uuid
@@ -20,7 +21,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
@@ -44,6 +45,7 @@ from invana.backend.graphdata.loads import (
     loads_summary,
 )
 from invana.backend.graphdata.log import ChangeRow, RefusalRow, load_changes, load_file, load_refusals, refusals_csv
+from invana.backend.graphdata.merge import MergePreview, merge_records
 from invana.backend.graphdata.records import (
     Record,
     RecordEvent,
@@ -100,6 +102,17 @@ class HandIn(BaseModel):
     """Records typed by hand, and why."""
 
     rows: list[HandRow]
+    note: str | None = None
+
+
+class MergeIn(BaseModel):
+    """Records merged into one survivor, and why."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    into: Any  # the survivor's key
+    from_: list[Any] = Field(alias="from")  # the keys merged into it, 1 to 9
+    keep: dict[str, Any] = {}  # property → the key of the record whose value the survivor keeps
     note: str | None = None
 
 
@@ -290,8 +303,8 @@ async def discard(
 @router.post("/loads/{load_id}/preview")
 async def preview(
     graph: str, load_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> LoadPreview:
-    """What the load would write, every row checked; nothing written."""
+) -> LoadPreview | MergePreview:
+    """What the load would write, every row checked, or what a merge would do; nothing written."""
     async with database.session() as session:
         _g, load = await _load(session, graph, load_id)
         return await preview_load(_acting(request, session, principal), load)
@@ -526,4 +539,30 @@ async def add(
         g = await get_graph(session, graph)
         acting = _acting(request, session, principal)
         load = await add_records(acting, g, model=model, type=type_, rows=body.rows, note=body.note)
+        return await _one(session, load)
+
+
+@router.post("/models/{model}/types/{type}/records/merge", status_code=status.HTTP_201_CREATED)
+async def merge(
+    graph: str,
+    model: str,
+    type_: Annotated[str, Path(alias="type")],
+    body: MergeIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+) -> LoadView:
+    """A draft that merges records into one survivor; preview and run it as any load."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        load = await merge_records(
+            _acting(request, session, principal),
+            g,
+            model=model,
+            type=type_,
+            into=body.into,
+            from_=body.from_,
+            keep=body.keep,
+            note=body.note,
+        )
         return await _one(session, load)

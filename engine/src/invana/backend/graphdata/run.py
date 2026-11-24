@@ -35,7 +35,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine, I
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
@@ -93,6 +93,9 @@ from invana.backend.graphdata.loads import (
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, is_provenance
 from invana.backend.ontology.models.store import active_version, get_model, version_content
+
+if TYPE_CHECKING:
+    from invana.backend.graphdata.merge import MergePreview
 
 SHOWN_REFUSALS = 100  # refusals a preview returns
 SAMPLES = 3  # values a preview shows per column
@@ -167,6 +170,9 @@ class LoadView(BaseModel):
     removed: int
     restored: int
     kept: int
+    merged: int
+    edges_moved: int
+    edges_dropped: int
     preview: dict[str, Any] | None
     steps: list[dict[str, Any]]
     undo_of: uuid.UUID | None
@@ -274,7 +280,7 @@ def into(content: Content, type_key: uuid.UUID) -> Into:
     )
 
 
-async def _pinned(session: AsyncSession, load: Load) -> tuple[Model, int, Into]:
+async def pinned(session: AsyncSession, load: Load) -> tuple[Model, int, Into]:
     """The load's model, pinned version number and type; refused when the pinned version is no longer active."""
     model = await session.get(Model, load.model_id)
     assert model is not None  # a model's loads go with it
@@ -500,16 +506,16 @@ async def _forget(files: Guarded, path: str) -> None:
         await files.delete_file(path)
 
 
-def _draft(load: Load) -> None:
+def draft_only(load: Load) -> None:
     if load.state is not LoadState.DRAFT:
         raise NotDraft(f"This load is {load.state}; only a draft changes.")
 
 
 async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     """Change a draft's mapping, pinning the active version again; its preview is cleared."""
-    _draft(load)
-    if load.how in TYPED:
-        raise MappingInvalid("A fix or an add is mapped by the values typed; make it again to change them.")
+    draft_only(load)
+    if load.how in TYPED or load.how is How.MERGE:
+        raise MappingInvalid("A fix, an add or a merge has no columns to map; make it again to change it.")
     session = acting.session
     model = await session.get(Model, load.model_id)
     assert model is not None
@@ -528,7 +534,7 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
 
 async def discard_load(acting: Acting, load: Load) -> None:
     """Drop a draft, and its upload."""
-    _draft(load)
+    draft_only(load)
     if load.file_path is not None:
         files = await storage(acting.session, acting.pool, acting.principal, acting.record)
         with contextlib.suppress(NotFound):
@@ -753,8 +759,8 @@ async def _preview_pass(graph: Guarded, _rows: Guarded | None, it: Into, source:
 
 async def _ready(acting: Acting, load: Load) -> tuple[Into, Guarded, Source]:
     """A draft whose pinned version is still active and whose mapping holds, with what it writes and reads."""
-    _draft(load)
-    _, _, it = await _pinned(acting.session, load)
+    draft_only(load)
+    _, _, it = await pinned(acting.session, load)
     graph = await guarded_graph(acting, load.graph_id)
     check_mapping(
         it.target, Mapping.model_validate(load.mapping), load.columns, graph.connector.manifest.protocol.value
@@ -762,11 +768,16 @@ async def _ready(acting: Acting, load: Load) -> tuple[Into, Guarded, Source]:
     return it, graph, await _source(acting, load, it)
 
 
-async def preview_load(acting: Acting, load: Load) -> LoadPreview:
+async def preview_load(acting: Acting, load: Load) -> LoadPreview | MergePreview:
     """What the load would write, every row checked and matched, nothing written; kept on the load.
 
     The record tools it would call are asked for now, so a role that may not write them is refused here.
+    A merge answers its own preview (``merge.preview_merge``).
     """
+    if load.how is How.MERGE:
+        from invana.backend.graphdata.merge import preview_merge  # noqa: PLC0415 - merge imports this module
+
+        return await preview_merge(acting, load)
     it, graph, source = await _ready(acting, load)
     preview = await _previewed(acting, load, it, graph, source)
     load.preview, load.rows = preview.model_dump(mode="json"), preview.rows
@@ -795,8 +806,12 @@ async def run_load(acting: Acting, load: Load) -> Load:
     """Start writing a draft, previewing it first if it has no preview; returns at once, ``running``.
 
     The record tools its preview found are asked for before it starts; a second running load into the same
-    type is ``load.busy``.
+    type is ``load.busy``. A merge runs as ``merge.run_merge``.
     """
+    if load.how is How.MERGE:
+        from invana.backend.graphdata.merge import run_merge  # noqa: PLC0415 - merge imports this module
+
+        return await run_merge(acting, load)
     it, graph, source = await _ready(acting, load)
     await _started(acting, load, it, graph, source)
     principal, record, pool, settings = acting.principal, acting.record, acting.pool, acting.settings
@@ -837,7 +852,7 @@ async def _run(
             acting = Acting(session, pool, principal, settings, record)
             load = await session.get(Load, load_id)
             assert load is not None
-            model, number, it = await _pinned(session, load)
+            model, number, it = await pinned(session, load)
             graph = await guarded_graph(acting, load.graph_id)
             source = await _source(acting, load, it)
             stamp = {

@@ -111,7 +111,12 @@ async def _view(acting: Acting, load: Load) -> LoadView:
 def _show(view: LoadView) -> None:
     typer.echo(f"{view.id}  {view.state}  into {view.model}.{view.type} v{view.version}  from {view.source}")
     if view.how.value == "undo":
-        typer.echo(f"  removed {view.removed}, restored {view.restored}, kept {view.kept}")
+        typer.echo(f"  removed {view.removed}, made again {view.created}, restored {view.restored}, kept {view.kept}")
+    elif view.how.value == "merge" and view.state is not LoadState.DRAFT:
+        typer.echo(
+            f"  merged {view.merged}, values changed {view.values_changed}, "
+            f"edges moved {view.edges_moved}, dropped {view.edges_dropped}"
+        )
     elif view.state is not LoadState.DRAFT:
         typer.echo(
             f"  created {view.created}, updated {view.updated}, unchanged {view.unchanged}, "

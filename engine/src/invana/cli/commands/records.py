@@ -11,6 +11,7 @@ and undone with ``invana loads undo``::
 
     invana records fix air --model Air --type Airport BER TXL --set runways=2 --clear opened --note "From the AIP"
     invana records add air --model Air --type Airport --set code=EIN --set name=Eindhoven
+    invana records merge air --model Air --type Airport BER SXF --keep elevation=SXF
 """
 
 from typing import Annotated
@@ -21,12 +22,13 @@ from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.check import HandRow
 from invana.backend.graphdata.errors import NoActiveVersion, RecordNotFound, UnknownType
 from invana.backend.graphdata.hand import add_records, fix_records
+from invana.backend.graphdata.merge import MergePreview, merge_records, preview_merge, run_merge
 from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, get_record, list_records, record_history
-from invana.backend.graphdata.run import Acting, LoadView
+from invana.backend.graphdata.run import Acting, LoadView, discard_load
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.models.store import active_version, get_model, version_content
 from invana.backend.ontology.scope.scope import MASK
-from invana.cli.commands.loads import YesOption, _run, _show, _view
+from invana.cli.commands.loads import YesOption, _ask, _run, _show, _view, _wait
 from invana.cli.signed_in import JsonOption, TokenOption, printed, signed_in, table
 
 records = typer.Typer(help="Read a model's records; fix and add them by hand.", no_args_is_help=True)
@@ -212,5 +214,57 @@ def add(
         return await _view(acting, await _run(acting, load, yes))
 
     view = signed_in(token, work, "invana records add")
+    if not printed(view, as_json):
+        _show(view)
+
+
+def _show_merge(preview: MergePreview) -> None:
+    table(
+        [[v.property, v.value, v.taken_from, "changes" if v.changed else ""] for v in preview.values],
+        ["property", "value after", "from", ""],
+    )
+    typer.echo(
+        f"{preview.merged} merged into {preview.into}: {preview.values_changed} values changed, "
+        f"{preview.edges_moved} edges moved, {preview.edges_dropped} dropped"
+    )
+    for c in preview.other_edges:
+        typer.echo(f"  refused: {c.count} {c.type} {c.direction} ({c.other}), a type the model does not declare")
+
+
+@records.command("merge")
+def merge(
+    graph: str,
+    into: Annotated[str, typer.Argument(help="The key of the record that survives.")],
+    from_: Annotated[list[str], typer.Argument(help="The keys of the records merged into it.")],
+    model: ModelOption,
+    type_: TypeOption,
+    keep: Annotated[list[str] | None, typer.Option(help="PROPERTY=KEY: whose value the survivor keeps.")] = None,
+    note: NoteOption = None,
+    yes: YesOption = False,
+    token: TokenOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Merge records into one: print the survivor's values and the edges moved, ask, merge."""
+
+    async def work(acting: Acting) -> LoadView:
+        g = await get_graph(acting.session, graph)
+        load = await merge_records(
+            acting, g, model=model, type=type_, into=into, from_=from_, keep=_where(keep), note=note
+        )
+        await acting.session.commit()
+        preview = await preview_merge(acting, load)
+        await acting.session.commit()
+        if not as_json:
+            _show_merge(preview)
+        if preview.other_edges or (not yes and not await _ask("Merge them?")):
+            view = await _view(acting, load)
+            await discard_load(acting, load)
+            await acting.session.commit()
+            typer.echo("Nothing merged; the draft is discarded.")
+            return view
+        await run_merge(acting, load)
+        return await _view(acting, await _wait(acting, load))
+
+    view = signed_in(token, work, "invana records merge")
     if not printed(view, as_json):
         _show(view)

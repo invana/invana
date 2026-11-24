@@ -1662,7 +1662,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Preview
-		 * @description What the load would write, every row checked; nothing written.
+		 * @description What the load would write, every row checked, or what a merge would do; nothing written.
 		 */
 		post: operations["preview_api_graphs__graph__loads__load_id__preview_post"];
 		delete?: never;
@@ -1925,6 +1925,26 @@ export interface paths {
 		 * @description A draft that adds the records typed; preview and run it as any load.
 		 */
 		post: operations["add_api_graphs__graph__models__model__types__type__records_add_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records/merge": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Merge
+		 * @description A draft that merges records into one survivor; preview and run it as any load.
+		 */
+		post: operations["merge_api_graphs__graph__models__model__types__type__records_merge_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -2520,6 +2540,23 @@ export interface components {
 			properties: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * EdgeCount
+		 * @description How many edges of one type a node has in one direction, and the label at their other end.
+		 */
+		EdgeCount: {
+			/** Type */
+			type: string;
+			/**
+			 * Direction
+			 * @enum {string}
+			 */
+			direction: "out" | "in";
+			/** Other */
+			other: string;
+			/** Count */
+			count: number;
 		};
 		/**
 		 * EdgeTypeIn
@@ -3279,6 +3316,12 @@ export interface components {
 			restored: number;
 			/** Kept */
 			kept: number;
+			/** Merged */
+			merged: number;
+			/** Edges Moved */
+			edges_moved: number;
+			/** Edges Dropped */
+			edges_dropped: number;
 			/** Preview */
 			preview: {
 				[key: string]: unknown;
@@ -3387,6 +3430,59 @@ export interface components {
 		 */
 		MappingIn: {
 			mapping: components["schemas"]["Mapping"];
+		};
+		/**
+		 * MergeIn
+		 * @description Records merged into one survivor, and why.
+		 */
+		MergeIn: {
+			/** Into */
+			into: unknown;
+			/** From */
+			from: unknown[];
+			/**
+			 * Keep
+			 * @default {}
+			 */
+			keep: {
+				[key: string]: unknown;
+			};
+			/** Note */
+			note?: string | null;
+		};
+		/**
+		 * MergePreview
+		 * @description What a merge would do; nothing is written.
+		 */
+		MergePreview: {
+			/** Into */
+			into: unknown;
+			/** Merged */
+			merged: number;
+			/** Values */
+			values: components["schemas"]["MergeValue"][];
+			/** Values Changed */
+			values_changed: number;
+			/** Edges Moved */
+			edges_moved: number;
+			/** Edges Dropped */
+			edges_dropped: number;
+			/** Other Edges */
+			other_edges: components["schemas"]["EdgeCount"][];
+		};
+		/**
+		 * MergeValue
+		 * @description One property of the survivor after the merge.
+		 */
+		MergeValue: {
+			/** Property */
+			property: string;
+			/** Value */
+			value: unknown;
+			/** Taken From */
+			taken_from: unknown;
+			/** Changed */
+			changed: boolean;
 		};
 		/**
 		 * Message
@@ -4624,6 +4720,8 @@ export interface components {
 			removed: number;
 			/** Edges Removed */
 			edges_removed: number;
+			/** Remade */
+			remade: number;
 			/** Restored */
 			restored: number;
 			/** Kept */
@@ -8327,7 +8425,9 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadPreview"];
+					"application/json":
+						| components["schemas"]["LoadPreview"]
+						| components["schemas"]["MergePreview"];
 				};
 			};
 			/** @description Validation Error */
@@ -8767,6 +8867,43 @@ export interface operations {
 		requestBody: {
 			content: {
 				"application/json": components["schemas"]["HandIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadView"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	merge_api_graphs__graph__models__model__types__type__records_merge_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MergeIn"];
 			};
 		};
 		responses: {

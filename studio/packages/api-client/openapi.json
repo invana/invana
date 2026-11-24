@@ -5781,7 +5781,7 @@
 			"post": {
 				"tags": ["graph data"],
 				"summary": "Preview",
-				"description": "What the load would write, every row checked; nothing written.",
+				"description": "What the load would write, every row checked, or what a merge would do; nothing written.",
 				"operationId": "preview_api_graphs__graph__loads__load_id__preview_post",
 				"security": [
 					{
@@ -5815,7 +5815,15 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadPreview"
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/LoadPreview"
+										},
+										{
+											"$ref": "#/components/schemas/MergePreview"
+										}
+									],
+									"title": "Response Preview Api Graphs  Graph  Loads  Load Id  Preview Post"
 								}
 							}
 						}
@@ -6848,6 +6856,80 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/HandIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadView"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records/merge": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Merge",
+				"description": "A draft that merges records into one survivor; preview and run it as any load.",
+				"operationId": "merge_api_graphs__graph__models__model__types__type__records_merge_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MergeIn"
 							}
 						}
 					}
@@ -8309,6 +8391,31 @@
 				"required": ["id", "type", "source", "target", "properties"],
 				"title": "Edge",
 				"description": "A relationship between two nodes, by their ids."
+			},
+			"EdgeCount": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in"],
+						"title": "Direction"
+					},
+					"other": {
+						"type": "string",
+						"title": "Other"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["type", "direction", "other", "count"],
+				"title": "EdgeCount",
+				"description": "How many edges of one type a node has in one direction, and the label at their other end."
 			},
 			"EdgeTypeIn": {
 				"properties": {
@@ -9819,6 +9926,18 @@
 						"type": "integer",
 						"title": "Kept"
 					},
+					"merged": {
+						"type": "integer",
+						"title": "Merged"
+					},
+					"edges_moved": {
+						"type": "integer",
+						"title": "Edges Moved"
+					},
+					"edges_dropped": {
+						"type": "integer",
+						"title": "Edges Dropped"
+					},
 					"preview": {
 						"anyOf": [
 							{
@@ -9955,6 +10074,9 @@
 					"removed",
 					"restored",
 					"kept",
+					"merged",
+					"edges_moved",
+					"edges_dropped",
 					"preview",
 					"steps",
 					"undo_of",
@@ -10138,6 +10260,110 @@
 				"required": ["mapping"],
 				"title": "MappingIn",
 				"description": "A draft's new mapping."
+			},
+			"MergeIn": {
+				"properties": {
+					"into": {
+						"title": "Into"
+					},
+					"from": {
+						"items": {},
+						"type": "array",
+						"title": "From"
+					},
+					"keep": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Keep",
+						"default": {}
+					},
+					"note": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Note"
+					}
+				},
+				"type": "object",
+				"required": ["into", "from"],
+				"title": "MergeIn",
+				"description": "Records merged into one survivor, and why."
+			},
+			"MergePreview": {
+				"properties": {
+					"into": {
+						"title": "Into"
+					},
+					"merged": {
+						"type": "integer",
+						"title": "Merged"
+					},
+					"values": {
+						"items": {
+							"$ref": "#/components/schemas/MergeValue"
+						},
+						"type": "array",
+						"title": "Values"
+					},
+					"values_changed": {
+						"type": "integer",
+						"title": "Values Changed"
+					},
+					"edges_moved": {
+						"type": "integer",
+						"title": "Edges Moved"
+					},
+					"edges_dropped": {
+						"type": "integer",
+						"title": "Edges Dropped"
+					},
+					"other_edges": {
+						"items": {
+							"$ref": "#/components/schemas/EdgeCount"
+						},
+						"type": "array",
+						"title": "Other Edges"
+					}
+				},
+				"type": "object",
+				"required": [
+					"into",
+					"merged",
+					"values",
+					"values_changed",
+					"edges_moved",
+					"edges_dropped",
+					"other_edges"
+				],
+				"title": "MergePreview",
+				"description": "What a merge would do; nothing is written."
+			},
+			"MergeValue": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"value": {
+						"title": "Value"
+					},
+					"taken_from": {
+						"title": "Taken From"
+					},
+					"changed": {
+						"type": "boolean",
+						"title": "Changed"
+					}
+				},
+				"type": "object",
+				"required": ["property", "value", "taken_from", "changed"],
+				"title": "MergeValue",
+				"description": "One property of the survivor after the merge."
 			},
 			"Message": {
 				"properties": {
@@ -12688,6 +12914,10 @@
 						"type": "integer",
 						"title": "Edges Removed"
 					},
+					"remade": {
+						"type": "integer",
+						"title": "Remade"
+					},
 					"restored": {
 						"type": "integer",
 						"title": "Restored"
@@ -12698,7 +12928,7 @@
 					}
 				},
 				"type": "object",
-				"required": ["removed", "edges_removed", "restored", "kept"],
+				"required": ["removed", "edges_removed", "remade", "restored", "kept"],
 				"title": "UndoPreview",
 				"description": "What an undo would do; nothing changes."
 			},
