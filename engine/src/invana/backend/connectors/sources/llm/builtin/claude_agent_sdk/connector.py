@@ -13,8 +13,15 @@ The credential is an Anthropic API key or a ``claude setup-token`` token, as
 CLI's own process only: an API key as ``ANTHROPIC_API_KEY``, a setup-token as
 ``CLAUDE_CODE_OAUTH_TOKEN``. The LLMs are listed with it through the Anthropic
 API either way.
+
+Each call runs the CLI in an empty folder of its own, removed afterwards, so it
+sends no Claude Code memory and no path of the engine host; and with
+``CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC``, so it makes no call of its own (a
+session title) beside the answer. ``max_tokens`` reaches it as
+``CLAUDE_CODE_MAX_OUTPUT_TOKENS``, the SDK having no option for it.
 """
 
+import tempfile
 from typing import Literal
 
 import claude_agent_sdk as sdk
@@ -76,22 +83,26 @@ class ClaudeAgentConnector(LlmProvider):
         if tools:
             raise no_tools(self.manifest.title, llm)
         system, turns = split_system(messages)
-        options = sdk.ClaudeAgentOptions(
-            model=llm,
-            system_prompt=system or "",
-            tools=[],
-            setting_sources=[],
-            max_turns=1,
-            env={
-                ENV[self.config.credential]: self.config.api_key.get_secret_value(),
-                "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_tokens),
-            },
-        )
         result: sdk.ResultMessage | None = None
         try:
-            async for message in sdk.query(prompt=_prompt(turns), options=options):
-                if isinstance(message, sdk.ResultMessage):
-                    result = message
+            # An empty folder of its own: the CLI loads the Claude Code memory of the folder it runs in.
+            with tempfile.TemporaryDirectory(prefix="invana-claude-") as cwd:
+                options = sdk.ClaudeAgentOptions(
+                    model=llm,
+                    system_prompt=system or "",
+                    tools=[],
+                    setting_sources=[],
+                    max_turns=1,
+                    cwd=cwd,
+                    env={
+                        ENV[self.config.credential]: self.config.api_key.get_secret_value(),
+                        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_tokens),
+                        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",  # no session-title call, telemetry, update
+                    },
+                )
+                async for message in sdk.query(prompt=_prompt(turns), options=options):
+                    if isinstance(message, sdk.ResultMessage):
+                        result = message
         except sdk.CLINotFoundError as error:
             raise SourceUnavailable(f"{self.manifest.title} found no Claude Code CLI: {error}") from error
         except sdk.ClaudeSDKError as error:

@@ -8,8 +8,12 @@ key, as nothing is sent.
 """
 
 import asyncio
+import json
 import os
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -176,6 +180,67 @@ def test_the_anthropic_kinds_need_a_key_and_answer_with_one(kind: str) -> None:
     answer = asyncio.run(provider.generate("claude-haiku-5-5", [Message(role="user", text="Say hi.")], 64))
     assert any(llm.id == "claude-haiku-5-5" and llm.tools == (kind == "anthropic") for llm in offered)
     assert answer.text and answer.tokens_in > 0 and answer.tokens_out > 0
+
+
+def _event(kind: str, data: dict) -> bytes:
+    return f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n".encode()
+
+
+ANSWER = [
+    _event(
+        "message_start",
+        {
+            "message": {
+                "id": "msg_stub",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-5-5",
+                "content": [],
+                "stop_reason": None,
+                "usage": {"input_tokens": 9, "output_tokens": 0},
+            }
+        },
+    ),
+    _event("content_block_start", {"index": 0, "content_block": {"type": "text", "text": ""}}),
+    _event("content_block_delta", {"index": 0, "delta": {"type": "text_delta", "text": "Hi there."}}),
+    _event("content_block_stop", {"index": 0}),
+    _event("message_delta", {"delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 3}}),
+    _event("message_stop", {}),
+]
+
+
+@pytest.fixture
+def anthropic_stub(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict]]:
+    """A local stand-in for the Anthropic API that answers "Hi there." and keeps every request the CLI sends."""
+    sent: list[dict] = []
+
+    class Stub(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            sent.append(json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}"))
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b"".join(ANSWER))
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+    yield sent
+    server.shutdown()
+
+
+def test_claude_agent_sdk_sends_only_the_conversation_in_one_call(anthropic_stub: list[dict]) -> None:
+    provider = connector_registry.get("claude-agent-sdk").connector().from_values({"api_key": "not-a-key"})
+
+    answer = asyncio.run(provider.generate("claude-haiku-5-5", [Message(role="user", text="Say hi.")], 64))
+    sent = json.dumps(anthropic_stub)
+
+    assert answer.text == "Hi there." and answer.tokens_out == 3
+    assert len(anthropic_stub) == 1  # no session-title call beside the answer
+    assert "auto-memory" not in sent and str(Path.cwd()) not in sent  # no Claude Code memory, no path of the host
 
 
 def test_claude_agent_sdk_answers_on_a_setup_token() -> None:
