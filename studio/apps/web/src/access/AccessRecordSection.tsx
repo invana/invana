@@ -41,6 +41,7 @@ const ACTIONS: Record<Action, string> = {
 	world_changed: "World changed",
 	guardrail_changed: "Guardrail changed",
 	llm_defaults_changed: "Default LLMs changed",
+	storage_changed: "Storage changed",
 };
 
 const time = new Intl.DateTimeFormat(undefined, {
