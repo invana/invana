@@ -1,0 +1,24 @@
+"""The assistant's own errors, each with a stable ``code`` for problem+json."""
+
+from invana.backend.core.errors import Conflict, ValidationFailed
+
+
+class AssistantNoLlm(ValidationFailed):
+    """No LLM to think with: none picked and no ``assistant`` default, the one picked is off, or it is gone."""
+
+    code = "assistant.no_llm"
+    title = "No LLM for the assistant"
+
+
+class AssistantLlmNoTools(ValidationFailed):
+    """The LLM picked takes no tools, so it cannot read the Graph."""
+
+    code = "assistant.llm_no_tools"
+    title = "The LLM takes no tools"
+
+
+class AssistantBusy(Conflict):
+    """A turn is running in this session; it ends, or is stopped, before the next."""
+
+    code = "assistant.busy"
+    title = "A turn is running"

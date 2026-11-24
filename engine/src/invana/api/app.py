@@ -21,6 +21,7 @@ from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from invana.api.routers import (
     access,
+    assistant,
     connections,
     graphdata,
     graphs,
@@ -123,5 +124,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(graphs.router)
     app.include_router(ontology.router)
     app.include_router(graphdata.router)
+    app.include_router(assistant.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

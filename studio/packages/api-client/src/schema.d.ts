@@ -2031,6 +2031,94 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/assistant/sessions": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Sessions
+		 * @description The caller's sessions in the Graph, newest first.
+		 */
+		get: operations["sessions_api_graphs__graph__assistant_sessions_get"];
+		put?: never;
+		/**
+		 * Start
+		 * @description Start a session with an LLM that is in use, that the caller's role may use and that takes tools.
+		 */
+		post: operations["start_api_graphs__graph__assistant_sessions_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/sessions/{session_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Session Detail
+		 * @description One of the caller's sessions, with its turns.
+		 */
+		get: operations["session_detail_api_graphs__graph__assistant_sessions__session_id__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Remove
+		 * @description Delete one of the caller's sessions with its turns and proposals.
+		 */
+		delete: operations["remove_api_graphs__graph__assistant_sessions__session_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/sessions/{session_id}/turns": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Ask
+		 * @description Ask a question; the answer streams as it is made.
+		 */
+		post: operations["ask_api_graphs__graph__assistant_sessions__session_id__turns_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Stop Turn
+		 * @description Stop a running turn; it ends before its next step, and what it read is kept.
+		 */
+		post: operations["stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4331,6 +4419,76 @@ export interface components {
 			edges: components["schemas"]["PlanEdge"][];
 		};
 		/**
+		 * SessionDetail
+		 * @description A session with its turns, oldest first.
+		 */
+		SessionDetail: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Connection Id */
+			connection_id: string | null;
+			/** Connection */
+			connection: string | null;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			/** Turns */
+			turns: components["schemas"]["TurnOut"][];
+		};
+		/**
+		 * SessionIn
+		 * @description The LLM a session thinks with; both left out, the ``assistant`` default.
+		 */
+		SessionIn: {
+			/** Connection Id */
+			connection_id?: string | null;
+			/** Llm */
+			llm?: string | null;
+		};
+		/**
+		 * SessionOut
+		 * @description A session, as its person lists it.
+		 */
+		SessionOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Connection Id */
+			connection_id: string | null;
+			/** Connection */
+			connection: string | null;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
 		 * ShapeStats
 		 * @description Runs of one shape, timed.
 		 */
@@ -4847,6 +5005,63 @@ export interface components {
 			tools: components["schemas"]["ToolOut"][];
 			changed: components["schemas"]["ToolsChanged"] | null;
 		};
+		/**
+		 * TurnIn
+		 * @description A question, what the person added for the assistant to look at, and the page they are on.
+		 */
+		TurnIn: {
+			/** Question */
+			question: string;
+			/**
+			 * Context
+			 * @default []
+			 */
+			context: {
+				[key: string]: unknown;
+			}[];
+			/** Page */
+			page?: string | null;
+		};
+		/**
+		 * TurnOut
+		 * @description One question and its answer, as the person reads it.
+		 */
+		TurnOut: {
+			/** N */
+			n: number;
+			/** Question */
+			question: string;
+			/** Context */
+			context: {
+				[key: string]: unknown;
+			}[];
+			/** Blocks */
+			blocks: {
+				[key: string]: unknown;
+			}[];
+			/** Tools */
+			tools: {
+				[key: string]: unknown;
+			}[];
+			state: components["schemas"]["TurnState"];
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
+		 * TurnState
+		 * @description Where a turn is.
+		 * @enum {string}
+		 */
+		TurnState: "running" | "answered" | "stopped" | "failed";
 		/**
 		 * TypeCount
 		 * @description How many records a node type holds inside a World.
@@ -9275,6 +9490,201 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["LoadView"];
 				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	sessions_api_graphs__graph__assistant_sessions_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	start_api_graphs__graph__assistant_sessions_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SessionIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	session_detail_api_graphs__graph__assistant_sessions__session_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionDetail"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_api_graphs__graph__assistant_sessions__session_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	ask_api_graphs__graph__assistant_sessions__session_id__turns_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["TurnIn"];
+			};
+		};
+		responses: {
+			/** @description step, block, done or error events */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				session_id: string;
+				n: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Validation Error */
 			422: {

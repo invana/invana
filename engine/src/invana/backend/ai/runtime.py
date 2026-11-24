@@ -1,0 +1,212 @@
+"""The assistant's runtime: one turn, from a question to its answer, streamed as events.
+
+``begin`` checks what can be refused before anything streams (the session is the
+person's, no turn is running, the LLM is still usable) and saves the turn as
+``running``; ``run`` is the loop, as events::
+
+    turn = await begin(ctx, session_id, question="Which types have no key?", context=[], page=None)
+    async for event in run(ctx, turn):
+        ...   # step: a tool ran · block: part of the answer · done: the turn · error: it failed
+
+The loop converses with the session's LLM through the guard (so each call is checked
+and recorded with its tokens), runs the tools it asks for as the person, and stops
+at ``assistant_max_steps`` calls with a last converse that takes no tools. Between
+steps it reads the turn's state, so ``stop`` from any engine process ends it; what
+was read is kept. No database session stays open across an LLM call.
+"""
+
+import json
+import time
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel
+from sqlalchemy import func, select, update
+
+from invana.backend.access.identity.models import Principal
+from invana.backend.ai.errors import AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
+from invana.backend.ai.prompt import context_text, history, system_prompt
+from invana.backend.ai.sessions import Session, Turn, TurnState, own_session
+from invana.backend.ai.tools import TOOLS, ToolRun, read_global_model, run_tool
+from invana.backend.connectors.connections import get_connection
+from invana.backend.connectors.guard import CallRecord, Guarded
+from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.connectors.sources.llm.base import Conversed, LlmTakesNoTools, Message, ToolSpec
+from invana.backend.connectors.sources.llm.tools import GENERATE
+from invana.backend.connectors.tools import Feature, feature
+from invana.backend.core.config import Settings
+from invana.backend.core.db import Database
+from invana.backend.core.errors import InvanaError
+from invana.backend.graphs.graphs import Graph
+
+ASSISTANT = Feature("assistant", "Assistant", (GENERATE,))
+TITLE_CHARS = 80
+
+
+@dataclass
+class Context:
+    """Who asks, and what the runtime reaches."""
+
+    database: Database
+    pool: ConnectorPool
+    settings: Settings
+    principal: Principal
+    record: CallRecord | None
+    graph: Graph
+
+
+class Event(BaseModel):
+    """One event of a turn, as it streams."""
+
+    event: Literal["step", "block", "done", "error"]
+    data: dict[str, Any]
+
+
+@dataclass
+class Begun:
+    """A turn saved as running, with what its loop needs."""
+
+    session_id: uuid.UUID
+    turn_id: uuid.UUID
+    n: int
+    llm: str
+    provider: Guarded
+    messages: list[Message]
+
+
+async def begin(
+    ctx: Context, session_id: uuid.UUID, question: str, context: list[dict[str, Any]], page: str | None
+) -> Begun:
+    """Refuse what can be refused, then save the turn as running and build what the LLM is sent."""
+    async with ctx.database.session() as session:
+        row = await own_session(session, ctx.graph, ctx.principal, session_id)
+        running = await session.scalar(select(Turn.n).where(Turn.session_id == row.id, Turn.state == TurnState.RUNNING))
+        if running is not None:
+            raise AssistantBusy(f"Turn {running} is still running; stop it or wait for its answer.")
+        if row.connection_id is None:
+            raise AssistantNoLlm("This session's LLM provider is gone; start a new session.")
+        connection = await get_connection(session, row.connection_id)
+        provider = await ctx.pool.guarded(connection, ctx.principal, ctx.record)
+        provider.access.require_llm(row.llm)
+        before = [
+            {"question": t.question, "blocks": t.blocks}
+            for t in await session.scalars(
+                select(Turn).where(Turn.session_id == row.id, Turn.state == TurnState.ANSWERED).order_by(Turn.n)
+            )
+        ]
+        n = (await session.scalar(select(func.max(Turn.n)).where(Turn.session_id == row.id)) or 0) + 1
+        turn = Turn(session_id=row.id, n=n, question=question, context=context)
+        session.add(turn)
+        if not row.title:
+            row.title = question.strip()[:TITLE_CHARS]
+        await session.flush()
+        turn_id, llm = turn.id, row.llm
+    overview = await read_global_model(_tools(ctx), {})
+    asked = "\n".join(filter(None, [context_text(context), question]))
+    messages = [
+        Message(role="system", text=system_prompt(ctx.graph.name, json.loads(overview.text), page)),
+        *history(before),
+        Message(role="user", text=asked),
+    ]
+    return Begun(session_id, turn_id, n, llm, provider, messages)
+
+
+def _tools(ctx: Context) -> ToolRun:
+    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id)
+
+
+@feature(ASSISTANT)
+async def _converse(
+    provider: Guarded, llm: str, messages: list[Message], tools: list[ToolSpec], max_tokens: int
+) -> Conversed:
+    """One step of the conversation, through the guard: checked against the LLM's switches and recorded."""
+    try:
+        return await provider.converse(llm=llm, messages=messages, tools=tools, max_tokens=max_tokens)
+    except LlmTakesNoTools as refused:
+        raise AssistantLlmNoTools(refused.detail) from None
+
+
+async def _stopped(ctx: Context, turn_id: uuid.UUID) -> bool:
+    async with ctx.database.session() as session:
+        return await session.scalar(select(Turn.state).where(Turn.id == turn_id)) is TurnState.STOPPED
+
+
+async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -> None:
+    """Save what the turn did; its state only while it runs, so a stop is never overwritten."""
+    async with ctx.database.session() as session:
+        await session.execute(update(Turn).where(Turn.id == begun.turn_id).values(**values))
+        await session.execute(
+            update(Turn).where(Turn.id == begun.turn_id, Turn.state == TurnState.RUNNING).values(state=state)
+        )
+        await session.execute(update(Session).where(Session.id == begun.session_id).values(updated_at=func.now()))
+
+
+async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
+    """The turn's loop, as events; the turn is saved as answered, stopped or failed when it ends."""
+    started = time.perf_counter()
+    specs = [t.spec for t in TOOLS.values()]
+    messages = list(begun.messages)
+    blocks: list[dict[str, Any]] = []
+    calls: list[dict[str, Any]] = []
+    tokens_in = tokens_out = 0
+    max_tokens = ctx.settings.assistant_max_tokens
+    state = TurnState.FAILED
+
+    def totals() -> dict[str, Any]:
+        took = (time.perf_counter() - started) * 1000
+        return {"blocks": blocks, "tools": calls, "tokens_in": tokens_in, "tokens_out": tokens_out, "took_ms": took}
+
+    try:
+        answer: Conversed | None = None
+        for _ in range(ctx.settings.assistant_max_steps):
+            if await _stopped(ctx, begun.turn_id):
+                state = TurnState.STOPPED
+                break
+            answer = await _converse(begun.provider, begun.llm, messages, specs, max_tokens)
+            tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
+            if not answer.tool_calls:
+                break
+            messages.append(Message(role="assistant", text=answer.text, tool_calls=answer.tool_calls))
+            for call in answer.tool_calls:
+                began = time.perf_counter()
+                try:
+                    result = await run_tool(_tools(ctx), call.name, call.arguments)
+                    outcome, text = "ok", result.text
+                    blocks.extend(result.blocks)
+                except InvanaError as error:
+                    outcome, text = error.code, f"{error.code}: {error.detail}"
+                took = round((time.perf_counter() - began) * 1000, 1)
+                entry = {"name": call.name, "arguments": call.arguments, "outcome": outcome, "took_ms": took}
+                calls.append(entry)
+                yield Event(event="step", data=entry)
+                messages.append(Message(role="tool", tool_call_id=call.id, text=text))
+            answer = None
+        if state is not TurnState.STOPPED:
+            if answer is None:  # the steps ran out on tool calls: answer with what was read
+                answer = await _converse(begun.provider, begun.llm, messages, [], max_tokens)
+                tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
+            blocks.append({"kind": "text", "text": answer.text})
+            state = TurnState.ANSWERED
+        for block in blocks:
+            yield Event(event="block", data=block)
+        await _settle(ctx, begun, state, **totals())
+        yield Event(event="done", data={"n": begun.n, "state": state.value, **totals()})
+    except InvanaError as error:
+        await _settle(ctx, begun, TurnState.FAILED, **totals())
+        yield Event(event="error", data={"code": error.code, "detail": error.detail})
+    except BaseException:
+        await _settle(ctx, begun, TurnState.STOPPED, **totals())  # the client went away
+        raise
+
+
+async def stop(ctx: Context, session_id: uuid.UUID, n: int) -> None:
+    """Stop turn ``n`` of the person's session; its loop ends before its next step."""
+    async with ctx.database.session() as session:
+        row = await own_session(session, ctx.graph, ctx.principal, session_id)
+        await session.execute(
+            update(Turn)
+            .where(Turn.session_id == row.id, Turn.n == n, Turn.state == TurnState.RUNNING)
+            .values(state=TurnState.STOPPED)
+        )

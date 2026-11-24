@@ -1,0 +1,311 @@
+"""The assistant's tools: what the LLM may call, each run as the person asking.
+
+Every tool reads through the SDK as the person, so their role, the connections'
+tool switches and the default World apply under it. What a tool answers the LLM is
+the schema and counts, never a record's values; rows a read finds go to the person as
+a block instead::
+
+    run = ToolRun(database, pool, principal, settings, record, graph_id=graph.id)
+    result = await run_tool(run, "find_records", {"model": "AirRoutes", "type": "airport", "q": "Dub"})
+    result.text     # for the LLM: {"total": 3, "columns": ["code", "name", ...]}
+    result.blocks   # for the person: [{"kind": "filters", "model": "AirRoutes", "type": "airport", ...}]
+
+``TOOLS`` lists them with the JSON Schema of their arguments, as the LLM is offered
+them. A tool that fails answers its error as text, so the LLM can recover.
+"""
+
+import json
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.access.identity.models import Principal
+from invana.backend.connectors.guard import CallRecord
+from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.connectors.sources.llm.base import ToolSpec
+from invana.backend.core.config import Settings
+from invana.backend.core.db import Database
+from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
+from invana.backend.graphdata.records import list_records
+from invana.backend.graphdata.run import Acting
+from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
+from invana.backend.ontology.models.diff import diff
+from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
+from invana.backend.ontology.stitches import StitchState, list_stitches
+
+TYPES_SHOWN = 50  # a model's types listed in one answer; the rest are counted
+
+
+@dataclass
+class ToolRun:
+    """Who a tool runs as, and what it reaches."""
+
+    database: Database
+    pool: ConnectorPool
+    principal: Principal
+    settings: Settings
+    record: CallRecord | None
+    graph_id: uuid.UUID
+
+
+@dataclass
+class ToolResult:
+    """What a tool answers: text for the LLM, blocks for the person."""
+
+    text: str
+    blocks: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _text(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _property(p: Property) -> dict[str, Any]:
+    out: dict[str, Any] = {"name": p.name, "range": p.range.value}
+    for flag in ("key", "required", "unique", "multivalued"):
+        if getattr(p, flag):
+            out[flag] = True
+    if p.index.value != "none":
+        out["index"] = p.index.value
+    return out
+
+
+def _types(content: Content, *, properties: bool) -> dict[str, Any]:
+    names = {t.key: t.name for t in content.node_types}
+    shown = content.node_types[:TYPES_SHOWN]
+    nodes: list[Any] = (
+        [{"name": t.name, "label": t.db_label, "properties": [_property(p) for p in t.properties]} for t in shown]
+        if properties
+        else [f"{t.name}({', '.join(p.name for p in t.properties)})" for t in shown]  # names only: the overview
+    )
+    edges = [
+        {"name": e.name, "type": e.db_type, "from": names.get(e.source_key), "to": names.get(e.target_key)}
+        for e in content.edge_types[:TYPES_SHOWN]
+    ]
+    out: dict[str, Any] = {"node_types": nodes, "edge_types": edges}
+    hidden = max(0, len(content.node_types) - TYPES_SHOWN) + max(0, len(content.edge_types) - TYPES_SHOWN)
+    if hidden:
+        out["more"] = f"{hidden} more types not listed"
+    return out
+
+
+async def _versions(
+    session: AsyncSession, model: Model
+) -> tuple[int | None, int | None, Content | None, Content | None]:
+    active, draft = await active_version(session, model), await draft_version(session, model)
+    return (
+        active.number if active else None,
+        draft.number if draft else None,
+        await version_content(session, active) if active else None,
+        await version_content(session, draft) if draft else None,
+    )
+
+
+async def _graph(session: AsyncSession, run: ToolRun) -> Graph:
+    graph = await session.get(Graph, run.graph_id)
+    if graph is None:
+        raise NotFound("The Graph is gone.")
+    return graph
+
+
+async def read_global_model(run: ToolRun, _: dict[str, Any]) -> ToolResult:
+    """Every model with its types (drawn as its draft when it has one), and the active stitches."""
+    async with run.database.session() as session:
+        graph = await _graph(session, run)
+        models = []
+        for model in await list_models(session, graph):
+            active, draft, active_content, draft_content = await _versions(session, model)
+            content = draft_content or active_content
+            models.append(
+                {
+                    "model": model.name,
+                    "active": active,
+                    "draft": draft,
+                    **(_types(content, properties=False) if content else {"node_types": [], "edge_types": []}),
+                }
+            )
+        stitches = [
+            {
+                "kind": s.kind.value,
+                "from": f"{s.from_model}.{s.from_type}",
+                "to": f"{s.to_model}.{s.to_type}",
+                **({"on": f"{s.from_property} = {s.to_property}"} if s.from_property else {"type": s.name}),
+            }
+            for s in await list_stitches(session, graph)
+            if s.state is StitchState.ACTIVE
+        ]
+    return ToolResult(_text({"graph": graph.name, "models": models, "stitches": stitches}))
+
+
+async def read_model(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """One model's types and properties, and what its draft stages against the active version."""
+    async with run.database.session() as session:
+        model = await get_model(session, await _graph(session, run), str(args["model"]))
+        active, draft, active_content, draft_content = await _versions(session, model)
+        content = draft_content or active_content or Content()
+        staged = (
+            [{"kind": c.kind, "where": c.where} for c in diff(active_content, draft_content)] if draft_content else []
+        )
+    return ToolResult(
+        _text(
+            {
+                "model": model.name,
+                "active": active,
+                "draft": draft,
+                **_types(content, properties=True),
+                "staged": staged,
+            }
+        )
+    )
+
+
+async def _type(session: AsyncSession, run: ToolRun, model_name: str, type_name: str) -> tuple[Model, Content, Any]:
+    model = await get_model(session, await _graph(session, run), model_name)
+    _, _, active_content, draft_content = await _versions(session, model)
+    content = draft_content or active_content or Content()
+    found = content.node_type_named(type_name) or next((e for e in content.edge_types if e.name == type_name), None)
+    if found is None:
+        raise NotFound(f"{model.name} has no type {type_name}.")
+    return model, content, found
+
+
+async def read_type(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """A node or edge type's properties and, for a node type, how many records it holds."""
+    async with run.database.session() as session:
+        model, content, found = await _type(session, run, str(args["model"]), str(args["type"]))
+        if not isinstance(found, NodeTypeShape):
+            names = {t.key: t.name for t in content.node_types}
+            return ToolResult(
+                _text(
+                    {
+                        "edge_type": found.name,
+                        "type": found.db_type,
+                        "from": names.get(found.source_key),
+                        "to": names.get(found.target_key),
+                        "properties": [_property(p) for p in found.properties],
+                    }
+                )
+            )
+        acting = Acting(session, run.pool, run.principal, run.settings, run.record)
+        try:
+            records: int | str = (
+                await list_records(acting, await _graph(session, run), model=model.name, type=found.name, limit=1)
+            ).total
+        except InvanaError as error:
+            records = f"not counted: {error.detail}"
+    return ToolResult(
+        _text(
+            {
+                "node_type": found.name,
+                "label": found.db_label,
+                "properties": [_property(p) for p in found.properties],
+                "records": records,
+            }
+        )
+    )
+
+
+async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """How many records match, and their columns; the rows go to the person as filters, never to the LLM."""
+    where = {str(k): str(v) for k, v in (args.get("where") or {}).items()} or None
+    q = str(args["q"]) if args.get("q") else None
+    async with run.database.session() as session:
+        model, _, found = await _type(session, run, str(args["model"]), str(args["type"]))
+        if not isinstance(found, NodeTypeShape):
+            raise NotFound(f"{found.name} is an edge type; records are read on node types.")
+        acting = Acting(session, run.pool, run.principal, run.settings, run.record)
+        page = await list_records(
+            acting, await _graph(session, run), model=model.name, type=found.name, where=where, q=q, limit=1
+        )
+    columns = [p.name for p in found.properties]
+    block = {
+        "kind": "filters",
+        "model": model.name,
+        "type": found.name,
+        "where": where or {},
+        "q": q,
+        "total": page.total,
+    }
+    return ToolResult(_text({"total": page.total, "columns": columns, "shown_to_the_person": True}), [block])
+
+
+_STRING = {"type": "string"}
+_MODEL_TYPE = {
+    "type": "object",
+    "properties": {"model": _STRING, "type": _STRING},
+    "required": ["model", "type"],
+}
+
+
+@dataclass(frozen=True)
+class AssistantTool:
+    """One tool as the LLM is offered it, and its function."""
+
+    spec: ToolSpec
+    run: Callable[[ToolRun, dict[str, Any]], Awaitable[ToolResult]]
+
+
+TOOLS: dict[str, AssistantTool] = {
+    t.spec.name: t
+    for t in (
+        AssistantTool(
+            ToolSpec(
+                name="read_global_model",
+                description="Every model in the Graph with its node and edge types, and the stitches between models.",
+                input_schema={"type": "object", "properties": {}},
+            ),
+            read_global_model,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="read_model",
+                description="One model's node and edge types with their properties, and what its draft stages.",
+                input_schema={"type": "object", "properties": {"model": _STRING}, "required": ["model"]},
+            ),
+            read_model,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="read_type",
+                description="One node or edge type of a model: its properties and, for a node type, its record count.",
+                input_schema=_MODEL_TYPE,
+            ),
+            read_type,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="find_records",
+                description=(
+                    "Find records of a node type by equal property values (where) or text (q). Answers the count and "
+                    "the columns; the matching rows are shown to the person as filters, never to you."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "model": _STRING,
+                        "type": _STRING,
+                        "where": {"type": "object", "additionalProperties": _STRING},
+                        "q": _STRING,
+                    },
+                    "required": ["model", "type"],
+                },
+            ),
+            find_records,
+        ),
+    )
+}
+
+
+async def run_tool(run: ToolRun, name: str, args: dict[str, Any]) -> ToolResult:
+    """Run the tool ``name``; an unknown tool or a bad argument is an error the LLM reads."""
+    tool = TOOLS.get(name)
+    if tool is None:
+        raise NotFound(f"There is no tool {name}; the tools are {', '.join(TOOLS)}.")
+    try:
+        return await tool.run(run, args)
+    except KeyError as missing:
+        raise ValidationFailed(f"{name} needs the argument {missing}.") from None

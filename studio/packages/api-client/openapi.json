@@ -7246,6 +7246,333 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/assistant/sessions": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Sessions",
+				"description": "The caller's sessions in the Graph, newest first.",
+				"operationId": "sessions_api_graphs__graph__assistant_sessions_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/SessionOut"
+									},
+									"title": "Response Sessions Api Graphs  Graph  Assistant Sessions Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Start",
+				"description": "Start a session with an LLM that is in use, that the caller's role may use and that takes tools.",
+				"operationId": "start_api_graphs__graph__assistant_sessions_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SessionIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/sessions/{session_id}": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Session Detail",
+				"description": "One of the caller's sessions, with its turns.",
+				"operationId": "session_detail_api_graphs__graph__assistant_sessions__session_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionDetail"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["assistant"],
+				"summary": "Remove",
+				"description": "Delete one of the caller's sessions with its turns and proposals.",
+				"operationId": "remove_api_graphs__graph__assistant_sessions__session_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Ask",
+				"description": "Ask a question; the answer streams as it is made.",
+				"operationId": "ask_api_graphs__graph__assistant_sessions__session_id__turns_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TurnIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "step, block, done or error events",
+						"content": {
+							"text/event-stream": {}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Stop Turn",
+				"description": "Stop a running turn; it ends before its next step, and what it read is kept.",
+				"operationId": "stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					},
+					{
+						"name": "n",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "N"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -12189,6 +12516,168 @@
 				"title": "ScopedRead",
 				"description": "Nodes and the edges among them, by model names, inside a World."
 			},
+			"SessionDetail": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"turns": {
+						"items": {
+							"$ref": "#/components/schemas/TurnOut"
+						},
+						"type": "array",
+						"title": "Turns"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"connection_id",
+					"connection",
+					"llm",
+					"title",
+					"created_at",
+					"updated_at",
+					"turns"
+				],
+				"title": "SessionDetail",
+				"description": "A session with its turns, oldest first."
+			},
+			"SessionIn": {
+				"properties": {
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"llm": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Llm"
+					}
+				},
+				"type": "object",
+				"title": "SessionIn",
+				"description": "The LLM a session thinks with; both left out, the ``assistant`` default."
+			},
+			"SessionOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"connection_id",
+					"connection",
+					"llm",
+					"title",
+					"created_at",
+					"updated_at"
+				],
+				"title": "SessionOut",
+				"description": "A session, as its person lists it."
+			},
 			"ShapeStats": {
 				"properties": {
 					"shape_hash": {
@@ -13322,6 +13811,118 @@
 				"required": ["tools", "changed"],
 				"title": "ToolsOut",
 				"description": "A connection's tools, and who last changed their switches."
+			},
+			"TurnIn": {
+				"properties": {
+					"question": {
+						"type": "string",
+						"maxLength": 4000,
+						"minLength": 1,
+						"title": "Question"
+					},
+					"context": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Context",
+						"default": []
+					},
+					"page": {
+						"anyOf": [
+							{
+								"type": "string",
+								"maxLength": 200
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Page"
+					}
+				},
+				"type": "object",
+				"required": ["question"],
+				"title": "TurnIn",
+				"description": "A question, what the person added for the assistant to look at, and the page they are on."
+			},
+			"TurnOut": {
+				"properties": {
+					"n": {
+						"type": "integer",
+						"title": "N"
+					},
+					"question": {
+						"type": "string",
+						"title": "Question"
+					},
+					"context": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Context"
+					},
+					"blocks": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Blocks"
+					},
+					"tools": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Tools"
+					},
+					"state": {
+						"$ref": "#/components/schemas/TurnState"
+					},
+					"tokens_in": {
+						"type": "integer",
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"type": "integer",
+						"title": "Tokens Out"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"n",
+					"question",
+					"context",
+					"blocks",
+					"tools",
+					"state",
+					"tokens_in",
+					"tokens_out",
+					"took_ms",
+					"created_at"
+				],
+				"title": "TurnOut",
+				"description": "One question and its answer, as the person reads it."
+			},
+			"TurnState": {
+				"type": "string",
+				"enum": ["running", "answered", "stopped", "failed"],
+				"title": "TurnState",
+				"description": "Where a turn is."
 			},
 			"TypeCount": {
 				"properties": {
