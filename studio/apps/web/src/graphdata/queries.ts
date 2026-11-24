@@ -22,6 +22,7 @@ export type LoadView = S["LoadView"];
 export type LoadState = S["LoadState"];
 export type Mapping = S["Mapping"];
 export type LoadPreview = S["LoadPreview"];
+export type MergePreview = S["MergePreview"];
 export type PreviewRefusal = S["invana__backend__graphdata__check__Refusal"];
 export type UndoPreview = S["UndoPreview"];
 export type RecordPage = S["RecordPage"];
@@ -366,13 +367,53 @@ export function useMapLoad(graph: string) {
 	});
 }
 
+function previewOf(graph: string, id: string) {
+	return unwrap(
+		api.POST("/api/graphs/{graph}/loads/{load_id}/preview", {
+			params: { path: loadAt(graph, id) },
+		}),
+	);
+}
+
+/** Preview a file, dataset, fix or add load; the engine answers a `LoadPreview` for each. */
 export function usePreviewLoad(graph: string) {
 	return useMutation({
-		mutationFn: (id: string) =>
+		mutationFn: async (id: string) =>
+			(await previewOf(graph, id)) as LoadPreview,
+	});
+}
+
+/** Preview a merge; the engine answers a `MergePreview` for one. */
+export function usePreviewMerge(graph: string) {
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(await previewOf(graph, id)) as MergePreview,
+	});
+}
+
+/** A draft merge: `from` folded into `into`, `keep` naming whose value each property keeps. */
+export function useMergeRecords(graph: string) {
+	return useMutation({
+		mutationFn: ({
+			model,
+			type,
+			...body
+		}: {
+			model: string;
+			type: string;
+			into: string;
+			from: string[];
+			keep: Record<string, string>;
+			note?: string;
+		}) =>
 			unwrap(
-				api.POST("/api/graphs/{graph}/loads/{load_id}/preview", {
-					params: { path: loadAt(graph, id) },
-				}),
+				api.POST(
+					"/api/graphs/{graph}/models/{model}/types/{type}/records/merge",
+					{
+						params: { path: { graph, model, type } },
+						body: { ...body, note: body.note || null },
+					},
+				),
 			),
 	});
 }

@@ -4,7 +4,8 @@
  * load that last stamped it); search by the key or the first text property; a
  * `property = value` filter; previous and next by key. The total is the
  * engine's, with when it counted. Load into this type opens Upload; Add by hand
- * opens its forms. Picking rows shows the selection bar: Fix values on them.
+ * opens its forms. Picking rows shows the selection bar: Fix values on them, or
+ * Merge them (2 to 10) into one.
  *
  * `/g/:graph/model/records` with no type opens the first one there is.
  */
@@ -20,7 +21,14 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
-import { ChevronLeft, ChevronRight, Pencil, Upload, X } from "lucide-react";
+import {
+	ChevronLeft,
+	ChevronRight,
+	Merge,
+	Pencil,
+	Upload,
+	X,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { hueOf } from "@/model/board";
@@ -29,6 +37,7 @@ import { useModel } from "@/model/queries";
 import { AddDialog } from "./AddDialog";
 import { FixDialog } from "./FixDialog";
 import { shown, when } from "./format";
+import { MergeDialog } from "./MergeDialog";
 import {
 	type RecordPage as Page,
 	type RecordQuery,
@@ -38,6 +47,7 @@ import {
 import { UploadDialog } from "./UploadDialog";
 
 type Row = Page["records"][number];
+const MERGE_MAX = 10; // the survivor and the 9 records a merge folds into it
 
 /** `/records`: the first node type there is, or a note that there is none. */
 export function RecordsIndex() {
@@ -81,6 +91,7 @@ export function RecordsPage() {
 	const [addingRecords, setAddingRecords] = useState(false);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [fixing, setFixing] = useState(false);
+	const [merging, setMerging] = useState(false);
 	const records = useRecords(graph, model, type, {
 		q: q || undefined,
 		where,
@@ -319,6 +330,19 @@ export function RecordsPage() {
 								>
 									<Pencil /> Fix values
 								</Button>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={picked.length < 2 || picked.length > MERGE_MAX}
+									title={
+										picked.length < 2
+											? "Pick two records or more to merge"
+											: undefined
+									}
+									onClick={() => setMerging(true)}
+								>
+									<Merge /> Merge
+								</Button>
 							</>
 						),
 						onClear: () => setPicked([]),
@@ -353,6 +377,18 @@ export function RecordsPage() {
 					keys={picked}
 					onClose={() => setFixing(false)}
 					onDone={() => setPicked([])}
+				/>
+			)}
+			{merging && (
+				<MergeDialog
+					graph={graph}
+					model={model}
+					type={type}
+					keys={picked}
+					onClose={() => {
+						setMerging(false);
+						setPicked([]);
+					}}
 				/>
 			)}
 			{addingRecords && (

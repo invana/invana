@@ -77,12 +77,41 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Tiles({ load, kept }: { load: LoadView; kept?: number }) {
+	if (load.how === "merge")
+		return (
+			<MetricGrid columns={4}>
+				<MetricTile
+					label="Records merged"
+					value={load.merged.toLocaleString()}
+					caption="removed into the survivor"
+				/>
+				<MetricTile
+					label="Values changed"
+					value={load.values_changed.toLocaleString()}
+					caption="on the survivor"
+				/>
+				<MetricTile
+					label="Edges moved"
+					value={load.edges_moved.toLocaleString()}
+				/>
+				<MetricTile
+					label="Edges dropped"
+					value={load.edges_dropped.toLocaleString()}
+					caption="the survivor had them, or a self-loop"
+				/>
+			</MetricGrid>
+		);
 	if (load.how === "undo")
 		return (
-			<MetricGrid columns={3}>
+			<MetricGrid columns={4}>
 				<MetricTile
 					label="Records removed"
 					value={load.removed.toLocaleString()}
+				/>
+				<MetricTile
+					label="Made again"
+					value={load.created.toLocaleString()}
+					caption="records and edges a merge removed"
 				/>
 				<MetricTile
 					label="Values restored"

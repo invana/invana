@@ -3,7 +3,8 @@
  * (`docker compose --profile test up -d`): an admin uploads a CSV into a type
  * from its records, sees the preview with the refused row, writes it, opens
  * the load, and undoes it; then adds two records by hand, fixes one from its
- * page and sees the fix in its history, and fixes both from the picked rows.
+ * page and sees the fix in its history, and fixes both from the picked rows;
+ * then merges two picked records, keeping one value of the record removed.
  * Uploads go to the storage the dev engine has picked (the bundled
  * `invana-storage` by default); with none picked the upload test is skipped,
  * as picking one would change the dev install. Every load is undone, newest
@@ -200,4 +201,52 @@ test("an admin adds records by hand, fixes one from its page and both from the p
 	await many.getByRole("button", { name: "Write 2 values" }).click();
 	await expect(many).toBeHidden();
 	await expect(page.getByRole("cell", { name: "B747" })).toHaveCount(2);
+});
+
+test("an admin merges two picked records, keeping a value of the one removed", async ({
+	page,
+}) => {
+	const records = `/api/graphs/${GRAPH}/models/${MODEL}/types/${TYPE}/records`;
+	const added = await ok(
+		api.post(`${records}/add`, {
+			data: {
+				rows: [
+					{ key: "G-MRGA", values: { model: "A320" }, seen: {} },
+					{ key: "G-MRGB", values: { model: "A319" }, seen: {} },
+				],
+			},
+		}),
+	);
+	const loads = `/api/graphs/${GRAPH}/loads`;
+	await ok(api.post(`${loads}/${added.id}/preview`));
+	await ok(api.post(`${loads}/${added.id}/run`));
+	await expect
+		.poll(async () => (await ok(api.get(`${loads}/${added.id}`))).state)
+		.toBe("written");
+
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}`);
+	await page.getByRole("checkbox", { name: "Pick G-MRGA" }).click();
+	await page.getByRole("checkbox", { name: "Pick G-MRGB" }).click();
+	await page
+		.getByRole("region", { name: "Picked rows" })
+		.getByRole("button", { name: "Merge" })
+		.click();
+	const merge = page.getByRole("dialog");
+	await expect(merge).toContainText("Merge G-MRGB into G-MRGA");
+	await merge.getByRole("radio", { name: "A319" }).click();
+	await merge.getByRole("button", { name: "Preview", exact: true }).click();
+	await expect(merge.getByText("Records merged")).toBeVisible();
+	await merge
+		.getByRole("button", { name: "Merge 1 record into G-MRGA" })
+		.click();
+
+	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/model/loads/`));
+	await expect(
+		page.getByRole("heading", { name: "Merged G-MRGB into G-MRGA" }),
+	).toBeVisible();
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}/G-MRGA`);
+	await expect(page.getByRole("cell", { name: "A319" })).toBeVisible();
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}/G-MRGB`);
+	await expect(page.getByRole("alert")).toBeVisible();
 });
