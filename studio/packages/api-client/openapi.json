@@ -9336,6 +9336,18 @@
 						"type": "integer",
 						"title": "Node Types"
 					},
+					"edge_types": {
+						"type": "integer",
+						"title": "Edge Types"
+					},
+					"stitches": {
+						"type": "integer",
+						"title": "Stitches"
+					},
+					"drafts": {
+						"type": "integer",
+						"title": "Drafts"
+					},
 					"loads": {
 						"type": "integer",
 						"title": "Loads"
@@ -9392,6 +9404,9 @@
 					"connection_kind",
 					"models",
 					"node_types",
+					"edge_types",
+					"stitches",
+					"drafts",
 					"loads",
 					"worlds",
 					"guardrails",

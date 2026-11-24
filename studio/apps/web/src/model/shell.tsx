@@ -4,7 +4,7 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) and Settings at its foot |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds, under `ModelTreeHeader` |
  * | `ModelTreeHeader` | the tree's `header` | the Graph picker and the view's + (New model, New World, New guardrail, Upload a file) |
  *
@@ -32,6 +32,7 @@ import { useRole } from "@invana-studio/auth";
 import {
 	Activity,
 	ArrowRight,
+	Bot,
 	Circle,
 	Compass,
 	Database,
@@ -40,6 +41,7 @@ import {
 	KeyRound,
 	Layers,
 	ListTree,
+	Lock,
 	Network,
 	Plus,
 	Settings,
@@ -52,6 +54,7 @@ import {
 import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { useLoadCounts } from "@/graphdata/queries";
 import { useSettingsRoute } from "@/settings/route";
 import { drawnVersion, hueOf } from "./board";
 import { KIND } from "./Drift";
@@ -109,6 +112,7 @@ export function useModelNavVertical(): NavVerticalProps {
 	const info = useGraph(graph).data;
 	const go = (to: string) => () => navigate(to);
 	const later = { disabled: true, count: "Later" };
+	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
 
 	return {
 		activeKey: viewOf(pathname, graph),
@@ -127,6 +131,7 @@ export function useModelNavVertical(): NavVerticalProps {
 						name: "Models",
 						icon: Layers,
 						count: info?.models,
+						countTone: info?.drafts ? "warning" : undefined,
 						onClick: go(modelPaths.global(graph)),
 					},
 				],
@@ -147,6 +152,7 @@ export function useModelNavVertical(): NavVerticalProps {
 						name: "Loads",
 						icon: Upload,
 						count: info?.loads,
+						countTone: running ? "info" : undefined,
 						onClick: go(modelPaths.loads(graph)),
 					},
 				],
@@ -193,6 +199,8 @@ export function useModelNavVertical(): NavVerticalProps {
 			},
 		],
 		bottomNavItems: [
+			{ key: "agents", name: "Agents", icon: Bot, ...later },
+			{ key: "access", name: "Access", icon: Lock, ...later },
 			{
 				key: "settings",
 				name: "Settings",

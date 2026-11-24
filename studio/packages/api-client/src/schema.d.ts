@@ -2971,6 +2971,12 @@ export interface components {
 			models: number;
 			/** Node Types */
 			node_types: number;
+			/** Edge Types */
+			edge_types: number;
+			/** Stitches */
+			stitches: number;
+			/** Drafts */
+			drafts: number;
 			/** Loads */
 			loads: number;
 			/** Worlds */

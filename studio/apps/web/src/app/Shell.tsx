@@ -1,7 +1,11 @@
 /**
- * The frame around every signed-in page, on `AppLayoutV2`: the header (the
- * product menu and the breadcrumb, the user menu), the two left columns when
- * the open route names them, the page, and Settings over it.
+ * The frame around every signed-in page, on `AppLayoutV2`, Settings over it.
+ *
+ * | Region | Holds |
+ * |---|---|
+ * | header | the product menu and the breadcrumb; ⌘K, loads running, the Assistant, the account |
+ * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
+ * | footer | the open Graph's status bar (`StatusBar`) |
  *
  * A route names its left columns and its place in the breadcrumb through its
  * `handle`; each column is a hook named for the kit component it feeds:
@@ -17,14 +21,24 @@
  */
 import { AppLayoutV2 } from "@invana/themes";
 import {
+	Button,
 	HeaderTrail,
 	type HeaderTrailCrumb,
 	type NavVerticalProps,
 	ProductMenu,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
 	TreeView,
 	type TreeViewProps,
 } from "@invana/ui";
-import { Hexagon, House, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import {
+	Hexagon,
+	House,
+	PanelLeftClose,
+	PanelLeftOpen,
+	Sparkles,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
 	Outlet,
@@ -35,7 +49,9 @@ import {
 	useParams,
 } from "react-router";
 import { SettingsModal } from "@/settings/SettingsModal";
-import { UserMenu } from "./UserMenu";
+import { CommandMenu } from "./CommandMenu";
+import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
+import { UserMenu, useAccountNavItem } from "./UserMenu";
 
 /** What a route may put in the shell. */
 export interface ShellHandle {
@@ -119,6 +135,23 @@ function useProducts() {
 
 const none = () => undefined;
 
+/** The Assistant's place in the header; it opens the right region once the assistant is built. */
+function AssistantButton() {
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<span>
+					<Button variant="outline" size="sm" disabled className="text-primary">
+						<Sparkles />
+						Assistant
+					</Button>
+				</span>
+			</TooltipTrigger>
+			<TooltipContent>Coming with the assistant</TooltipContent>
+		</Tooltip>
+	);
+}
+
 /** The layout for one set of column hooks; remounted when the hooks change, so each keeps its order. */
 function Frame({
 	useNav,
@@ -133,6 +166,8 @@ function Frame({
 	const tree = (useTree ?? none)();
 	const [expanded, setExpanded] = useExpanded();
 	const products = useProducts();
+	const account = useAccountNavItem();
+	const { graph } = useParams();
 
 	return (
 		<AppLayoutV2
@@ -144,12 +179,29 @@ function Frame({
 						crumbs={crumbs}
 					/>
 				),
-				right: <UserMenu />,
+				right: (
+					<div className="flex items-center gap-2">
+						<CommandMenu />
+						{graph && <RunningButton graph={graph} />}
+						<AssistantButton />
+						<UserMenu />
+					</div>
+				),
 			}}
+			footer={
+				graph
+					? {
+							className: "px-0",
+							left: <StatusBar graph={graph} />,
+							right: <StatusBarEnd graph={graph} />,
+						}
+					: undefined
+			}
 			leftNav={
 				nav
 					? {
 							...nav,
+							bottomNavItems: [...(nav.bottomNavItems ?? []), ...account],
 							expanded,
 							onExpandedChange: setExpanded,
 							toggle: {

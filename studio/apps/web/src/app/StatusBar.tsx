@@ -1,0 +1,83 @@
+/**
+ * The open Graph at the foot of the window and in the header, every number the engine's.
+ *
+ * | Part | Shows |
+ * |---|---|
+ * | `StatusBar` | the Graph and its database, what its models hold, drafts open |
+ * | `StatusBarEnd` | its right end: loads running, the theme |
+ * | `RunningButton` | loads running now, opening Loads; nothing while none runs |
+ */
+import { useTheme } from "@invana/themes";
+import { AppStatusBar, Button, StatusDot } from "@invana/ui";
+import { useNavigate } from "react-router";
+import { useLoadCounts } from "@/graphdata/queries";
+import { modelPaths } from "@/model/paths";
+import { useGraph } from "@/model/queries";
+
+const THEMES = { light: "Light", dark: "Dark", system: "System" } as const;
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+	`${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+export function StatusBar({ graph }: { graph: string }) {
+	const info = useGraph(graph).data;
+	if (!info) return null;
+
+	const held = [
+		plural(info.models, "model"),
+		plural(info.node_types, "node type"),
+		plural(info.edge_types, "edge type"),
+		plural(info.stitches, "stitch", "stitches"),
+	].join(" · ");
+	return (
+		<AppStatusBar
+			aria-label="Status"
+			className="border-t-0 px-1"
+			state={`${info.name} · ${info.connection_kind}`}
+			tone="active"
+		>
+			<span className="flex items-center gap-4">
+				<span>{held}</span>
+				{info.drafts > 0 && (
+					<span className="flex items-center gap-1.5 text-warning">
+						<StatusDot tone="warning" />
+						{plural(info.drafts, "draft")} open
+					</span>
+				)}
+			</span>
+		</AppStatusBar>
+	);
+}
+
+/** The status bar's right end: loads running, and the theme. */
+export function StatusBarEnd({ graph }: { graph: string }) {
+	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
+	const { mode } = useTheme();
+	return (
+		<span className="flex items-center gap-4 px-2 text-sm text-muted-foreground">
+			{running > 0 && (
+				<span className="flex items-center gap-1.5">
+					<StatusDot tone="running" />
+					{running} running
+				</span>
+			)}
+			<span className="border-l border-border pl-3">{THEMES[mode]}</span>
+		</span>
+	);
+}
+
+export function RunningButton({ graph }: { graph: string }) {
+	const navigate = useNavigate();
+	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
+	if (!running) return null;
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			onClick={() => navigate(modelPaths.loads(graph))}
+		>
+			<StatusDot tone="running" />
+			{running} running
+		</Button>
+	);
+}

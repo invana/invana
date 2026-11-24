@@ -132,6 +132,7 @@ export function useGlobalModel(graph: string) {
 		queryKey: modelKeys.global(graph),
 		queryFn: () =>
 			unwrap(api.GET("/api/graphs/{graph}/global-model", path(graph))),
+		enabled: Boolean(graph),
 	});
 }
 

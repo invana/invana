@@ -302,6 +302,7 @@ def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_r
     serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=modeller)
     board = client.get(f"{graph}/global-model", headers=modeller).json()["stitches"]
     client.post(f"{graph}/models/Hubs/draft", headers=modeller)
+    counted = client.get(graph, headers=modeller).json()
     hubs = client.get(f"{graph}/models/Hubs", headers=modeller).json()
     hub_key = hubs["draft_version"]["node_types"][0]["key"]
     client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=modeller)
@@ -314,6 +315,13 @@ def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_r
     assert (anchor.status_code, serves.status_code) == (201, 201)
     assert serves.json()["name"] == "SERVES"
     assert len(board) == 2
+    assert {k: counted[k] for k in ("models", "node_types", "edge_types", "stitches", "drafts")} == {
+        "models": 2,
+        "node_types": 2,
+        "edge_types": 0,
+        "stitches": 2,
+        "drafts": 1,
+    }
     assert [w["rule"] for w in warned if w["rule"] == "stitch"] == ["stitch", "stitch"]
     assert [s["state"] for s in after] == ["removed", "removed"]
 

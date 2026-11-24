@@ -17,10 +17,12 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.connections import get_connection
 from invana.backend.graphdata.loads import Load
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
+from invana.backend.ontology.models.base import Model, ModelVersion, VersionState
 from invana.backend.ontology.models.store import actives, list_models
 from invana.backend.ontology.scope.access import grant_default, usable_world_ids
 from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World
+from invana.backend.ontology.stitches import Stitch, StitchState
 
 router = APIRouter(tags=["graphs"])
 
@@ -51,6 +53,9 @@ class GraphOut(BaseModel):
     connection_kind: str
     models: int
     node_types: int  # in the active versions: the types Records lists
+    edge_types: int  # in the active versions
+    stitches: int  # active stitches across models
+    drafts: int  # models with a draft open
     loads: int
     worlds: int  # the stored Worlds the caller may use
     guardrails: int
@@ -67,6 +72,16 @@ async def graph_out(session: AsyncSession, graph: Graph, principal: Principal) -
     worlds = select(func.count()).select_from(World).where(World.graph_id == graph.id)
     if usable is not None:
         worlds = worlds.where(World.id.in_([w for w in usable if w is not None]))
+    active = [content for _, content in await actives(session, graph)]
+    drafts = (
+        select(func.count())
+        .select_from(ModelVersion)
+        .join(Model, Model.id == ModelVersion.model_id)
+        .where(Model.graph_id == graph.id, ModelVersion.state == VersionState.DRAFT)
+    )
+    stitches = (
+        select(func.count()).select_from(Stitch).where(Stitch.graph_id == graph.id, Stitch.state == StitchState.ACTIVE)
+    )
     return GraphOut(
         id=graph.id,
         name=graph.name,
@@ -75,7 +90,10 @@ async def graph_out(session: AsyncSession, graph: Graph, principal: Principal) -
         connection_name=connection.name,
         connection_kind=connection.kind,
         models=len(await list_models(session, graph)),
-        node_types=sum(len(content.node_types) for _, content in await actives(session, graph)),
+        node_types=sum(len(content.node_types) for content in active),
+        edge_types=sum(len(content.edge_types) for content in active),
+        stitches=await session.scalar(stitches) or 0,
+        drafts=await session.scalar(drafts) or 0,
         loads=await session.scalar(select(func.count()).select_from(Load).where(Load.graph_id == graph.id)) or 0,
         worlds=await session.scalar(worlds) or 0,
         guardrails=await session.scalar(

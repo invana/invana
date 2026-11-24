@@ -188,6 +188,7 @@ export function useLoads(graph: string, filters: LoadFilters) {
 	});
 }
 
+/** How many loads the Graph has, by model and state; polled while one runs. */
 export function useLoadCounts(graph: string) {
 	return useQuery({
 		queryKey: [...dataKeys.loads(graph), "counts"],
@@ -197,6 +198,7 @@ export function useLoadCounts(graph: string) {
 					params: { path: at(graph) },
 				}),
 			),
+		refetchInterval: (q) => (q.state.data?.by_state.running ? 3000 : false),
 	});
 }
 
