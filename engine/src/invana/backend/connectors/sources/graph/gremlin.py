@@ -14,15 +14,19 @@ from gremlin_python.driver.protocol import GremlinServerError
 from gremlin_python.process.anonymous_traversal import traversal
 from gremlin_python.process.graph_traversal import GraphTraversal, GraphTraversalSource, __
 from gremlin_python.process.strategies import SubgraphStrategy
-from gremlin_python.process.traversal import Column, P, T, TextP
+from gremlin_python.process.traversal import Cardinality, Column, Order, P, T, TextP
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
     PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
     CompiledQuery,
+    Deleted,
     Duplicates,
     Edge,
+    EdgeCount,
+    EdgeRow,
+    End,
     ExplainPlan,
     ExplainStep,
     GraphConnector,
@@ -33,6 +37,7 @@ from invana.backend.connectors.sources.graph.base import (
     MatchFilter,
     MatchNode,
     Node,
+    NodeUpdate,
     Scope,
     ScopeRule,
     Subgraph,
@@ -134,6 +139,38 @@ def scoped(g: GraphTraversalSource, scope: Scope | None) -> GraphTraversalSource
     if scope is None:
         return g
     return g.with_strategies(SubgraphStrategy(vertices=_rules(scope.nodes), edges=_rules(scope.edges)))
+
+
+BATCH = 100  # rows in one write traversal, which travels as bytecode
+# A write ends in ``count().next()``, never ``iterate()``: gremlinpython 3.8 sends ``iterate()`` as a ``discard()``
+# step that servers before TinkerPop 3.8 (JanusGraph, ArcadeDB) refuse.
+
+
+def _batches[R](rows: list[R]) -> list[list[R]]:
+    return [rows[i : i + BATCH] for i in range(0, len(rows), BATCH)]
+
+
+def _set(t: GraphTraversal, values: dict[str, Any], *, vertex: bool) -> GraphTraversal:
+    """Set each value on the element ``t`` is at; a vertex keeps one value per key."""
+    for name, value in values.items():
+        t = t.property(Cardinality.single, name, value) if vertex else t.property(name, value)
+    return t
+
+
+def _changed(t: GraphTraversal, values: dict[str, Any], removed: list[str], *, vertex: bool) -> GraphTraversal:
+    """``t`` with ``values`` set and the ``removed`` properties dropped."""
+    t = _set(t, values, vertex=vertex)
+    return t.side_effect(__.properties(*removed).drop()) if removed else t
+
+
+def _edge(type_: str, source: End, target: End, row: EdgeRow) -> GraphTraversal:
+    """The ``type_`` edges from the node ``row.source`` names to the one ``row.target`` names."""
+    return (
+        __.V()
+        .has(source.label, source.key, row.source)
+        .out_e(type_)
+        .where(__.in_v().has(target.label, target.key, row.target))
+    )
 
 
 def _key(key: str, fold: bool) -> GraphTraversal:
@@ -325,6 +362,198 @@ class GremlinConnector(GraphConnector):
             return nodes.count().to_list()[0]
 
         return await self.run(read)
+
+    # ── records: by their key; a write sends up to BATCH rows in one traversal ──
+
+    def _records(
+        self, g: GraphTraversalSource, label: str, key: str, where: dict[str, Any] | None, scope: Scope | None
+    ) -> GraphTraversal | None:
+        """The ``label`` nodes holding ``key`` and every ``where`` value; ``None`` when ``scope`` leaves it out."""
+        if scope is not None and scope.node_rule(label) is None:
+            return None
+        t = scoped(g, scope).V().has_label(label).has(key)
+        for name, value in (where or {}).items():
+            t = t.has(name, value)
+        return t
+
+    async def list_records(
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        after: Any = None,
+        before: Any = None,
+        limit: int = 25,
+        scope: Scope | None = None,
+    ) -> list[Node]:
+        def read(g: GraphTraversalSource) -> list[Node]:
+            t = self._records(g, label, key, where, scope)
+            if t is None:
+                return []
+            order = Order.asc
+            if after is not None:
+                t = t.has(key, P.gt(after))
+            elif before is not None:
+                t = t.has(key, P.lt(before))
+                order = Order.desc
+            nodes = [to_node(n) for n in t.order().by(key, order).limit(limit).element_map().to_list()]
+            return nodes[::-1] if order == Order.desc else nodes
+
+        return await self.run(read)
+
+    async def count_records(
+        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+    ) -> int:
+        def read(g: GraphTraversalSource) -> int:
+            t = self._records(g, label, key, where, scope)
+            return 0 if t is None else t.count().next()
+
+        return await self.run(read)
+
+    async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
+        if not values:
+            return {}
+
+        def read(g: GraphTraversalSource) -> list[Node]:
+            return [to_node(n) for n in g.V().has_label(label).has(key, P.within(*values)).element_map().to_list()]
+
+        return {n.properties[key]: n.properties for n in await self.run(read)}
+
+    async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
+        def read(g: GraphTraversalSource) -> list[EdgeCount]:
+            found: list[EdgeCount] = []
+            for direction in ("out", "in"):
+                node = g.V().has_label(label).has(key, value)  # a step changes its traversal, so one each
+                edges, other = (node.out_e(), __.in_v()) if direction == "out" else (node.in_e(), __.out_v())
+                grouped = edges.group().by(__.label()).by(other.label().group_count()).next()
+                found += [
+                    EdgeCount(type=t, direction=direction, other=o, count=c)
+                    for t, ends in sorted(grouped.items())
+                    for o, c in sorted(ends.items())
+                ]
+            return found
+
+        return await self.run(read)
+
+    async def create_nodes(self, label: str, rows: list[dict[str, Any]]) -> int:
+        def write(g: GraphTraversalSource) -> int:
+            for batch in _batches(rows):
+                t: Any = g
+                for row in batch:
+                    t = _set(t.add_v(label), row, vertex=True)
+                t.count().next()
+            return len(rows)
+
+        return await self.run(write) if rows else 0
+
+    def _held(self, g: GraphTraversalSource, end: End, values: list[Any]) -> set[Any]:
+        """Which of ``values`` some node of ``end`` holds as its key."""
+        found = g.V().has_label(end.label).has(end.key, P.within(*values)).values(end.key).dedup().to_list()
+        return set(found)
+
+    def _pairs(self, g: GraphTraversalSource, type_: str, source: End, target: End, rows: list[EdgeRow]) -> set[Any]:
+        """The (source, target) key pairs among ``rows`` a ``type_`` edge already joins."""
+        found = (
+            g.V()
+            .has_label(source.label)
+            .has(source.key, P.within(*{r.source for r in rows}))
+            .out_e(type_)
+            .where(__.in_v().has_label(target.label).has(target.key, P.within(*{r.target for r in rows})))
+            .project("s", "t")
+            .by(__.out_v().values(source.key))
+            .by(__.in_v().values(target.key))
+            .to_list()
+        )
+        return {(f["s"], f["t"]) for f in found}
+
+    async def _each_row(self, rows: list[EdgeRow], step: Callable[[EdgeRow], GraphTraversal]) -> None:
+        """Run ``step`` once per row, BATCH rows to a traversal, each as a side effect of its own."""
+
+        def write(g: GraphTraversalSource) -> None:
+            for batch in _batches(rows):
+                t = g.inject(0)
+                for row in batch:
+                    t = t.side_effect(step(row))
+                t.count().next()
+
+        if rows:
+            await self.run(write)
+
+    async def create_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        if not rows:
+            return []
+
+        def ends(g: GraphTraversalSource) -> tuple[set[Any], set[Any]]:
+            return self._held(g, source, [r.source for r in rows]), self._held(g, target, [r.target for r in rows])
+
+        sources, targets = await self.run(ends)
+        ready = [r.source in sources and r.target in targets for r in rows]
+        await self._each_row(
+            [r for r, ok in zip(rows, ready, strict=True) if ok],
+            lambda row: _set(
+                __.V()
+                .has(source.label, source.key, row.source)
+                .as_("a")
+                .V()
+                .has(target.label, target.key, row.target)
+                .add_e(type_)
+                .from_("a"),
+                row.values,
+                vertex=False,
+            ),
+        )
+        return [r for r, ok in zip(rows, ready, strict=True) if not ok]
+
+    async def update_nodes(self, label: str, key: str, rows: list[NodeUpdate]) -> list[Any]:
+        if not rows:
+            return []
+        held = await self.run(lambda g: self._held(g, End(label=label, key=key), [r.key for r in rows]))
+        found = [r for r in rows if r.key in held]
+
+        def write(g: GraphTraversalSource) -> None:
+            for batch in _batches(found):
+                t = g.inject(0)
+                for row in batch:
+                    t = t.side_effect(_changed(__.V().has(label, key, row.key), row.set, row.unset, vertex=True))
+                t.count().next()
+
+        if found:
+            await self.run(write)
+        return [r.key for r in rows if r.key not in held]
+
+    async def update_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        if not rows:
+            return []
+        pairs = await self.run(lambda g: self._pairs(g, type_, source, target, rows))
+        found = [r for r in rows if (r.source, r.target) in pairs]
+        await self._each_row(
+            found, lambda row: _changed(_edge(type_, source, target, row), row.set, row.unset, vertex=False)
+        )
+        return [r for r in rows if (r.source, r.target) not in pairs]
+
+    async def delete_nodes(self, label: str, key: str, values: list[Any]) -> Deleted:
+        if not values:
+            return Deleted(nodes=0, edges=0)
+
+        def write(g: GraphTraversalSource) -> Deleted:
+            nodes = g.V().has_label(label).has(key, P.within(*values))
+            counted = Deleted(nodes=nodes.clone().count().next(), edges=nodes.clone().both_e().dedup().count().next())
+            nodes.drop().count().next()
+            return counted
+
+        return await self.run(write)
+
+    async def delete_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> Deleted:
+        def write(g: GraphTraversalSource) -> Deleted:
+            removed = 0
+            for batch in _batches(rows):
+                edges = g.inject(0).union(*(_edge(type_, source, target, row) for row in batch))
+                removed += edges.clone().count().next()
+                edges.drop().count().next()
+            return Deleted(nodes=0, edges=removed)
+
+        return await self.run(write) if rows else Deleted(nodes=0, edges=0)
 
     async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
         def read(g: GraphTraversalSource) -> list[Any]:

@@ -17,9 +17,31 @@ READ_SCHEMA = Tool(
 READ_RECORDS = Tool(
     "read_records",
     "Read records",
-    "Sample nodes of a label and open a node's neighbours, inside a World when one is given.",
+    "Sample, list, count and look up a label's records, open a node's neighbours and count its edges, "
+    "inside a World when one is given.",
     Kind.READ,
     EVERYONE,
+)
+CREATE_RECORDS = Tool(
+    "create_records",
+    "Create records",
+    "Create nodes, and edges between existing nodes, from a model's types.",
+    Kind.CREATE,
+    MODELLING,
+)
+UPDATE_RECORDS = Tool(
+    "update_records",
+    "Update records",
+    "Set and remove values on existing nodes and edges.",
+    Kind.UPDATE,
+    MODELLING,
+)
+DELETE_RECORDS = Tool(
+    "delete_records",
+    "Delete records",
+    "Delete nodes with every edge on them, and edges between two nodes.",
+    Kind.DELETE,
+    MODELLING,
 )
 RUN_QUERY_PLAN = Tool(
     "run_query_plan",

@@ -43,6 +43,15 @@ whole graph::
     nodes = await graph.sample("airport", 25, scope)
     found = await graph.neighbours(node_id, 25, scope)   # empty when the node is outside
 
+A model's records are read and written by their key, each method doing one
+thing; the caller knows from ``values_by_keys`` which rows are new::
+
+    page = await graph.list_records("airport", "code", {"country": "DE"}, after="BER", limit=25)
+    held = await graph.values_by_keys("airport", "code", ["BER", "AAL"])       # {"BER": {...}}
+    await graph.create_nodes("airport", [{"code": "AAL", "city": "Aalborg"}])
+    await graph.update_nodes("airport", "code", [NodeUpdate(key="BER", set={"elevation": 157}, unset=["iata"])])
+    await graph.delete_nodes("airport", "code", ["AAL"])                       # with every edge on them
+
 Each contract method is labelled with its tool (``tools.py``); a protocol base or
 vendor that implements it adds no label of its own.
 """
@@ -60,11 +69,14 @@ from invana.backend.connectors.base import Connector
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.tools import (
     CHANGE_INDEXES,
+    CREATE_RECORDS,
+    DELETE_RECORDS,
     LIST_INDEXES,
     PROFILE_DATA,
     READ_RECORDS,
     READ_SCHEMA,
     RUN_QUERY_PLAN,
+    UPDATE_RECORDS,
 )
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
@@ -289,6 +301,49 @@ class ValueProfile(BaseModel):
     sampled: int  # nodes read
 
 
+class EdgeCount(BaseModel):
+    """How many edges of one type a node has in one direction, and the label at their other end."""
+
+    type: str
+    direction: Literal["out", "in"]
+    other: str  # the label at the other end
+    count: int
+
+
+class NodeUpdate(BaseModel):
+    """Values to set and to remove on the node holding ``key`` (its key value)."""
+
+    key: Any
+    set: dict[str, Any] = {}
+    unset: list[str] = []
+
+
+class EdgeRow(BaseModel):
+    """An edge named by its two ends' key values, with the values to write, set or remove."""
+
+    source: Any  # the key value of the node it leaves
+    target: Any  # the key value of the node it reaches
+    values: dict[str, Any] = {}  # for create
+    set: dict[str, Any] = {}  # for update
+    unset: list[str] = []  # for update
+
+
+class Deleted(BaseModel):
+    """What a delete removed."""
+
+    nodes: int
+    edges: int
+
+
+class End(BaseModel):
+    """One end of an edge type: the label of its nodes and the key that names them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    key: str
+
+
 class Join(BaseModel):
     """A relationship type and the labels at its ends."""
 
@@ -410,6 +465,76 @@ class GraphConnector(Connector):
     @abstractmethod
     async def violations(self, label: str, key: str, rule: ValueRule) -> int:
         """How many ``label`` nodes break ``rule`` on ``key``; a node without the key breaks only ``missing``."""
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def list_records(
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        after: Any = None,
+        before: Any = None,
+        limit: int = 25,
+        scope: Scope | None = None,
+    ) -> list[Node]:
+        """Up to ``limit`` nodes of ``label`` holding ``key``, in ``key`` order, after or before a key value.
+
+        ``where`` is property → value, every one equal. ``before`` returns the page that ends just before it,
+        still in ascending order.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def count_records(
+        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+    ) -> int:
+        """How many nodes ``list_records`` pages over; exact, counted in the database."""
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
+        """Key value → every stored property, for the nodes of ``label`` holding those key values."""
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
+        """Per relationship type and direction, how many edges the node has, by the label at the other end."""
+
+    @tool(CREATE_RECORDS)
+    @abstractmethod
+    async def create_nodes(self, label: str, rows: list[dict[str, Any]]) -> int:
+        """Create one node of ``label`` per row of property → value; how many were created.
+
+        The caller checks the key first: a key value already held fails on a uniqueness constraint, or
+        makes a second node where the database has none.
+        """
+
+    @tool(CREATE_RECORDS)
+    @abstractmethod
+    async def create_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        """Create one ``type_`` edge per row between the two nodes it names; the rows whose ends are missing."""
+
+    @tool(UPDATE_RECORDS)
+    @abstractmethod
+    async def update_nodes(self, label: str, key: str, rows: list[NodeUpdate]) -> list[Any]:
+        """Set and remove values on existing nodes; the key values not found."""
+
+    @tool(UPDATE_RECORDS)
+    @abstractmethod
+    async def update_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        """Set and remove values on the existing ``type_`` edges between the two nodes; the rows not found."""
+
+    @tool(DELETE_RECORDS)
+    @abstractmethod
+    async def delete_nodes(self, label: str, key: str, values: list[Any]) -> Deleted:
+        """Delete the nodes holding those key values and every edge on them."""
+
+    @tool(DELETE_RECORDS)
+    @abstractmethod
+    async def delete_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> Deleted:
+        """Delete the ``type_`` edges between the nodes each row names."""
 
     @tool(RUN_QUERY_PLAN)
     @abstractmethod

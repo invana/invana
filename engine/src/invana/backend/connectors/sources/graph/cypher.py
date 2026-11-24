@@ -5,6 +5,7 @@ portable Cypher; a vendor subclass replaces what its database does faster, as
 ``Neo4jConnector`` does with the count store and ``db.labels()``.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncDriver, AsyncGraphDatabase
@@ -18,8 +19,12 @@ from invana.backend.connectors.sources.graph.base import (
     PROPERTY_SAMPLE,
     AppliedChanges,
     CompiledQuery,
+    Deleted,
     Duplicates,
     Edge,
+    EdgeCount,
+    EdgeRow,
+    End,
     ExplainPlan,
     ExplainStep,
     GraphConnector,
@@ -30,6 +35,7 @@ from invana.backend.connectors.sources.graph.base import (
     Join,
     LabelInfo,
     Node,
+    NodeUpdate,
     Scope,
     Subgraph,
     ValueProfile,
@@ -38,7 +44,7 @@ from invana.backend.connectors.sources.graph.base import (
     scan_warnings,
     summarise,
 )
-from invana.backend.connectors.sources.graph.cypher_text import filters, quote, scope_condition
+from invana.backend.connectors.sources.graph.cypher_text import bind, filters, quote, scope_condition
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 
@@ -69,6 +75,11 @@ def to_edge(relationship: Relationship) -> Edge:
         target=relationship.end_node.element_id,
         properties=plain(dict(relationship)),
     )
+
+
+def _changes(values: dict[str, Any], removed: list[str]) -> dict[str, Any]:
+    """One map for ``SET x += …``: a null value removes its property."""
+    return {**values, **dict.fromkeys(removed)}
 
 
 class CypherConnector(GraphConnector):
@@ -240,6 +251,144 @@ class CypherConnector(GraphConnector):
             f"MATCH (n:{quote(label)}) WHERE {where} RETURN count(n) AS c", bound=rule.bound, values=rule.values
         )
         return records[0]["c"]
+
+    # ── records: by their key, in batches of one UNWIND each ──
+
+    def _records(
+        self, label: str, key: str, where: dict[str, Any] | None, scope: Scope | None, params: dict[str, Any]
+    ) -> str | None:
+        """``MATCH … WHERE …`` for the ``label`` nodes holding ``key``; ``None`` when ``scope`` leaves the label out."""
+        conditions = [f"n.{quote(key)} IS NOT NULL"]
+        conditions += [f"n.{quote(prop)} = {bind(params, value)}" for prop, value in (where or {}).items()]
+        if scope is not None:
+            rule = scope.node_rule(label)
+            if rule is None:
+                return None
+            conditions += filters("n", rule.where, params)
+        return f"MATCH (n:{quote(label)}) WHERE {' AND '.join(conditions)}"
+
+    async def list_records(
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        after: Any = None,
+        before: Any = None,
+        limit: int = 25,
+        scope: Scope | None = None,
+    ) -> list[Node]:
+        params: dict[str, Any] = {}
+        match = self._records(label, key, where, scope, params)
+        if match is None:
+            return []
+        value, order = f"n.{quote(key)}", "ASC"
+        if after is not None:
+            match += f" AND {value} > {bind(params, after)}"
+        elif before is not None:
+            match += f" AND {value} < {bind(params, before)}"
+            order = "DESC"
+        records = await self.run(f"{match} RETURN n ORDER BY {value} {order} LIMIT {bind(params, limit)}", **params)
+        nodes = [to_node(r["n"]) for r in records]
+        return nodes[::-1] if order == "DESC" else nodes
+
+    async def count_records(
+        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+    ) -> int:
+        params: dict[str, Any] = {}
+        match = self._records(label, key, where, scope, params)
+        if match is None:
+            return 0
+        records = await self.run(f"{match} RETURN count(n) AS c", **params)
+        return records[0]["c"]
+
+    async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
+        if not values:
+            return {}
+        records = await self.run(f"MATCH (n:{quote(label)}) WHERE n.{quote(key)} IN $values RETURN n", values=values)
+        nodes = [to_node(r["n"]) for r in records]
+        return {n.properties[key]: n.properties for n in nodes}
+
+    async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
+        found: list[EdgeCount] = []
+        for direction, pattern in (("out", "(n)-[r]->(m)"), ("in", "(n)<-[r]-(m)")):
+            records = await self.run(
+                f"MATCH (n:{quote(label)}) WHERE n.{quote(key)} = $value MATCH {pattern} "
+                "UNWIND labels(m) AS other RETURN type(r) AS type, other, count(*) AS count ORDER BY type, other",
+                value=value,
+            )
+            found += [
+                EdgeCount(type=r["type"], direction=direction, other=r["other"], count=r["count"]) for r in records
+            ]
+        return found
+
+    async def create_nodes(self, label: str, rows: list[dict[str, Any]]) -> int:
+        if not rows:
+            return 0
+        records = await self.write(
+            f"UNWIND $rows AS r CREATE (n:{quote(label)}) SET n = r RETURN count(n) AS c", rows=rows
+        )
+        return records[0]["c"]
+
+    def _ends(self, type_: str, source: End, target: End) -> str:
+        """The pattern of a ``type_`` edge from the node ``r.source`` names to the node ``r.target`` names."""
+        return (
+            f"(a:{quote(source.label)} {{{quote(source.key)}: r.source}})-[e:{quote(type_)}]->"
+            f"(b:{quote(target.label)} {{{quote(target.key)}: r.target}})"
+        )
+
+    async def _per_row(
+        self, query: str, rows: list[EdgeRow], values: Callable[[EdgeRow], dict[str, Any]]
+    ) -> list[EdgeRow]:
+        """Run ``query`` over the rows, each numbered ``r.i`` with its ends and ``values``; the rows not returned."""
+        if not rows:
+            return []
+        params = [{"i": i, "source": row.source, "target": row.target, **values(row)} for i, row in enumerate(rows)]
+        done = {r["i"] for r in await self.write(query, rows=params)}
+        return [row for i, row in enumerate(rows) if i not in done]
+
+    async def create_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        query = (
+            f"UNWIND $rows AS r MATCH (a:{quote(source.label)} {{{quote(source.key)}: r.source}}) "
+            f"MATCH (b:{quote(target.label)} {{{quote(target.key)}: r.target}}) "
+            f"CREATE (a)-[e:{quote(type_)}]->(b) SET e = r.values RETURN DISTINCT r.i AS i"
+        )
+        return await self._per_row(query, rows, lambda row: {"values": row.values})
+
+    async def update_nodes(self, label: str, key: str, rows: list[NodeUpdate]) -> list[Any]:
+        if not rows:
+            return []
+        params = [{"key": row.key, "set": _changes(row.set, row.unset)} for row in rows]
+        records = await self.write(
+            f"UNWIND $rows AS r MATCH (n:{quote(label)}) WHERE n.{quote(key)} = r.key SET n += r.set "
+            "RETURN DISTINCT r.key AS key",
+            rows=params,
+        )
+        found = {r["key"] for r in records}
+        return [row.key for row in rows if row.key not in found]
+
+    async def update_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
+        query = f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} SET e += r.set RETURN DISTINCT r.i AS i"
+        return await self._per_row(query, rows, lambda row: {"set": _changes(row.set, row.unset)})
+
+    async def delete_nodes(self, label: str, key: str, values: list[Any]) -> Deleted:
+        if not values:
+            return Deleted(nodes=0, edges=0)
+        match = f"MATCH (n:{quote(label)}) WHERE n.{quote(key)} IN $values"
+        counted = await self.run(
+            f"{match} OPTIONAL MATCH (n)-[r]-() RETURN count(DISTINCT n) AS n, count(DISTINCT r) AS r", values=values
+        )
+        await self.write(f"{match} DETACH DELETE n", values=values)
+        return Deleted(nodes=counted[0]["n"], edges=counted[0]["r"])
+
+    async def delete_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> Deleted:
+        if not rows:
+            return Deleted(nodes=0, edges=0)
+        params = [{"source": row.source, "target": row.target} for row in rows]
+        records = await self.write(
+            f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} DELETE e RETURN count(*) AS c", rows=params
+        )
+        return Deleted(nodes=0, edges=records[0]["c"])
 
     # ── indexes: Neo4j's syntax; a vendor with another one overrides these ──
 
