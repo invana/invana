@@ -16,7 +16,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { Button, ToggleGroup, ToggleGroupItem } from "@invana/ui";
+import { Button, StatusDot, ToggleGroup, ToggleGroupItem } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { type FormEvent, useState } from "react";
 import { useSchema } from "@/connections/queries";
@@ -25,6 +25,7 @@ import {
 	type ModelInfo,
 	type StitchInput,
 	useDraft,
+	useEdgeTypeCheck,
 	useGraph,
 	useStitch,
 	useStitchCheck,
@@ -99,8 +100,14 @@ function EdgeTypeForm({
 	onDone: () => void;
 }) {
 	const draft = useDraft(graph, model.name);
+	const check = useEdgeTypeCheck(graph, model.name);
 	const [name, setName] = useState("");
 	const [type, setType] = useState("");
+	const relationship = type.trim() || name.trim();
+	const typed = (set: (v: string) => void) => (v: string) => {
+		set(v);
+		check.reset();
+	};
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
@@ -135,7 +142,7 @@ function EdgeTypeForm({
 				<Input
 					id="connect-edge-name"
 					value={name}
-					onChange={(e) => setName(e.target.value)}
+					onChange={(e) => typed(setName)(e.target.value)}
 				/>
 			</div>
 			<div className="grid gap-1.5">
@@ -144,17 +151,43 @@ function EdgeTypeForm({
 					id="connect-edge-type"
 					value={type}
 					placeholder={name || "same as name"}
-					onChange={(e) => setType(e.target.value)}
+					onChange={(e) => typed(setType)(e.target.value)}
 				/>
 			</div>
-			{draft.error && (
+			{check.data && (
+				<p
+					role="status"
+					className="flex items-center gap-2 rounded-control border p-2.5 text-sm"
+				>
+					<StatusDot tone={check.data.holds ? "success" : "warning"} />
+					{check.data.holds
+						? `The data has ${relationship} from ${from.type} to ${to.type}.`
+						: `No ${relationship} from ${from.type} to ${to.type} in a sample of ${check.data.sampled.toLocaleString()}. You can still add it to the draft.`}
+				</p>
+			)}
+			{(check.error ?? draft.error) && (
 				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(draft.error)}
+					{problemMessage(check.error ?? draft.error)}
 				</p>
 			)}
 			<div className="flex justify-end gap-2">
 				<Button type="button" variant="outline" size="sm" onClick={onDone}>
 					Cancel
+				</Button>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={!relationship || check.isPending}
+					onClick={() =>
+						check.mutate({
+							source: from.type,
+							target: to.type,
+							type: relationship,
+						})
+					}
+				>
+					Check
 				</Button>
 				<Button
 					type="submit"

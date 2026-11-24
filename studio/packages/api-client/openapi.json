@@ -3699,6 +3699,71 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/{model}/draft/edge-types/check": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Edge Type Check",
+				"description": "Whether the data has an edge type between two of the model's node types, before it is added.",
+				"operationId": "edge_type_check_api_graphs__graph__models__model__draft_edge_types_check_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EdgeTypeCheckIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EdgeTypeCheck"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/draft/check": {
 			"get": {
 				"tags": ["ontology"],
@@ -8698,6 +8763,42 @@
 				"required": ["type", "direction", "other", "count"],
 				"title": "EdgeCount",
 				"description": "How many edges of one type a node has in one direction, and the label at their other end."
+			},
+			"EdgeTypeCheck": {
+				"properties": {
+					"holds": {
+						"type": "boolean",
+						"title": "Holds"
+					},
+					"sampled": {
+						"type": "integer",
+						"title": "Sampled"
+					}
+				},
+				"type": "object",
+				"required": ["holds", "sampled"],
+				"title": "EdgeTypeCheck",
+				"description": "Whether the data has an edge type between its two labels, read from a sample."
+			},
+			"EdgeTypeCheckIn": {
+				"properties": {
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					}
+				},
+				"type": "object",
+				"required": ["source", "target", "type"],
+				"title": "EdgeTypeCheckIn",
+				"description": "An edge type inside one model, as Connect would add it: its ends by node type name."
 			},
 			"EdgeTypeIn": {
 				"properties": {

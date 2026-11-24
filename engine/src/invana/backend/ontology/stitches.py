@@ -8,6 +8,7 @@ keys, so it survives a rename; a publish whose version no longer has an end
 marks it ``removed``, kept for history::
 
     check = await check_stitch(session, graph, connector, data)   # matched values, or whether the data holds it
+    held = await check_edge_type(session, model, connector, data)  # inside one model: whether the data has it
     stitch = await declare_stitch(session, graph, connector, data, created_by=user.id)
     await remove_dropped_stitches(session, model, content)         # on publish
 """
@@ -24,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.sources.graph.base import Join
+from invana.backend.connectors.sources.graph.base import PROFILE_SAMPLE, Join
 from invana.backend.connectors.sources.graph.tools import PROFILE_DATA
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import Base, HasId, HasTimestamps
@@ -32,10 +33,11 @@ from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import StitchInvalid
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, NodeType, NodeTypeShape
-from invana.backend.ontology.models.store import actives
+from invana.backend.ontology.models.store import active_version, actives, draft_version, version_content
 
 CHECK_STITCH = Feature("check_stitch", "Check a stitch against the data", (PROFILE_DATA,))
 SUGGEST_ANCHORS = Feature("suggest_anchors", "Suggest anchor stitches", (PROFILE_DATA,))
+CHECK_EDGE_TYPE = Feature("check_edge_type", "Check an edge type against the data", (PROFILE_DATA,))
 
 
 class StitchKind(StrEnum):
@@ -114,6 +116,21 @@ class StitchCheck(BaseModel):
     from_sampled: int | None = None
     to_sampled: int | None = None
     holds: bool | None = None  # relationship: whether the data has the type between the two labels
+
+
+class EdgeTypeCheckIn(BaseModel):
+    """An edge type inside one model, as Connect would add it: its ends by node type name."""
+
+    source: str
+    target: str
+    type: str  # the relationship type in the database
+
+
+class EdgeTypeCheck(BaseModel):
+    """Whether the data has an edge type between its two labels, read from a sample."""
+
+    holds: bool
+    sampled: int  # relationships of the type read to decide
 
 
 class StitchOut(BaseModel):
@@ -197,6 +214,29 @@ async def check_stitch(session: AsyncSession, graph: Graph, connector: Guarded, 
         raise StitchInvalid("A relationship stitch names the relationship type it reads.")
     join = Join(type=data.type, source=source.type.db_label, target=target.type.db_label)
     return StitchCheck(holds=join in await connector.joins([data.type]))
+
+
+@feature(CHECK_EDGE_TYPE)
+async def check_edge_type(
+    session: AsyncSession, model: Model, connector: Guarded, data: EdgeTypeCheckIn
+) -> EdgeTypeCheck:
+    """Whether the data has ``data.type`` from ``data.source`` to ``data.target``, ends named as the draft names them.
+
+    Without a draft, the active version's names are used.
+
+    Read from up to ``PROFILE_SAMPLE`` relationships of the type, so a rare pair can read as not held.
+    """
+    version = await draft_version(session, model) or await active_version(session, model)
+    if version is None:
+        raise NotFound(f"{model.name} has no draft and no active version.")
+    content = await version_content(session, version)
+    ends = [content.node_type_named(name) for name in (data.source, data.target)]
+    missing = [name for name, end in zip((data.source, data.target), ends, strict=True) if end is None]
+    if missing:
+        raise NotFound(f"{model.name} has no node type {', '.join(missing)}.")
+    source, target = ends
+    join = Join(type=data.type, source=source.db_label, target=target.db_label)
+    return EdgeTypeCheck(holds=join in await connector.joins([data.type]), sampled=PROFILE_SAMPLE)
 
 
 async def _out(session: AsyncSession, stitch: Stitch) -> StitchOut:

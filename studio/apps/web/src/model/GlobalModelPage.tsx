@@ -2,7 +2,7 @@
  * The global model: every model in the Graph on one `<SchemaBoard>`, each a
  * frame of its node types, drawn at the Detail the header picks (circles,
  * cards, schema cards). A model with an open draft is drawn as its draft. A
- * selected type or stitch opens a floating card (`?stitch=` opens one from a
+ * selected type, edge type or stitch opens a floating card (`?stitch=` opens one from a
  * link); a model with a draft shows a bar to review it.
  *
  * Connect (modellers and admins): drag a type onto a type and the dock opens
@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { globalBoard } from "./board";
 import { ConnectPanel, type End } from "./ConnectPanel";
+import { EdgeTypeCard } from "./EdgeTypeCard";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
 import { useGlobalModel } from "./queries";
@@ -118,8 +119,13 @@ export function GlobalModelPage() {
 		selected?.kind === "edge" && selected.id.startsWith("stitch:")
 			? stitches.find((s) => `stitch:${s.id}` === selected.id)
 			: undefined;
+	const edge =
+		selected?.kind === "edge" && !selected.id.startsWith("stitch:")
+			? endOf(selected.id)
+			: null;
 	const [selectedModel, selectedType] = node?.split(".") ?? [];
 	const model = models.find((m) => m.name === selectedModel);
+	const edgeModel = edge && models.find((m) => m.name === edge.model);
 	const drafts = models.filter((m) => m.draft !== null);
 	const nodeTypes = models.reduce((n, m) => n + m.node_types, 0);
 	const edgeTypes = models.reduce((n, m) => n + m.edge_types, 0);
@@ -159,6 +165,16 @@ export function GlobalModelPage() {
 					graph={graph}
 					model={model}
 					type={selectedType}
+					onClose={() => select(null)}
+				/>
+			)}
+			{edge && edgeModel && (
+				<EdgeTypeCard
+					key={`${edge.model}.${edge.type}`}
+					graph={graph}
+					model={edgeModel}
+					edge={edge.type}
+					canModel={canModel}
 					onClose={() => select(null)}
 				/>
 			)}

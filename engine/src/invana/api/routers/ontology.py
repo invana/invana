@@ -98,12 +98,15 @@ from invana.backend.ontology.scope.world import (
     world_summary,
 )
 from invana.backend.ontology.stitches import (
+    EdgeTypeCheck,
+    EdgeTypeCheckIn,
     StitchCheck,
     StitchIn,
     StitchOut,
     StitchPatch,
     StitchState,
     Suggestion,
+    check_edge_type,
     check_stitch,
     declare_stitch,
     delete_stitch,
@@ -578,6 +581,17 @@ async def remove_edge(graph: str, model: str, key: uuid.UUID, _: ModellerPrincip
         m = await get_model(session, await get_graph(session, graph), model)
         await remove_edge_type(session, m, key)
         return await _model_out(session, m)
+
+
+@router.post("/models/{model}/draft/edge-types/check")
+async def edge_type_check(
+    graph: str, model: str, body: EdgeTypeCheckIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+) -> EdgeTypeCheck:
+    """Whether the data has an edge type between two of the model's node types, before it is added."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        m = await get_model(session, g, model)
+        return await check_edge_type(session, m, await _require_connector(request, session, g, principal), body)
 
 
 @router.get("/models/{model}/draft/check")

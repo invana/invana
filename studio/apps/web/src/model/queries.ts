@@ -472,6 +472,19 @@ export function useStitchCheck(graph: string) {
 	});
 }
 
+/** Whether the data has an edge type between two of a model's node types, read from a sample. */
+export function useEdgeTypeCheck(graph: string, model: string) {
+	return useMutation({
+		mutationFn: (body: components["schemas"]["EdgeTypeCheckIn"]) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/models/{model}/draft/edge-types/check", {
+					...path(graph, model),
+					body,
+				}),
+			),
+	});
+}
+
 export type StitchEdit =
 	| { op: "declare"; body: StitchInput }
 	| { op: "change"; id: string; body: { name?: string; crossable?: boolean } }

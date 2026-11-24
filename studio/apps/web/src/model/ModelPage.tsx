@@ -25,6 +25,7 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { drawnVersion, hueOf, modelBoard } from "./board";
+import { EdgeTypeCard } from "./EdgeTypeCard";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
@@ -129,10 +130,19 @@ function Header({
 	);
 }
 
-function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
+function BoardTab({
+	graph,
+	model,
+	canModel,
+}: {
+	graph: string;
+	model: ModelInfo;
+	canModel: boolean;
+}) {
 	const data = useMemo(() => modelBoard(model), [model]);
 	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
 	const type = selected?.kind === "node" ? selected.id.split(".")[1] : null;
+	const edge = selected?.kind === "edge" ? selected.id.split(".")[1] : null;
 	if (data.nodes.length === 0)
 		return (
 			<EmptyState
@@ -154,6 +164,16 @@ function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
 					graph={graph}
 					model={model}
 					type={type}
+					onClose={() => setSelected(null)}
+				/>
+			)}
+			{edge && (
+				<EdgeTypeCard
+					key={edge}
+					graph={graph}
+					model={model}
+					edge={edge}
+					canModel={canModel}
 					onClose={() => setSelected(null)}
 				/>
 			)}
@@ -479,7 +499,9 @@ export function ModelPage() {
 						: "min-h-0 flex-1 overflow-auto p-6"
 				}
 			>
-				{tab === "board" && <BoardTab graph={graph} model={model.data} />}
+				{tab === "board" && (
+					<BoardTab graph={graph} model={model.data} canModel={canModel} />
+				)}
 				{tab === "types" && (
 					<TypesTab graph={graph} model={model.data} canModel={canModel} />
 				)}

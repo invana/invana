@@ -3,8 +3,10 @@
  * TinkerGraph (`docker compose --profile test up -d`), which manages no
  * indexes: two published models, Fleet (Aircraft, Operator) and Ports (Port),
  * with Operator already stitched to Port. An admin drags Aircraft onto Port and
- * declares an anchor stitch; drags Aircraft onto Operator and adds an edge
- * type to Fleet's draft; and is refused Operator onto Port, whose stitch opens.
+ * declares an anchor stitch; drags Aircraft onto Operator, checks the edge
+ * type against the (empty) data and adds it to Fleet's draft, then opens it on
+ * the board and adds a property; and is refused Operator onto Port, whose
+ * stitch opens.
  * The Graph and its connection are removed afterwards.
  */
 import {
@@ -188,12 +190,35 @@ test("Connect declares a stitch across models, adds an edge type inside one, and
 	await drag(page, "Fleet.Aircraft", "Fleet.Operator");
 	const edge = page.getByRole("form", { name: "New edge type" });
 	await edge.getByLabel("Name").fill("OPERATED_BY");
+	await edge.getByRole("button", { name: "Check" }).click();
+	await expect(edge.getByRole("status")).toContainText("in a sample of");
 	await edge.getByRole("button", { name: "Add to the draft" }).click();
 	await expect(edge).toHaveCount(0);
 	const fleet = await ok(api.get(`/api/graphs/${GRAPH}/models/Fleet`));
 	expect(
 		fleet.draft_version.edge_types.map((e: { name: string }) => e.name),
 	).toContain("OPERATED_BY");
+
+	// The edge type on the board: its card, and a property into the draft.
+	await page.getByRole("button", { name: "Connect two types" }).click();
+	await settled(page, "Fleet.Aircraft");
+	const a = await at(page, "Fleet.Aircraft");
+	const b = await at(page, "Fleet.Operator");
+	await page.mouse.click((a.x + b.x) / 2, (a.y + b.y) / 2);
+	const card = page.getByRole("region", { name: "OPERATED_BY, selected" });
+	await card.getByRole("button", { name: "Add property" }).click();
+	const property = page.getByRole("dialog");
+	await property.getByLabel("Name", { exact: true }).fill("since");
+	await property.getByRole("button", { name: "Save to draft" }).click();
+	await expect(card.getByText("since")).toBeVisible();
+	const staged = await ok(api.get(`/api/graphs/${GRAPH}/models/Fleet`));
+	expect(
+		staged.draft_version.edge_types
+			.find((e: { name: string }) => e.name === "OPERATED_BY")
+			.properties.map((p: { name: string }) => p.name),
+	).toEqual(["since"]);
+	await card.getByRole("button", { name: "Close" }).click();
+	await page.getByRole("button", { name: "Connect two types" }).click();
 
 	// A pair already stitched: refused, and its stitch opens.
 	await drag(page, "Fleet.Operator", "Ports.Port");

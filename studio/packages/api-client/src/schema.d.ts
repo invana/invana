@@ -1111,6 +1111,26 @@ export interface paths {
 		patch: operations["change_edge_api_graphs__graph__models__model__draft_edge_types__key__patch"];
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/draft/edge-types/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Edge Type Check
+		 * @description Whether the data has an edge type between two of the model's node types, before it is added.
+		 */
+		post: operations["edge_type_check_api_graphs__graph__models__model__draft_edge_types_check_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/draft/check": {
 		parameters: {
 			query?: never;
@@ -2644,6 +2664,28 @@ export interface components {
 			other: string;
 			/** Count */
 			count: number;
+		};
+		/**
+		 * EdgeTypeCheck
+		 * @description Whether the data has an edge type between its two labels, read from a sample.
+		 */
+		EdgeTypeCheck: {
+			/** Holds */
+			holds: boolean;
+			/** Sampled */
+			sampled: number;
+		};
+		/**
+		 * EdgeTypeCheckIn
+		 * @description An edge type inside one model, as Connect would add it: its ends by node type name.
+		 */
+		EdgeTypeCheckIn: {
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/** Type */
+			type: string;
 		};
 		/**
 		 * EdgeTypeIn
@@ -7398,6 +7440,42 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	edge_type_check_api_graphs__graph__models__model__draft_edge_types_check_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["EdgeTypeCheckIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EdgeTypeCheck"];
 				};
 			};
 			/** @description Validation Error */

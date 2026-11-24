@@ -344,6 +344,27 @@ def test_a_stitch_inside_one_model_to_a_missing_type_or_not_in_the_data_is_refus
     assert "no FLIES_TO relationships" in refused[2].json()["detail"]
 
 
+def test_an_edge_type_is_checked_against_the_data_before_connect_adds_it(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
+) -> None:
+    graph = _graph(client, admin, "neo4j", NEO4J)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("CREATE (:Port {code: 'LHR'})-[:SERVES]->(:Hub {iata: 'LHR'})")
+    client.post(f"{graph}/models/draft-from-data", json={"name": "Air", "labels": ["Port", "Hub"]}, headers=admin)
+    analyst = _bearer(client, add_user("ann", role=Role.ANALYST))
+    check = f"{graph}/models/Air/draft/edge-types/check"
+
+    held = client.post(check, json={"source": "Port", "target": "Hub", "type": "SERVES"}, headers=admin)
+    reversed_ = client.post(check, json={"source": "Hub", "target": "Port", "type": "SERVES"}, headers=admin)
+    unknown = client.post(check, json={"source": "Port", "target": "Gate", "type": "SERVES"}, headers=admin)
+    refused = client.post(check, json={"source": "Port", "target": "Hub", "type": "SERVES"}, headers=analyst)
+
+    assert held.json() == {"holds": True, "sampled": 2000}
+    assert reversed_.json()["holds"] is False
+    assert (unknown.status_code, refused.status_code) == (404, 403)
+    assert "no node type Gate" in unknown.json()["detail"]
+
+
 def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
     client: TestClient, admin: dict[str, str], neo4j_airports: None
 ) -> None:
