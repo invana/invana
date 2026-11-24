@@ -15,7 +15,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 
@@ -24,6 +24,7 @@ DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@lo
 DEV_SECRET_KEY = "development-only-secret-key-never-use-in-production"
 DEV_ENCRYPTION_KEY = "L_WlRgIJif7g26mCXQ6YzdWkEAIW0GivE7NiwNzz06A="
 DEV_PUBLIC_URL = "http://localhost:8200"
+DEV_STORAGE_SECRET = "change_this_password"  # the bundled RustFS's, in docker-compose.yml
 
 
 class Environment(StrEnum):
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
     ``log_format`` defaults by environment: ``console`` in development, ``json``
     elsewhere. In production, a database URL that still carries the development
     password, the development secret key, the development encryption key or the
-    default public URL, is refused.
+    default public URL or storage secret, is refused.
     """
 
     model_config = SettingsConfigDict(env_prefix="INVANA_", env_file=".env", extra="ignore")
@@ -69,6 +70,10 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=15, ge=1)
     refresh_token_days: int = Field(default=30, ge=1)
     query_log_retention_days: int = Field(default=90, ge=1)  # query runs older than this are pruned
+    storage_url: str = "http://localhost:9000"  # the default storage's S3 store; empty for AWS
+    storage_bucket: str = "invana-storage"
+    storage_access_key: str = "invana"
+    storage_secret_key: SecretStr = SecretStr(DEV_STORAGE_SECRET)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -80,6 +85,8 @@ class Settings(BaseSettings):
             raise ValueError("INVANA_SECRET_KEY is the development key; set a production one")
         if self.env is Environment.PRODUCTION and self.encryption_key == DEV_ENCRYPTION_KEY:
             raise ValueError("INVANA_ENCRYPTION_KEY is the development key; set a production one")
+        if self.env is Environment.PRODUCTION and self.storage_secret_key.get_secret_value() == DEV_STORAGE_SECRET:
+            raise ValueError("INVANA_STORAGE_SECRET_KEY is the bundled store's default; set a production one")
         if self.env is Environment.PRODUCTION and self.public_url == DEV_PUBLIC_URL:
             raise ValueError("INVANA_PUBLIC_URL is the development default; set the address browsers reach Invana at")
         self.public_url = self.public_url.rstrip("/")

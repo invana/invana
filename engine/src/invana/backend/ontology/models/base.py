@@ -36,6 +36,14 @@ class VersionState(StrEnum):
     RETIRED = "retired"
 
 
+PROVENANCE = "_inv_"  # the keys a load stamps on what it writes; no property is stored under one
+
+
+def is_provenance(key: str) -> bool:
+    """Whether a database key is one of the ``_inv_*`` keys a load stamps on what it writes."""
+    return key.startswith(PROVENANCE)
+
+
 class Range(StrEnum):
     """What a property holds."""
 

@@ -236,7 +236,7 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         driver.execute_query(
             "CREATE (uk:Country {code: 'UK'}), (ae:Country {code: 'AE'}),"
-            " (l:Port {code: 'LHR', lat: 51.47, runways: 2})-[:IN]->(uk),"
+            " (l:Port {code: 'LHR', lat: 51.47, runways: 2, _inv_load_id: 'a-load'})-[:IN]->(uk),"
             " (d:Port {code: 'DXB', lat: 25, runways: 2})-[:IN]->(ae), (l)-[:ROUTE]->(d)"
         )
         unknown = client.post(
@@ -262,6 +262,7 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
     assert {(f["kind"], f["where"]) for f in findings if f["kind"] == "range.unfit"} == {
         ("range.unfit", "Port.runways")
     }
+    assert not [f for f in findings if "_inv_" in f["where"]]  # provenance is neither drafted nor drift
 
 
 def _ports_and_hubs(client: TestClient, admin: dict[str, str]) -> str:

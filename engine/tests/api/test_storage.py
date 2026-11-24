@@ -11,13 +11,15 @@ from typing import Any
 import boto3
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessContext
 from invana.backend.access.roles import Role
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.sources.datasets.builtin.s3 import connector as s3
-from invana.backend.connectors.storage import StorageNotSet, storage
+from invana.backend.connectors.storage import StorageNotSet, ensure_default_storage, storage
+from invana.backend.core.config import Settings
 from invana.backend.core.errors import Conflict, PermissionDenied
 from tests.api.test_connections import NEO4J, _bearer
 from tests.api.test_files import STORE
@@ -131,3 +133,34 @@ def test_an_admin_picks_storage_and_files_round_trip_as_the_person_acting(
     assert big_back == big and replaced == b"code\nAAL\n"
     assert {("create_files", "allowed"), ("create_files", "denied"), ("read_rows", "allowed")} <= calls
     assert {("update_files", "allowed"), ("delete_files", "allowed")} <= calls
+
+
+def test_a_deployment_starts_with_default_storage_and_an_admins_choice_of_none_is_kept(
+    client: TestClient, add_user: Callable[..., Account], settings: Settings
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    state = client.app.state  # type: ignore[attr-defined]
+    bundled = settings.model_copy(
+        update={
+            "storage_url": STORE["endpoint_url"],
+            "storage_access_key": STORE["access_key_id"],
+            "storage_secret_key": SecretStr(STORE["secret_access_key"]),
+        }
+    )
+
+    def start() -> str | None:
+        async def go() -> str | None:
+            async with state.database.session() as session:
+                made = await ensure_default_storage(session, state.secret_box, bundled)
+            return made.name if made else None
+
+        return client.portal.call(go)  # type: ignore[union-attr]
+
+    first, again = start(), start()
+    picked = client.get("/api/storage", headers=admin).json()
+    client.put("/api/storage", json={"connection_id": None}, headers=admin)
+    after_none = start()
+    kept = client.get("/api/storage", headers=admin).json()
+
+    assert (first, again, after_none) == ("invana-storage", None, None)
+    assert picked["connection"]["name"] == "invana-storage" and kept["connection"] is None

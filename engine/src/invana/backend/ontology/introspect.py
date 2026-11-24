@@ -43,7 +43,7 @@ from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Content, IndexChoice, Model, Property, Range
+from invana.backend.ontology.models.base import Content, IndexChoice, Model, Property, Range, is_provenance
 from invana.backend.ontology.models.publish import wanted_indexes
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
@@ -142,7 +142,7 @@ def _type_findings(models: list[tuple[Model, Content]], schema: GraphSchema) -> 
                     where = f"{t.name}.{p.name}"
                     message = f"{where}: {p.db_key} is on none of the sampled {t.db_label} nodes."
                     findings.append(Finding(kind="key.unseen", model=model.name, where=where, message=message))
-            for key in sorted(seen - {p.db_key for p in t.properties}):
+            for key in sorted(k for k in seen - {p.db_key for p in t.properties} if not is_provenance(k)):
                 where = f"{t.name}.{key}"
                 message = f"{where}: {t.db_label} nodes hold {key}, which {t.name} does not declare."
                 findings.append(Finding(kind="key.undeclared", model=model.name, where=where, message=message))
@@ -298,7 +298,7 @@ async def draft_from_data(
     reasons: list[Reason] = []
     node_types: list[NodeTypeIn] = []
     for label in labels:
-        type_name, keys = _name(label), tuple(held[label].properties)
+        type_name, keys = _name(label), tuple(k for k in held[label].properties if not is_provenance(k))
         properties: list[Property] = []
         profiles = await connector.profile(label, keys)
         for profile in profiles:

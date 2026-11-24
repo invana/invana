@@ -9,7 +9,11 @@ upload, download or discard::
     await files.create_file(f"loads/{load_id}/airports.csv", chunks)
     async for chunk in files.read_file(f"loads/{load_id}/airports.csv"): ...
 
-A connection deleted while it is storage leaves none picked.
+A connection deleted while it is storage leaves none picked. Every deployment
+has a default from its first start, the bundled RustFS unless ``INVANA_STORAGE_*``
+names another store; it is made once, and an admin's later pick is kept::
+
+    await ensure_default_storage(session, box, settings)   # on start; None when nothing needed doing
 """
 
 import uuid
@@ -19,13 +23,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.connectors.connections import Connection, get_connection
+from invana.backend.connectors.connections import Connection, create_connection, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.core.config import Settings
 from invana.backend.core.db import Base, HasTimestamps
 from invana.backend.core.errors import Conflict, ValidationFailed
+from invana.backend.core.secrets import SecretBox
 
 KIND = "s3"  # the connection kind that can be storage
+DEFAULT = "invana-storage"  # the connection a deployment starts with
 
 
 class StorageNotSet(Conflict):
@@ -80,3 +87,23 @@ async def storage(
     if connection is None:
         raise StorageNotSet("No connection is picked as storage; an admin picks one in Settings.")
     return await pool.guarded(connection, principal, record)
+
+
+async def ensure_default_storage(session: AsyncSession, box: SecretBox, settings: Settings) -> Connection | None:
+    """Make and pick the default storage from ``INVANA_STORAGE_*``, unless one is picked or ``invana-storage`` exists.
+
+    An existing ``invana-storage`` with nothing picked means an admin picked none, which is kept.
+    """
+    if await session.get(StorageSetting, 1) is not None:
+        return None
+    if await session.scalar(select(Connection).where(Connection.name == DEFAULT)) is not None:
+        return None
+    values = {
+        "bucket": settings.storage_bucket,
+        "endpoint_url": settings.storage_url or None,
+        "access_key_id": settings.storage_access_key,
+        "secret_access_key": settings.storage_secret_key.get_secret_value(),
+    }
+    connection = await create_connection(session, box, name=DEFAULT, kind=KIND, values=values)
+    session.add(StorageSetting(id=1, connection_id=connection.id))
+    return connection

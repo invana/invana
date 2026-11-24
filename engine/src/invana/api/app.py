@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 
 from invana import __version__
 from invana.api.auth import routes as auth_routes
@@ -24,8 +25,10 @@ from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder
 from invana.backend.connectors.pool import ConnectorPool
-from invana.backend.core.config import Settings, get_settings
+from invana.backend.connectors.storage import ensure_default_storage
+from invana.backend.core.config import Environment, Settings, get_settings
 from invana.backend.core.db import Database
+from invana.backend.core.errors import InvanaError
 from invana.backend.core.logging import configure_logging, get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
@@ -44,6 +47,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
+        if settings.env is not Environment.TEST:  # tests start apps on purpose-built data; they call it directly
+            try:
+                async with database.session() as session:
+                    made = await ensure_default_storage(session, secret_box, settings)
+                if made is not None:
+                    log.info("default_storage_picked", connection=made.name)
+            except (InvanaError, SQLAlchemyError) as error:
+                log.warning("default_storage_not_picked", error=str(error))
         yield
         await connector_pool.close_all()
         await database.dispose()

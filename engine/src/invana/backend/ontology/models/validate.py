@@ -11,13 +11,13 @@ from collections import Counter
 
 from pydantic import BaseModel
 
-from invana.backend.ontology.models.base import Content, IndexChoice, Property, Range
+from invana.backend.ontology.models.base import Content, IndexChoice, Property, Range, is_provenance
 
 
 class Issue(BaseModel):
     """One reason a version cannot be published."""
 
-    code: str  # type.no_key, type.many_keys, property.*, edge.bad_end
+    code: str  # type.no_key, type.many_keys, property.* (property.reserved: an _inv_ key), edge.bad_end
     where: str  # type, or type.property
     message: str
 
@@ -37,6 +37,14 @@ def _properties(owner: str, properties: list[Property]) -> list[Issue]:
             )
     for p in properties:
         where = f"{owner}.{p.name}"
+        if is_provenance(p.db_key):
+            issues.append(
+                Issue(
+                    code="property.reserved",
+                    where=where,
+                    message=f"{where} is stored under {p.db_key}; keys starting _inv_ hold provenance.",
+                )
+            )
         if p.range is Range.ENUM and not p.values:
             issues.append(Issue(code="property.bad_enum", where=where, message=f"{where} is an enum with no values."))
         allowed = INDEX_RANGES.get(p.index)
