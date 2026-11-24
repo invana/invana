@@ -23,7 +23,7 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { ChevronRight, Download, Pencil, Upload } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { modelPaths } from "@/model/paths";
 import { AddDialog } from "./AddDialog";
@@ -68,13 +68,25 @@ export function LoadStateText({ load }: { load: LoadView }) {
 
 export function LoadsPage() {
 	const { graph = "" } = useParams();
-	const [search] = useSearchParams();
+	const [search, setSearch] = useSearchParams();
 	const { canModel } = useRole();
 	const model = search.get("model") ?? undefined;
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
 	const [uploading, setUploading] = useState(false);
 	const [adding, setAdding] = useState(false);
+	// The tree column's + (Upload a file) arrives as `?upload=1`.
+	useEffect(() => {
+		if (search.get("upload") !== "1") return;
+		setUploading(true);
+		setSearch(
+			(now) => {
+				now.delete("upload");
+				return now;
+			},
+			{ replace: true },
+		);
+	}, [search, setSearch]);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
 	const summary = useLoadsSummary(graph).data;
 

@@ -23,7 +23,7 @@ import { useRole } from "@invana-studio/auth";
 import { RefreshCw } from "lucide-react";
 import { type Finding, useAdopt, useDrift, useRepair } from "./queries";
 
-const KIND: Record<
+export const KIND: Record<
 	Finding["kind"],
 	{ text: string; tone: "warning" | "muted" }
 > = {

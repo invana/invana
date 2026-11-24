@@ -4847,6 +4847,61 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/guardrails/matches": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Guardrail Matches",
+				"description": "What a target would match in the active versions, and why it cannot be saved, before it is.",
+				"operationId": "guardrail_matches_api_graphs__graph__guardrails_matches_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "target",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Target"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TargetMatches"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/guardrails/{rail_id}": {
 			"patch": {
 				"tags": ["ontology"],
@@ -9277,6 +9332,22 @@
 						"type": "integer",
 						"title": "Models"
 					},
+					"node_types": {
+						"type": "integer",
+						"title": "Node Types"
+					},
+					"loads": {
+						"type": "integer",
+						"title": "Loads"
+					},
+					"worlds": {
+						"type": "integer",
+						"title": "Worlds"
+					},
+					"guardrails": {
+						"type": "integer",
+						"title": "Guardrails"
+					},
 					"drift": {
 						"anyOf": [
 							{
@@ -9320,6 +9391,10 @@
 					"connection_name",
 					"connection_kind",
 					"models",
+					"node_types",
+					"loads",
+					"worlds",
+					"guardrails",
 					"drift",
 					"drift_checked_at",
 					"created_at",
@@ -12808,6 +12883,36 @@
 				],
 				"title": "Suggestion",
 				"description": "An anchor the data suggests: two key properties whose sampled values overlap."
+			},
+			"TargetMatches": {
+				"properties": {
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"matches": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Matches"
+					},
+					"problem": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Problem"
+					}
+				},
+				"type": "object",
+				"required": ["target", "matches", "problem"],
+				"title": "TargetMatches",
+				"description": "What a guardrail target would match in the active versions, before it is saved."
 			},
 			"TokenOut": {
 				"properties": {

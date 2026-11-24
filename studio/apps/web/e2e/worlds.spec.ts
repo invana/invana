@@ -92,7 +92,7 @@ test("an admin grants a World to a person, who is refused it until then", async 
 	await page.goto(`/g/${GRAPH}/model/worlds/default`);
 	const defaults = page.getByRole("region", { name: "World default" });
 	await expect(defaults).toContainText("Analysts, Modellers, Admins");
-	await defaults.getByRole("link", { name: WORLD }).click();
+	await page.getByRole("link", { name: WORLD }).click();
 
 	const card = page.getByRole("region", { name: `World ${WORLD}` });
 	await expect(card).toContainText("Admins");

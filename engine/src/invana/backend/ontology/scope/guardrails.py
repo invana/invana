@@ -5,6 +5,7 @@ one included. Its target names a property (``Model.Type.property``), a property
 on every type (``*.property``) or every property of a type (``Model.Type``),
 matched by name against the active versions::
 
+    found = await target_matches(session, graph, "*.email")  # what a target would match, before saving
     rail = await create_guardrail(session, graph, GuardrailIn(name="pii", rule="never_leaves", target="*.email"))
     rules = await guarded(session, graph)    # Guarded: what the validator and the runner enforce
 """
@@ -74,6 +75,14 @@ class GuardrailOut(BaseModel):
     updated_at: datetime
 
 
+class TargetMatches(BaseModel):
+    """What a guardrail target would match in the active versions, before it is saved."""
+
+    target: str
+    matches: list[str]  # Model.Type.property
+    problem: str | None  # why it cannot be saved; None when it can
+
+
 @dataclass
 class Guarded:
     """Every guardrail resolved against the active versions: by ``Model.Type``, the property names and their rule."""
@@ -119,11 +128,21 @@ async def _out(session: AsyncSession, graph: Graph, rail: Guardrail) -> Guardrai
     )
 
 
-async def _check(session: AsyncSession, graph: Graph, target: str) -> None:
+async def target_matches(session: AsyncSession, graph: Graph, target: str) -> TargetMatches:
+    """The properties ``target`` names in ``graph``'s active versions, and why it cannot be saved, if it cannot."""
     if len(target.split(".")) not in (2, 3) or not all(target.split(".")):
-        raise GuardrailInvalid(f"{target!r} is not Model.Type.property, *.property or Model.Type.")
-    if not _matches(target, await actives(session, graph)):
-        raise GuardrailInvalid(f"{target} matches no property in {graph.name}'s active versions.")
+        return TargetMatches(
+            target=target, matches=[], problem=f"{target!r} is not Model.Type.property, *.property or Model.Type."
+        )
+    found = [f"{t}.{p}" for t, p in _matches(target, await actives(session, graph))]
+    problem = None if found else f"{target} matches no property in {graph.name}'s active versions."
+    return TargetMatches(target=target, matches=found, problem=problem)
+
+
+async def _check(session: AsyncSession, graph: Graph, target: str) -> None:
+    checked = await target_matches(session, graph, target)
+    if checked.problem:
+        raise GuardrailInvalid(checked.problem)
 
 
 async def list_guardrails(session: AsyncSession, graph: Graph) -> list[GuardrailOut]:

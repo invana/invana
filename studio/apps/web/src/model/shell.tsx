@@ -4,8 +4,17 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views (Records and Loads among them), the graph picker, + New model |
- * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | every model › its node types, edge types and stitches |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count |
+ * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds, under `ModelTreeHeader` |
+ * | `ModelTreeHeader` | the tree's `header` | the Graph picker and the view's + (New model, New World, New guardrail, Upload a file) |
+ *
+ * | View | Tree |
+ * |---|---|
+ * | Global model | the models, then Stitches across models |
+ * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
+ * | Worlds | Default, then the Worlds the reader may use |
+ * | Guardrails | All guardrails, then each by its rule; one that matches nothing is flagged |
+ * | Database | the drift findings by where they are |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
  * components. Every number shown is one the engine returns; a row whose
@@ -21,18 +30,23 @@ import {
 } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import {
+	Activity,
 	ArrowRight,
 	Circle,
 	Compass,
 	Database,
+	Gauge,
 	Hexagon,
+	KeyRound,
 	Layers,
+	ListTree,
 	Network,
 	Plus,
 	Settings,
 	Share2,
 	ShieldCheck,
 	Table2,
+	TrendingUp,
 	Upload,
 } from "lucide-react";
 import type { MouseEvent } from "react";
@@ -40,22 +54,38 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useSettingsRoute } from "@/settings/route";
 import { drawnVersion, hueOf } from "./board";
+import { KIND } from "./Drift";
+import { GuardrailDialog } from "./GuardrailsPage";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
 import {
+	type Finding,
 	type ModelInfo,
 	type StitchInfo,
+	useDrift,
 	useGlobalModel,
 	useGraph,
 	useGraphs,
-	useModels,
+	useGuardrails,
+	useWorlds,
 } from "./queries";
+import { WorldDialog } from "./WorldDialog";
 
-/** Which view a path is in, by the views column's keys. */
-function viewOf(path: string, graph: string): string {
+/** A view of the Model product, by the views column's keys. */
+type View =
+	| "global"
+	| "models"
+	| "records"
+	| "loads"
+	| "worlds"
+	| "guardrails"
+	| "database";
+
+/** Which view a path is in. */
+function viewOf(path: string, graph: string): View {
 	const rest = path.slice(modelPaths.global(graph).length);
 	if (rest === "" || rest === "/") return "global";
-	return rest.split("/")[1] ?? "";
+	return (rest.split("/")[1] ?? "global") as View;
 }
 
 /** The version state on a model's row: "v1 · v2 draft", amber while a draft is open. */
@@ -70,64 +100,21 @@ function versionMeta(m: Pick<ModelInfo, "active" | "draft">) {
 	};
 }
 
-/** The Model views column: Global model, Models, Records, Loads, Stitches, Worlds, Guardrails, Database; the graph picker; + New model. */
+/** The Model views column: four groups of views, each counted by the engine. */
 export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
-	const { canModel } = useRole();
 	const settings = useSettingsRoute();
 	const info = useGraph(graph).data;
-	const graphs = useGraphs().data ?? [];
-	const models = useModels(graph).data ?? [];
-	const [adding, setAdding] = useState(false);
-
 	const go = (to: string) => () => navigate(to);
-	const firstModel = models[0];
+	const later = { disabled: true, count: "Later" };
 
 	return {
 		activeKey: viewOf(pathname, graph),
-		header: {
-			title: "Model",
-			actions: canModel ? (
-				<>
-					<ButtonWithTooltip
-						tooltip="New model"
-						variant="ghost"
-						size="icon-sm"
-						aria-label="New model"
-						onClick={() => setAdding(true)}
-					>
-						<Plus />
-					</ButtonWithTooltip>
-					<NewModelDialog
-						graph={graph}
-						open={adding}
-						onOpenChange={setAdding}
-					/>
-				</>
-			) : undefined,
-			below: (
-				<RichSelect
-					label="Graph"
-					triggerAriaLabel="Graph"
-					triggerIcon={Hexagon}
-					className="w-full"
-					value={graph}
-					options={graphs.map((g) => ({
-						value: g.name,
-						label: g.name,
-						description: g.connection_kind,
-					}))}
-					onChange={(next) => navigate(modelPaths.global(next as string))}
-					actions={[
-						{ id: "all", label: "All graphs", onSelect: go(modelPaths.graphs) },
-					]}
-				/>
-			),
-		},
 		groups: [
 			{
+				label: "Model",
 				items: [
 					{
 						key: "global",
@@ -140,42 +127,52 @@ export function useModelNavVertical(): NavVerticalProps {
 						name: "Models",
 						icon: Layers,
 						count: info?.models,
-						disabled: !firstModel,
-						onClick: firstModel
-							? go(modelPaths.model(graph, firstModel.name))
-							: undefined,
+						onClick: go(modelPaths.global(graph)),
 					},
+				],
+			},
+			{
+				label: "Data",
+				items: [
 					{
 						key: "records",
 						name: "Records",
 						icon: Table2,
-						disabled: !firstModel,
+						count: info ? `${info.node_types} types` : undefined,
+						disabled: info?.node_types === 0,
 						onClick: go(modelPaths.records(graph)),
 					},
 					{
 						key: "loads",
 						name: "Loads",
 						icon: Upload,
+						count: info?.loads,
 						onClick: go(modelPaths.loads(graph)),
 					},
-					{
-						key: "stitches",
-						name: "Stitches",
-						icon: Share2,
-						onClick: go(modelPaths.stitches(graph)),
-					},
+				],
+			},
+			{
+				label: "Govern",
+				items: [
 					{
 						key: "worlds",
 						name: "Worlds",
 						icon: Compass,
+						count: info?.worlds,
 						onClick: go(modelPaths.world(graph, "default")),
 					},
 					{
 						key: "guardrails",
 						name: "Guardrails",
 						icon: ShieldCheck,
+						count: info?.guardrails,
 						onClick: go(modelPaths.guardrails(graph)),
 					},
+				],
+			},
+			{
+				label: "Health",
+				items: [
 					{
 						key: "database",
 						name: "Database",
@@ -184,6 +181,14 @@ export function useModelNavVertical(): NavVerticalProps {
 						countTone: "warning",
 						onClick: go(modelPaths.database(graph)),
 					},
+					{ key: "usage", name: "Usage", icon: Activity, disabled: true },
+					{
+						key: "performance",
+						name: "Performance",
+						icon: Gauge,
+						disabled: true,
+					},
+					{ key: "growth", name: "Growth", icon: TrendingUp, ...later },
 				],
 			},
 		],
@@ -198,8 +203,81 @@ export function useModelNavVertical(): NavVerticalProps {
 	};
 }
 
+/** The tree column's top: the Graph picker, and the open view's + when the reader may use it. */
+export function ModelTreeHeader() {
+	const { graph = "" } = useParams();
+	const { pathname } = useLocation();
+	const navigate = useNavigate();
+	const { isAdmin, canModel } = useRole();
+	const graphs = useGraphs().data ?? [];
+	const view = viewOf(pathname, graph);
+	const [open, setOpen] = useState(false);
+
+	const plus: Partial<Record<View, { label: string; may: boolean }>> = {
+		global: { label: "New model", may: canModel },
+		models: { label: "New model", may: canModel },
+		worlds: { label: "New World", may: isAdmin },
+		guardrails: { label: "New guardrail", may: isAdmin },
+		loads: { label: "Upload a file", may: canModel },
+	};
+	const action = plus[view];
+	const onPlus = () =>
+		view === "loads"
+			? navigate(`${modelPaths.loads(graph)}?upload=1`)
+			: setOpen(true);
+
+	return (
+		<div className="flex items-center gap-1.5 px-2 pt-2">
+			<RichSelect
+				label="Graph"
+				triggerAriaLabel="Graph"
+				triggerIcon={Hexagon}
+				className="min-w-0 flex-1"
+				value={graph}
+				options={graphs.map((g) => ({
+					value: g.name,
+					label: g.name,
+					description: g.connection_kind,
+				}))}
+				onChange={(next) => navigate(modelPaths.global(next as string))}
+				actions={[
+					{
+						id: "all",
+						label: "All graphs",
+						onSelect: () => navigate(modelPaths.graphs),
+					},
+				]}
+			/>
+			{action?.may && (
+				<ButtonWithTooltip
+					tooltip={action.label}
+					variant="ghost"
+					size="icon-sm"
+					aria-label={action.label}
+					onClick={onPlus}
+				>
+					<Plus />
+				</ButtonWithTooltip>
+			)}
+			{open && (view === "global" || view === "models") && (
+				<NewModelDialog graph={graph} open={open} onOpenChange={setOpen} />
+			)}
+			{open && view === "worlds" && (
+				<WorldDialog graph={graph} open={open} onOpenChange={setOpen} />
+			)}
+			{open && view === "guardrails" && (
+				<GuardrailDialog graph={graph} onClose={() => setOpen(false)} />
+			)}
+		</div>
+	);
+}
+
 /** A stitch's row label: `country ≡ NewsArticles.Country` or `City SERVED_BY → airport`. */
-function stitchLabel(s: StitchInfo, from: string): string {
+function stitchLabel(s: StitchInfo, from?: string): string {
+	if (!from)
+		return s.kind === "anchor"
+			? `${s.from_model}.${s.from_property} ≡ ${s.to_model}.${s.to_property}`
+			: `${s.from_type} ${s.name ?? s.type ?? ""} → ${s.to_type}`;
 	const far =
 		s.from_model === from
 			? `${s.to_model}.${s.to_type}`
@@ -210,8 +288,19 @@ function stitchLabel(s: StitchInfo, from: string): string {
 		: `${s.from_type} ${s.type ?? ""} → ${s.to_type}`.replace(/\s+/g, " ");
 }
 
-/** A tree row's icon, in its model's colour: a dot for a model, a circle for a node type, an arrow for an edge type. */
-function rowIcon(kind: "model" | "node" | "edge" | "stitch", hue?: string) {
+/** A tree row's icon, in its model's colour when it has one. */
+function rowIcon(
+	kind:
+		| "model"
+		| "node"
+		| "edge"
+		| "stitch"
+		| "index"
+		| "constraint"
+		| "world"
+		| "rail",
+	hue?: string,
+) {
 	if (kind === "model")
 		return (
 			<span
@@ -220,7 +309,15 @@ function rowIcon(kind: "model" | "node" | "edge" | "stitch", hue?: string) {
 				style={{ background: hue }}
 			/>
 		);
-	const Icon = { node: Circle, edge: ArrowRight, stitch: Share2 }[kind];
+	const Icon = {
+		node: Circle,
+		edge: ArrowRight,
+		stitch: Share2,
+		index: ListTree,
+		constraint: KeyRound,
+		world: Compass,
+		rail: ShieldCheck,
+	}[kind];
 	return (
 		<Icon
 			aria-hidden
@@ -230,12 +327,236 @@ function rowIcon(kind: "model" | "node" | "edge" | "stitch", hue?: string) {
 	);
 }
 
-/** The Model tree column: every model, the open one showing its node types, edge types and stitches. */
-export function useModelTreeView(): TreeViewProps {
-	const { graph = "", model: open = "", type = "" } = useParams();
+function useLink() {
 	const navigate = useNavigate();
+	return (to: string) => ({
+		href: to,
+		onClick: (_id: string | number, _label: string, event: MouseEvent) => {
+			event.preventDefault();
+			navigate(to);
+		},
+	});
+}
+
+/** A stitch's row meta: its kind, or that it was removed. */
+const stitchMeta = (s: StitchInfo) =>
+	s.state === "removed"
+		? { meta: "removed", metaTone: "destructive" as const }
+		: { meta: s.kind };
+
+/** The models, the open one showing its node types, edge types, stitches, indexes and constraints. */
+function useModelsTree(graph: string, open: string): TreeItem[] {
 	const info = useGraph(graph).data;
 	const global = useGlobalModel(graph).data;
+	const link = useLink();
+	const group = info ? `${graph} · ${info.connection_kind}` : graph;
+
+	const models: TreeItem[] = (global?.models ?? []).map((m) => {
+		const version = drawnVersion(m);
+		const hue = `var(--color-data-${hueOf(m.name)})`;
+		const stitches = (global?.stitches ?? []).filter(
+			(s) => s.from_model === m.name || s.to_model === m.name,
+		);
+		const props = (version?.node_types ?? []).flatMap((t) =>
+			t.properties.map((p) => ({ type: t, p })),
+		);
+		const indexes = props.filter(({ p }) => p.index !== "none");
+		const constraints = props.filter(
+			({ p }) => p.key || p.unique || p.required || p.constraint,
+		);
+		const branch = (
+			id: string,
+			label: string,
+			children: TreeItem[],
+			meta?: TreeItem["meta"],
+		): TreeItem[] =>
+			children.length ? [{ id: `${m.name}:${id}`, label, meta, children }] : [];
+		return {
+			id: `model:${m.name}`,
+			label: m.name,
+			icon: rowIcon("model", hue),
+			group,
+			title: m.description || undefined,
+			isExpanded: m.name === open,
+			...versionMeta(m),
+			...link(modelPaths.model(graph, m.name)),
+			children: [
+				...branch(
+					"nodes",
+					"Node types",
+					(version?.node_types ?? []).map((t) => ({
+						id: `${m.name}:${t.key}`,
+						label: t.name,
+						icon: rowIcon("node", hue),
+						...link(modelPaths.type(graph, m.name, t.key)),
+					})),
+					m.node_types,
+				),
+				...branch(
+					"edges",
+					"Edge types",
+					(version?.edge_types ?? []).map((e) => ({
+						id: `${m.name}:${e.key}`,
+						label: `${e.name} · ${e.source} → ${e.target}`,
+						icon: rowIcon("edge", hue),
+						...link(modelPaths.model(graph, m.name, "types")),
+					})),
+					m.edge_types,
+				),
+				...branch(
+					"stitches",
+					"Stitches",
+					stitches.map((s) => ({
+						id: `${m.name}:stitch:${s.id}`,
+						label: stitchLabel(s, m.name),
+						icon: rowIcon("stitch"),
+						...stitchMeta(s),
+						...link(modelPaths.stitch(graph, s.id)),
+					})),
+				),
+				...branch(
+					"indexes",
+					"Indexes",
+					indexes.map(({ type, p }) => ({
+						id: `${m.name}:index:${type.key}:${p.name}`,
+						label: `${type.name}.${p.name}`,
+						icon: rowIcon("index"),
+						meta: p.index,
+						...link(modelPaths.type(graph, m.name, type.key)),
+					})),
+				),
+				...branch(
+					"constraints",
+					"Constraints",
+					constraints.map(({ type, p }) => ({
+						id: `${m.name}:constraint:${type.key}:${p.name}`,
+						label: `${type.name}.${p.name}`,
+						icon: rowIcon("constraint"),
+						meta: [
+							p.key && "key",
+							p.unique && "unique",
+							p.required && "required",
+						]
+							.filter(Boolean)
+							.join(" · "),
+						...link(modelPaths.type(graph, m.name, type.key)),
+					})),
+				),
+			],
+		};
+	});
+	if (open) return models;
+	const stitches = global?.stitches ?? [];
+	return stitches.length
+		? [
+				...models,
+				{
+					id: "stitches",
+					label: "Stitches",
+					icon: rowIcon("stitch"),
+					group: "Across models",
+					children: stitches.map((s) => ({
+						id: `stitch:${s.id}`,
+						label: stitchLabel(s),
+						icon: rowIcon("stitch"),
+						...stitchMeta(s),
+						...link(modelPaths.stitch(graph, s.id)),
+					})),
+				},
+			]
+		: models;
+}
+
+/** Default, then the Worlds the reader may use. */
+function useWorldsTree(graph: string): TreeItem[] {
+	const worlds = useWorlds(graph).data;
+	const link = useLink();
+	return [
+		{
+			id: "world:default",
+			label: "Default",
+			icon: rowIcon("world"),
+			meta: "every model",
+			...link(modelPaths.world(graph, "default")),
+		},
+		...(worlds?.worlds ?? []).map((w) => ({
+			id: `world:${w.name}`,
+			label: w.name,
+			icon: rowIcon("world"),
+			title: w.description || undefined,
+			...link(modelPaths.world(graph, w.name)),
+		})),
+	];
+}
+
+/** All guardrails, then each under its rule; one that matches nothing is flagged. */
+function useGuardrailsTree(graph: string): TreeItem[] {
+	const info = useGraph(graph).data;
+	const rails = useGuardrails(graph).data ?? [];
+	const link = useLink();
+	const here = link(modelPaths.guardrails(graph));
+	return [
+		{
+			id: "rails:all",
+			label: "All guardrails",
+			icon: rowIcon("rail"),
+			meta: info?.guardrails,
+			...here,
+		},
+		...rails.map((r) => ({
+			id: `rail:${r.id}`,
+			label: r.target,
+			icon: rowIcon("rail"),
+			group: r.rule === "never_leaves" ? "Never leaves" : "Masked",
+			title: r.name,
+			...(r.matches === 0
+				? {
+						meta: "matches nothing",
+						metaTone: "warning" as const,
+						tone: "warning" as const,
+					}
+				: {
+						meta: `${r.matches} ${r.matches === 1 ? "property" : "properties"}`,
+					}),
+			...here,
+		})),
+	];
+}
+
+const WHERE: Record<Finding["kind"], string> = {
+	"label.undeclared": "In the database only",
+	"type.undeclared": "In the database only",
+	"key.undeclared": "In the database only",
+	"label.missing": "In the model only",
+	"type.missing": "In the model only",
+	"key.unseen": "In the model only",
+	"index.missing": "Indexes and constraints",
+	"index.undeclared": "Indexes and constraints",
+	"range.unfit": "Ranges",
+};
+
+/** The drift findings, by where they are; drift is read only while the Database view is open. */
+function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
+	const drift = useDrift(graph, open).data;
+	const link = useLink();
+	const here = link(modelPaths.database(graph));
+	return (drift?.findings ?? []).map((f) => ({
+		id: `${f.kind}:${f.where}`,
+		label: f.where,
+		group: WHERE[f.kind],
+		meta: KIND[f.kind].text,
+		metaTone: KIND[f.kind].tone,
+		tone: KIND[f.kind].tone === "warning" ? ("warning" as const) : undefined,
+		...here,
+	}));
+}
+
+/** The Model tree column for the open view. */
+export function useModelTreeView(): TreeViewProps {
+	const { graph = "", model: open = "", type = "", world = "" } = useParams();
+	const { pathname } = useLocation();
+	const info = useGraph(graph).data;
+	const view = viewOf(pathname, graph);
 	const [expanded, setExpanded] = useState<ExpandedKeys>({});
 
 	// The open model shows its branches, whichever way the reader came to it.
@@ -249,80 +570,40 @@ export function useModelTreeView(): TreeViewProps {
 						[`model:${open}`]: true,
 						[`${open}:nodes`]: true,
 						[`${open}:edges`]: true,
+						[`${open}:stitches`]: true,
+						[`${open}:indexes`]: true,
+						[`${open}:constraints`]: true,
 					},
 		);
 	}, [open]);
 
-	const link = (to: string) => ({
-		href: to,
-		onClick: (_id: string | number, _label: string, event: MouseEvent) => {
-			event.preventDefault();
-			navigate(to);
-		},
-	});
-	const group = info ? `${graph} · ${info.connection_kind}` : graph;
+	const models = useModelsTree(graph, open);
+	const worlds = useWorldsTree(graph);
+	const rails = useGuardrailsTree(graph);
+	const database = useDatabaseTree(graph, view === "database");
+	const header = <ModelTreeHeader />;
+	const column = { variant: "column" as const, searchable: true, header };
 
-	const items: TreeItem[] = (global?.models ?? []).map((m) => {
-		const version = drawnVersion(m);
-		const hue = `var(--color-data-${hueOf(m.name)})`;
-		const node = rowIcon("node", hue);
-		const edge = rowIcon("edge", hue);
-		const stitches = (global?.stitches ?? []).filter(
-			(s) => s.from_model === m.name || s.to_model === m.name,
-		);
+	if (view === "worlds")
 		return {
-			id: `model:${m.name}`,
-			label: m.name,
-			icon: rowIcon("model", hue),
-			group,
-			title: m.description || undefined,
-			...versionMeta(m),
-			...link(modelPaths.model(graph, m.name)),
-			children: [
-				{
-					id: `${m.name}:nodes`,
-					label: "Node types",
-					meta: m.node_types,
-					children: (version?.node_types ?? []).map((t) => ({
-						id: `${m.name}:${t.key}`,
-						label: t.name,
-						icon: node,
-						...link(modelPaths.type(graph, m.name, t.key)),
-					})),
-				},
-				{
-					id: `${m.name}:edges`,
-					label: "Edge types",
-					meta: m.edge_types,
-					children: (version?.edge_types ?? []).map((e) => ({
-						id: `${m.name}:${e.key}`,
-						label: `${e.name} · ${e.source} → ${e.target}`,
-						icon: edge,
-						...link(modelPaths.model(graph, m.name, "types")),
-					})),
-				},
-				...(stitches.length
-					? [
-							{
-								id: `${m.name}:stitches`,
-								label: "Stitches",
-								children: stitches.map((s) => ({
-									id: `${m.name}:stitch:${s.id}`,
-									label: stitchLabel(s, m.name),
-									icon: rowIcon("stitch"),
-									...link(modelPaths.stitches(graph)),
-								})),
-							},
-						]
-					: []),
-			],
+			...column,
+			items: worlds,
+			searchPlaceholder: "Filter worlds",
+			activeId: `world:${world}`,
 		};
-	});
-
+	if (view === "guardrails")
+		return {
+			...column,
+			items: rails,
+			searchPlaceholder: "Filter guardrails",
+			activeId: "rails:all",
+		};
+	if (view === "database")
+		return { ...column, items: database, searchPlaceholder: "Filter drift" };
+	const group = info ? `${graph} · ${info.connection_kind}` : graph;
 	return {
-		variant: "column",
-		items,
-		searchable: true,
+		...column,
+		items: models,
 		searchPlaceholder: "Filter models and types",
 		groupMeta: info ? { [group]: `${info.models} models` } : undefined,
 		activeId: type ? `${open}:${type}` : open ? `model:${open}` : undefined,

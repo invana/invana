@@ -8,14 +8,19 @@ from datetime import datetime
 
 from fastapi import APIRouter, status
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import DatabaseDep
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.connections import get_connection
+from invana.backend.graphdata.loads import Load
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
-from invana.backend.ontology.models.store import list_models
-from invana.backend.ontology.scope.access import grant_default
+from invana.backend.ontology.models.store import actives, list_models
+from invana.backend.ontology.scope.access import grant_default, usable_world_ids
+from invana.backend.ontology.scope.guardrails import Guardrail
+from invana.backend.ontology.scope.world import World
 
 router = APIRouter(tags=["graphs"])
 
@@ -45,15 +50,23 @@ class GraphOut(BaseModel):
     connection_name: str
     connection_kind: str
     models: int
+    node_types: int  # in the active versions: the types Records lists
+    loads: int
+    worlds: int  # the stored Worlds the caller may use
+    guardrails: int
     drift: int | None  # findings at the last drift check; null before the first
     drift_checked_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
 
-async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
-    """A Graph as the API returns it."""
+async def graph_out(session: AsyncSession, graph: Graph, principal: Principal) -> GraphOut:
+    """A Graph as the API returns it, with the counts its views column shows to ``principal``."""
     connection = await get_connection(session, graph.connection_id)
+    usable = await usable_world_ids(session, graph, principal)
+    worlds = select(func.count()).select_from(World).where(World.graph_id == graph.id)
+    if usable is not None:
+        worlds = worlds.where(World.id.in_([w for w in usable if w is not None]))
     return GraphOut(
         id=graph.id,
         name=graph.name,
@@ -62,6 +75,13 @@ async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
         connection_name=connection.name,
         connection_kind=connection.kind,
         models=len(await list_models(session, graph)),
+        node_types=sum(len(content.node_types) for _, content in await actives(session, graph)),
+        loads=await session.scalar(select(func.count()).select_from(Load).where(Load.graph_id == graph.id)) or 0,
+        worlds=await session.scalar(worlds) or 0,
+        guardrails=await session.scalar(
+            select(func.count()).select_from(Guardrail).where(Guardrail.graph_id == graph.id)
+        )
+        or 0,
         drift=graph.drift,
         drift_checked_at=graph.drift_checked_at,
         created_at=graph.created_at,
@@ -70,14 +90,14 @@ async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
 
 
 @router.get("/api/graphs")
-async def graphs(_: CurrentPrincipal, database: DatabaseDep) -> list[GraphOut]:
+async def graphs(principal: CurrentPrincipal, database: DatabaseDep) -> list[GraphOut]:
     """Every Graph, by name."""
     async with database.session() as session:
-        return [await graph_out(session, g) for g in await list_graphs(session)]
+        return [await graph_out(session, g, principal) for g in await list_graphs(session)]
 
 
 @router.post("/api/graphs", status_code=status.HTTP_201_CREATED)
-async def create(body: GraphIn, _: AdminPrincipal, database: DatabaseDep) -> GraphOut:
+async def create(body: GraphIn, principal: AdminPrincipal, database: DatabaseDep) -> GraphOut:
     """Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World."""
     async with database.session() as session:
         graph = await create_graph(
@@ -85,23 +105,23 @@ async def create(body: GraphIn, _: AdminPrincipal, database: DatabaseDep) -> Gra
         )
         await grant_default(session, graph)
         await session.refresh(graph)
-        return await graph_out(session, graph)
+        return await graph_out(session, graph, principal)
 
 
 @router.get("/api/graphs/{graph}")
-async def graph(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> GraphOut:
+async def graph(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> GraphOut:
     """One Graph."""
     async with database.session() as session:
-        return await graph_out(session, await get_graph(session, graph))
+        return await graph_out(session, await get_graph(session, graph), principal)
 
 
 @router.patch("/api/graphs/{graph}")
-async def update(graph: str, body: GraphPatch, _: AdminPrincipal, database: DatabaseDep) -> GraphOut:
+async def update(graph: str, body: GraphPatch, principal: AdminPrincipal, database: DatabaseDep) -> GraphOut:
     """Rename a Graph or change its description."""
     async with database.session() as session:
         changed = await update_graph(session, graph, new_name=body.name, description=body.description)
         await session.refresh(changed)
-        return await graph_out(session, changed)
+        return await graph_out(session, changed, principal)
 
 
 @router.delete("/api/graphs/{graph}", status_code=status.HTTP_204_NO_CONTENT)

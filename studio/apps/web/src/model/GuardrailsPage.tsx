@@ -1,8 +1,10 @@
 /**
  * The Graph's guardrails: what may never leave it, or leaves it masked. Each is
- * in force in every World. The table shows how many properties each matches in
- * the active versions; one that matches nothing (after a rename) is marked.
- * Admins add and edit one in a modal, and delete it.
+ * in force in every World. The table shows each one's target, rule, how many
+ * properties it matches in the active versions (one that matches nothing after
+ * a rename is flagged) and when it changed. Admins add and edit one in a
+ * modal, which shows what the target matches as it is typed and refuses one
+ * that matches nothing; they delete one from its row.
  */
 import { Input, Label } from "@invana/forms";
 import {
@@ -16,6 +18,7 @@ import {
 	DialogTitle,
 	EmptyState,
 	Spinner,
+	StatusDot,
 	Table,
 	TableBody,
 	TableCell,
@@ -34,6 +37,7 @@ import {
 	type GuardrailInfo,
 	type GuardrailInput,
 	useGuardrailEdit,
+	useGuardrailMatches,
 	useGuardrails,
 } from "./queries";
 
@@ -42,7 +46,7 @@ const RULES: Record<GuardrailInput["rule"], string> = {
 	masked: "Masked",
 };
 
-function GuardrailDialog({
+export function GuardrailDialog({
 	graph,
 	rail,
 	onClose,
@@ -58,6 +62,9 @@ function GuardrailDialog({
 		rail?.rule ?? "never_leaves",
 	);
 	const [target, setTarget] = useState(rail?.target ?? "");
+	const matches = useGuardrailMatches(graph, target);
+	const found = matches.data;
+	const settled = found?.target === target.trim();
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
@@ -125,6 +132,23 @@ function GuardrailDialog({
 							all of a type.
 						</p>
 					</div>
+					{found && settled && (
+						<div
+							role="status"
+							aria-label="What it matches"
+							className="flex flex-col gap-1 rounded-control border p-3 text-sm"
+						>
+							<span className="flex items-center gap-2 font-semibold">
+								<StatusDot tone={found.problem ? "error" : "success"} />
+								{found.problem
+									? "Matches nothing"
+									: `Matches ${found.matches.length} ${found.matches.length === 1 ? "property" : "properties"}`}
+							</span>
+							<span className="text-muted-foreground">
+								{found.problem ?? found.matches.join(", ")}
+							</span>
+						</div>
+					)}
 					{edit.error && (
 						<p role="alert" className="text-destructive text-sm">
 							{problemMessage(edit.error)}
@@ -136,7 +160,9 @@ function GuardrailDialog({
 						</Button>
 						<Button
 							type="submit"
-							disabled={!name.trim() || !target.trim() || edit.isPending}
+							disabled={
+								!name.trim() || !settled || !!found?.problem || edit.isPending
+							}
 						>
 							{rail ? "Save" : "Add guardrail"}
 						</Button>
@@ -160,8 +186,8 @@ export function GuardrailsPage() {
 				<div className="flex flex-1 flex-col gap-1">
 					<h1 className="font-semibold">Guardrails</h1>
 					<p className="text-muted-foreground">
-						What may never leave {graph}, or leaves it masked. Every guardrail
-						is in force in every World.
+						What may never leave {graph}, or leaves it masked. In force in every
+						World, the default included; no World can lift one.
 					</p>
 				</div>
 				{admin && (
@@ -178,8 +204,15 @@ export function GuardrailsPage() {
 			)}
 			{rails.data?.length === 0 && (
 				<EmptyState
-					title="No guardrails yet"
-					description="Every property a query reaches leaves as it is stored."
+					title="No guardrails"
+					description="Every property may leave the Graph in any World. Add one to keep a property in, or to show it masked."
+					actions={
+						admin && (
+							<Button size="sm" onClick={() => setOpen("new")}>
+								New guardrail
+							</Button>
+						)
+					}
 				/>
 			)}
 			{rails.data && rails.data.length > 0 && (
@@ -187,9 +220,10 @@ export function GuardrailsPage() {
 					<TableHeader>
 						<TableRow>
 							<TableHead>Name</TableHead>
-							<TableHead>Rule</TableHead>
 							<TableHead>Target</TableHead>
+							<TableHead>Rule</TableHead>
 							<TableHead>Matches</TableHead>
+							<TableHead>Changed</TableHead>
 							{admin && <TableHead className="w-20" />}
 						</TableRow>
 					</TableHeader>
@@ -197,20 +231,26 @@ export function GuardrailsPage() {
 						{rails.data.map((r) => (
 							<TableRow key={r.id}>
 								<TableCell className="font-semibold">{r.name}</TableCell>
+								<TableCell className="font-mono">{r.target}</TableCell>
 								<TableCell>
 									<Badge
-										tone={r.rule === "never_leaves" ? "destructive" : "info"}
+										tone={r.rule === "never_leaves" ? "destructive" : "warning"}
 									>
 										{RULES[r.rule]}
 									</Badge>
 								</TableCell>
-								<TableCell className="font-mono">{r.target}</TableCell>
 								<TableCell>
 									{r.matches === 0 ? (
 										<Badge tone="warning">matches nothing</Badge>
 									) : (
 										`${r.matches} ${r.matches === 1 ? "property" : "properties"}`
 									)}
+								</TableCell>
+								<TableCell className="text-muted-foreground">
+									{new Date(r.updated_at).toLocaleDateString(undefined, {
+										day: "numeric",
+										month: "short",
+									})}
 								</TableCell>
 								{admin && (
 									<TableCell className="flex gap-1">

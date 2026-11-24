@@ -4,15 +4,15 @@
  * stitches between what is left), and a card of what it shows and hides.
  * Admins edit the World in a modal, set who may use it in another, or
  * delete it. `default` is the default World: it sees every model and filters
- * nothing, so its page holds who may use it and the Worlds to open.
+ * nothing, so its page holds who may use it alone.
  */
 import { SchemaBoard } from "@invana/canvas-ui";
 import { Badge, Button, Card, EmptyState, Eyebrow, Spinner } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Pencil, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { globalBoard, hueOf } from "./board";
 import { modelPaths } from "./paths";
 import {
@@ -243,11 +243,9 @@ function AccessRow({
 	);
 }
 
-/** The default World: what it is, who may use it (admins), and the Worlds the caller may open. */
+/** The default World: what it is, and who may use it (admins). The tree column lists the Worlds. */
 function DefaultWorldPage({ graph }: { graph: string }) {
-	const { isAdmin } = useRole();
 	const worlds = useWorlds(graph);
-	const [adding, setAdding] = useState(false);
 	if (worlds.isPending)
 		return (
 			<div className="flex h-full items-center justify-center">
@@ -281,43 +279,7 @@ function DefaultWorldPage({ graph }: { graph: string }) {
 						<AccessRow graph={graph} world="default" access={default_access} />
 					</div>
 				)}
-				<div className="flex flex-col gap-1.5">
-					<div className="flex items-center gap-2">
-						<Eyebrow className="flex-1">Worlds</Eyebrow>
-						{isAdmin && (
-							<Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
-								<Plus /> New World
-							</Button>
-						)}
-					</div>
-					{worlds.data.worlds.length === 0 ? (
-						<p className="text-muted-foreground">
-							{isAdmin ? "No Worlds yet." : "No World is granted to you."}
-						</p>
-					) : (
-						<ul className="flex flex-col gap-1">
-							{worlds.data.worlds.map((w) => (
-								<li key={w.id} className="flex items-center gap-2">
-									<Link
-										className="flex-1 truncate underline-offset-4 hover:underline"
-										to={modelPaths.world(graph, w.name)}
-									>
-										{w.name}
-									</Link>
-									{w.access && (
-										<span className="text-muted-foreground">
-											{accessLine(w.access)}
-										</span>
-									)}
-								</li>
-							))}
-						</ul>
-					)}
-				</div>
 			</Card>
-			{adding && (
-				<WorldDialog graph={graph} open={adding} onOpenChange={setAdding} />
-			)}
 		</div>
 	);
 }

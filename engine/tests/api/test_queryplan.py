@@ -173,6 +173,10 @@ def test_a_hidden_type_a_guarded_filter_and_an_injection_are_refused_or_kept_lit
             headers=admin,
         )
         log = client.get(f"{graph}/query-runs", headers=admin).json()
+        would = [
+            client.get(f"{graph}/guardrails/matches", params={"target": t}, headers=admin).json()
+            for t in ("*.code", "Ports.Port.name", "nope")
+        ]
 
         assert (hidden.status_code, hidden.json()["code"]) == (422, "plan.out_of_world")
         assert {n["properties"].get("iata") for n in masked["nodes"] if n["type"] == "Hubs.Hub"} == {"•••"}
@@ -182,6 +186,9 @@ def test_a_hidden_type_a_guarded_filter_and_an_injection_are_refused_or_kept_lit
         assert [r["status"] for r in log["runs"]] == ["ok", "refused", "ok", "refused"]
         assert "JFK" not in str(log) and "1=1" not in str(log)
         assert sum(s["runs"] for s in log["shapes"]) == 4
+        assert (would[0]["matches"], would[0]["problem"]) == (["Ports.Port.code"], None)
+        assert would[1]["matches"] == [] and "matches no property" in would[1]["problem"]
+        assert "is not Model.Type.property" in would[2]["problem"]
 
 
 EARLY_EUROPE = {

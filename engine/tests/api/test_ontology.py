@@ -418,7 +418,15 @@ def test_who_may_use_a_world_is_set_by_an_admin_alone_to_roles_and_known_people_
     people = client.get("/api/users", params={"search": "bo"}, headers=admin)
     people_by_analyst = client.get("/api/users", headers=analyst)
     events = client.get("/api/access/events", params={"action": "world_changed"}, headers=admin).json()["events"]
+    counted = {who: client.get(graph, headers=h).json() for who, h in (("admin", admin), ("analyst", analyst))}
 
+    assert (counted["admin"]["worlds"], counted["analyst"]["worlds"]) == (1, 0)
+    assert {k: counted["admin"][k] for k in ("models", "node_types", "loads", "guardrails")} == {
+        "models": 1,
+        "node_types": 0,
+        "loads": 0,
+        "guardrails": 0,
+    }
     assert new_graph["can_use_default"] is True
     assert new_graph["default_access"] == {"roles": ["analyst", "modeller"], "users": []}
     assert new_graph["worlds"][0]["access"] == {"roles": [], "users": []}  # a new World lists no one

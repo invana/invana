@@ -25,7 +25,6 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { drawnVersion, hueOf, modelBoard } from "./board";
-import { Drift } from "./Drift";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
@@ -37,7 +36,6 @@ import {
 	useVersionDiff,
 	useVersions,
 } from "./queries";
-import { Stitches } from "./Stitches";
 import { TypeCard } from "./TypeCard";
 import { EdgeTypeDialog, NodeTypeDialog } from "./TypeDialogs";
 
@@ -46,7 +44,7 @@ const TONE = {
 	changed: "warning",
 	removed: "destructive",
 } as const;
-type Tab = "board" | "types" | "stitches" | "versions" | "database";
+type Tab = "board" | "types" | "versions";
 
 function Header({
 	graph,
@@ -470,9 +468,7 @@ export function ModelPage() {
 					<TabsList>
 						<TabsTrigger value="board">Board</TabsTrigger>
 						<TabsTrigger value="types">Types</TabsTrigger>
-						<TabsTrigger value="stitches">Stitches</TabsTrigger>
 						<TabsTrigger value="versions">Versions</TabsTrigger>
-						<TabsTrigger value="database">Database</TabsTrigger>
 					</TabsList>
 				</Tabs>
 			</div>
@@ -488,10 +484,6 @@ export function ModelPage() {
 					<TypesTab graph={graph} model={model.data} canModel={canModel} />
 				)}
 				{tab === "versions" && <VersionsTab graph={graph} model={model.data} />}
-				{tab === "stitches" && (
-					<Stitches graph={graph} model={model.data.name} />
-				)}
-				{tab === "database" && <Drift graph={graph} model={model.data.name} />}
 			</div>
 		</div>
 	);

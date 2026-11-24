@@ -12,6 +12,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api } from "@/app/session";
 
 export type GraphInfo = components["schemas"]["GraphOut"];
@@ -631,6 +632,25 @@ export function useGuardrails(graph: string) {
 		queryKey: modelKeys.guardrails(graph),
 		queryFn: () =>
 			unwrap(api.GET("/api/graphs/{graph}/guardrails", path(graph))),
+	});
+}
+
+/** What a guardrail target would match in the active versions, read as it is typed (admins). */
+export function useGuardrailMatches(graph: string, target: string) {
+	const [settled, setSettled] = useState(target);
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(target.trim()), 300);
+		return () => clearTimeout(timer);
+	}, [target]);
+	return useQuery({
+		queryKey: [...modelKeys.guardrails(graph), "matches", settled],
+		enabled: settled !== "",
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/guardrails/matches", {
+					params: { path: { graph }, query: { target: settled } },
+				}),
+			),
 	});
 }
 

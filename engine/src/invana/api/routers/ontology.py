@@ -75,9 +75,11 @@ from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
     GuardrailOut,
     GuardrailPatch,
+    TargetMatches,
     create_guardrail,
     delete_guardrail,
     list_guardrails,
+    target_matches,
     update_guardrail,
 )
 from invana.backend.ontology.scope.reads import ScopedRead, scoped_neighbours, scoped_nodes
@@ -962,6 +964,13 @@ async def guardrails(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> 
     """Every guardrail of the Graph, with how many properties each matches."""
     async with database.session() as session:
         return await list_guardrails(session, await get_graph(session, graph))
+
+
+@router.get("/guardrails/matches")
+async def guardrail_matches(graph: str, target: str, _: AdminPrincipal, database: DatabaseDep) -> TargetMatches:
+    """What a target would match in the active versions, and why it cannot be saved, before it is."""
+    async with database.session() as session:
+        return await target_matches(session, await get_graph(session, graph), target.strip())
 
 
 @router.post("/guardrails", status_code=status.HTTP_201_CREATED)

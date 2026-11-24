@@ -9,7 +9,7 @@
  *     {
  *       path: "/g/:graph/model",
  *       handle: { navVertical: useModelNavVertical, treeView: useModelTreeView },
- *       children: [{ path: "stitches", handle: { crumb: () => ["Stitches"] }, … }],
+ *       children: [{ path: "guardrails", handle: { crumb: () => ["Guardrails"] }, … }],
  *     }
  *
  * The views column folds to its icon rail and takes the tree column with it;

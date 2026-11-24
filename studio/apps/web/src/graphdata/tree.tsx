@@ -14,6 +14,7 @@ import type { MouseEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { hueOf } from "@/model/board";
 import { modelPaths } from "@/model/paths";
+import { ModelTreeHeader } from "@/model/shell";
 import { type LoadState, useLoadCounts, useRecordCounts } from "./queries";
 
 export const STATES: Record<
@@ -63,6 +64,7 @@ export function useRecordsTreeView(): TreeViewProps {
 		items,
 		searchable: true,
 		searchPlaceholder: "Filter types",
+		header: <ModelTreeHeader />,
 		activeId: model && type ? `${model}:${type}` : undefined,
 	};
 }
@@ -106,6 +108,7 @@ export function useLoadsTreeView(): TreeViewProps {
 		items,
 		searchable: true,
 		searchPlaceholder: "Filter loads",
+		header: <ModelTreeHeader />,
 		activeId: model ? `model:${model}` : state ? `state:${state}` : "all",
 	};
 }

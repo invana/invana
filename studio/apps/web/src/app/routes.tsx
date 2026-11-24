@@ -15,7 +15,6 @@ import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GraphsPage } from "@/model/GraphsPage";
 import { GuardrailsPage } from "@/model/GuardrailsPage";
 import { ModelPage } from "@/model/ModelPage";
-import { StitchesPage } from "@/model/StitchesPage";
 import { useModelNavVertical, useModelTreeView } from "@/model/shell";
 import { TypePage } from "@/model/TypePage";
 import { WorldPage } from "@/model/WorldPage";
@@ -59,11 +58,6 @@ export const router = createBrowserRouter([
 								path: "database",
 								handle: crumb("Database"),
 								element: <DatabasePage />,
-							},
-							{
-								path: "stitches",
-								handle: crumb("Stitches"),
-								element: <StitchesPage />,
 							},
 							{
 								path: "guardrails",

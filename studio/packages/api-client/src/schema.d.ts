@@ -1435,6 +1435,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/guardrails/matches": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Guardrail Matches
+		 * @description What a target would match in the active versions, and why it cannot be saved, before it is.
+		 */
+		get: operations["guardrail_matches_api_graphs__graph__guardrails_matches_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/guardrails/{rail_id}": {
 		parameters: {
 			query?: never;
@@ -2949,6 +2969,14 @@ export interface components {
 			connection_kind: string;
 			/** Models */
 			models: number;
+			/** Node Types */
+			node_types: number;
+			/** Loads */
+			loads: number;
+			/** Worlds */
+			worlds: number;
+			/** Guardrails */
+			guardrails: number;
 			/** Drift */
 			drift: number | null;
 			/** Drift Checked At */
@@ -4614,6 +4642,18 @@ export interface components {
 			from_sampled: number;
 			/** To Sampled */
 			to_sampled: number;
+		};
+		/**
+		 * TargetMatches
+		 * @description What a guardrail target would match in the active versions, before it is saved.
+		 */
+		TargetMatches: {
+			/** Target */
+			target: string;
+			/** Matches */
+			matches: string[];
+			/** Problem */
+			problem: string | null;
 		};
 		/**
 		 * TokenOut
@@ -8042,6 +8082,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["GuardrailOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	guardrail_matches_api_graphs__graph__guardrails_matches_get: {
+		parameters: {
+			query: {
+				target: string;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TargetMatches"];
 				};
 			};
 			/** @description Validation Error */
