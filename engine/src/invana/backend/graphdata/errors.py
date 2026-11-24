@@ -72,3 +72,17 @@ class LoadBusy(Conflict):
 
     code = "load.busy"
     title = "A load is running"
+
+
+class NotUndoable(Conflict):
+    """A draft, a running load or an undo cannot be undone."""
+
+    code = "load.not_undoable"
+    title = "Cannot be undone"
+
+
+class AlreadyUndone(Conflict):
+    """The load is undone, or an undo of it is running."""
+
+    code = "load.already_undone"
+    title = "Already undone"

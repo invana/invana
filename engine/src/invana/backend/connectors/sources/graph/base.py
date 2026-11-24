@@ -510,6 +510,11 @@ class GraphConnector(Connector):
 
     @tool(READ_RECORDS)
     @abstractmethod
+    async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
+        """How many edges are on the nodes of ``label`` holding those key values, each edge once."""
+
+    @tool(READ_RECORDS)
+    @abstractmethod
     async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
         """Per relationship type and direction, how many edges the node has, by the label at the other end."""
 

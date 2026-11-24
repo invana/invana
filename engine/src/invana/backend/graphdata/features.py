@@ -1,7 +1,8 @@
 """The features Graph Data runs, and the tools each calls (docs: architecture/graph-data.md#tools).
 
 A load reads rows (a file in storage, or a dataset of a connection) and reads
-and writes the graph. What it writes is known only once its rows are checked,
+and writes the graph; an undo reads the graph and deletes or restores what a load
+wrote. What it writes is known only once its rows are checked,
 so the record write tools are ``per_run``: the preview and the run ask for the
 ones they found, before anything is written::
 
@@ -11,9 +12,15 @@ ones they found, before anything is written::
 """
 
 from invana.backend.connectors.sources.datasets.tools import READ_ROWS
-from invana.backend.connectors.sources.graph.tools import CREATE_RECORDS, READ_RECORDS, UPDATE_RECORDS
+from invana.backend.connectors.sources.graph.tools import (
+    CREATE_RECORDS,
+    DELETE_RECORDS,
+    READ_RECORDS,
+    UPDATE_RECORDS,
+)
 from invana.backend.connectors.tools import Feature
 
 LOAD_DATA = Feature(
     "load_data", "Load data into a model", (READ_RECORDS, READ_ROWS), per_run=(CREATE_RECORDS, UPDATE_RECORDS)
 )
+UNDO_LOAD = Feature("undo_load", "Undo a load", (READ_RECORDS,), per_run=(DELETE_RECORDS, UPDATE_RECORDS))

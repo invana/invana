@@ -80,6 +80,7 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
             seen["german"] = _codes(await graph.list_records(AIRPORT.label, "code", {"country": "DE"}))
             seen["count"] = await graph.count_records(AIRPORT.label, "code", {"city": "Berlin"})
             seen["edges"] = await graph.edge_counts(COUNTRY.label, "iso", "DE")
+            seen["on"] = await graph.count_edges(AIRPORT.label, "code", ["BER", "MUC", "NOPE"])
 
             await graph.update_nodes(AIRPORT.label, "code", [NodeUpdate(key="TXL", set={"runways": 2}, unset=["city"])])
             await graph.update_edges(IN, AIRPORT, COUNTRY, [EdgeRow(source="BER", target="DE", set={"since": 2020})])
@@ -100,6 +101,7 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
     assert seen["first"] == ["BER", "CDG"] and seen["next"] == ["MUC", "TXL"] and seen["before"] == ["CDG", "MUC"]
     assert seen["german"] == ["BER", "MUC", "TXL"] and seen["count"] == 2
     assert seen["edges"] == [EdgeCount(type=IN, direction="in", other=AIRPORT.label, count=3)]
+    assert seen["on"] == 2
     assert list(seen["held"]) == ["TXL"] and seen["held"]["TXL"]["runways"] == 2
     assert "city" not in seen["held"]["TXL"]
     assert seen["joined"] == {("BER", "DE"): {"since": 2020}}

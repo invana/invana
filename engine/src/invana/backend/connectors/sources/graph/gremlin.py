@@ -444,6 +444,13 @@ class GremlinConnector(GraphConnector):
         found = {(f["s"], f["t"]): {str(k): plain(v) for k, v in f["v"].items()} for f in await self.run(read)}
         return {pair: values for pair, values in found.items() if pair in wanted}
 
+    async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
+        if not values:
+            return 0
+        return await self.run(
+            lambda g: g.V().has_label(label).has(key, P.within(*values)).both_e().dedup().count().next()
+        )
+
     async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
         def read(g: GraphTraversalSource) -> list[EdgeCount]:
             found: list[EdgeCount] = []

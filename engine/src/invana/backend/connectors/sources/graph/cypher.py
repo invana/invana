@@ -338,6 +338,15 @@ class CypherConnector(GraphConnector):
         )
         return {(r["s"], r["t"]): plain(dict(r["e"])) for r in records}
 
+    async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
+        if not values:
+            return 0
+        records = await self.run(
+            f"MATCH (n:{quote(label)}) WHERE n.{quote(key)} IN $values MATCH (n)-[r]-() RETURN count(DISTINCT r) AS c",
+            values=values,
+        )
+        return records[0]["c"]
+
     async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
         found: list[EdgeCount] = []
         for direction, pattern in (("out", "(n)-[r]->(m)"), ("in", "(n)<-[r]-(m)")):

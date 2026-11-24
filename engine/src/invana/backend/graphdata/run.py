@@ -27,7 +27,7 @@ import contextlib
 import re
 import uuid
 from collections import Counter
-from collections.abc import AsyncIterable, AsyncIterator, Iterable
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine, Iterable
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
@@ -228,7 +228,8 @@ def suggest_mapping(target: Target, columns: list[str]) -> Mapping:
 # ── where the rows come from ──
 
 
-async def _graph(acting: Acting, graph_id: uuid.UUID) -> Guarded:
+async def guarded_graph(acting: Acting, graph_id: uuid.UUID) -> Guarded:
+    """The Graph's connection, guarded for the person acting."""
     graph = await acting.session.get(Graph, graph_id)
     assert graph is not None
     connection = await get_connection(acting.session, graph.connection_id)
@@ -274,7 +275,8 @@ async def _capped(chunks: AsyncIterable[bytes], limit: int) -> AsyncIterator[byt
         yield chunk
 
 
-def _step(load: Load, step: str, detail: str) -> None:
+def add_step(load: Load, step: str, detail: str) -> None:
+    """Note a step in the load's life, with when it happened."""
     load.steps = [*load.steps, {"step": step, "at": utcnow().isoformat(), "detail": detail}]
 
 
@@ -338,12 +340,12 @@ async def create_load(
     try:
         rows, dataset = await _rows_from(acting, load)
         load.columns = await _columns(rows, dataset, acting.settings.load_batch)
-        _step(load, "received", f"{load.source}, {len(load.columns)} columns")
+        add_step(load, "received", f"{load.source}, {len(load.columns)} columns")
         graph_connection = await get_connection(session, graph.connection_id)
         if mapping is not None:
             check_mapping(target, mapping, load.columns, _protocol(graph_connection))
         load.mapping = (mapping or suggest_mapping(target, load.columns)).model_dump(mode="json")
-        _step(load, "mapped", "as given" if mapping else "suggested by column name")
+        add_step(load, "mapped", "as given" if mapping else "suggested by column name")
         await session.flush()
     except BaseException:
         if files is not None and load.file_path is not None:
@@ -377,7 +379,7 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     assert graph is not None
     check_mapping(target, mapping, load.columns, _protocol(await get_connection(session, graph.connection_id)))
     load.version_id, load.mapping, load.preview = active.id, mapping.model_dump(mode="json"), None
-    _step(load, "mapped", f"v{active.number}")
+    add_step(load, "mapped", f"v{active.number}")
     await session.flush()
     return load
 
@@ -601,7 +603,7 @@ async def _ready(acting: Acting, load: Load) -> tuple[Into, Guarded, Guarded, st
     """A draft whose pinned version is still active and whose mapping holds, with what it reads and writes."""
     _draft(load)
     _, _, it = await _pinned(acting.session, load)
-    graph = await _graph(acting, load.graph_id)
+    graph = await guarded_graph(acting, load.graph_id)
     check_mapping(
         it.target, Mapping.model_validate(load.mapping), load.columns, graph.connector.manifest.protocol.value
     )
@@ -617,7 +619,7 @@ async def preview_load(acting: Acting, load: Load) -> LoadPreview:
     it, graph, rows, dataset = await _ready(acting, load)
     preview = await _previewed(acting, load, it, graph, rows, dataset)
     load.preview, load.rows = preview.model_dump(mode="json"), preview.rows
-    _step(load, "checked", f"{preview.rows} rows, {preview.refused} refused")
+    add_step(load, "checked", f"{preview.rows} rows, {preview.refused} refused")
     await acting.session.flush()
     return preview
 
@@ -642,14 +644,20 @@ async def run_load(acting: Acting, load: Load) -> Load:
     """
     it, graph, rows, dataset = await _ready(acting, load)
     await _started(acting, load, it, graph, rows, dataset)
+    principal, record, pool, settings = acting.principal, acting.record, acting.pool, acting.settings
+    return await start(acting, load, lambda: _run(load.id, principal, record, pool, settings))
+
+
+async def start(acting: Acting, load: Load, work: Callable[[], Coroutine[Any, Any, None]]) -> Load:
+    """Mark ``load`` running and commit, then run ``work`` as a task of this process; ``load.busy`` when another
+    load into the same type is running. ``work`` settles the load however it ends."""
     load.state, load.started_at, load.progress = LoadState.RUNNING, utcnow(), 0
     try:
         await acting.session.commit()
     except IntegrityError as error:
         await acting.session.rollback()
         raise LoadBusy("Another load into this type is running; wait for it to settle.") from error
-    principal, record, pool, settings = acting.principal, acting.record, acting.pool, acting.settings
-    task = asyncio.create_task(_run(load.id, principal, record, pool, settings))
+    task = asyncio.create_task(work())
     _tasks[load.id] = task
     task.add_done_callback(lambda _: _tasks.pop(load.id, None))
     return load
@@ -675,7 +683,7 @@ async def _run(
             load = await session.get(Load, load_id)
             assert load is not None
             model, number, it = await _pinned(session, load)
-            graph = await _graph(acting, load.graph_id)
+            graph = await guarded_graph(acting, load.graph_id)
             rows, dataset = await _rows_from(acting, load)
             stamp = {
                 "_inv_model_id": str(model.id),
@@ -774,7 +782,8 @@ def _logged(load: Load, writes: Iterable[Write], created: bool) -> Iterable[Load
         key = w.checked.record_key
         assert key is not None
         common = {"load_id": load.id, "graph_id": load.graph_id, "type_key": load.type_key, "record_key": key}
-        yield LoadRecord(**common, kind=kind, stamp_before=w.stamp_before)
+        typed = w.checked.key if load.type_kind is TypeKind.NODE else [w.checked.source, w.checked.target]
+        yield LoadRecord(**common, key=typed, kind=kind, stamp_before=w.stamp_before)
         for name, (before, after) in w.changes.items():
             yield LoadChange(**common, property=name, before=before, after=after)
 
@@ -791,11 +800,11 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: Tally | None, 
             load.values_changed, load.refused = tally.values_changed, tally.refused
         if error is not None:
             load.state, load.error = LoadState.FAILED, error
-            _step(load, "written", f"stopped: {error}")
+            add_step(load, "written", f"stopped: {error}")
         else:
             load.state = LoadState.PARTLY if load.refused else LoadState.WRITTEN
-            _step(load, "written", f"{load.created} created, {load.updated} updated")
-        _step(load, "counted", f"{load.unchanged} unchanged, {load.refused} refused")
+            add_step(load, "written", f"{load.created} created, {load.updated} updated")
+        add_step(load, "counted", f"{load.unchanged} unchanged, {load.refused} refused")
         load.finished_at = utcnow()
 
 
