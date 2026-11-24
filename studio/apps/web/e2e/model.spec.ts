@@ -114,7 +114,12 @@ test("an admin edits a property into the draft and publishes it", async ({
 
 	await page.getByRole("link", { name: MODEL }).click();
 	await page.getByRole("tab", { name: "Types" }).click();
-	await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+	// The tree column links the type too; open it from the Types table.
+	await page
+		.getByRole("table")
+		.first()
+		.getByRole("link", { name: "Aircraft", exact: true })
+		.click();
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toBeVisible();
 
 	await page.getByRole("button", { name: "Edit model" }).click();
