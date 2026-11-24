@@ -8,7 +8,9 @@ calls ``invana.backend.graphdata`` and nothing else.
 An upload is the file itself as the request body, streamed into storage:
 ``POST …/loads/upload?model=Air&type=Airport&name=airports.csv``. A load from a
 connection's dataset is JSON on ``POST …/loads``. A run and an undo answer 202 at
-once; ``GET …/loads/{id}`` shows their ``progress``.
+once; ``GET …/loads/{id}`` shows their ``progress``. A fix and an add are drafts
+made from rows typed by hand (``POST …/records/fix`` · ``…/records/add``), then
+previewed and run through the same ``…/loads/{id}`` routes.
 """
 
 import uuid
@@ -26,8 +28,9 @@ from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.identity.models import Principal
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
-from invana.backend.graphdata.check import Mapping
+from invana.backend.graphdata.check import HandRow, Mapping
 from invana.backend.graphdata.errors import TooLarge
+from invana.backend.graphdata.hand import add_records, fix_records
 from invana.backend.graphdata.loads import (
     Load,
     LoadsCounts,
@@ -91,6 +94,13 @@ class LoadIn(BaseModel):
     type: str
     source: SourceIn
     mapping: Mapping | None = None  # null: suggested by column name
+
+
+class HandIn(BaseModel):
+    """Records typed by hand, and why."""
+
+    rows: list[HandRow]
+    note: str | None = None
 
 
 class MappingIn(BaseModel):
@@ -481,3 +491,39 @@ async def history(
         return await record_history(
             _acting(request, session, principal), g, model=model, type=type_, key=key, after=after, limit=limit
         )
+
+
+@router.post("/models/{model}/types/{type}/records/fix", status_code=status.HTTP_201_CREATED)
+async def fix(
+    graph: str,
+    model: str,
+    type_: Annotated[str, Path(alias="type")],
+    body: HandIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+) -> LoadView:
+    """A draft that fixes the values typed into records that exist; preview and run it as any load."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        acting = _acting(request, session, principal)
+        load = await fix_records(acting, g, model=model, type=type_, rows=body.rows, note=body.note)
+        return await _one(session, load)
+
+
+@router.post("/models/{model}/types/{type}/records/add", status_code=status.HTTP_201_CREATED)
+async def add(
+    graph: str,
+    model: str,
+    type_: Annotated[str, Path(alias="type")],
+    body: HandIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+) -> LoadView:
+    """A draft that adds the records typed; preview and run it as any load."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        acting = _acting(request, session, principal)
+        load = await add_records(acting, g, model=model, type=type_, rows=body.rows, note=body.note)
+        return await _one(session, load)

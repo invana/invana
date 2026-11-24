@@ -14,6 +14,15 @@ A source's own repeats (a key, a ``unique`` value) are caught as rows arrive.
 What needs the graph is decided where the graph is read, with the helpers at the
 end of this module: a ``required`` value missing on a new record, a ``unique``
 value another record holds, an edge whose end is no record.
+
+Rows typed by hand (a fix, an add) are read by a ``TypedChecker``: a row carries
+only the properties touched, so ``null`` clears a value on a fix, and its
+``judge`` refuses what needs the stored record (a fix of no record, a value
+changed since it was shown, an add of a key already held)::
+
+    typed = [HandRow(key="BER", values={"runways": 2}, seen={"runways": 1})]
+    mapping, rows = typed_rows(target, typed)
+    checker = TypedChecker(target, mapping, fix=True, typed=typed)
 """
 
 import json
@@ -359,6 +368,10 @@ class Checker:
             refuse(refused.code, refused.message, key.name)
             return None
 
+    def judge(self, checked: CheckedRow, stored: dict[str, Any] | None) -> list[Refusal]:
+        """Reasons to refuse a row that need the record the graph holds for it (``None``: none); none here."""
+        return []
+
     def _repeats(self, checked: CheckedRow, refuse: Any) -> None:
         """A key, or a ``unique`` value, an earlier row of this source already had."""
         assert checked.record_key is not None
@@ -417,3 +430,79 @@ def check_ends(
     named = " and ".join(m for m in missing if m)
     message = f"{named} names no record; {target.name} joins {checked.source} to {checked.target}"
     return [_refusal(checked, "edge.no_endpoint", message, None, row)]
+
+
+# ── rows typed by hand ──
+
+
+class HandRow(BaseModel):
+    """One record typed by hand: its key, the values touched (``null`` clears on a fix), the values shown."""
+
+    key: Any
+    values: dict[str, Any] = {}  # property name → value; a property not here keeps its value
+    seen: dict[str, Any] = {}  # property name → the value shown when it was typed; a fix compares it
+
+
+def typed_rows(target: Target, typed: list[HandRow]) -> tuple[Mapping, list[dict[str, Any]]]:
+    """A mapping of every property touched (the key first) onto itself, and the rows to read through it."""
+    key = target.key
+    assert key is not None
+    touched = dict.fromkeys([key.name, *(name for row in typed for name in row.values)])
+    return Mapping(columns={name: name for name in touched}), [{**row.values, key.name: row.key} for row in typed]
+
+
+class TypedChecker(Checker):
+    """Checks rows typed by hand: a fix updates records that exist, an add creates new ones."""
+
+    def __init__(self, target: Target, mapping: Mapping, *, fix: bool, typed: list[HandRow]) -> None:
+        super().__init__(target, mapping)
+        self.fix, self.typed = fix, typed
+
+    def check(self, number: int, row: dict[str, Any]) -> CheckedRow:
+        """As ``Checker.check``; then a key changed is refused, and on a fix an emptied value is cleared."""
+        checked = super().check(number, row)
+        typed, key = self.typed[number - 1], self.target.key
+        assert key is not None
+        if key.name in typed.values and checked.key is not None and _differs(key, typed.values[key.name], checked.key):
+            checked.refusals.append(
+                _refusal(checked, "row.key_fixed", f"{key.name}, the key, stays {checked.key}", key.name, row)
+            )
+        if not self.fix:
+            return checked
+        faulted = {r.property for r in checked.refusals}
+        for name in typed.values:
+            prop = self.target.property(name)
+            if prop is None or name in checked.values or name in faulted:
+                continue
+            if prop.required:
+                message = f"{name} is required, so it cannot be cleared"
+                checked.refusals.append(_refusal(checked, "value.required", message, name, row))
+            else:
+                checked.values[name] = None  # cleared
+        return checked
+
+    def judge(self, checked: CheckedRow, stored: dict[str, Any] | None) -> list[Refusal]:
+        """A fix of no record, or of a value changed since it was shown; an add of a key already held."""
+        key = self.target.key
+        assert key is not None
+        row = {**self.typed[checked.row - 1].values, key.name: checked.key}  # the row as read
+        if not self.fix:
+            message = f"{checked.record_key} is held by a record already"
+            return [] if stored is None else [_refusal(checked, "row.key_held", message, None, row)]
+        if stored is None:
+            return [_refusal(checked, "row.no_record", f"No record has the key {checked.record_key}", None, row)]
+        found = []
+        for name, shown in self.typed[checked.row - 1].seen.items():
+            prop = self.target.property(name)
+            if prop is not None and _differs(prop, shown, stored.get(prop.db_key)):
+                message = f"{name} changed since it was shown as {_quoted(shown)}"
+                found.append(_refusal(checked, "value.changed_since", message, name, row))
+        return found
+
+
+def _differs(prop: Property, raw: Any, stored: Any) -> bool:
+    """Whether ``raw``, read as ``prop``'s value, is not ``stored``; one that does not read differs."""
+    try:
+        return read_value(prop, raw) != stored
+    except ValueRefused:
+        return True

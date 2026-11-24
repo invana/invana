@@ -1891,6 +1891,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records/fix": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fix
+		 * @description A draft that fixes the values typed into records that exist; preview and run it as any load.
+		 */
+		post: operations["fix_api_graphs__graph__models__model__types__type__records_fix_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/types/{type}/records/add": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add
+		 * @description A draft that adds the records typed; preview and run it as any load.
+		 */
+		post: operations["add_api_graphs__graph__models__model__types__type__records_add_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2886,6 +2926,38 @@ export interface components {
 			detail?: components["schemas"]["ValidationError"][];
 		};
 		/**
+		 * HandIn
+		 * @description Records typed by hand, and why.
+		 */
+		HandIn: {
+			/** Rows */
+			rows: components["schemas"]["HandRow"][];
+			/** Note */
+			note?: string | null;
+		};
+		/**
+		 * HandRow
+		 * @description One record typed by hand: its key, the values touched (``null`` clears on a fix), the values shown.
+		 */
+		HandRow: {
+			/** Key */
+			key: unknown;
+			/**
+			 * Values
+			 * @default {}
+			 */
+			values: {
+				[key: string]: unknown;
+			};
+			/**
+			 * Seen
+			 * @default {}
+			 */
+			seen: {
+				[key: string]: unknown;
+			};
+		};
+		/**
 		 * Health
 		 * @description The process is up.
 		 */
@@ -3217,6 +3289,8 @@ export interface components {
 			}[];
 			/** Undo Of */
 			undo_of: string | null;
+			/** Note */
+			note: string | null;
 			/** Error */
 			error: string | null;
 			/** By */
@@ -8629,6 +8703,80 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["RecordEvent"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fix_api_graphs__graph__models__model__types__type__records_fix_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["HandIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadView"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	add_api_graphs__graph__models__model__types__type__records_add_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				type: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["HandIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */

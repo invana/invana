@@ -46,11 +46,18 @@ class Unreadable(ValidationFailed):
 
 
 class TooLarge(ValidationFailed):
-    """The upload is over ``INVANA_LOAD_MAX_BYTES``."""
+    """The upload is over ``INVANA_LOAD_MAX_BYTES``, or more rows are typed than ``INVANA_LOAD_BATCH``."""
 
     status = 413
     code = "load.too_large"
-    title = "File too large"
+    title = "Too large"
+
+
+class HandNodeOnly(ValidationFailed):
+    """A fix or an add names an edge type; values are typed into node types only."""
+
+    code = "load.hand_node_only"
+    title = "Node types only"
 
 
 class NotDraft(Conflict):

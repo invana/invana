@@ -18,6 +18,10 @@ with the value before it. A batch commits after each graph write, so a load that
 stops part way has logged everything it wrote. A load left running when the
 engine stops is ended ``failed`` (``interrupted``) when it starts again.
 
+A fix and an add (``how`` ``fix`` · ``add``) run through the same loop: their rows
+are the ones typed by hand, held on the load, read by a ``TypedChecker``, and they
+run as the ``hand_data`` feature; a value they clear is removed from the record.
+
 A load given to these functions is one read in the acting session: a change to a
 load from another session is never written.
 """
@@ -45,24 +49,28 @@ from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.graph.base import EdgeRow, End, NodeUpdate
 from invana.backend.connectors.sources.graph.tools import CREATE_RECORDS, UPDATE_RECORDS
 from invana.backend.connectors.storage import storage
-from invana.backend.connectors.tools import Tool, feature, granted
+from invana.backend.connectors.tools import Feature, Tool, feature, granted
 from invana.backend.core.config import Settings
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, SourceRefused, ValidationFailed
 from invana.backend.graphdata.check import (
     CheckedRow,
     Checker,
+    HandRow,
     Mapping,
     Refusal,
     Target,
+    TypedChecker,
     check_ends,
     check_held,
     check_mapping,
     check_new,
+    typed_rows,
     unique_key,
 )
 from invana.backend.graphdata.errors import (
     LoadBusy,
+    MappingInvalid,
     NoActiveVersion,
     NotDraft,
     TooLarge,
@@ -70,7 +78,7 @@ from invana.backend.graphdata.errors import (
     Unreadable,
     VersionChanged,
 )
-from invana.backend.graphdata.features import LOAD_DATA
+from invana.backend.graphdata.features import HAND_DATA, LOAD_DATA
 from invana.backend.graphdata.loads import (
     FileFormat,
     How,
@@ -90,6 +98,8 @@ SHOWN_REFUSALS = 100  # refusals a preview returns
 SAMPLES = 3  # values a preview shows per column
 FROM, TO = {"from", "source", "src", "start"}, {"to", "target", "dst", "end"}  # an edge's end columns, normalised
 LAT, LON = {"lat", "latitude"}, {"lon", "lng", "long", "longitude"}
+TYPED = {How.FIX, How.ADD}  # loads whose rows are typed by hand
+STAMPED = {How.FIX: "Fixed by hand", How.ADD: "Added by hand"}  # their _inv_source
 
 _tasks: dict[uuid.UUID, asyncio.Task[None]] = {}  # the loads this process is writing
 
@@ -160,6 +170,7 @@ class LoadView(BaseModel):
     preview: dict[str, Any] | None
     steps: list[dict[str, Any]]
     undo_of: uuid.UUID | None
+    note: str | None
     error: str | None
     by: str | None  # the username of who made it
     written: int  # records created or updated
@@ -234,7 +245,7 @@ class Into:
     to: End | None = None
 
 
-def _named(content: Content, name: str) -> uuid.UUID:
+def type_named(content: Content, name: str) -> uuid.UUID:
     for shape in [*content.node_types, *content.edge_types]:
         if shape.name == name:
             return shape.key
@@ -275,7 +286,7 @@ async def _pinned(session: AsyncSession, load: Load) -> tuple[Model, int, Into]:
     return model, active.number, into(await version_content(session, active), load.type_key)
 
 
-def _protocol(connection: Connection) -> str:
+def protocol_of(connection: Connection) -> str:
     return connector_kind(connection.kind).manifest.protocol.value
 
 
@@ -340,6 +351,43 @@ async def _rows_from(acting: Acting, load: Load) -> tuple[Guarded, str]:
     return await acting.pool.guarded(connection, acting.principal, acting.record), load.dataset
 
 
+type Batches = Callable[[], AsyncIterator[list[tuple[int, dict[str, Any]]]]]
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where a load's rows come from: the connection read (none for typed rows), its batches, and their checker."""
+
+    rows: Guarded | None
+    batches: Batches  # a fresh pass over the rows, numbered from 1
+    checker: Callable[[], Checker]  # a fresh checker for each pass
+
+
+def typed_of(load: Load) -> list[HandRow]:
+    """The rows a fix or an add holds, as typed."""
+    return [HandRow.model_validate(row) for row in (load.input or {}).get("rows", [])]
+
+
+async def _source(acting: Acting, load: Load, it: Into) -> Source:
+    """The rows ``load`` writes: a file, a dataset, or the rows typed by hand."""
+    batch, mapping = acting.settings.load_batch, Mapping.model_validate(load.mapping)
+    if load.how in TYPED:
+        typed, fix = typed_of(load), load.how is How.FIX
+        _, rows = typed_rows(it.target, typed)
+
+        async def batches() -> AsyncIterator[list[tuple[int, dict[str, Any]]]]:
+            for start in range(0, len(rows), batch):
+                yield [(start + i, row) for i, row in enumerate(rows[start : start + batch], 1)]
+
+        return Source(None, batches, lambda: TypedChecker(it.target, mapping, fix=fix, typed=typed))
+    guarded, dataset = await _rows_from(acting, load)
+    return Source(guarded, lambda: _numbered(guarded, dataset, batch), lambda: Checker(it.target, mapping))
+
+
+def _feature(how: How) -> Feature:
+    return HAND_DATA if how in TYPED else LOAD_DATA
+
+
 async def _numbered(rows: Guarded, dataset: str, batch: int) -> AsyncIterator[list[tuple[int, dict[str, Any]]]]:
     """The rows of ``dataset``, ``batch`` at a time, each with its number in the source from 1."""
     number = 0
@@ -398,7 +446,7 @@ async def create_load(
     if active is None:
         raise NoActiveVersion(f"{found.name} has no active version.")
     content = await version_content(session, active)
-    type_key = _named(content, type)
+    type_key = type_named(content, type)
     target = into(content, type_key).target
     load = Load(
         graph_id=graph.id,
@@ -435,7 +483,7 @@ async def create_load(
         add_step(load, "received", f"{load.source}, {len(load.columns)} columns")
         graph_connection = await get_connection(session, graph.connection_id)
         if mapping is not None:
-            check_mapping(target, mapping, load.columns, _protocol(graph_connection))
+            check_mapping(target, mapping, load.columns, protocol_of(graph_connection))
         load.mapping = (mapping or suggest_mapping(target, load.columns)).model_dump(mode="json")
         add_step(load, "mapped", "as given" if mapping else "suggested by column name")
         await session.flush()
@@ -460,6 +508,8 @@ def _draft(load: Load) -> None:
 async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     """Change a draft's mapping, pinning the active version again; its preview is cleared."""
     _draft(load)
+    if load.how in TYPED:
+        raise MappingInvalid("A fix or an add is mapped by the values typed; make it again to change them.")
     session = acting.session
     model = await session.get(Model, load.model_id)
     assert model is not None
@@ -469,7 +519,7 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     target = into(await version_content(session, active), load.type_key).target
     graph = await session.get(Graph, load.graph_id)
     assert graph is not None
-    check_mapping(target, mapping, load.columns, _protocol(await get_connection(session, graph.connection_id)))
+    check_mapping(target, mapping, load.columns, protocol_of(await get_connection(session, graph.connection_id)))
     load.version_id, load.mapping, load.preview = active.id, mapping.model_dump(mode="json"), None
     add_step(load, "mapped", f"v{active.number}")
     await session.flush()
@@ -516,7 +566,9 @@ async def _holders(graph: Guarded, it: Into, rows: list[CheckedRow]) -> dict[str
     for prop in it.target.properties:
         if not prop.unique or prop.key or prop.multivalued:
             continue
-        values = list({unique_key(c.values[prop.name]): c.values[prop.name] for c in rows if prop.name in c.values})
+        values = list(
+            {unique_key(c.values[prop.name]): c.values[prop.name] for c in rows if c.values.get(prop.name) is not None}
+        )
         if not values:
             continue
         held = await graph.values_by_keys(it.name, prop.db_key, values)
@@ -557,6 +609,9 @@ async def plan_batch(graph: Guarded, it: Into, checker: Checker, rows: list[tupl
 
         def found_for(c: CheckedRow, row: dict[str, Any]) -> tuple[dict[str, Any] | None, list[Refusal]]:
             before = stored.get(c.key)
+            judged = checker.judge(c, before)
+            if judged:
+                return before, judged
             return before, check_held(c, holders, row) + (check_new(target, c, row) if before is None else [])
 
     else:
@@ -678,11 +733,15 @@ def _needed(created: int, updated: int) -> list[Tool]:
 # ── preview ──
 
 
-@feature(LOAD_DATA)
-async def _previewed(acting: Acting, load: Load, it: Into, graph: Guarded, rows: Guarded, dataset: str) -> LoadPreview:
-    mapping = Mapping.model_validate(load.mapping)
-    checker, tally = Checker(it.target, mapping), Tally(mapping, it.target)
-    async for batch in _numbered(rows, dataset, acting.settings.load_batch):
+async def _previewed(acting: Acting, load: Load, it: Into, graph: Guarded, source: Source) -> LoadPreview:
+    """The preview, run as the load's feature: its needed tools checked on the graph and on what it reads."""
+    return await feature(_feature(load.how))(_preview_pass)(graph, source.rows, it, source)
+
+
+async def _preview_pass(graph: Guarded, _rows: Guarded | None, it: Into, source: Source) -> LoadPreview:
+    checker = source.checker()
+    tally = Tally(checker.mapping, checker.target)
+    async for batch in source.batches():
         plan = await plan_batch(graph, it, checker, batch)
         tally.read(batch, plan)
         tally.wrote(plan.creates, created=True)
@@ -692,16 +751,15 @@ async def _previewed(acting: Acting, load: Load, it: Into, graph: Guarded, rows:
     return preview
 
 
-async def _ready(acting: Acting, load: Load) -> tuple[Into, Guarded, Guarded, str]:
-    """A draft whose pinned version is still active and whose mapping holds, with what it reads and writes."""
+async def _ready(acting: Acting, load: Load) -> tuple[Into, Guarded, Source]:
+    """A draft whose pinned version is still active and whose mapping holds, with what it writes and reads."""
     _draft(load)
     _, _, it = await _pinned(acting.session, load)
     graph = await guarded_graph(acting, load.graph_id)
     check_mapping(
         it.target, Mapping.model_validate(load.mapping), load.columns, graph.connector.manifest.protocol.value
     )
-    rows, dataset = await _rows_from(acting, load)
-    return it, graph, rows, dataset
+    return it, graph, await _source(acting, load, it)
 
 
 async def preview_load(acting: Acting, load: Load) -> LoadPreview:
@@ -709,8 +767,8 @@ async def preview_load(acting: Acting, load: Load) -> LoadPreview:
 
     The record tools it would call are asked for now, so a role that may not write them is refused here.
     """
-    it, graph, rows, dataset = await _ready(acting, load)
-    preview = await _previewed(acting, load, it, graph, rows, dataset)
+    it, graph, source = await _ready(acting, load)
+    preview = await _previewed(acting, load, it, graph, source)
     load.preview, load.rows = preview.model_dump(mode="json"), preview.rows
     add_step(load, "checked", f"{preview.rows} rows, {preview.refused} refused")
     await acting.session.flush()
@@ -720,13 +778,17 @@ async def preview_load(acting: Acting, load: Load) -> LoadPreview:
 # ── run ──
 
 
-@feature(LOAD_DATA)
-async def _started(acting: Acting, load: Load, it: Into, graph: Guarded, rows: Guarded, dataset: str) -> None:
+async def _started(acting: Acting, load: Load, it: Into, graph: Guarded, source: Source) -> None:
     preview = load.preview
     if preview is None:
-        preview = (await _previewed(acting, load, it, graph, rows, dataset)).model_dump(mode="json")
+        preview = (await _previewed(acting, load, it, graph, source)).model_dump(mode="json")
         load.preview, load.rows = preview, preview["rows"]
-    graph.require(*_needed(preview["created"], preview["updated"]))
+    needed = _needed(preview["created"], preview["updated"])
+    await feature(_feature(load.how))(_asked)(graph, source.rows, needed)
+
+
+async def _asked(graph: Guarded, _rows: Guarded | None, needed: list[Tool]) -> None:
+    graph.require(*needed)
 
 
 async def run_load(acting: Acting, load: Load) -> Load:
@@ -735,8 +797,8 @@ async def run_load(acting: Acting, load: Load) -> Load:
     The record tools its preview found are asked for before it starts; a second running load into the same
     type is ``load.busy``.
     """
-    it, graph, rows, dataset = await _ready(acting, load)
-    await _started(acting, load, it, graph, rows, dataset)
+    it, graph, source = await _ready(acting, load)
+    await _started(acting, load, it, graph, source)
     principal, record, pool, settings = acting.principal, acting.record, acting.pool, acting.settings
     return await start(acting, load, lambda: _run(load.id, principal, record, pool, settings))
 
@@ -777,16 +839,16 @@ async def _run(
             assert load is not None
             model, number, it = await _pinned(session, load)
             graph = await guarded_graph(acting, load.graph_id)
-            rows, dataset = await _rows_from(acting, load)
+            source = await _source(acting, load, it)
             stamp = {
                 "_inv_model_id": str(model.id),
                 "_inv_version": number,
                 "_inv_load_id": str(load.id),
-                "_inv_source": load.source,
+                "_inv_source": STAMPED.get(load.how, load.source),
             }
             tally = Tally(Mapping.model_validate(load.mapping), it.target)
-            preview = load.preview or {}
-        await _write(pool, load_id, it, stamp, tally, graph, rows, dataset, settings.load_batch, preview)
+            preview, how = load.preview or {}, load.how
+        await feature(_feature(how))(_write)(pool, load_id, it, stamp, tally, graph, source.rows, source, preview)
         await _settle(pool, load_id, tally, None)
     except asyncio.CancelledError:
         await _settle(pool, load_id, tally, "interrupted")
@@ -795,7 +857,6 @@ async def _run(
         await _settle(pool, load_id, tally, str(error) or type(error).__name__)
 
 
-@feature(LOAD_DATA)
 async def _write(
     pool: ConnectorPool,
     load_id: uuid.UUID,
@@ -803,14 +864,13 @@ async def _write(
     stamp: dict[str, Any],
     tally: Tally,
     graph: Guarded,
-    rows: Guarded,
-    dataset: str,
-    batch: int,
+    _rows: Guarded | None,  # seen by the feature mark
+    source: Source,
     preview: dict[str, Any],
 ) -> None:
     graph.require(*_needed(preview.get("created", 0), preview.get("updated", 0)))
-    checker = Checker(it.target, tally.mapping)
-    async for numbered in _numbered(rows, dataset, batch):
+    checker = source.checker()
+    async for numbered in source.batches():
         plan = await plan_batch(graph, it, checker, numbered)
         lacking = [t for t in _needed(len(plan.creates), len(plan.updates)) if t not in granted.get()]
         if lacking:
@@ -840,7 +900,10 @@ async def _write_graph(
 
     def values(w: Write) -> dict[str, Any]:
         stamped = {**stamp, "_inv_row": w.checked.row, "_inv_written_at": at}
-        return {_db_key(it, name): after for name, (_, after) in w.changes.items()} | stamped
+        return {_db_key(it, name): after for name, (_, after) in w.changes.items() if after is not None} | stamped
+
+    def cleared(w: Write) -> list[str]:
+        return [_db_key(it, name) for name, (_, after) in w.changes.items() if after is None]
 
     if it.target.kind is TypeKind.NODE:
         assert it.key is not None
@@ -848,7 +911,9 @@ async def _write_graph(
             await graph.create_nodes(it.name, [values(w) for w in writes])
             return writes
         missing = set(
-            await graph.update_nodes(it.name, it.key, [NodeUpdate(key=w.checked.key, set=values(w)) for w in writes])
+            await graph.update_nodes(
+                it.name, it.key, [NodeUpdate(key=w.checked.key, set=values(w), unset=cleared(w)) for w in writes]
+            )
         )
         return [w for w in writes if w.checked.key not in missing]
     assert it.source is not None and it.to is not None
@@ -857,7 +922,7 @@ async def _write_graph(
         if created:
             edge.values = values(w)
         else:
-            edge.set = values(w)
+            edge.set, edge.unset = values(w), cleared(w)
     write = graph.create_edges if created else graph.update_edges
     missing_edges = {(e.source, e.target) for e in await write(it.name, it.source, it.to, edges)}
     return [w for w in writes if (w.checked.source, w.checked.target) not in missing_edges]

@@ -1,10 +1,16 @@
-"""``invana records``: a model's records, one record with who wrote each value, and its history.
+"""``invana records``: a model's records, one record with who wrote each value, its history; fix and add by hand.
 
 Read inside a World, as the signed-in user, with the Graph's guardrails applied::
 
     invana records list air --model Air --type Airport --where runways=2 --q BE
     invana records show air --model Air --type Airport BER
     invana records history air --model Air --type Airport BER
+
+A fix and an add are loads typed on the command line: previewed, asked, written,
+and undone with ``invana loads undo``::
+
+    invana records fix air --model Air --type Airport BER TXL --set runways=2 --clear opened --note "From the AIP"
+    invana records add air --model Air --type Airport --set code=EIN --set name=Eindhoven
 """
 
 from typing import Annotated
@@ -12,16 +18,24 @@ from typing import Annotated
 import typer
 
 from invana.backend.core.errors import ValidationFailed
+from invana.backend.graphdata.check import HandRow
+from invana.backend.graphdata.errors import NoActiveVersion, RecordNotFound, UnknownType
+from invana.backend.graphdata.hand import add_records, fix_records
 from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, get_record, list_records, record_history
-from invana.backend.graphdata.run import Acting
-from invana.backend.graphs.graphs import get_graph
+from invana.backend.graphdata.run import Acting, LoadView
+from invana.backend.graphs.graphs import Graph, get_graph
+from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.scope.scope import MASK
+from invana.cli.commands.loads import YesOption, _run, _show, _view
 from invana.cli.signed_in import JsonOption, TokenOption, printed, signed_in, table
 
-records = typer.Typer(help="Read a model's records.", no_args_is_help=True)
+records = typer.Typer(help="Read a model's records; fix and add them by hand.", no_args_is_help=True)
 
 ModelOption = Annotated[str, typer.Option(help="The model.")]
 TypeOption = Annotated[str, typer.Option("--type", help="The node type.")]
 WorldOption = Annotated[str | None, typer.Option(help="Read inside this World; the default World when not given.")]
+SetOption = Annotated[list[str] | None, typer.Option("--set", help="PROPERTY=VALUE; repeat it.")]
+NoteOption = Annotated[str | None, typer.Option(help="Why, kept with the load.")]
 
 
 def _where(pairs: list[str] | None) -> dict[str, str]:
@@ -32,6 +46,18 @@ def _where(pairs: list[str] | None) -> dict[str, str]:
             raise ValidationFailed(f"{pair!r} is not PROPERTY=VALUE.")
         found[name] = value
     return found
+
+
+async def _key_of(acting: Acting, graph: Graph, model: str, type_: str) -> str:
+    """The key property of ``type_`` in ``model``'s active version."""
+    found = await get_model(acting.session, graph, model)
+    active = await active_version(acting.session, found)
+    if active is None:
+        raise NoActiveVersion(f"{found.name} has no active version.")
+    node = (await version_content(acting.session, active)).node_type_named(type_)
+    if node is None:
+        raise UnknownType(f"{found.name} has no node type named {type_!r}.")
+    return next(p.name for p in node.properties if p.key)
 
 
 @records.command("list")
@@ -121,3 +147,70 @@ def history(
         typer.echo(f"{e.load.at:%Y-%m-%d %H:%M}  {e.kind}  by {e.load.by}  ({e.load.how}: {e.load.source})")
         for c in e.changes:
             typer.echo(f"    {c.property}: {c.before} → {c.after}")
+
+
+@records.command("fix")
+def fix(
+    graph: str,
+    keys: Annotated[list[str], typer.Argument(help="The records' keys; each gets the same values.")],
+    model: ModelOption,
+    type_: TypeOption,
+    set_: SetOption = None,
+    clear: Annotated[list[str] | None, typer.Option(help="A property to clear; repeat it.")] = None,
+    note: NoteOption = None,
+    yes: YesOption = False,
+    token: TokenOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Fix values of records that exist: preview, ask, write; a value changed meanwhile is refused."""
+    values: dict[str, str | None] = {**_where(set_), **dict.fromkeys(clear or [])}
+    if not values:
+        raise typer.BadParameter("Give a value to set (--set) or to clear (--clear).")
+
+    async def work(acting: Acting) -> LoadView:
+        g = await get_graph(acting.session, graph)
+        rows = []
+        for key in keys:
+            try:
+                found = await get_record(acting, g, model=model, type=type_, key=key)
+                shown = {v.property: v.value for v in found.values}
+            except RecordNotFound:
+                shown = {}  # refused at the preview: no record has the key
+            seen = {name: shown[name] for name in values if name in shown and shown[name] != MASK}
+            rows.append(HandRow(key=key, values=values, seen=seen))
+        load = await fix_records(acting, g, model=model, type=type_, rows=rows, note=note)
+        await acting.session.commit()
+        return await _view(acting, await _run(acting, load, yes))
+
+    view = signed_in(token, work, "invana records fix")
+    if not printed(view, as_json):
+        _show(view)
+
+
+@records.command("add")
+def add(
+    graph: str,
+    model: ModelOption,
+    type_: TypeOption,
+    set_: SetOption = None,
+    note: NoteOption = None,
+    yes: YesOption = False,
+    token: TokenOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Add one record, its key among the values: preview, ask, write. More is a file: ``invana loads create``."""
+    values = _where(set_)
+
+    async def work(acting: Acting) -> LoadView:
+        g = await get_graph(acting.session, graph)
+        key = await _key_of(acting, g, model, type_)
+        if key not in values:
+            raise ValidationFailed(f"Give the key: --set {key}=VALUE.")
+        row = HandRow(key=values[key], values={n: v for n, v in values.items() if n != key})
+        load = await add_records(acting, g, model=model, type=type_, rows=[row], note=note)
+        await acting.session.commit()
+        return await _view(acting, await _run(acting, load, yes))
+
+    view = signed_in(token, work, "invana records add")
+    if not printed(view, as_json):
+        _show(view)

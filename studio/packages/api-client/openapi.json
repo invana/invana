@@ -6727,6 +6727,154 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records/fix": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Fix",
+				"description": "A draft that fixes the values typed into records that exist; preview and run it as any load.",
+				"operationId": "fix_api_graphs__graph__models__model__types__type__records_fix_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/HandIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadView"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/types/{type}/records/add": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "Add",
+				"description": "A draft that adds the records typed; preview and run it as any load.",
+				"operationId": "add_api_graphs__graph__models__model__types__type__records_add_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Type"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/HandIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadView"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -8988,6 +9136,55 @@
 				"type": "object",
 				"title": "HTTPValidationError"
 			},
+			"HandIn": {
+				"properties": {
+					"rows": {
+						"items": {
+							"$ref": "#/components/schemas/HandRow"
+						},
+						"type": "array",
+						"title": "Rows"
+					},
+					"note": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Note"
+					}
+				},
+				"type": "object",
+				"required": ["rows"],
+				"title": "HandIn",
+				"description": "Records typed by hand, and why."
+			},
+			"HandRow": {
+				"properties": {
+					"key": {
+						"title": "Key"
+					},
+					"values": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Values",
+						"default": {}
+					},
+					"seen": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Seen",
+						"default": {}
+					}
+				},
+				"type": "object",
+				"required": ["key"],
+				"title": "HandRow",
+				"description": "One record typed by hand: its key, the values touched (``null`` clears on a fix), the values shown."
+			},
 			"Health": {
 				"properties": {
 					"status": {
@@ -9654,6 +9851,17 @@
 						],
 						"title": "Undo Of"
 					},
+					"note": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Note"
+					},
 					"error": {
 						"anyOf": [
 							{
@@ -9750,6 +9958,7 @@
 					"preview",
 					"steps",
 					"undo_of",
+					"note",
 					"error",
 					"by",
 					"written",
