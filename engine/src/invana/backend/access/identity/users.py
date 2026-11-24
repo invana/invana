@@ -9,7 +9,7 @@ Every function takes the caller's session and leaves committing to it::
 import re
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,6 +71,29 @@ async def create_user(
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     """Return the user with ``user_id``, or None."""
     return await session.get(User, user_id)
+
+
+async def list_users(
+    session: AsyncSession,
+    *,
+    search: str | None = None,
+    role: Role | None = None,
+    active: bool | None = None,
+    offset: int = 0,
+    limit: int = 50,
+) -> tuple[list[User], int]:
+    """A page of users by username, and how many match; ``search`` matches any part of the username, email or name."""
+    conditions = []
+    if search:
+        like = f"%{search.strip()}%"
+        conditions.append(or_(User.username.ilike(like), User.email.ilike(like), User.display_name.ilike(like)))
+    if role is not None:
+        conditions.append(User.role == role)
+    if active is not None:
+        conditions.append(User.is_active.is_(active))
+    total = await session.scalar(select(func.count()).select_from(User).where(*conditions)) or 0
+    users = await session.scalars(select(User).where(*conditions).order_by(User.username).offset(offset).limit(limit))
+    return list(users), total
 
 
 async def get_user_by_username(session: AsyncSession, username: str) -> User | None:

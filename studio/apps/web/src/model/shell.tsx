@@ -49,9 +49,7 @@ import {
 	useGraph,
 	useGraphs,
 	useModels,
-	useWorlds,
 } from "./queries";
-import { WorldDialog } from "./WorldDialog";
 
 /** Which view a path is in, by the views column's keys. */
 function viewOf(path: string, graph: string): string {
@@ -77,18 +75,15 @@ export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
-	const { isAdmin, canModel } = useRole();
+	const { canModel } = useRole();
 	const settings = useSettingsRoute();
 	const info = useGraph(graph).data;
 	const graphs = useGraphs().data ?? [];
 	const models = useModels(graph).data ?? [];
-	const worlds = useWorlds(graph).data ?? [];
 	const [adding, setAdding] = useState(false);
-	const [addingWorld, setAddingWorld] = useState(false);
 
 	const go = (to: string) => () => navigate(to);
 	const firstModel = models[0];
-	const firstWorld = worlds[0];
 
 	return {
 		activeKey: viewOf(pathname, graph),
@@ -110,13 +105,6 @@ export function useModelNavVertical(): NavVerticalProps {
 						open={adding}
 						onOpenChange={setAdding}
 					/>
-					{addingWorld && (
-						<WorldDialog
-							graph={graph}
-							open={addingWorld}
-							onOpenChange={setAddingWorld}
-						/>
-					)}
 				</>
 			) : undefined,
 			below: (
@@ -180,10 +168,7 @@ export function useModelNavVertical(): NavVerticalProps {
 						key: "worlds",
 						name: "Worlds",
 						icon: Compass,
-						disabled: !firstWorld && !isAdmin,
-						onClick: firstWorld
-							? go(modelPaths.world(graph, firstWorld.name))
-							: () => setAddingWorld(true),
+						onClick: go(modelPaths.world(graph, "default")),
 					},
 					{
 						key: "guardrails",

@@ -19,7 +19,18 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import access, connections, graphdata, graphs, health, llms, ontology, sign_in, storage
+from invana.api.routers import (
+    access,
+    connections,
+    graphdata,
+    graphs,
+    health,
+    llms,
+    ontology,
+    sign_in,
+    storage,
+    users,
+)
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
@@ -104,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth_routes.router)
     app.include_router(access.router)
+    app.include_router(users.router)
     app.include_router(sign_in.router)
     app.include_router(connections.router)
     app.include_router(llms.router)

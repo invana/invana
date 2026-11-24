@@ -191,6 +191,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/users": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Users
+		 * @description Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
+		 */
+		get: operations["users_api_users_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/connections/oauth/start": {
 		parameters: {
 			query?: never;
@@ -730,7 +750,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create
-		 * @description Create a Graph over a saved connection; a connection serves one Graph.
+		 * @description Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World.
 		 */
 		post: operations["create_api_graphs_post"];
 		delete?: never;
@@ -1308,7 +1328,7 @@ export interface paths {
 		};
 		/**
 		 * Worlds
-		 * @description Every World in the Graph, by name; the default World is not listed.
+		 * @description The Worlds the caller may use, by name, and whether they may use the default World, which is not listed.
 		 */
 		get: operations["worlds_api_graphs__graph__worlds_get"];
 		put?: never;
@@ -1352,7 +1372,7 @@ export interface paths {
 		};
 		/**
 		 * World
-		 * @description A World with its Lens on the global model and the fields each type is filtered on.
+		 * @description A World with its Lens and the fields each type is filtered on; ``world.denied`` unless the caller may use it.
 		 */
 		get: operations["world_api_graphs__graph__worlds__world__get"];
 		put?: never;
@@ -1369,6 +1389,26 @@ export interface paths {
 		 * @description Rename a World, or change what it sees, hides or filters.
 		 */
 		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/worlds/{world}/access": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Change World Access
+		 * @description Replace who may use a World, ``default`` for the default World; admins always may.
+		 */
+		put: operations["change_world_access_api_graphs__graph__worlds__world__access_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/guardrails": {
@@ -1528,7 +1568,7 @@ export interface paths {
 		};
 		/**
 		 * Query Runs
-		 * @description The latest runs and the timings per shape; ``shape`` narrows to one shape hash.
+		 * @description The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.
 		 */
 		get: operations["query_runs_api_graphs__graph__query_runs_get"];
 		put?: never;
@@ -2042,6 +2082,33 @@ export interface components {
 			total: number;
 			/** Until */
 			until: string | null;
+		};
+		/**
+		 * AdminUserOut
+		 * @description A user as an admin sees them.
+		 */
+		AdminUserOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Username */
+			username: string;
+			/** Email */
+			email: string;
+			/** Display Name */
+			display_name: string;
+			role: components["schemas"]["Role"];
+			/** Is Active */
+			is_active: boolean;
+			/** Last Login At */
+			last_login_at: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
 		};
 		/**
 		 * AdoptIn
@@ -2827,6 +2894,17 @@ export interface components {
 			models: components["schemas"]["ModelOut"][];
 			/** Stitches */
 			stitches: components["schemas"]["StitchOut"][];
+		};
+		/**
+		 * GrantedUser
+		 * @description A person a World is granted to.
+		 */
+		GrantedUser: {
+			/** Username */
+			username: string;
+			/** Display Name */
+			display_name: string;
+			role: components["schemas"]["Role"];
 		};
 		/**
 		 * GraphIn
@@ -4813,6 +4891,16 @@ export interface components {
 			display_name: string;
 			role: components["schemas"]["Role"];
 		};
+		/**
+		 * UsersOut
+		 * @description One page of users by username, and how many match.
+		 */
+		UsersOut: {
+			/** Users */
+			users: components["schemas"]["AdminUserOut"][];
+			/** Total */
+			total: number;
+		};
 		/** ValidationError */
 		ValidationError: {
 			/** Location */
@@ -4873,6 +4961,32 @@ export interface components {
 			created_at: string;
 		};
 		/**
+		 * WorldAccessIn
+		 * @description Who may use a World: roles and people by username. Admins always may.
+		 */
+		WorldAccessIn: {
+			/**
+			 * Roles
+			 * @default []
+			 */
+			roles: components["schemas"]["Role"][];
+			/**
+			 * Users
+			 * @default []
+			 */
+			users: string[];
+		};
+		/**
+		 * WorldAccessOut
+		 * @description Who may use a World, besides admins.
+		 */
+		WorldAccessOut: {
+			/** Roles */
+			roles: components["schemas"]["Role"][];
+			/** Users */
+			users: components["schemas"]["GrantedUser"][];
+		};
+		/**
 		 * WorldIn
 		 * @description A new World.
 		 */
@@ -4917,6 +5031,43 @@ export interface components {
 			include_missing: boolean;
 		};
 		/**
+		 * WorldListed
+		 * @description A World as listed, with who may use it (admins only).
+		 */
+		WorldListed: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Models */
+			models: string[];
+			/** Hidden */
+			hidden: components["schemas"]["HiddenOut"][];
+			/** Fields */
+			fields: components["schemas"]["FieldOut"][];
+			/** Window From */
+			window_from: string | null;
+			/** Window To */
+			window_to: string | null;
+			/** Bbox */
+			bbox: number[] | null;
+			/** Regions */
+			regions: string[];
+			/** Include Missing */
+			include_missing: boolean;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			access: components["schemas"]["WorldAccessOut"] | null;
+		};
+		/**
 		 * WorldOut
 		 * @description A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.
 		 */
@@ -4957,6 +5108,7 @@ export interface components {
 			filters: components["schemas"]["TypeFields"][];
 			/** Broken */
 			broken: string[];
+			access: components["schemas"]["WorldAccessOut"] | null;
 		};
 		/**
 		 * WorldPatch
@@ -4997,40 +5149,15 @@ export interface components {
 			set_bbox: boolean;
 		};
 		/**
-		 * WorldSummary
-		 * @description A World as listed.
+		 * WorldsOut
+		 * @description The Worlds the caller may use, and whether they may use the default World.
 		 */
-		WorldSummary: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
-			/** Description */
-			description: string;
-			/** Models */
-			models: string[];
-			/** Hidden */
-			hidden: components["schemas"]["HiddenOut"][];
-			/** Fields */
-			fields: components["schemas"]["FieldOut"][];
-			/** Window From */
-			window_from: string | null;
-			/** Window To */
-			window_to: string | null;
-			/** Bbox */
-			bbox: number[] | null;
-			/** Regions */
-			regions: string[];
-			/** Include Missing */
-			include_missing: boolean;
-			/**
-			 * Updated At
-			 * Format: date-time
-			 */
-			updated_at: string;
+		WorldsOut: {
+			/** Worlds */
+			worlds: components["schemas"]["WorldListed"][];
+			/** Can Use Default */
+			can_use_default: boolean;
+			default_access: components["schemas"]["WorldAccessOut"] | null;
 		};
 		/**
 		 * Refusal
@@ -5351,6 +5478,41 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["AccessEventsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	users_api_users_get: {
+		parameters: {
+			query?: {
+				search?: string | null;
+				role?: components["schemas"]["Role"] | null;
+				active?: boolean | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["UsersOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -7611,7 +7773,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["WorldSummary"][];
+					"application/json": components["schemas"]["WorldsOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -7778,6 +7940,42 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["WorldOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_world_access_api_graphs__graph__worlds__world__access_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				world: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["WorldAccessIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldAccessOut"];
 				};
 			};
 			/** @description Validation Error */

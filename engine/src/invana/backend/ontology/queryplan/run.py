@@ -3,8 +3,8 @@
 Every run is recorded, refused and failed ones too; ``run_plan`` commits the
 record before it raises, so the log keeps runs that never reached the database::
 
-    result = await run_plan(session, graph, connector, plan, caller=Caller(kind="user", id=user_id))
-    explained = await explain_plan(session, graph, connector, plan)
+    result = await run_plan(session, graph, connector, plan, principal, caller=Caller(kind="user", id=user_id))
+    explained = await explain_plan(session, graph, connector, plan, principal)
 """
 
 import time
@@ -12,6 +12,7 @@ import time
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import CompiledQuery, ExplainPlan
 from invana.backend.connectors.sources.graph.tools import RUN_QUERY_PLAN
@@ -54,9 +55,14 @@ class Explained(BaseModel):
 
 
 async def _compiled(
-    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, caller: Caller | None
+    session: AsyncSession,
+    graph: Graph,
+    connector: Guarded,
+    plan: QueryPlan,
+    principal: Principal,
+    caller: Caller | None,
 ) -> tuple[Resolved, CompiledQuery]:
-    resolved, issues = await validate(session, graph, plan)
+    resolved, issues = await validate(session, graph, plan, principal)
     if resolved is None:
         if caller is not None:
             await record_run(
@@ -77,10 +83,10 @@ async def _compiled(
 
 @feature(RUN_QUERY)
 async def run_plan(
-    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, *, caller: Caller
+    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, principal: Principal, *, caller: Caller
 ) -> PlanResult:
     """Run ``plan`` in its World with the guardrails applied, and record the run."""
-    resolved, compiled = await _compiled(session, graph, connector, plan, caller)
+    resolved, compiled = await _compiled(session, graph, connector, plan, principal, caller)
     world = resolved.scope.world
     world_id, world_hash = (world.id if world else None), resolved.scope.hash
     started = time.perf_counter()
@@ -126,9 +132,11 @@ async def run_plan(
 
 
 @feature(EXPLAIN_QUERY)
-async def explain_plan(session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan) -> Explained:
+async def explain_plan(
+    session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, principal: Principal
+) -> Explained:
     """``plan``'s compiled query and the database's plan for it; not recorded as a run."""
-    _, compiled = await _compiled(session, graph, connector, plan, None)
+    _, compiled = await _compiled(session, graph, connector, plan, principal, None)
     return Explained(
         compiled=Compiled(protocol=compiled.protocol, text=compiled.text), plan=await connector.explain(compiled)
     )

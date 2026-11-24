@@ -244,7 +244,7 @@ async def _list(
     before: str | None,
     limit: int,
 ) -> RecordPage:
-    ws = await world_scope(acting.session, graph, world)
+    ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     t = _node_type(ws, model, type_)
     g = connector.within(ws.world.id if ws.world else None)
@@ -335,7 +335,7 @@ async def _written_by(session: AsyncSession, graph: Graph, t: _Type, record_key:
 async def _get(
     acting: Acting, graph: Graph, connector: Guarded, *, model: str, type_: str, key: str, world: str | None
 ) -> Record:
-    ws = await world_scope(acting.session, graph, world)
+    ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     t = _node_type(ws, model, type_)
     value = _read(t.key, key)
@@ -413,7 +413,7 @@ async def _history(
 ) -> list[RecordEvent]:
     del connector
     session = acting.session
-    ws = await world_scope(session, graph, None)
+    ws = await world_scope(session, graph, None, acting.principal)
     t = _node_type(ws, model, type_)
     record_key = str(_read(t.key, key))
     query = select(LoadRecord).where(
@@ -449,7 +449,7 @@ async def record_counts(acting: Acting, graph: Graph, *, world: str | None = Non
 
 @feature(RECORDS)
 async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: str | None) -> list[TypeCount]:
-    ws = await world_scope(acting.session, graph, world)
+    ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     g = connector.within(ws.world.id if ws.world else None)
     scope = ws.scope()

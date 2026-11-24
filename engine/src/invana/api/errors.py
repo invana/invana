@@ -2,9 +2,9 @@
 
 ``problem_response`` builds the body; ``install_error_handlers`` maps
 ``InvanaError`` and request validation errors onto it, and records every 401
-and 403 in the access record unless the route or the guard already recorded
-something more specific. Unexpected exceptions are caught one layer out, by
-``RequestContextMiddleware``, so they still carry the request id::
+and 403 in the access record (a ``world.denied`` with its Graph and World)
+unless the route or the guard already recorded something more specific.
+Unexpected exceptions are caught one layer out, by ``RequestContextMiddleware``, so they still carry the request id::
 
     {"type": "https://invana.io/errors/not_found", "title": "Not found",
      "status": 404, "detail": "No graph named 'x'.", "code": "not_found",
@@ -22,6 +22,7 @@ from invana.api.deps import access_context
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction, AccessRecorder
 from invana.backend.core.errors import InvanaError, NotAuthenticated, PermissionDenied, ValidationFailed
+from invana.backend.ontology.errors import WorldDenied
 
 PROBLEM_JSON = "application/problem+json"
 ERROR_TYPE_BASE = "https://invana.io/errors/"
@@ -48,6 +49,7 @@ async def _record_denial(request: Request, error: InvanaError) -> None:
         return
     principal: Principal | None = getattr(request.state, "principal", None)
     recorder: AccessRecorder = request.app.state.access_recorder
+    world = error if isinstance(error, WorldDenied) else None
     await recorder.record(
         AccessAction.ACCESS_DENIED,
         access_context(request),
@@ -55,7 +57,8 @@ async def _record_denial(request: Request, error: InvanaError) -> None:
         user_id=principal.user_id if principal else None,
         username=principal.username if principal else None,
         via=principal.via if principal else None,
-        detail={"code": error.code},
+        detail={"code": error.code, **({"graph": world.graph} if world else {})},
+        world_id=world.world_id if world else None,
     )
 
 

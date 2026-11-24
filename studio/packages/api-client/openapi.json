@@ -462,6 +462,114 @@
 				}
 			}
 		},
+		"/api/users": {
+			"get": {
+				"tags": ["users"],
+				"summary": "Users",
+				"description": "Users by username; ``search`` matches any part of the username, email or display name, ignoring case.",
+				"operationId": "users_api_users_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "search",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Search"
+						}
+					},
+					{
+						"name": "role",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Role"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Role"
+						}
+					},
+					{
+						"name": "active",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "boolean"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Active"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UsersOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/connections/oauth/start": {
 			"post": {
 				"tags": ["connections"],
@@ -2145,7 +2253,7 @@
 			"post": {
 				"tags": ["graphs"],
 				"summary": "Create",
-				"description": "Create a Graph over a saved connection; a connection serves one Graph.",
+				"description": "Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World.",
 				"operationId": "create_api_graphs_post",
 				"requestBody": {
 					"content": {
@@ -4250,7 +4358,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Worlds",
-				"description": "Every World in the Graph, by name; the default World is not listed.",
+				"description": "The Worlds the caller may use, by name, and whether they may use the default World, which is not listed.",
 				"operationId": "worlds_api_graphs__graph__worlds_get",
 				"security": [
 					{
@@ -4274,11 +4382,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/WorldSummary"
-									},
-									"title": "Response Worlds Api Graphs  Graph  Worlds Get"
+									"$ref": "#/components/schemas/WorldsOut"
 								}
 							}
 						}
@@ -4414,7 +4518,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "World",
-				"description": "A World with its Lens on the global model and the fields each type is filtered on.",
+				"description": "A World with its Lens and the fields each type is filtered on; ``world.denied`` unless the caller may use it.",
 				"operationId": "world_api_graphs__graph__worlds__world__get",
 				"security": [
 					{
@@ -4560,6 +4664,71 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/worlds/{world}/access": {
+			"put": {
+				"tags": ["ontology"],
+				"summary": "Change World Access",
+				"description": "Replace who may use a World, ``default`` for the default World; admins always may.",
+				"operationId": "change_world_access_api_graphs__graph__worlds__world__access_put",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "World"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WorldAccessIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorldAccessOut"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -5133,7 +5302,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Query Runs",
-				"description": "The latest runs and the timings per shape; ``shape`` narrows to one shape hash.",
+				"description": "The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.",
 				"operationId": "query_runs_api_graphs__graph__query_runs_get",
 				"security": [
 					{
@@ -7217,6 +7386,64 @@
 				"title": "AccessEventsOut",
 				"description": "One page of events, newest first; pass ``until`` back to keep later pages where they were."
 			},
+			"AdminUserOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"username": {
+						"type": "string",
+						"title": "Username"
+					},
+					"email": {
+						"type": "string",
+						"title": "Email"
+					},
+					"display_name": {
+						"type": "string",
+						"title": "Display Name"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					},
+					"is_active": {
+						"type": "boolean",
+						"title": "Is Active"
+					},
+					"last_login_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Login At"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"username",
+					"email",
+					"display_name",
+					"role",
+					"is_active",
+					"last_login_at",
+					"created_at"
+				],
+				"title": "AdminUserOut",
+				"description": "A user as an admin sees them."
+			},
 			"AdoptIn": {
 				"properties": {
 					"label": {
@@ -8976,6 +9203,25 @@
 				"required": ["models", "stitches"],
 				"title": "GlobalModelOut",
 				"description": "Every model's active version and the active stitches, for the global model board."
+			},
+			"GrantedUser": {
+				"properties": {
+					"username": {
+						"type": "string",
+						"title": "Username"
+					},
+					"display_name": {
+						"type": "string",
+						"title": "Display Name"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					}
+				},
+				"type": "object",
+				"required": ["username", "display_name", "role"],
+				"title": "GrantedUser",
+				"description": "A person a World is granted to."
 			},
 			"GraphIn": {
 				"properties": {
@@ -13151,6 +13397,25 @@
 				"title": "UserOut",
 				"description": "A user as the API shows them."
 			},
+			"UsersOut": {
+				"properties": {
+					"users": {
+						"items": {
+							"$ref": "#/components/schemas/AdminUserOut"
+						},
+						"type": "array",
+						"title": "Users"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					}
+				},
+				"type": "object",
+				"required": ["users", "total"],
+				"title": "UsersOut",
+				"description": "One page of users by username, and how many match."
+			},
 			"ValidationError": {
 				"properties": {
 					"loc": {
@@ -13313,6 +13578,51 @@
 				"title": "VersionOut",
 				"description": "A version without its types."
 			},
+			"WorldAccessIn": {
+				"properties": {
+					"roles": {
+						"items": {
+							"$ref": "#/components/schemas/Role"
+						},
+						"type": "array",
+						"title": "Roles",
+						"default": []
+					},
+					"users": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Users",
+						"default": []
+					}
+				},
+				"type": "object",
+				"title": "WorldAccessIn",
+				"description": "Who may use a World: roles and people by username. Admins always may."
+			},
+			"WorldAccessOut": {
+				"properties": {
+					"roles": {
+						"items": {
+							"$ref": "#/components/schemas/Role"
+						},
+						"type": "array",
+						"title": "Roles"
+					},
+					"users": {
+						"items": {
+							"$ref": "#/components/schemas/GrantedUser"
+						},
+						"type": "array",
+						"title": "Users"
+					}
+				},
+				"type": "object",
+				"required": ["roles", "users"],
+				"title": "WorldAccessOut",
+				"description": "Who may use a World, besides admins."
+			},
 			"WorldIn": {
 				"properties": {
 					"name": {
@@ -13406,6 +13716,126 @@
 				"required": ["name"],
 				"title": "WorldIn",
 				"description": "A new World."
+			},
+			"WorldListed": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					},
+					"models": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"hidden": {
+						"items": {
+							"$ref": "#/components/schemas/HiddenOut"
+						},
+						"type": "array",
+						"title": "Hidden"
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldOut"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
+					"window_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window From"
+					},
+					"window_to": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Window To"
+					},
+					"bbox": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "number"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bbox"
+					},
+					"regions": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Regions"
+					},
+					"include_missing": {
+						"type": "boolean",
+						"title": "Include Missing"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"access": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/WorldAccessOut"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"description",
+					"models",
+					"hidden",
+					"fields",
+					"window_from",
+					"window_to",
+					"bbox",
+					"regions",
+					"include_missing",
+					"updated_at",
+					"access"
+				],
+				"title": "WorldListed",
+				"description": "A World as listed, with who may use it (admins only)."
 			},
 			"WorldOut": {
 				"properties": {
@@ -13516,6 +13946,16 @@
 						},
 						"type": "array",
 						"title": "Broken"
+					},
+					"access": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/WorldAccessOut"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
@@ -13535,7 +13975,8 @@
 					"lens",
 					"counts",
 					"filters",
-					"broken"
+					"broken",
+					"access"
 				],
 				"title": "WorldOut",
 				"description": "A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on."
@@ -13686,114 +14127,34 @@
 				"title": "WorldPatch",
 				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window and box are replaced whole: send both window ends (or none) and the whole box (or none)."
 			},
-			"WorldSummary": {
+			"WorldsOut": {
 				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
-					},
-					"name": {
-						"type": "string",
-						"title": "Name"
-					},
-					"description": {
-						"type": "string",
-						"title": "Description"
-					},
-					"models": {
+					"worlds": {
 						"items": {
-							"type": "string"
+							"$ref": "#/components/schemas/WorldListed"
 						},
 						"type": "array",
-						"title": "Models"
+						"title": "Worlds"
 					},
-					"hidden": {
-						"items": {
-							"$ref": "#/components/schemas/HiddenOut"
-						},
-						"type": "array",
-						"title": "Hidden"
-					},
-					"fields": {
-						"items": {
-							"$ref": "#/components/schemas/FieldOut"
-						},
-						"type": "array",
-						"title": "Fields"
-					},
-					"window_from": {
-						"anyOf": [
-							{
-								"type": "string",
-								"format": "date-time"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Window From"
-					},
-					"window_to": {
-						"anyOf": [
-							{
-								"type": "string",
-								"format": "date-time"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Window To"
-					},
-					"bbox": {
-						"anyOf": [
-							{
-								"items": {
-									"type": "number"
-								},
-								"type": "array"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Bbox"
-					},
-					"regions": {
-						"items": {
-							"type": "string"
-						},
-						"type": "array",
-						"title": "Regions"
-					},
-					"include_missing": {
+					"can_use_default": {
 						"type": "boolean",
-						"title": "Include Missing"
+						"title": "Can Use Default"
 					},
-					"updated_at": {
-						"type": "string",
-						"format": "date-time",
-						"title": "Updated At"
+					"default_access": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/WorldAccessOut"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
-				"required": [
-					"id",
-					"name",
-					"description",
-					"models",
-					"hidden",
-					"fields",
-					"window_from",
-					"window_to",
-					"bbox",
-					"regions",
-					"include_missing",
-					"updated_at"
-				],
-				"title": "WorldSummary",
-				"description": "A World as listed."
+				"required": ["worlds", "can_use_default", "default_access"],
+				"title": "WorldsOut",
+				"description": "The Worlds the caller may use, and whether they may use the default World."
 			},
 			"invana__backend__connectors__usage__Refusal": {
 				"properties": {

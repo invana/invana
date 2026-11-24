@@ -5,7 +5,9 @@ query (labels, types and keys only) and the World's Scope, which adds the
 World's filters to every node and edge on the path and names and guards the
 result. An invalid one comes back as its issues, every one at once::
 
-    resolved, issues = await validate(session, graph, plan)
+    resolved, issues = await validate(session, graph, plan, principal)
+
+A World the caller may not use is refused (``WorldDenied``) before any check.
 """
 
 from dataclasses import dataclass, field
@@ -13,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.sources.graph.base import Match, MatchFilter, MatchHop, MatchNode
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeTypeShape, NodeTypeShape, Range
@@ -55,8 +58,10 @@ class _Scope:
     names: dict[str, dict[Any, str]]  # model → node type key → name
 
 
-async def _scope(session: AsyncSession, graph: Graph, plan: QueryPlan) -> tuple[WorldScope, _Scope]:
-    ws = await world_scope(session, graph, plan.world)
+async def _scope(
+    session: AsyncSession, graph: Graph, plan: QueryPlan, principal: Principal
+) -> tuple[WorldScope, _Scope]:
+    ws = await world_scope(session, graph, plan.world, principal)
     view = ws.lens
     models = await actives(session, graph)
     active = [s for s in await list_stitches(session, graph) if s.state is StitchState.ACTIVE]
@@ -176,9 +181,11 @@ def _stitch_hop(
     return MatchHop(type=stitch.type, direction=step.direction, node=MatchNode(label=""))
 
 
-async def validate(session: AsyncSession, graph: Graph, plan: QueryPlan) -> tuple[Resolved | None, list[PlanIssue]]:
+async def validate(
+    session: AsyncSession, graph: Graph, plan: QueryPlan, principal: Principal
+) -> tuple[Resolved | None, list[PlanIssue]]:
     """Resolve ``plan``, or return every issue that stops it."""
-    ws, scope = await _scope(session, graph, plan)
+    ws, scope = await _scope(session, graph, plan, principal)
     check = _Check(scope, ws.guarded)
     resolved = Resolved(match=Match(start=MatchNode(label=""), limit=plan.limit), scope=ws)
     if ws.broken:

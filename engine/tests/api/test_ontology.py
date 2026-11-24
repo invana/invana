@@ -368,7 +368,7 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
         "hidden_edge_types": 0,
         "hidden_stitches": 1,
     }
-    assert [w["name"] for w in listed] == ["ports-only"]
+    assert [w["name"] for w in listed["worlds"]] == ["ports-only"]
     assert (after["models"], after["hidden"]) == (["Ports"], [])
 
 
@@ -396,3 +396,39 @@ def test_a_world_that_hides_outside_its_models_or_is_made_by_an_analyst_is_refus
     assert "does not see Hubs" in refused[0].json()["detail"]
     assert again.status_code == 409
     assert (by_analyst.status_code, by_modeller.status_code) == (403, 403)
+
+
+def test_who_may_use_a_world_is_set_by_an_admin_alone_to_roles_and_known_people_and_is_recorded(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    analyst = _bearer(client, add_user("ada"))
+    add_user("bob")
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+    client.post(f"{graph}/models", json={"name": "Fleet"}, headers=admin)
+    client.post(f"{graph}/worlds", json={"name": "fleet", "models": ["Fleet"]}, headers=admin)
+
+    new_graph = client.get(f"{graph}/worlds", headers=admin).json()
+    granted = client.put(f"{graph}/worlds/fleet/access", json={"roles": ["modeller"], "users": ["BOB"]}, headers=admin)
+    refused = [
+        client.put(f"{graph}/worlds/fleet/access", json={"roles": ["admin"]}, headers=admin),
+        client.put(f"{graph}/worlds/fleet/access", json={"users": ["nobody"]}, headers=admin),
+    ]
+    by_analyst = client.put(f"{graph}/worlds/fleet/access", json={"roles": ["analyst"]}, headers=analyst)
+    unknown = client.put(f"{graph}/worlds/gone/access", json={}, headers=admin)
+    people = client.get("/api/users", params={"search": "bo"}, headers=admin)
+    people_by_analyst = client.get("/api/users", headers=analyst)
+    events = client.get("/api/access/events", params={"action": "world_changed"}, headers=admin).json()["events"]
+
+    assert new_graph["can_use_default"] is True
+    assert new_graph["default_access"] == {"roles": ["analyst", "modeller"], "users": []}
+    assert new_graph["worlds"][0]["access"] == {"roles": [], "users": []}  # a new World lists no one
+    assert granted.json() == {
+        "roles": ["modeller"],
+        "users": [{"username": "bob", "display_name": "bob", "role": "analyst"}],
+    }
+    assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 2
+    assert (by_analyst.status_code, unknown.status_code) == (403, 404)
+    assert [u["username"] for u in people.json()["users"]] == ["bob"] and people.json()["total"] == 1
+    assert people_by_analyst.status_code == 403
+    assert events[0]["detail"]["after"] == {"access": granted.json()}
+    assert events[0]["detail"]["before"] == {"access": {"roles": [], "users": []}}

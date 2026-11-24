@@ -511,7 +511,9 @@ export function useStitch(graph: string) {
 
 // ── worlds ──────────────────────────────────────────────────────────────────
 
-export type WorldSummary = components["schemas"]["WorldSummary"];
+export type WorldSummary = components["schemas"]["WorldListed"];
+export type WorldAccess = components["schemas"]["WorldAccessOut"];
+export type WorldAccessInput = components["schemas"]["WorldAccessIn"];
 export type WorldInfo = components["schemas"]["WorldOut"];
 export type WorldInput = components["schemas"]["WorldIn"];
 export type WorldField = components["schemas"]["FieldIn"];
@@ -535,6 +537,7 @@ export function useFieldCandidates(graph: string, models: string[]) {
 	});
 }
 
+/** The Worlds the caller may use, whether they may use the default World, and (admins) who may use each. */
 export function useWorlds(graph: string) {
 	return useQuery({
 		queryKey: modelKeys.worlds(graph),
@@ -585,6 +588,36 @@ export function useWorldEdit(graph: string) {
 		},
 		onSuccess: () =>
 			void queries.invalidateQueries({ queryKey: modelKeys.worlds(graph) }),
+	});
+}
+
+/** Replace who may use a World, ``default`` for the default World; the list and the World refetch. */
+export function useWorldAccessEdit(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({ world, body }: { world: string; body: WorldAccessInput }) =>
+			unwrap(
+				api.PUT("/api/graphs/{graph}/worlds/{world}/access", {
+					params: { path: { graph, world } },
+					body,
+				}),
+			),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.worlds(graph) }),
+	});
+}
+
+/** Up to ten people whose username, email or name holds ``search`` (admins). */
+export function usePeople(search: string) {
+	return useQuery({
+		queryKey: ["users", search],
+		enabled: search.trim().length > 0,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/users", {
+					params: { query: { search: search.trim(), active: true, limit: 10 } },
+				}),
+			),
 	});
 }
 

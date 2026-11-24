@@ -4,13 +4,14 @@ The same Scope a QueryPlan runs under bounds them, so a node outside the World i
 not found (``NotFound``, never a refusal that would say it exists), and every
 result is named by the model and guarded::
 
-    read = await scoped_nodes(session, graph, connector, type_name="Ports.Port", world="operations", limit=25)
-    read = await scoped_neighbours(session, graph, connector, node_id="4:…:12", world=None, limit=25)
+    read = await scoped_nodes(session, graph, connector, principal, type_name="Ports.Port", world="ops", limit=25)
+    read = await scoped_neighbours(session, graph, connector, principal, node_id="4:…:12", world=None, limit=25)
 """
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import Subgraph
 from invana.backend.connectors.sources.graph.tools import READ_RECORDS
@@ -31,10 +32,17 @@ class ScopedRead(BaseModel):
 
 @feature(BROWSE_WORLD)
 async def scoped_nodes(
-    session: AsyncSession, graph: Graph, connector: Guarded, *, type_name: str, world: str | None, limit: int
+    session: AsyncSession,
+    graph: Graph,
+    connector: Guarded,
+    principal: Principal,
+    *,
+    type_name: str,
+    world: str | None,
+    limit: int,
 ) -> ScopedRead:
     """Up to ``limit`` nodes of ``type_name`` (``Model.type``) inside ``world``."""
-    ws = await world_scope(session, graph, world)
+    ws = await world_scope(session, graph, world, principal)
     ws.require_whole()
     t = ws.nodes.get(type_name)
     if t is None:
@@ -46,10 +54,17 @@ async def scoped_nodes(
 
 @feature(BROWSE_WORLD)
 async def scoped_neighbours(
-    session: AsyncSession, graph: Graph, connector: Guarded, *, node_id: str, world: str | None, limit: int
+    session: AsyncSession,
+    graph: Graph,
+    connector: Guarded,
+    principal: Principal,
+    *,
+    node_id: str,
+    world: str | None,
+    limit: int,
 ) -> ScopedRead:
     """A node inside ``world``, up to ``limit`` neighbours and the edges joining them, all inside it too."""
-    ws = await world_scope(session, graph, world)
+    ws = await world_scope(session, graph, world, principal)
     ws.require_whole()
     found = await connector.within(ws.world.id if ws.world else None).neighbours(node_id, limit, ws.scope())
     nodes, edges = ws.shape(found)

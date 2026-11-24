@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, Index, delete, func, select
+from sqlalchemy import Enum, ForeignKey, Index, delete, false, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -159,9 +159,25 @@ async def record_run(
     return run
 
 
-async def query_log(session: AsyncSession, graph: Graph, *, since: datetime | None, shape: str | None) -> QueryLog:
-    """The latest ``LOG_LIMIT`` runs, and per shape: how many ran, how many were ok, their mean and worst times."""
+async def query_log(
+    session: AsyncSession,
+    graph: Graph,
+    *,
+    since: datetime | None,
+    shape: str | None,
+    worlds: set[uuid.UUID | None] | None = None,
+) -> QueryLog:
+    """The latest ``LOG_LIMIT`` runs, and per shape: how many ran, how many were ok, their mean and worst times.
+
+    ``worlds`` keeps the runs in those Worlds alone (``None`` among them: the default World); unset keeps every run.
+    """
     conditions = [QueryRun.graph_id == graph.id]
+    if worlds is not None:
+        ids = [w for w in worlds if w is not None]
+        kept = [QueryRun.world_id.in_(ids)] if ids else []
+        if None in worlds:
+            kept.append(QueryRun.world_id.is_(None))
+        conditions.append(or_(*kept) if kept else false())
     if since is not None:
         conditions.append(QueryRun.created_at >= since)
     if shape is not None:

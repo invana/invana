@@ -63,6 +63,13 @@ from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.validator import validate
+from invana.backend.ontology.scope.access import (
+    WorldAccessIn,
+    WorldAccessOut,
+    set_world_access,
+    usable_world_ids,
+    world_access,
+)
 from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
@@ -76,6 +83,7 @@ from invana.backend.ontology.scope.guardrails import (
 from invana.backend.ontology.scope.reads import ScopedRead, scoped_neighbours, scoped_nodes
 from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
+    DEFAULT_WORLD,
     LensCounts,
     WorldIn,
     WorldPatch,
@@ -250,6 +258,21 @@ class WorldOut(WorldSummary):
     counts: LensCounts
     filters: list[TypeFields]  # every type it sees, with the property each filter reads
     broken: list[str]  # Model.type.property fields whose property is gone; the World refuses reads until re-picked
+    access: WorldAccessOut | None  # who may use it; admins only
+
+
+class WorldListed(WorldSummary):
+    """A World as listed, with who may use it (admins only)."""
+
+    access: WorldAccessOut | None
+
+
+class WorldsOut(BaseModel):
+    """The Worlds the caller may use, and whether they may use the default World."""
+
+    worlds: list[WorldListed]
+    can_use_default: bool
+    default_access: WorldAccessOut | None  # admins only
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -729,9 +752,10 @@ async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: ModellerPrincipal, 
 # ── worlds ──────────────────────────────────────────────────────────────────
 
 
-async def _world_out(session: AsyncSession, graph: Graph, world_name: str) -> WorldOut:
-    ws = await world_scope(session, graph, world_name)
-    assert ws.world is not None
+async def _world_out(session: AsyncSession, graph: Graph, world_name: str, principal: Principal) -> WorldOut:
+    ws = await world_scope(session, graph, world_name, principal)
+    if ws.world is None:
+        raise NotFound("The default World is not stored: it sees every model; its access is in the Worlds list.")
     models = []
     for model, content in ws.lens.models:
         full = await _model_out(session, model)
@@ -756,6 +780,7 @@ async def _world_out(session: AsyncSession, graph: Graph, world_name: str) -> Wo
         counts=ws.lens.counts,
         filters=ws.type_fields(),
         broken=ws.broken,
+        access=await world_access(session, graph, ws.world) if principal.is_admin else None,
     )
 
 
@@ -778,15 +803,29 @@ async def _record_change(
 
 
 def _dump(model: BaseModel | None) -> dict[str, Any] | None:
-    return model.model_dump(mode="json", exclude={"updated_at", "lens", "counts"}) if model else None
+    return model.model_dump(mode="json", exclude={"updated_at", "lens", "counts", "access"}) if model else None
 
 
 @router.get("/worlds")
-async def worlds(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[WorldSummary]:
-    """Every World in the Graph, by name; the default World is not listed."""
+async def worlds(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> WorldsOut:
+    """The Worlds the caller may use, by name, and whether they may use the default World, which is not listed."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return [await world_summary(session, g, w) for w in await list_worlds(session, g)]
+        usable = await usable_world_ids(session, g, principal)
+        admin = principal.is_admin
+        listed = [
+            WorldListed(
+                **(await world_summary(session, g, w)).model_dump(),
+                access=await world_access(session, g, w) if admin else None,
+            )
+            for w in await list_worlds(session, g)
+            if usable is None or w.id in usable
+        ]
+        return WorldsOut(
+            worlds=listed,
+            can_use_default=usable is None or None in usable,
+            default_access=await world_access(session, g, None) if admin else None,
+        )
 
 
 @router.get("/worlds/field-candidates")
@@ -813,7 +852,7 @@ async def create_a_world(
     async with database.session() as session:
         g = await get_graph(session, graph)
         world = await create_world(session, g, body)
-        out = await _world_out(session, g, world.name)
+        out = await _world_out(session, g, world.name, principal)
     await _record_change(
         recorder,
         context,
@@ -825,10 +864,10 @@ async def create_a_world(
 
 
 @router.get("/worlds/{world}")
-async def world(graph: str, world: str, _: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
-    """A World with its Lens on the global model and the fields each type is filtered on."""
+async def world(graph: str, world: str, principal: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
+    """A World with its Lens and the fields each type is filtered on; ``world.denied`` unless the caller may use it."""
     async with database.session() as session:
-        return await _world_out(session, await get_graph(session, graph), world)
+        return await _world_out(session, await get_graph(session, graph), world, principal)
 
 
 @router.patch("/worlds/{world}")
@@ -846,7 +885,7 @@ async def change_world(
         g = await get_graph(session, graph)
         before = await world_summary(session, g, await get_world(session, g, world))
         changed = await update_world(session, g, world, body)
-        out = await _world_out(session, g, changed.name)
+        out = await _world_out(session, g, changed.name, principal)
     await _record_change(
         recorder,
         context,
@@ -878,6 +917,37 @@ async def remove_world(
         AccessAction.WORLD_CHANGED,
         {"graph": graph, "name": world, "before": _dump(before), "after": None},
     )
+
+
+@router.put("/worlds/{world}/access")
+async def change_world_access(
+    graph: str,
+    world: str,
+    body: WorldAccessIn,
+    principal: AdminPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> WorldAccessOut:
+    """Replace who may use a World, ``default`` for the default World; admins always may."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        w = None if world == DEFAULT_WORLD else await get_world(session, g, world)
+        before = await world_access(session, g, w)
+        after = await set_world_access(session, g, w, body)
+    await _record_change(
+        recorder,
+        context,
+        principal,
+        AccessAction.WORLD_CHANGED,
+        {
+            "graph": graph,
+            "name": world,
+            "before": {"access": before.model_dump(mode="json")},
+            "after": {"access": after.model_dump(mode="json")},
+        },
+    )
+    return after
 
 
 # ── guardrails ──────────────────────────────────────────────────────────────
@@ -981,7 +1051,7 @@ async def world_nodes(
     async with database.session() as session:
         g = await get_graph(session, graph)
         connector = await _require_connector(request, session, g, principal)
-        return await scoped_nodes(session, g, connector, type_name=type, world=world, limit=limit)
+        return await scoped_nodes(session, g, connector, principal, type_name=type, world=world, limit=limit)
 
 
 @router.get("/nodes/{node_id}/neighbours")
@@ -998,7 +1068,7 @@ async def world_neighbours(
     async with database.session() as session:
         g = await get_graph(session, graph)
         connector = await _require_connector(request, session, g, principal)
-        return await scoped_neighbours(session, g, connector, node_id=node_id, world=world, limit=limit)
+        return await scoped_neighbours(session, g, connector, principal, node_id=node_id, world=world, limit=limit)
 
 
 # ── queries ─────────────────────────────────────────────────────────────────
@@ -1012,14 +1082,17 @@ async def query(
     caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return await run_plan(session, g, await _require_connector(request, session, g, principal), body, caller=caller)
+        connector = await _require_connector(request, session, g, principal)
+        return await run_plan(session, g, connector, body, principal, caller=caller)
 
 
 @router.post("/query/validate")
-async def query_validate(graph: str, body: QueryPlan, _: CurrentPrincipal, database: DatabaseDep) -> list[PlanIssue]:
+async def query_validate(
+    graph: str, body: QueryPlan, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[PlanIssue]:
     """Every reason a QueryPlan cannot run; empty when it can. Nothing reaches the database."""
     async with database.session() as session:
-        _, issues = await validate(session, await get_graph(session, graph), body)
+        _, issues = await validate(session, await get_graph(session, graph), body, principal)
         return issues
 
 
@@ -1030,13 +1103,19 @@ async def query_explain(
     """A QueryPlan's compiled query and the database's plan for it, normalised."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return await explain_plan(session, g, await _require_connector(request, session, g, principal), body)
+        return await explain_plan(session, g, await _require_connector(request, session, g, principal), body, principal)
 
 
 @router.get("/query-runs")
 async def query_runs(
-    graph: str, _: CurrentPrincipal, database: DatabaseDep, since: datetime | None = None, shape: str | None = None
+    graph: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    since: datetime | None = None,
+    shape: str | None = None,
 ) -> QueryLog:
-    """The latest runs and the timings per shape; ``shape`` narrows to one shape hash."""
+    """The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash."""
     async with database.session() as session:
-        return await query_log(session, await get_graph(session, graph), since=since, shape=shape)
+        g = await get_graph(session, graph)
+        usable = await usable_world_ids(session, g, principal)
+        return await query_log(session, g, since=since, shape=shape, worlds=usable)

@@ -15,6 +15,7 @@ from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRef
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.queryplan.log import QueryRun
+from invana.backend.ontology.scope.access import WorldAccess
 from invana.backend.ontology.scope.fields import WorldField
 from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
@@ -43,6 +44,7 @@ __all__ = [
     "StorageSetting",
     "User",
     "World",
+    "WorldAccess",
     "WorldField",
     "WorldHiddenType",
     "WorldModel",

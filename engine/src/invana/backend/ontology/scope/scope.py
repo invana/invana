@@ -1,7 +1,8 @@
 """A World compiled for the database: the Scope every read and plan runs under.
 
 ``world_scope`` gathers what a World sees (its Lens), the time and geo fields it
-filters each type on, and the Graph's guardrails, and answers four things:
+filters each type on, and the Graph's guardrails, after checking the caller may
+use the World (``access.py``), and answers four things:
 
 | Call | Gives |
 |---|---|
@@ -12,7 +13,7 @@ filters each type on, and the Graph's guardrails, and answers four things:
 
 ::
 
-    ws = await world_scope(session, graph, "operations")
+    ws = await world_scope(session, graph, "operations", principal)
     found = await connector.neighbours(node_id, 25, ws.scope())
     nodes, edges = ws.shape(found)
 """
@@ -26,10 +27,12 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, ScopeRule, Subgraph
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Property, Range
+from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.fields import FieldKind
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule, guarded
 from invana.backend.ontology.scope.world import Lens, World, world_fields, world_lens
@@ -204,9 +207,10 @@ def _hash(world: World | None, summary: dict[str, Any], guards: Guarded) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-async def world_scope(session: AsyncSession, graph: Graph, name: str | None) -> WorldScope:
-    """The Scope of World ``name`` (the default World when none) in ``graph``."""
+async def world_scope(session: AsyncSession, graph: Graph, name: str | None, principal: Principal) -> WorldScope:
+    """The Scope of World ``name`` (the default World when none) in ``graph``; ``WorldDenied`` unless granted."""
     world, view = await world_lens(session, graph, name)
+    await require_world(session, graph, world, principal)
     guards = await guarded(session, graph)
     rows = await world_fields(session, world) if world is not None else []
     nodes: dict[str, ScopedType] = {}

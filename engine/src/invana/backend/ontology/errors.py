@@ -1,6 +1,8 @@
 """The ontology's own errors, each with a stable ``code`` for problem+json."""
 
-from invana.backend.core.errors import Conflict, InvanaError, ValidationFailed
+import uuid
+
+from invana.backend.core.errors import Conflict, InvanaError, PermissionDenied, ValidationFailed
 
 
 class VersionInvalid(ValidationFailed):
@@ -44,6 +46,18 @@ class WorldInvalid(ValidationFailed):
 
     code = "world.invalid"
     title = "World not valid"
+
+
+class WorldDenied(PermissionDenied):
+    """The caller may not use this World; recorded with the Graph and the World."""
+
+    code = "world.denied"
+    title = "World not granted"
+
+    def __init__(self, detail: str, *, graph: str, world_id: uuid.UUID | None) -> None:
+        super().__init__(detail)
+        self.graph = graph
+        self.world_id = world_id  # None: the default World
 
 
 class GuardrailInvalid(ValidationFailed):

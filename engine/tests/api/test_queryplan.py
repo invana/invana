@@ -281,3 +281,47 @@ def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_r
         assert raw.status_code == 403
         assert runs[-1]["world_hash"]
         assert [e["detail"]["name"] for e in events] == ["dated"]
+
+
+def test_an_analyst_reads_only_in_a_world_granted_to_them_and_narrowing_the_default_world_refuses_its_reads(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    ada, bob = _bearer(client, add_user("ada")), _bearer(client, add_user("bob"))
+    moira = _bearer(client, add_user("moira", role=Role.MODELLER))
+    start = {"start": {"type": "Ports.Port"}}
+    for graph in _stitched(client, admin, "neo4j"):
+        ports = client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin).json()
+        in_ports = {**start, "world": "ports"}
+        by_admin = client.post(f"{graph}/query", json=in_ports, headers=admin)
+        refused = [
+            client.post(f"{graph}/query", json=in_ports, headers=ada),
+            client.post(f"{graph}/query/explain", json=in_ports, headers=ada),
+            client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "ports"}, headers=ada),
+            client.get(f"{graph}/worlds/ports", headers=ada),
+        ]
+        listed_before = client.get(f"{graph}/worlds", headers=ada).json()
+        client.put(f"{graph}/worlds/ports/access", json={"users": ["bob"]}, headers=admin)
+        by_user = client.post(f"{graph}/query", json=in_ports, headers=bob)
+        still = client.post(f"{graph}/query", json=in_ports, headers=ada)
+        client.put(f"{graph}/worlds/ports/access", json={"roles": ["analyst"]}, headers=admin)
+        by_role = client.post(f"{graph}/query", json=in_ports, headers=ada)
+        client.put(f"{graph}/worlds/default/access", json={"roles": ["modeller"]}, headers=admin)
+        narrowed = client.post(f"{graph}/query", json=start, headers=ada)
+        by_modeller = client.post(f"{graph}/query", json=start, headers=moira)
+        listed_after = client.get(f"{graph}/worlds", headers=ada).json()
+        runs = client.get(f"{graph}/query-runs", headers=ada).json()["runs"]
+        denied = client.get("/api/access/events", params={"action": "access_denied"}, headers=admin).json()["events"]
+
+        assert by_admin.status_code == 200, by_admin.text
+        assert [(r.status_code, r.json()["code"]) for r in refused] == [(403, "world.denied")] * 4
+        assert listed_before == {"worlds": [], "can_use_default": True, "default_access": None}
+        assert (by_user.status_code, still.status_code, by_role.status_code) == (200, 403, 200)
+        assert (narrowed.status_code, narrowed.json()["code"], by_modeller.status_code) == (403, "world.denied", 200)
+        assert [w["name"] for w in listed_after["worlds"]] == ["ports"] and listed_after["can_use_default"] is False
+        assert listed_after["worlds"][0]["access"] is None
+        assert {r["world_id"] for r in runs} == {ports["id"]}
+        assert (denied[0]["world_id"], denied[0]["detail"]) == (
+            None,
+            {"code": "world.denied", "graph": "plan-neo4j"},
+        )
+        assert {e["world_id"] for e in denied} == {ports["id"], None} and len(denied) == 6

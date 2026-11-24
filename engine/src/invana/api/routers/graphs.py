@@ -15,6 +15,7 @@ from invana.api.deps import DatabaseDep
 from invana.backend.connectors.connections import get_connection
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
 from invana.backend.ontology.models.store import list_models
+from invana.backend.ontology.scope.access import grant_default
 
 router = APIRouter(tags=["graphs"])
 
@@ -77,11 +78,12 @@ async def graphs(_: CurrentPrincipal, database: DatabaseDep) -> list[GraphOut]:
 
 @router.post("/api/graphs", status_code=status.HTTP_201_CREATED)
 async def create(body: GraphIn, _: AdminPrincipal, database: DatabaseDep) -> GraphOut:
-    """Create a Graph over a saved connection; a connection serves one Graph."""
+    """Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World."""
     async with database.session() as session:
         graph = await create_graph(
             session, name=body.name, connection_id=body.connection_id, description=body.description
         )
+        await grant_default(session, graph)
         await session.refresh(graph)
         return await graph_out(session, graph)
 
