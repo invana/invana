@@ -39,7 +39,7 @@ test("an admin connects Neo4j from the catalog, sees what it holds, browses it, 
 
 	await settings.getByRole("tab", { name: "Usage" }).click(); // the reads above, counted by the engine
 	await expect(settings.getByText("By tool")).toBeVisible();
-	await expect(settings.getByText("browse_nodes")).toBeVisible();
+	await expect(settings.getByText("read_records")).toBeVisible();
 
 	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();

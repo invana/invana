@@ -13,13 +13,25 @@ once beside its connector family, and labels the contract methods it covers::
 A label changes nothing about the method; ``tool_of`` finds it up the class chain,
 so a protocol base or a vendor that overrides ``schema`` keeps its tool without a
 label of its own. A tool connector's ``call(name, ...)`` is labelled by its
-argument (``by_name``). A feature that calls a connection declares the tools it
-needs, and its function is marked so they are all checked before it starts::
+argument (``by_name``). A tool is one verb (``Kind``) on one resource; one that
+cannot be put back is ``destructive``, which caps it at admins.
+
+A feature that calls a connection declares the tools it needs, and its function
+is marked so they are all checked before it starts::
 
     DRAFT_FROM_DATA = Feature("draft_from_data", "Draft a model from the data", (READ_SCHEMA, PROFILE_DATA))
 
     @feature(DRAFT_FROM_DATA)
     async def draft_from_data(graph: Guarded, ...): ...
+
+A feature whose tools depend on its input declares them ``per_run``, and asks for
+the ones this run calls as soon as it knows them, before it changes anything::
+
+    LOAD_DATA = Feature("load_data", "Load data", (READ_RECORDS,), per_run=(CREATE_RECORDS, UPDATE_RECORDS))
+
+    @feature(LOAD_DATA)
+    async def run_load(graph: Guarded, ...):
+        graph.require(CREATE_RECORDS)  # refused here, naming the tool, if the role lacks it
 
 Enforcement is the guard's (``guard.py``); this module only declares.
 """
@@ -40,11 +52,12 @@ BY_NAME = "__tool_by_name__"
 
 
 class Kind(StrEnum):
-    """What calling a tool does to the source."""
+    """The verb a tool is: what calling it does to the source."""
 
     READ = "read"
-    WRITE = "write"
-    DESTRUCTIVE = "destructive"
+    CREATE = "create"
+    UPDATE = "update"
+    DELETE = "delete"
 
 
 @dataclass(frozen=True, eq=False)
@@ -56,6 +69,7 @@ class Tool:
     description: str
     kind: Kind
     default_roles: frozenset[Role] = field(default=NOBODY)
+    destructive: bool = False  # cannot be put back; admins at most, whatever is stored
     needs: Capability | None = None  # a connector without it does not offer the tool
     input_schema: dict[str, Any] | None = None  # for a tool called by name
     dataset_arg: str | None = None  # the argument naming the dataset it reads; recorded with each call
@@ -114,7 +128,8 @@ class Feature:
 
     name: str
     title: str
-    needs: tuple[Tool, ...]
+    needs: tuple[Tool, ...]  # checked before it starts
+    per_run: tuple[Tool, ...] = ()  # checked when a run asks for them, through ``Guarded.require``
 
     def __post_init__(self) -> None:
         _features[self.name] = self
@@ -122,6 +137,7 @@ class Feature:
 
 _features: dict[str, Feature] = {}
 current_feature: ContextVar[Feature | None] = ContextVar("current_feature", default=None)
+granted: ContextVar[frozenset[Tool]] = ContextVar("granted", default=frozenset())  # this run's ``per_run`` tools
 
 
 def features() -> list[Feature]:
@@ -130,8 +146,8 @@ def features() -> list[Feature]:
 
 
 def used_by(t: Tool) -> list[Feature]:
-    """The features that need ``t``."""
-    return [f for f in features() if t in f.needs]
+    """The features that need ``t``, before they start or on some runs."""
+    return [f for f in features() if t in f.needs or t in f.per_run]
 
 
 def feature[F: Callable[..., Any]](f: Feature) -> Callable[[F], F]:
@@ -152,10 +168,11 @@ def feature[F: Callable[..., Any]](f: Feature) -> Callable[[F], F]:
             guarded = next((a for a in given if isinstance(a, Guarded)), None)
             if guarded is not None:
                 guarded.access.require_all(f.needs, feature=f)
-            token = current_feature.set(f)
+            token, run_token = current_feature.set(f), granted.set(frozenset())
             try:
                 return await function(*args, **kwargs)
             finally:
+                granted.reset(run_token)
                 current_feature.reset(token)
 
         return run  # type: ignore[return-value]

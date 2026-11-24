@@ -86,7 +86,7 @@ SEND = Tool(
     title="Send an email",
     description="Send a plain-text email from this account.",
     input_schema=_schema(SendEmail),
-    kind=Kind.WRITE,
+    kind=Kind.CREATE,
 )
 SEARCH = Tool(
     name="search_mail",

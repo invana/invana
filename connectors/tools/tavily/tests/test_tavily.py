@@ -12,7 +12,7 @@ TavilyConnector = connector_registry.get("tavily").connector()
 
 
 def _tool(name: str) -> Tool:
-    return Tool(name=name, title=name, description="", kind=Kind.WRITE, input_schema={})
+    return Tool(name=name, title=name, description="", kind=Kind.UPDATE, input_schema={})
 
 
 def test_the_server_is_preset_the_key_is_a_bearer_and_search_and_extract_are_every_roles() -> None:

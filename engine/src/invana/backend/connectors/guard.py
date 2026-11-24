@@ -11,7 +11,10 @@ switches. Each call through it is checked before it runs::
 Calls a connector makes on itself go to the real object and are not checked
 again. A destructive tool is allowed for admins at most. A feature checks all
 its tools before it starts (``require_all``), and while it runs a tool it did
-not declare is refused with ``UndeclaredTool``.
+not declare is refused with ``UndeclaredTool``. A ``per_run`` tool is declared
+but checked only when the run asks for it, before it is called::
+
+    graph.require(CREATE_RECORDS, UPDATE_RECORDS)   # PermissionDenied naming each, or granted for this run
 
 A tool naming an LLM (``generate``) is also checked against that LLM's own
 switches (``connections.llm_access``): it must be in use and allowed for the
@@ -37,7 +40,7 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.access.roles import Role, allowed_roles
 from invana.backend.connectors.base import Connector
-from invana.backend.connectors.tools import Feature, Kind, Tool, called_by_name, current_feature, tool_of
+from invana.backend.connectors.tools import Feature, Tool, called_by_name, current_feature, granted, tool_of
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied
 
 LIFECYCLE = frozenset(
@@ -82,7 +85,7 @@ class Access:
 
     def roles_for(self, t: Tool) -> frozenset[Role]:
         """The roles allowed to call ``t``: its stored switches, else its defaults; admins at most if destructive."""
-        return allowed_roles(self.stored.get(t.name), t.default_roles, admin_only=t.kind is Kind.DESTRUCTIVE)
+        return allowed_roles(self.stored.get(t.name), t.default_roles, admin_only=t.destructive)
 
     def allows(self, t: Tool) -> bool:
         """Whether the caller's role may call ``t`` here."""
@@ -93,8 +96,9 @@ class Access:
         if not self.allows(t):
             raise PermissionDenied(f"{t.title} is not allowed for {self.role} on {self.connection_name!r}.")
         running = current_feature.get()
-        if running is not None and t not in running.needs:
-            raise UndeclaredTool(f"{running.title} called {t.title} without declaring it.")
+        if running is not None and t not in running.needs and t not in granted.get():
+            asked = "without asking for it first" if t in running.per_run else "without declaring it"
+            raise UndeclaredTool(f"{running.title} called {t.title} {asked}.")
 
     def require_all(self, tools: Iterable[Tool], feature: Feature | None = None) -> None:
         """Refuse at once, naming every missing tool, before anything runs."""
@@ -125,6 +129,21 @@ class Guarded:
         self.principal = principal
         self.record = record
         self.world_id = world_id
+
+    def require(self, *tools: Tool) -> None:
+        """Grant the running feature's ``per_run`` tools for this run, or refuse at once, naming each one lacking.
+
+        Called as soon as the run knows which it will call, before it changes anything. A tool the feature
+        did not declare ``per_run`` is ``UndeclaredTool``.
+        """
+        running = current_feature.get()
+        if running is None:
+            raise UndeclaredTool("require() is for a running feature's per_run tools.")
+        stray = [t.title for t in tools if t not in running.per_run]
+        if stray:
+            raise UndeclaredTool(f"{running.title} asked for {', '.join(stray)} without declaring it per run.")
+        self.access.require_all(tools, feature=running)
+        granted.set(granted.get() | frozenset(tools))
 
     def within(self, world_id: uuid.UUID | None) -> Guarded:
         """The same connector, its calls recorded as made inside the World ``world_id``."""

@@ -1,6 +1,7 @@
 /**
- * A connection's tools: each with its kind and a switch per role (Analyst,
- * Modeller, Admin), which admins change; a destructive tool is for Admins only.
+ * A connection's tools: each with its verb (Read, Create, Update, Delete) and a
+ * switch per role (Analyst, Modeller, Admin), which admins change; a destructive
+ * tool is for Admins only.
  * A row opens to what the tool covers on the connector and the features that
  * use it. A tool called by name has Try, for a role it allows, which calls it
  * from a form built from its input schema and shows the result. The engine
@@ -55,8 +56,9 @@ const KINDS: Record<
 	{ text: string; tone: "info" | "warning" | "destructive" }
 > = {
 	read: { text: "Read", tone: "info" },
-	write: { text: "Write", tone: "warning" },
-	destructive: { text: "Destructive", tone: "destructive" },
+	create: { text: "Create", tone: "warning" },
+	update: { text: "Update", tone: "warning" },
+	delete: { text: "Delete", tone: "destructive" },
 };
 
 interface Property {
@@ -384,9 +386,14 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 												</div>
 											</TableCell>
 											<TableCell>
-												<Badge tone={KINDS[tool.kind].tone}>
-													{KINDS[tool.kind].text}
-												</Badge>
+												<div className="flex flex-wrap gap-1">
+													<Badge tone={KINDS[tool.kind].tone}>
+														{KINDS[tool.kind].text}
+													</Badge>
+													{tool.destructive && (
+														<Badge tone="destructive">Destructive</Badge>
+													)}
+												</div>
 											</TableCell>
 											{ROLES.map((r) => (
 												<TableCell key={r.role}>
@@ -396,8 +403,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 														disabled={
 															!admin ||
 															access.isPending ||
-															(tool.kind === "destructive" &&
-																r.role !== "admin")
+															(tool.destructive && r.role !== "admin")
 														}
 														onCheckedChange={(on) => toggle(tool, r.role, on)}
 													/>

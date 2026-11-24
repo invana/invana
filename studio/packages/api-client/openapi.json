@@ -7419,9 +7419,9 @@
 			},
 			"Kind": {
 				"type": "string",
-				"enum": ["read", "write", "destructive"],
+				"enum": ["read", "create", "update", "delete"],
 				"title": "Kind",
-				"description": "What calling a tool does to the source."
+				"description": "The verb a tool is: what calling it does to the source."
 			},
 			"LabelInfo": {
 				"properties": {
@@ -9527,6 +9527,10 @@
 					"kind": {
 						"$ref": "#/components/schemas/Kind"
 					},
+					"destructive": {
+						"type": "boolean",
+						"title": "Destructive"
+					},
 					"roles": {
 						"$ref": "#/components/schemas/ToolRoles"
 					},
@@ -9571,6 +9575,7 @@
 					"title",
 					"description",
 					"kind",
+					"destructive",
 					"roles",
 					"defaults",
 					"by_name",

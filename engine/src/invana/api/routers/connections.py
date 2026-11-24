@@ -582,7 +582,8 @@ class ToolOut(BaseModel):
     name: str
     title: str
     description: str
-    kind: Kind
+    kind: Kind  # the verb: read, create, update or delete
+    destructive: bool  # cannot be put back: admins at most
     roles: ToolRoles
     defaults: bool  # no stored switches: its roles are its defaults
     by_name: bool  # called through POST …/tools/{name}/call
@@ -636,13 +637,14 @@ def _tool_out(guarded: Guarded, t: Tool, methods: list[str], by_name: bool) -> T
         title=t.title,
         description=t.description,
         kind=t.kind,
+        destructive=t.destructive,
         roles=ToolRoles(**{role.value: role in roles for role in Role}),
         defaults=t.name not in guarded.access.stored,
         by_name=by_name,
         input_schema=t.input_schema,
         covers=[ToolCovers(method=m, summary=_summary(cls, m)) for m in methods],
         used_by=[
-            ToolUsedBy(feature=f.name, title=f.title, also_needs=[n.name for n in f.needs if n != t])
+            ToolUsedBy(feature=f.name, title=f.title, also_needs=[n.name for n in (*f.needs, *f.per_run) if n != t])
             for f in used_by(t)
         ],
     )
@@ -739,8 +741,10 @@ async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Gu
         stats = stats.with_figures(
             Figure(key="tools", label="Tools", value=len(offered)),
             Figure(key="switched_on", label="Switched on", value=count(lambda t: bool(guarded.access.roles_for(t)))),
-            Figure(key="write", label="Write", value=count(lambda t: t.kind is Kind.WRITE)),
-            Figure(key="destructive", label="Destructive", value=count(lambda t: t.kind is Kind.DESTRUCTIVE)),
+            Figure(key="create", label="Create", value=count(lambda t: t.kind is Kind.CREATE)),
+            Figure(key="update", label="Update", value=count(lambda t: t.kind is Kind.UPDATE)),
+            Figure(key="delete", label="Delete", value=count(lambda t: t.kind is Kind.DELETE)),
+            Figure(key="destructive", label="Destructive", value=count(lambda t: t.destructive)),
         )
     async with database.session() as session:
         await record_stats(session, connection.id, stats)

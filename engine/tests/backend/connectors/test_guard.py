@@ -20,7 +20,7 @@ from invana.backend.connectors.guard import LIFECYCLE, Access, Guarded, Undeclar
 from invana.backend.connectors.manifest import Category
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import GraphConnector
-from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, PROFILE_DATA, READ_SCHEMA
+from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, LIST_INDEXES, PROFILE_DATA, READ_SCHEMA
 from invana.backend.connectors.tools import LABEL, Feature, feature, tool_of
 from invana.backend.core.errors import PermissionDenied
 
@@ -123,3 +123,35 @@ def test_a_feature_is_refused_before_it_starts_and_may_call_only_what_it_declare
         run(reindex(neo4j))
 
     assert started == []
+
+
+def test_a_per_run_tool_is_checked_when_the_run_asks_for_it_and_refused_before_then(
+    neo4j: GraphConnector, run: Callable[[Awaitable[Any]], Any], declared: None
+) -> None:
+    tidy = Feature("test_tidy", "Tidy", (READ_SCHEMA,), per_run=(PROFILE_DATA, LIST_INDEXES))
+    reached: list[str] = []
+
+    @feature(tidy)
+    async def asks_first(graph: Guarded) -> None:
+        await graph.schema()
+        graph.require(PROFILE_DATA)
+        reached.append("asked")
+        await graph.profile("Nothing", ())
+
+    @feature(tidy)
+    async def never_asks(graph: Guarded) -> None:
+        await graph.profile("Nothing", ())
+
+    @feature(tidy)
+    async def asks_for_more(graph: Guarded) -> None:
+        graph.require(CHANGE_INDEXES)
+
+    run(asks_first(_as(neo4j, Role.MODELLER)))
+    with pytest.raises(PermissionDenied, match="Tidy needs Profile the data"):
+        run(asks_first(_as(neo4j, Role.ANALYST)))
+    with pytest.raises(UndeclaredTool, match="without asking for it first"):
+        run(never_asks(_as(neo4j, Role.ADMIN)))
+    with pytest.raises(UndeclaredTool, match="without declaring it per run"):
+        run(asks_for_more(_as(neo4j, Role.ADMIN)))
+
+    assert reached == ["asked"]  # the analyst was refused before the run went on

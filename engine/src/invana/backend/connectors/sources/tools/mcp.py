@@ -61,11 +61,17 @@ def _leaves(error: BaseException) -> list[BaseException]:
     return [error]
 
 
-def _kind(marks: ToolAnnotations | None) -> Kind:
-    """A tool's kind from the server's marks: destructive, read, or else a write."""
+def _kind(marks: ToolAnnotations | None) -> tuple[Kind, bool]:
+    """A tool's verb, and whether it is destructive, from the server's marks.
+
+    A read-only mark is ``read``; a destructive mark is ``delete`` and destructive; anything else is ``update``,
+    as the server does not say whether it creates or changes.
+    """
+    if marks and marks.read_only_hint:
+        return Kind.READ, False
     if marks and marks.destructive_hint:
-        return Kind.DESTRUCTIVE
-    return Kind.READ if marks and marks.read_only_hint else Kind.WRITE
+        return Kind.DELETE, True
+    return Kind.UPDATE, False
 
 
 def _content(result: CallToolResult) -> list[ToolContent]:
@@ -173,11 +179,13 @@ class McpConnector(ToolConnector):
                 page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor) if cursor else None)
                 for tool in page.tools:
                     marks = tool.annotations
+                    kind, destructive = _kind(marks)
                     offered = Tool(
                         name=tool.name,
                         title=tool.title or (marks.title if marks else None) or tool.name,
                         description=tool.description or "",
-                        kind=_kind(marks),
+                        kind=kind,
+                        destructive=destructive,
                         input_schema=tool.input_schema,
                     )
                     found.append(replace(offered, default_roles=self.default_roles(offered)))

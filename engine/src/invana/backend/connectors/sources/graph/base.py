@@ -59,10 +59,10 @@ from pydantic import BaseModel, ConfigDict
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.tools import (
-    BROWSE_NODES,
     CHANGE_INDEXES,
     LIST_INDEXES,
     PROFILE_DATA,
+    READ_RECORDS,
     READ_SCHEMA,
     RUN_QUERY_PLAN,
 )
@@ -373,12 +373,12 @@ class GraphConnector(Connector):
     async def schema(self) -> GraphSchema:
         """Every node label and relationship type, with counts and property keys."""
 
-    @tool(BROWSE_NODES)
+    @tool(READ_RECORDS)
     @abstractmethod
     async def sample(self, label: str, limit: int, scope: Scope | None = None) -> list[Node]:
         """Up to ``limit`` nodes with ``label``, inside ``scope`` when given."""
 
-    @tool(BROWSE_NODES)
+    @tool(READ_RECORDS)
     @abstractmethod
     async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
         """The node, up to ``limit`` of its neighbours and the edges joining them; inside ``scope`` when given.

@@ -84,7 +84,7 @@ def test_every_call_is_counted_by_the_engine_and_only_admins_see_how_a_connectio
 
     assert (usage["calls"], usage["refused"], usage["failed"]) == (3, 0, 0)
     assert usage["p50_ms"] is not None and usage["p95_ms"] >= usage["p50_ms"]
-    assert {r["name"]: r["calls"] for r in usage["by_tool"]} == {"read_schema": 2, "browse_nodes": 1}
+    assert {r["name"]: r["calls"] for r in usage["by_tool"]} == {"read_schema": 2, "read_records": 1}
     assert usage["by_person"] == [{"name": "grace", "calls": 3}]
     assert usage["by_world"] == [{"name": "No World", "calls": 3}]
     assert len(usage["per_day"]) == 30 and usage["per_day"][-1]["calls"] == 3

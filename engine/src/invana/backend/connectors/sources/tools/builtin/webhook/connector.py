@@ -42,7 +42,7 @@ SEND = Tool(
         "required": ["event", "payload"],
         "additionalProperties": False,
     },
-    kind=Kind.WRITE,
+    kind=Kind.CREATE,
 )
 
 

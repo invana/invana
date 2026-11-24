@@ -14,9 +14,9 @@ READ_SCHEMA = Tool(
     Kind.READ,
     EVERYONE,
 )
-BROWSE_NODES = Tool(
-    "browse_nodes",
-    "Browse nodes",
+READ_RECORDS = Tool(
+    "read_records",
+    "Read records",
     "Sample nodes of a label and open a node's neighbours, inside a World when one is given.",
     Kind.READ,
     EVERYONE,
@@ -46,8 +46,8 @@ LIST_INDEXES = Tool(
 CHANGE_INDEXES = Tool(
     "change_indexes",
     "Change indexes",
-    "Create and drop indexes and uniqueness constraints.",
-    Kind.WRITE,
+    "Create and drop indexes and uniqueness constraints: one decision about the database's schema.",
+    Kind.UPDATE,
     MODELLING,
     needs=Capability.INDEXES,
 )

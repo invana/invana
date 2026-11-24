@@ -30,9 +30,9 @@ def test_lists_marks_and_calls_the_tools(mcp_server: McpTestServer) -> None:
     check, tools, result = asyncio.run(run())
 
     assert check.ok and check.version == "flights 1.0.0"
-    assert {t.name: (t.kind, t.default_roles) for t in tools} == {
-        "find_flight": (Kind.READ, NOBODY),  # an arbitrary server's marks are not trusted
-        "cancel_flight": (Kind.DESTRUCTIVE, NOBODY),
+    assert {t.name: (t.kind, t.destructive, t.default_roles) for t in tools} == {
+        "find_flight": (Kind.READ, False, NOBODY),  # an arbitrary server's marks are not trusted
+        "cancel_flight": (Kind.DELETE, True, NOBODY),
     }
     assert not result.is_error
     assert next(c.data for c in result.content if c.type == "json") == {"code": "BA1", "from": "LHR", "to": "JFK"}

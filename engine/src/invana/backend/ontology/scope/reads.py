@@ -13,13 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import Subgraph
-from invana.backend.connectors.sources.graph.tools import BROWSE_NODES
+from invana.backend.connectors.sources.graph.tools import READ_RECORDS
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode, world_scope
 
-BROWSE_WORLD = Feature("browse_world", "Browse a World", (BROWSE_NODES,))
+BROWSE_WORLD = Feature("browse_world", "Browse a World", (READ_RECORDS,))
 
 
 class ScopedRead(BaseModel):

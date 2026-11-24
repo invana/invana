@@ -5,7 +5,7 @@ overview:
         - block: grid
           title: What it holds
           from: stats
-          keys: [tools, switched_on, write, destructive]
+          keys: [tools, switched_on, create, update, delete, destructive]
     - panels:
         - block: grid
           title: Use, last 30 days

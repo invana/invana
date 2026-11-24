@@ -2556,10 +2556,10 @@ export interface components {
 		Job: "answer_questions" | "draft_models" | "explain_queries";
 		/**
 		 * Kind
-		 * @description What calling a tool does to the source.
+		 * @description The verb a tool is: what calling it does to the source.
 		 * @enum {string}
 		 */
-		Kind: "read" | "write" | "destructive";
+		Kind: "read" | "create" | "update" | "delete";
 		/**
 		 * LabelInfo
 		 * @description A node label or relationship type, how many there are, and the property keys seen.
@@ -3599,6 +3599,8 @@ export interface components {
 			/** Description */
 			description: string;
 			kind: components["schemas"]["Kind"];
+			/** Destructive */
+			destructive: boolean;
 			roles: components["schemas"]["ToolRoles"];
 			/** Defaults */
 			defaults: boolean;
