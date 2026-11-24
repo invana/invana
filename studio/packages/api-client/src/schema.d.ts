@@ -2929,7 +2929,7 @@ export interface components {
 		 * @description Where a load's rows come from.
 		 * @enum {string}
 		 */
-		How: "upload" | "connection" | "hand" | "undo";
+		How: "upload" | "connection" | "fix" | "add" | "merge" | "undo";
 		/**
 		 * IndexChoice
 		 * @description The index a property asks for; created in the database on publish.

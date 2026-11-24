@@ -9045,7 +9045,7 @@
 			},
 			"How": {
 				"type": "string",
-				"enum": ["upload", "connection", "hand", "undo"],
+				"enum": ["upload", "connection", "fix", "add", "merge", "undo"],
 				"title": "How",
 				"description": "Where a load's rows come from."
 			},

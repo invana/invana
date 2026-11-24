@@ -55,7 +55,9 @@ class How(StrEnum):
 
     UPLOAD = "upload"  # a file sent with the request, kept in storage
     CONNECTION = "connection"  # a dataset of a connection
-    HAND = "hand"  # values typed in Studio
+    FIX = "fix"  # values typed into records that exist, held in input
+    ADD = "add"  # records typed by hand, held in input
+    MERGE = "merge"  # records folded into one survivor, named in input
     UNDO = "undo"  # the reverse of another load
 
 
@@ -83,7 +85,7 @@ class RecordKind(StrEnum):
 
     CREATED = "created"
     UPDATED = "updated"
-    REMOVED = "removed"  # by an undo
+    REMOVED = "removed"  # by a merge or an undo
     RESTORED = "restored"  # by an undo
 
 
@@ -119,6 +121,8 @@ class Load(HasId, HasCreatedAt, Base):
     mapping: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict
     )  # column → property or null; from, to, lat, lon
+    input: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # fix, add: rows typed; merge: into, from, keep
+    note: Mapped[str | None]  # why, as typed
     state: Mapped[LoadState] = mapped_column(_enum(LoadState, "load_state"), default=LoadState.DRAFT)
     rows: Mapped[int | None]  # rows in the source, once known
     progress: Mapped[int] = mapped_column(default=0)  # rows done
@@ -130,6 +134,9 @@ class Load(HasId, HasCreatedAt, Base):
     removed: Mapped[int] = mapped_column(default=0)  # an undo's records removed
     restored: Mapped[int] = mapped_column(default=0)  # an undo's values put back
     kept: Mapped[int] = mapped_column(default=0)  # an undo's values changed since, so left as they are
+    merged: Mapped[int] = mapped_column(default=0)  # a merge's records removed into the survivor
+    edges_moved: Mapped[int] = mapped_column(default=0)  # a merge's edges made again on the survivor
+    edges_dropped: Mapped[int] = mapped_column(default=0)  # a merge's edges the survivor had, or self-loops
     preview: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last preview's counts; a new mapping clears it
     steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # [{step, at, detail}]
     undo_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("loads.id", ondelete="SET NULL"), index=True)
