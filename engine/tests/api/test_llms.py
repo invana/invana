@@ -2,8 +2,9 @@
 
 Runs against ``ollama-test`` from the compose ``test`` profile (``qwen2.5:0.5b``),
 through both the ``ollama`` kind and the ``openai-compatible`` kind on its
-``/v1``. The Anthropic kinds reach the real API only when ``ANTHROPIC_API_KEY``
-is set.
+``/v1``, with and without tools. The Anthropic kinds reach the real API only
+when ``ANTHROPIC_API_KEY`` is set; ``claude-agent-sdk`` refusing tools needs no
+key, as nothing is sent.
 """
 
 import asyncio
@@ -15,8 +16,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from invana.backend.access.roles import Role
+from invana.backend.connectors.guard import Access, Guarded
 from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.llm.base import Message
+from invana.backend.connectors.sources.llm.base import LlmTakesNoTools, Message, ToolSpec
 from tests.api.test_connections import _bearer
 from tests.conftest import Account
 
@@ -56,6 +58,7 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
             "title": LLM,
             "context_tokens": 32768,
             "retired": False,
+            "tools": True,
             "in_use": False,
             "roles": {"analyst": False, "modeller": False, "admin": False},
             "used_by": [],
@@ -102,6 +105,63 @@ def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
     assert after_off["answer_questions"] is None  # switching an LLM off clears the defaults it held
 
 
+COUNT = ToolSpec(
+    name="count_airports",
+    description="How many airports a country has.",
+    input_schema={
+        "type": "object",
+        "properties": {"country": {"type": "string", "description": "The country's name"}},
+        "required": ["country"],
+    },
+)
+ASKED = [
+    Message(role="system", text="Answer only by calling count_airports, then say the number it returns."),
+    Message(role="user", text="How many airports does Ireland have?"),
+]
+
+
+def _in_use(kind: str, config: dict[str, str]) -> Guarded:
+    """A provider through the guard, as an analyst, with ``LLM`` switched on for every role."""
+    provider = connector_registry.get(kind).connector().from_values(config)
+    return Guarded(provider, Access(kind, None, Role.ANALYST, {LLM: {"in_use": True, "roles": ["analyst"]}}))
+
+
+@pytest.mark.parametrize(("kind", "url"), [("ollama", OLLAMA), ("openai-compatible", f"{OLLAMA}/v1")])
+def test_a_tool_call_round_trips_through_the_guard(kind: str, url: str) -> None:
+    provider = _in_use(kind, {"url": url})
+
+    # A 0.5B LLM samples: now and then it answers without the tool. The round trip is what is under test.
+    for _ in range(3):
+        asked = asyncio.run(provider.converse(LLM, ASKED, [COUNT], 128))
+        if asked.tool_calls:
+            break
+    call = asked.tool_calls[0] if asked.tool_calls else None
+    answered = asyncio.run(
+        provider.converse(
+            LLM,
+            [
+                *ASKED,
+                Message(role="assistant", text=asked.text, tool_calls=asked.tool_calls),
+                *(Message(role="tool", tool_call_id=c.id, text="47") for c in asked.tool_calls),
+            ],
+            [COUNT],
+            128,
+        )
+    )
+
+    assert asked.stop == "tool_calls" and call is not None
+    assert call.name == "count_airports" and "ireland" in str(call.arguments.get("country", "")).lower()
+    assert asked.tokens_in > 0
+    assert answered.stop == "end" and not answered.tool_calls and "47" in answered.text
+
+
+def test_tools_are_refused_on_an_llm_that_takes_none_before_anything_is_sent() -> None:
+    provider = _in_use("claude-agent-sdk", {"api_key": "not-a-key"})  # never reaches Anthropic
+
+    with pytest.raises(LlmTakesNoTools, match="takes no tools"):
+        asyncio.run(provider.converse(LLM, ASKED, [COUNT], 64))
+
+
 @pytest.mark.parametrize("kind", ["anthropic", "claude-agent-sdk"])
 def test_the_anthropic_kinds_need_a_key_and_answer_with_one(kind: str) -> None:
     connector = connector_registry.get(kind).connector()
@@ -114,8 +174,24 @@ def test_the_anthropic_kinds_need_a_key_and_answer_with_one(kind: str) -> None:
     provider = connector.from_values({"api_key": key})
     offered = asyncio.run(provider.llms())
     answer = asyncio.run(provider.generate("claude-haiku-5-5", [Message(role="user", text="Say hi.")], 64))
-    assert any(llm.id == "claude-haiku-5-5" for llm in offered)
+    assert any(llm.id == "claude-haiku-5-5" and llm.tools == (kind == "anthropic") for llm in offered)
     assert answer.text and answer.tokens_in > 0 and answer.tokens_out > 0
+
+
+def test_claude_agent_sdk_answers_on_a_setup_token() -> None:
+    token = os.environ.get("INVANA_TEST_CLAUDE_SETUP_TOKEN")
+    if not token:
+        pytest.skip("INVANA_TEST_CLAUDE_SETUP_TOKEN is not set")
+    provider = (
+        connector_registry.get("claude-agent-sdk")
+        .connector()
+        .from_values({"credential": "setup_token", "api_key": token})
+    )
+
+    llm = next(llm.id for llm in asyncio.run(provider.llms()) if "haiku" in llm.id)
+    answer = asyncio.run(provider.generate(llm, [Message(role="user", text="Say hi.")], 64))
+
+    assert answer.text and answer.tokens_out > 0
 
 
 @pytest.mark.parametrize(

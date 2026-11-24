@@ -9,7 +9,7 @@ job, recorded as ``llm_defaults_changed``.
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
@@ -65,11 +65,18 @@ class LlmAccessIn(BaseModel):
     llms: dict[str, LlmSwitch | None]
 
 
+class TextIn(BaseModel):
+    """One turn of text; tool calls are the assistant's, never sent from here."""
+
+    role: Literal["system", "user", "assistant"]
+    text: str = Field(min_length=1)
+
+
 class GenerateIn(BaseModel):
     """One request to one LLM."""
 
     llm: str
-    messages: list[Message] = Field(min_length=1)
+    messages: list[TextIn] = Field(min_length=1)
     max_tokens: Annotated[int, Field(ge=1, le=MAX_TOKENS)] = DEFAULT_MAX_TOKENS
 
 
@@ -180,7 +187,8 @@ async def generate(
 ) -> Generated:
     """One answer from an LLM in use for the caller's role; recorded with its tokens."""
     _, provider = await _provider(request, database, connection_id, principal)
-    return await provider.generate(llm=body.llm, messages=body.messages, max_tokens=body.max_tokens)
+    messages = [Message(role=m.role, text=m.text) for m in body.messages]
+    return await provider.generate(llm=body.llm, messages=messages, max_tokens=body.max_tokens)
 
 
 @router.get("/api/llm-defaults")

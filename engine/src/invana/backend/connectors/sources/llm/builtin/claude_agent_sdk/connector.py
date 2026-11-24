@@ -3,28 +3,51 @@
 Needs ``invana[claude-agent]`` (``claude-agent-sdk``, and ``anthropic`` to list
 the LLMs). Generation only: each answer is one turn with no tools, no settings
 files and only the system prompt Invana gives, so Invana's own tools behind the
-guard stay the only tools. The API key reaches the CLI through its environment
-only. A single user message is the prompt as it is; a longer conversation is
-sent as a transcript, as the SDK takes one prompt.
+guard stay the only tools. Its LLMs are listed as taking no tools, and
+``converse`` offered tools is refused ``LlmTakesNoTools`` before anything runs.
+A single user message is the prompt as it is; a longer conversation is sent as
+a transcript, as the SDK takes one prompt.
 
-Sign in with Claude (a person's Claude plan) is not offered: Anthropic does not
-allow a third-party product to offer claude.ai sign-in without its approval.
+The credential is an Anthropic API key or a ``claude setup-token`` token, as
+``credential`` says. It reaches the CLI on each call, in the environment of the
+CLI's own process only: an API key as ``ANTHROPIC_API_KEY``, a setup-token as
+``CLAUDE_CODE_OAUTH_TOKEN``. The LLMs are listed with it through the Anthropic
+API either way.
 """
+
+from typing import Literal
 
 import claude_agent_sdk as sdk
 from pydantic import BaseModel, Field, SecretStr
 
-from invana.backend.connectors.sources.llm.base import Generated, Llm, LlmProvider, Message, Stop, split_system
+from invana.backend.connectors.sources.llm.base import (
+    Conversed,
+    Llm,
+    LlmProvider,
+    Message,
+    Stop,
+    ToolSpec,
+    no_tools,
+    split_system,
+)
 from invana.backend.connectors.sources.llm.builtin.anthropic.connector import URL, list_claude
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 STOPS: dict[str, Stop] = {"end_turn": "end", "stop_sequence": "end", "max_tokens": "max_tokens", "refusal": "refusal"}
 
 
-class ClaudeAgentSettings(BaseModel):
-    """An Anthropic API key for the CLI."""
+ENV: dict[str, str] = {"api_key": "ANTHROPIC_API_KEY", "setup_token": "CLAUDE_CODE_OAUTH_TOKEN"}
 
-    api_key: SecretStr = Field(title="API key", description="An Anthropic API key, passed to the Claude Code CLI.")
+
+class ClaudeAgentSettings(BaseModel):
+    """What the CLI signs in with: an Anthropic API key or a ``claude setup-token`` token."""
+
+    credential: Literal["api_key", "setup_token"] = Field(
+        default="api_key",
+        title="Credential",
+        description="api_key: an Anthropic API key. setup_token: a token from `claude setup-token`.",
+    )
+    api_key: SecretStr = Field(title="Key or token", description="The API key, or the setup-token.")
 
 
 def _prompt(turns: list[Message]) -> str:
@@ -44,9 +67,14 @@ class ClaudeAgentConnector(LlmProvider):
         return f"Claude Agent SDK {sdk.__version__}"
 
     async def llms(self) -> list[Llm]:
-        return await list_claude(self.config.api_key.get_secret_value(), URL, self.manifest.title)
+        listed = await list_claude(self.config.api_key.get_secret_value(), URL, self.manifest.title)
+        return [llm.model_copy(update={"tools": False}) for llm in listed]
 
-    async def generate(self, llm: str, messages: list[Message], max_tokens: int = 1024) -> Generated:
+    async def converse(
+        self, llm: str, messages: list[Message], tools: list[ToolSpec], max_tokens: int = 1024
+    ) -> Conversed:
+        if tools:
+            raise no_tools(self.manifest.title, llm)
         system, turns = split_system(messages)
         options = sdk.ClaudeAgentOptions(
             model=llm,
@@ -55,7 +83,7 @@ class ClaudeAgentConnector(LlmProvider):
             setting_sources=[],
             max_turns=1,
             env={
-                "ANTHROPIC_API_KEY": self.config.api_key.get_secret_value(),
+                ENV[self.config.credential]: self.config.api_key.get_secret_value(),
                 "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_tokens),
             },
         )
@@ -72,7 +100,7 @@ class ClaudeAgentConnector(LlmProvider):
             why = (result.result or result.subtype) if result else "no answer"
             raise SourceRefused(f"{self.manifest.title} refused the request: {why}")
         usage = result.usage or {}
-        return Generated(
+        return Conversed(
             llm=llm,
             text=result.result or "",
             tokens_in=int(usage.get("input_tokens", 0))

@@ -1,7 +1,9 @@
 """The built-in ``anthropic`` LLM provider: Claude through the Anthropic API.
 
 Needs the ``anthropic`` SDK (``invana[anthropic]``). ``models.list`` gives the
-LLMs with their context (``max_input_tokens``); ``messages.create`` answers.
+LLMs with their context (``max_input_tokens``), every one taking tools;
+``messages.create`` answers, with tools as ``tool_use`` blocks. A run of tool
+answers is sent as one user message of ``tool_result`` blocks.
 ``list_claude`` is shared with the ``claude-agent-sdk`` kind, which lists the
 same LLMs with the same key::
 
@@ -10,24 +12,33 @@ same LLMs with the same key::
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import anthropic
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.llm.base import (
     TIMEOUT,
-    Generated,
+    Conversed,
+    ConverseStop,
     Llm,
     LlmProvider,
     Message,
-    Stop,
+    ToolCall,
+    ToolSpec,
     split_system,
 )
 from invana.backend.connectors.sources.tools.egress import check_egress
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 URL = "https://api.anthropic.com"
-STOPS: dict[str, Stop] = {"end_turn": "end", "stop_sequence": "end", "max_tokens": "max_tokens", "refusal": "refusal"}
+STOPS: dict[str, ConverseStop] = {
+    "end_turn": "end",
+    "stop_sequence": "end",
+    "max_tokens": "max_tokens",
+    "refusal": "refusal",
+    "tool_use": "tool_calls",
+}
 
 
 class AnthropicSettings(BaseModel):
@@ -61,6 +72,7 @@ async def list_claude(api_key: str, url: str, title: str) -> list[Llm]:
                 title=m.display_name or m.id,
                 context_tokens=m.max_input_tokens,
                 retired=m.lifecycle == "retired",
+                tools=True,
             )
             async for m in client.models.list()
         ]
@@ -79,19 +91,47 @@ class AnthropicConnector(LlmProvider):
     async def llms(self) -> list[Llm]:
         return await list_claude(self.config.api_key.get_secret_value(), self.config.url, self.manifest.title)
 
-    async def generate(self, llm: str, messages: list[Message], max_tokens: int = 1024) -> Generated:
+    async def converse(
+        self, llm: str, messages: list[Message], tools: list[ToolSpec], max_tokens: int = 1024
+    ) -> Conversed:
         system, turns = split_system(messages)
+        offered = [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools]
         async with claude(self.config.api_key.get_secret_value(), self.config.url, self.manifest.title) as client:
             answer = await client.messages.create(
                 model=llm,
                 max_tokens=max_tokens,
-                messages=[{"role": m.role, "content": m.text} for m in turns],  # type: ignore[misc]
+                messages=_messages(turns),  # type: ignore[arg-type]
                 **({"system": system} if system else {}),
+                **({"tools": offered} if offered else {}),  # type: ignore[arg-type]
             )
-        return Generated(
+        return Conversed(
             llm=llm,
             text="".join(block.text for block in answer.content if block.type == "text"),
+            tool_calls=[
+                ToolCall(id=block.id, name=block.name, arguments=dict(block.input))  # type: ignore[arg-type]
+                for block in answer.content
+                if block.type == "tool_use"
+            ],
             tokens_in=answer.usage.input_tokens,
             tokens_out=answer.usage.output_tokens,
             stop=STOPS.get(str(answer.stop_reason), "other"),
         )
+
+
+def _messages(turns: list[Message]) -> list[dict[str, Any]]:
+    """The API's messages: an assistant's tool calls as ``tool_use`` blocks, a run of tool answers as one user turn."""
+    sent: list[dict[str, Any]] = []
+    for m in turns:
+        if m.role == "tool":
+            result = {"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.text}
+            if sent and sent[-1]["role"] == "user" and isinstance(sent[-1]["content"], list):
+                sent[-1]["content"].append(result)
+            else:
+                sent.append({"role": "user", "content": [result]})
+        elif m.tool_calls:
+            blocks: list[dict[str, Any]] = [{"type": "text", "text": m.text}] if m.text else []
+            blocks += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments} for c in m.tool_calls]
+            sent.append({"role": "assistant", "content": blocks})
+        else:
+            sent.append({"role": m.role, "content": m.text})
+    return sent

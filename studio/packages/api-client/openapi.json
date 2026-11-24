@@ -9191,7 +9191,7 @@
 					},
 					"messages": {
 						"items": {
-							"$ref": "#/components/schemas/Message"
+							"$ref": "#/components/schemas/TextIn"
 						},
 						"type": "array",
 						"minItems": 1,
@@ -9926,6 +9926,11 @@
 							}
 						],
 						"title": "Loaded"
+					},
+					"tools": {
+						"type": "boolean",
+						"title": "Tools",
+						"default": false
 					},
 					"retired": {
 						"type": "boolean",
@@ -10700,24 +10705,6 @@
 				"required": ["property", "value", "taken_from", "changed"],
 				"title": "MergeValue",
 				"description": "One property of the survivor after the merge."
-			},
-			"Message": {
-				"properties": {
-					"role": {
-						"type": "string",
-						"enum": ["system", "user", "assistant"],
-						"title": "Role"
-					},
-					"text": {
-						"type": "string",
-						"minLength": 1,
-						"title": "Text"
-					}
-				},
-				"type": "object",
-				"required": ["role", "text"],
-				"title": "Message",
-				"description": "One turn of a conversation."
 			},
 			"ModelIn": {
 				"properties": {
@@ -12928,6 +12915,24 @@
 				"required": ["target", "matches", "problem"],
 				"title": "TargetMatches",
 				"description": "What a guardrail target would match in the active versions, before it is saved."
+			},
+			"TextIn": {
+				"properties": {
+					"role": {
+						"type": "string",
+						"enum": ["system", "user", "assistant"],
+						"title": "Role"
+					},
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"title": "Text"
+					}
+				},
+				"type": "object",
+				"required": ["role", "text"],
+				"title": "TextIn",
+				"description": "One turn of text; tool calls are the assistant's, never sent from here."
 			},
 			"TokenOut": {
 				"properties": {

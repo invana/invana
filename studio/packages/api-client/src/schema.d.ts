@@ -2883,7 +2883,7 @@ export interface components {
 			/** Llm */
 			llm: string;
 			/** Messages */
-			messages: components["schemas"]["Message"][];
+			messages: components["schemas"]["TextIn"][];
 			/**
 			 * Max Tokens
 			 * @default 1024
@@ -3282,6 +3282,11 @@ export interface components {
 			/** Loaded */
 			loaded?: boolean | null;
 			/**
+			 * Tools
+			 * @default false
+			 */
+			tools: boolean;
+			/**
 			 * Retired
 			 * @default false
 			 */
@@ -3595,19 +3600,6 @@ export interface components {
 			taken_from: unknown;
 			/** Changed */
 			changed: boolean;
-		};
-		/**
-		 * Message
-		 * @description One turn of a conversation.
-		 */
-		Message: {
-			/**
-			 * Role
-			 * @enum {string}
-			 */
-			role: "system" | "user" | "assistant";
-			/** Text */
-			text: string;
 		};
 		/**
 		 * ModelIn
@@ -4660,6 +4652,19 @@ export interface components {
 			matches: string[];
 			/** Problem */
 			problem: string | null;
+		};
+		/**
+		 * TextIn
+		 * @description One turn of text; tool calls are the assistant's, never sent from here.
+		 */
+		TextIn: {
+			/**
+			 * Role
+			 * @enum {string}
+			 */
+			role: "system" | "user" | "assistant";
+			/** Text */
+			text: string;
 		};
 		/**
 		 * TokenOut
