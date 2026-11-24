@@ -86,6 +86,8 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
             seen["case"] = await graph.count_records(AIRPORT.label, "code", search=Search(keys=["city"], text="ERL"))
             seen["edges"] = await graph.edge_counts(COUNTRY.label, "iso", "DE")
             seen["on"] = await graph.count_edges(AIRPORT.label, "code", ["BER", "MUC", "NOPE"])
+            seen["into_de"] = await graph.edges_on(IN, AIRPORT, COUNTRY, ["DE"], "target")
+            seen["from_ber"] = await graph.edges_on(IN, AIRPORT, COUNTRY, ["BER", "NOPE"], "source")
 
             await graph.update_nodes(AIRPORT.label, "code", [NodeUpdate(key="TXL", set={"runways": 2}, unset=["city"])])
             await graph.update_edges(IN, AIRPORT, COUNTRY, [EdgeRow(source="BER", target="DE", set={"since": 2020})])
@@ -108,6 +110,12 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
     assert seen["found"] == ["BER", "TXL"] and seen["found_count"] == 2 and seen["case"] == 0
     assert seen["edges"] == [EdgeCount(type=IN, direction="in", other=AIRPORT.label, count=3)]
     assert seen["on"] == 2
+    assert [(e.source, e.target, e.values) for e in seen["into_de"]] == [
+        ("BER", "DE", {"since": 1990}),
+        ("MUC", "DE", {"since": 1990}),
+        ("TXL", "DE", {"since": 1990}),
+    ]
+    assert [(e.source, e.target) for e in seen["from_ber"]] == [("BER", "DE")]
     assert list(seen["held"]) == ["TXL"] and seen["held"]["TXL"]["runways"] == 2
     assert "city" not in seen["held"]["TXL"]
     assert seen["joined"] == {("BER", "DE"): {"since": 2020}}

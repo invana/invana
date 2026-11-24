@@ -7,7 +7,7 @@ whose ids are not numbers or strings overrides ``parse_id``.
 
 import asyncio
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
 from gremlin_python.driver.protocol import GremlinServerError
@@ -459,6 +459,33 @@ class GremlinConnector(GraphConnector):
 
         found = {(f["s"], f["t"]): {str(k): plain(v) for k, v in f["v"].items()} for f in await self.run(read)}
         return {pair: values for pair, values in found.items() if pair in wanted}
+
+    async def edges_on(
+        self, type_: str, source: End, target: End, values: list[Any], side: Literal["source", "target"]
+    ) -> list[EdgeRow]:
+        if not values:
+            return []
+
+        def read(g: GraphTraversalSource) -> list[dict[str, Any]]:
+            if side == "source":
+                on = g.V().has_label(source.label).has(source.key, P.within(*values)).out_e(type_)
+                edges = on.where(__.in_v().has_label(target.label))
+            else:
+                on = g.V().has_label(target.label).has(target.key, P.within(*values)).in_e(type_)
+                edges = on.where(__.out_v().has_label(source.label))
+            return (
+                edges.project("s", "t", "v")
+                .by(__.out_v().values(source.key))
+                .by(__.in_v().values(target.key))
+                .by(__.value_map())
+                .to_list()
+            )
+
+        found = [
+            EdgeRow(source=f["s"], target=f["t"], values={str(k): plain(v) for k, v in f["v"].items()})
+            for f in await self.run(read)
+        ]
+        return sorted(found, key=lambda row: (row.source, row.target))
 
     async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
         if not values:

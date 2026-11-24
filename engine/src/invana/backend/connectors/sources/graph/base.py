@@ -524,6 +524,16 @@ class GraphConnector(Connector):
 
     @tool(READ_RECORDS)
     @abstractmethod
+    async def edges_on(
+        self, type_: str, source: End, target: End, values: list[Any], side: Literal["source", "target"]
+    ) -> list[EdgeRow]:
+        """Every ``type_`` edge whose ``side`` end holds one of ``values`` as its key, in (source, target) order.
+
+        Each is an ``EdgeRow``: both ends' key values, and every stored property as ``values``.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
     async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
         """How many edges are on the nodes of ``label`` holding those key values, each edge once."""
 

@@ -6,7 +6,7 @@ portable Cypher; a vendor subclass replaces what its database does faster, as
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncDriver, AsyncGraphDatabase
 from neo4j.exceptions import Neo4jError, ServiceUnavailable, SessionExpired
@@ -354,6 +354,20 @@ class CypherConnector(GraphConnector):
             rows=[{"source": s, "target": t} for s, t in pairs],
         )
         return {(r["s"], r["t"]): plain(dict(r["e"])) for r in records}
+
+    async def edges_on(
+        self, type_: str, source: End, target: End, values: list[Any], side: Literal["source", "target"]
+    ) -> list[EdgeRow]:
+        if not values:
+            return []
+        on, key = ("a", source.key) if side == "source" else ("b", target.key)
+        records = await self.run(
+            f"MATCH (a:{quote(source.label)})-[e:{quote(type_)}]->(b:{quote(target.label)}) "
+            f"WHERE {on}.{quote(key)} IN $values "
+            f"RETURN a.{quote(source.key)} AS s, b.{quote(target.key)} AS t, e ORDER BY s, t",
+            values=values,
+        )
+        return [EdgeRow(source=r["s"], target=r["t"], values=plain(dict(r["e"]))) for r in records]
 
     async def count_edges(self, label: str, key: str, values: list[Any]) -> int:
         if not values:
