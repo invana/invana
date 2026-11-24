@@ -11,6 +11,11 @@ export function shown(value: unknown): string {
 	return String(value);
 }
 
+/** A count with its noun: `1 value`, `3 values`. */
+export function counted(n: number, one: string, many = `${one}s`): string {
+	return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
 /** A moment as a reader says it: `Today 10:02`, `Yesterday 17:12`, or the date. */
 export function when(iso: string | null | undefined): string {
 	if (!iso) return "—";

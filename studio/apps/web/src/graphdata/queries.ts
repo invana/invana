@@ -1,6 +1,7 @@
 /**
  * Graph Data through the engine: a type's records, one record and its history,
- * and the loads that write them, with Upload's steps and Undo.
+ * and the loads that write them, with Upload's steps, Fix values, Add by hand
+ * and Undo.
  *
  * Every number shown comes from the engine; a running load is polled until it
  * settles. Every call throws the engine's problem body on failure; show it with
@@ -10,6 +11,7 @@ import type { components } from "@invana-studio/api-client";
 import {
 	keepPreviousData,
 	useMutation,
+	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
@@ -29,6 +31,7 @@ export type TypeCount = S["TypeCount"];
 export type ChangeRow = S["ChangeRow"];
 export type RefusalRow = S["RefusalRow"];
 export type StorageInfo = S["StorageOut"];
+export type HandRow = S["HandRow"];
 
 const POLL_MS = 1000;
 
@@ -119,6 +122,27 @@ export function useRecord(
 					},
 				),
 			),
+	});
+}
+
+/** Several records by key, each read as `useRecord` reads it; for Fix values on picked rows. */
+export function useRecordsByKey(
+	graph: string,
+	model: string,
+	type: string,
+	keys: string[],
+) {
+	return useQueries({
+		queries: keys.map((key) => ({
+			queryKey: dataKeys.record(graph, model, type, key),
+			queryFn: () =>
+				unwrap(
+					api.GET(
+						"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}",
+						{ params: { path: { graph, model, type, key } } },
+					),
+				),
+		})),
 	});
 }
 
@@ -290,6 +314,42 @@ export function useUpload(graph: string) {
 					bodySerializer: (body: unknown) => body as BodyInit,
 					headers: { "Content-Type": "application/octet-stream" },
 				}),
+			),
+	});
+}
+
+// ── by hand ─────────────────────────────────────────────────────────────────
+
+/** A draft load of rows typed by hand: `fix` updates records that exist, `add` creates new ones. */
+export function useHandLoad(graph: string, how: "fix" | "add") {
+	return useMutation({
+		mutationFn: ({
+			model,
+			type,
+			rows,
+			note,
+		}: {
+			model: string;
+			type: string;
+			rows: HandRow[];
+			note?: string;
+		}) =>
+			unwrap(
+				how === "fix"
+					? api.POST(
+							"/api/graphs/{graph}/models/{model}/types/{type}/records/fix",
+							{
+								params: { path: { graph, model, type } },
+								body: { rows, note: note || null },
+							},
+						)
+					: api.POST(
+							"/api/graphs/{graph}/models/{model}/types/{type}/records/add",
+							{
+								params: { path: { graph, model, type } },
+								body: { rows, note: note || null },
+							},
+						),
 			),
 	});
 }

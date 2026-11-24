@@ -38,7 +38,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { modelPaths } from "@/model/paths";
 import { shown, when } from "./format";
-import { LoadStateText } from "./LoadsPage";
+import { FROM_A_SOURCE, LoadStateText } from "./LoadsPage";
 import {
 	download,
 	type LoadView,
@@ -59,6 +59,10 @@ const CODES: Record<string, string> = {
 	"value.max": "a value is above its maximum",
 	"value.unique": "a unique value is held by another record",
 	"edge.no_endpoint": "an end names no record",
+	"row.no_record": "no record has the key",
+	"row.key_held": "a record holds the key already",
+	"row.key_fixed": "the key would change",
+	"value.changed_since": "a value changed since it was shown",
 };
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
@@ -364,7 +368,7 @@ export function LoadPage() {
 						<Download /> The file
 					</Button>
 				)}
-				{load.refused > 0 && (
+				{load.refused > 0 && FROM_A_SOURCE.has(load.how) && (
 					<Button
 						size="sm"
 						variant="outline"
@@ -392,6 +396,12 @@ export function LoadPage() {
 				)}
 			</div>
 
+			{load.note && (
+				<p className="text-muted-foreground">
+					<span className="font-semibold text-foreground">Why: </span>
+					{load.note}
+				</p>
+			)}
 			{load.error && (
 				<p role="alert" className="text-destructive">
 					Stopped: {load.error}. What it wrote before is logged, and Undo can
@@ -435,8 +445,9 @@ export function LoadPage() {
 								</div>
 							))}
 							<span className="text-muted-foreground text-sm">
-								Fix them in the file and load it again; rows already written
-								match by their key and are left alone.
+								{FROM_A_SOURCE.has(load.how)
+									? "Fix them in the file and load it again; rows already written match by their key and are left alone."
+									: "Type them again; what was written is left as it is."}
 							</span>
 						</Panel>
 					)}

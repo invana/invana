@@ -2,10 +2,12 @@
  * One record, read inside the default World: its values, each with its range
  * and the load that last wrote it; its edges, counted by the engine per type
  * and direction; and its history, load by load. Guardrails apply: a masked
- * value reads as •••, one that never leaves is not shown.
+ * value reads as •••, one that never leaves is not shown. Fix values opens
+ * its form; once the fix settles, the values and history read again.
  */
 import {
 	Badge,
+	Button,
 	Spinner,
 	StatusDot,
 	Table,
@@ -20,10 +22,14 @@ import {
 	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { useRole } from "@invana-studio/auth";
+import { Pencil } from "lucide-react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { hueOf } from "@/model/board";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
+import { FixDialog } from "./FixDialog";
 import { shown, when } from "./format";
 import { type RecordEvent, useRecord, useRecordHistory } from "./queries";
 
@@ -41,6 +47,8 @@ export function RecordPage() {
 	const { graph = "", model = "", type = "", key = "" } = useParams();
 	const record = useRecord(graph, model, type, key);
 	const history = useRecordHistory(graph, model, type, key);
+	const { canModel } = useRole();
+	const [fixing, setFixing] = useState(false);
 	const info = useModel(graph, model).data;
 	const data = record.data;
 	const name = data?.values.find((v) => v.property === "name")?.value;
@@ -65,7 +73,21 @@ export function RecordPage() {
 				<Link className="text-sm" to={modelPaths.records(graph, model, type)}>
 					All {type} records
 				</Link>
+				{canModel && data && (
+					<Button size="sm" onClick={() => setFixing(true)}>
+						<Pencil /> Fix values
+					</Button>
+				)}
 			</div>
+			{fixing && (
+				<FixDialog
+					graph={graph}
+					model={model}
+					type={type}
+					keys={[key]}
+					onClose={() => setFixing(false)}
+				/>
+			)}
 
 			{record.isPending && <Spinner />}
 			{record.isError && (

@@ -2,10 +2,13 @@
  * Model › Graph Data on a throwaway Graph over the test Neo4j
  * (`docker compose --profile test up -d`): an admin uploads a CSV into a type
  * from its records, sees the preview with the refused row, writes it, opens
- * the load, and undoes it. Uploads go to the storage the dev engine has picked
- * (the bundled `invana-storage` by default); with none picked the spec is
- * skipped, as picking one would change the dev install. The Graph, its
- * connection and the type's constraint are removed afterwards.
+ * the load, and undoes it; then adds two records by hand, fixes one from its
+ * page and sees the fix in its history, and fixes both from the picked rows.
+ * Uploads go to the storage the dev engine has picked (the bundled
+ * `invana-storage` by default); with none picked the upload test is skipped,
+ * as picking one would change the dev install. Every load is undone, newest
+ * first, and the Graph, its connection and the type's constraint are removed
+ * afterwards.
  */
 import {
 	type APIRequestContext,
@@ -83,7 +86,22 @@ test.beforeAll(async () => {
 	await ok(api.post(`${models}/${MODEL}/publish`, { data: {} }));
 });
 
+/** Undo every load that is not an undo, newest first, so the test Neo4j keeps no records. */
+async function undoAll() {
+	const loads = `/api/graphs/${GRAPH}/loads`;
+	const { loads: all } = await ok(api.get(loads));
+	for (const load of all) {
+		if (load.how === "undo" || !["written", "partly"].includes(load.state))
+			continue;
+		const undo = await ok(api.post(`${loads}/${load.id}/undo`));
+		await expect
+			.poll(async () => (await ok(api.get(`${loads}/${undo.id}`))).state)
+			.not.toBe("running");
+	}
+}
+
 test.afterAll(async () => {
+	await undoAll();
 	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
 	// Publish a version without the type, so its constraint leaves the test Neo4j too.
 	await ok(api.post(`${model}/draft`));
@@ -135,4 +153,51 @@ test("an admin uploads a CSV into a type, previews, writes, opens the load and u
 
 	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}`);
 	await expect(page.getByText(`No ${TYPE} records yet`)).toBeVisible();
+});
+
+test("an admin adds records by hand, fixes one from its page and both from the picked rows", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}`);
+	await page.getByRole("button", { name: "Add by hand" }).click();
+	const add = page.getByRole("dialog");
+	await add.getByLabel(/^tail/).fill("G-HAND");
+	await add.getByLabel(/^model/).fill("A320");
+	await add.getByRole("button", { name: "Add another record" }).click();
+	await add
+		.getByRole("region", { name: "Record 2" })
+		.getByLabel(/^tail/)
+		.fill("G-PICK");
+	await add.getByRole("button", { name: "Preview", exact: true }).click();
+	await expect(add.getByText("To add")).toBeVisible();
+	await add.getByRole("button", { name: "Add 2 records" }).click();
+	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/model/loads/`));
+	await expect(page.getByText("Added by hand · 2 records")).toBeVisible();
+
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}/G-HAND`);
+	await page.getByRole("button", { name: "Fix values" }).click();
+	const fix = page.getByRole("dialog");
+	await fix.getByLabel("New model").fill("A321neo");
+	await fix.getByLabel(/Why/).fill("Re-engined");
+	await fix.getByRole("button", { name: "Preview", exact: true }).click();
+	await expect(fix.getByText("Records fixed")).toBeVisible();
+	await fix.getByRole("button", { name: "Write 1 value" }).click();
+	await expect(fix).toBeHidden();
+	await page.getByRole("tab", { name: "History" }).click();
+	await expect(page.getByText("model A320 → A321neo")).toBeVisible();
+
+	await page.goto(`/g/${GRAPH}/model/records/${MODEL}/${TYPE}`);
+	await page.getByRole("checkbox", { name: "Pick G-HAND" }).click();
+	await page.getByRole("checkbox", { name: "Pick G-PICK" }).click();
+	const bar = page.getByRole("region", { name: "Picked rows" });
+	await expect(bar).toContainText("2 picked");
+	await bar.getByRole("button", { name: "Fix values" }).click();
+	const many = page.getByRole("dialog");
+	await expect(many).toContainText(`Fix values of 2 ${TYPE} records`);
+	await many.getByLabel("New model").fill("B747");
+	await many.getByRole("button", { name: "Preview", exact: true }).click();
+	await many.getByRole("button", { name: "Write 2 values" }).click();
+	await expect(many).toBeHidden();
+	await expect(page.getByRole("cell", { name: "B747" })).toHaveCount(2);
 });

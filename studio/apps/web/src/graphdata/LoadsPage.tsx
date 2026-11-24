@@ -2,7 +2,8 @@
  * Every load into the Graph's models, newest first: the tiles for the last
  * seven days (the engine's summary), the loads filtered by the model they wrote
  * into or their state (the tree column sets both), and per row its counts, its
- * state and Refused rows. Upload a file opens Upload.
+ * state and Refused rows. Upload a file opens Upload; Add by hand opens its
+ * forms.
  */
 import {
 	Badge,
@@ -21,10 +22,11 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
-import { ChevronRight, Download, Upload } from "lucide-react";
+import { ChevronRight, Download, Pencil, Upload } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { modelPaths } from "@/model/paths";
+import { AddDialog } from "./AddDialog";
 import { when } from "./format";
 import {
 	download,
@@ -39,9 +41,14 @@ import { UploadDialog } from "./UploadDialog";
 const HOW: Record<LoadView["how"], string> = {
 	upload: "Upload",
 	connection: "From a connection",
-	hand: "Added by hand",
+	fix: "Fixed by hand",
+	add: "Added by hand",
+	merge: "Merge",
 	undo: "Undo",
 };
+
+/** Loads that read rows from a file or a dataset, so their refused rows download as CSV. */
+export const FROM_A_SOURCE = new Set<LoadView["how"]>(["upload", "connection"]);
 
 /** A load's state as a dot and its words, with progress while it runs. */
 export function LoadStateText({ load }: { load: LoadView }) {
@@ -67,6 +74,7 @@ export function LoadsPage() {
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
 	const [uploading, setUploading] = useState(false);
+	const [adding, setAdding] = useState(false);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
 	const summary = useLoadsSummary(graph).data;
 
@@ -81,9 +89,14 @@ export function LoadsPage() {
 					</p>
 				</div>
 				{canModel && (
-					<Button size="sm" onClick={() => setUploading(true)}>
-						<Upload /> Upload a file
-					</Button>
+					<>
+						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+							<Pencil /> Add by hand
+						</Button>
+						<Button size="sm" onClick={() => setUploading(true)}>
+							<Upload /> Upload a file
+						</Button>
+					</>
 				)}
 			</div>
 			{summary && (
@@ -184,7 +197,7 @@ export function LoadsPage() {
 										<LoadStateText load={l} />
 									</TableCell>
 									<TableCell className="text-right">
-										{l.refused > 0 && (
+										{l.refused > 0 && FROM_A_SOURCE.has(l.how) && (
 											<Button
 												size="xs"
 												variant="ghost"
@@ -232,6 +245,7 @@ export function LoadsPage() {
 			{uploading && (
 				<UploadDialog graph={graph} onClose={() => setUploading(false)} />
 			)}
+			{adding && <AddDialog graph={graph} onClose={() => setAdding(false)} />}
 		</div>
 	);
 }
