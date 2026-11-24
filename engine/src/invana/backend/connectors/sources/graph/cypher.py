@@ -38,6 +38,7 @@ from invana.backend.connectors.sources.graph.base import (
     Node,
     NodeUpdate,
     Scope,
+    Search,
     Subgraph,
     ValueProfile,
     ValueRule,
@@ -273,11 +274,20 @@ class CypherConnector(GraphConnector):
     # ── records: by their key, in batches of one UNWIND each ──
 
     def _records(
-        self, label: str, key: str, where: dict[str, Any] | None, scope: Scope | None, params: dict[str, Any]
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None,
+        scope: Scope | None,
+        params: dict[str, Any],
+        search: Search | None = None,
     ) -> str | None:
         """``MATCH … WHERE …`` for the ``label`` nodes holding ``key``; ``None`` when ``scope`` leaves the label out."""
         conditions = [f"n.{quote(key)} IS NOT NULL"]
         conditions += [f"n.{quote(prop)} = {bind(params, value)}" for prop, value in (where or {}).items()]
+        if search is not None and search.keys:
+            text = bind(params, search.text)
+            conditions.append("(" + " OR ".join(f"n.{quote(k)} CONTAINS {text}" for k in search.keys) + ")")
         if scope is not None:
             rule = scope.node_rule(label)
             if rule is None:
@@ -295,9 +305,10 @@ class CypherConnector(GraphConnector):
         before: Any = None,
         limit: int = 25,
         scope: Scope | None = None,
+        search: Search | None = None,
     ) -> list[Node]:
         params: dict[str, Any] = {}
-        match = self._records(label, key, where, scope, params)
+        match = self._records(label, key, where, scope, params, search)
         if match is None:
             return []
         value, order = f"n.{quote(key)}", "ASC"
@@ -311,10 +322,16 @@ class CypherConnector(GraphConnector):
         return nodes[::-1] if order == "DESC" else nodes
 
     async def count_records(
-        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        scope: Scope | None = None,
+        search: Search | None = None,
     ) -> int:
         params: dict[str, Any] = {}
-        match = self._records(label, key, where, scope, params)
+        match = self._records(label, key, where, scope, params, search)
         if match is None:
             return 0
         records = await self.run(f"{match} RETURN count(n) AS c", **params)

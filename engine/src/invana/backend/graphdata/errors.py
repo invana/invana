@@ -86,3 +86,10 @@ class AlreadyUndone(Conflict):
 
     code = "load.already_undone"
     title = "Already undone"
+
+
+class RecordNotFound(NotFound):
+    """No such record of the type, or none the World shows."""
+
+    code = "record.not_found"
+    title = "No such record"

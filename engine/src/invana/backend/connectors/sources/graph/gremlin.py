@@ -40,6 +40,7 @@ from invana.backend.connectors.sources.graph.base import (
     NodeUpdate,
     Scope,
     ScopeRule,
+    Search,
     Subgraph,
     ValueProfile,
     ValueRule,
@@ -366,7 +367,13 @@ class GremlinConnector(GraphConnector):
     # ── records: by their key; a write sends up to BATCH rows in one traversal ──
 
     def _records(
-        self, g: GraphTraversalSource, label: str, key: str, where: dict[str, Any] | None, scope: Scope | None
+        self,
+        g: GraphTraversalSource,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None,
+        scope: Scope | None,
+        search: Search | None = None,
     ) -> GraphTraversal | None:
         """The ``label`` nodes holding ``key`` and every ``where`` value; ``None`` when ``scope`` leaves it out."""
         if scope is not None and scope.node_rule(label) is None:
@@ -374,6 +381,8 @@ class GremlinConnector(GraphConnector):
         t = scoped(g, scope).V().has_label(label).has(key)
         for name, value in (where or {}).items():
             t = t.has(name, value)
+        if search is not None and search.keys:
+            t = t.or_(*(__.has(k, TextP.containing(search.text)) for k in search.keys))
         return t
 
     async def list_records(
@@ -386,9 +395,10 @@ class GremlinConnector(GraphConnector):
         before: Any = None,
         limit: int = 25,
         scope: Scope | None = None,
+        search: Search | None = None,
     ) -> list[Node]:
         def read(g: GraphTraversalSource) -> list[Node]:
-            t = self._records(g, label, key, where, scope)
+            t = self._records(g, label, key, where, scope, search)
             if t is None:
                 return []
             order = Order.asc
@@ -403,10 +413,16 @@ class GremlinConnector(GraphConnector):
         return await self.run(read)
 
     async def count_records(
-        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        scope: Scope | None = None,
+        search: Search | None = None,
     ) -> int:
         def read(g: GraphTraversalSource) -> int:
-            t = self._records(g, label, key, where, scope)
+            t = self._records(g, label, key, where, scope, search)
             return 0 if t is None else t.count().next()
 
         return await self.run(read)

@@ -24,3 +24,4 @@ LOAD_DATA = Feature(
     "load_data", "Load data into a model", (READ_RECORDS, READ_ROWS), per_run=(CREATE_RECORDS, UPDATE_RECORDS)
 )
 UNDO_LOAD = Feature("undo_load", "Undo a load", (READ_RECORDS,), per_run=(DELETE_RECORDS, UPDATE_RECORDS))
+RECORDS = Feature("records", "Read a model's records", (READ_RECORDS,))

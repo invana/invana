@@ -328,6 +328,13 @@ class EdgeRow(BaseModel):
     unset: list[str] = []  # for update
 
 
+class Search(BaseModel):
+    """Text that any one of ``keys`` contains, as written (case-sensitive), on string values."""
+
+    keys: list[str]
+    text: str
+
+
 class Deleted(BaseModel):
     """What a delete removed."""
 
@@ -479,17 +486,24 @@ class GraphConnector(Connector):
         before: Any = None,
         limit: int = 25,
         scope: Scope | None = None,
+        search: Search | None = None,
     ) -> list[Node]:
         """Up to ``limit`` nodes of ``label`` holding ``key``, in ``key`` order, after or before a key value.
 
-        ``where`` is property → value, every one equal. ``before`` returns the page that ends just before it,
-        still in ascending order.
+        ``where`` is property → value, every one equal; ``search`` is text one of its keys contains.
+        ``before`` returns the page that ends just before it, still in ascending order.
         """
 
     @tool(READ_RECORDS)
     @abstractmethod
     async def count_records(
-        self, label: str, key: str, where: dict[str, Any] | None = None, *, scope: Scope | None = None
+        self,
+        label: str,
+        key: str,
+        where: dict[str, Any] | None = None,
+        *,
+        scope: Scope | None = None,
+        search: Search | None = None,
     ) -> int:
         """How many nodes ``list_records`` pages over; exact, counted in the database."""
 
