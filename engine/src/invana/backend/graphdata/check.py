@@ -21,9 +21,9 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from invana.backend.graphdata.errors import MappingInvalid, NoKeyColumn, RangeUnsupported
 from invana.backend.graphdata.loads import TypeKind
@@ -41,7 +41,7 @@ class Mapping(BaseModel):
     columns: dict[str, str | None] = {}  # column → property name, or null: not loaded
     source: str | None = None  # an edge type: the column holding its source's key
     target: str | None = None  # an edge type: the column holding its target's key
-    points: dict[str, tuple[str, str]] = {}  # a point property → its (lat, lon) columns
+    points: dict[str, Annotated[list[str], Field(min_length=2, max_length=2)]] = {}  # a point → its lat, lon columns
 
 
 class Refusal(BaseModel):

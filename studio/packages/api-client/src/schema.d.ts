@@ -1603,6 +1603,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/loads/counts": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Counts
+		 * @description How many loads the Graph has: in all, per model and per state.
+		 */
+		get: operations["counts_api_graphs__graph__loads_counts_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/loads/{load_id}": {
 		parameters: {
 			query?: never;
@@ -1785,6 +1805,26 @@ export interface paths {
 		 * @description Start undoing the load; it answers at once with the undo load, ``running``.
 		 */
 		post: operations["undo_api_graphs__graph__loads__load_id__undo_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/records/counts": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Record Totals
+		 * @description How many records each node type holds inside ``world``, for the Records tree.
+		 */
+		get: operations["record_totals_api_graphs__graph__records_counts_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -2046,6 +2086,28 @@ export interface components {
 			| "files"
 			| "tools"
 			| "llm-provider";
+		/**
+		 * Change
+		 * @description One difference between two versions.
+		 */
+		Change: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "added" | "changed" | "removed";
+			/**
+			 * Target
+			 * @enum {string}
+			 */
+			target: "node_type" | "edge_type" | "property";
+			/** Where */
+			where: string;
+			/** Before */
+			before?: string | null;
+			/** After */
+			after?: string | null;
+		};
 		/**
 		 * ChangeRow
 		 * @description One value a load wrote, with the value before it and the later write that replaced it, if any.
@@ -2381,7 +2443,7 @@ export interface components {
 			/** Number */
 			number: number;
 			/** Staged */
-			staged: components["schemas"]["invana__backend__ontology__models__diff__Change"][];
+			staged: components["schemas"]["Change"][];
 			/** Issues */
 			issues: components["schemas"]["Issue"][];
 			indexes: components["schemas"]["IndexPlan"];
@@ -3044,10 +3106,61 @@ export interface components {
 			mapping?: components["schemas"]["Mapping"] | null;
 		};
 		/**
-		 * LoadOut
+		 * LoadPreview
+		 * @description What a load would write; nothing is written.
+		 */
+		LoadPreview: {
+			/** Rows */
+			rows: number;
+			/** Created */
+			created: number;
+			/** Updated */
+			updated: number;
+			/** Written */
+			written: number;
+			/** Unchanged */
+			unchanged: number;
+			/** Values Changed */
+			values_changed: number;
+			/** Refused */
+			refused: number;
+			/** Columns */
+			columns: components["schemas"]["ColumnFit"][];
+			/** Refusals */
+			refusals: components["schemas"]["invana__backend__graphdata__check__Refusal"][];
+		};
+		/**
+		 * LoadRef
+		 * @description The load behind a value or a record: what it was, who ran it and when.
+		 */
+		LoadRef: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			how: components["schemas"]["How"];
+			/** Source */
+			source: string;
+			/** By */
+			by: string | null;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+		};
+		/**
+		 * LoadState
+		 * @description Where a load is in its life.
+		 * @enum {string}
+		 */
+		LoadState: "draft" | "running" | "written" | "partly" | "failed" | "undone";
+		/**
+		 * LoadView
 		 * @description A load: what it reads, where it writes, how far it got and what it did.
 		 */
-		LoadOut: {
+		LoadView: {
 			/**
 			 * Id
 			 * Format: uuid
@@ -3108,6 +3221,14 @@ export interface components {
 			error: string | null;
 			/** By */
 			by: string | null;
+			/** Written */
+			written: number;
+			/** Changes */
+			changes: number;
+			/** Refused By Code */
+			refused_by_code: {
+				[key: string]: number;
+			};
 			/**
 			 * Created At
 			 * Format: date-time
@@ -3119,61 +3240,28 @@ export interface components {
 			finished_at: string | null;
 		};
 		/**
-		 * LoadPreview
-		 * @description What a load would write; nothing is written.
+		 * LoadsCounts
+		 * @description How many loads a Graph has: in all, per model by name, and per state.
 		 */
-		LoadPreview: {
-			/** Rows */
-			rows: number;
-			/** Created */
-			created: number;
-			/** Updated */
-			updated: number;
-			/** Unchanged */
-			unchanged: number;
-			/** Values Changed */
-			values_changed: number;
-			/** Refused */
-			refused: number;
-			/** Columns */
-			columns: components["schemas"]["ColumnFit"][];
-			/** Refusals */
-			refusals: components["schemas"]["invana__backend__graphdata__check__Refusal"][];
+		LoadsCounts: {
+			/** Total */
+			total: number;
+			/** By Model */
+			by_model: {
+				[key: string]: number;
+			};
+			/** By State */
+			by_state: {
+				[key: string]: number;
+			};
 		};
-		/**
-		 * LoadRef
-		 * @description The load behind a value or a record: what it was, who ran it and when.
-		 */
-		LoadRef: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			how: components["schemas"]["How"];
-			/** Source */
-			source: string;
-			/** By */
-			by: string | null;
-			/**
-			 * At
-			 * Format: date-time
-			 */
-			at: string;
-		};
-		/**
-		 * LoadState
-		 * @description Where a load is in its life.
-		 * @enum {string}
-		 */
-		LoadState: "draft" | "running" | "written" | "partly" | "failed" | "undone";
 		/**
 		 * LoadsPage
 		 * @description A page of loads, newest first.
 		 */
 		LoadsPage: {
 			/** Loads */
-			loads: components["schemas"]["LoadOut"][];
+			loads: components["schemas"]["LoadView"][];
 			/** Next */
 			next: string | null;
 		};
@@ -3216,7 +3304,7 @@ export interface components {
 			 * @default {}
 			 */
 			points: {
-				[key: string]: [string, string];
+				[key: string]: string[];
 			};
 		};
 		/**
@@ -3762,6 +3850,18 @@ export interface components {
 			edges: components["schemas"]["RecordEdges"][];
 		};
 		/**
+		 * RecordChange
+		 * @description One value a load changed on the record.
+		 */
+		RecordChange: {
+			/** Property */
+			property: string;
+			/** Before */
+			before: unknown;
+			/** After */
+			after: unknown;
+		};
+		/**
 		 * RecordEdges
 		 * @description How many edges of one type a record has in one direction, by model names.
 		 */
@@ -3785,7 +3885,7 @@ export interface components {
 			load: components["schemas"]["LoadRef"];
 			kind: components["schemas"]["RecordKind"];
 			/** Changes */
-			changes: components["schemas"]["invana__backend__graphdata__records__Change"][];
+			changes: components["schemas"]["RecordChange"][];
 		};
 		/**
 		 * RecordKind
@@ -4407,6 +4507,18 @@ export interface components {
 			changed: components["schemas"]["ToolsChanged"] | null;
 		};
 		/**
+		 * TypeCount
+		 * @description How many records a node type holds inside a World.
+		 */
+		TypeCount: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/** Count */
+			count: number;
+		};
+		/**
 		 * TypeFields
 		 * @description Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered.
 		 */
@@ -4784,40 +4896,6 @@ export interface components {
 			values: {
 				[key: string]: unknown;
 			};
-		};
-		/**
-		 * Change
-		 * @description One value a load changed on the record.
-		 */
-		invana__backend__graphdata__records__Change: {
-			/** Property */
-			property: string;
-			/** Before */
-			before: unknown;
-			/** After */
-			after: unknown;
-		};
-		/**
-		 * Change
-		 * @description One difference between two versions.
-		 */
-		invana__backend__ontology__models__diff__Change: {
-			/**
-			 * Kind
-			 * @enum {string}
-			 */
-			kind: "added" | "changed" | "removed";
-			/**
-			 * Target
-			 * @enum {string}
-			 */
-			target: "node_type" | "edge_type" | "property";
-			/** Where */
-			where: string;
-			/** Before */
-			before?: string | null;
-			/** After */
-			after?: string | null;
 		};
 	};
 	responses: never;
@@ -6660,7 +6738,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["invana__backend__ontology__models__diff__Change"][];
+					"application/json": components["schemas"]["Change"][];
 				};
 			};
 			/** @description Validation Error */
@@ -7907,7 +7985,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */
@@ -7981,7 +8059,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */
@@ -8028,6 +8106,37 @@ export interface operations {
 			};
 		};
 	};
+	counts_api_graphs__graph__loads_counts_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LoadsCounts"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	one_load_api_graphs__graph__loads__load_id__get: {
 		parameters: {
 			query?: never;
@@ -8046,7 +8155,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */
@@ -8112,7 +8221,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */
@@ -8176,7 +8285,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
 				};
 			};
 			/** @description Validation Error */
@@ -8373,7 +8482,40 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["LoadOut"];
+					"application/json": components["schemas"]["LoadView"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	record_totals_api_graphs__graph__records_counts_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TypeCount"][];
 				};
 			};
 			/** @description Validation Error */

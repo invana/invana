@@ -30,16 +30,27 @@ from invana.backend.graphdata.check import Mapping
 from invana.backend.graphdata.errors import TooLarge
 from invana.backend.graphdata.loads import (
     Load,
+    LoadsCounts,
     LoadsSummary,
     LoadState,
     RecordKind,
     get_load,
     list_loads,
     load_filters,
+    loads_counts,
     loads_summary,
 )
 from invana.backend.graphdata.log import ChangeRow, RefusalRow, load_changes, load_file, load_refusals, refusals_csv
-from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, get_record, list_records, record_history
+from invana.backend.graphdata.records import (
+    Record,
+    RecordEvent,
+    RecordPage,
+    TypeCount,
+    get_record,
+    list_records,
+    record_counts,
+    record_history,
+)
 from invana.backend.graphdata.run import (
     Acting,
     LoadPreview,
@@ -224,6 +235,13 @@ async def summary(
         return await loads_summary(session, g, since=since or utcnow() - timedelta(days=SUMMARY_DAYS))
 
 
+@router.get("/loads/counts")
+async def counts(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> LoadsCounts:
+    """How many loads the Graph has: in all, per model and per state."""
+    async with database.session() as session:
+        return await loads_counts(session, await get_graph(session, graph))
+
+
 @router.get("/loads/{load_id}")
 async def one_load(graph: str, load_id: uuid.UUID, _: CurrentPrincipal, database: DatabaseDep) -> LoadView:
     """One load, with its ``progress`` while it runs."""
@@ -384,6 +402,16 @@ def _where(where: list[str]) -> dict[str, str]:
             raise ValidationFailed(f"{pair!r} is not property:value.")
         found[name] = value
     return found
+
+
+@router.get("/records/counts")
+async def record_totals(
+    graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep, world: str | None = None
+) -> list[TypeCount]:
+    """How many records each node type holds inside ``world``, for the Records tree."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await record_counts(_acting(request, session, principal), g, world=world)
 
 
 @router.get("/models/{model}/types/{type}/records")

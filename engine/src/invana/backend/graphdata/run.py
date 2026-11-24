@@ -34,7 +34,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -122,6 +122,7 @@ class LoadPreview(BaseModel):
     rows: int
     created: int
     updated: int  # records with a value changed
+    written: int  # records it would create or update
     unchanged: int
     values_changed: int
     refused: int  # rows
@@ -161,6 +162,9 @@ class LoadView(BaseModel):
     undo_of: uuid.UUID | None
     error: str | None
     by: str | None  # the username of who made it
+    written: int  # records created or updated
+    changes: int  # values logged as changed, created records' values among them
+    refused_by_code: dict[str, int]  # refused rows by the code of their reasons
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -180,6 +184,21 @@ async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]
             content = await version_content(session, version)
             types = {t.key: t.name for t in [*content.node_types, *content.edge_types]}
             names[load.version_id] = (model.name, version.number, types)
+    ids = [x.id for x in loads]
+    changes = dict(
+        (
+            await session.execute(
+                select(LoadChange.load_id, func.count()).where(LoadChange.load_id.in_(ids)).group_by(LoadChange.load_id)
+            )
+        ).all()
+    )
+    refused: dict[uuid.UUID, dict[str, int]] = {}
+    for load_id, code, rows in await session.execute(
+        select(LoadRefusal.load_id, LoadRefusal.code, func.count(func.distinct(LoadRefusal.row)))
+        .where(LoadRefusal.load_id.in_(ids))
+        .group_by(LoadRefusal.load_id, LoadRefusal.code)
+    ):
+        refused.setdefault(load_id, {})[code] = rows
     out = []
     for load in loads:
         model, number, types = names[load.version_id]
@@ -192,6 +211,9 @@ async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]
                     "version": number,
                     "mapping": Mapping.model_validate(load.mapping),
                     "by": users.get(load.created_by),
+                    "written": load.created + load.updated,
+                    "changes": changes.get(load.id, 0),
+                    "refused_by_code": refused.get(load.id, {}),
                 }
             )
         )
@@ -291,7 +313,7 @@ def suggest_mapping(target: Target, columns: list[str]) -> Mapping:
     lat = next((c for c in columns if _norm(c) in LAT and mapping.columns.get(c) is None), None)
     lon = next((c for c in columns if _norm(c) in LON and mapping.columns.get(c) is None), None)
     if len(points) == 1 and lat and lon:
-        mapping.points[points[0]] = (lat, lon)
+        mapping.points[points[0]] = [lat, lon]
     return mapping
 
 
@@ -640,6 +662,7 @@ class Tally:
             rows=self.rows,
             created=self.created,
             updated=self.updated,
+            written=self.created + self.updated,
             unchanged=self.unchanged,
             values_changed=self.values_changed,
             refused=self.refused,

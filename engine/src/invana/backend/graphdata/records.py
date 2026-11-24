@@ -71,6 +71,14 @@ class RecordPage(BaseModel):
     previous: Any | None  # the key to read before; null on the first page
 
 
+class TypeCount(BaseModel):
+    """How many records a node type holds inside a World."""
+
+    model: str
+    type: str
+    count: int
+
+
 class RecordValue(BaseModel):
     """One value of a record."""
 
@@ -109,7 +117,7 @@ class Record(BaseModel):
     edges: list[RecordEdges]
 
 
-class Change(BaseModel):
+class RecordChange(BaseModel):
     """One value a load changed on the record."""
 
     property: str
@@ -123,7 +131,7 @@ class RecordEvent(BaseModel):
     id: int  # the cursor to read older events after
     load: LoadRef
     kind: RecordKind
-    changes: list[Change]
+    changes: list[RecordChange]
 
 
 @dataclass(frozen=True)
@@ -414,7 +422,7 @@ async def _history(
     if after is not None:
         query = query.where(LoadRecord.id < after)
     records = list(await session.scalars(query.order_by(LoadRecord.id.desc()).limit(limit)))
-    changes: dict[uuid.UUID, list[Change]] = defaultdict(list)
+    changes: dict[uuid.UUID, list[RecordChange]] = defaultdict(list)
     for c in await session.scalars(
         select(LoadChange)
         .where(LoadChange.load_id.in_([r.load_id for r in records]), LoadChange.record_key == record_key)
@@ -423,7 +431,7 @@ async def _history(
         shown, before = _guarded(ws, t, c.property, c.before)
         if shown:
             changes[c.load_id].append(
-                Change(property=c.property, before=before, after=_guarded(ws, t, c.property, c.after)[1])
+                RecordChange(property=c.property, before=before, after=_guarded(ws, t, c.property, c.after)[1])
             )
     loads = await load_refs(session, {r.load_id for r in records})
     return [
@@ -431,3 +439,27 @@ async def _history(
         for r in records
         if r.load_id in loads
     ]
+
+
+async def record_counts(acting: Acting, graph: Graph, *, world: str | None = None) -> list[TypeCount]:
+    """How many records each node type the World sees holds, counted in the database, by model then type."""
+    connector = await guarded_graph(acting, graph.id)
+    return await _counts(acting, graph, connector, world=world)
+
+
+@feature(RECORDS)
+async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: str | None) -> list[TypeCount]:
+    ws = await world_scope(acting.session, graph, world)
+    ws.require_whole()
+    g = connector.within(ws.world.id if ws.world else None)
+    scope = ws.scope()
+    found = []
+    for model, content in ws.lens.models:
+        for shape in content.node_types:
+            scoped = ws.nodes.get(f"{model.name}.{shape.name}")
+            key = next((p for p in shape.properties if p.key), None)
+            if scoped is None or key is None:
+                continue
+            count = await g.count_records(scoped.db, key.db_key, scope=scope)
+            found.append(TypeCount(model=model.name, type=shape.name, count=count))
+    return found

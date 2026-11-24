@@ -11,4 +11,12 @@ export const modelPaths = {
 		`/g/${graph}/model/models/${model}${tab ? `?tab=${tab}` : ""}`,
 	type: (graph: string, model: string, key: string) =>
 		`/g/${graph}/model/models/${model}/types/${key}`,
+	records: (graph: string, model?: string, type?: string) =>
+		model && type
+			? `/g/${graph}/model/records/${model}/${type}`
+			: `/g/${graph}/model/records`,
+	record: (graph: string, model: string, type: string, key: string) =>
+		`/g/${graph}/model/records/${model}/${type}/${encodeURIComponent(key)}`,
+	loads: (graph: string) => `/g/${graph}/model/loads`,
+	load: (graph: string, id: string) => `/g/${graph}/model/loads/${id}`,
 };

@@ -4,7 +4,7 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views, the graph picker, + New model |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views (Records and Loads among them), the graph picker, + New model |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | every model › its node types, edge types and stitches |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
@@ -32,6 +32,8 @@ import {
 	Settings,
 	Share2,
 	ShieldCheck,
+	Table2,
+	Upload,
 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
@@ -70,7 +72,7 @@ function versionMeta(m: Pick<ModelInfo, "active" | "draft">) {
 	};
 }
 
-/** The Model views column: Global model, Models, Stitches, Worlds, Guardrails, Database; the graph picker; + New model. */
+/** The Model views column: Global model, Models, Records, Loads, Stitches, Worlds, Guardrails, Database; the graph picker; + New model. */
 export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
@@ -154,6 +156,19 @@ export function useModelNavVertical(): NavVerticalProps {
 						onClick: firstModel
 							? go(modelPaths.model(graph, firstModel.name))
 							: undefined,
+					},
+					{
+						key: "records",
+						name: "Records",
+						icon: Table2,
+						disabled: !firstModel,
+						onClick: go(modelPaths.records(graph)),
+					},
+					{
+						key: "loads",
+						name: "Loads",
+						icon: Upload,
+						onClick: go(modelPaths.loads(graph)),
 					},
 					{
 						key: "stitches",

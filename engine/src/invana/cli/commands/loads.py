@@ -79,7 +79,7 @@ def _mapped(
         lat, sep, lon = columns.partition(",")
         if not sep:
             raise ValidationFailed(f"{text!r} is not PROPERTY=LAT,LON.")
-        mapping.points[prop] = (lat.strip(), lon.strip())
+        mapping.points[prop] = [lat.strip(), lon.strip()]
     mapping.source = from_ or mapping.source
     mapping.target = to or mapping.target
     return mapping

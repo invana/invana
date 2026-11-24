@@ -53,6 +53,7 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     refused_csv = client.get(f"{GRAPH}/loads/{load['id']}/refusals.csv", headers=modeller)
     the_file = client.get(f"{GRAPH}/loads/{load['id']}/file", headers=modeller)
     records = client.get(f"{GRAPH}/models/Air/types/Airport/records", headers=modeller).json()
+    type_counts = client.get(f"{GRAPH}/records/counts", headers=modeller).json()
     ber = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER", headers=modeller).json()
     history = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER/history", headers=modeller).json()
     undo_preview = client.get(f"{GRAPH}/loads/{load['id']}/undo/preview", headers=modeller).json()
@@ -60,6 +61,7 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     undone = _settled(client, undoing.json()["id"], modeller)
     listed = client.get(f"{GRAPH}/loads", params={"model": "Air", "type": "Airport", "by": "sam"}, headers=modeller)
     tiles = client.get(f"{GRAPH}/loads/summary", headers=modeller).json()
+    load_counts = client.get(f"{GRAPH}/loads/counts", headers=modeller).json()
     after = client.get(f"{GRAPH}/loads/{load['id']}", headers=modeller).json()
 
     assert made.status_code == 201 and load["state"] == "draft" and load["by"] == "sam"
@@ -68,6 +70,7 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     assert (preview["created"], preview["refused"]) == (2, 1)
     assert started.status_code == 202 and started.json()["state"] == "running"
     assert (written["state"], written["created"], written["refused"]) == ("partly", 2, 1)
+    assert (written["written"], written["changes"], written["refused_by_code"]) == (2, 6, {"value.range": 1})
     assert [(c["record_key"], c["before"], c["after"]) for c in runways["changes"]] == [
         ("BER", None, 2),
         ("CDG", None, 4),
@@ -76,12 +79,14 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     assert refused_csv.text.splitlines()[0] == "code,name,runways,lat,lon,reason"
     assert refused_csv.text.splitlines()[1].startswith("XXX,Nowhere,two,,,")
     assert the_file.content == AIRPORTS
+    assert {(c["type"], c["count"]) for c in type_counts} == {("Airport", 2), ("Country", 0)}
     assert records["total"] == 2 and [r["key"] for r in records["records"]] == ["BER", "CDG"]
     assert "name" not in {v["property"] for v in ber["values"]}  # unmapped, so never written
     assert [e["kind"] for e in history] == ["created"]
     assert (undo_preview["removed"], undo_preview["restored"]) == (2, 0)
     assert undoing.status_code == 202 and (undone["state"], undone["removed"]) == ("written", 2)
     assert [x["how"] for x in listed.json()["loads"]] == ["undo", "upload"]
+    assert load_counts == {"total": 2, "by_model": {"Air": 2}, "by_state": {"written": 1, "undone": 1}}
     assert tiles["loads"] == 1 and tiles["rows_refused"] == 1 and after["state"] == "undone"
 
 

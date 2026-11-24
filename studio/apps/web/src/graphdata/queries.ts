@@ -1,0 +1,379 @@
+/**
+ * Graph Data through the engine: a type's records, one record and its history,
+ * and the loads that write them, with Upload's steps and Undo.
+ *
+ * Every number shown comes from the engine; a running load is polled until it
+ * settles. Every call throws the engine's problem body on failure; show it with
+ * `problemMessage`. Downloads go through the client, so they carry the session.
+ */
+import type { components } from "@invana-studio/api-client";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { api } from "@/app/session";
+
+type S = components["schemas"];
+export type LoadView = S["LoadView"];
+export type LoadState = S["LoadState"];
+export type Mapping = S["Mapping"];
+export type LoadPreview = S["LoadPreview"];
+export type PreviewRefusal = S["invana__backend__graphdata__check__Refusal"];
+export type UndoPreview = S["UndoPreview"];
+export type RecordPage = S["RecordPage"];
+export type RecordInfo = S["Record"];
+export type RecordEvent = S["RecordEvent"];
+export type TypeCount = S["TypeCount"];
+export type ChangeRow = S["ChangeRow"];
+export type RefusalRow = S["RefusalRow"];
+export type StorageInfo = S["StorageOut"];
+
+const POLL_MS = 1000;
+
+async function unwrap<T>(
+	call: Promise<{ data?: T; error?: unknown }>,
+): Promise<T> {
+	const { data, error } = await call;
+	if (error !== undefined) throw error;
+	return data as T;
+}
+
+export const dataKeys = {
+	all: (graph: string) => ["graphs", graph, "data"] as const,
+	counts: (graph: string) => ["graphs", graph, "data", "counts"] as const,
+	records: (graph: string, model: string, type: string, page: object) =>
+		["graphs", graph, "data", "records", model, type, page] as const,
+	record: (graph: string, model: string, type: string, key: string) =>
+		["graphs", graph, "data", "record", model, type, key] as const,
+	history: (graph: string, model: string, type: string, key: string) =>
+		["graphs", graph, "data", "history", model, type, key] as const,
+	loads: (graph: string) => ["graphs", graph, "data", "loads"] as const,
+	load: (graph: string, id: string) =>
+		["graphs", graph, "data", "loads", id] as const,
+	storage: ["storage"] as const,
+};
+
+const at = (graph: string) => ({ graph });
+const loadAt = (graph: string, id: string) => ({ graph, load_id: id });
+
+// ── records ─────────────────────────────────────────────────────────────────
+
+/** How many records each node type holds, counted by the engine. */
+export function useRecordCounts(graph: string) {
+	return useQuery({
+		queryKey: dataKeys.counts(graph),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/records/counts", {
+					params: { path: at(graph) },
+				}),
+			),
+	});
+}
+
+export interface RecordQuery {
+	q?: string;
+	where?: string[];
+	after?: string;
+	before?: string;
+}
+
+/** A page of a type's records; the last page stays on screen while the next loads. */
+export function useRecords(
+	graph: string,
+	model: string,
+	type: string,
+	page: RecordQuery,
+) {
+	return useQuery({
+		queryKey: dataKeys.records(graph, model, type, page),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/models/{model}/types/{type}/records", {
+					params: {
+						path: { graph, model, type },
+						query: { ...page, limit: 50 },
+					},
+				}),
+			),
+		placeholderData: keepPreviousData,
+	});
+}
+
+export function useRecord(
+	graph: string,
+	model: string,
+	type: string,
+	key: string,
+) {
+	return useQuery({
+		queryKey: dataKeys.record(graph, model, type, key),
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}",
+					{
+						params: { path: { graph, model, type, key } },
+					},
+				),
+			),
+	});
+}
+
+export function useRecordHistory(
+	graph: string,
+	model: string,
+	type: string,
+	key: string,
+) {
+	return useQuery({
+		queryKey: dataKeys.history(graph, model, type, key),
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/types/{type}/records/{key}/history",
+					{ params: { path: { graph, model, type, key } } },
+				),
+			),
+	});
+}
+
+// ── loads ───────────────────────────────────────────────────────────────────
+
+export interface LoadFilters {
+	model?: string;
+	type?: string;
+	by?: string;
+	state?: LoadState;
+	after?: string;
+}
+
+export function useLoads(graph: string, filters: LoadFilters) {
+	return useQuery({
+		queryKey: [...dataKeys.loads(graph), "list", filters],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads", {
+					params: { path: at(graph), query: filters },
+				}),
+			),
+		placeholderData: keepPreviousData,
+	});
+}
+
+export function useLoadCounts(graph: string) {
+	return useQuery({
+		queryKey: [...dataKeys.loads(graph), "counts"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads/counts", {
+					params: { path: at(graph) },
+				}),
+			),
+	});
+}
+
+export function useLoadsSummary(graph: string) {
+	return useQuery({
+		queryKey: [...dataKeys.loads(graph), "summary"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads/summary", {
+					params: { path: at(graph) },
+				}),
+			),
+	});
+}
+
+/** One load, polled while it runs; when it settles, what reads its records is marked stale. */
+export function useLoad(graph: string, id: string) {
+	const queries = useQueryClient();
+	return useQuery({
+		queryKey: dataKeys.load(graph, id),
+		queryFn: async () => {
+			const load = await unwrap(
+				api.GET("/api/graphs/{graph}/loads/{load_id}", {
+					params: { path: loadAt(graph, id) },
+				}),
+			);
+			if (load.state !== "running")
+				void queries.invalidateQueries({
+					queryKey: dataKeys.all(graph),
+					predicate: (q) => q.queryKey[4] !== id,
+				});
+			return load;
+		},
+		refetchInterval: (q) =>
+			q.state.data?.state === "running" ? POLL_MS : false,
+	});
+}
+
+export function useLoadChanges(graph: string, id: string, after?: number) {
+	return useQuery({
+		queryKey: [...dataKeys.load(graph, id), "changes", after],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads/{load_id}/changes", {
+					params: { path: loadAt(graph, id), query: { after } },
+				}),
+			),
+		placeholderData: keepPreviousData,
+	});
+}
+
+export function useLoadRefusals(graph: string, id: string, after?: number) {
+	return useQuery({
+		queryKey: [...dataKeys.load(graph, id), "refusals", after],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads/{load_id}/refusals", {
+					params: { path: loadAt(graph, id), query: { after } },
+				}),
+			),
+		placeholderData: keepPreviousData,
+	});
+}
+
+/** What Undo would do, read against the graph now; only asked for a load that can be undone. */
+export function useUndoPreview(graph: string, id: string, enabled: boolean) {
+	return useQuery({
+		queryKey: [...dataKeys.load(graph, id), "undo"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/loads/{load_id}/undo/preview", {
+					params: { path: loadAt(graph, id) },
+				}),
+			),
+		enabled,
+		retry: false,
+	});
+}
+
+/** Undo a load; answers with the undo load, running. */
+export function useUndo(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/loads/{load_id}/undo", {
+					params: { path: loadAt(graph, id) },
+				}),
+			),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: dataKeys.loads(graph) }),
+	});
+}
+
+// ── Upload's steps ──────────────────────────────────────────────────────────
+
+/** Send a file to the engine as a draft load into a type; answers with its suggested mapping. */
+export function useUpload(graph: string) {
+	return useMutation({
+		mutationFn: ({
+			file,
+			model,
+			type,
+		}: {
+			file: File;
+			model: string;
+			type: string;
+		}) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/loads/upload", {
+					params: {
+						path: at(graph),
+						query: { model, type, name: file.name },
+					},
+					body: file as unknown as string,
+					bodySerializer: (body: unknown) => body as BodyInit,
+					headers: { "Content-Type": "application/octet-stream" },
+				}),
+			),
+	});
+}
+
+export function useMapLoad(graph: string) {
+	return useMutation({
+		mutationFn: ({ id, mapping }: { id: string; mapping: Mapping }) =>
+			unwrap(
+				api.PATCH("/api/graphs/{graph}/loads/{load_id}", {
+					params: { path: loadAt(graph, id) },
+					body: { mapping },
+				}),
+			),
+	});
+}
+
+export function usePreviewLoad(graph: string) {
+	return useMutation({
+		mutationFn: (id: string) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/loads/{load_id}/preview", {
+					params: { path: loadAt(graph, id) },
+				}),
+			),
+	});
+}
+
+export function useRunLoad(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/loads/{load_id}/run", {
+					params: { path: loadAt(graph, id) },
+				}),
+			),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: dataKeys.loads(graph) }),
+	});
+}
+
+/** Drop a draft and its file; a load already gone is fine. */
+export async function discardLoad(graph: string, id: string): Promise<void> {
+	await api.DELETE("/api/graphs/{graph}/loads/{load_id}", {
+		params: { path: loadAt(graph, id) },
+	});
+}
+
+/** Save a load's file, or its refused rows as CSV, through the signed-in client. */
+export async function download(
+	graph: string,
+	id: string,
+	what: "file" | "refusals.csv",
+	name: string,
+): Promise<void> {
+	const path =
+		what === "file"
+			? ("/api/graphs/{graph}/loads/{load_id}/file" as const)
+			: ("/api/graphs/{graph}/loads/{load_id}/refusals.csv" as const);
+	const blob = await unwrap(
+		api.GET(path, { params: { path: loadAt(graph, id) }, parseAs: "blob" }),
+	);
+	const url = URL.createObjectURL(blob as Blob);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = name;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
+// ── storage ─────────────────────────────────────────────────────────────────
+
+export function useStorage() {
+	return useQuery({
+		queryKey: dataKeys.storage,
+		queryFn: () => unwrap(api.GET("/api/storage")),
+	});
+}
+
+export function useSetStorage() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: (connection: string | null) =>
+			unwrap(api.PUT("/api/storage", { body: { connection_id: connection } })),
+		onSuccess: (found) => queries.setQueryData(dataKeys.storage, found),
+	});
+}

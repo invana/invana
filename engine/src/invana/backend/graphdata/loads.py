@@ -35,6 +35,7 @@ from invana.backend.access.identity.models import User
 from invana.backend.core.db import Base, HasCreatedAt, HasId
 from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.base import Model
 from invana.backend.ontology.models.store import active_version, get_model, version_content
 
 
@@ -198,6 +199,35 @@ class LoadsSummary(BaseModel):
     rows_refused: int
     loads_with_refusals: int
     last: datetime | None  # when the newest load was made
+
+
+class LoadsCounts(BaseModel):
+    """How many loads a Graph has: in all, per model by name, and per state."""
+
+    total: int
+    by_model: dict[str, int]
+    by_state: dict[str, int]
+
+
+async def loads_counts(session: AsyncSession, graph: Graph) -> LoadsCounts:
+    """Every load of ``graph`` counted, undo loads among them, in the database."""
+    by_model = dict(
+        (
+            await session.execute(
+                select(Model.name, func.count())
+                .join(Load, Load.model_id == Model.id)
+                .where(Load.graph_id == graph.id)
+                .group_by(Model.name)
+            )
+        ).all()
+    )
+    by_state = {
+        str(state): n
+        for state, n in await session.execute(
+            select(Load.state, func.count()).where(Load.graph_id == graph.id).group_by(Load.state)
+        )
+    }
+    return LoadsCounts(total=sum(by_state.values()), by_model=by_model, by_state=by_state)
 
 
 async def get_load(session: AsyncSession, graph: Graph, load_id: uuid.UUID) -> Load:

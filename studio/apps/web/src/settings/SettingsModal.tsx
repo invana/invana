@@ -6,11 +6,12 @@
 
 import { NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth, useRole } from "@invana-studio/auth";
-import { Database, Palette, ShieldCheck } from "lucide-react";
+import { Database, HardDrive, Palette, ShieldCheck } from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { AppearanceSection } from "./AppearanceSection";
 import { useSettingsRoute } from "./route";
+import { StorageSection } from "./StorageSection";
 
 export function SettingsModal() {
 	const { user } = useAuth();
@@ -23,6 +24,7 @@ export function SettingsModal() {
 			items: [
 				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
+				{ key: "storage", label: "Storage", icon: HardDrive },
 			],
 		},
 	];
@@ -49,6 +51,7 @@ export function SettingsModal() {
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />
 			)}
+			{section === "storage" && <StorageSection />}
 			{section === "access" && <AccessRecordSection />}
 		</NavDialog>
 	);

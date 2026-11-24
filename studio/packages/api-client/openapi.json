@@ -3064,7 +3064,7 @@
 								"schema": {
 									"type": "array",
 									"items": {
-										"$ref": "#/components/schemas/invana__backend__ontology__models__diff__Change"
+										"$ref": "#/components/schemas/Change"
 									},
 									"title": "Response Version Diff Api Graphs  Graph  Models  Model  Versions  Number  Diff Get"
 								}
@@ -5263,7 +5263,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
 								}
 							}
 						}
@@ -5330,7 +5330,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
 								}
 							}
 						}
@@ -5564,6 +5564,52 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/loads/counts": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Counts",
+				"description": "How many loads the Graph has: in all, per model and per state.",
+				"operationId": "counts_api_graphs__graph__loads_counts_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LoadsCounts"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/loads/{load_id}": {
 			"get": {
 				"tags": ["graph data"],
@@ -5602,7 +5648,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
 								}
 							}
 						}
@@ -5666,7 +5712,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
 								}
 							}
 						}
@@ -5825,7 +5871,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
 								}
 							}
 						}
@@ -6251,7 +6297,73 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/LoadOut"
+									"$ref": "#/components/schemas/LoadView"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/records/counts": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Record Totals",
+				"description": "How many records each node type holds inside ``world``, for the Records tree.",
+				"operationId": "record_totals_api_graphs__graph__records_counts_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/TypeCount"
+									},
+									"title": "Response Record Totals Api Graphs  Graph  Records Counts Get"
 								}
 							}
 						}
@@ -7061,6 +7173,50 @@
 				],
 				"title": "Category",
 				"description": "Which kind of source a connector reaches."
+			},
+			"Change": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["added", "changed", "removed"],
+						"title": "Kind"
+					},
+					"target": {
+						"type": "string",
+						"enum": ["node_type", "edge_type", "property"],
+						"title": "Target"
+					},
+					"where": {
+						"type": "string",
+						"title": "Where"
+					},
+					"before": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Before"
+					},
+					"after": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "target", "where"],
+				"title": "Change",
+				"description": "One difference between two versions."
 			},
 			"ChangeRow": {
 				"properties": {
@@ -7929,7 +8085,7 @@
 					},
 					"staged": {
 						"items": {
-							"$ref": "#/components/schemas/invana__backend__ontology__models__diff__Change"
+							"$ref": "#/components/schemas/Change"
 						},
 						"type": "array",
 						"title": "Staged"
@@ -9231,7 +9387,109 @@
 				"title": "LoadIn",
 				"description": "A load from a connection's dataset."
 			},
-			"LoadOut": {
+			"LoadPreview": {
+				"properties": {
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"created": {
+						"type": "integer",
+						"title": "Created"
+					},
+					"updated": {
+						"type": "integer",
+						"title": "Updated"
+					},
+					"written": {
+						"type": "integer",
+						"title": "Written"
+					},
+					"unchanged": {
+						"type": "integer",
+						"title": "Unchanged"
+					},
+					"values_changed": {
+						"type": "integer",
+						"title": "Values Changed"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"columns": {
+						"items": {
+							"$ref": "#/components/schemas/ColumnFit"
+						},
+						"type": "array",
+						"title": "Columns"
+					},
+					"refusals": {
+						"items": {
+							"$ref": "#/components/schemas/invana__backend__graphdata__check__Refusal"
+						},
+						"type": "array",
+						"title": "Refusals"
+					}
+				},
+				"type": "object",
+				"required": [
+					"rows",
+					"created",
+					"updated",
+					"written",
+					"unchanged",
+					"values_changed",
+					"refused",
+					"columns",
+					"refusals"
+				],
+				"title": "LoadPreview",
+				"description": "What a load would write; nothing is written."
+			},
+			"LoadRef": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"how": {
+						"$ref": "#/components/schemas/How"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "how", "source", "by", "at"],
+				"title": "LoadRef",
+				"description": "The load behind a value or a record: what it was, who ran it and when."
+			},
+			"LoadState": {
+				"type": "string",
+				"enum": ["draft", "running", "written", "partly", "failed", "undone"],
+				"title": "LoadState",
+				"description": "Where a load is in its life."
+			},
+			"LoadView": {
 				"properties": {
 					"id": {
 						"type": "string",
@@ -9418,6 +9676,21 @@
 						],
 						"title": "By"
 					},
+					"written": {
+						"type": "integer",
+						"title": "Written"
+					},
+					"changes": {
+						"type": "integer",
+						"title": "Changes"
+					},
+					"refused_by_code": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"type": "object",
+						"title": "Refused By Code"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -9479,115 +9752,47 @@
 					"undo_of",
 					"error",
 					"by",
+					"written",
+					"changes",
+					"refused_by_code",
 					"created_at",
 					"started_at",
 					"finished_at"
 				],
-				"title": "LoadOut",
+				"title": "LoadView",
 				"description": "A load: what it reads, where it writes, how far it got and what it did."
 			},
-			"LoadPreview": {
+			"LoadsCounts": {
 				"properties": {
-					"rows": {
+					"total": {
 						"type": "integer",
-						"title": "Rows"
+						"title": "Total"
 					},
-					"created": {
-						"type": "integer",
-						"title": "Created"
-					},
-					"updated": {
-						"type": "integer",
-						"title": "Updated"
-					},
-					"unchanged": {
-						"type": "integer",
-						"title": "Unchanged"
-					},
-					"values_changed": {
-						"type": "integer",
-						"title": "Values Changed"
-					},
-					"refused": {
-						"type": "integer",
-						"title": "Refused"
-					},
-					"columns": {
-						"items": {
-							"$ref": "#/components/schemas/ColumnFit"
+					"by_model": {
+						"additionalProperties": {
+							"type": "integer"
 						},
-						"type": "array",
-						"title": "Columns"
+						"type": "object",
+						"title": "By Model"
 					},
-					"refusals": {
-						"items": {
-							"$ref": "#/components/schemas/invana__backend__graphdata__check__Refusal"
+					"by_state": {
+						"additionalProperties": {
+							"type": "integer"
 						},
-						"type": "array",
-						"title": "Refusals"
+						"type": "object",
+						"title": "By State"
 					}
 				},
 				"type": "object",
-				"required": [
-					"rows",
-					"created",
-					"updated",
-					"unchanged",
-					"values_changed",
-					"refused",
-					"columns",
-					"refusals"
-				],
-				"title": "LoadPreview",
-				"description": "What a load would write; nothing is written."
-			},
-			"LoadRef": {
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
-					},
-					"how": {
-						"$ref": "#/components/schemas/How"
-					},
-					"source": {
-						"type": "string",
-						"title": "Source"
-					},
-					"by": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "By"
-					},
-					"at": {
-						"type": "string",
-						"format": "date-time",
-						"title": "At"
-					}
-				},
-				"type": "object",
-				"required": ["id", "how", "source", "by", "at"],
-				"title": "LoadRef",
-				"description": "The load behind a value or a record: what it was, who ran it and when."
-			},
-			"LoadState": {
-				"type": "string",
-				"enum": ["draft", "running", "written", "partly", "failed", "undone"],
-				"title": "LoadState",
-				"description": "Where a load is in its life."
+				"required": ["total", "by_model", "by_state"],
+				"title": "LoadsCounts",
+				"description": "How many loads a Graph has: in all, per model by name, and per state."
 			},
 			"LoadsPage": {
 				"properties": {
 					"loads": {
 						"items": {
-							"$ref": "#/components/schemas/LoadOut"
+							"$ref": "#/components/schemas/LoadView"
 						},
 						"type": "array",
 						"title": "Loads"
@@ -9698,14 +9903,9 @@
 					},
 					"points": {
 						"additionalProperties": {
-							"prefixItems": [
-								{
-									"type": "string"
-								},
-								{
-									"type": "string"
-								}
-							],
+							"items": {
+								"type": "string"
+							},
 							"type": "array",
 							"maxItems": 2,
 							"minItems": 2
@@ -10806,6 +11006,24 @@
 				"title": "Record",
 				"description": "One record: its values with who wrote each, its provenance, and its edges counted."
 			},
+			"RecordChange": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"before": {
+						"title": "Before"
+					},
+					"after": {
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["property", "before", "after"],
+				"title": "RecordChange",
+				"description": "One value a load changed on the record."
+			},
 			"RecordEdges": {
 				"properties": {
 					"type": {
@@ -10844,7 +11062,7 @@
 					},
 					"changes": {
 						"items": {
-							"$ref": "#/components/schemas/invana__backend__graphdata__records__Change"
+							"$ref": "#/components/schemas/RecordChange"
 						},
 						"type": "array",
 						"title": "Changes"
@@ -12198,6 +12416,26 @@
 				"title": "ToolsOut",
 				"description": "A connection's tools, and who last changed their switches."
 			},
+			"TypeCount": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "count"],
+				"title": "TypeCount",
+				"description": "How many records a node type holds inside a World."
+			},
 			"TypeFields": {
 				"properties": {
 					"type": {
@@ -13196,68 +13434,6 @@
 				],
 				"title": "Refusal",
 				"description": "Why one row is kept out."
-			},
-			"invana__backend__graphdata__records__Change": {
-				"properties": {
-					"property": {
-						"type": "string",
-						"title": "Property"
-					},
-					"before": {
-						"title": "Before"
-					},
-					"after": {
-						"title": "After"
-					}
-				},
-				"type": "object",
-				"required": ["property", "before", "after"],
-				"title": "Change",
-				"description": "One value a load changed on the record."
-			},
-			"invana__backend__ontology__models__diff__Change": {
-				"properties": {
-					"kind": {
-						"type": "string",
-						"enum": ["added", "changed", "removed"],
-						"title": "Kind"
-					},
-					"target": {
-						"type": "string",
-						"enum": ["node_type", "edge_type", "property"],
-						"title": "Target"
-					},
-					"where": {
-						"type": "string",
-						"title": "Where"
-					},
-					"before": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Before"
-					},
-					"after": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "After"
-					}
-				},
-				"type": "object",
-				"required": ["kind", "target", "where"],
-				"title": "Change",
-				"description": "One difference between two versions."
 			}
 		},
 		"securitySchemes": {

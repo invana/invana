@@ -5,6 +5,11 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
+import { LoadPage } from "@/graphdata/LoadPage";
+import { LoadsPage } from "@/graphdata/LoadsPage";
+import { RecordPage } from "@/graphdata/RecordPage";
+import { RecordsIndex, RecordsPage } from "@/graphdata/RecordsPage";
+import { useLoadsTreeView, useRecordsTreeView } from "@/graphdata/tree";
 import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GraphsPage } from "@/model/GraphsPage";
@@ -22,6 +27,14 @@ const model: ShellHandle = {
 	treeView: useModelTreeView,
 };
 const crumb = (...labels: string[]): ShellHandle => ({ crumb: () => labels });
+const records: ShellHandle = {
+	navVertical: useModelNavVertical,
+	treeView: useRecordsTreeView,
+};
+const loads: ShellHandle = {
+	navVertical: useModelNavVertical,
+	treeView: useLoadsTreeView,
+};
 
 export const router = createBrowserRouter([
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },
@@ -70,6 +83,54 @@ export const router = createBrowserRouter([
 									crumb: (p) => ["Models", p.model ?? "", p.type ?? ""],
 								} satisfies ShellHandle,
 								element: <TypePage />,
+							},
+							{
+								path: "records",
+								handle: records,
+								children: [
+									{
+										index: true,
+										handle: crumb("Records"),
+										element: <RecordsIndex />,
+									},
+									{
+										path: ":model/:type",
+										handle: {
+											crumb: (p) => ["Records", p.model ?? "", p.type ?? ""],
+										} satisfies ShellHandle,
+										element: <RecordsPage />,
+									},
+									{
+										path: ":model/:type/:key",
+										handle: {
+											crumb: (p) => [
+												"Records",
+												p.model ?? "",
+												p.type ?? "",
+												p.key ?? "",
+											],
+										} satisfies ShellHandle,
+										element: <RecordPage />,
+									},
+								],
+							},
+							{
+								path: "loads",
+								handle: loads,
+								children: [
+									{
+										index: true,
+										handle: crumb("Loads"),
+										element: <LoadsPage />,
+									},
+									{
+										path: ":id",
+										handle: {
+											crumb: () => ["Loads", "A load"],
+										} satisfies ShellHandle,
+										element: <LoadPage />,
+									},
+								],
 							},
 							{
 								path: "worlds/:world",
