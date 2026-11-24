@@ -84,6 +84,7 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
             await graph.update_nodes(AIRPORT.label, "code", [NodeUpdate(key="TXL", set={"runways": 2}, unset=["city"])])
             await graph.update_edges(IN, AIRPORT, COUNTRY, [EdgeRow(source="BER", target="DE", set={"since": 2020})])
             seen["held"] = await graph.values_by_keys(AIRPORT.label, "code", ["TXL", "NOPE"])
+            seen["joined"] = await graph.edges_by_ends(IN, AIRPORT, COUNTRY, [("BER", "DE"), ("BER", "FR")])
             seen["edge_gone"] = await graph.delete_edges(IN, AIRPORT, COUNTRY, [EdgeRow(source="CDG", target="FR")])
             seen["nodes_gone"] = await graph.delete_nodes(COUNTRY.label, "iso", ["DE"])
             seen["left"] = await graph.count_records(AIRPORT.label, "code") + await graph.count_records(
@@ -101,6 +102,7 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
     assert seen["edges"] == [EdgeCount(type=IN, direction="in", other=AIRPORT.label, count=3)]
     assert list(seen["held"]) == ["TXL"] and seen["held"]["TXL"]["runways"] == 2
     assert "city" not in seen["held"]["TXL"]
+    assert seen["joined"] == {("BER", "DE"): {"since": 2020}}
     assert seen["edge_gone"] == Deleted(nodes=0, edges=1)
     assert seen["nodes_gone"] == Deleted(nodes=1, edges=3)  # DE, with its three RC_IN edges
     assert seen["left"] == 5

@@ -12,7 +12,12 @@ its reason (``LoadRefusal``). Undo reads that log::
 
 A record's history and each value's last writer are one indexed read, as the
 log rows carry the Graph and the type beside the record's key. One running load
-per type is enforced by the database.
+per type is enforced by the database. Reading loads::
+
+    page = await list_loads(session, graph, state=LoadState.PARTLY, limit=50)
+    tiles = await loads_summary(session, graph, since=a_week_ago)
+
+Making, mapping, previewing and running a load are in ``run.py``.
 """
 
 import uuid
@@ -20,11 +25,15 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Index, text
+from pydantic import BaseModel
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, func, select, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.core.db import Base, HasCreatedAt, HasId
+from invana.backend.core.errors import NotFound
+from invana.backend.graphs.graphs import Graph
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -103,6 +112,7 @@ class Load(HasId, HasCreatedAt, Base):
     file_path: Mapped[str | None]  # for how=upload: the object in storage
     file_bytes: Mapped[int | None] = mapped_column(BigInteger)
     file_format: Mapped[FileFormat | None] = mapped_column(_enum(FileFormat, "load_file_format"))
+    columns: Mapped[list[str]] = mapped_column(JSONB, default=list)  # the source's columns, from its first rows
     mapping: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict
     )  # column → property or null; from, to, lat, lon
@@ -174,3 +184,76 @@ class LoadRefusal(Base):
     code: Mapped[str]  # row.no_key, value.range, edge.no_endpoint, …
     message: Mapped[str]
     values: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the row as read
+
+
+class LoadsSummary(BaseModel):
+    """The Loads tiles: what loads did since a moment."""
+
+    loads: int
+    running: int
+    records_written: int  # records created or updated
+    rows_refused: int
+    loads_with_refusals: int
+    last: datetime | None  # when the newest load was made
+
+
+async def get_load(session: AsyncSession, graph: Graph, load_id: uuid.UUID) -> Load:
+    """The load ``load_id`` of ``graph``, or ``NotFound``."""
+    load = await session.get(Load, load_id)
+    if load is None or load.graph_id != graph.id:
+        raise NotFound(f"{graph.name} has no load {load_id}.")
+    return load
+
+
+async def list_loads(
+    session: AsyncSession,
+    graph: Graph,
+    *,
+    model_id: uuid.UUID | None = None,
+    type_key: uuid.UUID | None = None,
+    by: uuid.UUID | None = None,
+    state: LoadState | None = None,
+    q: str | None = None,
+    after: uuid.UUID | None = None,
+    limit: int = 50,
+) -> list[Load]:
+    """``graph``'s loads, newest first, after the load ``after``; ``q`` matches the source."""
+    query = select(Load).where(Load.graph_id == graph.id)
+    for column, value in (
+        (Load.model_id, model_id),
+        (Load.type_key, type_key),
+        (Load.created_by, by),
+        (Load.state, state),
+    ):
+        if value is not None:
+            query = query.where(column == value)
+    if q:
+        query = query.where(Load.source.icontains(q, autoescape=True))
+    if after is not None:
+        query = query.where(Load.id < after)  # ids are UUIDv7: they sort by creation
+    return list(await session.scalars(query.order_by(Load.id.desc()).limit(limit)))
+
+
+async def loads_summary(session: AsyncSession, graph: Graph, *, since: datetime) -> LoadsSummary:
+    """What ``graph``'s loads made since ``since`` did, counted in the database."""
+    since_then = (Load.graph_id == graph.id, Load.created_at >= since, Load.how != How.UNDO)
+    row = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(Load.state == LoadState.RUNNING),
+                func.coalesce(func.sum(Load.created + Load.updated), 0),
+                func.coalesce(func.sum(Load.refused), 0),
+                func.count().filter(Load.refused > 0),
+                func.max(Load.created_at),
+            ).where(*since_then)
+        )
+    ).one()
+    return LoadsSummary(
+        loads=row[0],
+        running=row[1],
+        records_written=row[2],
+        rows_refused=row[3],
+        loads_with_refusals=row[4],
+        last=row[5],
+    )

@@ -420,6 +420,30 @@ class GremlinConnector(GraphConnector):
 
         return {n.properties[key]: n.properties for n in await self.run(read)}
 
+    async def edges_by_ends(
+        self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
+    ) -> dict[tuple[Any, Any], dict[str, Any]]:
+        if not pairs:
+            return {}
+        wanted = set(pairs)
+
+        def read(g: GraphTraversalSource) -> list[dict[str, Any]]:
+            return (
+                g.V()
+                .has_label(source.label)
+                .has(source.key, P.within(*{s for s, _ in pairs}))
+                .out_e(type_)
+                .where(__.in_v().has_label(target.label).has(target.key, P.within(*{t for _, t in pairs})))
+                .project("s", "t", "v")
+                .by(__.out_v().values(source.key))
+                .by(__.in_v().values(target.key))
+                .by(__.value_map())
+                .to_list()
+            )
+
+        found = {(f["s"], f["t"]): {str(k): plain(v) for k, v in f["v"].items()} for f in await self.run(read)}
+        return {pair: values for pair, values in found.items() if pair in wanted}
+
     async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
         def read(g: GraphTraversalSource) -> list[EdgeCount]:
             found: list[EdgeCount] = []

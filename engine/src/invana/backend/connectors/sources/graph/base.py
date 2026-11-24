@@ -405,19 +405,20 @@ class AppliedChanges(BaseModel):
 
 
 def plain(value: Any) -> Any:
-    """Turn a driver value into JSON: lists and dicts recurse, times become ISO text, the rest becomes a string."""
+    """Turn a driver value into JSON: lists and dicts recurse, times become ISO text, a geographic point becomes
+    ``{"lat", "lon"}``, the rest becomes a string."""
     if value is None or isinstance(value, bool | int | float | str):
         return value
+    if getattr(value, "srid", None) is not None and len(value) >= 2:  # the neo4j driver's point: (x, y[, z])
+        return {"lat": float(value[1]), "lon": float(value[0])}
     if isinstance(value, list | tuple | set):
         return [plain(v) for v in value]
     if isinstance(value, dict):
         return {str(k): plain(v) for k, v in value.items()}
-    if isinstance(value, datetime | date | time):
-        return value.isoformat()
     if isinstance(value, timedelta):
         return value.total_seconds()
-    iso = getattr(value, "iso_format", None)  # the neo4j driver's own temporal types
-    return iso() if callable(iso) else str(value)
+    iso = value.isoformat if isinstance(value, datetime | date | time) else getattr(value, "iso_format", None)
+    return iso() if callable(iso) else str(value)  # iso_format: the neo4j driver's own temporal types
 
 
 class GraphConnector(Connector):
@@ -496,6 +497,16 @@ class GraphConnector(Connector):
     @abstractmethod
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         """Key value → every stored property, for the nodes of ``label`` holding those key values."""
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def edges_by_ends(
+        self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
+    ) -> dict[tuple[Any, Any], dict[str, Any]]:
+        """(source key, target key) → every stored property, for the ``type_`` edges joining those pairs.
+
+        Two edges of one type between one pair answer as one: the last read.
+        """
 
     @tool(READ_RECORDS)
     @abstractmethod

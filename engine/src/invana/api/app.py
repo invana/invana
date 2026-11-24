@@ -32,6 +32,7 @@ from invana.backend.core.errors import InvanaError
 from invana.backend.core.logging import configure_logging, get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
+from invana.backend.graphdata.run import stop_loads, sweep_interrupted
 
 log = get_logger(__name__)
 
@@ -47,6 +48,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
+        try:
+            async with database.session() as session:
+                ended = await sweep_interrupted(session)
+            if ended:
+                log.warning("loads_interrupted", loads=ended)
+        except (SQLAlchemyError, OSError) as error:  # a database not up yet: readiness reports it
+            log.warning("loads_not_swept", error=str(error))
         if settings.env is not Environment.TEST:  # tests start apps on purpose-built data; they call it directly
             try:
                 async with database.session() as session:
@@ -56,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except (InvanaError, SQLAlchemyError) as error:
                 log.warning("default_storage_not_picked", error=str(error))
         yield
+        await stop_loads()
         await connector_pool.close_all()
         await database.dispose()
         if tracer_provider is not None:

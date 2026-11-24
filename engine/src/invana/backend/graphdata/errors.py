@@ -1,6 +1,6 @@
 """Graph Data's own errors, each with a stable ``code`` for problem+json."""
 
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 
 
 class MappingInvalid(ValidationFailed):
@@ -22,3 +22,53 @@ class RangeUnsupported(ValidationFailed):
 
     code = "load.range_unsupported"
     title = "Range not supported here"
+
+
+class NoActiveVersion(Conflict):
+    """The model has no active version to load against."""
+
+    code = "load.no_active_version"
+    title = "No active version"
+
+
+class UnknownType(NotFound):
+    """The type is not in the pinned version."""
+
+    code = "load.unknown_type"
+    title = "No such type"
+
+
+class Unreadable(ValidationFailed):
+    """The file is not CSV, JSON or JSON Lines, or does not parse."""
+
+    code = "load.unreadable"
+    title = "File not readable"
+
+
+class TooLarge(ValidationFailed):
+    """The upload is over ``INVANA_LOAD_MAX_BYTES``."""
+
+    status = 413
+    code = "load.too_large"
+    title = "File too large"
+
+
+class NotDraft(Conflict):
+    """Only a draft load may be mapped, previewed, run or discarded."""
+
+    code = "load.not_draft"
+    title = "Not a draft"
+
+
+class VersionChanged(Conflict):
+    """The model was published since the load pinned its version; mapping it again pins the new one."""
+
+    code = "load.version_changed"
+    title = "Version changed"
+
+
+class LoadBusy(Conflict):
+    """Another load into the same type is running."""
+
+    code = "load.busy"
+    title = "A load is running"

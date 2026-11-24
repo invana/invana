@@ -12,6 +12,7 @@ from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncDriver, AsyncGraphDatabase
 from neo4j.exceptions import Neo4jError, ServiceUnavailable, SessionExpired
 from neo4j.graph import Node as Neo4jNode
 from neo4j.graph import Relationship
+from neo4j.spatial import WGS84Point
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.graph.base import (
@@ -77,9 +78,26 @@ def to_edge(relationship: Relationship) -> Edge:
     )
 
 
+def _native(value: Any) -> Any:
+    """A value as the driver writes it: a ``{"lat", "lon"}`` point becomes a WGS 84 point, in a list too.
+
+    A map cannot be a property value in Cypher, so a two-key ``lat``/``lon`` map is always a point.
+    """
+    if isinstance(value, dict) and value.keys() == {"lat", "lon"}:
+        return WGS84Point((value["lon"], value["lat"]))
+    if isinstance(value, list):
+        return [_native(v) for v in value]
+    return value
+
+
+def _values(values: dict[str, Any]) -> dict[str, Any]:
+    """Property → value, each as the driver writes it."""
+    return {k: _native(v) for k, v in values.items()}
+
+
 def _changes(values: dict[str, Any], removed: list[str]) -> dict[str, Any]:
     """One map for ``SET x += …``: a null value removes its property."""
-    return {**values, **dict.fromkeys(removed)}
+    return {**_values(values), **dict.fromkeys(removed)}
 
 
 class CypherConnector(GraphConnector):
@@ -309,6 +327,17 @@ class CypherConnector(GraphConnector):
         nodes = [to_node(r["n"]) for r in records]
         return {n.properties[key]: n.properties for n in nodes}
 
+    async def edges_by_ends(
+        self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
+    ) -> dict[tuple[Any, Any], dict[str, Any]]:
+        if not pairs:
+            return {}
+        records = await self.run(
+            f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} RETURN r.source AS s, r.target AS t, e",
+            rows=[{"source": s, "target": t} for s, t in pairs],
+        )
+        return {(r["s"], r["t"]): plain(dict(r["e"])) for r in records}
+
     async def edge_counts(self, label: str, key: str, value: Any) -> list[EdgeCount]:
         found: list[EdgeCount] = []
         for direction, pattern in (("out", "(n)-[r]->(m)"), ("in", "(n)<-[r]-(m)")):
@@ -326,7 +355,8 @@ class CypherConnector(GraphConnector):
         if not rows:
             return 0
         records = await self.write(
-            f"UNWIND $rows AS r CREATE (n:{quote(label)}) SET n = r RETURN count(n) AS c", rows=rows
+            f"UNWIND $rows AS r CREATE (n:{quote(label)}) SET n = r RETURN count(n) AS c",
+            rows=[_values(row) for row in rows],
         )
         return records[0]["c"]
 
@@ -353,7 +383,7 @@ class CypherConnector(GraphConnector):
             f"MATCH (b:{quote(target.label)} {{{quote(target.key)}: r.target}}) "
             f"CREATE (a)-[e:{quote(type_)}]->(b) SET e = r.values RETURN DISTINCT r.i AS i"
         )
-        return await self._per_row(query, rows, lambda row: {"values": row.values})
+        return await self._per_row(query, rows, lambda row: {"values": _values(row.values)})
 
     async def update_nodes(self, label: str, key: str, rows: list[NodeUpdate]) -> list[Any]:
         if not rows:

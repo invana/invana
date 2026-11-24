@@ -153,8 +153,10 @@ def used_by(t: Tool) -> list[Feature]:
 def feature[F: Callable[..., Any]](f: Feature) -> Callable[[F], F]:
     """Mark a feature's function: every tool it needs is checked first, and while it runs it may call no other.
 
-    The function takes the guarded connector as an argument, or ``None`` when its source has no installed
-    connector (then there is nothing to check); the mark finds it there. A bare connector is a ``TypeError``.
+    The function takes its guarded connectors as arguments, or ``None`` when a source has no installed
+    connector (then there is nothing to check); the mark finds them there. A feature reaching several
+    connections (a load reads a file and writes a graph) has each checked for the needed tools it offers.
+    A bare connector is a ``TypeError``.
     """
 
     def mark(function: F) -> F:
@@ -165,9 +167,9 @@ def feature[F: Callable[..., Any]](f: Feature) -> Callable[[F], F]:
             given = (*args, *kwargs.values())
             if any(isinstance(a, Connector) for a in given):
                 raise TypeError(f"{f.title} was given a connector without its guard.")
-            guarded = next((a for a in given if isinstance(a, Guarded)), None)
-            if guarded is not None:
-                guarded.access.require_all(f.needs, feature=f)
+            for guarded in (a for a in given if isinstance(a, Guarded)):
+                offered = tools_of(type(guarded.connector), set(guarded.connector.manifest.capabilities))
+                guarded.access.require_all([t for t in f.needs if t in offered], feature=f)
             token, run_token = current_feature.set(f), granted.set(frozenset())
             try:
                 return await function(*args, **kwargs)
