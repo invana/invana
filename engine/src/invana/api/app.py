@@ -18,7 +18,7 @@ from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from invana.api.routers import access, connections, graphs, health, llms, ontology, sign_in
+from invana.api.routers import access, connections, graphs, health, llms, ontology, sign_in, storage
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
@@ -82,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sign_in.router)
     app.include_router(connections.router)
     app.include_router(llms.router)
+    app.include_router(storage.router)
     app.include_router(graphs.router)
     app.include_router(ontology.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)

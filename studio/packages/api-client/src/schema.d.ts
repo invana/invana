@@ -691,6 +691,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/storage": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get Storage
+		 * @description Which connection is storage, and every ``s3`` connection that could be.
+		 */
+		get: operations["get_storage_api_storage_get"];
+		/**
+		 * Put Storage
+		 * @description Pick an ``s3`` connection as storage, or none.
+		 */
+		put: operations["put_storage_api_storage_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs": {
 		parameters: {
 			query?: never;
@@ -1539,7 +1563,8 @@ export interface components {
 			| "model_repaired"
 			| "world_changed"
 			| "guardrail_changed"
-			| "llm_defaults_changed";
+			| "llm_defaults_changed"
+			| "storage_changed";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -1693,6 +1718,7 @@ export interface components {
 			| "indexes"
 			| "datasets"
 			| "rows"
+			| "files"
 			| "tools"
 			| "call"
 			| "llms";
@@ -3483,6 +3509,36 @@ export interface components {
 		/** @enum {string} */
 		Stop: "end" | "max_tokens" | "refusal" | "other";
 		/**
+		 * StorageConnection
+		 * @description A connection that is, or could be, storage.
+		 */
+		StorageConnection: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+		};
+		/**
+		 * StorageIn
+		 * @description The connection to keep files in; null for none.
+		 */
+		StorageIn: {
+			/** Connection Id */
+			connection_id: string | null;
+		};
+		/**
+		 * StorageOut
+		 * @description The storage connection, or null, and the connections an admin may pick.
+		 */
+		StorageOut: {
+			connection: components["schemas"]["StorageConnection"] | null;
+			/** Choices */
+			choices: components["schemas"]["StorageConnection"][];
+		};
+		/**
 		 * StoredCheck
 		 * @description A check of a saved connection, and when it ran.
 		 */
@@ -5206,6 +5262,59 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["DefaultsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	get_storage_api_storage_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StorageOut"];
+				};
+			};
+		};
+	};
+	put_storage_api_storage_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StorageIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StorageOut"];
 				};
 			};
 			/** @description Validation Error */

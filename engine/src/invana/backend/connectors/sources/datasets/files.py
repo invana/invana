@@ -7,6 +7,10 @@ files and reads the first bytes of one, and everything else is here::
     class S3Connector(FileConnector):
         async def _list(self, limit: int) -> list[StoredFile]: ...
         async def _read(self, file: StoredFile, limit: int) -> bytes: ...
+        async def _stat(self, name: str) -> StoredFile | None: ...
+        async def _get(self, name: str) -> BinaryIO: ...
+        async def _put(self, name: str, source: BinaryIO, size: int, *, new: bool) -> None: ...
+        async def _remove(self, name: str) -> None: ...
 
 At most ``MAX_FILES`` files are listed, and at most ``MAX_READ`` bytes of one
 are read, so a large store or file never makes a slow read. A file's fields come
@@ -16,16 +20,22 @@ lists the files without reading any.
 """
 
 import asyncio
+import codecs
 import csv
 import io
 import json
+import tempfile
 from abc import abstractmethod
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from itertools import islice
+from typing import Any, BinaryIO
 
-from invana.backend.connectors.sources.datasets.base import Dataset, DatasetConnector, DatasetField
+from invana.backend.connectors.sources.datasets.base import BATCH, Dataset, DatasetConnector, DatasetField
+from invana.backend.connectors.sources.datasets.tools import CREATE_FILES, DELETE_FILES, READ_ROWS, UPDATE_FILES
 from invana.backend.connectors.stats import Figure, Stats
-from invana.backend.core.errors import NotFound, SourceRefused
+from invana.backend.connectors.tools import tool
+from invana.backend.core.errors import Conflict, NotFound, SourceRefused, ValidationFailed
 
 FORMATS = (".csv", ".json", ".jsonl")
 MAX_FILES = 1_000
@@ -33,6 +43,8 @@ MAX_READ = 1_000_000  # bytes of one file a read takes
 HEAD = 65_536  # bytes of one file its fields are read from
 SAMPLE_ROWS = 100
 READS_AT_ONCE = 8
+CHUNK = 1_048_576  # bytes read_file yields at a time
+SPOOL = 8_388_608  # bytes of a file being written kept in memory before it spills to a temporary file
 
 
 @dataclass(frozen=True)
@@ -75,6 +87,37 @@ def parse(name: str, data: bytes, truncated: bool) -> list[dict[str, Any]]:
     return rows
 
 
+def _lines(stream: BinaryIO) -> Iterator[str]:
+    """A file's text, line by line with their ends, read as UTF-8 with or without a byte order mark."""
+    return iter(codecs.getreader("utf-8-sig")(stream, errors="replace"))
+
+
+def stream_rows(name: str, stream: BinaryIO) -> Iterator[dict[str, Any]]:
+    """Every row of a whole file, as ``parse`` reads them, without holding more than a line of it (JSON aside)."""
+    suffix = name.lower().rsplit(".", 1)[-1]
+    if suffix == "json":
+        yield from parse(name, stream.read(), truncated=False)
+        return
+    if suffix == "csv":
+        for row in csv.DictReader(_lines(stream)):
+            yield {k: v for k, v in row.items() if k is not None}
+        return
+    for number, line in enumerate(_lines(stream), 1):
+        if line.strip():
+            value = json.loads(line)
+            if not isinstance(value, dict):
+                raise ValueError(f"line {number} is not an object")
+            yield value
+
+
+def checked_path(path: str) -> str:
+    """A file's path below the prefix, refused when it is empty, absolute or climbs out with ``..``."""
+    name = path.strip()
+    if not name or name.startswith("/") or "\\" in name or ".." in name.split("/"):
+        raise ValidationFailed(f"{path!r} is not a path below the prefix.")
+    return name
+
+
 def json_type(value: Any) -> str:
     """A value's JSON type: ``string``, ``number``, ``boolean``, ``object``, ``array`` or ``null``."""
     match value:
@@ -111,6 +154,88 @@ class FileConnector(DatasetConnector):
     @abstractmethod
     async def _read(self, file: StoredFile, limit: int) -> bytes:
         """The first ``limit`` bytes of ``file``."""
+
+    @abstractmethod
+    async def _stat(self, name: str) -> StoredFile | None:
+        """The file at ``name`` below the prefix, or ``None`` when the store holds none."""
+
+    @abstractmethod
+    async def _get(self, name: str) -> BinaryIO:
+        """The file at ``name``, open to read whole; its ``read`` blocks, so it is called through ``_call``."""
+
+    @abstractmethod
+    async def _put(self, name: str, source: BinaryIO, size: int, *, new: bool) -> None:
+        """Write ``size`` bytes from ``source`` to ``name``; when ``new``, ``Conflict`` if the store holds it."""
+
+    @abstractmethod
+    async def _remove(self, name: str) -> None:
+        """Remove the file at ``name``."""
+
+    async def _call[T](self, call: Callable[[], T]) -> T:
+        """Run a blocking call on the store, or on a stream it opened, in a worker thread."""
+        return await asyncio.to_thread(call)
+
+    async def _held(self, path: str) -> StoredFile:
+        """The file at ``path``, or ``NotFound``."""
+        file = await self._stat(checked_path(path))
+        if file is None:
+            raise NotFound(f"{self.manifest.title} holds no file {path!r}.")
+        return file
+
+    async def iter_rows(self, dataset: str, batch: int = BATCH) -> AsyncIterator[list[dict[str, Any]]]:
+        file = await self._held(dataset)
+        if not readable(file.name):
+            raise NotFound(f"{self.manifest.title} holds no file {dataset!r} it reads as rows.")
+        stream = await self._get(file.name)
+        rows = stream_rows(file.name, stream)
+        try:
+            while found := await self._call(lambda: list(islice(rows, batch))):
+                yield found
+        except (ValueError, csv.Error) as error:
+            raise SourceRefused(f"{self.manifest.title} cannot read {dataset!r} as rows: {error}") from error
+        finally:
+            stream.close()
+
+    @tool(READ_ROWS)
+    async def read_file(self, path: str) -> AsyncIterator[bytes]:
+        """A file's bytes, whole, ``CHUNK`` at a time; ``NotFound`` when the store holds none at ``path``."""
+        file = await self._held(path)
+        stream = await self._get(file.name)
+        try:
+            while chunk := await self._call(lambda: stream.read(CHUNK)):
+                yield chunk
+        finally:
+            stream.close()
+
+    async def _write(self, name: str, chunks: AsyncIterable[bytes], *, new: bool) -> StoredFile:
+        with tempfile.SpooledTemporaryFile(max_size=SPOOL) as spool:
+            size = 0
+            async for chunk in chunks:
+                await self._call(lambda chunk=chunk: spool.write(chunk))
+                size += len(chunk)
+            spool.seek(0)
+            await self._put(name, spool, size, new=new)
+        return StoredFile(name=name, size=size)
+
+    @tool(CREATE_FILES)
+    async def create_file(self, path: str, chunks: AsyncIterable[bytes]) -> StoredFile:
+        """Write a new file at ``path``; ``Conflict`` when the store already holds one there."""
+        name = checked_path(path)
+        if await self._stat(name) is not None:
+            raise Conflict(f"{self.manifest.title} already holds {path!r}.")
+        return await self._write(name, chunks, new=True)
+
+    @tool(UPDATE_FILES)
+    async def replace_file(self, path: str, chunks: AsyncIterable[bytes]) -> StoredFile:
+        """Overwrite the file at ``path``; ``NotFound`` when the store holds none there."""
+        file = await self._held(path)
+        return await self._write(file.name, chunks, new=False)
+
+    @tool(DELETE_FILES)
+    async def delete_file(self, path: str) -> None:
+        """Remove the file at ``path``; ``NotFound`` when the store holds none there."""
+        file = await self._held(path)
+        await self._remove(file.name)
 
     async def _listing(self) -> tuple[list[StoredFile], bool]:
         """The first ``MAX_FILES`` files, and whether the store holds more."""

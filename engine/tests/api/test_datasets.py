@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from invana.backend.access.roles import Role
+from invana.backend.connectors.registry import connector_registry
 from tests.api.test_connections import _bearer
 from tests.conftest import Account
 
@@ -133,3 +134,24 @@ def test_stats_count_the_datasets_and_usage_counts_each_dataset_read(
     assert usage["by_dataset"] == [{"name": "public.flights", "calls": 2}, {"name": "public.readings", "calls": 1}]
     assert {r["name"]: r["calls"] for r in usage["by_tool"]} == {"read_rows": 3, "list_datasets": 1}
     assert board["rows"][2]["panels"][0]["title"] == "By dataset"
+
+
+def test_a_table_streams_every_row_a_batch_at_a_time_past_the_first_thousand() -> None:
+    _run(
+        "DROP TABLE IF EXISTS public.many; CREATE TABLE public.many AS SELECT n AS id FROM generate_series(1, 2500) n;"
+    )
+
+    async def stream() -> list[list[dict]]:
+        connector = connector_registry.get("postgres").connector().from_values(DATABASE)
+        try:
+            return [batch async for batch in connector.iter_rows("public.many")]
+        finally:
+            await connector.close()
+
+    try:
+        batches = asyncio.run(stream())
+    finally:
+        _run("DROP TABLE IF EXISTS public.many;")
+
+    assert [len(b) for b in batches] == [1000, 1000, 500]
+    assert batches[0][0] == {"id": 1} and batches[-1][-1] == {"id": 2500}

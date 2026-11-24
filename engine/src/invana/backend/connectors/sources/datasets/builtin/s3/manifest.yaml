@@ -18,5 +18,5 @@ links:
     - title: MinIO
       url: https://min.io/docs/minio/linux/index.html
 address: bucket
-capabilities: [check, datasets, rows]
+capabilities: [check, datasets, rows, files]
 connector: invana.backend.connectors.sources.datasets.builtin.s3.connector:S3Connector

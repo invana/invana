@@ -1,13 +1,16 @@
 """The S3 connector: files in an S3 bucket, or in an S3-compatible store such as MinIO.
 
-Uses ``boto3`` from the ``invana[s3]`` extra; its client blocks, so every call
-runs in a worker thread. The bucket is read only, under the connection's
-``prefix``::
+Uses ``boto3``; its client blocks, so every call runs in a worker thread. Files
+are read and written only under the connection's ``prefix``::
 
     connector = S3Connector.from_values(
         {"bucket": "flight-logs", "endpoint_url": "http://minio:9000", "access_key_id": "…", "secret_access_key": "…"}
     )
     await connector.datasets()   # the .csv, .json and .jsonl files under the prefix
+
+A new file is written with ``If-None-Match: *``, so a file another writer made
+in the meantime is a ``Conflict``, never overwritten; one over ``PART`` bytes goes
+up in parts, and a part upload that fails is aborted.
 
 The keys are required, so a connection never borrows the engine host's own AWS
 identity. A store that cannot be reached is ``SourceUnavailable``; one that
@@ -18,7 +21,7 @@ answers with an error (no such bucket, keys it does not accept) is
 import asyncio
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, BinaryIO
 
 import boto3
 from botocore.config import Config
@@ -27,10 +30,15 @@ from botocore.exceptions import ConnectionError as StoreConnectionError
 from pydantic import BaseModel, Field, SecretStr
 
 from invana.backend.connectors.sources.datasets.files import FileConnector, StoredFile, readable
-from invana.backend.core.errors import SourceRefused, SourceUnavailable
+from invana.backend.core.errors import Conflict, SourceRefused, SourceUnavailable
 
 CONNECT_TIMEOUT = 5  # seconds
 READ_TIMEOUT = 10  # seconds
+PART = 16_777_216  # bytes; a file larger than this goes up in parts of this size
+
+
+def _status(error: ClientError) -> int:
+    return int(error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0))
 
 
 class S3ConnectionSettings(BaseModel):
@@ -132,3 +140,56 @@ class S3Connector(FileConnector):
             return response["Body"].read()
 
         return await self._call(get)
+
+    async def _stat(self, name: str) -> StoredFile | None:
+        def head() -> StoredFile | None:
+            try:
+                found = self._client.head_object(Bucket=self.config.bucket, Key=self._prefix + name)
+            except ClientError as error:
+                if _status(error) == 404:
+                    return None
+                raise
+            return StoredFile(name=name, size=found["ContentLength"])
+
+        return await self._call(head)
+
+    async def _get(self, name: str) -> BinaryIO:
+        response = await self._call(lambda: self._client.get_object(Bucket=self.config.bucket, Key=self._prefix + name))
+        return response["Body"]
+
+    async def _put(self, name: str, source: BinaryIO, size: int, *, new: bool) -> None:
+        key = self._prefix + name
+        only_new = {"IfNoneMatch": "*"} if new else {}
+
+        def whole() -> None:
+            self._client.put_object(Bucket=self.config.bucket, Key=key, Body=source.read(), **only_new)
+
+        def in_parts() -> None:
+            upload = self._client.create_multipart_upload(Bucket=self.config.bucket, Key=key)["UploadId"]
+            try:
+                parts = []
+                while body := source.read(PART):
+                    number = len(parts) + 1
+                    sent = self._client.upload_part(
+                        Bucket=self.config.bucket, Key=key, UploadId=upload, PartNumber=number, Body=body
+                    )
+                    parts.append({"PartNumber": number, "ETag": sent["ETag"]})
+                self._client.complete_multipart_upload(
+                    Bucket=self.config.bucket, Key=key, UploadId=upload, MultipartUpload={"Parts": parts}, **only_new
+                )
+            except Exception:
+                self._client.abort_multipart_upload(Bucket=self.config.bucket, Key=key, UploadId=upload)
+                raise
+
+        def write() -> None:
+            try:
+                whole() if size <= PART else in_parts()
+            except ClientError as error:
+                if new and _status(error) in (409, 412):
+                    raise Conflict(f"{self.manifest.title} already holds {name!r}.") from error
+                raise
+
+        await self._call(write)
+
+    async def _remove(self, name: str) -> None:
+        await self._call(lambda: self._client.delete_object(Bucket=self.config.bucket, Key=self._prefix + name))

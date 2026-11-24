@@ -10,6 +10,7 @@ from invana.backend.access.record.recorder import AccessEvent
 from invana.backend.connectors.connections import Connection
 from invana.backend.connectors.sources.llm.access import LlmDefault
 from invana.backend.connectors.sources.tools.sign_in import OAuthClient, OAuthPending
+from invana.backend.connectors.storage import StorageSetting
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.queryplan.log import QueryRun
@@ -34,6 +35,7 @@ __all__ = [
     "QueryRun",
     "RefreshToken",
     "Stitch",
+    "StorageSetting",
     "User",
     "World",
     "WorldField",

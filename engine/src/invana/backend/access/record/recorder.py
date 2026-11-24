@@ -51,6 +51,7 @@ class AccessAction(StrEnum):
     WORLD_CHANGED = "world_changed"
     GUARDRAIL_CHANGED = "guardrail_changed"
     LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
+    STORAGE_CHANGED = "storage_changed"
 
 
 class Outcome(StrEnum):

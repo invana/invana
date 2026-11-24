@@ -7,6 +7,8 @@ never free text::
     for dataset in await connector.datasets():   # name, kind, count, fields
         ...
     rows = await connector.rows("public.flights", limit=25)
+    async for batch in connector.iter_rows("public.flights", batch=1000):   # every row, a batch at a time
+        ...
 
 ``limit`` is 1 to ``MAX_LIMIT``. Rows are plain JSON values; an unknown dataset
 is ``NotFound``. ``stats()`` counts the datasets and their estimated rows; a
@@ -14,6 +16,7 @@ protocol base adds the source's size when it says.
 """
 
 from abc import abstractmethod
+from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -24,6 +27,7 @@ from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
 
 MAX_LIMIT = 200
+BATCH = 1000  # rows iter_rows yields at a time, unless asked for another size
 
 DatasetKind = Literal["table", "view", "hypertable", "file"]
 
@@ -56,6 +60,11 @@ class DatasetConnector(Connector):
     @abstractmethod
     async def rows(self, dataset: str, limit: int) -> list[dict[str, Any]]:
         """Up to ``limit`` rows of ``dataset``; ``NotFound`` when the source holds no such dataset."""
+
+    @tool(READ_ROWS)
+    @abstractmethod
+    def iter_rows(self, dataset: str, batch: int = BATCH) -> AsyncIterator[list[dict[str, Any]]]:
+        """Every row of ``dataset``, ``batch`` at a time, as ``rows`` gives them; ``NotFound`` as ``rows``."""
 
     async def size_bytes(self) -> int | None:
         """How much the source stores, when it says; ``None`` otherwise."""

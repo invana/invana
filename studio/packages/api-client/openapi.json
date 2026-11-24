@@ -2046,6 +2046,74 @@
 				]
 			}
 		},
+		"/api/storage": {
+			"get": {
+				"tags": ["storage"],
+				"summary": "Get Storage",
+				"description": "Which connection is storage, and every ``s3`` connection that could be.",
+				"operationId": "get_storage_api_storage_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StorageOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"put": {
+				"tags": ["storage"],
+				"summary": "Put Storage",
+				"description": "Pick an ``s3`` connection as storage, or none.",
+				"operationId": "put_storage_api_storage_put",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StorageIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StorageOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/graphs": {
 			"get": {
 				"tags": ["graphs"],
@@ -5160,7 +5228,8 @@
 					"model_repaired",
 					"world_changed",
 					"guardrail_changed",
-					"llm_defaults_changed"
+					"llm_defaults_changed",
+					"storage_changed"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -5564,6 +5633,7 @@
 					"indexes",
 					"datasets",
 					"rows",
+					"files",
 					"tools",
 					"call",
 					"llms"
@@ -9283,6 +9353,68 @@
 			"Stop": {
 				"type": "string",
 				"enum": ["end", "max_tokens", "refusal", "other"]
+			},
+			"StorageConnection": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name"],
+				"title": "StorageConnection",
+				"description": "A connection that is, or could be, storage."
+			},
+			"StorageIn": {
+				"properties": {
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id"],
+				"title": "StorageIn",
+				"description": "The connection to keep files in; null for none."
+			},
+			"StorageOut": {
+				"properties": {
+					"connection": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StorageConnection"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"choices": {
+						"items": {
+							"$ref": "#/components/schemas/StorageConnection"
+						},
+						"type": "array",
+						"title": "Choices"
+					}
+				},
+				"type": "object",
+				"required": ["connection", "choices"],
+				"title": "StorageOut",
+				"description": "The storage connection, or null, and the connections an admin may pick."
 			},
 			"StoredCheck": {
 				"properties": {

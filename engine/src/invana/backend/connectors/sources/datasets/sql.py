@@ -9,19 +9,21 @@ so a name is never interpolated into SQL as given::
     connector = PostgresConnector.from_values({"host": "db", "database": "air", "password": "…"})
     await connector.open()
     await connector.rows("public.flights", 25)
+    async for batch in connector.iter_rows("public.flights"):   # a server-side cursor, one FETCH per batch
+        ...
 
 A vendor subclass widens ``hidden_schemas`` or refines ``datasets``, as
 TimescaleDB does with hypertables. ``size_bytes`` is the database's own size.
 """
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from typing import Any, ClassVar, Literal
 
 import asyncpg
 from pydantic import BaseModel, Field, SecretStr
 
-from invana.backend.connectors.sources.datasets.base import Dataset, DatasetConnector, DatasetField
+from invana.backend.connectors.sources.datasets.base import BATCH, Dataset, DatasetConnector, DatasetField
 from invana.backend.connectors.sources.graph.base import plain
 from invana.backend.core.errors import NotFound, SourceRefused, SourceUnavailable
 
@@ -134,7 +136,8 @@ class SqlConnector(DatasetConnector):
         [record] = await self.fetch("SELECT pg_database_size(current_database()) AS size")
         return int(record["size"])
 
-    async def rows(self, dataset: str, limit: int) -> list[dict[str, Any]]:
+    async def _relation(self, dataset: str) -> str:
+        """The quoted ``schema.table`` of a dataset the reader may see; ``NotFound`` otherwise."""
         found = await self.fetch(
             "SELECT n.nspname AS schema, c.relname AS name"
             " FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
@@ -144,8 +147,17 @@ class SqlConnector(DatasetConnector):
         )
         if not found:
             raise NotFound(f"{self.manifest.title} holds no dataset {dataset!r}.")
-        relation = found[0]
-        records = await self.fetch(
-            f"SELECT * FROM {quote(relation['schema'])}.{quote(relation['name'])} LIMIT $1", limit
-        )
+        return f"{quote(found[0]['schema'])}.{quote(found[0]['name'])}"
+
+    async def rows(self, dataset: str, limit: int) -> list[dict[str, Any]]:
+        records = await self.fetch(f"SELECT * FROM {await self._relation(dataset)} LIMIT $1", limit)
         return [{key: plain(value) for key, value in record.items()} for record in records]
+
+    async def iter_rows(self, dataset: str, batch: int = BATCH) -> AsyncIterator[list[dict[str, Any]]]:
+        relation = await self._relation(dataset)
+        assert self._pool is not None
+        with self._errors():
+            async with self._pool.acquire() as connection, connection.transaction():
+                cursor = await connection.cursor(f"SELECT * FROM {relation}")
+                while records := await cursor.fetch(batch):
+                    yield [{key: plain(value) for key, value in record.items()} for record in records]

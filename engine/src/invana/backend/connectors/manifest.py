@@ -70,6 +70,7 @@ class Capability(StrEnum):
     INDEXES = "indexes"  # lists, creates and drops indexes and constraints
     DATASETS = "datasets"  # lists what it holds as datasets
     ROWS = "rows"  # reads a dataset's rows
+    FILES = "files"  # creates, replaces and deletes files
     TOOLS = "tools"  # lists its tools
     CALL = "call"  # calls an allowed tool
     LLMS = "llms"  # lists its LLMs and answers with one

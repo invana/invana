@@ -20,6 +20,12 @@ A tool naming an LLM (``generate``) is also checked against that LLM's own
 switches (``connections.llm_access``): it must be in use and allowed for the
 caller's role.
 
+A method that streams (an async generator: ``iter_rows``, ``read_file``) is
+checked when the caller starts reading, and recorded once it ends, however it
+ends::
+
+    async for batch in files.iter_rows("airports.csv"):   # read_rows, checked before the first batch
+
 Given a ``CallRecord``, the guard writes every call it lets through or refuses
 to the access record as ``tool_called``: the connection, the tool, the World
 (``within``), the dataset or LLM it named, how long the source took, whether it
@@ -32,7 +38,7 @@ answered ``ok``, and an LLM's tokens::
 import inspect
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -167,11 +173,33 @@ class Guarded:
         if t is None:
             raise PermissionDenied(f"{name} is not a tool of {self.connector.manifest.title}.")
 
-        async def checked(*args: Any, **kwargs: Any) -> Any:
+        def named(*args: Any, **kwargs: Any) -> dict[str, str | None]:
             bound = inspect.signature(member).bind(*args, **kwargs).arguments
-            dataset = bound.get(t.dataset_arg) if t.dataset_arg else None
-            llm = bound.get(t.llm_arg) if t.llm_arg else None
-            return await self._call(t, {"method": name}, {"dataset": dataset, "llm": llm}, member, *args, **kwargs)
+            return {
+                "dataset": bound.get(t.dataset_arg) if t.dataset_arg else None,
+                "llm": bound.get(t.llm_arg) if t.llm_arg else None,
+            }
+
+        if inspect.isasyncgenfunction(member):
+
+            async def streamed(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+                found = named(*args, **kwargs)
+                await self._check(t, {"method": name}, found)
+                started, failed = time.perf_counter(), None
+                try:
+                    async for item in member(*args, **kwargs):
+                        yield item
+                except Exception as error:
+                    failed = error
+                    raise
+                finally:
+                    status = 200 if failed is None else failed.status if isinstance(failed, InvanaError) else 500
+                    await self._record(t, {"method": name}, found, status=status, started=started, ok=failed is None)
+
+            return streamed
+
+        async def checked(*args: Any, **kwargs: Any) -> Any:
+            return await self._call(t, {"method": name}, named(*args, **kwargs), member, *args, **kwargs)
 
         return checked
 
@@ -197,14 +225,7 @@ class Guarded:
         **kwargs: Any,
     ) -> Any:
         """Check ``t`` (and the LLM it names), run the call, and record it with what it named."""
-        try:
-            self.access.require(t)
-            if named.get("llm") is not None:
-                self.access.require_llm(str(named["llm"]))
-        except PermissionDenied as error:
-            await self._record(t, {**detail, "why": error.detail}, named, status=error.status, refused=True)
-            error.recorded = True
-            raise
+        await self._check(t, detail, named)
         started = time.perf_counter()
         try:
             result = await member(*args, **kwargs)
@@ -222,6 +243,17 @@ class Guarded:
             tokens=(getattr(result, "tokens_in", None), getattr(result, "tokens_out", None)),
         )
         return result
+
+    async def _check(self, t: Tool, detail: dict[str, Any], named: dict[str, str | None]) -> None:
+        """Refuse ``t`` (or the LLM it names) when the caller may not call it, recording the refusal."""
+        try:
+            self.access.require(t)
+            if named.get("llm") is not None:
+                self.access.require_llm(str(named["llm"]))
+        except PermissionDenied as error:
+            await self._record(t, {**detail, "why": error.detail}, named, status=error.status, refused=True)
+            error.recorded = True
+            raise
 
     async def _record(
         self,

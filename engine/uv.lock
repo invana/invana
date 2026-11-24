@@ -896,6 +896,7 @@ dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "asyncpg" },
+    { name = "boto3" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx2" },
@@ -929,14 +930,10 @@ gremlin = [
 mcp = [
     { name = "mcp" },
 ]
-s3 = [
-    { name = "boto3" },
-]
 
 [package.dev-dependencies]
 dev = [
     { name = "anthropic" },
-    { name = "boto3" },
     { name = "claude-agent-sdk" },
     { name = "invana-arcadedb" },
     { name = "invana-janusgraph" },
@@ -958,7 +955,7 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'claude-agent'", specifier = ">=1.0" },
     { name = "argon2-cffi", specifier = ">=25.1" },
     { name = "asyncpg", specifier = ">=0.31" },
-    { name = "boto3", marker = "extra == 's3'", specifier = ">=1.40" },
+    { name = "boto3", specifier = ">=1.40" },
     { name = "claude-agent-sdk", marker = "extra == 'claude-agent'", specifier = ">=0.1" },
     { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.135" },
@@ -978,12 +975,11 @@ requires-dist = [
     { name = "typer", specifier = ">=0.16" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.44" },
 ]
-provides-extras = ["cypher", "gremlin", "mcp", "s3", "anthropic", "claude-agent"]
+provides-extras = ["cypher", "gremlin", "mcp", "anthropic", "claude-agent"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "anthropic", specifier = ">=1.0" },
-    { name = "boto3", specifier = ">=1.40" },
     { name = "claude-agent-sdk", specifier = ">=0.1" },
     { name = "invana-arcadedb", editable = "../connectors/graphdb/arcadedb" },
     { name = "invana-janusgraph", editable = "../connectors/graphdb/janusgraph" },
