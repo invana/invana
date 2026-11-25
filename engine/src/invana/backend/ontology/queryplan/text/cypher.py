@@ -14,12 +14,24 @@ as typed (``Port`` or ``Ports.Port``); ``parse_text`` resolves them in a World::
     read.at["steps[0]"]       # (1, 33): the line and column ROUTE was written at
 """
 
-import bisect
-import re
-from dataclasses import dataclass, field
 from typing import Any
 
-from invana.backend.ontology.queryplan.ir import Filter, PlanIssue, QueryPlan, Start, Step
+from invana.backend.ontology.queryplan.ir import Filter
+from invana.backend.ontology.queryplan.text.base import (
+    MAX_LIMIT,
+    MAX_STEPS,
+    SKIP,
+    Hop,
+    Node,
+    Position,
+    Reader,
+    Returned,
+    Syntax,
+    TextPlan,
+    Token,
+    syntax_issue,
+    tokens,
+)
 
 CLAUSES = {
     "MATCH", "OPTIONAL", "WHERE", "WITH", "UNWIND", "UNION", "RETURN", "ORDER", "SKIP", "LIMIT", "CALL",
@@ -27,170 +39,12 @@ CLAUSES = {
 }  # fmt: skip
 WRITES = {"CREATE", "MERGE", "SET", "DELETE", "DETACH", "REMOVE", "FOREACH", "LOAD"}
 COMPARISONS = {"=": "eq", "<>": "ne", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte"}
-_TOKEN = re.compile(
-    r"""(?P<space>\s+|//[^\n]*|/\*.*?\*/)
-    |(?P<name>[^\W\d]\w*)
-    |(?P<quoted>`(?:[^`]|``)*`)
-    |(?P<string>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")
-    |(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
-    |(?P<symbol><>|<=|>=|=~|\.\.|[()\[\]{}:,.\-<>=*|;+/%^!$&])""",
-    re.VERBOSE | re.DOTALL,
-)
-_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
-MAX_STEPS = 3
-MAX_LIMIT = 200
-
-type Position = tuple[int, int]  # line, column; both 1-based
 
 
-@dataclass(frozen=True)
-class Token:
-    """One token: ``name``, ``quoted`` (a backticked name), ``string``, ``number``, ``symbol`` or ``end``."""
-
-    kind: str
-    text: str
-    value: Any
-    at: Position
-
-
-@dataclass
-class Returned:
-    """A property the text returns, checked against guardrails: on the plan's ``node`` (0 is the start)."""
-
-    node: int
-    property: str
-    at: Position
-
-
-@dataclass
-class TextPlan:
-    """What the text read into: the plan by names (``None`` when it has no start), its source map, and issues."""
-
-    plan: QueryPlan | None
-    at: dict[str, Position] = field(default_factory=dict)  # plan path (start, steps[0].to, …) → where it was written
-    returns: list[Returned] = field(default_factory=list)
-    issues: list[PlanIssue] = field(default_factory=list)
-
-
-class _Syntax(Exception):
-    def __init__(self, token: Token, message: str) -> None:
-        super().__init__(message)
-        self.token = token
-        self.message = message
-
-
-def _tokens(text: str) -> list[Token]:
-    """The tokens of ``text``, comments dropped; ``_Syntax`` at text Cypher cannot read."""
-    starts = [0] + [i + 1 for i, c in enumerate(text) if c == "\n"]
-
-    def at(i: int) -> Position:
-        line = bisect.bisect_right(starts, i)
-        return line, i - starts[line - 1] + 1
-
-    found: list[Token] = []
-    i = 0
-    while i < len(text):
-        m = _TOKEN.match(text, i)
-        if m is None:
-            c = text[i]
-            unclosed = {"'": "A string", '"': "A string", "`": "A backticked name", "/": "A comment"}.get(c)
-            message = f"{unclosed} is not closed." if unclosed else f"Unexpected character {c!r}."
-            raise _Syntax(Token("symbol", c, None, at(i)), message)
-        kind, word = m.lastgroup or "", m.group()
-        if kind in {"name", "symbol"}:
-            found.append(Token(kind, word, word, at(i)))
-        elif kind == "quoted":
-            found.append(Token(kind, word, word[1:-1].replace("``", "`"), at(i)))
-        elif kind == "string":
-            value = _ESCAPE.sub(lambda e: {"n": "\n", "t": "\t"}.get(e.group(1), e.group(1)), word[1:-1])
-            found.append(Token(kind, word, value, at(i)))
-        elif kind == "number":
-            found.append(Token(kind, word, float(word) if set(word) & set(".eE") else int(word), at(i)))
-        i = m.end()
-    found.append(Token("end", "", None, at(len(text))))
-    return found
-
-
-@dataclass
-class _Node:
-    type: str | None
-    at: Position
-    where: list[tuple[Filter, Position]] = field(default_factory=list)
-
-
-@dataclass
-class _Hop:
-    via: str | None
-    direction: str
-    at: Position
-
-
-_SKIP = object()  # a value the reader refused, already reported
-
-
-class _Reader:
-    def __init__(self, tokens: list[Token]) -> None:
-        self.tokens = tokens
-        self.i = 0
-        self.issues: list[PlanIssue] = []
-        self.nodes: list[_Node] = []
-        self.hops: list[_Hop] = []
+class _Reader(Reader):
+    def __init__(self, found: list[Token]) -> None:
+        super().__init__(found)
         self.names: dict[str, tuple[str, int]] = {}  # variable → ("node" | "edge" | "path", index)
-        self.returns: list[Returned] = []
-        self.limit: tuple[int, Position] | None = None
-
-    # ── tokens ──
-
-    def peek(self, ahead: int = 0) -> Token:
-        return self.tokens[min(self.i + ahead, len(self.tokens) - 1)]
-
-    def next(self) -> Token:
-        token = self.peek()
-        self.i = min(self.i + 1, len(self.tokens) - 1)
-        return token
-
-    def word(self, ahead: int = 0) -> str | None:
-        token = self.peek(ahead)
-        return token.text.upper() if token.kind == "name" else None
-
-    def at_symbol(self, *symbols: str, ahead: int = 0) -> bool:
-        token = self.peek(ahead)
-        return token.kind == "symbol" and token.text in symbols
-
-    def expect(self, symbol: str) -> Token:
-        if not self.at_symbol(symbol):
-            token = self.peek()
-            raise _Syntax(token, f"Expected {symbol} but found {token.text or 'the end'}.")
-        return self.next()
-
-    def name(self, what: str) -> Token:
-        if self.peek().kind not in ("name", "quoted"):
-            token = self.peek()
-            raise _Syntax(token, f"Expected {what} but found {token.text or 'the end'}.")
-        return self.next()
-
-    def unsupported(self, token: Token, message: str) -> None:
-        line, column = token.at
-        self.issues.append(PlanIssue(code="plan.unsupported", where="text", message=message, line=line, column=column))
-
-    def skip_balanced(self) -> None:
-        """Skip one bracketed group, or one token if it opens none."""
-        pairs = {"(": ")", "[": "]", "{": "}"}
-        if not self.at_symbol(*pairs):
-            self.next()
-            return
-        stack = [pairs[self.next().text]]
-        while stack and self.peek().kind != "end":
-            token = self.next()
-            if token.kind == "symbol" and token.text in pairs:
-                stack.append(pairs[token.text])
-            elif token.kind == "symbol" and token.text == stack[-1]:
-                stack.pop()
-
-    def skip_until(self, *, words: set[str], symbols: tuple[str, ...] = ()) -> None:
-        """Skip to the next of ``words`` or ``symbols`` outside brackets, or the end."""
-        while self.peek().kind != "end" and self.word() not in words and not self.at_symbol(*symbols, ";"):
-            self.skip_balanced()
 
     # ── clauses ──
 
@@ -224,10 +78,10 @@ class _Reader:
                 self.unsupported(token, _clause_message(word, stage))
                 self.skip_clause()
             else:
-                raise _Syntax(token, f"Unexpected {token.text}.")
+                raise Syntax(token, f"Unexpected {token.text}.")
         if stage < 3 and not self.issues:
             what = "MATCH" if stage == 0 else "RETURN"
-            raise _Syntax(self.peek(), f"Expected {what} but found the end.")
+            raise Syntax(self.peek(), f"Expected {what} but found the end.")
 
     def skip_clause(self) -> None:
         self.next()
@@ -251,7 +105,7 @@ class _Reader:
     def node(self) -> None:
         opened = self.expect("(")
         variable = self.next().text if self.peek().kind == "name" and self.word() != "WHERE" else None
-        node = _Node(type=None, at=opened.at)
+        node = Node(type=None, at=opened.at)
         if self.at_symbol(":"):
             self.next()
             label = self.name("a node type")
@@ -280,7 +134,7 @@ class _Reader:
         if left:
             self.next()
         self.expect("-")
-        hop = _Hop(via=None, direction="both", at=first.at)
+        hop = Hop(via=None, direction="both", at=first.at)
         if self.at_symbol("-", "->", ">"):
             self.unsupported(first, "Every relationship in a plan names its type, as -[:ROUTE]->.")
             self.next()
@@ -310,7 +164,7 @@ class _Reader:
         if right:
             self.next()
         if left and right:
-            raise _Syntax(first, "A relationship points one way, or neither.")
+            raise Syntax(first, "A relationship points one way, or neither.")
         hop.direction = "in" if left else "out" if right else "both"
         if len(self.hops) == MAX_STEPS:
             self.unsupported(first, f"A plan takes up to {MAX_STEPS} steps.")
@@ -323,7 +177,7 @@ class _Reader:
             key = self.name("a property")
             self.expect(":")
             value = self.literal()
-            if value is not _SKIP:
+            if value is not SKIP:
                 found.append((key.value, value, key.at))
             if not self.at_symbol(","):
                 break
@@ -353,10 +207,10 @@ class _Reader:
                 break
             self.next()
         self.expect("]")
-        return _SKIP if _SKIP in items else items
+        return SKIP if SKIP in items else items
 
     def refused_value(self) -> object:
-        """A value Cypher reads but a filter cannot take, reported and skipped; else ``_Syntax``."""
+        """A value Cypher reads but a filter cannot take, reported and skipped; else ``Syntax``."""
         token = self.peek()
         if self.word() == "NULL":
             message = "null is not a value a filter takes; IS NULL is not supported."
@@ -365,14 +219,14 @@ class _Reader:
         elif token.kind == "name" and self.at_symbol("(", ahead=1):
             message = f"A function ({token.text}) is not supported."
         else:
-            raise _Syntax(token, f"Expected a value but found {token.text or 'the end'}.")
+            raise Syntax(token, f"Expected a value but found {token.text or 'the end'}.")
         self.unsupported(token, message)
         self.next()
         if token.text == "$" and self.peek().kind in ("name", "number"):
             self.next()
         elif self.at_symbol("("):
             self.skip_balanced()
-        return _SKIP
+        return SKIP
 
     def where(self) -> None:
         self.next()
@@ -410,7 +264,7 @@ class _Reader:
             self.skip_condition()
             return
         if kind != "node":
-            raise _Syntax(token, f"{variable} is not a node in the MATCH.")
+            raise Syntax(token, f"{variable} is not a node in the MATCH.")
         op_token = self.peek()
         op = COMPARISONS.get(op_token.text) if op_token.kind == "symbol" else None
         op = op or {"IN": "in", "CONTAINS": "contains"}.get(self.word() or "")
@@ -420,14 +274,14 @@ class _Reader:
                                  "IN or CONTAINS.")  # fmt: skip
                 self.skip_condition()
                 return
-            raise _Syntax(op_token, f"Expected a comparison but found {op_token.text or 'the end'}.")
+            raise Syntax(op_token, f"Expected a comparison but found {op_token.text or 'the end'}.")
         self.next()
         if self.peek().kind == "name" and self.at_symbol(".", ahead=1):
             self.unsupported(self.peek(), "A plan compares a property with a value, not with another property.")
             self.skip_condition()
             return
         value = self.literal()
-        if value is not _SKIP:
+        if value is not SKIP:
             self.nodes[index].where.append((Filter(property=prop.value, op=op, value=value), token.at))
 
     def return_(self) -> None:
@@ -445,7 +299,7 @@ class _Reader:
             elif token.kind == "name" and self.word() not in CLAUSES:
                 variable = self.next().text
                 if variable not in self.names:
-                    raise _Syntax(token, f"{variable} is not in the MATCH.")
+                    raise Syntax(token, f"{variable} is not in the MATCH.")
                 if self.at_symbol("."):
                     self.next()
                     prop = self.name("a property")
@@ -474,36 +328,7 @@ class _Reader:
         elif self.at_symbol("$"):
             self.literal()
         else:
-            raise _Syntax(token if token.kind != "end" else keyword, "LIMIT takes a whole number.")
-
-    # ── the plan ──
-
-    def plan(self) -> TextPlan:
-        """The plan up to the first step it cannot hold; ``None`` when the start has no type."""
-        read = TextPlan(plan=None, issues=self.issues)
-        if not self.nodes or self.nodes[0].type is None:
-            return read
-        start = self.nodes[0]
-        read.at["start"] = start.at
-        plan = QueryPlan(start=Start(type=start.type, where=self.filters(start, "start", read)))
-        for i, (hop, node) in enumerate(zip(self.hops[:MAX_STEPS], self.nodes[1:], strict=False)):
-            if hop.via is None or node.type is None:
-                break
-            at = f"steps[{i}]"
-            read.at[at], read.at[f"{at}.to"] = hop.at, node.at
-            step = Step(via=hop.via, direction=hop.direction, to=node.type, where=self.filters(node, at, read))
-            plan.steps.append(step)
-        if self.limit is not None:
-            plan.limit, read.at["limit"] = self.limit
-        read.plan = plan
-        read.returns = [r for r in self.returns if r.node <= len(plan.steps)]
-        return read
-
-    @staticmethod
-    def filters(node: _Node, at: str, read: TextPlan) -> list[Filter]:
-        for j, (_, where) in enumerate(node.where):
-            read.at[f"{at}.where[{j}]"] = where
-        return [f for f, _ in node.where]
+            raise Syntax(token if token.kind != "end" else keyword, "LIMIT takes a whole number.")
 
 
 def _clause_message(word: str, stage: int) -> str:
@@ -519,10 +344,8 @@ def _clause_message(word: str, stage: int) -> str:
 def read_cypher(text: str) -> TextPlan:
     """``text`` read into a plan by names and its source map; a syntax error stops the reading with one issue."""
     try:
-        reader = _Reader(_tokens(text))
+        reader = _Reader(tokens(text))
         reader.read()
-    except _Syntax as error:
-        line, column = error.token.at
-        issue = PlanIssue(code="plan.syntax", where="text", message=error.message, line=line, column=column)
-        return TextPlan(plan=None, issues=[issue])
+    except Syntax as error:
+        return TextPlan(plan=None, issues=[syntax_issue(error)])
     return reader.plan()

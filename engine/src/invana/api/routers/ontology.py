@@ -1181,7 +1181,7 @@ async def query_validate(
 async def query_parse(
     graph: str, body: ParseRequest, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ParseResult:
-    """Typed Cypher read into a QueryPlan in its World, with every issue on its line. Nothing reaches the database."""
+    """Typed Cypher or Gremlin read into a QueryPlan in its World, every issue on its line; no database is read."""
     async with database.session() as session:
         g = await get_graph(session, graph)
         return await parse_text(session, g, principal, language=body.language, text=body.text, world=body.world)

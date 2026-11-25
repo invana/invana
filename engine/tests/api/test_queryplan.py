@@ -437,3 +437,32 @@ def test_a_bare_name_two_seen_models_hold_is_ambiguous_and_the_backticked_name_r
         assert [(i["code"], i["line"], i["column"]) for i in bare["issues"]] == [("plan.ambiguous_type", 1, 10)]
         assert "Docks and Ports" in bare["issues"][0]["message"]
         assert (named["issues"], named["plan"]["start"]["type"]) == ([], "Docks.Port")
+
+
+GREMLIN_TYPED = (  # PLAN, typed as a traversal; SERVES reaches Hub without a hasLabel
+    "g.V().hasLabel('Port').has('code', 'JFK')\n"
+    "  .in('ROUTE').hasLabel('Port')\n"
+    "  .out('SERVES')\n"
+    "  .both('anchor').hasLabel('Port')\n"
+    "  .path()"
+)
+
+
+def test_typed_gremlin_reads_into_the_same_plan_as_its_cypher_twin_and_asks_for_a_type_it_cannot_infer(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    for graph in _stitched(client, admin, "neo4j"):
+        cypher = _parse(client, graph, admin, TYPED)
+        gremlin = client.post(
+            f"{graph}/query/parse", json={"language": "gremlin", "text": GREMLIN_TYPED}, headers=admin
+        ).json()
+        unsure = client.post(
+            f"{graph}/query/parse",
+            json={"language": "gremlin", "text": "g.V().hasLabel('Hub')\n  .both('SERVES')"},
+            headers=admin,
+        ).json()
+
+        assert gremlin == cypher and cypher["issues"] == []
+        assert unsure["plan"] is None
+        assert [(i["code"], i["line"], i["column"]) for i in unsure["issues"]] == [("plan.bad_step", 2, 9)]
+        assert "hasLabel" in unsure["issues"][0]["message"]

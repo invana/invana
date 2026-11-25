@@ -1590,7 +1590,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Query Parse
-		 * @description Typed Cypher read into a QueryPlan in its World, with every issue on its line. Nothing reaches the database.
+		 * @description Typed Cypher or Gremlin read into a QueryPlan in its World, every issue on its line; no database is read.
 		 */
 		post: operations["query_parse_api_graphs__graph__query_parse_post"];
 		delete?: never;
@@ -3565,8 +3565,8 @@ export interface components {
 			/** Properties */
 			properties: string[];
 		};
-		/** @constant */
-		Language: "cypher";
+		/** @enum {string} */
+		Language: "cypher" | "gremlin";
 		/**
 		 * LensCounts
 		 * @description What a World's Lens shows and leaves out.
