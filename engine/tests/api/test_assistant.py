@@ -151,6 +151,23 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
     assert listed[0]["id"] == session["id"]
 
 
+def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, admin, analyst = _setup(client, add_user)
+    llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
+
+    for_analyst = client.get(f"{graph}/assistant/llms", headers=analyst).json()
+    admins_only = {"llms": {LLM: {"in_use": True, "roles": ["admin"]}}}
+    client.patch(f"/api/connections/{llm_id}/llms", json=admins_only, headers=admin)
+    after = client.get(f"{graph}/assistant/llms", headers=analyst).json()
+    started = client.post(f"{graph}/assistant/sessions", json={"connection_id": llm_id, "llm": LLM}, headers=analyst)
+
+    assert [(c["connection"], c["llm"], c["tools"], c["default"]) for c in for_analyst] == [("ollama", LLM, True, True)]
+    assert after == []
+    assert (started.status_code, started.json()["code"]) == (403, "permission_denied")
+
+
 async def _running_turn(client: TestClient, session_id: str, username: str) -> int:
     """Save a turn as running, as a question does before its loop, without calling the LLM."""
     state = client.app.state

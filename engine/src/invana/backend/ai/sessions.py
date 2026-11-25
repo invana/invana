@@ -10,7 +10,10 @@ the tool calls the runtime made, and the engine's token counts and timing::
     turn = Turn(session_id=session.id, n=1, question="Which airports have no country?")
 
 Starting one checks its LLM first: an LLM provider's LLM that is in use, that the
-person's role may use, and that takes tools; none named, the ``assistant`` default::
+person's role may use, and that takes tools; none named, the ``assistant`` default.
+``list_assistant_llms`` lists what may be picked, by the same check::
+
+    choices = await list_assistant_llms(session, pool, principal)               # [AssistantLlm(llm=…, tools=True)]
 
     started = await start_session(session, pool, principal, graph)              # the assistant default
     mine = await list_sessions(session, graph, principal)                        # newest first
@@ -32,13 +35,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.errors import AssistantLlmNoTools, AssistantNoLlm
-from invana.backend.connectors.connections import Connection, get_connection
-from invana.backend.connectors.guard import CallRecord
+from invana.backend.connectors.connections import Connection, get_connection, list_connections
+from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.access import Job, in_use, list_defaults
-from invana.backend.connectors.sources.llm.base import LlmProvider
+from invana.backend.connectors.sources.llm.base import Llm, LlmProvider
 from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps
-from invana.backend.core.errors import NotFound, ValidationFailed
+from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, ValidationFailed
 from invana.backend.graphs.graphs import Graph
 
 
@@ -135,6 +138,79 @@ async def _out(session: AsyncSession, row: Session) -> SessionOut:
     )
 
 
+class AssistantLlm(BaseModel):
+    """An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run."""
+
+    connection_id: uuid.UUID
+    connection: str  # the LLM provider's name
+    llm: str
+    title: str
+    tools: bool  # false: listed, but a session refuses it with assistant.llm_no_tools
+    default: bool  # the assistant default
+
+
+async def _provider(
+    pool: ConnectorPool, connection: Connection, principal: Principal, record: CallRecord | None
+) -> Guarded:
+    guarded = await pool.guarded(connection, principal, record)
+    if not isinstance(guarded.connector, LlmProvider):
+        raise ValidationFailed(f"{connection.name!r} is not an LLM provider.")
+    return guarded
+
+
+def _check(connection: Connection, guarded: Guarded, offered: list[Llm], llm: str) -> Llm:
+    """``llm`` as its provider offers it, if a session may think with it: in use, the role's, and taking tools."""
+    if not in_use(connection, llm):
+        raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; an admin switches it on.")
+    guarded.access.require_llm(llm)  # the role may use it
+    found = next((o for o in offered if o.id == llm), None)
+    if found is None:
+        raise AssistantNoLlm(f"{connection.name!r} no longer offers {llm}.")
+    if not found.tools:
+        raise AssistantLlmNoTools(f"{llm} takes no tools, so it cannot read the Graph; pick one that does.")
+    return found
+
+
+async def list_assistant_llms(
+    session: AsyncSession, pool: ConnectorPool, principal: Principal, record: CallRecord | None = None
+) -> list[AssistantLlm]:
+    """The LLMs in use that the person's role may use, by provider; each says whether it takes tools.
+
+    The same check as starting a session, so an LLM listed with ``tools`` starts one. A
+    provider that cannot list its LLMs right now is left out.
+    """
+    default = (await list_defaults(session))[Job.ASSISTANT]
+    picked = (default[0].id, default[1]) if default else None
+    found: list[AssistantLlm] = []
+    for connection in await list_connections(session):
+        switched_on = sorted(llm for llm in (connection.llm_access or {}) if in_use(connection, llm))
+        if not switched_on:
+            continue
+        try:
+            guarded = await _provider(pool, connection, principal, record)
+            offered = await guarded.llms()
+        except InvanaError:
+            continue
+        for llm in switched_on:
+            try:
+                ok = _check(connection, guarded, offered, llm)
+            except AssistantLlmNoTools:
+                ok = next(o for o in offered if o.id == llm)
+            except AssistantNoLlm, PermissionDenied:
+                continue
+            found.append(
+                AssistantLlm(
+                    connection_id=connection.id,
+                    connection=connection.name,
+                    llm=llm,
+                    title=ok.title,
+                    tools=ok.tools,
+                    default=picked == (connection.id, llm),
+                )
+            )
+    return found
+
+
 async def assistant_llm(
     session: AsyncSession,
     pool: ConnectorPool,
@@ -153,15 +229,8 @@ async def assistant_llm(
         connection = await get_connection(session, connection_id)
     if not in_use(connection, llm):
         raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; an admin switches it on.")
-    guarded = await pool.guarded(connection, principal, record)
-    if not isinstance(guarded.connector, LlmProvider):
-        raise ValidationFailed(f"{connection.name!r} is not an LLM provider.")
-    guarded.access.require_llm(llm)  # the role may use it
-    offered = next((o for o in await guarded.llms() if o.id == llm), None)
-    if offered is None:
-        raise AssistantNoLlm(f"{connection.name!r} no longer offers {llm}.")
-    if not offered.tools:
-        raise AssistantLlmNoTools(f"{llm} takes no tools, so it cannot read the Graph; pick one that does.")
+    guarded = await _provider(pool, connection, principal, record)
+    _check(connection, guarded, await guarded.llms(), llm)
     return connection, llm
 
 

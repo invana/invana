@@ -1,8 +1,9 @@
 """The assistant's routes: the person's sessions in a Graph, and a turn streamed as server-sent events.
 
 Every route is signed in and reads only the caller's own sessions; another
-person's session is not found. A turn answers ``text/event-stream``: ``step`` per
-tool the LLM called, ``block`` per part of the answer, then ``done``, or ``error``.
+person's session is not found. ``…/llms`` lists the LLMs a session may pick. A turn
+answers ``text/event-stream``: ``step`` per tool the LLM called, ``block`` per part of
+the answer, then ``done``, or ``error``.
 What can be refused (busy, no LLM) is refused before the stream starts. A proposal's
 steps are accepted or rejected here; accepting needs a modeller.
 """
@@ -22,10 +23,12 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.ai.proposals import ProposalOut, accept_all, accept_step, get_proposal, reject_step
 from invana.backend.ai.runtime import Context, Event, begin, run, stop
 from invana.backend.ai.sessions import (
+    AssistantLlm,
     SessionDetail,
     SessionOut,
     delete_session,
     get_session,
+    list_assistant_llms,
     list_sessions,
     start_session,
 )
@@ -55,6 +58,14 @@ async def _context(request: Request, database: Database, graph: str, principal: 
         g = await get_graph(session, graph)
     state = request.app.state
     return Context(database, state.connector_pool, state.settings, principal, call_record(request), g)
+
+
+@router.get("/llms")
+async def llms(graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> list[AssistantLlm]:
+    """The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools."""
+    async with database.session() as session:
+        await get_graph(session, graph)
+        return await list_assistant_llms(session, request.app.state.connector_pool, principal, call_record(request))
 
 
 @router.get("/sessions")

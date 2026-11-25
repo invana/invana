@@ -2031,6 +2031,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/assistant/llms": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Llms
+		 * @description The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools.
+		 */
+		get: operations["llms_api_graphs__graph__assistant_llms_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/assistant/sessions": {
 		parameters: {
 			query?: never;
@@ -2362,6 +2382,27 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+		};
+		/**
+		 * AssistantLlm
+		 * @description An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run.
+		 */
+		AssistantLlm: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Connection */
+			connection: string;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/** Tools */
+			tools: boolean;
+			/** Default */
+			default: boolean;
 		};
 		/**
 		 * CallerKind
@@ -9638,6 +9679,37 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["LoadView"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	llms_api_graphs__graph__assistant_llms_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AssistantLlm"][];
 				};
 			};
 			/** @description Validation Error */

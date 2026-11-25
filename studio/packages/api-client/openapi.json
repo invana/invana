@@ -7247,6 +7247,56 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/assistant/llms": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Llms",
+				"description": "The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools.",
+				"operationId": "llms_api_graphs__graph__assistant_llms_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AssistantLlm"
+									},
+									"title": "Response Llms Api Graphs  Graph  Assistant Llms Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/assistant/sessions": {
 			"get": {
 				"tags": ["assistant"],
@@ -8238,6 +8288,46 @@
 				],
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
+			},
+			"AssistantLlm": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"connection": {
+						"type": "string",
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"tools": {
+						"type": "boolean",
+						"title": "Tools"
+					},
+					"default": {
+						"type": "boolean",
+						"title": "Default"
+					}
+				},
+				"type": "object",
+				"required": [
+					"connection_id",
+					"connection",
+					"llm",
+					"title",
+					"tools",
+					"default"
+				],
+				"title": "AssistantLlm",
+				"description": "An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run."
 			},
 			"CallerKind": {
 				"type": "string",
