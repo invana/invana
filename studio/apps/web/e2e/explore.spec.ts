@@ -335,6 +335,135 @@ test("aggregate panels draw the engine's numbers, an empty one says so and a lit
 	expect(await boardIds()).toEqual(listed);
 });
 
+test("a Story walks a board step by step, lights its panel and closes clean", async ({
+	page,
+}) => {
+	test.setTimeout(3 * 60_000);
+	const airport = "AirRoutes.airport";
+	const aggregate = (
+		id: string,
+		kind: "metric" | "ranked",
+		extra: Record<string, unknown>,
+		steps: unknown[] = [],
+	) => ({
+		id,
+		kind,
+		title: id,
+		source: {
+			kind: "aggregate",
+			plan: { start: { type: airport }, steps },
+			...extra,
+		},
+	});
+	const made = await makeBoard("e2e story", [
+		panel("map", "canvas", airport),
+		panel("list", "table", airport),
+		aggregate("airports", "metric", {
+			measures: [{ name: "count", fn: "count" }],
+		}),
+		aggregate(
+			"rank",
+			"ranked",
+			{
+				group_by: { at: 0, property: "code" },
+				measures: [{ name: "routes_out", fn: "count" }],
+				order: { by: "routes_out", desc: true },
+				limit: 5,
+			},
+			[{ via: "AirRoutes.route", direction: "out", to: airport }],
+		),
+	] as never);
+	const plain = await makeBoard("e2e no story", [
+		panel("list", "table", airport),
+	]);
+	await ok(
+		api.put(`/api/graphs/${GRAPH}/boards/${made}/story`, {
+			data: {
+				title: "e2e tour",
+				steps: [
+					{
+						id: "s1",
+						caption: "The graph holds {airports.count} airports.",
+						panel: "list",
+						focus: { rows: [1, 2] },
+					},
+					{
+						id: "s2",
+						caption: "Three of them on the map.",
+						panel: "map",
+						focus: { rows: [1, 2, 3] },
+						camera: "focus",
+					},
+					{
+						id: "s3",
+						caption: "The busiest hub sends {rank#1.routes_out} routes out.",
+						panel: "rank",
+					},
+				],
+			},
+		}),
+	);
+	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${made}/read`));
+	for (const s of read.story.steps)
+		expect(s.status, JSON.stringify(s)).toBe("ok");
+	const total = read.panels.find(
+		(p: { panel: string }) => p.panel === "airports",
+	).rows[0].measures.count as number;
+
+	await signIn(page);
+	// No story, no button.
+	await page.goto(`/g/${GRAPH}/explore/boards/${plain}?world=default`);
+	await expect(page.getByRole("table")).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Story", exact: true }),
+	).toHaveCount(0);
+
+	await page.goto(`/g/${GRAPH}/explore/boards/${made}?world=default`);
+	const presenter = page.getByRole("group", { name: "e2e tour" });
+	const focused = page.locator("[data-focused]");
+	await expect(
+		page.getByRole("button", { name: "Story", exact: true }),
+	).toBeVisible();
+	await expect(presenter).toHaveCount(0);
+	await page.getByRole("button", { name: "Story", exact: true }).click();
+
+	await expect(presenter).toBeVisible();
+	await expect(presenter).toContainText("Step 1 / 3");
+	await expect(presenter).toContainText(
+		`The graph holds ${total.toLocaleString("en-US")} airports.`,
+	);
+	await expect(presenter).not.toContainText("{");
+	await expect(focused).toHaveCount(1);
+	await expect(focused).toHaveAttribute("aria-current", "step");
+	await expect(focused.getByRole("table")).toBeVisible();
+	await expect(
+		page.locator("[data-focusable]:not([data-focused])"),
+	).not.toHaveCount(0);
+	await page.screenshot({ path: `${SHOTS}/story-1.png` });
+
+	await presenter.getByRole("button", { name: "Next" }).click();
+	await expect(presenter).toContainText("Step 2 / 3");
+	await expect(focused).toHaveCount(1);
+	await expect(focused.locator("canvas")).toHaveCount(1);
+	await page.screenshot({ path: `${SHOTS}/story-2.png` });
+
+	await presenter.getByRole("button", { name: "Next" }).click();
+	await expect(presenter).toContainText("Step 3 / 3");
+	await expect(presenter).not.toContainText("{");
+	await expect(focused).toHaveCount(1);
+	await expect(focused.getByText("rank", { exact: true })).toBeVisible();
+
+	await presenter.getByRole("button", { name: "Close" }).click();
+	await expect(presenter).toHaveCount(0);
+	await expect(focused).toHaveCount(0);
+
+	// The URL asks for the Story too.
+	await page.goto(`/g/${GRAPH}/explore/boards/${made}?story=1&world=default`);
+	await expect(presenter).toBeVisible();
+	await expect(presenter).toContainText("Step 1 / 3");
+	await expect(focused).toHaveCount(1);
+});
+
 test.describe("the assistant", () => {
 	// A small LLM samples and may not call the tool; one retry of the whole conversation.
 	test.describe.configure({ retries: 2 });

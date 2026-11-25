@@ -360,6 +360,10 @@ export function AssistantPanel() {
 		const b: EngineBlock | undefined = turn.blocks[Number(index)];
 		if (verb === "open-board" && b?.kind === "board")
 			return navigate(explorePaths.board(graph, String(b.board)));
+		if (verb === "open-story" && b?.kind === "story")
+			return navigate(
+				explorePaths.board(graph, String(b.board), undefined, true),
+			);
 		if (b?.kind !== "filters" || (verb !== "apply" && verb !== "clear")) return;
 		const where = Object.entries((b.where ?? {}) as Record<string, string>).map(
 			([k, v]) => `${k}:${v}`,

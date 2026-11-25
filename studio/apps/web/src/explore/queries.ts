@@ -25,6 +25,10 @@ export type BoardSummary = S["BoardSummary"];
 export type BoardSpec = S["BoardSpec"];
 export type EnginePanel = S["Panel"];
 export type PanelRead = S["PanelRead"];
+export type Story = S["Story"];
+export type StoryRead = S["StoryRead"];
+export type StepRead = S["StepRead"];
+export type RefRead = S["RefRead"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -44,6 +48,8 @@ export const boardKeys = {
 		["graphs", graph, "boards", "board", board] as const,
 	read: (graph: string, board: string, world: string) =>
 		["graphs", graph, "boards", "read", board, world] as const,
+	story: (graph: string, board: string) =>
+		["graphs", graph, "boards", "story", board] as const,
 };
 
 const at = (graph: string, board: string) => ({ graph, board });
@@ -74,6 +80,20 @@ export function useOpenBoards(graph: string, boards: string[]) {
 					}),
 				),
 		})),
+	});
+}
+
+/** The board's stored story (captions, panels, cameras); `on` once its read says it has one. */
+export function useStory(graph: string, board: string, on: boolean) {
+	return useQuery({
+		queryKey: boardKeys.story(graph, board),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/boards/{board}/story", {
+					params: { path: at(graph, board) },
+				}),
+			),
+		enabled: on,
 	});
 }
 

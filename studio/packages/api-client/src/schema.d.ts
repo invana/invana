@@ -2329,6 +2329,34 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/boards/{board}/story": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Story
+		 * @description The board's story; ``story.not_found`` when none is told.
+		 */
+		get: operations["story_api_graphs__graph__boards__board__story_get"];
+		/**
+		 * Put Story
+		 * @description Tell the board's story, replacing any; every issue refuses it whole.
+		 */
+		put: operations["put_story_api_graphs__graph__boards__board__story_put"];
+		post?: never;
+		/**
+		 * Drop Story
+		 * @description Clear the board's story.
+		 */
+		delete: operations["drop_story_api_graphs__graph__boards__board__story_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/boards/{board}/panels/{panel}": {
 		parameters: {
 			query?: never;
@@ -2650,6 +2678,7 @@ export interface components {
 			stale_at: string;
 			/** Panels */
 			panels: components["schemas"]["PanelRead"][];
+			story?: components["schemas"]["StoryRead"] | null;
 		};
 		/**
 		 * BoardSpec
@@ -3433,6 +3462,17 @@ export interface components {
 			index?: components["schemas"]["IndexInfo"] | null;
 		};
 		/**
+		 * Focus
+		 * @description The records lit: 1-based positions in the order the panel's read answers them.
+		 */
+		Focus: {
+			/**
+			 * Rows
+			 * @default []
+			 */
+			rows: number[];
+		};
+		/**
 		 * Format
 		 * @description A format a model comes in from or goes out as.
 		 * @enum {string}
@@ -3899,6 +3939,18 @@ export interface components {
 			hidden_edge_types: number;
 			/** Hidden Stitches */
 			hidden_stitches: number;
+		};
+		/**
+		 * LitRead
+		 * @description The records a step lights: the ids at the positions asked, and how many positions the read no longer holds.
+		 */
+		LitRead: {
+			/** Panel */
+			panel: string;
+			/** Ids */
+			ids: string[];
+			/** Missing */
+			missing: number;
 		};
 		/**
 		 * LlmAccessIn
@@ -4936,7 +4988,7 @@ export interface components {
 			 * Steps
 			 * @default []
 			 */
-			steps: components["schemas"]["Step"][];
+			steps: components["schemas"]["invana__backend__ontology__queryplan__ir__Step"][];
 			/**
 			 * Limit
 			 * @default 25
@@ -5460,27 +5512,6 @@ export interface components {
 			read_at?: string;
 		};
 		/**
-		 * Step
-		 * @description One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.
-		 */
-		Step: {
-			/** Via */
-			via: string;
-			/**
-			 * Direction
-			 * @default out
-			 * @enum {string}
-			 */
-			direction: "out" | "in" | "both";
-			/** To */
-			to: string;
-			/**
-			 * Where
-			 * @default []
-			 */
-			where: components["schemas"]["Filter"][];
-		};
-		/**
 		 * StepOut
 		 * @description One step, as the person reads it.
 		 */
@@ -5512,6 +5543,22 @@ export interface components {
 			decided_by: string | null;
 			/** Decided At */
 			decided_at: string | null;
+		};
+		/**
+		 * StepRead
+		 * @description A story's step, resolved from the read.
+		 */
+		StepRead: {
+			/** Step */
+			step: string;
+			/** Refs */
+			refs: components["schemas"]["RefRead"][];
+			lit: components["schemas"]["LitRead"] | null;
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "ok" | "gone";
 		};
 		/**
 		 * StepState
@@ -5673,6 +5720,48 @@ export interface components {
 			 * Format: date-time
 			 */
 			checked_at: string;
+		};
+		/**
+		 * Story
+		 * @description A board's story: a title and its steps.
+		 */
+		Story: {
+			/**
+			 * Version
+			 * @default 1
+			 * @constant
+			 */
+			version: 1;
+			/**
+			 * Title
+			 * @default
+			 */
+			title: string;
+			/** Steps */
+			steps: components["schemas"]["invana__backend__boards__story__Step"][];
+		};
+		/**
+		 * StoryIn
+		 * @description A story to tell: its title and steps.
+		 */
+		StoryIn: {
+			/**
+			 * Title
+			 * @default
+			 */
+			title: string;
+			/** Steps */
+			steps: components["schemas"]["invana__backend__boards__story__Step"][];
+		};
+		/**
+		 * StoryRead
+		 * @description A board's story, resolved from one read.
+		 */
+		StoryRead: {
+			/** Title */
+			title: string;
+			/** Steps */
+			steps: components["schemas"]["StepRead"][];
 		};
 		/**
 		 * Subgraph
@@ -6351,6 +6440,21 @@ export interface components {
 			default_access: components["schemas"]["WorldAccessOut"] | null;
 		};
 		/**
+		 * Step
+		 * @description One step of a story.
+		 */
+		invana__backend__boards__story__Step: {
+			/** Id */
+			id: string;
+			/** Caption */
+			caption: string;
+			/** Panel */
+			panel: string;
+			focus?: components["schemas"]["Focus"] | null;
+			/** Camera */
+			camera?: ("fit" | "focus") | null;
+		};
+		/**
 		 * Refusal
 		 * @description A call the guard turned away.
 		 */
@@ -6386,6 +6490,27 @@ export interface components {
 			values: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * Step
+		 * @description One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.
+		 */
+		invana__backend__ontology__queryplan__ir__Step: {
+			/** Via */
+			via: string;
+			/**
+			 * Direction
+			 * @default out
+			 * @enum {string}
+			 */
+			direction: "out" | "in" | "both";
+			/** To */
+			to: string;
+			/**
+			 * Where
+			 * @default []
+			 */
+			where: components["schemas"]["Filter"][];
 		};
 	};
 	responses: never;
@@ -10969,6 +11094,104 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["BoardRead"];
 				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	story_api_graphs__graph__boards__board__story_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Story"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	put_story_api_graphs__graph__boards__board__story_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["StoryIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Story"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	drop_story_api_graphs__graph__boards__board__story_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Validation Error */
 			422: {

@@ -22,7 +22,13 @@
 import type { BoardSpec, PanelSpec, RowSpec } from "@invana/boards";
 import type { CanvasPanelKinds } from "@invana/canvas-ui/boards";
 import type { GraphData } from "@invana/graph";
-import type { BoardOut, BoardRead, EnginePanel, PanelRead } from "./queries";
+import type {
+	BoardOut,
+	BoardRead,
+	EnginePanel,
+	PanelRead,
+	RefRead,
+} from "./queries";
 
 export type Kinds = CanvasPanelKinds;
 export type KitBoard = BoardSpec<Kinds>;
@@ -42,6 +48,8 @@ export interface KitContext {
 	colourOf: (model: string) => string | undefined;
 	/** Panels a follow-up just added or changed. */
 	marks: Record<string, Mark>;
+	/** A Story is playing: the panel in focus and the engine's ids of the records lit there. */
+	story?: { panel: string; lit: string[] };
 }
 
 /** A canvas panel's `dataRef` and `canvasId`: unique across every open board. */
@@ -52,6 +60,7 @@ export const ACTIONS = {
 	refresh: "refresh",
 	delete: "delete",
 	remove: "remove",
+	story: "story",
 } as const;
 
 const clock = (iso: string) =>
@@ -98,6 +107,14 @@ function table(r: PanelRead | undefined): Record<string, unknown> {
 		}),
 		noun: "records",
 	};
+}
+
+/** A table's rows lit: the engine's record ids as the positions the table draws them at. */
+function highlightRows(r: PanelRead | undefined, lit: string[]) {
+	if (!r || !lit.length) return {};
+	const at = new Set(lit);
+	const rows = r.nodes.flatMap((n, i) => (at.has(n.id) ? [i] : []));
+	return rows.length ? { highlight: rows } : {};
 }
 
 function record(r: PanelRead | undefined): Record<string, unknown> {
@@ -166,6 +183,7 @@ function figureOptions(
 	p: EnginePanel,
 	source: AggregateSource,
 	r: PanelRead,
+	lit: string[],
 ): { kind: string; options: Record<string, unknown> } {
 	const bucket = source.group_by?.bucket;
 	const label = (g: unknown) => groupLabel(g, bucket);
@@ -198,6 +216,15 @@ function figureOptions(
 				kind: "bars",
 				options: {
 					groups: r.rows.map((row) => label(row.group)),
+					...(lit.length
+						? {
+								highlight: r.rows
+									.map((row) =>
+										lit.includes(String(row.group)) ? label(row.group) : "",
+									)
+									.find(Boolean),
+							}
+						: {}),
 					series: source.measures.map((m) => ({
 						name: nameOf(m.name),
 						values: r.rows.map((row) => row.measures[m.name] ?? 0),
@@ -222,16 +249,21 @@ function figureOptions(
 
 const REFERENCE = /\{([a-z0-9][a-z0-9_-]*)(?:#(\d+))?\.([a-z0-9_-]+)\}/g;
 
-/** A narrative's text with each reference placed as the kit's figure `{n}`, valued by the engine's read. */
-function narrativeOptions(
-	p: EnginePanel,
+type Figure = { value: string | null; source?: string };
+
+/**
+ * Text with each reference placed as the kit's figure `{n}`, valued by the engine's resolved `refs`.
+ * A narrative's refs come from its panel's read, a story caption's from its step's.
+ */
+export function figuresFor(
+	text: string,
+	refs: RefRead[],
 	panels: EnginePanel[],
-	ctx: KitContext,
-): { text: string; figures: { value: string | null; source?: string }[] } {
-	const refs = ctx.read?.panels.find((x) => x.panel === p.id)?.refs ?? [];
-	const figures: { value: string | null; source?: string }[] = [];
+	read: BoardRead | undefined,
+): { text: string; figures: Figure[] } {
+	const figures: Figure[] = [];
 	const placed = new Map<string, number>();
-	const text = String(p.options?.text ?? "").replace(
+	const placedText = text.replace(
 		REFERENCE,
 		(_, panel: string, n: string | undefined, key: string) => {
 			const written = `${panel}${n ? `#${n}` : ""}.${key}`;
@@ -239,7 +271,7 @@ function narrativeOptions(
 			if (at === undefined) {
 				const ref = refs.find((x) => x.ref === written);
 				const from = panels.find((x) => x.id === panel);
-				const read = ctx.read?.panels.find((x) => x.panel === panel);
+				const read_ = read?.panels.find((x) => x.panel === panel);
 				const bucket = from && aggregateOf(from)?.group_by?.bucket;
 				figures.push(
 					ref?.status === "ok"
@@ -251,7 +283,7 @@ function narrativeOptions(
 								source: [
 									from?.title || panel,
 									n ? `row ${n}` : undefined,
-									read ? `read ${clock(read.read_at)}` : undefined,
+									read_ ? `read ${clock(read_.read_at)}` : undefined,
 								]
 									.filter(Boolean)
 									.join(" · "),
@@ -264,7 +296,7 @@ function narrativeOptions(
 			return `{${at}}`;
 		},
 	);
-	return { text, figures };
+	return { text: placedText, figures };
 }
 
 function kitPanel(
@@ -276,8 +308,10 @@ function kitPanel(
 ): PanelSpec<Kinds> {
 	const r = ctx.read?.panels.find((x) => x.panel === p.id);
 	const sourced = p.kind !== "narrative";
+	const lit = ctx.story?.panel === p.id ? ctx.story.lit : [];
 	const base = {
 		id: p.id,
+		...(ctx.story?.panel === p.id ? { focus: true } : {}),
 		title: p.title || p.kind,
 		mark: ctx.marks[p.id],
 		actions: many
@@ -315,7 +349,7 @@ function kitPanel(
 		} as PanelSpec<Kinds>;
 	}
 	if (source && r) {
-		const { kind, options } = figureOptions(p, source, r);
+		const { kind, options } = figureOptions(p, source, r, lit);
 		const more = (r.groups ?? 0) > r.rows.length;
 		return {
 			...base,
@@ -344,7 +378,7 @@ function kitPanel(
 				...base,
 				kind: "table",
 				flush: true,
-				options: table(r),
+				options: { ...table(r), ...highlightRows(r, lit) },
 			} as PanelSpec<Kinds>;
 		case "record":
 			return {
@@ -356,7 +390,12 @@ function kitPanel(
 			return {
 				...base,
 				kind: "narrative",
-				options: narrativeOptions(p, panels, ctx),
+				options: figuresFor(
+					String(p.options?.text ?? ""),
+					r?.refs ?? [],
+					panels,
+					ctx.read,
+				),
 			} as PanelSpec<Kinds>;
 	}
 }
@@ -394,6 +433,16 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 					variant: "outline",
 					disabled: ctx.reading,
 				},
+				...(read?.story
+					? [
+							{
+								id: ACTIONS.story,
+								label: "Story",
+								icon: "story",
+								variant: "outline" as const,
+							},
+						]
+					: []),
 				{
 					id: ACTIONS.delete,
 					label: "Delete board",

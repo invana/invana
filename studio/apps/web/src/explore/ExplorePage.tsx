@@ -15,7 +15,11 @@
  * through the browser.
  */
 import { BoardPages, type BoardPagesSpec } from "@invana/boards";
-import { CANVAS_PANELS, CanvasBoardProvider } from "@invana/canvas-ui/boards";
+import {
+	BoardStory,
+	CANVAS_PANELS,
+	CanvasBoardProvider,
+} from "@invana/canvas-ui/boards";
 import { type GraphCanvas, readCssColor } from "@invana/graph";
 import {
 	AlertDialog,
@@ -31,7 +35,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	useBlocker,
@@ -59,7 +63,9 @@ import {
 	useOpenBoards,
 	useReadPanels,
 	useRemovePanel,
+	useStory,
 } from "./queries";
+import { type StoryFocus, storySteps } from "./storySteps";
 import {
 	ACTIONS,
 	canvasRef,
@@ -71,7 +77,12 @@ import {
 } from "./toKit";
 import { useExploreWorld } from "./tree";
 
-const ICONS = { refresh: RefreshCw, delete: Trash2, remove: X };
+const ICONS = {
+	refresh: RefreshCw,
+	delete: Trash2,
+	remove: X,
+	story: BookOpen,
+};
 const TICK_MS = 30_000;
 
 /** Each node type's key property, by `Model.type`, from the active versions. */
@@ -125,6 +136,9 @@ export function ExplorePage() {
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const [deleting, setDeleting] = useState<BoardOut | null>(null);
 	const [now, setNow] = useState(Date.now());
+	// The board whose Story is playing, and the panel and records its step shows.
+	const [playing, setPlaying] = useState<string | null>(null);
+	const [storyFocus, setStoryFocus] = useState<StoryFocus | null>(null);
 	const engines = useRef(new Map<string, GraphCanvas | null>());
 	const keys = useTypeKeys(graph);
 
@@ -163,10 +177,54 @@ export function ExplorePage() {
 	const routedBoard = boards[open.indexOf(routed ?? "")];
 	useEffect(() => {
 		if (routed && routedBoard && !search.has("world"))
-			navigate(explorePaths.board(graph, routed, routedBoard.world.name), {
-				replace: true,
-			});
+			navigate(
+				explorePaths.board(
+					graph,
+					routed,
+					routedBoard.world.name,
+					search.get("story") === "1",
+				),
+				{ replace: true },
+			);
 	}, [routed, routedBoard, search, graph, navigate]);
+
+	// The Story of the board on screen: played when asked for (`?story=1`, a header action).
+	const activeId = routed ?? open.at(-1) ?? "";
+	const activeRead = reads[open.indexOf(activeId)];
+	const activeBoard = boards[open.indexOf(activeId)];
+	const hasStory = !!activeRead?.data?.story;
+	const storyOf = useStory(graph, activeId, hasStory);
+	const asked = search.get("story") === "1";
+	const readAgain = useRef(false);
+	useEffect(() => {
+		if (!asked || !routed || routed !== activeId || !activeRead) return;
+		if (hasStory) {
+			setPlaying(routed);
+			navigate(explorePaths.board(graph, routed, world), { replace: true });
+		} else if (!activeRead.isFetching && !readAgain.current) {
+			// The story was told after this read: read again to get it.
+			readAgain.current = true;
+			void activeRead.refetch();
+		}
+	}, [asked, routed, activeId, activeRead, hasStory, graph, world, navigate]);
+	useEffect(() => {
+		if (playing && playing !== activeId) setPlaying(null);
+	}, [playing, activeId]);
+	const closeStory = useCallback(() => setPlaying(null), []);
+	const walk = useMemo(
+		() =>
+			activeBoard && activeRead?.data?.story && storyOf.data
+				? storySteps(activeBoard, activeRead.data, storyOf.data)
+				: null,
+		[activeBoard, activeRead?.data, storyOf.data],
+	);
+	const onStep = useCallback(
+		(s: { id: string; panel: string } | null) =>
+			setStoryFocus(
+				s ? { panel: s.panel, lit: walk?.lit.get(s.id) ?? [] } : null,
+			),
+		[walk],
+	);
 
 	// The assistant reads with the page: the World, and the open board's spec.
 	const { setPageContext } = assistant;
@@ -195,9 +253,18 @@ export function ExplorePage() {
 		if (!blocks || !world) return;
 		blocks.forEach((b, i) => {
 			const key = `${assistant.sessionId}:${assistant.live?.n}:${i}`;
-			if (b.kind !== "board" || handled.current.has(key)) return;
+			if (
+				(b.kind !== "board" && b.kind !== "story") ||
+				handled.current.has(key)
+			)
+				return;
 			handled.current.add(key);
 			const id = String(b.board);
+			if (b.kind === "story") {
+				// A story told or replaced: the next read carries it, and the stored one is stale.
+				void client.invalidateQueries({ queryKey: boardKeys.story(graph, id) });
+				return;
+			}
 			void client.invalidateQueries({ queryKey: boardKeys.lists(graph) });
 			void client.invalidateQueries({ queryKey: boardKeys.board(graph, id) });
 			const touched = [
@@ -286,6 +353,7 @@ export function ExplorePage() {
 			return navigate(explorePaths.board(graph, id, world));
 		if (action === "close") return close(id);
 		if (action === ACTIONS.refresh) return refresh(id);
+		if (action === ACTIONS.story) return setPlaying(id);
 		if (action === ACTIONS.delete)
 			return setDeleting(boards[open.indexOf(id)] ?? null);
 		if (action === ACTIONS.remove && ctx?.panelId)
@@ -324,6 +392,7 @@ export function ExplorePage() {
 						keys,
 						colourOf,
 						marks: marks[id] ?? {},
+						story: playing === id && storyFocus ? storyFocus : undefined,
 					}),
 				},
 			];
@@ -355,13 +424,22 @@ export function ExplorePage() {
 					{canvasesIn(open).map((c) => (
 						<CanvasProbe key={c.id} id={c.id} engines={engines} />
 					))}
-					<div className="min-h-0 flex-1">
+					<div className="relative min-h-0 flex-1">
 						<BoardPages
 							spec={spec}
 							registry={CANVAS_PANELS}
 							icons={ICONS}
 							onAction={onAction}
 						/>
+						{playing && walk && (
+							<BoardStory
+								key={playing}
+								steps={walk.steps}
+								label={storyOf.data?.title || activeBoard?.title}
+								onStep={onStep}
+								onClose={closeStory}
+							/>
+						)}
 					</div>
 				</CanvasBoardProvider>
 			) : (

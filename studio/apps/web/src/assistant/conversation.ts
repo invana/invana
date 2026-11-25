@@ -192,6 +192,8 @@ export const applyId = (index: number) => `apply:${index}`;
 export const clearId = (index: number) => `clear:${index}`;
 /** The action id that opens the board of the `board` block at `index` of its turn. */
 export const openBoardId = (index: number) => `open-board:${index}`;
+/** The action id that opens the story of the `story` block at `index` of its turn. */
+export const openStoryId = (index: number) => `open-story:${index}`;
 /** A filters block's key in `LiveState.applied`. */
 export const filtersKey = (turn: number, index: number) => `${turn}:${index}`;
 
@@ -252,6 +254,15 @@ function block(
 					? `Laid out “${b.title}” in Explore.`
 					: `Changed “${b.title}”: ${changes.join("; ") || "nothing"}.`,
 			action: { id: openBoardId(index), label: "Open board" },
+		};
+	}
+	if (b.kind === "story") {
+		return {
+			kind: "caveat",
+			label: "Story",
+			tone: "info",
+			text: `Told the story of “${b.title}”: ${(b.steps as string[] | undefined)?.length ?? 0} steps.`,
+			action: { id: openStoryId(index), label: "Open story" },
 		};
 	}
 	return null;

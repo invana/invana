@@ -8376,6 +8376,173 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/boards/{board}/story": {
+			"get": {
+				"tags": ["boards"],
+				"summary": "Story",
+				"description": "The board's story; ``story.not_found`` when none is told.",
+				"operationId": "story_api_graphs__graph__boards__board__story_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Story"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": ["boards"],
+				"summary": "Put Story",
+				"description": "Tell the board's story, replacing any; every issue refuses it whole.",
+				"operationId": "put_story_api_graphs__graph__boards__board__story_put",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StoryIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Story"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["boards"],
+				"summary": "Drop Story",
+				"description": "Clear the board's story.",
+				"operationId": "drop_story_api_graphs__graph__boards__board__story_delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/boards/{board}/panels/{panel}": {
 			"delete": {
 				"tags": ["boards"],
@@ -9107,6 +9274,16 @@
 						},
 						"type": "array",
 						"title": "Panels"
+					},
+					"story": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StoryRead"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
@@ -10828,6 +11005,22 @@
 				"title": "Finding",
 				"description": "One mismatch between a model's active version and the database."
 			},
+			"Focus": {
+				"properties": {
+					"rows": {
+						"items": {
+							"type": "integer"
+						},
+						"type": "array",
+						"maxItems": 25,
+						"title": "Rows",
+						"default": []
+					}
+				},
+				"type": "object",
+				"title": "Focus",
+				"description": "The records lit: 1-based positions in the order the panel's read answers them."
+			},
 			"Format": {
 				"type": "string",
 				"enum": ["linkml", "owl", "shacl"],
@@ -11690,6 +11883,29 @@
 				],
 				"title": "LensCounts",
 				"description": "What a World's Lens shows and leaves out."
+			},
+			"LitRead": {
+				"properties": {
+					"panel": {
+						"type": "string",
+						"title": "Panel"
+					},
+					"ids": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Ids"
+					},
+					"missing": {
+						"type": "integer",
+						"title": "Missing"
+					}
+				},
+				"type": "object",
+				"required": ["panel", "ids", "missing"],
+				"title": "LitRead",
+				"description": "The records a step lights: the ids at the positions asked, and how many positions the read no longer holds."
 			},
 			"LlmAccessIn": {
 				"properties": {
@@ -13948,7 +14164,7 @@
 					},
 					"steps": {
 						"items": {
-							"$ref": "#/components/schemas/Step"
+							"$ref": "#/components/schemas/invana__backend__ontology__queryplan__ir__Step"
 						},
 						"type": "array",
 						"maxItems": 3,
@@ -15028,36 +15244,6 @@
 				"title": "Stats",
 				"description": "What a source holds, and when it was read."
 			},
-			"Step": {
-				"properties": {
-					"via": {
-						"type": "string",
-						"title": "Via"
-					},
-					"direction": {
-						"type": "string",
-						"enum": ["out", "in", "both"],
-						"title": "Direction",
-						"default": "out"
-					},
-					"to": {
-						"type": "string",
-						"title": "To"
-					},
-					"where": {
-						"items": {
-							"$ref": "#/components/schemas/Filter"
-						},
-						"type": "array",
-						"title": "Where",
-						"default": []
-					}
-				},
-				"type": "object",
-				"required": ["via", "to"],
-				"title": "Step",
-				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."
-			},
 			"StepOut": {
 				"properties": {
 					"n": {
@@ -15159,6 +15345,40 @@
 				],
 				"title": "StepOut",
 				"description": "One step, as the person reads it."
+			},
+			"StepRead": {
+				"properties": {
+					"step": {
+						"type": "string",
+						"title": "Step"
+					},
+					"refs": {
+						"items": {
+							"$ref": "#/components/schemas/RefRead"
+						},
+						"type": "array",
+						"title": "Refs"
+					},
+					"lit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LitRead"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": ["ok", "gone"],
+						"title": "Status"
+					}
+				},
+				"type": "object",
+				"required": ["step", "refs", "lit", "status"],
+				"title": "StepRead",
+				"description": "A story's step, resolved from the read."
 			},
 			"StepState": {
 				"type": "string",
@@ -15566,6 +15786,71 @@
 				"required": ["ok", "checked_at"],
 				"title": "StoredCheck",
 				"description": "A check of a saved connection, and when it ran."
+			},
+			"Story": {
+				"properties": {
+					"version": {
+						"type": "integer",
+						"const": 1,
+						"title": "Version",
+						"default": 1
+					},
+					"title": {
+						"type": "string",
+						"title": "Title",
+						"default": ""
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/invana__backend__boards__story__Step"
+						},
+						"type": "array",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": ["steps"],
+				"title": "Story",
+				"description": "A board's story: a title and its steps."
+			},
+			"StoryIn": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title",
+						"default": ""
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/invana__backend__boards__story__Step"
+						},
+						"type": "array",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": ["steps"],
+				"title": "StoryIn",
+				"description": "A story to tell: its title and steps."
+			},
+			"StoryRead": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/StepRead"
+						},
+						"type": "array",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": ["title", "steps"],
+				"title": "StoryRead",
+				"description": "A board's story, resolved from one read."
 			},
 			"Subgraph": {
 				"properties": {
@@ -17180,6 +17465,50 @@
 				"title": "WorldsOut",
 				"description": "The Worlds the caller may use, and whether they may use the default World."
 			},
+			"invana__backend__boards__story__Step": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9_-]*$",
+						"title": "Id"
+					},
+					"caption": {
+						"type": "string",
+						"title": "Caption"
+					},
+					"panel": {
+						"type": "string",
+						"title": "Panel"
+					},
+					"focus": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Focus"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"camera": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["fit", "focus"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Camera"
+					}
+				},
+				"type": "object",
+				"required": ["id", "caption", "panel"],
+				"title": "Step",
+				"description": "One step of a story."
+			},
 			"invana__backend__connectors__usage__Refusal": {
 				"properties": {
 					"at": {
@@ -17258,6 +17587,36 @@
 				],
 				"title": "Refusal",
 				"description": "Why one row is kept out."
+			},
+			"invana__backend__ontology__queryplan__ir__Step": {
+				"properties": {
+					"via": {
+						"type": "string",
+						"title": "Via"
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in", "both"],
+						"title": "Direction",
+						"default": "out"
+					},
+					"to": {
+						"type": "string",
+						"title": "To"
+					},
+					"where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"title": "Where",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["via", "to"],
+				"title": "Step",
+				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."
 			}
 		},
 		"securitySchemes": {
