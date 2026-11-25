@@ -207,3 +207,92 @@ def test_the_board_tools_answer_ids_never_values_and_a_patch_with_one_bad_op_cha
         assert seen.startswith(f"The open board {made['board']}, 'Ports', in the World ports: ")
         assert '"id":"table"' in seen.replace(" ", "")
         assert "LHR" not in json.dumps([made, good, seen])
+
+
+def _story_spec() -> dict[str, Any]:
+    count = {"kind": "aggregate", "plan": HUBS["plan"], "measures": [{"name": "n", "fn": "count"}]}
+    return {
+        "rows": [
+            {
+                "panels": [
+                    {"id": "ports", "kind": "canvas", "title": "Ports", "source": PORTS},
+                    {"id": "hubs", "kind": "table", "title": "Hubs", "source": HUBS},
+                    {"id": "count", "kind": "metric", "title": "Hubs", "source": count},
+                    {"id": "note", "kind": "narrative", "options": {"text": "Hubs."}},
+                ]
+            }
+        ]
+    }
+
+
+def test_a_story_reads_its_references_and_lit_records_and_a_position_past_the_rows_is_gone(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    steps = [
+        {"id": "size", "caption": "There are {count.n} hubs.", "panel": "count"},
+        {"id": "look", "caption": "Two ports.", "panel": "ports", "focus": {"rows": [1, 9]}, "camera": "focus"},
+        {"id": "none", "caption": "Nothing there.", "panel": "hubs", "focus": {"rows": [9]}},
+    ]
+    for graph in _stitched(client, admin, "neo4j"):
+        board = client.post(f"{graph}/boards", json={"title": "S", "spec": _story_spec()}, headers=admin).json()["id"]
+        assert client.get(f"{graph}/boards/{board}/story", headers=admin).json()["code"] == "story.not_found"
+        assert client.post(f"{graph}/boards/{board}/read", headers=admin).json()["story"] is None
+        told = client.put(f"{graph}/boards/{board}/story", json={"title": "Tour", "steps": steps}, headers=admin)
+        read = client.post(f"{graph}/boards/{board}/read", headers=admin).json()
+        partial = client.post(f"{graph}/boards/{board}/read", params={"panel": "ports"}, headers=admin).json()
+        ports = {n["id"] for n in next(p for p in read["panels"] if p["panel"] == "ports")["nodes"]}
+        story = read["story"]
+
+        assert told.status_code == 200, told.text
+        assert client.get(f"{graph}/boards/{board}/story", headers=admin).json()["title"] == "Tour"
+        assert [(s["step"], s["status"]) for s in story["steps"]] == [("size", "ok"), ("look", "ok"), ("none", "gone")]
+        assert story["steps"][0]["refs"][0] | {"value": None} == {
+            "ref": "count.n",
+            "panel": "count",
+            "value": None,
+            "group": None,
+            "status": "ok",
+        }
+        assert story["steps"][0]["refs"][0]["value"] == 2
+        assert story["steps"][1]["lit"]["missing"] == 1 and set(story["steps"][1]["lit"]["ids"]) <= ports
+        assert len(story["steps"][1]["lit"]["ids"]) == 1
+        assert story["steps"][2]["lit"] == {"panel": "hubs", "ids": [], "missing": 1}
+        assert partial["story"] is None
+        assert client.delete(f"{graph}/boards/{board}/story", headers=admin).status_code == 204
+        assert client.get(f"{graph}/boards/{board}/story", headers=admin).status_code == 404
+
+
+def test_a_refused_story_lists_every_issue_and_a_patch_cannot_remove_a_panel_a_step_names(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    bad = [
+        {"id": "a", "caption": "Over 400 hubs, {count.n}, {nope.n}.", "panel": "ports", "camera": "fit"},
+        {"id": "a", "caption": "x", "panel": "gone", "focus": {"rows": [1]}},
+        {"id": "c", "caption": "x", "panel": "hubs", "camera": "fit"},
+        {"id": "d", "caption": "x", "panel": "note", "focus": {"rows": [1]}},
+        {"id": "e", "caption": "x", "panel": "ports", "camera": "focus"},
+    ]
+    for graph in _stitched(client, admin, "neo4j"):
+        board = client.post(f"{graph}/boards", json={"title": "S", "spec": _story_spec()}, headers=admin).json()["id"]
+        refused = client.put(f"{graph}/boards/{board}/story", json={"steps": bad}, headers=admin)
+        empty = client.put(f"{graph}/boards/{board}/story", json={"steps": []}, headers=admin)
+        client.put(
+            f"{graph}/boards/{board}/story",
+            json={"steps": [{"id": "s", "caption": "Hubs.", "panel": "hubs"}]},
+            headers=admin,
+        )
+        removed = client.delete(f"{graph}/boards/{board}/panels/hubs", headers=admin)
+
+        assert refused.status_code == 422, refused.text
+        assert sorted(i["code"] for i in refused.json()["issues"]) == [
+            "story.bad_camera",
+            "story.bad_camera",
+            "story.bad_focus",
+            "story.bad_reference",
+            "story.duplicate_step",
+            "story.literal_number",
+            "story.unknown_panel",
+        ]
+        assert empty.json()["code"] == "story.too_many_steps"
+        assert (removed.status_code, removed.json()["code"]) == (422, "story.unknown_panel")
+        assert len(client.get(f"{graph}/boards/{board}", headers=admin).json()["spec"]["rows"][0]["panels"]) == 4

@@ -183,33 +183,39 @@ def _fit(panel: Panel, at: str) -> list[BoardIssue]:
     return [BoardIssue(code="board.bad_source", where=f"{at}.source", message=message)] if message else []
 
 
+def text_issues(text: str, held: dict[str, Panel], at: str, family: str = "board") -> list[BoardIssue]:
+    """The checks on text that shows a board's numbers (a narrative, a story's caption): every reference reads an
+    aggregate panel's value, and no number is written out. ``family`` prefixes the codes."""
+    issues: list[BoardIssue] = []
+    for found in REFERENCE.finditer(text):
+        name, n, key = found.groups()
+        source = held[name].source if name in held else None
+        if not isinstance(source, AggregateSource):
+            message = f"{found.group(0)} names no aggregate panel."
+        elif key != "group" and key not in {m.name for m in source.measures}:
+            message = f"{found.group(0)}: {name} has no measure {key!r}."
+        elif key == "group" and source.group_by is None:
+            message = f"{found.group(0)}: {name} is not grouped."
+        elif n is not None and not 1 <= int(n) <= source.limit:
+            message = f"{found.group(0)}: {name} holds at most {source.limit} rows."
+        else:
+            continue
+        issues.append(BoardIssue(code=f"{family}.bad_reference", where=at, message=message))
+    for number in LITERAL_NUMBER.finditer(REFERENCE.sub("", text)):
+        message = f"{number.group(0)!r} is written out; refer to a panel's value, as {{panel#1.measure}}."
+        issues.append(BoardIssue(code=f"{family}.literal_number", where=at, message=message))
+    return issues
+
+
 def _references(spec: BoardSpec) -> list[BoardIssue]:
-    """The checks on narratives: every reference reads an aggregate panel's value, and no number is written out."""
+    """The checks on narratives."""
     issues: list[BoardIssue] = []
     held = {p.id: p for p in spec.panels()}
     for r, row in enumerate(spec.rows):
         for p, panel in enumerate(row.panels):
             text = panel.options.get("text") if panel.kind == "narrative" else None
-            if not isinstance(text, str):
-                continue
-            at = f"rows[{r}].panels[{p}].options.text"
-            for found in REFERENCE.finditer(text):
-                name, n, key = found.groups()
-                source = held[name].source if name in held else None
-                if not isinstance(source, AggregateSource):
-                    message = f"{found.group(0)} names no aggregate panel."
-                elif key != "group" and key not in {m.name for m in source.measures}:
-                    message = f"{found.group(0)}: {name} has no measure {key!r}."
-                elif key == "group" and source.group_by is None:
-                    message = f"{found.group(0)}: {name} is not grouped."
-                elif n is not None and not 1 <= int(n) <= source.limit:
-                    message = f"{found.group(0)}: {name} holds at most {source.limit} rows."
-                else:
-                    continue
-                issues.append(BoardIssue(code="board.bad_reference", where=at, message=message))
-            for number in LITERAL_NUMBER.finditer(REFERENCE.sub("", text)):
-                message = f"{number.group(0)!r} is written out; refer to a panel's value, as {{panel#1.measure}}."
-                issues.append(BoardIssue(code="board.literal_number", where=at, message=message))
+            if isinstance(text, str):
+                issues += text_issues(text, held, f"rows[{r}].panels[{p}].options.text")
     return issues
 
 

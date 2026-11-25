@@ -13,7 +13,7 @@ a block instead. ``propose`` saves a proposal and changes nothing::
 ``TOOLS`` lists them with the JSON Schema of their arguments, as the LLM is offered
 them. A tool that fails answers its error as text, so the LLM can recover.
 
-``create_board`` and ``patch_board`` lay out Explore's boards: they answer ids and
+``create_board``, ``patch_board`` and ``tell_story`` lay out Explore's boards and their stories: they answer ids and
 issues, never values, and add a ``board`` block the person's Studio reads the
 sources for. A new board reads in the World of the turn's ``world`` chip, else the
 open board's, else the default World.
@@ -32,8 +32,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.proposals import KIND_NAMES, block
 from invana.backend.ai.propose import propose
-from invana.backend.boards.boards import BoardNotFound, create_board, get_board, patch_board
+from invana.backend.boards.boards import BoardNotFound, create_board, get_board, patch_board, tell_story
 from invana.backend.boards.spec import MAX_PANELS, BoardSpec, PatchOp
+from invana.backend.boards.story import Step
 from invana.backend.connectors.guard import CallRecord
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.base import ToolSpec
@@ -328,6 +329,7 @@ async def create_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
 
 
 _OPS: TypeAdapter[list[PatchOp]] = TypeAdapter(list[PatchOp])
+_STEPS: TypeAdapter[list[Step]] = TypeAdapter(list[Step])
 
 
 async def patch_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
@@ -345,6 +347,31 @@ async def patch_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     delta = {"added": patched.added, "changed": patched.changed, "removed": patched.removed}
     block = _board_block(patched.board.id, patched.board.title, "patched", **delta)
     return ToolResult(_text({"board": str(board_id), **delta, "shown_to_the_person": True}), [block])
+
+
+async def tell_story_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """Tell the open board's story, replacing any; answers the step ids, or every issue."""
+    ref = args.get("board") or _chip(run, "board")
+    if not ref:
+        raise ValidationFailed("tell_story needs board: the open board's id.")
+    try:
+        board_id = uuid.UUID(str(ref))
+    except ValueError:
+        raise ValidationFailed(f"board {ref!r} is not a board id.") from None
+    steps = _parsed(_STEPS, args["steps"], "steps")
+    async with run.database.session() as session:
+        graph = await _graph(session, run)
+        story = await tell_story(session, graph, run.principal, board_id, title=str(args.get("title", "")), steps=steps)
+        board = await get_board(session, graph, run.principal, board_id)
+    ids = [s.id for s in story.steps]
+    block = {
+        "kind": "story",
+        "board": str(board_id),
+        "title": story.title or board.title,
+        "action": "told",
+        "steps": ids,
+    }
+    return ToolResult(_text({"board": str(board_id), "steps": ids, "shown_to_the_person": True}), [block])
 
 
 _STRING = {"type": "string"}
@@ -485,6 +512,30 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             patch_board_tool,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="tell_story",
+                description=(
+                    "Tell the open board's story when asked ('tell me the story'): a read-only walk, replacing any "
+                    "earlier one. steps (1 to 12): {id (a slug, unique), caption, panel (an id), focus?: {rows: "
+                    "[positions]}, camera?: 'fit'|'focus'}. A caption's numbers are references, {panel#n.measure} "
+                    "or {panel#n.group}, never a number written out. focus lights records by position, 1-based in "
+                    "the order the panel's source answers them (up to 25); you never see ids or values. camera "
+                    "('fit' all of it, 'focus' the records lit, which needs a focus) is for canvas and map panels. "
+                    "Answers the step ids, or every issue."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "board": _STRING,
+                        "title": _STRING,
+                        "steps": {"type": "array", "items": {"type": "object"}},
+                    },
+                    "required": ["steps"],
+                },
+            ),
+            tell_story_tool,
         ),
     )
 }

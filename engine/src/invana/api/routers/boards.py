@@ -9,12 +9,23 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response, status
+from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, require_graph_connector
-from invana.backend.boards.boards import create_board, delete_board, get_board, list_boards, remove_panel
+from invana.backend.boards.boards import (
+    clear_story,
+    create_board,
+    delete_board,
+    get_board,
+    get_story,
+    list_boards,
+    remove_panel,
+    tell_story,
+)
 from invana.backend.boards.models import BoardIn, BoardOut, BoardRead, BoardSummary
 from invana.backend.boards.read import read_board
+from invana.backend.boards.story import Step, Story
 from invana.backend.graphs.graphs import get_graph
 
 router = APIRouter(prefix="/api/graphs/{graph}/boards", tags=["boards"])
@@ -59,6 +70,38 @@ async def read(
         g = await get_graph(session, graph)
         connector = await require_graph_connector(request, session, g, principal)
         return await read_board(session, g, connector, principal, board, world=world, panels=panel)
+
+
+class StoryIn(BaseModel):
+    """A story to tell: its title and steps."""
+
+    title: str = ""
+    steps: list[Step]
+
+
+@router.get("/{board}/story")
+async def story(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Story:
+    """The board's story; ``story.not_found`` when none is told."""
+    async with database.session() as session:
+        return await get_story(session, await get_graph(session, graph), principal, board)
+
+
+@router.put("/{board}/story")
+async def put_story(
+    graph: str, board: uuid.UUID, body: StoryIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> Story:
+    """Tell the board's story, replacing any; every issue refuses it whole."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await tell_story(session, g, principal, board, title=body.title, steps=body.steps)
+
+
+@router.delete("/{board}/story", status_code=status.HTTP_204_NO_CONTENT)
+async def drop_story(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
+    """Clear the board's story."""
+    async with database.session() as session:
+        await clear_story(session, await get_graph(session, graph), principal, board)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{board}", status_code=status.HTTP_204_NO_CONTENT)

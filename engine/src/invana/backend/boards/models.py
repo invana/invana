@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.boards.spec import SPEC_VERSION, BoardSpec
+from invana.backend.boards.story import STORY_VERSION
 from invana.backend.core.db import Base, HasId, HasTimestamps
 from invana.backend.ontology.queryplan.aggregate import AggregateRow
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
@@ -33,6 +34,8 @@ class Board(HasId, HasTimestamps, Base):
     title: Mapped[str]
     spec: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the BoardSpec
     spec_version: Mapped[int] = mapped_column(default=SPEC_VERSION)  # the BoardSpec format
+    story: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the Story; null until told
+    story_version: Mapped[int] = mapped_column(default=STORY_VERSION)  # the Story format
 
 
 class WorldRef(BaseModel):
@@ -116,6 +119,30 @@ class PanelRead(BaseModel):
     issue: PanelIssue | None = None
 
 
+class LitRead(BaseModel):
+    """The records a step lights: the ids at the positions asked, and how many positions the read no longer holds."""
+
+    panel: str
+    ids: list[str]  # a node's id, or an aggregate row's group
+    missing: int
+
+
+class StepRead(BaseModel):
+    """A story's step, resolved from the read."""
+
+    step: str
+    refs: list[RefRead]  # the caption's references
+    lit: LitRead | None  # none when the step has no focus
+    status: Literal["ok", "gone"]  # gone: focus was asked and none of it is there, or the panel did not read
+
+
+class StoryRead(BaseModel):
+    """A board's story, resolved from one read."""
+
+    title: str
+    steps: list[StepRead]
+
+
 class BoardRead(BaseModel):
     """A board's sources, read in one World."""
 
@@ -124,3 +151,4 @@ class BoardRead(BaseModel):
     read_at: datetime  # the oldest panel's
     stale_at: datetime  # read_at plus 15 minutes
     panels: list[PanelRead]
+    story: StoryRead | None = None  # when the whole board is read and has a story

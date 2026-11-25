@@ -18,8 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.roles import Role
 from invana.backend.boards.boards import board_world, named_world, own_board, world_ref
-from invana.backend.boards.models import BoardRead, PanelIssue, PanelRead, RefRead
+from invana.backend.boards.models import BoardRead, LitRead, PanelIssue, PanelRead, RefRead, StepRead, StoryRead
 from invana.backend.boards.spec import REFERENCE, AggregateSource, BoardIssue, BoardSpec, board_invalid
+from invana.backend.boards.story import Story
 from invana.backend.connectors.guard import Guarded
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
@@ -58,6 +59,23 @@ def _refs(text: str, reads: dict[str, PanelRead]) -> list[RefRead]:
             value = row.group if key == "group" else row.measures.get(key)
             found.append(RefRead(ref=written, panel=panel, value=value, group=row.group, status="ok"))
     return found
+
+
+def _read_story(story: Story, reads: dict[str, PanelRead]) -> StoryRead:
+    """``story`` resolved from the panel reads: each caption's references, and the records each focus lights."""
+    steps = []
+    for step in story.steps:
+        read = reads.get(step.panel)
+        rows = step.focus.rows if step.focus else []
+        lit = None
+        if rows:
+            ok = read is not None and read.status == "ok"
+            held = [*(n.id for n in read.nodes), *(str(r.group) for r in read.rows)] if ok and read else []
+            ids = [held[n - 1] for n in rows if n <= len(held)]
+            lit = LitRead(panel=step.panel, ids=ids, missing=len(rows) - len(ids))
+        gone = bool(rows) and not lit.ids if lit else False
+        steps.append(StepRead(step=step.id, refs=_refs(step.caption, reads), lit=lit, status="gone" if gone else "ok"))
+    return StoryRead(title=story.title, steps=steps)
 
 
 async def read_board(
@@ -140,4 +158,7 @@ async def read_board(
         )
     done = [reads[p.id] for p in spec.panels() if p.id in reads]
     read_at = min((r.read_at for r in done), default=utcnow())
-    return BoardRead(board=board.id, world=ref, read_at=read_at, stale_at=read_at + STALE_AFTER, panels=done)
+    told = _read_story(Story.model_validate(board.story), reads) if board.story and not panels else None
+    return BoardRead(
+        board=board.id, world=ref, read_at=read_at, stale_at=read_at + STALE_AFTER, panels=done, story=told
+    )

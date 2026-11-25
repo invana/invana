@@ -25,6 +25,7 @@ from invana.backend.boards.spec import (
     board_invalid,
     check_spec,
 )
+from invana.backend.boards.story import Step, Story, check_story
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.scope.access import require_world
@@ -36,6 +37,13 @@ class BoardNotFound(NotFound):
 
     code = "board.not_found"
     title = "Board not found"
+
+
+class StoryNotFound(NotFound):
+    """The board has no story."""
+
+    code = "story.not_found"
+    title = "Story not found"
 
 
 async def named_world(session: AsyncSession, graph: Graph, name: str | None) -> World | None:
@@ -136,6 +144,8 @@ async def patch_board(
     await require_world(session, graph, world, principal)
     patched = apply_patch(BoardSpec.model_validate(board.spec), ops)
     issues = patched.issues + await check_spec(session, graph, principal, world, patched.spec, plans=patched.touched)
+    if board.story:  # a story is held to the board: a patch may not leave a step without its panel
+        issues += check_story(Story.model_validate(board.story), patched.spec)
     if issues:
         raise board_invalid(issues)
     board.spec = patched.spec.model_dump(mode="json")
@@ -159,4 +169,34 @@ async def remove_panel(
 async def delete_board(session: AsyncSession, graph: Graph, principal: Principal, board_id: uuid.UUID) -> None:
     """Delete one of ``principal``'s boards."""
     await session.delete(await own_board(session, graph, principal, board_id))
+    await session.flush()
+
+
+async def tell_story(
+    session: AsyncSession, graph: Graph, principal: Principal, board_id: uuid.UUID, *, title: str, steps: list[Step]
+) -> Story:
+    """The board's story, replaced by ``steps``, checked first; a refused one leaves the story as it was."""
+    board = await own_board(session, graph, principal, board_id)
+    await require_world(session, graph, await board_world(session, board), principal)
+    story = Story(title=title.strip(), steps=steps)
+    issues = check_story(story, BoardSpec.model_validate(board.spec))
+    if issues:
+        raise board_invalid(issues)
+    board.story = story.model_dump(mode="json", exclude_none=True)
+    await session.flush()
+    return story
+
+
+async def get_story(session: AsyncSession, graph: Graph, principal: Principal, board_id: uuid.UUID) -> Story:
+    """The board's story, or ``StoryNotFound``."""
+    board = await own_board(session, graph, principal, board_id)
+    if not board.story:
+        raise StoryNotFound(f"{board.title} has no story.")
+    return Story.model_validate(board.story)
+
+
+async def clear_story(session: AsyncSession, graph: Graph, principal: Principal, board_id: uuid.UUID) -> None:
+    """The board without its story."""
+    board = await own_board(session, graph, principal, board_id)
+    board.story = None
     await session.flush()
