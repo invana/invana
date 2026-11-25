@@ -6,7 +6,9 @@
  *     rightSection={assistant.open ? { content: <AssistantPanel /> } : undefined}
  *
  * Nothing the panel does changes the Graph: it asks, and a proposal waits for
- * the person to accept it.
+ * the person to accept it. A proposal is drawn as the engine reads it now;
+ * Accept, Reject and Accept all go through the engine as the person. Filters
+ * open Records filtered, marked as the assistant's.
  */
 import { ChatSession, type ChatSessionIcons } from "@invana/assistant";
 import {
@@ -39,22 +41,33 @@ import {
 	Square,
 	X,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { when } from "@/graphdata/format";
+import { recordSearch } from "@/graphdata/RecordsPage";
+import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
 import { type LlmPick, nextLlm, useAssistant } from "./AssistantProvider";
 import {
+	type EngineStep,
+	filtersKey,
 	fromSaved,
+	type LiveState,
 	OPEN_SETTINGS,
 	type PanelTurn,
 	toSpec,
 } from "./conversation";
 import {
 	type AssistantLlm,
+	type Decision,
+	type EngineBlock,
 	type SessionDetail,
 	useAssistantLlms,
 	useAssistantSession,
 	useAssistantSessions,
+	useDecide,
+	useEnsureAssistantLlms,
+	useProposals,
 } from "./queries";
 
 const PLACEHOLDER = "Ask, or say what to change; I propose, you accept";
@@ -258,6 +271,105 @@ export function AssistantPanel() {
 	const turns = useMemo(() => (live ? [...saved, live] : saved), [saved, live]);
 	const title = session.data?.title || live?.question || "New conversation";
 	const using = nextLlm(llms.data, assistant.pick);
+	const navigate = useNavigate();
+	const ensureLlms = useEnsureAssistantLlms(graph);
+	const decide = useDecide(graph);
+	const [errors, setErrors] = useState<Map<string, string>>(new Map());
+	const proposalIds = useMemo(
+		() =>
+			turns.flatMap((t) =>
+				t.blocks.filter((b) => b.kind === "proposal").map((b) => String(b.id)),
+			),
+		[turns],
+	);
+	const proposals = useProposals(graph, proposalIds);
+	const liveState = useMemo<LiveState>(() => {
+		const now = new Map<string, { summary: string; steps: EngineStep[] }>();
+		proposals.forEach((q, i) => {
+			if (q.data)
+				now.set(proposalIds[i], {
+					summary: q.data.summary,
+					steps: q.data.steps as unknown as EngineStep[],
+				});
+		});
+		return {
+			proposals: now,
+			busy: decide.isPending ? (decide.variables?.proposal ?? null) : null,
+			errors,
+			applied: assistant.applied,
+		};
+	}, [
+		proposals,
+		proposalIds,
+		decide.isPending,
+		decide.variables,
+		errors,
+		assistant.applied,
+	]);
+
+	const run = (d: Decision) => {
+		setErrors((now) => {
+			const next = new Map(now);
+			next.delete(d.proposal);
+			return next;
+		});
+		decide.mutate(d, {
+			onError: (e) =>
+				setErrors((now) =>
+					new Map(now).set(
+						d.proposal,
+						typeof e === "object" && e && "detail" in e
+							? String((e as { detail: unknown }).detail)
+							: "The engine did not answer. Try again.",
+					),
+				),
+		});
+	};
+
+	/** The turn an action came from, by its answer id `a<n>`. */
+	const turnOf = (id: string) => turns.find((t) => `a${t.n}` === id);
+
+	const act = (turnId: string, action: string, value: unknown) => {
+		if (action === OPEN_SETTINGS) return settings.go("connections");
+		if (action === "accept" || action === "reject") {
+			const id = String(value);
+			const cut = id.lastIndexOf(":");
+			return run({
+				proposal: id.slice(0, cut),
+				action,
+				n: Number(id.slice(cut + 1)),
+			});
+		}
+		const turn = turnOf(turnId);
+		if (!turn) return;
+		if (action === "accept-all") {
+			// The proposal in that turn with open steps; a turn proposes once.
+			const id = turn.blocks
+				.filter((b) => b.kind === "proposal")
+				.map((b) => String(b.id))
+				.find((p) =>
+					(liveState.proposals.get(p)?.steps ?? []).some(
+						(st) => st.state === "open",
+					),
+				);
+			if (id) run({ proposal: id, action: "accept-all" });
+			return;
+		}
+		const [verb, index] = action.split(":");
+		const b: EngineBlock | undefined = turn.blocks[Number(index)];
+		if (b?.kind !== "filters" || (verb !== "apply" && verb !== "clear")) return;
+		const where = Object.entries((b.where ?? {}) as Record<string, string>).map(
+			([k, v]) => `${k}:${v}`,
+		);
+		const to = modelPaths.records(graph, String(b.model), String(b.type));
+		assistant.markApplied(filtersKey(turn.n, Number(index)), verb === "apply");
+		navigate(
+			verb === "apply"
+				? `${to}${recordSearch(String(b.q ?? ""), where, "assistant")}`
+				: to,
+		);
+	};
+
 	const spec = useMemo(
 		() =>
 			toSpec(
@@ -267,6 +379,7 @@ export function AssistantPanel() {
 				assistant.chips,
 				session.data?.llm ?? using?.llm,
 				PLACEHOLDER,
+				liveState,
 			),
 		[
 			assistant.sessionId,
@@ -275,6 +388,7 @@ export function AssistantPanel() {
 			assistant.chips,
 			session.data?.llm,
 			using?.llm,
+			liveState,
 		],
 	);
 	const noLlm = llms.isSuccess && llms.data.length === 0;
@@ -314,21 +428,22 @@ export function AssistantPanel() {
 					/>
 				)
 			}
-			onPrompt={(e) =>
+			onPrompt={async (e) => {
+				// A new conversation starts with the LLM the picker shows, read first if it has not loaded.
+				const pick = session.data
+					? null
+					: nextLlm(
+							llms.data ?? (await ensureLlms().catch(() => [])),
+							assistant.pick,
+						);
 				void assistant.ask(
 					e.text,
-					session.data
-						? null
-						: using
-							? { connection_id: using.connection_id, llm: using.llm }
-							: null,
-				)
-			}
+					pick ? { connection_id: pick.connection_id, llm: pick.llm } : null,
+				);
+			}}
 			onStop={assistant.stop}
 			onRemoveContext={(e) => assistant.removeChip(e.id)}
-			onAction={(e) => {
-				if (e.action === OPEN_SETTINGS) settings.go("connections");
-			}}
+			onAction={(e) => act(e.turn, e.action, e.value)}
 		/>
 	);
 }

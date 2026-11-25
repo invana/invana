@@ -18,6 +18,7 @@ import { Badge, Button, Card } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
 import { PropertyDialog } from "./PropertyDialog";
@@ -140,6 +141,14 @@ export function EdgeTypeCard({
 				<span className="flex-1 truncate text-muted-foreground text-sm">
 					{model.name} · edge type
 				</span>
+				<AddToAssistant
+					icon
+					chip={{
+						kind: "edge type",
+						ref: `${model.name}/${found.key}`,
+						label: `${model.name}.${found.name}`,
+					}}
+				/>
 				<Button
 					variant="ghost"
 					size="icon-xs"

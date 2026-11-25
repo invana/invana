@@ -62,6 +62,9 @@ export interface AssistantState {
 	/** The turn streaming, or the last one refused, drawn after the saved ones. */
 	live: PanelTurn | null;
 	running: boolean;
+	/** Filters blocks applied to Records, as `<turn>:<block index>`; kept across pages. */
+	applied: Set<string>;
+	markApplied: (key: string, on: boolean) => void;
 	/** Ask; a new conversation starts with `using`, the LLM the picker shows (null: the default). */
 	ask: (question: string, using: LlmPick | null) => Promise<void>;
 	stop: () => void;
@@ -99,9 +102,12 @@ function isProblem(e: unknown): e is { code: string; detail: string } {
 
 export function AssistantProvider({
 	graph,
+	page,
 	children,
 }: {
 	graph: string | undefined;
+	/** The screen the person is on, as its breadcrumb reads; sent with each question. */
+	page: string;
 	children: ReactNode;
 }) {
 	const queryClient = useQueryClient();
@@ -110,6 +116,7 @@ export function AssistantProvider({
 	const [chips, setChips] = useState<ContextChip[]>([]);
 	const [pick, setPick] = useState<LlmPick | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
+	const [applied, setApplied] = useState<Set<string>>(new Set());
 	const abort = useRef<AbortController | null>(null);
 	const start = useStartSession(graph ?? "");
 
@@ -144,12 +151,23 @@ export function AssistantProvider({
 		setSessionId(null);
 		setChips([]);
 		setLive(null);
+		setApplied(new Set());
 	}, [graph]);
 
 	const openSession = useCallback((id: string | null) => {
 		abort.current?.abort();
 		setSessionId(id);
 		setLive(null);
+		setApplied(new Set());
+	}, []);
+
+	const markApplied = useCallback((key: string, on: boolean) => {
+		setApplied((now) => {
+			const next = new Set(now);
+			if (on) next.add(key);
+			else next.delete(key);
+			return next;
+		});
 	}, []);
 
 	const addChip = useCallback(
@@ -225,7 +243,11 @@ export function AssistantProvider({
 				for await (const e of askTurn(
 					graph,
 					id,
-					{ question, context: asked.map((c) => ({ ...c })) },
+					{
+						question,
+						context: asked.map((c) => ({ ...c })),
+						page: page.slice(0, 200) || null,
+					},
 					controller.signal,
 				)) {
 					if (e.event === "step") {
@@ -280,7 +302,7 @@ export function AssistantProvider({
 				now && !now.error && now.state !== "running" ? null : now,
 			);
 		},
-		[graph, running, chips, sessionId, start, queryClient],
+		[graph, running, chips, sessionId, start, queryClient, page],
 	);
 
 	const stop = useCallback(() => {
@@ -303,6 +325,8 @@ export function AssistantProvider({
 			choose,
 			live,
 			running,
+			applied,
+			markApplied,
 			ask,
 			stop,
 		}),
@@ -320,6 +344,8 @@ export function AssistantProvider({
 			choose,
 			live,
 			running,
+			applied,
+			markApplied,
 			ask,
 			stop,
 		],

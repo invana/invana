@@ -6,6 +6,7 @@
 import { Badge, Button, Card } from "@invana/ui";
 import { X } from "lucide-react";
 import { Link } from "react-router";
+import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { modelPaths } from "./paths";
 import type { ModelInfo } from "./queries";
@@ -44,6 +45,14 @@ export function TypeCard({
 				<span className="flex-1 truncate text-muted-foreground text-sm">
 					{model.name} · node type
 				</span>
+				<AddToAssistant
+					icon
+					chip={{
+						kind: "type",
+						ref: `${model.name}/${node.key}`,
+						label: `${model.name}.${node.name}`,
+					}}
+				/>
 				<Button
 					variant="ghost"
 					size="icon-xs"

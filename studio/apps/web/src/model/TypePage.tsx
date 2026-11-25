@@ -26,6 +26,7 @@ import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
 import { PropertyDialog } from "./PropertyDialog";
@@ -204,6 +205,13 @@ export function TypePage() {
 						</Link>
 					</span>
 					<span className="flex-1" />
+					<AddToAssistant
+						chip={{
+							kind: "type",
+							ref: `${m.name}/${node.key}`,
+							label: `${m.name}.${node.name}`,
+						}}
+					/>
 					{editable && (
 						<>
 							<Button

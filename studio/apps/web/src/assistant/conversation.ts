@@ -105,7 +105,7 @@ function trace(tools: ToolCall[]): TraceStep[] {
 	}));
 }
 
-interface EngineStep {
+export interface EngineStep {
 	n: number;
 	kind: string;
 	target: Record<string, unknown>;
@@ -123,9 +123,54 @@ export function stepWhat(target: Record<string, unknown>): string {
 		.join(".");
 }
 
-function step(s: EngineStep): ProposalStep {
+/** A step's id in the kit: its proposal and its number, `<proposal>:<n>`. */
+export const stepId = (proposal: string, n: number) => `${proposal}:${n}`;
+
+/** What the panel knows beyond the saved turns: proposals as they stand, what is being decided, what was applied. */
+export interface LiveState {
+	/** Each proposal as the engine reads it now, by id; a turn's block is a snapshot of when it was made. */
+	proposals: Map<string, { summary: string; steps: EngineStep[] }>;
+	/** The proposal being decided, whose buttons wait. */
+	busy: string | null;
+	/** Why the last decision on a proposal was refused, by id. */
+	errors: Map<string, string>;
+	/** Filters applied to Records, as `<turn>:<block index>`. */
+	applied: Set<string>;
+}
+
+export const NO_LIVE: LiveState = {
+	proposals: new Map(),
+	busy: null,
+	errors: new Map(),
+	applied: new Set(),
+};
+
+/** Where accepting lands: the drafts of the models the steps change, or a stitch made active. */
+function lands(steps: EngineStep[]): string | undefined {
+	const models = [
+		...new Set(
+			steps
+				.filter((s) => s.kind !== "stitch.declare")
+				.map((s) => s.target.model)
+				.filter((m): m is string => typeof m === "string"),
+		),
+	];
+	const stitches = steps.some((s) => s.kind === "stitch.declare");
+	const parts = [
+		models.length
+			? `Lands in the ${models.join(", ")} draft${models.length > 1 ? "s" : ""}; the database changes on Publish`
+			: "",
+		stitches ? "a stitch is active once accepted" : "",
+	].filter(Boolean);
+	if (!parts.length) return undefined;
+	const text = parts.join("; ");
+	return text[0].toUpperCase() + text.slice(1);
+}
+
+function step(proposal: string, s: EngineStep, busy: boolean): ProposalStep {
 	return {
-		id: String(s.n),
+		id: stepId(proposal, s.n),
+		busy,
 		kind: s.kind,
 		what: stepWhat(s.target),
 		note: s.reason ?? (argsLine(s.args) || undefined),
@@ -142,43 +187,64 @@ function filterLines(block: EngineBlock): string[] {
 	return lines;
 }
 
-/** The action id that applies the filters block at `index` of its turn. */
+/** The action ids that apply and clear the filters block at `index` of its turn. */
 export const applyId = (index: number) => `apply:${index}`;
+export const clearId = (index: number) => `clear:${index}`;
+/** A filters block's key in `LiveState.applied`. */
+export const filtersKey = (turn: number, index: number) => `${turn}:${index}`;
 
 /** One engine block as the kit's; a kind the panel does not know is left out. */
 function block(
 	b: EngineBlock,
 	index: number,
+	turn: number,
+	live: LiveState,
 ): AnswerTurn["blocks"][number] | null {
 	if (b.kind === "text")
 		return { kind: "markdown", text: String(b.text ?? "") };
 	if (b.kind === "proposal") {
+		const id = String(b.id);
+		const now = live.proposals.get(id);
+		const steps = now?.steps ?? ((b.steps ?? []) as EngineStep[]);
 		const spec: BlockOptionsByKind["proposal"] = {
-			heading: String(b.summary ?? "") || undefined,
-			steps: ((b.steps ?? []) as EngineStep[]).map(step),
+			heading: (now?.summary ?? String(b.summary ?? "")) || undefined,
+			steps: steps.map((s) => step(id, s, live.busy === id)),
+			consequence: live.errors.get(id) ?? lands(steps),
 			actions: [],
 		};
 		return { kind: "proposal", ...spec };
 	}
 	if (b.kind === "filters") {
-		const total = Number(b.total ?? 0);
+		const total = Number(b.total ?? 0).toLocaleString();
+		const applied = live.applied.has(filtersKey(turn, index));
 		return {
 			kind: "filters",
 			target: `${b.model}.${b.type}`,
 			filters: filterLines(b),
-			note: `${total.toLocaleString()} match`,
+			note: applied ? `Applied to Records · ${total} match` : `${total} match`,
+			noteTone: applied ? "good" : undefined,
 			actions: [
-				{ id: applyId(index), label: "Apply to Records", variant: "primary" },
+				applied
+					? { id: clearId(index), label: "Clear", variant: "ghost" }
+					: {
+							id: applyId(index),
+							label: "Apply to Records",
+							variant: "primary",
+						},
 			],
 		};
 	}
 	return null;
 }
 
-function answer(turn: PanelTurn, llm: string | undefined): AnswerTurn {
+function answer(
+	turn: PanelTurn,
+	llm: string | undefined,
+	live: LiveState,
+): AnswerTurn {
 	const failed = turn.error;
 	const blocks = turn.blocks
-		.map((b, i) => block(b, i))
+		.map((b, i) => block(b, i, turn.n, live))
 		.filter((b): b is NonNullable<typeof b> => b !== null);
 	const tokens =
 		turn.tokens_in !== undefined && turn.state !== "running"
@@ -237,6 +303,7 @@ export function toSpec(
 	chips: ContextChip[],
 	llm: string | undefined,
 	placeholder: string,
+	live: LiveState = NO_LIVE,
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({
 		id: chipId(c),
@@ -255,7 +322,7 @@ export function toSpec(
 				context: t.context.length ? t.context.map((c) => c.label) : undefined,
 				at: t.created_at,
 			},
-			answer(t, llm),
+			answer(t, llm, live),
 		]),
 	};
 }

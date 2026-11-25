@@ -235,7 +235,15 @@ function Frame({
 					? { defaultSize: "280px", content: <TreeView {...tree} /> }
 					: undefined
 			}
-			mainSection={{ content: <Outlet /> }}
+			mainSection={{
+				// A wide page (a table) must not push the assistant off screen: the
+				// page's width stops here, as the kit's main does not stop it yet.
+				content: (
+					<div className="h-full min-w-0 [contain:inline-size]">
+						<Outlet />
+					</div>
+				),
+			}}
 			rightSection={
 				assistant.open
 					? {
@@ -265,7 +273,10 @@ export function Shell() {
 	);
 	const { graph } = useParams();
 	return (
-		<AssistantProvider graph={graph}>
+		<AssistantProvider
+			graph={graph}
+			page={crumbs.map((c) => c.label).join(" › ")}
+		>
 			<Frame
 				key={owner?.id ?? "none"}
 				useNav={useNav}

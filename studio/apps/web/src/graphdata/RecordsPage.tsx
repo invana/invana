@@ -26,11 +26,12 @@ import {
 	ChevronRight,
 	Merge,
 	Pencil,
+	Sparkles,
 	Upload,
 	X,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { hueOf } from "@/model/board";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
@@ -48,6 +49,33 @@ import { UploadDialog } from "./UploadDialog";
 
 type Row = Page["records"][number];
 const MERGE_MAX = 10; // the survivor and the 9 records a merge folds into it
+
+/**
+ * The table's filters, in the URL so a link (or the assistant's Apply to
+ * Records) opens it filtered: `?q=Dub&where=country:IE&by=assistant`. `by`
+ * marks filters the assistant set; any edit makes them the person's.
+ */
+export function recordFilters(params: URLSearchParams) {
+	return {
+		q: params.get("q") ?? "",
+		where: params.getAll("where"),
+		byAssistant: params.get("by") === "assistant",
+	};
+}
+
+/** The search part of a Records link with these filters. */
+export function recordSearch(
+	q: string,
+	where: string[],
+	by?: "assistant",
+): string {
+	const params = new URLSearchParams();
+	if (q) params.set("q", q);
+	for (const w of where) params.append("where", w);
+	if (by) params.set("by", by);
+	const text = params.toString();
+	return text ? `?${text}` : "";
+}
 
 /** `/records`: the first node type there is, or a note that there is none. */
 export function RecordsIndex() {
@@ -80,8 +108,24 @@ export function RecordsPage() {
 	const { canModel } = useRole();
 	const info = useModel(graph, model).data;
 	const shape = info?.active_version?.node_types.find((t) => t.name === type);
-	const [q, setQ] = useState("");
-	const [where, setWhere] = useState<string[]>([]);
+	const [params, setParams] = useSearchParams();
+	const { q, where, byAssistant } = recordFilters(params);
+	// Settings and other keys stay; editing a filter makes them the person's.
+	const setFilters = (next: { q?: string; where?: string[] }) => {
+		const updated = new URLSearchParams(params);
+		updated.delete("by");
+		if (next.q !== undefined) {
+			if (next.q) updated.set("q", next.q);
+			else updated.delete("q");
+		}
+		if (next.where !== undefined) {
+			updated.delete("where");
+			for (const w of next.where) updated.append("where", w);
+		}
+		setParams(updated, { replace: true });
+	};
+	const setQ = (next: string) => setFilters({ q: next });
+	const setWhere = (next: string[]) => setFilters({ where: next });
 	const [page, setPage] = useState<Pick<RecordQuery, "after" | "before">>({});
 	const [adding, setAdding] = useState<{ property: string; value: string }>({
 		property: "",
@@ -233,6 +277,11 @@ export function RecordsPage() {
 						clearable
 					/>
 				</div>
+				{byAssistant && (q || where.length > 0) && (
+					<Badge variant="soft" tone="primary" className="gap-1">
+						<Sparkles className="size-3" /> Filters from the assistant
+					</Badge>
+				)}
 				{where.map((pair) => (
 					<Badge key={pair} variant="outline" className="gap-1">
 						{pair.replace(":", " = ")}

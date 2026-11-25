@@ -10,6 +10,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { type StitchInfo, useStitch } from "./queries";
 
 /** What a stitch joins on: `code = iata`, or its relationship type. */
@@ -45,6 +46,14 @@ export function StitchCard({
 				<Badge tone={removed ? "muted" : "info"}>
 					{removed ? "removed" : `${stitch.kind} stitch`}
 				</Badge>
+				<AddToAssistant
+					icon
+					chip={{
+						kind: "stitch",
+						ref: stitch.id,
+						label: `${stitch.from_model}.${stitch.from_type} → ${stitch.to_model}.${stitch.to_type}`,
+					}}
+				/>
 				<Button
 					variant="ghost"
 					size="icon-xs"
