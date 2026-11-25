@@ -11,7 +11,12 @@
  * | canvas | `canvas` (`@invana/canvas-ui/boards`), its graph by `dataRef` |
  * | table | `table`, a row per node, a column per property |
  * | record | `record`, the plan's first start node |
- * | narrative | `narrative`, the assistant's text |
+ * | metric | `grid`, a tile per measure |
+ * | ranked | `ranked`, a row per group by the ordering measure |
+ * | bars | `bars`, a group per bar, a series per measure |
+ * | timeseries | `timeseries`, a series per measure over the date buckets |
+ * | narrative | `narrative`, the assistant's text; a reference `{panel#n.measure}` is a figure, the engine's value |
+ * | an aggregate with no rows | `cannot`: nothing matched |
  * | refused or failed | `cannot`: why, and whom to ask |
  */
 import type { BoardSpec, PanelSpec, RowSpec } from "@invana/boards";
@@ -123,11 +128,151 @@ function styling(r: PanelRead | undefined, ctx: KitContext) {
 	return { nodeTypes, edgeTypes };
 }
 
+type AggregateSource = Extract<
+	NonNullable<EnginePanel["source"]>,
+	{ kind: "aggregate" }
+>;
+
+const aggregateOf = (p: EnginePanel): AggregateSource | undefined =>
+	p.source?.kind === "aggregate" ? p.source : undefined;
+
+/** A measure as a figure shows it; the engine's number, only formatted. */
+const figure = (v: number | string | null | undefined) =>
+	v === null || v === undefined
+		? "—"
+		: typeof v === "number"
+			? v.toLocaleString(undefined, { maximumFractionDigits: 2 })
+			: v;
+
+/** A measure's name as a label: `routes_out` is "routes out". */
+const nameOf = (name: string) => name.replace(/[_-]/g, " ");
+
+/** A group as a label; a date bucket shows as far as its grain. */
+function groupLabel(group: unknown, bucket?: string | null): string {
+	if (group === null || group === undefined) return "—";
+	const text = String(group);
+	if (bucket === "year") return text.slice(0, 4);
+	return bucket === "month" ? text.slice(0, 7) : text;
+}
+
+/** The measure a ranked list is ordered by: the ordering one, else the first. */
+function ranking(source: AggregateSource): string | undefined {
+	const by = source.order?.by;
+	return by && by !== "group" ? by : source.measures[0]?.name;
+}
+
+/** The kit's options for a figure panel, from the engine's rows. */
+function figureOptions(
+	p: EnginePanel,
+	source: AggregateSource,
+	r: PanelRead,
+): { kind: string; options: Record<string, unknown> } {
+	const bucket = source.group_by?.bucket;
+	const label = (g: unknown) => groupLabel(g, bucket);
+	switch (p.kind) {
+		case "metric":
+			return {
+				kind: "grid",
+				options: {
+					tiles: source.measures.map((m) => ({
+						label: nameOf(m.name),
+						value: figure(r.rows[0]?.measures[m.name]),
+					})),
+				},
+			};
+		case "ranked": {
+			const by = ranking(source) ?? "";
+			return {
+				kind: "ranked",
+				options: {
+					items: r.rows.map((row) => ({
+						label: label(row.group),
+						value: row.measures[by] ?? 0,
+						display: figure(row.measures[by]),
+					})),
+				},
+			};
+		}
+		case "bars":
+			return {
+				kind: "bars",
+				options: {
+					groups: r.rows.map((row) => label(row.group)),
+					series: source.measures.map((m) => ({
+						name: nameOf(m.name),
+						values: r.rows.map((row) => row.measures[m.name] ?? 0),
+					})),
+				},
+			};
+		default:
+			return {
+				kind: "timeseries",
+				options: {
+					series: source.measures.map((m) => ({
+						name: nameOf(m.name),
+						points: r.rows.map((row) => [
+							label(row.group),
+							row.measures[m.name] ?? null,
+						]),
+					})),
+				},
+			};
+	}
+}
+
+const REFERENCE = /\{([a-z0-9][a-z0-9_-]*)(?:#(\d+))?\.([a-z0-9_-]+)\}/g;
+
+/** A narrative's text with each reference placed as the kit's figure `{n}`, valued by the engine's read. */
+function narrativeOptions(
+	p: EnginePanel,
+	panels: EnginePanel[],
+	ctx: KitContext,
+): { text: string; figures: { value: string | null; source?: string }[] } {
+	const refs = ctx.read?.panels.find((x) => x.panel === p.id)?.refs ?? [];
+	const figures: { value: string | null; source?: string }[] = [];
+	const placed = new Map<string, number>();
+	const text = String(p.options?.text ?? "").replace(
+		REFERENCE,
+		(_, panel: string, n: string | undefined, key: string) => {
+			const written = `${panel}${n ? `#${n}` : ""}.${key}`;
+			let at = placed.get(written);
+			if (at === undefined) {
+				const ref = refs.find((x) => x.ref === written);
+				const from = panels.find((x) => x.id === panel);
+				const read = ctx.read?.panels.find((x) => x.panel === panel);
+				const bucket = from && aggregateOf(from)?.group_by?.bucket;
+				figures.push(
+					ref?.status === "ok"
+						? {
+								value:
+									key === "group"
+										? groupLabel(ref.value, bucket)
+										: figure(ref.value),
+								source: [
+									from?.title || panel,
+									n ? `row ${n}` : undefined,
+									read ? `read ${clock(read.read_at)}` : undefined,
+								]
+									.filter(Boolean)
+									.join(" · "),
+							}
+						: { value: null },
+				);
+				at = figures.length;
+				placed.set(written, at);
+			}
+			return `{${at}}`;
+		},
+	);
+	return { text, figures };
+}
+
 function kitPanel(
 	board: BoardOut,
 	p: EnginePanel,
 	ctx: KitContext,
 	many: boolean,
+	panels: EnginePanel[],
 ): PanelSpec<Kinds> {
 	const r = ctx.read?.panels.find((x) => x.panel === p.id);
 	const sourced = p.kind !== "narrative";
@@ -156,6 +301,29 @@ function kitPanel(
 				reason: r.issue?.message ?? "This source was not read.",
 				remedy: r.status === "refused" ? ask : "Refresh to read it again.",
 			},
+		} as PanelSpec<Kinds>;
+	}
+	const source = aggregateOf(p);
+	if (source && r && r.rows.length === 0) {
+		return {
+			...base,
+			kind: "cannot",
+			options: {
+				reason: "No groups matched this plan in this World.",
+				remedy: "Change the question, or read it in another World.",
+			},
+		} as PanelSpec<Kinds>;
+	}
+	if (source && r) {
+		const { kind, options } = figureOptions(p, source, r);
+		const more = (r.groups ?? 0) > r.rows.length;
+		return {
+			...base,
+			kind,
+			...(more
+				? { footer: `${base.footer} · top ${r.rows.length} of ${r.groups}` }
+				: {}),
+			options,
 		} as PanelSpec<Kinds>;
 	}
 	switch (p.kind) {
@@ -188,7 +356,7 @@ function kitPanel(
 			return {
 				...base,
 				kind: "narrative",
-				options: { text: String(p.options?.text ?? "") },
+				options: narrativeOptions(p, panels, ctx),
 			} as PanelSpec<Kinds>;
 	}
 }
@@ -196,7 +364,8 @@ function kitPanel(
 /** The engine's board and its read as the kit's `BoardSpec`. */
 export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 	const { read, now } = ctx;
-	const many = board.spec.rows.flatMap((r) => r.panels).length > 1;
+	const all = board.spec.rows.flatMap((r) => r.panels);
+	const many = all.length > 1;
 	const stale = read ? now > Date.parse(read.stale_at) : false;
 	const elsewhere = read && read.world.name !== board.world.name;
 	return {
@@ -241,7 +410,7 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 					? { fill: true }
 					: {}),
 				...(row.height ? { height: row.height } : {}),
-				panels: row.panels.map((p) => kitPanel(board, p, ctx, many)),
+				panels: row.panels.map((p) => kitPanel(board, p, ctx, many, all)),
 			}),
 		),
 	};

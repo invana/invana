@@ -217,6 +217,124 @@ test("a World that lists another model refuses the panel on the hidden one", asy
 	await page.screenshot({ path: `${SHOTS}/refused-panel.png` });
 });
 
+test("aggregate panels draw the engine's numbers, an empty one says so and a literal number is refused", async ({
+	page,
+}) => {
+	const airport = "AirRoutes.airport";
+	const agg = (
+		id: string,
+		kind: "metric" | "ranked" | "bars",
+		extra: Record<string, unknown>,
+		start: Record<string, unknown> = { type: airport },
+		steps: unknown[] = [],
+	) => ({
+		id,
+		kind,
+		title: id,
+		source: { kind: "aggregate", plan: { start, steps }, ...extra },
+	});
+	const story = {
+		id: "story",
+		kind: "narrative",
+		title: "story",
+		options: {
+			text: "{rank#1.group} has the most routes out, {rank#1.routes_out}, across {airports.count} airports.",
+		},
+	};
+	const spec = (panels: unknown[]) => ({
+		title: "e2e aggregates",
+		world: "default",
+		spec: { version: 1, rows: [{ panels }] },
+	});
+	const panels = [
+		agg("airports", "metric", { measures: [{ name: "count", fn: "count" }] }),
+		agg(
+			"rank",
+			"ranked",
+			{
+				group_by: { at: 0, property: "code" },
+				measures: [{ name: "routes_out", fn: "count" }],
+				order: { by: "routes_out", desc: true },
+				limit: 5,
+			},
+			{ type: airport },
+			[{ via: "AirRoutes.route", direction: "out", to: airport }],
+		),
+		agg("countries", "bars", {
+			group_by: { at: 0, property: "country" },
+			measures: [{ name: "count", fn: "count" }],
+			limit: 8,
+		}),
+		agg(
+			"nothing",
+			"ranked",
+			{
+				group_by: { at: 0, property: "code" },
+				measures: [{ name: "count", fn: "count" }],
+				order: { by: "count", desc: true },
+			},
+			{
+				type: airport,
+				where: [{ property: "code", op: "eq", value: "ZZZZZ" }],
+			},
+		),
+		story,
+	];
+	const id = await makeBoard("e2e aggregates", panels as never);
+	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${id}/read`));
+	type Row = { group?: unknown; measures: Record<string, number> };
+	const byId = (p: string) =>
+		read.panels.find((x: { panel: string }) => x.panel === p);
+	for (const p of read.panels)
+		expect(p.status, `${p.panel}: ${JSON.stringify(p)}`).toBe("ok");
+	const total = byId("airports").rows[0].measures.count as number;
+	const top = byId("rank").rows[0] as Row;
+	expect(byId("nothing").rows).toHaveLength(0);
+	const topGroup = String(Array.isArray(top.group) ? top.group[0] : top.group);
+	const topValue = top.measures.routes_out as number;
+	expect(total).toBeGreaterThan(1000);
+
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore/boards/${id}`);
+	await expect(page.getByText(total.toLocaleString("en-US"))).toBeVisible();
+	await expect(
+		page.getByText("No groups matched this plan in this World."),
+	).toBeVisible();
+	// The ranked panel is the card whose header reads "rank"; its first row is the engine's first group.
+	const rank = page
+		.locator("div")
+		.filter({ has: page.getByText("rank", { exact: true }), hasText: topGroup })
+		.last();
+	await expect(rank.locator("span.truncate").nth(1)).toHaveText(topGroup);
+	await expect(rank).toContainText(topGroup);
+	await expect(rank).toContainText(topValue.toLocaleString("en-US"));
+
+	const text = page.getByText(/has the most routes out/);
+	await expect(text).toBeVisible();
+	await expect(text).toContainText(
+		`${topGroup} has the most routes out, ${topValue.toLocaleString("en-US")}, across ${total.toLocaleString("en-US")} airports.`,
+	);
+	await expect(text).not.toContainText("{");
+	await text.getByText(topGroup, { exact: true }).hover();
+	await expect(page.getByRole("tooltip")).toContainText(/rank · row 1/);
+	await page.screenshot({ path: `${SHOTS}/aggregates.png` });
+
+	// A written number is refused whole: the engine names the rule and keeps no board.
+	const listed = await boardIds();
+	const refused = await api.post(`/api/graphs/${GRAPH}/boards`, {
+		data: spec([
+			panels[0],
+			{
+				...story,
+				options: { text: "There are 3502 airports." },
+			},
+		]),
+	});
+	expect(refused.status()).toBe(422);
+	expect(await refused.text()).toContain("board.literal_number");
+	expect(await boardIds()).toEqual(listed);
+});
+
 test.describe("the assistant", () => {
 	// A small LLM samples and may not call the tool; one retry of the whole conversation.
 	test.describe.configure({ retries: 2 });
