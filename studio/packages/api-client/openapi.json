@@ -8061,6 +8061,385 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/boards": {
+			"get": {
+				"tags": ["boards"],
+				"summary": "Boards",
+				"description": "The caller's boards on the Graph, latest first; ``world`` keeps one World's.",
+				"operationId": "boards_api_graphs__graph__boards_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/BoardSummary"
+									},
+									"title": "Response Boards Api Graphs  Graph  Boards Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["boards"],
+				"summary": "New Board",
+				"description": "A new board, its spec checked; a draw from the left is one.",
+				"operationId": "new_board_api_graphs__graph__boards_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BoardIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/boards/{board}": {
+			"get": {
+				"tags": ["boards"],
+				"summary": "Board",
+				"description": "One of the caller's boards.",
+				"operationId": "board_api_graphs__graph__boards__board__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["boards"],
+				"summary": "Drop Board",
+				"description": "Delete one of the caller's boards.",
+				"operationId": "drop_board_api_graphs__graph__boards__board__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/boards/{board}/read": {
+			"post": {
+				"tags": ["boards"],
+				"summary": "Read",
+				"description": "Read every source, each recorded; ``world`` reads in another World; a repeated ``panel`` reads only those.",
+				"operationId": "read_api_graphs__graph__boards__board__read_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					},
+					{
+						"name": "panel",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Panel"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardRead"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/boards/{board}/panels/{panel}": {
+			"delete": {
+				"tags": ["boards"],
+				"summary": "Drop Panel",
+				"description": "The board without ``panel``; its last panel is refused as ``board.empty``.",
+				"operationId": "drop_panel_api_graphs__graph__boards__board__panels__panel__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					},
+					{
+						"name": "panel",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Panel"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -8551,6 +8930,160 @@
 				],
 				"title": "AssistantLlm",
 				"description": "An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run."
+			},
+			"BoardIn": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World"
+					},
+					"spec": {
+						"$ref": "#/components/schemas/BoardSpec"
+					}
+				},
+				"type": "object",
+				"required": ["title", "spec"],
+				"title": "BoardIn",
+				"description": "A new board: its title, the World it reads in (the default World when none), and its spec."
+			},
+			"BoardOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"spec": {
+						"$ref": "#/components/schemas/BoardSpec"
+					},
+					"spec_version": {
+						"type": "integer",
+						"title": "Spec Version"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"title",
+					"world",
+					"spec",
+					"spec_version",
+					"created_at",
+					"updated_at"
+				],
+				"title": "BoardOut",
+				"description": "A board as saved."
+			},
+			"BoardRead": {
+				"properties": {
+					"board": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Board"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"read_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Read At"
+					},
+					"stale_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Stale At"
+					},
+					"panels": {
+						"items": {
+							"$ref": "#/components/schemas/PanelRead"
+						},
+						"type": "array",
+						"title": "Panels"
+					}
+				},
+				"type": "object",
+				"required": ["board", "world", "read_at", "stale_at", "panels"],
+				"title": "BoardRead",
+				"description": "A board's sources, read in one World."
+			},
+			"BoardSpec": {
+				"properties": {
+					"version": {
+						"type": "integer",
+						"const": 1,
+						"title": "Version",
+						"default": 1
+					},
+					"rows": {
+						"items": {
+							"$ref": "#/components/schemas/Row"
+						},
+						"type": "array",
+						"title": "Rows",
+						"default": []
+					}
+				},
+				"type": "object",
+				"title": "BoardSpec",
+				"description": "A board's layout: rows of panels."
+			},
+			"BoardSummary": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"panels": {
+						"type": "integer",
+						"title": "Panels"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "title", "world", "panels", "updated_at"],
+				"title": "BoardSummary",
+				"description": "A board in a list."
 			},
 			"CallerKind": {
 				"type": "string",
@@ -12494,6 +13027,141 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"Panel": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9_-]*$",
+						"title": "Id"
+					},
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title",
+						"default": ""
+					},
+					"source": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PlanSource"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"options": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Options",
+						"default": {}
+					}
+				},
+				"type": "object",
+				"required": ["id", "kind"],
+				"title": "Panel",
+				"description": "One view on a board, filled from its source."
+			},
+			"PanelIssue": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					},
+					"ask": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Ask"
+					}
+				},
+				"type": "object",
+				"required": ["code", "message", "ask"],
+				"title": "PanelIssue",
+				"description": "Why a panel did not fill, and whom to ask."
+			},
+			"PanelRead": {
+				"properties": {
+					"panel": {
+						"type": "string",
+						"title": "Panel"
+					},
+					"status": {
+						"type": "string",
+						"enum": ["ok", "refused", "failed"],
+						"title": "Status"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"read_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Read At"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"run_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Run Id"
+					},
+					"nodes": {
+						"items": {
+							"$ref": "#/components/schemas/PlanNode"
+						},
+						"type": "array",
+						"title": "Nodes",
+						"default": []
+					},
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/PlanEdge"
+						},
+						"type": "array",
+						"title": "Edges",
+						"default": []
+					},
+					"issue": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PanelIssue"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"panel",
+					"status",
+					"world",
+					"read_at",
+					"took_ms",
+					"run_id"
+				],
+				"title": "PanelRead",
+				"description": "One panel's source, read."
+			},
 			"Param": {
 				"properties": {
 					"name": {
@@ -12742,6 +13410,23 @@
 				"required": ["nodes", "edges", "compiled", "took_ms", "run_id"],
 				"title": "PlanResult",
 				"description": "What a plan found, the query it ran as, and the run it was recorded as."
+			},
+			"PlanSource": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"const": "plan",
+						"title": "Kind",
+						"default": "plan"
+					},
+					"plan": {
+						"$ref": "#/components/schemas/QueryPlan"
+					}
+				},
+				"type": "object",
+				"required": ["plan"],
+				"title": "PlanSource",
+				"description": "A QueryPlan, read in the board's World; it never names a World of its own."
 			},
 			"Precheck": {
 				"properties": {
@@ -13555,6 +14240,39 @@
 				"enum": ["analyst", "modeller", "admin"],
 				"title": "Role",
 				"description": "What a user is for: analysts read and ask, modellers shape the models, admins run the install."
+			},
+			"Row": {
+				"properties": {
+					"panels": {
+						"items": {
+							"$ref": "#/components/schemas/Panel"
+						},
+						"type": "array",
+						"title": "Panels"
+					},
+					"fill": {
+						"type": "boolean",
+						"title": "Fill",
+						"default": false
+					},
+					"height": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 2000.0,
+								"minimum": 80.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Height"
+					}
+				},
+				"type": "object",
+				"required": ["panels"],
+				"title": "Row",
+				"description": "A row of panels: it takes the height left (``fill``), or ``height`` px."
 			},
 			"RowsOut": {
 				"properties": {
@@ -16167,6 +16885,30 @@
 				"type": "object",
 				"title": "WorldPatch",
 				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window and box are replaced whole: send both window ends (or none) and the whole box (or none)."
+			},
+			"WorldRef": {
+				"properties": {
+					"id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name"],
+				"title": "WorldRef",
+				"description": "A World by id and name; the default World has no id."
 			},
 			"WorldsOut": {
 				"properties": {

@@ -8,8 +8,10 @@ rules: it reads, it proposes and never writes, and it never sees a record's valu
     messages = [Message(role="system", text=text), *history(turns), Message(role="user", text=question)]
 """
 
+import json
 from typing import Any
 
+from invana.backend.boards.models import BoardOut
 from invana.backend.connectors.sources.llm.base import Message
 
 HISTORY_TURNS = 10  # answered turns sent again with each question, newest kept
@@ -22,6 +24,8 @@ properties, and the stitches that join models.
 rejects each step.
 - You never see record values. find_records answers how many records match; the person sees the rows.
 - Name types as Model.type when two models share a type name.
+- In Explore, answer a question on data with a board: create_board for a new topic, patch_board for a follow-up \
+on the open board. The engine fills the panels; you never see their values.
 """
 
 
@@ -40,6 +44,12 @@ def system_prompt(graph: str, overview: dict[str, Any], page: str | None = None)
     if page:
         lines.append(f"The person is on: {page}")
     return "\n".join(lines)
+
+
+def board_text(board: BoardOut) -> str:
+    """The open board as the LLM reads it: its id, title, World and spec, never a value."""
+    spec = json.dumps(board.spec.model_dump(mode="json", exclude_defaults=True), ensure_ascii=False)
+    return f"The open board {board.id}, {board.title!r}, in the World {board.world.name}: {spec}"
 
 
 def history(turns: list[dict[str, Any]]) -> list[Message]:

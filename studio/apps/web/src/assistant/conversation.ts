@@ -190,6 +190,8 @@ function filterLines(block: EngineBlock): string[] {
 /** The action ids that apply and clear the filters block at `index` of its turn. */
 export const applyId = (index: number) => `apply:${index}`;
 export const clearId = (index: number) => `clear:${index}`;
+/** The action id that opens the board of the `board` block at `index` of its turn. */
+export const openBoardId = (index: number) => `open-board:${index}`;
 /** A filters block's key in `LiveState.applied`. */
 export const filtersKey = (turn: number, index: number) => `${turn}:${index}`;
 
@@ -232,6 +234,24 @@ function block(
 							variant: "primary",
 						},
 			],
+		};
+	}
+	if (b.kind === "board") {
+		const ids = (k: string) => (b[k] as string[] | undefined) ?? [];
+		const changes = [
+			ids("added").length && `added ${ids("added").join(", ")}`,
+			ids("changed").length && `changed ${ids("changed").join(", ")}`,
+			ids("removed").length && `removed ${ids("removed").join(", ")}`,
+		].filter(Boolean);
+		return {
+			kind: "caveat",
+			label: "Board",
+			tone: "info",
+			text:
+				b.action === "created"
+					? `Laid out “${b.title}” in Explore.`
+					: `Changed “${b.title}”: ${changes.join("; ") || "nothing"}.`,
+			action: { id: openBoardId(index), label: "Open board" },
 		};
 	}
 	return null;

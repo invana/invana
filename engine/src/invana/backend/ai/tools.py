@@ -12,19 +12,28 @@ a block instead. ``propose`` saves a proposal and changes nothing::
 
 ``TOOLS`` lists them with the JSON Schema of their arguments, as the LLM is offered
 them. A tool that fails answers its error as text, so the LLM can recover.
+
+``create_board`` and ``patch_board`` lay out Explore's boards: they answer ids and
+issues, never values, and add a ``board`` block the person's Studio reads the
+sources for. A new board reads in the World of the turn's ``world`` chip, else the
+open board's, else the default World.
 """
 
+import contextlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.proposals import KIND_NAMES, block
 from invana.backend.ai.propose import propose
+from invana.backend.boards.boards import BoardNotFound, create_board, get_board, patch_board
+from invana.backend.boards.spec import MAX_PANELS, BoardSpec, PatchOp
 from invana.backend.connectors.guard import CallRecord
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.base import ToolSpec
@@ -55,6 +64,7 @@ class ToolRun:
     graph_id: uuid.UUID
     session_id: uuid.UUID | None = None  # the turn a proposal belongs to; propose needs both
     turn_id: uuid.UUID | None = None
+    context: list[dict[str, Any]] = field(default_factory=list)  # the turn's chips: {kind, ref, label}
 
 
 @dataclass
@@ -272,6 +282,71 @@ async def propose_changes(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     )
 
 
+def _chip(run: ToolRun, kind: str) -> str | None:
+    """The ref of the turn's first ``kind`` chip."""
+    return next((str(c["ref"]) for c in run.context if c.get("kind") == kind and c.get("ref")), None)
+
+
+def _parsed[T](kind: type[T] | TypeAdapter[T], value: Any, name: str) -> T:
+    """``value`` read as ``kind``; what does not fit is an error the LLM reads, every place at once."""
+    adapter = kind if isinstance(kind, TypeAdapter) else TypeAdapter(kind)
+    try:
+        return adapter.validate_python(value)
+    except ValidationError as error:
+        where = "; ".join(f"{'.'.join(map(str, e['loc'])) or name}: {e['msg']}" for e in error.errors())
+        raise ValidationFailed(f"{name} does not fit: {where}") from None
+
+
+def _board_block(
+    board: uuid.UUID, title: str, action: str, added: list[str], changed: list[str], removed: list[str]
+) -> dict[str, Any]:
+    """The turn's ``board`` block: the board, and the panels the tool added, changed and removed."""
+    return {
+        "kind": "board",
+        "board": str(board),
+        "title": title,
+        "action": action,
+        "added": added,
+        "changed": changed,
+        "removed": removed,
+    }
+
+
+async def create_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """A new board in the turn's World; answers its id and its panels' ids, or the refusal with every issue."""
+    spec = _parsed(BoardSpec, args["spec"], "spec")
+    async with run.database.session() as session:
+        graph = await _graph(session, run)
+        world, opened = _chip(run, "world"), _chip(run, "board")
+        if world is None and opened is not None:
+            with contextlib.suppress(ValueError, BoardNotFound):  # a chip of a board gone: the default World
+                world = (await get_board(session, graph, run.principal, uuid.UUID(opened))).world.name
+        board = await create_board(session, graph, run.principal, title=str(args["title"]), world=world, spec=spec)
+    ids = [p.id for p in board.spec.panels()]
+    answer = {"board": str(board.id), "world": board.world.name, "panels": ids, "shown_to_the_person": True}
+    return ToolResult(_text(answer), [_board_block(board.id, board.title, "created", ids, [], [])])
+
+
+_OPS: TypeAdapter[list[PatchOp]] = TypeAdapter(list[PatchOp])
+
+
+async def patch_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
+    """Apply ops to a board, all or nothing; answers the panels added, changed and removed, or every issue."""
+    ref = args.get("board") or _chip(run, "board")
+    if not ref:
+        raise ValidationFailed("patch_board needs board: the open board's id.")
+    try:
+        board_id = uuid.UUID(str(ref))
+    except ValueError:
+        raise ValidationFailed(f"board {ref!r} is not a board id.") from None
+    ops = _parsed(_OPS, args["ops"], "ops")
+    async with run.database.session() as session:
+        patched = await patch_board(session, await _graph(session, run), run.principal, board_id, ops)
+    delta = {"added": patched.added, "changed": patched.changed, "removed": patched.removed}
+    block = _board_block(patched.board.id, patched.board.title, "patched", **delta)
+    return ToolResult(_text({"board": str(board_id), **delta, "shown_to_the_person": True}), [block])
+
+
 _STRING = {"type": "string"}
 _MODEL_TYPE = {
     "type": "object",
@@ -369,6 +444,41 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             propose_changes,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="create_board",
+                description=(
+                    "Lay out a new board in Explore for a question on a new topic, or when asked. The engine fills "
+                    "every panel and shows it to the person; you get ids, never values. spec: {rows: [{panels, "
+                    "fill?, height?}]}; a panel: {id (a slug, unique), kind, title, source?, options?}. kind canvas, "
+                    "table or record reads source {kind: 'plan', plan: a QueryPlan without world: {start: {type: "
+                    "'Model.type', where?}, steps?, limit?}}; kind narrative reads nothing, options {text}. Up to "
+                    f"{MAX_PANELS} panels. The board reads in the person's World."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {"title": _STRING, "spec": {"type": "object"}},
+                    "required": ["title", "spec"],
+                },
+            ),
+            create_board_tool,
+        ),
+        AssistantTool(
+            ToolSpec(
+                name="patch_board",
+                description=(
+                    "Change the open board for a follow-up. ops apply in order, all or nothing: {op: 'add', panel, "
+                    "row?, after?}; {op: 'change', panel: id, title?, source?, options?}; {op: 'remove', panel: id}. "
+                    "Answers the panel ids added, changed and removed, or every issue; you get no values."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {"board": _STRING, "ops": {"type": "array", "items": {"type": "object"}}},
+                    "required": ["ops"],
+                },
+            ),
+            patch_board_tool,
         ),
     )
 }

@@ -1,0 +1,188 @@
+/**
+ * Explore's boards through the engine: list, get, create, delete, remove a
+ * panel, and read a board's sources.
+ *
+ * A board holds sources, never values; a read runs every source (or the
+ * `panels` named) in a World and answers the values with the engine's own
+ * times (`read_at`, `stale_at`, `took_ms`). A read is a POST — it records a run
+ * per source — so it never refetches by itself: it runs when a board opens,
+ * on Refresh, and for the panels a patch added or changed. Every call throws
+ * the engine's problem body on failure; show it with `problemMessage`.
+ */
+import type { components } from "@invana-studio/api-client";
+import {
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { api } from "@/app/session";
+
+type S = components["schemas"];
+export type BoardOut = S["BoardOut"];
+export type BoardRead = S["BoardRead"];
+export type BoardSummary = S["BoardSummary"];
+export type BoardSpec = S["BoardSpec"];
+export type EnginePanel = S["Panel"];
+export type PanelRead = S["PanelRead"];
+
+async function unwrap<T>(
+	call: Promise<{ data?: T; error?: unknown }>,
+): Promise<T> {
+	const { data, error } = await call;
+	if (error !== undefined) throw error;
+	return data as T;
+}
+
+export const boardKeys = {
+	all: (graph: string) => ["graphs", graph, "boards"] as const,
+	/** Every World's list; never the reads, which a refetch would run again. */
+	lists: (graph: string) => ["graphs", graph, "boards", "list"] as const,
+	list: (graph: string, world: string) =>
+		["graphs", graph, "boards", "list", world] as const,
+	board: (graph: string, board: string) =>
+		["graphs", graph, "boards", "board", board] as const,
+	read: (graph: string, board: string, world: string) =>
+		["graphs", graph, "boards", "read", board, world] as const,
+};
+
+const at = (graph: string, board: string) => ({ graph, board });
+
+/** The caller's boards in `world`, latest first. */
+export function useBoards(graph: string, world: string) {
+	return useQuery({
+		queryKey: boardKeys.list(graph, world),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/boards", {
+					params: { path: { graph }, query: { world } },
+				}),
+			),
+		enabled: !!world,
+	});
+}
+
+/** The open boards, as saved. */
+export function useOpenBoards(graph: string, boards: string[]) {
+	return useQueries({
+		queries: boards.map((board) => ({
+			queryKey: boardKeys.board(graph, board),
+			queryFn: () =>
+				unwrap(
+					api.GET("/api/graphs/{graph}/boards/{board}", {
+						params: { path: at(graph, board) },
+					}),
+				),
+		})),
+	});
+}
+
+/** Read `board`'s sources in `world`; `panels` reads only those. */
+export function readBoard(
+	graph: string,
+	board: string,
+	world: string,
+	panels?: string[],
+): Promise<BoardRead> {
+	return unwrap(
+		api.POST("/api/graphs/{graph}/boards/{board}/read", {
+			params: {
+				path: at(graph, board),
+				query: { world, ...(panels?.length ? { panel: panels } : {}) },
+			},
+		}),
+	);
+}
+
+/**
+ * The open boards' reads in `world`: each runs when its board opens and again
+ * on `refetch` (Refresh); never on focus or on a timer.
+ */
+export function useBoardReads(graph: string, boards: string[], world: string) {
+	return useQueries({
+		queries: boards.map((board) => ({
+			queryKey: boardKeys.read(graph, board, world),
+			queryFn: () => readBoard(graph, board, world),
+			enabled: !!world,
+			staleTime: Number.POSITIVE_INFINITY,
+			refetchOnWindowFocus: false,
+			refetchOnReconnect: false,
+		})),
+	});
+}
+
+/** Read only `panels` of `board` again and fold them into its read; the others keep theirs. */
+export function useReadPanels(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (v: { board: string; world: string; panels: string[] }) =>
+			readBoard(graph, v.board, v.world, v.panels),
+		onSuccess: (fresh, v) => {
+			client.setQueryData<BoardRead>(
+				boardKeys.read(graph, v.board, v.world),
+				(old) => {
+					if (!old) return fresh;
+					// The fresh panels are newer than the rest, so the board's oldest read stays the full read's.
+					const kept = old.panels.filter((p) => !v.panels.includes(p.panel));
+					return { ...old, panels: [...kept, ...fresh.panels] };
+				},
+			);
+		},
+	});
+}
+
+/** A new board; a draw from the left is one, with one canvas panel of up to 25. */
+export function useCreateBoard(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (body: S["BoardIn"]) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/boards", {
+					params: { path: { graph } },
+					body,
+				}),
+			),
+		onSuccess: (board) => {
+			client.setQueryData(boardKeys.board(graph, board.id), board);
+			void client.invalidateQueries({ queryKey: boardKeys.lists(graph) });
+		},
+	});
+}
+
+/** Delete a board of the caller's. */
+export function useDeleteBoard(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (board: string) =>
+			unwrap(
+				api.DELETE("/api/graphs/{graph}/boards/{board}", {
+					params: { path: at(graph, board) },
+				}),
+			),
+		onSuccess: (_, board) => {
+			client.removeQueries({ queryKey: boardKeys.board(graph, board) });
+			void client.invalidateQueries({
+				queryKey: boardKeys.lists(graph),
+			});
+		},
+	});
+}
+
+/** The board without one panel; the engine refuses its last (`board.empty`). */
+export function useRemovePanel(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (v: { board: string; panel: string }) =>
+			unwrap(
+				api.DELETE("/api/graphs/{graph}/boards/{board}/panels/{panel}", {
+					params: { path: { ...at(graph, v.board), panel: v.panel } },
+				}),
+			),
+		onSuccess: (board) => {
+			client.setQueryData(boardKeys.board(graph, board.id), board);
+			void client.invalidateQueries({
+				queryKey: boardKeys.lists(graph),
+			});
+		},
+	});
+}

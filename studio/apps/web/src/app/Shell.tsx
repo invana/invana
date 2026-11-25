@@ -41,6 +41,7 @@ import {
 	PanelLeftClose,
 	PanelLeftOpen,
 	Sparkles,
+	Telescope,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -107,12 +108,13 @@ function useExpanded(): [boolean, (next: boolean) => void] {
 	return [expanded, set];
 }
 
-/** The product menu: Home, and Model on the open graph or the graph list. */
+/** The product menu: Home, then Explore and Model, each on the open graph or the graph list. */
 function useProducts() {
 	const { pathname } = useLocation();
 	const { graph } = useParams();
 	const navigate = useNavigate();
 	const inModel = pathname === "/model" || /^\/g\/[^/]+\/model/.test(pathname);
+	const inExplore = /^\/g\/[^/]+\/explore/.test(pathname);
 	return [
 		{
 			label: "Invana",
@@ -124,6 +126,14 @@ function useProducts() {
 					icon: House,
 					current: pathname === "/",
 					onSelect: () => navigate("/"),
+				},
+				{
+					key: "explore",
+					name: "Explore",
+					description: "Boards of the data, laid out by the assistant",
+					icon: Telescope,
+					current: inExplore,
+					onSelect: () => navigate(graph ? `/g/${graph}/explore` : "/model"),
 				},
 				{
 					key: "model",

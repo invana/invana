@@ -1,0 +1,448 @@
+/**
+ * Explore: the boards open as tabs, each read in the World picked on the left.
+ *
+ * A board holds sources, never values; opening it reads every source, Refresh
+ * reads them again, and a follow-up the assistant patches in reads only the
+ * panels it added or changed, marked Added or Changed. Every time and number on
+ * a board is the engine's (`toKit.ts`).
+ *
+ * The assistant reads with the page: every turn carries the World and the open
+ * board as page context, and a `board` block it answers opens a created board
+ * as a new tab, or folds a patch into the open one.
+ *
+ * What a viewer did on a canvas is unsaved; a Refresh, a World change, closing
+ * a tab or leaving Explore asks first (`DropsWork.tsx`), and a reload asks
+ * through the browser.
+ */
+import { BoardPages, type BoardPagesSpec } from "@invana/boards";
+import { CANVAS_PANELS, CanvasBoardProvider } from "@invana/canvas-ui/boards";
+import { type GraphCanvas, readCssColor } from "@invana/graph";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	Button,
+	EmptyState,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useBlocker,
+	useNavigate,
+	useParams,
+	useSearchParams,
+} from "react-router";
+import { useAssistant } from "@/assistant/AssistantProvider";
+import { hueOf } from "@/model/board";
+import { useGlobalModel } from "@/model/queries";
+import {
+	CanvasProbe,
+	type CanvasWork,
+	canvasWork,
+	DropsWorkDialog,
+	hasWork,
+} from "./DropsWork";
+import { explorePaths } from "./paths";
+import {
+	type BoardOut,
+	type BoardRead,
+	boardKeys,
+	useBoardReads,
+	useDeleteBoard,
+	useOpenBoards,
+	useReadPanels,
+	useRemovePanel,
+} from "./queries";
+import {
+	ACTIONS,
+	canvasRef,
+	graphOf,
+	type Kinds,
+	type Mark,
+	toKitBoard,
+	worldLabel,
+} from "./toKit";
+import { useExploreWorld } from "./tree";
+
+const ICONS = { refresh: RefreshCw, delete: Trash2, remove: X };
+const TICK_MS = 30_000;
+
+/** Each node type's key property, by `Model.type`, from the active versions. */
+function useTypeKeys(graph: string): Map<string, string> {
+	const models = useGlobalModel(graph).data?.models;
+	return useMemo(() => {
+		const keys = new Map<string, string>();
+		for (const m of models ?? [])
+			for (const t of m.active_version?.node_types ?? []) {
+				const key =
+					t.properties.find((p) => p.key)?.name ??
+					t.inherited.find((i) => i.property.key)?.property.name;
+				if (key) keys.set(`${m.name}.${t.name}`, key);
+			}
+		return keys;
+	}, [models]);
+}
+
+/** A model's colour, resolved from its data token, as the canvas takes it. */
+function colourOf(model: string): string | undefined {
+	const n = readCssColor(`var(--color-data-${hueOf(model)})`);
+	return n === undefined ? undefined : `#${n.toString(16).padStart(6, "0")}`;
+}
+
+/** The canvas panels of `board`, with how many nodes their read drew. */
+function canvasesOf(board: BoardOut, read: BoardRead | undefined) {
+	return board.spec.rows
+		.flatMap((r) => r.panels)
+		.filter((p) => p.kind === "canvas")
+		.map((p) => ({
+			id: canvasRef(board.id, p.id),
+			read: read?.panels.find((x) => x.panel === p.id)?.nodes.length ?? 0,
+		}));
+}
+
+interface Asking {
+	work: CanvasWork;
+	action: string;
+	then: () => void;
+}
+
+export function ExplorePage() {
+	const { graph = "", board: routed } = useParams();
+	const [search] = useSearchParams();
+	const navigate = useNavigate();
+	const client = useQueryClient();
+	const assistant = useAssistant();
+	const { world, none } = useExploreWorld(graph);
+	const [open, setOpen] = useState<string[]>([]);
+	const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
+	const [asking, setAsking] = useState<Asking | null>(null);
+	const [deleting, setDeleting] = useState<BoardOut | null>(null);
+	const [now, setNow] = useState(Date.now());
+	const engines = useRef(new Map<string, GraphCanvas | null>());
+	const keys = useTypeKeys(graph);
+
+	// Another Graph, another set of tabs.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on the Graph alone
+	useEffect(() => {
+		setOpen([]);
+		setMarks({});
+	}, [graph]);
+
+	// The board in the address opens as a tab.
+	useEffect(() => {
+		if (routed)
+			setOpen((now) => (now.includes(routed) ? now : [...now, routed]));
+	}, [routed]);
+
+	useEffect(() => {
+		const id = setInterval(() => setNow(Date.now()), TICK_MS);
+		return () => clearInterval(id);
+	}, []);
+
+	const saved = useOpenBoards(graph, open);
+	const boards = saved.map((q) => q.data);
+	const reads = useBoardReads(graph, open, world ?? "");
+	const readPanels = useReadPanels(graph);
+	const remove = useRemovePanel(graph);
+	const drop = useDeleteBoard(graph);
+
+	// A board gone (deleted elsewhere, or never the caller's) leaves the tabs.
+	const gone = open.filter((_, i) => saved[i]?.isError).join(",");
+	useEffect(() => {
+		if (gone) setOpen((now) => now.filter((b) => !gone.split(",").includes(b)));
+	}, [gone]);
+
+	// A board opened by its address alone reads in its own World.
+	const routedBoard = boards[open.indexOf(routed ?? "")];
+	useEffect(() => {
+		if (routed && routedBoard && !search.has("world"))
+			navigate(explorePaths.board(graph, routed, routedBoard.world.name), {
+				replace: true,
+			});
+	}, [routed, routedBoard, search, graph, navigate]);
+
+	// The assistant reads with the page: the World, and the open board's spec.
+	const { setPageContext } = assistant;
+	useEffect(() => {
+		setPageContext([
+			...(world
+				? [{ kind: "world", ref: world, label: `World ${world}` }]
+				: []),
+			...(routedBoard
+				? [
+						{
+							kind: "board",
+							ref: routedBoard.id,
+							label: `Board ${routedBoard.title}`,
+						},
+					]
+				: []),
+		]);
+	}, [world, routedBoard, setPageContext]);
+	useEffect(() => () => setPageContext([]), [setPageContext]);
+
+	// The assistant's board blocks: a created board opens; a patch reads what it added or changed.
+	const handled = useRef(new Set<string>());
+	const blocks = assistant.live?.blocks;
+	useEffect(() => {
+		if (!blocks || !world) return;
+		blocks.forEach((b, i) => {
+			const key = `${assistant.sessionId}:${assistant.live?.n}:${i}`;
+			if (b.kind !== "board" || handled.current.has(key)) return;
+			handled.current.add(key);
+			const id = String(b.board);
+			void client.invalidateQueries({ queryKey: boardKeys.lists(graph) });
+			void client.invalidateQueries({ queryKey: boardKeys.board(graph, id) });
+			const touched = [
+				...((b.added as string[]) ?? []),
+				...((b.changed as string[]) ?? []),
+			];
+			if (b.action === "patched" && open.includes(id)) {
+				setMarks((m) => ({
+					...m,
+					[id]: Object.fromEntries([
+						...((b.added as string[]) ?? []).map((p) => [p, "added" as const]),
+						...((b.changed as string[]) ?? []).map((p) => [
+							p,
+							"changed" as const,
+						]),
+					]),
+				}));
+				if (touched.length)
+					readPanels.mutate({ board: id, world, panels: touched });
+				return;
+			}
+			navigate(explorePaths.board(graph, id, world));
+		});
+	}, [blocks, world, graph, open, client, navigate, readPanels, assistant]);
+
+	const canvasesIn = useCallback(
+		(ids: string[]) =>
+			ids.flatMap((id) => {
+				const i = open.indexOf(id);
+				const b = boards[i];
+				return b ? canvasesOf(b, reads[i]?.data) : [];
+			}),
+		[open, boards, reads],
+	);
+
+	/** Run `then`, asking first when it drops canvas work on `ids`. */
+	const guard = (ids: string[], action: string, then: () => void) => {
+		const work = canvasWork(engines, canvasesIn(ids));
+		if (hasWork(work)) setAsking({ work, action, then });
+		else then();
+	};
+
+	// Leaving Explore or changing the World drops every canvas's work: ask.
+	const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+		const leaving = !nextLocation.pathname.startsWith(`/g/${graph}/explore`);
+		const worldOf = (s: string) => new URLSearchParams(s).get("world");
+		const moved =
+			worldOf(nextLocation.search) !== worldOf(currentLocation.search);
+		return (leaving || moved) && hasWork(canvasWork(engines, canvasesIn(open)));
+	});
+	useEffect(() => {
+		const onUnload = (e: BeforeUnloadEvent) => {
+			if (hasWork(canvasWork(engines, canvasesIn(open)))) e.preventDefault();
+		};
+		window.addEventListener("beforeunload", onUnload);
+		return () => window.removeEventListener("beforeunload", onUnload);
+	}, [canvasesIn, open]);
+
+	const refresh = (id: string) =>
+		guard([id], "Refresh", () => {
+			setMarks((m) => ({ ...m, [id]: {} }));
+			void reads[open.indexOf(id)]?.refetch();
+		});
+
+	const close = (id: string) =>
+		guard([id], "Close", () => {
+			const rest = open.filter((b) => b !== id);
+			setOpen(rest);
+			if (routed === id) {
+				const next = rest.at(-1);
+				navigate(
+					next
+						? explorePaths.board(graph, next, world)
+						: explorePaths.home(graph, world),
+				);
+			}
+		});
+
+	const onAction = (
+		action: string,
+		ctx?: { pageId?: string; panelId?: string },
+	) => {
+		const id = ctx?.pageId;
+		if (!id) return;
+		if (action === "select")
+			return navigate(explorePaths.board(graph, id, world));
+		if (action === "close") return close(id);
+		if (action === ACTIONS.refresh) return refresh(id);
+		if (action === ACTIONS.delete)
+			return setDeleting(boards[open.indexOf(id)] ?? null);
+		if (action === ACTIONS.remove && ctx?.panelId)
+			return remove.mutate({ board: id, panel: ctx.panelId });
+	};
+
+	// One graph per read: a re-read is a new graph, laid out again.
+	const readData = reads.map((r) => r.data);
+	const readStamp = readData
+		.map((r) => r?.panels.map((p) => p.read_at).join())
+		.join("|");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt when a read lands, by its stamp
+	const graphs = useMemo(() => {
+		const out = new Map<string, ReturnType<typeof graphOf>>();
+		open.forEach((id, i) => {
+			for (const p of readData[i]?.panels ?? [])
+				out.set(canvasRef(id, p.panel), graphOf(p));
+		});
+		return out;
+	}, [open, readStamp]);
+	const resolveData = useCallback((ref: string) => graphs.get(ref), [graphs]);
+
+	const spec: BoardPagesSpec<Kinds> = {
+		pages: open.flatMap((id, i) => {
+			const board = boards[i];
+			if (!board) return [];
+			return [
+				{
+					id,
+					title: board.title,
+					closable: true,
+					board: toKitBoard(board, {
+						read: reads[i]?.data,
+						reading: !!reads[i]?.isFetching,
+						now,
+						keys,
+						colourOf,
+						marks: marks[id] ?? {},
+					}),
+				},
+			];
+		}),
+		active: routed ?? open.at(-1),
+		selectAction: "select",
+		closeAction: "close",
+	};
+
+	const failed = reads.find((r) => r.error)?.error ?? remove.error;
+
+	if (none)
+		return (
+			<EmptyState
+				title={`No World is open to you in ${graph}`}
+				description="Explore reads in a World. Ask an admin of this Graph to grant you one."
+			/>
+		);
+
+	return (
+		<div className="flex h-full min-h-0 flex-col">
+			{failed && (
+				<p role="alert" className="text-destructive px-3 py-1 text-sm">
+					{problemMessage(failed)}
+				</p>
+			)}
+			{spec.pages.length ? (
+				<CanvasBoardProvider resolveData={resolveData}>
+					{canvasesIn(open).map((c) => (
+						<CanvasProbe key={c.id} id={c.id} engines={engines} />
+					))}
+					<div className="min-h-0 flex-1">
+						<BoardPages
+							spec={spec}
+							registry={CANVAS_PANELS}
+							icons={ICONS}
+							onAction={onAction}
+						/>
+					</div>
+				</CanvasBoardProvider>
+			) : (
+				<EmptyState
+					title="Ask the assistant, or draw a type"
+					description={`A board lays out what you ask in the World ${worldLabel(world ?? "default")}. Pick a type on the left to draw up to 25 of it.`}
+				>
+					<Button variant="outline" onClick={() => assistant.setOpen(true)}>
+						<Sparkles />
+						Ask the assistant
+					</Button>
+				</EmptyState>
+			)}
+
+			<DropsWorkDialog
+				work={
+					asking?.work ??
+					(blocker.state === "blocked"
+						? canvasWork(engines, canvasesIn(open))
+						: null)
+				}
+				action={asking?.action ?? "Leave"}
+				onConfirm={() => {
+					if (asking) {
+						asking.then();
+						setAsking(null);
+					} else blocker.proceed?.();
+				}}
+				onCancel={() => {
+					setAsking(null);
+					blocker.reset?.();
+				}}
+			/>
+
+			<AlertDialog
+				open={deleting !== null}
+				onOpenChange={(o) => !o && setDeleting(null)}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete “{deleting?.title}”?</AlertDialogTitle>
+						<AlertDialogDescription>
+							The board's layout goes; nothing in the Graph changes.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					{drop.error && (
+						<p role="alert" className="text-destructive text-sm">
+							{problemMessage(drop.error)}
+						</p>
+					)}
+					<AlertDialogFooter>
+						<AlertDialogCancel>Keep it</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={drop.isPending}
+							onClick={(event) => {
+								event.preventDefault();
+								if (!deleting) return;
+								const id = deleting.id;
+								drop.mutate(id, {
+									onSuccess: () => {
+										setDeleting(null);
+										const rest = open.filter((b) => b !== id);
+										setOpen(rest);
+										navigate(
+											rest.length
+												? explorePaths.board(
+														graph,
+														rest[rest.length - 1] as string,
+														world,
+													)
+												: explorePaths.home(graph, world),
+										);
+									},
+								});
+							}}
+						>
+							Delete board
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</div>
+	);
+}

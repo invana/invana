@@ -24,12 +24,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.errors import AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
-from invana.backend.ai.prompt import context_text, history, system_prompt
+from invana.backend.ai.prompt import board_text, context_text, history, system_prompt
 from invana.backend.ai.sessions import Session, Turn, TurnState, own_session
 from invana.backend.ai.tools import TOOLS, ToolRun, read_global_model, run_tool
+from invana.backend.boards.boards import BoardNotFound, get_board
 from invana.backend.connectors.connections import get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -74,6 +76,7 @@ class Begun:
     llm: str
     provider: Guarded
     messages: list[Message]
+    context: list[dict[str, Any]]
 
 
 async def begin(
@@ -103,19 +106,32 @@ async def begin(
             row.title = question.strip()[:TITLE_CHARS]
         await session.flush()
         turn_id, llm = turn.id, row.llm
+        opened = await _open_board(session, ctx, context)
     overview = await read_global_model(_tools(ctx), {})
-    asked = "\n".join(filter(None, [context_text(context), question]))
+    asked = "\n".join(filter(None, [context_text(context), opened, question]))
     messages = [
         Message(role="system", text=system_prompt(ctx.graph.name, json.loads(overview.text), page)),
         *history(before),
         Message(role="user", text=asked),
     ]
-    return Begun(session_id, turn_id, n, llm, provider, messages)
+    return Begun(session_id, turn_id, n, llm, provider, messages, context)
+
+
+async def _open_board(session: AsyncSession, ctx: Context, context: list[dict[str, Any]]) -> str:
+    """The turn's ``board`` chip as the LLM reads it: the board's spec, never its values; empty when none."""
+    ref = next((c.get("ref") for c in context if c.get("kind") == "board"), None)
+    if not ref:
+        return ""
+    try:
+        return board_text(await get_board(session, ctx.graph, ctx.principal, uuid.UUID(str(ref))))
+    except ValueError, BoardNotFound:
+        return ""  # a chip of a board gone or not the person's
 
 
 def _tools(ctx: Context, begun: Begun | None = None) -> ToolRun:
     ids = (begun.session_id, begun.turn_id) if begun else (None, None)
-    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id, *ids)
+    context = begun.context if begun else []
+    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id, *ids, context)
 
 
 @feature(ASSISTANT)

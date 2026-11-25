@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.record.recorder import fold_world_usage
 from invana.backend.core.db import Base, HasId, HasTimestamps
 from invana.backend.core.errors import Conflict, NotFound
 from invana.backend.graphs.graphs import NAME_PATTERN, Graph
@@ -369,8 +370,10 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
 
 
 async def delete_world(session: AsyncSession, graph: Graph, name: str) -> None:
-    """Delete a World."""
-    await session.delete(await get_world(session, graph, name))
+    """Delete a World; its usage folds into the rows with no World."""
+    world = await get_world(session, graph, name)
+    await fold_world_usage(session, world.id)
+    await session.delete(world)
     await session.flush()
 
 

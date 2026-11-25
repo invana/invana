@@ -9,6 +9,7 @@
  *     assistant.toggle();                                   // ⌘J does the same
  *     assistant.addChip({ kind: "type", ref: "Air/airport", label: "Air.airport" });
  *     await assistant.ask("Which airports have no icao?", null);
+ *     assistant.setPageContext([{ kind: "world", ref: "EU", label: "World EU" }]);  // sent with every turn
  *
  * A turn is read here, not in the panel, so it keeps streaming when the panel
  * closes or the page changes. Moving to another Graph starts over.
@@ -56,6 +57,9 @@ export interface AssistantState {
 	chips: ContextChip[];
 	addChip: (chip: ContextChip) => void;
 	removeChip: (id: string) => void;
+	/** What the open page adds to every turn, after the chips — Explore's World and open board; not removable. */
+	pageContext: ContextChip[];
+	setPageContext: (items: ContextChip[]) => void;
 	/** The LLM for the next session; null is the assistant default. */
 	pick: LlmPick | null;
 	choose: (pick: LlmPick, current: SessionDetail | undefined) => void;
@@ -114,6 +118,7 @@ export function AssistantProvider({
 	const [open, setOpenState] = useState(readOpen);
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [chips, setChips] = useState<ContextChip[]>([]);
+	const [pageContext, setPageContext] = useState<ContextChip[]>([]);
 	const [pick, setPick] = useState<LlmPick | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
 	const [applied, setApplied] = useState<Set<string>>(new Set());
@@ -202,7 +207,12 @@ export function AssistantProvider({
 	const ask = useCallback(
 		async (question: string, using: LlmPick | null) => {
 			if (!graph || running) return;
-			const asked = chips;
+			const asked = [
+				...chips,
+				...pageContext.filter(
+					(p) => !chips.some((c) => chipId(c) === chipId(p)),
+				),
+			];
 			const base = {
 				question,
 				context: asked,
@@ -302,7 +312,7 @@ export function AssistantProvider({
 				now && !now.error && now.state !== "running" ? null : now,
 			);
 		},
-		[graph, running, chips, sessionId, start, queryClient, page],
+		[graph, running, chips, pageContext, sessionId, start, queryClient, page],
 	);
 
 	const stop = useCallback(() => {
@@ -321,6 +331,8 @@ export function AssistantProvider({
 			chips,
 			addChip,
 			removeChip,
+			pageContext,
+			setPageContext,
 			pick,
 			choose,
 			live,
@@ -340,6 +352,7 @@ export function AssistantProvider({
 			chips,
 			addChip,
 			removeChip,
+			pageContext,
 			pick,
 			choose,
 			live,

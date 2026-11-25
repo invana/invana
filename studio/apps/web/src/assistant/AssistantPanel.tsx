@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { explorePaths } from "@/explore/paths";
 import { when } from "@/graphdata/format";
 import { recordSearch } from "@/graphdata/RecordsPage";
 import { modelPaths } from "@/model/paths";
@@ -357,6 +358,8 @@ export function AssistantPanel() {
 		}
 		const [verb, index] = action.split(":");
 		const b: EngineBlock | undefined = turn.blocks[Number(index)];
+		if (verb === "open-board" && b?.kind === "board")
+			return navigate(explorePaths.board(graph, String(b.board)));
 		if (b?.kind !== "filters" || (verb !== "apply" && verb !== "clear")) return;
 		const where = Object.entries((b.where ?? {}) as Record<string, string>).map(
 			([k, v]) => `${k}:${v}`,

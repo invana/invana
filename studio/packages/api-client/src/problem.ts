@@ -28,7 +28,11 @@ const USER_FACING = new Set([
 	"publish.precheck_failed",
 	"world.invalid",
 	"guardrail.invalid",
+	"world.denied",
 ]);
+
+/** Families whose every code is worded for the user: a board's spec check and a plan's issues. */
+const USER_FACING_FAMILIES = ["board.", "plan."];
 
 function isProblem(value: unknown): value is Problem {
 	return (
@@ -41,7 +45,12 @@ function isProblem(value: unknown): value is Problem {
 
 /** The sentence to show for an error body the engine returned. */
 export function problemMessage(error: unknown): string {
-	if (isProblem(error) && USER_FACING.has(error.code)) return error.detail;
+	if (
+		isProblem(error) &&
+		(USER_FACING.has(error.code) ||
+			USER_FACING_FAMILIES.some((f) => error.code.startsWith(f)))
+	)
+		return error.detail;
 	const reference = isProblem(error) ? ` (reference ${error.request_id})` : "";
 	return `Something went wrong${reference}. Try again.`;
 }

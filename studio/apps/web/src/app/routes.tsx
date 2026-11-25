@@ -5,6 +5,8 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
+import { ExplorePage } from "@/explore/ExplorePage";
+import { useExploreTreeView } from "@/explore/tree";
 import { LoadPage } from "@/graphdata/LoadPage";
 import { LoadsPage } from "@/graphdata/LoadsPage";
 import { RecordPage } from "@/graphdata/RecordPage";
@@ -35,6 +37,8 @@ const loads: ShellHandle = {
 	treeView: useLoadsTreeView,
 };
 
+const explore: ShellHandle = { treeView: useExploreTreeView };
+
 export const router = createBrowserRouter([
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },
 	{
@@ -45,6 +49,19 @@ export const router = createBrowserRouter([
 				children: [
 					{ index: true, element: <Home /> },
 					{ path: "model", element: <GraphsPage /> },
+					{
+						// One page for both: the boards stay mounted as tabs while the address names the open one.
+						path: "g/:graph/explore",
+						handle: explore,
+						element: <ExplorePage />,
+						children: [
+							{ index: true, handle: crumb("Explore") },
+							{
+								path: "boards/:board",
+								handle: crumb("Explore", "A board"),
+							},
+						],
+					},
 					{
 						path: "g/:graph/model",
 						handle: model,

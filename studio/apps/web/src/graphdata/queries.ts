@@ -64,14 +64,16 @@ const loadAt = (graph: string, id: string) => ({ graph, load_id: id });
 
 // ── records ─────────────────────────────────────────────────────────────────
 
-/** How many records each node type holds, counted by the engine. */
-export function useRecordCounts(graph: string) {
+/** How many records each node type holds, counted by the engine; in `world` when given. */
+export function useRecordCounts(graph: string, world?: string) {
 	return useQuery({
-		queryKey: dataKeys.counts(graph),
+		queryKey: world
+			? [...dataKeys.counts(graph), world]
+			: dataKeys.counts(graph),
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/records/counts", {
-					params: { path: at(graph) },
+					params: { path: at(graph), query: world ? { world } : {} },
 				}),
 			),
 	});

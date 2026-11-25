@@ -1,0 +1,112 @@
+"""Boards: a saved layout of panels on one Graph, in one World, owned by its maker.
+
+A board stores its spec, never a value; opening it reads every source again
+(``read.py``). The shapes the API answers live here too::
+
+    board = Board(graph_id=graph.id, owner_id=principal.user_id, world_id=None, title="Hubs", spec=spec)
+"""
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel
+from sqlalchemy import ForeignKey, Index
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.boards.spec import SPEC_VERSION, BoardSpec
+from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
+
+
+class Board(HasId, HasTimestamps, Base):
+    """A board: its title, its World and its spec."""
+
+    __tablename__ = "boards"
+    __table_args__ = (Index("ix_boards_graph_id_owner_id", "graph_id", "owner_id"),)
+
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
+    owner_id: Mapped[uuid.UUID]  # who made it
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="CASCADE"))  # null: default
+    title: Mapped[str]
+    spec: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the BoardSpec
+    spec_version: Mapped[int] = mapped_column(default=SPEC_VERSION)  # the BoardSpec format
+
+
+class WorldRef(BaseModel):
+    """A World by id and name; the default World has no id."""
+
+    id: uuid.UUID | None
+    name: str
+
+
+class BoardIn(BaseModel):
+    """A new board: its title, the World it reads in (the default World when none), and its spec."""
+
+    title: str
+    world: str | None = None
+    spec: BoardSpec
+
+
+class BoardOut(BaseModel):
+    """A board as saved."""
+
+    id: uuid.UUID
+    title: str
+    world: WorldRef
+    spec: BoardSpec
+    spec_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class BoardSummary(BaseModel):
+    """A board in a list."""
+
+    id: uuid.UUID
+    title: str
+    world: WorldRef
+    panels: int
+    updated_at: datetime
+
+
+class BoardPatched(BaseModel):
+    """A board after a patch, and the panels it added, changed and removed."""
+
+    board: BoardOut
+    added: list[str]
+    changed: list[str]
+    removed: list[str]
+
+
+class PanelIssue(BaseModel):
+    """Why a panel did not fill, and whom to ask."""
+
+    code: str
+    message: str
+    ask: list[str]  # the Graph's admins, by name
+
+
+class PanelRead(BaseModel):
+    """One panel's source, read."""
+
+    panel: str
+    status: Literal["ok", "refused", "failed"]
+    world: WorldRef
+    read_at: datetime  # when the database answered, or refused
+    took_ms: float
+    run_id: str | None  # the run it was recorded as
+    nodes: list[PlanNode] = []
+    edges: list[PlanEdge] = []
+    issue: PanelIssue | None = None
+
+
+class BoardRead(BaseModel):
+    """A board's sources, read in one World."""
+
+    board: uuid.UUID
+    world: WorldRef
+    read_at: datetime  # the oldest panel's
+    stale_at: datetime  # read_at plus 15 minutes
+    panels: list[PanelRead]

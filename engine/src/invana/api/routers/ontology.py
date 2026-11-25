@@ -17,17 +17,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
-from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
+from invana.api.deps import (
+    AccessContextDep,
+    DatabaseDep,
+    RecorderDep,
+    graph_connector,
+    require_graph_connector,
+)
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.pool import ConnectorPool
-from invana.backend.connectors.registry import connector_registry
-from invana.backend.connectors.sources.graph.base import GraphConnector, IndexInfo, IndexKind
+from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
+from invana.backend.core.errors import InvanaError, NotFound
 from invana.backend.core.logging import get_logger
-from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
+from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
@@ -395,18 +399,6 @@ async def _summary(session: AsyncSession, model: Model) -> ModelSummaryOut:
     return ModelSummaryOut(**full.model_dump(exclude={"active_version", "draft_version"}))
 
 
-async def _connector(request: Request, session: AsyncSession, graph: Graph, principal: Principal) -> Guarded | None:
-    """The Graph's connector, guarded for ``principal``; ``None`` when its kind is not installed."""
-    connection = await graph_connection(session, graph)
-    try:
-        connector_registry.get(connection.kind)
-    except NotFound:
-        return None
-    pool: ConnectorPool = request.app.state.connector_pool
-    guarded = await pool.guarded(connection, principal, call_record(request))
-    return guarded if isinstance(guarded.connector, GraphConnector) else None
-
-
 # ── models ──────────────────────────────────────────────────────────────────
 
 
@@ -471,7 +463,11 @@ async def from_data(
     async with database.session() as session:
         g = await get_graph(session, graph)
         model, reasons = await draft_from_data(
-            session, g, await _require_connector(request, session, g, principal), name=body.name, labels=body.labels
+            session,
+            g,
+            await require_graph_connector(request, session, g, principal),
+            name=body.name,
+            labels=body.labels,
         )
         await session.refresh(model)
         return FromDataOut(model=await _model_out(session, model), reasons=reasons)
@@ -649,7 +645,7 @@ async def edge_type_check(
     async with database.session() as session:
         g = await get_graph(session, graph)
         m = await get_model(session, g, model)
-        return await check_edge_type(session, m, await _require_connector(request, session, g, principal), body)
+        return await check_edge_type(session, m, await require_graph_connector(request, session, g, principal), body)
 
 
 @router.get("/models/{model}/draft/check")
@@ -660,7 +656,7 @@ async def check(
     async with database.session() as session:
         g = await get_graph(session, graph)
         return await check_draft(
-            session, await get_model(session, g, model), await _connector(request, session, g, principal)
+            session, await get_model(session, g, model), await graph_connector(request, session, g, principal)
         )
 
 
@@ -672,7 +668,7 @@ async def publish_draft(
     async with database.session() as session:
         g = await get_graph(session, graph)
         m = await get_model(session, g, model)
-        connector = await _connector(request, session, g, principal)
+        connector = await graph_connector(request, session, g, principal)
         await publish(
             session,
             m,
@@ -698,19 +694,12 @@ async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded
         log.warning("drift_refresh_failed", graph=graph.name, error=error.detail)
 
 
-async def _require_connector(request: Request, session: AsyncSession, graph: Graph, principal: Principal) -> Guarded:
-    connector = await _connector(request, session, graph, principal)
-    if connector is None:
-        raise ValidationFailed(f"The connector of {graph.name} is not installed.")
-    return connector
-
-
 @router.get("/database")
 async def database_drift(graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> DriftOut:
     """Run drift: every mismatch between the active versions and the database. The counts are stored."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        findings = await drift(session, g, await _require_connector(request, session, g, principal))
+        findings = await drift(session, g, await require_graph_connector(request, session, g, principal))
         return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
 
 
@@ -728,7 +717,7 @@ async def repair_model(
     async with database.session() as session:
         g = await get_graph(session, graph)
         m = await get_model(session, g, model)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         created = await repair(session, m, connector)
         await _refresh_drift(session, g, connector)
     await recorder.record(
@@ -783,7 +772,7 @@ async def stitch_check(
     """What a stitch would join: matching values for an anchor, whether the data holds a relationship."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return await check_stitch(session, g, await _require_connector(request, session, g, principal), body)
+        return await check_stitch(session, g, await require_graph_connector(request, session, g, principal), body)
 
 
 @router.get("/stitches/suggestions")
@@ -793,7 +782,7 @@ async def stitch_suggestions(
     """Anchors the data suggests: key properties in two models whose sampled values overlap."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return await suggest_anchors(session, g, await _require_connector(request, session, g, principal))
+        return await suggest_anchors(session, g, await require_graph_connector(request, session, g, principal))
 
 
 @router.post("/stitches", status_code=status.HTTP_201_CREATED)
@@ -803,7 +792,7 @@ async def declare(
     """Declare a stitch; it is active at once."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         return await declare_stitch(session, g, connector, body, created_by=principal.user_id)
 
 
@@ -1131,7 +1120,7 @@ async def world_nodes(
     """Up to ``limit`` nodes of a type (``Model.type``), inside the World."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         return await scoped_nodes(session, g, connector, principal, type_name=type, world=world, limit=limit)
 
 
@@ -1147,7 +1136,7 @@ async def world_expand(
     """What a node expands to inside the World, one row per edge type or stitch and direction, with its count."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         return await expand_counts(session, g, connector, principal, node_id=node_id, world=world)
 
 
@@ -1167,7 +1156,7 @@ async def world_neighbours(
     """A node and its neighbours along ``via`` in ``direction``, a page at a time, inside the World; 404 outside it."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         return await scoped_neighbours(
             session,
             g,
@@ -1193,7 +1182,7 @@ async def query(
     caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
     async with database.session() as session:
         g = await get_graph(session, graph)
-        connector = await _require_connector(request, session, g, principal)
+        connector = await require_graph_connector(request, session, g, principal)
         return await run_plan(session, g, connector, body, principal, caller=caller)
 
 
@@ -1224,7 +1213,9 @@ async def query_explain(
     """A QueryPlan's compiled query and the database's plan for it, normalised."""
     async with database.session() as session:
         g = await get_graph(session, graph)
-        return await explain_plan(session, g, await _require_connector(request, session, g, principal), body, principal)
+        return await explain_plan(
+            session, g, await require_graph_connector(request, session, g, principal), body, principal
+        )
 
 
 @router.get("/query-runs")

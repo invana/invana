@@ -22,7 +22,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, UniqueConstraint, func, select, text
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, UniqueConstraint, delete, func, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -162,6 +162,38 @@ _ADD_USAGE = text(
         tokens_out = usage_daily.tokens_out + EXCLUDED.tokens_out
     """
 )
+
+
+_FOLD_WORLD = text(
+    """
+    INSERT INTO usage_daily
+        (day, connection_id, tool, dataset, llm, user_id, world_id,
+         calls, refused, failed, duration_buckets, tokens_in, tokens_out)
+    SELECT day, connection_id, tool, dataset, llm, user_id, NULL,
+           calls, refused, failed, duration_buckets, tokens_in, tokens_out
+    FROM usage_daily WHERE world_id = :world_id
+    ON CONFLICT ON CONSTRAINT uq_usage_daily_key DO UPDATE SET
+        calls = usage_daily.calls + EXCLUDED.calls,
+        refused = usage_daily.refused + EXCLUDED.refused,
+        failed = usage_daily.failed + EXCLUDED.failed,
+        duration_buckets = (
+            SELECT array_agg(a + b ORDER BY i)
+            FROM unnest(usage_daily.duration_buckets, EXCLUDED.duration_buckets) WITH ORDINALITY AS t(a, b, i)
+        ),
+        tokens_in = usage_daily.tokens_in + EXCLUDED.tokens_in,
+        tokens_out = usage_daily.tokens_out + EXCLUDED.tokens_out
+    """
+)
+
+
+async def fold_world_usage(session: AsyncSession, world_id: uuid.UUID) -> None:
+    """Move a World's daily usage onto the rows with no World, before the World is deleted.
+
+    The key's ``world_id`` would otherwise be set null on rows that already exist
+    with null, and the delete would break the unique key.
+    """
+    await session.execute(_FOLD_WORLD, {"world_id": world_id})
+    await session.execute(delete(UsageDaily).where(UsageDaily.world_id == world_id))
 
 
 @dataclass(frozen=True)

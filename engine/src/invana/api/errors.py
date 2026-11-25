@@ -66,7 +66,7 @@ async def _invana_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, InvanaError)
     if isinstance(exc, NotAuthenticated | PermissionDenied):
         await _record_denial(request, exc)
-    return problem_response(type(exc), exc.detail, request.state.request_id)
+    return problem_response(type(exc), exc.detail, request.state.request_id, **exc.extra)
 
 
 async def _validation_error(request: Request, exc: Exception) -> JSONResponse:

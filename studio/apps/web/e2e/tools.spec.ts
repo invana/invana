@@ -36,9 +36,15 @@ test("an admin connects an MCP server, signs in with OAuth, switches a tool on p
 
 	const forAnalysts = settings.getByLabel("find_flight for Analysts");
 	await expect(forAnalysts).not.toBeChecked(); // an arbitrary server's tools start off
+	// a destructive tool is a warning, not an Admin-only cap: switchable, off by default
+	const cancelForAnalysts = settings.getByLabel("cancel_flight for Analysts");
+	await expect(cancelForAnalysts).toBeEnabled();
+	await expect(cancelForAnalysts).not.toBeChecked();
 	await expect(
-		settings.getByLabel("cancel_flight for Analysts"),
-	).toBeDisabled();
+		settings
+			.getByRole("row", { name: /^cancel_flight /u })
+			.getByText("Destructive", { exact: true }),
+	).toBeVisible();
 	await settings.getByLabel("find_flight for Admins").click();
 	await expect(settings.getByLabel("find_flight for Admins")).toBeChecked();
 	await forAnalysts.click();

@@ -7,7 +7,7 @@ turns any of them into an RFC 9457 problem+json response::
     raise NotFound(f"No graph named {name!r}.")
 """
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 class InvanaError(Exception):
@@ -22,6 +22,7 @@ class InvanaError(Exception):
         super().__init__(detail)
         self.detail = detail
         self.recorded = False  # already written to the access record by whoever raised it
+        self.extra: dict[str, Any] = {}  # more members of the problem+json body
 
 
 class NotAuthenticated(InvanaError):

@@ -1,16 +1,19 @@
 """Run or explain a QueryPlan: validate, compile, run, guard, record.
 
 Every run is recorded, refused and failed ones too; ``run_plan`` commits the
-record before it raises, so the log keeps runs that never reached the database::
+record before it raises, with its id as the error's ``run_id``, so the log keeps
+runs that never reached the database::
 
     result = await run_plan(session, graph, connector, plan, principal, caller=Caller(kind="user", id=user_id))
     explained = await explain_plan(session, graph, connector, plan, principal)
 """
 
 import time
+import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
@@ -29,6 +32,7 @@ from invana.backend.ontology.queryplan.ir import QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
 from invana.backend.ontology.queryplan.validator import Resolved, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
+from invana.backend.ontology.scope.world import DEFAULT_WORLD, World
 
 RUN_QUERY = Feature("run_query", "Run a query", (RUN_QUERY_PLAN,))
 EXPLAIN_QUERY = Feature("explain_query", "Explain a query", (RUN_QUERY_PLAN,))
@@ -81,6 +85,13 @@ class Explained(BaseModel):
     plan: ExplainPlan
 
 
+async def _world_id(session: AsyncSession, graph: Graph, name: str | None) -> uuid.UUID | None:
+    """The id of the World ``name`` names, so a refused run counts in it; ``None`` for the default or an unknown one."""
+    if name in (None, DEFAULT_WORLD):
+        return None
+    return await session.scalar(select(World.id).where(World.graph_id == graph.id, World.name == name))
+
+
 async def _compiled(
     session: AsyncSession,
     graph: Graph,
@@ -91,19 +102,21 @@ async def _compiled(
 ) -> tuple[Resolved, CompiledQuery]:
     resolved, issues = await validate(session, graph, plan, principal)
     if resolved is None:
+        refused = plan_invalid(issues[0].code, " ".join(i.message for i in issues))
         if caller is not None:
-            await record_run(
+            run = await record_run(
                 session,
                 graph,
                 plan,
-                world_id=None,
+                world_id=await _world_id(session, graph, plan.world),
                 caller=caller,
                 protocol=connector.manifest.protocol,
                 status=RunStatus.REFUSED,
                 error_code=issues[0].code,
             )
             await session.commit()
-        raise plan_invalid(issues[0].code, " ".join(i.message for i in issues))
+            refused.extra["run_id"] = str(run.id)
+        raise refused
     resolved.match.scope = resolved.scope.scope()
     return resolved, compile_match(connector.manifest.protocol, resolved.match)
 
@@ -121,7 +134,7 @@ async def run_plan(
         found = await connector.within(world_id).run_compiled(compiled)
     except InvanaError as error:
         took = (time.perf_counter() - started) * 1000
-        await record_run(
+        run = await record_run(
             session,
             graph,
             plan,
@@ -134,6 +147,7 @@ async def run_plan(
             took_ms=took,
         )
         await session.commit()
+        error.extra["run_id"] = str(run.id)
         raise
     took = (time.perf_counter() - started) * 1000
     nodes, edges = resolved.scope.shape(found)

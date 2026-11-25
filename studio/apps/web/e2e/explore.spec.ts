@@ -1,0 +1,262 @@
+/**
+ * Explore on the dev Graph (`E2E_GRAPH`, `airways` by default): drawing a node
+ * type opens a board with one canvas panel read in the default World, Refresh
+ * reads again and Delete removes it; a two-panel board drops a panel; a World
+ * that lists only another model refuses the panel on the hidden model while
+ * the other fills; and the assistant, thinking with an LLM that takes tools,
+ * lays out a board and adds a panel to it. Boards and Worlds the specs make
+ * are removed afterwards.
+ */
+import {
+	type APIRequestContext,
+	expect,
+	type Page,
+	request,
+	test,
+} from "@playwright/test";
+import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+
+const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
+const GRAPH = process.env.E2E_GRAPH ?? "airways";
+const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
+const WORLD = `e2e-explore-${Date.now()}`;
+const SHOTS =
+	"/private/tmp/claude-501/-Users-ravi-merugu-Projects-invana-invana/3d8d7ccc-6d00-45be-b798-6e9a580ebc82/scratchpad/explore-shots";
+
+let api: APIRequestContext;
+let counts: { model: string; type: string; count: number }[] = [];
+const boards: string[] = [];
+let before: string[] = [];
+let worldMade = false;
+
+async function ok(response: Promise<import("@playwright/test").APIResponse>) {
+	const r = await response;
+	expect(r.ok(), `${r.url()} → ${r.status()} ${await r.text()}`).toBe(true);
+	return r.status() === 204 ? null : r.json();
+}
+
+/** A canvas or table panel reading `type` (`Model.type`) in a plan. */
+const panel = (id: string, kind: "canvas" | "table", type: string) => ({
+	id,
+	kind,
+	title: `${id} · ${type}`,
+	source: {
+		kind: "plan",
+		plan: { start: { type, where: [] }, steps: [], limit: 10 },
+	},
+	options: {},
+});
+
+async function makeBoard(
+	title: string,
+	panels: ReturnType<typeof panel>[],
+): Promise<string> {
+	const board = await ok(
+		api.post(`/api/graphs/${GRAPH}/boards`, {
+			data: {
+				title,
+				world: "default",
+				spec: { version: 1, rows: [{ panels }] },
+			},
+		}),
+	);
+	boards.push(board.id);
+	return board.id;
+}
+
+async function boardIds(): Promise<string[]> {
+	const list = await ok(api.get(`/api/graphs/${GRAPH}/boards?world=default`));
+	return list.map((b: { id: string }) => b.id);
+}
+
+test.beforeAll(async () => {
+	const anon = await request.newContext({ baseURL: ENGINE });
+	const login = await ok(
+		anon.post("/api/auth/login", {
+			data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+		}),
+	);
+	await anon.dispose();
+	api = await request.newContext({
+		baseURL: ENGINE,
+		extraHTTPHeaders: { authorization: `Bearer ${login.access_token}` },
+	});
+	counts = await ok(api.get(`/api/graphs/${GRAPH}/records/counts`));
+	before = await boardIds();
+});
+
+test.afterAll(async () => {
+	// Boards the assistant made are the caller's too: every one not there before goes.
+	for (const id of await boardIds())
+		if (!before.includes(id) && !boards.includes(id)) boards.push(id);
+	for (const id of boards)
+		await ok(api.delete(`/api/graphs/${GRAPH}/boards/${id}`));
+	if (worldMade) await ok(api.delete(`/api/graphs/${GRAPH}/worlds/${WORLD}`));
+	await api.dispose();
+});
+
+async function signIn(page: Page) {
+	await page.goto("/sign-in");
+	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+}
+
+test("an admin draws a type from the left, refreshes the board and deletes it", async ({
+	page,
+}) => {
+	const drawn = counts.find(
+		(c) => c.model === "AirRoutes" && c.type === "airport",
+	);
+	expect(drawn, "the Graph lists node types").toBeTruthy();
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/model`);
+	await page.getByRole("button", { name: /^Products/ }).click();
+	await page.getByRole("menuitem", { name: /^Explore/ }).click();
+	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore`));
+	await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "World" })).toBeVisible();
+
+	await page
+		.getByRole("button", { name: new RegExp(`^${drawn?.type} `) })
+		.click();
+	await expect(page).toHaveURL(/\/explore\/boards\//);
+	await expect(page.getByText(/Read \d{1,2}:\d{2}.* · just now/)).toBeVisible();
+	await expect(
+		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
+	).toBeVisible();
+	await expect(
+		page.getByText("My boards", { exact: true }).first(),
+	).toBeVisible();
+	// The canvas fills the board's height and draws the 25 the engine read.
+	const canvas = page.locator("canvas").first();
+	await expect(canvas).toBeVisible();
+	await expect
+		.poll(async () => (await canvas.boundingBox())?.height)
+		.toBeGreaterThan(300);
+	const id = page.url().match(/\/boards\/([^/?]+)/)?.[1];
+	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${id}/read`));
+	expect(read.panels[0].status).toBe("ok");
+	expect(read.panels[0].nodes).toHaveLength(25);
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: `${SHOTS}/drawn-board.png` });
+
+	// Refresh reads again; nothing was expanded or hidden, so nothing is asked.
+	await page.getByRole("button", { name: "Refresh" }).click();
+	await expect(page.getByRole("alertdialog")).toBeHidden();
+	await expect(page.getByText(/Read \d{1,2}:\d{2}.* · just now/)).toBeVisible();
+
+	await page.getByRole("button", { name: "Delete board" }).click();
+	const dialog = page.getByRole("alertdialog");
+	await expect(dialog).toContainText(`Delete “${drawn?.type}”?`);
+	await dialog.getByRole("button", { name: "Delete board" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore(\\?|$)`));
+	const left = await ok(api.get(`/api/graphs/${GRAPH}/boards?world=default`));
+	expect(
+		left.filter((b: { title: string }) => b.title === drawn?.type),
+	).toEqual([]);
+});
+
+test("a board of a canvas and a table drops the table and keeps the canvas", async ({
+	page,
+}) => {
+	const type = "AirRoutes.airport";
+	const id = await makeBoard("e2e two panels", [
+		panel("canvas", "canvas", type),
+		panel("table", "table", type),
+	]);
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore/boards/${id}`);
+	await expect(
+		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
+	).toHaveCount(2);
+	await page.getByRole("button", { name: "Remove panel" }).last().click();
+	await expect(
+		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
+	).toHaveCount(1);
+	const saved = await ok(api.get(`/api/graphs/${GRAPH}/boards/${id}`));
+	expect(
+		saved.spec.rows.flatMap((r: { panels: { id: string }[] }) =>
+			r.panels.map((p) => p.id),
+		),
+	).toEqual(["canvas"]);
+});
+
+test("a World that lists another model refuses the panel on the hidden one", async ({
+	page,
+}) => {
+	const models = [...new Set(counts.map((c) => c.model))];
+	test.skip(models.length < 2, "needs a Graph with two models");
+	const [hidden, shown] = models as [string, string];
+	const hiddenType = counts.find((c) => c.model === hidden);
+	const shownType = counts.find((c) => c.model === shown);
+	await ok(
+		api.post(`/api/graphs/${GRAPH}/worlds`, {
+			data: { name: WORLD, models: [shown] },
+		}),
+	);
+	worldMade = true;
+	const id = await makeBoard("e2e refused", [
+		panel("hidden", "table", `${hidden}.${hiddenType?.type}`),
+		panel("shown", "table", `${shown}.${shownType?.type}`),
+	]);
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore/boards/${id}?world=${WORLD}`);
+	await expect(page.getByText(/is outside this World/)).toBeVisible();
+	await expect(page.getByText(/Ask .* for access\./)).toBeVisible();
+	await expect(
+		page.getByText(new RegExp(`\\d{1,2}:\\d{2}.* · ${WORLD} · refused`)),
+	).toBeVisible();
+	// The shown panel is read in the World with its ms; the refused one says so instead.
+	await expect(
+		page.getByText(new RegExp(`\\d{1,2}:\\d{2}.* · ${WORLD} · [\\d,.]+ ms`)),
+	).toHaveCount(1);
+	await expect(page.getByRole("table")).toHaveCount(1);
+	await page.screenshot({ path: `${SHOTS}/refused-panel.png` });
+});
+
+test.describe("the assistant", () => {
+	// A small LLM samples and may not call the tool; one retry of the whole conversation.
+	test.describe.configure({ retries: 2 });
+	test("lays out a board and adds a panel to it", async ({ page }) => {
+		test.setTimeout(8 * 60_000);
+		await signIn(page);
+		await page.goto(`/g/${GRAPH}/explore`);
+		await page.getByRole("button", { name: "Assistant" }).click();
+		const fresh = async () => {
+			await page.getByRole("button", { name: "New conversation" }).click();
+			await page.getByRole("combobox", { name: "LLM" }).click();
+			await page.getByRole("option", { name: new RegExp(`^${LLM}`) }).click();
+		};
+		const ask = async (q: string) => {
+			await page.getByRole("textbox", { name: "Ask the assistant" }).fill(q);
+			await page.keyboard.press("Enter");
+			await expect(
+				page.getByRole("button", { name: "Stop", exact: true }),
+			).toBeHidden({ timeout: 120_000 });
+		};
+		// A small LLM samples: ask up to twice for the board.
+		for (let i = 0; i < 2 && !/\/boards\//.test(page.url()); i++) {
+			await fresh();
+			await ask("Draw the airports on a board");
+			await page.waitForTimeout(3000);
+		}
+		await expect(page).toHaveURL(/\/explore\/boards\//);
+		await page.waitForTimeout(1500);
+		const canvas = page.locator("canvas").first();
+		await expect(canvas).toBeVisible();
+		// The LLM lays the board out: a lone canvas row without a height fills the board; a spec of several rows or its own height is the LLM's call.
+		const id = page.url().match(/\/boards\/([^/?]+)/)?.[1];
+		const made = await ok(api.get(`/api/graphs/${GRAPH}/boards/${id}`));
+		const rows: { height?: number | null }[] = made.spec.rows;
+		if (rows.length === 1 && !rows[0]?.height)
+			await expect
+				.poll(async () => (await canvas.boundingBox())?.height)
+				.toBeGreaterThan(300);
+		await page.screenshot({ path: `${SHOTS}/assistant-board.png` });
+		await ask("Add a table of the same airports");
+		await expect(page.getByText("Added", { exact: true })).toBeVisible();
+	});
+});

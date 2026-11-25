@@ -1,0 +1,5 @@
+---
+"invana": minor
+---
+
+Explore lays a Graph's data out on boards. A board is a saved layout of panels — canvas, table, record, narrative — in one World, and holds sources, never values: opening it reads every source in its World (`POST …/boards/{board}/read`), each a recorded run, and every panel says when it was read, in which World and how long it took; the board's read time turns to a warning after 15 minutes, and Refresh reads again. A source the World hides or a guardrail refuses shows why and whom to ask, while the other panels fill. Studio has Explore in the product menu: the Graph and World pickers, My boards, the World's types with their counts (one opens a board of up to 25), boards as tabs, remove a panel or a board, and a prompt before a Refresh, a World change or leaving drops what was expanded or hidden on a canvas. The assistant builds boards with `create_board` and changes the open one with `patch_board`; a follow-up reads only the panels it added or changed and marks them. Routes: `GET/POST …/boards`, `GET/DELETE …/boards/{board}`, `DELETE …/boards/{board}/panels/{panel}`; a refused spec answers 422 with every issue.

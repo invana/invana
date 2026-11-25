@@ -2261,6 +2261,94 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/boards": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Boards
+		 * @description The caller's boards on the Graph, latest first; ``world`` keeps one World's.
+		 */
+		get: operations["boards_api_graphs__graph__boards_get"];
+		put?: never;
+		/**
+		 * New Board
+		 * @description A new board, its spec checked; a draw from the left is one.
+		 */
+		post: operations["new_board_api_graphs__graph__boards_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/boards/{board}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Board
+		 * @description One of the caller's boards.
+		 */
+		get: operations["board_api_graphs__graph__boards__board__get"];
+		put?: never;
+		post?: never;
+		/**
+		 * Drop Board
+		 * @description Delete one of the caller's boards.
+		 */
+		delete: operations["drop_board_api_graphs__graph__boards__board__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/boards/{board}/read": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Read
+		 * @description Read every source, each recorded; ``world`` reads in another World; a repeated ``panel`` reads only those.
+		 */
+		post: operations["read_api_graphs__graph__boards__board__read_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/boards/{board}/panels/{panel}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Drop Panel
+		 * @description The board without ``panel``; its last panel is refused as ``board.empty``.
+		 */
+		delete: operations["drop_panel_api_graphs__graph__boards__board__panels__panel__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2464,6 +2552,106 @@ export interface components {
 			tools: boolean;
 			/** Default */
 			default: boolean;
+		};
+		/**
+		 * BoardIn
+		 * @description A new board: its title, the World it reads in (the default World when none), and its spec.
+		 */
+		BoardIn: {
+			/** Title */
+			title: string;
+			/** World */
+			world?: string | null;
+			spec: components["schemas"]["BoardSpec"];
+		};
+		/**
+		 * BoardOut
+		 * @description A board as saved.
+		 */
+		BoardOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Title */
+			title: string;
+			world: components["schemas"]["WorldRef"];
+			spec: components["schemas"]["BoardSpec"];
+			/** Spec Version */
+			spec_version: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * BoardRead
+		 * @description A board's sources, read in one World.
+		 */
+		BoardRead: {
+			/**
+			 * Board
+			 * Format: uuid
+			 */
+			board: string;
+			world: components["schemas"]["WorldRef"];
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at: string;
+			/**
+			 * Stale At
+			 * Format: date-time
+			 */
+			stale_at: string;
+			/** Panels */
+			panels: components["schemas"]["PanelRead"][];
+		};
+		/**
+		 * BoardSpec
+		 * @description A board's layout: rows of panels.
+		 */
+		BoardSpec: {
+			/**
+			 * Version
+			 * @default 1
+			 * @constant
+			 */
+			version: 1;
+			/**
+			 * Rows
+			 * @default []
+			 */
+			rows: components["schemas"]["Row"][];
+		};
+		/**
+		 * BoardSummary
+		 * @description A board in a list.
+		 */
+		BoardSummary: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Title */
+			title: string;
+			world: components["schemas"]["WorldRef"];
+			/** Panels */
+			panels: number;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
 		};
 		/**
 		 * CallerKind
@@ -4261,6 +4449,75 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * Panel
+		 * @description One view on a board, filled from its source.
+		 */
+		Panel: {
+			/** Id */
+			id: string;
+			/** Kind */
+			kind: string;
+			/**
+			 * Title
+			 * @default
+			 */
+			title: string;
+			source?: components["schemas"]["PlanSource"] | null;
+			/**
+			 * Options
+			 * @default {}
+			 */
+			options: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * PanelIssue
+		 * @description Why a panel did not fill, and whom to ask.
+		 */
+		PanelIssue: {
+			/** Code */
+			code: string;
+			/** Message */
+			message: string;
+			/** Ask */
+			ask: string[];
+		};
+		/**
+		 * PanelRead
+		 * @description One panel's source, read.
+		 */
+		PanelRead: {
+			/** Panel */
+			panel: string;
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "ok" | "refused" | "failed";
+			world: components["schemas"]["WorldRef"];
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at: string;
+			/** Took Ms */
+			took_ms: number;
+			/** Run Id */
+			run_id: string | null;
+			/**
+			 * Nodes
+			 * @default []
+			 */
+			nodes: components["schemas"]["PlanNode"][];
+			/**
+			 * Edges
+			 * @default []
+			 */
+			edges: components["schemas"]["PlanEdge"][];
+			issue?: components["schemas"]["PanelIssue"] | null;
+		};
+		/**
 		 * Param
 		 * @description One value of the query, and where it came from: the caller's own filters, or the World's Scope.
 		 */
@@ -4385,6 +4642,19 @@ export interface components {
 			took_ms: number;
 			/** Run Id */
 			run_id: string;
+		};
+		/**
+		 * PlanSource
+		 * @description A QueryPlan, read in the board's World; it never names a World of its own.
+		 */
+		PlanSource: {
+			/**
+			 * Kind
+			 * @default plan
+			 * @constant
+			 */
+			kind: "plan";
+			plan: components["schemas"]["QueryPlan"];
 		};
 		/**
 		 * Precheck
@@ -4807,6 +5077,21 @@ export interface components {
 		 * @enum {string}
 		 */
 		Role: "analyst" | "modeller" | "admin";
+		/**
+		 * Row
+		 * @description A row of panels: it takes the height left (``fill``), or ``height`` px.
+		 */
+		Row: {
+			/** Panels */
+			panels: components["schemas"]["Panel"][];
+			/**
+			 * Fill
+			 * @default false
+			 */
+			fill: boolean;
+			/** Height */
+			height?: number | null;
+		};
 		/**
 		 * RowsOut
 		 * @description The first rows of one dataset, as plain JSON values.
@@ -5922,6 +6207,16 @@ export interface components {
 			 * @default false
 			 */
 			set_bbox: boolean;
+		};
+		/**
+		 * WorldRef
+		 * @description A World by id and name; the default World has no id.
+		 */
+		WorldRef: {
+			/** Id */
+			id: string | null;
+			/** Name */
+			name: string;
 		};
 		/**
 		 * WorldsOut
@@ -10387,6 +10682,204 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	boards_api_graphs__graph__boards_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardSummary"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	new_board_api_graphs__graph__boards_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["BoardIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	board_api_graphs__graph__boards__board__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	drop_board_api_graphs__graph__boards__board__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	read_api_graphs__graph__boards__board__read_post: {
+		parameters: {
+			query?: {
+				world?: string | null;
+				panel?: string[] | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardRead"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	drop_panel_api_graphs__graph__boards__board__panels__panel__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+				panel: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardOut"];
 				};
 			};
 			/** @description Validation Error */
