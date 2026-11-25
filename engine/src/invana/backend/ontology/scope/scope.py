@@ -32,8 +32,9 @@ from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, Sco
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Property, Range
+from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.scope.access import require_world
-from invana.backend.ontology.scope.fields import FieldKind
+from invana.backend.ontology.scope.fields import FieldKind, WorldField
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule, guarded
 from invana.backend.ontology.scope.world import Lens, World, world_fields, world_lens
 
@@ -207,6 +208,23 @@ def _hash(world: World | None, summary: dict[str, Any], guards: Guarded) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def _fields(
+    rows: list[WorldField], model_id: Any, lineage: list[Any], t: ScopedType, broken: list[str]
+) -> dict[FieldKind, Property]:
+    """A type's fields: its own win, else the nearest ancestor's; a field of its own whose property is gone breaks."""
+    found: dict[FieldKind, Property] = {}
+    for key in reversed(lineage):  # topmost ancestor first, so nearer ones overwrite
+        for row in rows:
+            if row.model_id != model_id or row.type_key != key:
+                continue
+            prop = next((p for p in t.properties if p.name == row.property), None)
+            if prop is not None:
+                found[row.field] = prop
+            elif key == lineage[0]:
+                broken.append(f"{t.name}.{row.property}")
+    return found
+
+
 async def world_scope(session: AsyncSession, graph: Graph, name: str | None, principal: Principal) -> WorldScope:
     """The Scope of World ``name`` (the default World when none) in ``graph``; ``WorldDenied`` unless granted."""
     world, view = await world_lens(session, graph, name)
@@ -219,16 +237,15 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
     for model, content in view.models:
         for kind, shapes in (("node", content.node_types), ("edge", content.edge_types)):
             for shape in shapes:
+                if kind == "node" and shape.abstract:  # type: ignore[union-attr]
+                    continue  # no label of its own; its subtypes are scoped each under theirs
                 name_ = f"{model.name}.{shape.name}"
                 db = shape.db_label if kind == "node" else shape.db_type  # type: ignore[union-attr]
                 t = ScopedType(name=name_, kind=kind, db=db, properties=shape.properties)  # type: ignore[arg-type]
-                for row in rows:
-                    if row.model_id == model.id and row.type_key == shape.key:
-                        prop = next((p for p in shape.properties if p.name == row.property), None)
-                        if prop is None:
-                            broken.append(f"{name_}.{row.property}")
-                        else:
-                            t.fields[row.field] = prop
+                lineage = [shape.key]
+                if kind == "node":
+                    lineage += [a.key for a in ancestors(content, shape)]  # type: ignore[arg-type]
+                t.fields = _fields(rows, model.id, lineage, t, broken)
                 (nodes if kind == "node" else edges)[name_] = t
     for stitch in view.stitches:
         if stitch.type and stitch.name and stitch.crossable:

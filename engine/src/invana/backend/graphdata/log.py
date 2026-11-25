@@ -28,7 +28,7 @@ from invana.backend.graphdata.records import LoadRef, load_refs
 from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Model, ModelVersion
-from invana.backend.ontology.models.store import version_content
+from invana.backend.ontology.models.store import version_view
 from invana.backend.ontology.scope.guardrails import GuardrailRule, guarded
 from invana.backend.ontology.scope.scope import MASK
 
@@ -64,7 +64,7 @@ async def _rules(session: AsyncSession, graph: Graph, load: Load) -> dict[str, G
     model = await session.get(Model, load.model_id)
     version = await session.get(ModelVersion, load.version_id)
     assert model is not None and version is not None
-    content = await version_content(session, version)
+    content = await version_view(session, version)
     name = next((t.name for t in [*content.node_types, *content.edge_types] if t.key == load.type_key), None)
     rails = await guarded(session, graph)
     return dict(rails.properties.get(f"{model.name}.{name}", {}))

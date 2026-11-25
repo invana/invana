@@ -26,7 +26,7 @@ from invana.backend.graphdata.merge import MergePreview, merge_records, preview_
 from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, get_record, list_records, record_history
 from invana.backend.graphdata.run import Acting, LoadView, discard_load
 from invana.backend.graphs.graphs import Graph, get_graph
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 from invana.backend.ontology.scope.scope import MASK
 from invana.cli.commands.loads import YesOption, _ask, _run, _show, _view, _wait
 from invana.cli.signed_in import JsonOption, TokenOption, printed, signed_in, table
@@ -56,7 +56,7 @@ async def _key_of(acting: Acting, graph: Graph, model: str, type_: str) -> str:
     active = await active_version(acting.session, found)
     if active is None:
         raise NoActiveVersion(f"{found.name} has no active version.")
-    node = (await version_content(acting.session, active)).node_type_named(type_)
+    node = (await version_view(acting.session, active)).node_type_named(type_)
     if node is None:
         raise UnknownType(f"{found.name} has no node type named {type_!r}.")
     return next(p.name for p in node.properties if p.key)

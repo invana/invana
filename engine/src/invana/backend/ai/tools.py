@@ -36,6 +36,7 @@ from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.diff import diff
+from invana.backend.ontology.models.hierarchy import Inherited, effective
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
 from invana.backend.ontology.stitches import StitchState, list_stitches
 
@@ -78,13 +79,29 @@ def _property(p: Property) -> dict[str, Any]:
     return out
 
 
+def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) -> dict[str, Any]:
+    """A node type as the assistant reads it: its own properties, then what it inherits and from where."""
+    out: dict[str, Any] = {"name": t.name, "label": t.db_label, "properties": [_property(p) for p in t.properties]}
+    parent = content.node_type(t.extends) if t.extends else None
+    if parent is not None:
+        out["extends"] = parent.name
+    if t.abstract:
+        out["abstract"] = True
+    if inherited:
+        out["inherited"] = [_property(i.property) | {"from": i.source} for i in inherited]
+    return out
+
+
 def _types(content: Content, *, properties: bool) -> dict[str, Any]:
     names = {t.key: t.name for t in content.node_types}
     shown = content.node_types[:TYPES_SHOWN]
+    resolved = effective(content)
     nodes: list[Any] = (
-        [{"name": t.name, "label": t.db_label, "properties": [_property(p) for p in t.properties]} for t in shown]
+        [_node(t, content, resolved[t.key].inherited) for t in shown]
         if properties
-        else [f"{t.name}({', '.join(p.name for p in t.properties)})" for t in shown]  # names only: the overview
+        else [  # names only: the overview
+            f"{t.name}({', '.join(p.name for p in resolved[t.key].properties)})" for t in shown
+        ]
     )
     edges = [
         {"name": e.name, "type": e.db_type, "from": names.get(e.source_key), "to": names.get(e.target_key)}

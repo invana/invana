@@ -19,6 +19,7 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.sources.graph.base import Match, MatchFilter, MatchHop, MatchNode
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeTypeShape, NodeTypeShape, Range
+from invana.backend.ontology.models.hierarchy import labels, lineage
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.ir import Filter, PlanIssue, QueryPlan, Step
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
@@ -56,6 +57,8 @@ class _Scope:
     seen_stitches: list[StitchOut]
     all_stitches: list[StitchOut]
     names: dict[str, dict[Any, str]]  # model → node type key → name
+    labels: dict[str, tuple[str, ...]]  # Model.type → the labels a read of it matches, its subtypes' included
+    lineage: dict[str, set[str]]  # Model.type → itself and its ancestors, as Model.type
 
 
 async def _scope(
@@ -65,6 +68,11 @@ async def _scope(
     view = ws.lens
     models = await actives(session, graph)
     active = [s for s in await list_stitches(session, graph) if s.state is StitchState.ACTIVE]
+    read_labels, chains = {}, {}
+    for m, c in models:
+        by_key = {t.key: t.name for t in c.node_types}
+        read_labels |= {f"{m.name}.{by_key[k]}": v for k, v in labels(c).items()}
+        chains |= {f"{m.name}.{by_key[k]}": {f"{m.name}.{n}" for n in v} for k, v in lineage(c).items()}
     return ws, _Scope(
         seen_types={f"{m.name}.{t.name}": t for m, c in view.models for t in c.node_types},
         all_types={f"{m.name}.{t.name}" for m, c in models for t in c.node_types},
@@ -73,6 +81,8 @@ async def _scope(
         seen_stitches=[s for s in view.stitches if s.crossable],
         all_stitches=active,
         names={m.name: {t.key: t.name for t in c.node_types} for m, c in models},
+        labels=read_labels,
+        lineage=chains,
     )
 
 
@@ -96,6 +106,13 @@ class _Check:
         else:
             self.issue("plan.unknown_type", where, f"No active version has a node type {name}.")
         return None
+
+    def labels(self, type_name: str, where: str) -> list[str]:
+        """The labels a read of ``type_name`` matches: its own unless abstract, and its subtypes'."""
+        found = list(self.scope.labels.get(type_name, ()))
+        if not found:
+            self.issue("plan.bad_step", where, f"{type_name} is abstract and has no subtypes to read.")
+        return found
 
     def filters(self, type_name: str, shape: NodeTypeShape, where: list[Filter], at: str) -> list[MatchFilter]:
         found = []
@@ -135,8 +152,14 @@ class _Check:
         return None
 
 
-def _joins(source: str, target: str, before: str, after: str, direction: str) -> bool:
-    forward, backward = (source, target) == (before, after), (source, target) == (after, before)
+def _joins(scope: _Scope, ends: tuple[str, str], before: str, after: str, direction: str) -> bool:
+    """Whether an edge between ``ends`` joins ``before`` to ``after``; an end that is a parent joins its subtypes."""
+
+    def at(end: str, type_name: str) -> bool:
+        return end in scope.lineage.get(type_name, {type_name})
+
+    source, target = ends
+    forward, backward = at(source, before) and at(target, after), at(source, after) and at(target, before)
     return {"out": forward, "in": backward, "both": forward or backward}[direction]
 
 
@@ -149,10 +172,10 @@ def _edge_hop(check: _Check, resolved: Resolved, step: Step, before: str, at: st
     model, edge = scope.seen_edges[step.via]
     names = scope.names[model]
     source, end = f"{model}.{names.get(edge.source_key)}", f"{model}.{names.get(edge.target_key)}"
-    if not _joins(source, end, before, step.to, step.direction):
+    if not _joins(scope, (source, end), before, step.to, step.direction):
         check.issue("plan.bad_step", at, f"{step.via} does not join {before} {step.direction} to {step.to}.")
         return None
-    return MatchHop(type=edge.db_type, direction=step.direction, node=MatchNode(label=""))
+    return MatchHop(type=edge.db_type, direction=step.direction, node=MatchNode(labels=[]))
 
 
 def _stitch_hop(
@@ -173,12 +196,12 @@ def _stitch_hop(
                     "plan.bad_step", at, f"The anchor between {before} and {step.to} joins a property it lacks."
                 )
             return None
-        return MatchHop(anchor=keys, fold=fold, node=MatchNode(label=""))
+        return MatchHop(anchor=keys, fold=fold, node=MatchNode(labels=[]))
     ends = (f"{stitch.from_model}.{stitch.from_type}", f"{stitch.to_model}.{stitch.to_type}")
-    if not _joins(*ends, before, step.to, step.direction) or not stitch.type or not stitch.name:
+    if not _joins(check.scope, ends, before, step.to, step.direction) or not stitch.type or not stitch.name:
         check.issue("plan.bad_step", at, f"{step.via} does not join {before} {step.direction} to {step.to}.")
         return None
-    return MatchHop(type=stitch.type, direction=step.direction, node=MatchNode(label=""))
+    return MatchHop(type=stitch.type, direction=step.direction, node=MatchNode(labels=[]))
 
 
 async def validate(
@@ -187,7 +210,7 @@ async def validate(
     """Resolve ``plan``, or return every issue that stops it."""
     ws, scope = await _scope(session, graph, plan, principal)
     check = _Check(scope, ws.guarded)
-    resolved = Resolved(match=Match(start=MatchNode(label=""), limit=plan.limit), scope=ws)
+    resolved = Resolved(match=Match(start=MatchNode(labels=[]), limit=plan.limit), scope=ws)
     if ws.broken:
         check.issue("plan.out_of_world", "world", f"This World filters on {', '.join(ws.broken)}, which is gone.")
 
@@ -195,7 +218,7 @@ async def validate(
     if start is not None:
         resolved.node_types[plan.start.type] = start
         where = check.filters(plan.start.type, start, plan.start.where, "start")
-        resolved.match.start = MatchNode(label=start.db_label, where=where)
+        resolved.match.start = MatchNode(labels=check.labels(plan.start.type, "start"), where=where)
     before = plan.start.type
     for i, step in enumerate(plan.steps):
         at = f"steps[{i}]"
@@ -208,7 +231,7 @@ async def validate(
             resolved.node_types[step.to] = target
             where = check.filters(step.to, target, step.where, at)
             if hop is not None:
-                hop.node = MatchNode(label=target.db_label, where=where)
+                hop.node = MatchNode(labels=check.labels(step.to, f"{at}.to"), where=where)
                 resolved.match.hops.append(hop)
         before = step.to
     return (None, check.issues) if check.issues else (resolved, [])

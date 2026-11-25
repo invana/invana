@@ -36,7 +36,7 @@ from invana.backend.core.db import Base, HasCreatedAt, HasId
 from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Model
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -314,7 +314,7 @@ async def load_filters(
         found["model_id"] = named.id
         if type is not None:
             active = await active_version(session, named)
-            content = await version_content(session, active) if active else None
+            content = await version_view(session, active) if active else None
             shapes = [*content.node_types, *content.edge_types] if content else []
             found["type_key"] = next((t.key for t in shapes if t.name == type), None)
             if found["type_key"] is None:

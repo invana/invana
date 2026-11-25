@@ -126,7 +126,7 @@ def _has(t: GraphTraversal, where: list[MatchFilter]) -> GraphTraversal:
 
 
 def _filtered(t: GraphTraversal, node: MatchNode) -> GraphTraversal:
-    return _has(t.has_label(node.label), node.where)
+    return _has(t.has_label(*node.labels), node.where)
 
 
 def _rules(rules: list[ScopeRule]) -> GraphTraversal:

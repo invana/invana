@@ -11,6 +11,9 @@ where it breaks, and validation names it::
     org.labels                      # ("Airline", "Publisher"): abstract, so not its own
     types[airline.key].properties   # Organization's name, url, then Airline's iata, hub
     flat = flatten(content)         # each node type carrying its effective properties
+    labels(flat)[organization.key]  # labels and lineage need only ``extends``, so they read a flat view too
+
+``effective()`` takes a version as stored; ``flatten()`` once, never twice.
 """
 
 import uuid
@@ -86,6 +89,23 @@ def effective(content: Content) -> dict[uuid.UUID, EffectiveType]:
         descendants = tuple(d for d in content.node_types if any(a.key == t.key for a in chains[d.key]))
         resolved[t.key] = EffectiveType(shape=t, ancestors=tuple(chain), inherited=inherited, descendants=descendants)
     return resolved
+
+
+def lineage(content: Content) -> dict[uuid.UUID, tuple[str, ...]]:
+    """Each node type's name and its ancestors' names, itself first; from ``extends`` alone."""
+    return {t.key: (t.name, *(a.name for a in ancestors(content, t))) for t in content.node_types}
+
+
+def labels(content: Content) -> dict[uuid.UUID, tuple[str, ...]]:
+    """The labels a read of each node type matches; from ``extends`` alone, so a flat view gives the same."""
+    chains = {t.key: ancestors(content, t) for t in content.node_types}
+    found = {}
+    for t in content.node_types:
+        below = [
+            d.db_label for d in content.node_types if not d.abstract and any(a.key == t.key for a in chains[d.key])
+        ]
+        found[t.key] = tuple(([] if t.abstract else [t.db_label]) + sorted(below))
+    return found
 
 
 def flatten(content: Content) -> Content:

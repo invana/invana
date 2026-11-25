@@ -208,7 +208,10 @@ async def _range_findings(models: list[tuple[Model, Content]], connector: Guarde
 @feature(DRIFT)
 async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Finding]:
     """Every mismatch between the active versions and the database; stores the counts on the Graph and its models."""
-    models = await actives(session, graph)
+    models = [  # an abstract type has no label of its own; its subtypes are checked under theirs
+        (m, c.model_copy(update={"node_types": [t for t in c.node_types if not t.abstract]}))
+        for m, c in await actives(session, graph)
+    ]
     schema = await connector.schema()
     findings = _type_findings(models, schema)
     findings += await _range_findings(models, connector, {i.name for i in schema.node_labels if i.count})

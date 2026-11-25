@@ -278,7 +278,7 @@ async def check_draft(session: AsyncSession, model: Model, connector: Guarded | 
         )
         for s in await stitches_dropped_by(session, model, draft_content)
     ]
-    dropped += await _world_fields_dropped(session, model, draft_content)
+    dropped += await _world_fields_dropped(session, model, flatten(draft_content))
     dropped += shared_uniques(draft_content)
     return DraftCheck(
         number=draft.number,

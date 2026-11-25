@@ -106,7 +106,17 @@ def _add_node(sim: _Sim, plan: _Planned, args: NodeTypeIn) -> None:
     if _find(sim.content, args.name) is not None:
         plan.issues.append(f"{sim.model.name} already has a type named {args.name}.")
         return
-    shape = NodeTypeShape(name=args.name, label=args.label, description=args.description, properties=args.properties)
+    parent = _ref(sim, plan, args.extends, NodeTypeShape) if args.extends else None
+    if args.extends and parent is None:
+        return
+    shape = NodeTypeShape(
+        name=args.name,
+        label=args.label,
+        description=args.description,
+        extends=parent.key if parent else None,
+        abstract=args.abstract,
+        properties=args.properties,
+    )
     sim.content.node_types.append(shape)
     sim.added[shape.key] = plan.n
     plan.shape = shape

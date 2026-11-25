@@ -166,9 +166,9 @@ class Scope(BaseModel):
 
 
 class MatchNode(BaseModel):
-    """Nodes of one label, filtered."""
+    """Nodes of a type, filtered: its labels are its own and its subtypes'."""
 
-    label: str
+    labels: list[str]
     where: list[MatchFilter] = []
 
 

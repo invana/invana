@@ -7,6 +7,14 @@ World's Scope adds its filters to every node and relationship on the path::
     MATCH (n0:`airport`) WHERE n0.`code` = $p0 AND n0.`opened` >= $p1
     MATCH (n0)-[r1:`route`]->(n1:`airport`) WHERE n1.`opened` >= $p2
     RETURN n0, r1, n1 LIMIT $limit
+
+A type with subtypes reads each of its labels with that label's Scope filters.
+At the start of a plan that is one ``MATCH`` per label under ``UNION``, so each
+uses its label's index (Memgraph scans every node for a label disjunction); a
+later hop, which expands from the node before it, filters on the labels::
+
+    CALL { MATCH (n0:`Airline`) WHERE … RETURN n0 UNION MATCH (n0:`Publisher`) WHERE … RETURN n0 }
+    MATCH (n0)-[r1:`hubAt`]->(n1) WHERE ((n1:`Airport` AND …) OR (n1:`Heliport` AND …))
 """
 
 from typing import Any
@@ -29,16 +37,41 @@ def compile_match(match: Match) -> CompiledQuery:
     """Cypher for ``match``, with its values in ``params``."""
     params: dict[str, Any] = {}
 
+    def pattern(var: str, node: MatchNode) -> str:
+        return f"({var}:{quote(node.labels[0])})" if len(node.labels) == 1 else f"({var})"
+
     def where(var: str, node: MatchNode, extra: list[str]) -> str:
-        scoped = _scoped(match.scope, node.label, edge=False)
         conditions = [*extra, *filters(var, node.where, params)]
-        conditions += ["false"] if scoped is None else filters(var, scoped, params)
+        if len(node.labels) == 1:
+            scoped = _scoped(match.scope, node.labels[0], edge=False)
+            conditions += ["false"] if scoped is None else filters(var, scoped, params)
+        else:
+            each = []
+            for label in node.labels:
+                scoped = _scoped(match.scope, label, edge=False)
+                if scoped is not None:
+                    each.append(" AND ".join([f"{var}:{quote(label)}", *filters(var, scoped, params)]))
+            conditions.append(f"({' OR '.join(f'({c})' for c in each)})" if each else "false")
         return f" WHERE {' AND '.join(conditions)}" if conditions else ""
 
-    lines = [f"MATCH (n0:{quote(match.start.label)}){where('n0', match.start, [])}"]
+    def start(node: MatchNode) -> str:
+        if len(node.labels) == 1:
+            return f"MATCH {pattern('n0', node)}{where('n0', node, [])}"
+        branches = []
+        for label in node.labels:
+            scoped = _scoped(match.scope, label, edge=False)
+            if scoped is not None:
+                conditions = [*filters("n0", node.where, params), *filters("n0", scoped, params)]
+                clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+                branches.append(f"MATCH (n0:{quote(label)}){clause} RETURN n0")
+        if not branches:
+            return "MATCH (n0) WHERE false"
+        return "CALL {\n  " + "\n  UNION\n  ".join(branches) + "\n}"
+
+    lines = [start(match.start)]
     returned = ["n0"]
     for i, hop in enumerate(match.hops, 1):
-        node = f"(n{i}:{quote(hop.node.label)})"
+        node = pattern(f"n{i}", hop.node)
         if hop.anchor is not None:
             before, this = (f"n{i - 1}.{quote(hop.anchor[0])}", f"n{i}.{quote(hop.anchor[1])}")
             join = f"toLower({this}) = toLower({before})" if hop.fold else f"{this} = {before}"

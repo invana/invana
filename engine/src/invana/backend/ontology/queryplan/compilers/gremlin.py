@@ -36,7 +36,7 @@ def compile_match(match: Match) -> CompiledQuery:
     params: dict[str, Any] = {}
 
     def node(n: MatchNode) -> str:
-        text = f".hasLabel({_s(n.label)})"
+        text = f".hasLabel({', '.join(_s(label) for label in n.labels)})"
         for f in n.where:
             name = f"p{len(params)}"
             params[name] = f.value

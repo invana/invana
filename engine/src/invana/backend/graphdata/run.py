@@ -69,6 +69,7 @@ from invana.backend.graphdata.check import (
     unique_key,
 )
 from invana.backend.graphdata.errors import (
+    AbstractType,
     LoadBusy,
     MappingInvalid,
     NoActiveVersion,
@@ -92,7 +93,7 @@ from invana.backend.graphdata.loads import (
 )
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, is_provenance
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 if TYPE_CHECKING:
     from invana.backend.graphdata.merge import MergePreview
@@ -198,7 +199,7 @@ async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]
             model = await session.get(Model, load.model_id)
             version = await session.get(ModelVersion, load.version_id)
             assert model is not None and version is not None
-            content = await version_content(session, version)
+            content = await version_view(session, version)
             types = {t.key: t.name for t in [*content.node_types, *content.edge_types]}
             names[load.version_id] = (model.name, version.number, types)
     ids = [x.id for x in loads]
@@ -263,6 +264,8 @@ def into(content: Content, type_key: uuid.UUID) -> Into:
     nodes = {n.key: n for n in content.node_types}
     if type_key in nodes:
         node = nodes[type_key]
+        if node.abstract:
+            raise AbstractType(f"{node.name} is abstract and holds no nodes of its own; load into one of its subtypes.")
         target = Target.node(node)
         assert target.key is not None
         return Into(target, node.db_label, key=target.key.db_key)
@@ -270,6 +273,8 @@ def into(content: Content, type_key: uuid.UUID) -> Into:
     if edge is None:
         raise UnknownType("The type is not in the active version.")
     source, to = nodes[edge.source_key], nodes[edge.target_key]
+    if source.abstract or to.abstract:
+        raise AbstractType(f"{edge.name} joins an abstract type; loading edges between subtypes is not supported yet.")
     target = Target.edge(edge, source, to)
     assert target.source_key is not None and target.target_key is not None
     return Into(
@@ -289,7 +294,7 @@ async def pinned(session: AsyncSession, load: Load) -> tuple[Model, int, Into]:
         raise NoActiveVersion(f"{model.name} has no active version.")
     if active.id != load.version_id:
         raise VersionChanged(f"{model.name} was published since this load was made; map it again.")
-    return model, active.number, into(await version_content(session, active), load.type_key)
+    return model, active.number, into(await version_view(session, active), load.type_key)
 
 
 def protocol_of(connection: Connection) -> str:
@@ -451,7 +456,7 @@ async def create_load(
     active = await active_version(session, found)
     if active is None:
         raise NoActiveVersion(f"{found.name} has no active version.")
-    content = await version_content(session, active)
+    content = await version_view(session, active)
     type_key = type_named(content, type)
     target = into(content, type_key).target
     load = Load(
@@ -522,7 +527,7 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     active = await active_version(session, model)
     if active is None:
         raise NoActiveVersion(f"{model.name} has no active version.")
-    target = into(await version_content(session, active), load.type_key).target
+    target = into(await version_view(session, active), load.type_key).target
     graph = await session.get(Graph, load.graph_id)
     assert graph is not None
     check_mapping(target, mapping, load.columns, protocol_of(await get_connection(session, graph.connection_id)))

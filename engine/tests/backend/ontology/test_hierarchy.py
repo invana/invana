@@ -1,11 +1,18 @@
 """A node type extends one parent: it inherits its properties, and a read of the parent matches its subtypes."""
 
+import uuid
+
+import pytest
+
 from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
-from invana.backend.ontology.models.base import Content, NodeTypeShape, Property
+from invana.backend.graphdata.errors import AbstractType
+from invana.backend.graphdata.run import into
+from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.diff import diff
-from invana.backend.ontology.models.hierarchy import effective
+from invana.backend.ontology.models.hierarchy import effective, flatten
 from invana.backend.ontology.models.publish import shared_uniques, wanted_indexes
 from invana.backend.ontology.models.validate import validate_content
+from invana.backend.ontology.scope.guardrails import _matches
 
 
 def _organizations(*, org: list[Property], airline: list[Property], abstract: bool = True) -> Content:
@@ -61,3 +68,19 @@ def test_a_cycle_a_missing_parent_a_redefined_property_and_a_second_key_are_refu
     assert ("type.many_keys", "Airline") in issues
     assert ("type.many_keys", "Publisher") in issues
     assert {("extends.cycle", "A"), ("extends.cycle", "B"), ("extends.missing", "Orphan")} <= cycle
+
+
+def test_a_guardrail_on_a_parent_covers_its_subtypes_and_an_abstract_type_takes_no_load() -> None:
+    content = flatten(_organizations(org=[Property(name="email")], airline=[Property(name="iata", key=True)]))
+    organization = content.node_types[0]
+    model = Model(name="Carriers", graph_id=uuid.uuid4())
+
+    matched = _matches("Carriers.Organization.email", [(model, content)])
+
+    assert matched == [
+        ("Carriers.Organization", "email"),
+        ("Carriers.Airline", "email"),
+        ("Carriers.Publisher", "email"),
+    ]
+    with pytest.raises(AbstractType):
+        into(content, organization.key)

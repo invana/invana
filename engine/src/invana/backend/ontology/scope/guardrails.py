@@ -25,6 +25,7 @@ from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import GuardrailInvalid
 from invana.backend.ontology.models.base import Content, Model
+from invana.backend.ontology.models.hierarchy import lineage
 from invana.backend.ontology.models.store import actives
 
 
@@ -96,19 +97,31 @@ class Guarded:
 
 
 def _matches(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str, str]]:
-    """The (``Model.Type``, property) pairs ``target`` names."""
+    """The (``Model.Type``, property) pairs ``target`` names; a type named covers its subtypes."""
     parts = target.split(".")
     found = []
     for model, content in models:
+        chains = lineage(content)
         for t in [*content.node_types, *content.edge_types]:
             name = f"{model.name}.{t.name}"
+            names = chains.get(t.key, (t.name,))
             for p in t.properties:
                 if (
-                    (len(parts) == 3 and parts[0] == model.name and parts[1] == t.name and parts[2] == p.name)
+                    (len(parts) == 3 and parts[0] == model.name and parts[1] in names and parts[2] == p.name)
                     or (len(parts) == 2 and parts[0] == "*" and parts[1] == p.name)
-                    or (len(parts) == 2 and parts[0] == model.name and parts[1] == t.name)
+                    or (len(parts) == 2 and parts[0] == model.name and parts[1] in names)
                 ):
                     found.append((name, p.name))
+    return found
+
+
+def _types_under(target: str, models: list[tuple[Model, Content]]) -> set[str]:
+    """The ``Model.Type`` names a whole-type target covers: the type and its subtypes."""
+    model_name, type_name = target.split(".")
+    found = {target}
+    for model, content in models:
+        if model.name == model_name:
+            found |= {f"{model.name}.{t.name}" for t in content.node_types if type_name in lineage(content)[t.key]}
     return found
 
 
@@ -195,7 +208,7 @@ async def guarded(session: AsyncSession, graph: Graph) -> Guarded:
     out = Guarded()
     for rail in await session.scalars(select(Guardrail).where(Guardrail.graph_id == graph.id)):
         if rail.rule is GuardrailRule.NEVER_LEAVES and _whole_type(rail.target):
-            out.types.add(rail.target)
+            out.types |= _types_under(rail.target, models)
         for type_name, prop in _matches(rail.target, models):
             rules = out.properties.setdefault(type_name, {})
             if rules.get(prop) is not GuardrailRule.NEVER_LEAVES:

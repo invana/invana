@@ -56,7 +56,7 @@ from invana.backend.graphdata.run import (
 )
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, ModelVersion, is_provenance
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 MERGE_MAX = 9  # records merged into one at a time
 STAMP_SOURCE = "Merged"
@@ -144,7 +144,7 @@ async def merge_records(
     active = await active_version(session, found)
     if active is None:
         raise NoActiveVersion(f"{found.name} has no active version.")
-    content = await version_content(session, active)
+    content = await version_view(session, active)
     type_key = type_named(content, type)
     it = into_node(content, type_key, type)
     if not from_ or len(from_) > MERGE_MAX:
@@ -302,7 +302,7 @@ async def _ready(acting: Acting, load: Load) -> tuple[Content, Guarded]:
     await pinned(acting.session, load)  # refused when the model was published since
     version = await acting.session.get(ModelVersion, load.version_id)
     assert version is not None
-    return await version_content(acting.session, version), await guarded_graph(acting, load.graph_id)
+    return await version_view(acting.session, version), await guarded_graph(acting, load.graph_id)
 
 
 async def _checked(graph: Guarded, content: Content, load: Load) -> MergePreview:
@@ -358,7 +358,7 @@ async def _run(
             model, number, _ = await pinned(session, load)
             version = await session.get(ModelVersion, load.version_id)
             assert version is not None
-            content = await version_content(session, version)
+            content = await version_view(session, version)
             graph = await guarded_graph(acting, load.graph_id)
             stamp = {
                 "_inv_model_id": str(model.id),

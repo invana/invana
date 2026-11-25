@@ -332,3 +332,33 @@ def test_an_analyst_reads_only_in_a_world_granted_to_them_and_narrowing_the_defa
             {"code": "world.denied", "graph": "plan-neo4j"},
         )
         assert {e["world_id"] for e in denied} == {ports["id"], None} and len(denied) == 6
+
+
+@pytest.mark.parametrize("kind", list(DATABASES))
+def test_a_plan_over_a_parent_reads_its_subtypes_everywhere_and_hiding_the_parent_hides_them(
+    client: TestClient, admin: dict[str, str], kind: str
+) -> None:
+    _load(kind, DATABASES[kind])
+    graph = _graph(client, admin, kind, DATABASES[kind], name=f"places-{kind}")
+    draft = f"{graph}/models/Places/draft/node-types"
+    client.post(f"{graph}/models", json={"name": "Places"}, headers=admin)
+    client.post(draft, json={"name": "Place", "abstract": True}, headers=admin)
+    for name, key in (("Port", "code"), ("Hub", "iata")):
+        typed = {"name": name, "extends": "Place", "properties": [{"name": key, "key": True}]}
+        assert client.post(draft, json=typed, headers=admin).status_code == 201
+    published = client.post(f"{graph}/models/Places/publish", json={}, headers=admin)
+    hidden = {"name": "no-places", "models": ["Places"], "hidden": [{"model": "Places", "type": "Place"}]}
+    client.post(f"{graph}/worlds", json=hidden, headers=admin)
+    try:
+        ran = client.post(f"{graph}/query", json={"start": {"type": "Places.Place"}}, headers=admin)
+        port_in_hidden = {"start": {"type": "Places.Port"}, "world": "no-places"}
+        refused = client.post(f"{graph}/query", json=port_in_hidden, headers=admin)
+
+        assert published.status_code == 200, published.text
+        assert ran.status_code == 200, ran.text
+        assert _found(ran.json())[0] == {
+            ("Places.Port", "LHR"), ("Places.Port", "JFK"), ("Places.Hub", "LHR"), ("Places.Hub", "JFK")
+        }  # fmt: skip
+        assert (refused.status_code, refused.json()["code"]) == (422, "plan.out_of_world")
+    finally:
+        _load(kind, DATABASES[kind], wipe_only=True)

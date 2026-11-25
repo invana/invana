@@ -60,6 +60,13 @@ class HandNodeOnly(ValidationFailed):
     title = "Node types only"
 
 
+class AbstractType(ValidationFailed):
+    """A load or record names an abstract type, which has no nodes of its own."""
+
+    code = "load.abstract_type"
+    title = "Abstract type"
+
+
 class NotDraft(Conflict):
     """Only a draft load may be mapped, previewed, run or discarded."""
 

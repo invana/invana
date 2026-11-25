@@ -36,6 +36,7 @@ from invana.backend.ontology.models.base import (
     VersionState,
     dump_properties,
 )
+from invana.backend.ontology.models.hierarchy import flatten
 
 
 class NodeTypeIn(BaseModel):
@@ -239,15 +240,20 @@ async def actives(session: AsyncSession, graph: Graph) -> list[tuple[Model, Cont
     for model in await list_models(session, graph):
         version = await active_version(session, model)
         if version is not None:
-            found.append((model, await version_content(session, version)))
+            found.append((model, await version_view(session, version)))
     return found
 
 
 async def version_content(session: AsyncSession, version: ModelVersion) -> Content:
-    """A version's node and edge types, by name."""
+    """A version's node and edge types, by name, as stored: what editing and exporting read."""
     nodes = await session.scalars(select(NodeType).where(NodeType.version_id == version.id).order_by(NodeType.name))
     edges = await session.scalars(select(EdgeType).where(EdgeType.version_id == version.id).order_by(EdgeType.name))
     return Content(node_types=[n.shape() for n in nodes], edge_types=[e.shape() for e in edges])
+
+
+async def version_view(session: AsyncSession, version: ModelVersion) -> Content:
+    """A version as reads see it: each node type with its inherited properties."""
+    return flatten(await version_content(session, version))
 
 
 async def start_draft(session: AsyncSession, model: Model) -> ModelVersion:

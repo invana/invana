@@ -23,7 +23,7 @@ from invana.backend.graphdata.errors import HandNodeOnly, MappingInvalid, NoActi
 from invana.backend.graphdata.loads import How, Load, TypeKind
 from invana.backend.graphdata.run import Acting, add_step, into, protocol_of, type_named
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 
 async def fix_records(
@@ -52,7 +52,7 @@ async def _typed(
     active = await active_version(session, found)
     if active is None:
         raise NoActiveVersion(f"{found.name} has no active version.")
-    content = await version_content(session, active)
+    content = await version_view(session, active)
     type_key = type_named(content, type_)
     target = into(content, type_key).target
     if target.kind is TypeKind.EDGE:

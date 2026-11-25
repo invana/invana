@@ -29,6 +29,7 @@ from invana.backend.core.errors import Conflict, NotFound
 from invana.backend.graphs.graphs import NAME_PATTERN, Graph
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, Model
+from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives, list_models
 from invana.backend.ontology.scope.fields import FieldIn, FieldOut, WorldField, check_fields
 from invana.backend.ontology.scope.guardrails import guarded
@@ -394,7 +395,11 @@ async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens
     for model, content in await actives(session, graph):
         if model.id not in seen:
             continue
-        nodes = [t for t in content.node_types if (model.id, t.key) not in hidden]
+        nodes = [  # hiding a type hides its subtypes
+            t
+            for t in content.node_types
+            if not any((model.id, k) in hidden for k in (t.key, *(a.key for a in ancestors(content, t))))
+        ]
         kept = {t.key for t in nodes}
         edges = [
             e

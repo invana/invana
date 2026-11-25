@@ -37,7 +37,7 @@ from invana.backend.graphdata.run import (
 )
 from invana.backend.graphdata.undo import preview_undo, undo_load
 from invana.backend.graphs.graphs import Graph, get_graph
-from invana.backend.ontology.models.store import active_version, get_model, version_content
+from invana.backend.ontology.models.store import active_version, get_model, version_view
 from invana.cli.signed_in import JsonOption, TokenOption, printed, signed_in, table
 
 loads = typer.Typer(help="Load files and datasets into a model, and undo them.", no_args_is_help=True)
@@ -179,7 +179,7 @@ async def _folder(acting: Acting, graph: Graph, folder: Path, model: str) -> lis
     active = await active_version(acting.session, found)
     if active is None:
         raise ValidationFailed(f"{model} has no active version.")
-    content = await version_content(acting.session, active)
+    content = await version_view(acting.session, active)
     order = [t.name for t in content.node_types] + [t.name for t in content.edge_types]
     files = {p.stem: p for p in sorted(folder.iterdir()) if p.suffix.lower() in FORMATS}
     for stem in sorted(set(files) - set(order)):
