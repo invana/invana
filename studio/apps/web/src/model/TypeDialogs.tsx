@@ -111,6 +111,7 @@ export function NodeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 							name: name.trim(),
 							label: label.trim() || null,
 							description: "",
+							abstract: false,
 							properties: [
 								newProperty({ name: "id", key: true, required: true }),
 							],

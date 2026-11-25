@@ -2,8 +2,9 @@
 
 Only a draft changes. Starting one copies the active version's types with their
 lineage keys, so a diff against the active version shows exactly what was
-staged. Edge type ends are given by node type **name** on the way in (what a
-person or an assistant writes) and stored by key. Every function takes the
+staged. Edge type ends and a node type's parent (``extends``) are given by
+node type **name** on the way in (what a person or an assistant writes) and
+stored by key. Every function takes the
 caller's session and leaves committing to it::
 
     model = await create_model(session, graph, name="AirRoutes")       # with an empty draft, v1
@@ -44,6 +45,8 @@ class NodeTypeIn(BaseModel):
     label: str | None = None
     description: str = ""
     iri: str | None = None
+    extends: str | None = None  # the parent node type's name
+    abstract: bool = False
     properties: list[Property] = []
 
 
@@ -54,6 +57,8 @@ class NodeTypePatch(BaseModel):
     label: str | None = None
     description: str | None = None
     iri: str | None = None
+    extends: str | None = None  # the parent's name; null clears it
+    abstract: bool | None = None
     properties: list[Property] | None = None
 
 
@@ -121,10 +126,16 @@ async def create_model(session: AsyncSession, graph: Graph, *, name: str, descri
 
 
 async def create_model_from_draft(session: AsyncSession, graph: Graph, draft: ModelDraft) -> Model:
-    """Create a model whose v1 draft holds ``draft``'s types."""
+    """Create a model whose v1 draft holds ``draft``'s types; parents are linked once every type is in."""
     model = await create_model(session, graph, name=draft.name, description=draft.description)
     for node_type in draft.node_types:
-        await add_node_type(session, model, node_type)
+        await add_node_type(session, model, node_type.model_copy(update={"extends": None}))
+    version = await require_draft(session, model)
+    for node_type in draft.node_types:
+        if node_type.extends is not None:
+            row = await _node_type(session, version, await _node_key(session, version, node_type.name))
+            row.extends = await _node_key(session, version, node_type.extends)
+    await session.flush()
     for edge_type in draft.edge_types:
         await add_edge_type(session, model, edge_type)
     return model
@@ -275,6 +286,8 @@ def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
         label=shape.label,
         description=shape.description,
         iri=shape.iri,
+        extends=shape.extends,
+        abstract=shape.abstract,
         properties=dump_properties(shape.properties),
     )
 
@@ -318,7 +331,13 @@ async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -
     """Add a node type to the draft."""
     draft = await require_draft(session, model)
     shape = NodeTypeShape(
-        name=data.name, label=data.label, description=data.description, iri=data.iri, properties=data.properties
+        name=data.name,
+        label=data.label,
+        description=data.description,
+        iri=data.iri,
+        extends=await _node_key(session, draft, data.extends) if data.extends else None,
+        abstract=data.abstract,
+        properties=data.properties,
     )
     session.add(_node_row(draft, shape))
     await _flush(session, f"The draft already has a type named {data.name!r}.")
@@ -327,7 +346,8 @@ async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -
 
 async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, patch: NodeTypePatch) -> NodeTypeShape:
     """Change a node type in the draft."""
-    row = await _node_type(session, await require_draft(session, model), key)
+    draft = await require_draft(session, model)
+    row = await _node_type(session, draft, key)
     if patch.name is not None:
         row.name = patch.name
     if "label" in patch.model_fields_set:
@@ -336,6 +356,10 @@ async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, 
         row.description = patch.description
     if "iri" in patch.model_fields_set:
         row.iri = patch.iri
+    if "extends" in patch.model_fields_set:
+        row.extends = await _node_key(session, draft, patch.extends) if patch.extends else None
+    if patch.abstract is not None:
+        row.abstract = patch.abstract
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has a type named {patch.name!r}.")
@@ -354,6 +378,11 @@ async def remove_node_type(session: AsyncSession, model: Model, key: uuid.UUID) 
     names = sorted(joined)
     if names:
         raise ValidationFailed(f"{row.name} is joined by {', '.join(names)}; remove those edge types first.")
+    subtypes = sorted(
+        await session.scalars(select(NodeType.name).where(NodeType.version_id == draft.id, NodeType.extends == key))
+    )
+    if subtypes:
+        raise ValidationFailed(f"{', '.join(subtypes)} extend {row.name}; give them another parent first.")
     await session.delete(row)
     await session.flush()
 

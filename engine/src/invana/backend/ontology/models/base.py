@@ -109,6 +109,8 @@ class NodeTypeShape(BaseModel):
     label: str | None = None  # the label in the database; the name when absent
     description: str = ""
     iri: str | None = None  # the ontology class it was read from
+    extends: uuid.UUID | None = None  # the parent node type's key, in the same version
+    abstract: bool = False  # no nodes of its own, only its subtypes'
     properties: list[Property] = []
 
     @property
@@ -206,6 +208,8 @@ class NodeType(HasId, Base):
     label: Mapped[str | None]  # in the database; the name when null
     description: Mapped[str] = mapped_column(default="")
     iri: Mapped[str | None]  # the ontology class an import read it from
+    extends: Mapped[uuid.UUID | None]  # the parent node type's key in the same version
+    abstract: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> NodeTypeShape:
@@ -216,6 +220,8 @@ class NodeType(HasId, Base):
             label=self.label,
             description=self.description,
             iri=self.iri,
+            extends=self.extends,
+            abstract=self.abstract,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 

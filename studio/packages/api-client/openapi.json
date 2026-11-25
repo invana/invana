@@ -10644,6 +10644,21 @@
 				"title": "IndexPlan",
 				"description": "What publishing the draft would change in the database."
 			},
+			"InheritedOut": {
+				"properties": {
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"property": {
+						"$ref": "#/components/schemas/Property"
+					}
+				},
+				"type": "object",
+				"required": ["source", "property"],
+				"title": "InheritedOut",
+				"description": "A property a node type has from an ancestor."
+			},
 			"Issue": {
 				"properties": {
 					"code": {
@@ -11937,6 +11952,22 @@
 						],
 						"title": "Iri"
 					},
+					"extends": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Extends"
+					},
+					"abstract": {
+						"type": "boolean",
+						"title": "Abstract",
+						"default": false
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -11981,12 +12012,34 @@
 						],
 						"title": "Iri"
 					},
+					"extends": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Extends"
+					},
+					"abstract": {
+						"type": "boolean",
+						"title": "Abstract"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
 						},
 						"type": "array",
 						"title": "Properties"
+					},
+					"inherited": {
+						"items": {
+							"$ref": "#/components/schemas/InheritedOut"
+						},
+						"type": "array",
+						"title": "Inherited"
 					}
 				},
 				"type": "object",
@@ -11996,10 +12049,13 @@
 					"label",
 					"description",
 					"iri",
-					"properties"
+					"extends",
+					"abstract",
+					"properties",
+					"inherited"
 				],
 				"title": "NodeTypeOut",
-				"description": "A node type, with the label it maps to."
+				"description": "A node type, with the label it maps to, its parent and what it inherits."
 			},
 			"NodeTypePatch": {
 				"properties": {
@@ -12047,6 +12103,28 @@
 							}
 						],
 						"title": "Iri"
+					},
+					"extends": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Extends"
+					},
+					"abstract": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Abstract"
 					},
 					"properties": {
 						"anyOf": [
@@ -12289,6 +12367,7 @@
 						"type": "string",
 						"enum": [
 							"unique",
+							"shared",
 							"required",
 							"min",
 							"max",

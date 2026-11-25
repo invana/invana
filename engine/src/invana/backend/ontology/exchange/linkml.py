@@ -3,7 +3,8 @@
 LinkML is the exchange format, never the store. A node type is a class; an edge
 type is a class with ``represents_relationship: true`` whose ``subject`` and
 ``object`` slots name its ends. A type's or property's ``iri`` is its
-``class_uri`` or ``slot_uri``. What LinkML has no word for (the label, the
+``class_uri`` or ``slot_uri``; a parent is ``is_a`` and an abstract type
+``abstract``. What LinkML has no word for (the label, the
 property key, index) rides in ``annotations`` under ``invana_*``, so an
 export imports back to the same types::
 
@@ -79,6 +80,11 @@ def to_linkml(name: str, description: str, content: Content) -> str:
     classes: dict[str, Any] = {}
     for t in content.node_types:
         cls: dict[str, Any] = {"class_uri": t.iri} if t.iri else {}
+        parent = content.node_type(t.extends) if t.extends else None
+        if parent is not None:
+            cls["is_a"] = parent.name
+        if t.abstract:
+            cls["abstract"] = True
         if t.description:
             cls["description"] = t.description
         if t.label and t.label != t.name:
@@ -199,6 +205,8 @@ def _from_linkml(text: str) -> ModelDraft:
                     label=annotations.get("invana_label"),
                     description=cls.get("description") or "",
                     iri=cls.get("class_uri"),
+                    extends=cls.get("is_a"),
+                    abstract=bool(cls.get("abstract")),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items()],
                 )
             )

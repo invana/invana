@@ -33,6 +33,7 @@ from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
 from invana.backend.ontology.models.diff import Change, diff
+from invana.backend.ontology.models.hierarchy import effective
 from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
@@ -126,15 +127,25 @@ log = get_logger(__name__)
 # ── shapes ──────────────────────────────────────────────────────────────────
 
 
+class InheritedOut(BaseModel):
+    """A property a node type has from an ancestor."""
+
+    source: str  # the ancestor's name
+    property: Property
+
+
 class NodeTypeOut(BaseModel):
-    """A node type, with the label it maps to."""
+    """A node type, with the label it maps to, its parent and what it inherits."""
 
     key: uuid.UUID
     name: str
     label: str  # in the database
     description: str
     iri: str | None  # the ontology class an import read it from
+    extends: str | None  # the parent's name
+    abstract: bool
     properties: list[Property]
+    inherited: list[InheritedOut]
 
 
 class EdgeTypeOut(BaseModel):
@@ -301,9 +312,18 @@ class WorldsOut(BaseModel):
 
 def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]]:
     names = {t.key: t.name for t in content.node_types}
+    types = effective(content)
     nodes = [
         NodeTypeOut(
-            key=t.key, name=t.name, label=t.db_label, description=t.description, iri=t.iri, properties=t.properties
+            key=t.key,
+            name=t.name,
+            label=t.db_label,
+            description=t.description,
+            iri=t.iri,
+            extends=names.get(t.extends) if t.extends else None,
+            abstract=t.abstract,
+            properties=t.properties,
+            inherited=[InheritedOut(source=i.source, property=i.property) for i in types[t.key].inherited],
         )
         for t in content.node_types
     ]

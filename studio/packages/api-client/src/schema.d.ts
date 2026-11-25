@@ -3494,6 +3494,15 @@ export interface components {
 			drop: components["schemas"]["IndexInfo"][];
 		};
 		/**
+		 * InheritedOut
+		 * @description A property a node type has from an ancestor.
+		 */
+		InheritedOut: {
+			/** Source */
+			source: string;
+			property: components["schemas"]["Property"];
+		};
+		/**
 		 * Issue
 		 * @description One reason a version cannot be published.
 		 */
@@ -4053,6 +4062,13 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri?: string | null;
+			/** Extends */
+			extends?: string | null;
+			/**
+			 * Abstract
+			 * @default false
+			 */
+			abstract: boolean;
 			/**
 			 * Properties
 			 * @default []
@@ -4061,7 +4077,7 @@ export interface components {
 		};
 		/**
 		 * NodeTypeOut
-		 * @description A node type, with the label it maps to.
+		 * @description A node type, with the label it maps to, its parent and what it inherits.
 		 */
 		NodeTypeOut: {
 			/**
@@ -4077,8 +4093,14 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri: string | null;
+			/** Extends */
+			extends: string | null;
+			/** Abstract */
+			abstract: boolean;
 			/** Properties */
 			properties: components["schemas"]["Property"][];
+			/** Inherited */
+			inherited: components["schemas"]["InheritedOut"][];
 		};
 		/**
 		 * NodeTypePatch
@@ -4093,6 +4115,10 @@ export interface components {
 			description?: string | null;
 			/** Iri */
 			iri?: string | null;
+			/** Extends */
+			extends?: string | null;
+			/** Abstract */
+			abstract?: boolean | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
 		};
@@ -4232,6 +4258,7 @@ export interface components {
 			 */
 			rule:
 				| "unique"
+				| "shared"
 				| "required"
 				| "min"
 				| "max"

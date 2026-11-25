@@ -11,13 +11,14 @@ from collections import Counter
 
 from pydantic import BaseModel
 
-from invana.backend.ontology.models.base import Content, IndexChoice, Property, Range, is_provenance
+from invana.backend.ontology.models.base import Content, IndexChoice, NodeTypeShape, Property, Range, is_provenance
+from invana.backend.ontology.models.hierarchy import EffectiveType, effective, in_cycle
 
 
 class Issue(BaseModel):
     """One reason a version cannot be published."""
 
-    code: str  # type.no_key, type.many_keys, property.* (property.reserved: an _inv_ key), edge.bad_end
+    code: str  # type.*, extends.*, property.* (property.reserved: an _inv_ key), edge.bad_end
     where: str  # type, or type.property
     message: str
 
@@ -59,24 +60,56 @@ def _properties(owner: str, properties: list[Property]) -> list[Issue]:
     return issues
 
 
+def _extends(content: Content, t: NodeTypeShape) -> list[Issue]:
+    """A parent that is missing, or a chain of parents that comes back to the type."""
+    if t.extends is None:
+        return []
+    if content.node_type(t.extends) is None:
+        return [Issue(code="extends.missing", where=t.name, message=f"{t.name} extends a type this version lacks.")]
+    if in_cycle(content, t):
+        return [Issue(code="extends.cycle", where=t.name, message=f"{t.name} extends itself through its parents.")]
+    return []
+
+
+def _keys(t: EffectiveType) -> list[Issue]:
+    """One key per type, its own or inherited; an abstract type may have none."""
+    name = t.shape.name
+    keys = [p for p in t.properties if p.key]
+    if not keys and not t.shape.abstract:
+        return [Issue(code="type.no_key", where=name, message=f"{name} has no key property.")]
+    if len(keys) <= 1:
+        return []
+    own = [p for p in t.shape.properties if p.key]
+    if own and len(own) < len(keys):
+        message = f"{name} inherits the key {keys[0].name}; it cannot declare {own[0].name} as another."
+    else:
+        message = f"{name} has more than one key ({', '.join(p.name for p in keys)})."
+    return [Issue(code="type.many_keys", where=name, message=message)]
+
+
+def _redefined(t: EffectiveType) -> list[Issue]:
+    """Own properties an ancestor already declares."""
+    inherited = {i.property.name: i.source for i in t.inherited}
+    return [
+        Issue(
+            code="property.inherited",
+            where=f"{t.shape.name}.{p.name}",
+            message=f"{t.shape.name}.{p.name} is inherited from {inherited[p.name]}; it cannot be declared again.",
+        )
+        for p in t.shape.properties
+        if p.name in inherited
+    ]
+
+
 def validate_content(content: Content) -> list[Issue]:
     """Every issue that stops ``content`` from being published; empty when it is valid."""
     issues: list[Issue] = []
+    types = effective(content)
     for node_type in content.node_types:
-        keys = [p for p in node_type.properties if p.key]
-        if not keys:
-            issues.append(
-                Issue(code="type.no_key", where=node_type.name, message=f"{node_type.name} has no key property.")
-            )
-        elif len(keys) > 1:
-            names = ", ".join(p.name for p in keys)
-            issues.append(
-                Issue(
-                    code="type.many_keys",
-                    where=node_type.name,
-                    message=f"{node_type.name} has more than one key ({names}).",
-                )
-            )
+        resolved = types[node_type.key]
+        issues += _extends(content, node_type)
+        issues += _keys(resolved)
+        issues += _redefined(resolved)
         issues += _properties(node_type.name, node_type.properties)
     for edge_type in content.edge_types:
         for end in (edge_type.source_key, edge_type.target_key):

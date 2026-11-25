@@ -1,7 +1,11 @@
 """Publishing a draft: its database changes first, then its state.
 
 A node type property asks for an index (``index``) or a uniqueness constraint
-(``unique``, and every ``key``). Publishing creates what the draft asks for and
+(``unique``, and every ``key``). Each concrete node type asks for those of its
+effective properties on its own label, inherited ones included; an abstract type
+has no label and asks for none. An inherited ``key`` or ``unique`` is therefore
+unique within each label, not across siblings, and the draft check warns of it.
+Publishing creates what the draft asks for and
 the database lacks; dropping what the active version asked for and the draft no
 longer does is opt-in. The version goes active only when every change
 succeeds; when one fails it stays a draft and the error says what was applied.
@@ -52,6 +56,7 @@ from invana.backend.ontology.models.base import (
     VersionState,
 )
 from invana.backend.ontology.models.diff import Change, diff
+from invana.backend.ontology.models.hierarchy import effective, flatten
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
 from invana.backend.ontology.models.validate import Issue, validate_content
 from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by
@@ -69,7 +74,7 @@ class IndexPlan(BaseModel):
     drop: list[IndexInfo] = []  # asked for by the active version, no longer by the draft, present in the database
 
 
-Rule = Literal["unique", "required", "min", "max", "values", "stitch", "world"]
+Rule = Literal["unique", "shared", "required", "min", "max", "values", "stitch", "world"]
 
 
 class Precheck(BaseModel):
@@ -93,9 +98,11 @@ class DraftCheck(BaseModel):
 
 
 def wanted_indexes(content: Content) -> set[IndexInfo]:
-    """The indexes and uniqueness constraints ``content``'s node types ask for."""
+    """The indexes and uniqueness constraints ``content``'s concrete node types ask for, inherited ones included."""
     wanted: set[IndexInfo] = set()
-    for t in content.node_types:
+    for t in flatten(content).node_types:
+        if t.abstract:
+            continue
         for p in t.properties:
             unique = p.key or p.unique
             if unique:
@@ -179,7 +186,10 @@ async def precheck(
         return []
     creating = {i.target for i in plan.create if i.kind is IndexKind.UNIQUE}
     found: list[Precheck] = []
+    draft, active = flatten(draft), flatten(active) if active else None
     for t in draft.node_types:
+        if t.abstract:
+            continue
         before: NodeTypeShape | None = next((a for a in active.node_types if a.key == t.key), None) if active else None
         for p in t.properties:
             where = f"{t.name}.{p.name}"
@@ -228,6 +238,28 @@ async def _world_fields_dropped(session: AsyncSession, model: Model, content: Co
     return found
 
 
+def shared_uniques(content: Content) -> list[Precheck]:
+    """A key or unique property a type passes to more than one label: unique within each, not across them."""
+    found = []
+    for t in effective(content).values():
+        if len(t.labels) < 2:
+            continue
+        for p in t.shape.properties:
+            if p.key or p.unique:
+                where = f"{t.shape.name}.{p.name}"
+                found.append(
+                    Precheck(
+                        where=where,
+                        rule="shared",
+                        count=len(t.labels),
+                        refuses=False,
+                        message=f"{where} is unique within each of {', '.join(t.labels)}, not across them: no "
+                        "supported database enforces uniqueness across labels.",
+                    )
+                )
+    return found
+
+
 @feature(CHECK_DRAFT)
 async def check_draft(session: AsyncSession, model: Model, connector: Guarded | None) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
@@ -247,6 +279,7 @@ async def check_draft(session: AsyncSession, model: Model, connector: Guarded | 
         for s in await stitches_dropped_by(session, model, draft_content)
     ]
     dropped += await _world_fields_dropped(session, model, draft_content)
+    dropped += shared_uniques(draft_content)
     return DraftCheck(
         number=draft.number,
         staged=diff(active_content, draft_content),

@@ -1,7 +1,9 @@
 """What changed between two versions, by lineage key.
 
 A type is matched by its ``key`` across versions, so a rename reads as a change,
-not a removal and an addition; a property is matched by name within its type::
+not a removal and an addition; a property is matched by name within its type. A
+node type is compared with its inherited properties, so a change to a parent
+reads as a change on every subtype too::
 
     changes = diff(active_content, draft_content)   # [Change(kind="changed", where="airport.opened", ...)]
 """
@@ -12,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from invana.backend.ontology.models.base import Content, EdgeTypeShape, NodeTypeShape, Property
+from invana.backend.ontology.models.hierarchy import flatten
 
 
 class Change(BaseModel):
@@ -34,12 +37,16 @@ def describe_property(p: Property) -> str:
         parts.append(f"index {p.index.value}")
     if p.property and p.property != p.name:
         parts.append(f"from {p.property}")
+    if p.iri:
+        parts.append(f"iri {p.iri}")
     return " · ".join(parts)
 
 
 def _describe_type(t: NodeTypeShape | EdgeTypeShape, content: Content) -> str:
     if isinstance(t, NodeTypeShape):
-        return f"label {t.db_label}"
+        parent = content.node_type(t.extends) if t.extends else None
+        head = "abstract" if t.abstract else f"label {t.db_label}"
+        return f"{head} · extends {parent.name if parent else '?'}" if t.extends else head
     source, target = content.node_type(t.source_key), content.node_type(t.target_key)
     ends = f"{source.name if source else '?'} → {target.name if target else '?'}"
     return f"{ends} · type {t.db_type}"
@@ -103,5 +110,5 @@ def _types[T: (NodeTypeShape, EdgeTypeShape)](
 
 def diff(a: Content | None, b: Content) -> list[Change]:
     """Every change from ``a`` (none: an empty version) to ``b``."""
-    a = a or Content()
+    a, b = flatten(a or Content()), flatten(b)
     return _types("node_type", a.node_types, b.node_types, a, b) + _types("edge_type", a.edge_types, b.edge_types, a, b)

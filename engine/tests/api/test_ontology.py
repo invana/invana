@@ -101,6 +101,34 @@ def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, admi
     assert "https://schema.org/Airport" in {t["iri"] for t in original["draft_version"]["node_types"]}
 
 
+def test_a_subtype_answers_what_it_inherits_and_keeps_its_parent_through_linkml(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+    draft = f"{graph}/models/Carriers/draft/node-types"
+    client.post(f"{graph}/models", json={"name": "Carriers"}, headers=admin)
+    client.post(draft, json={"name": "Organization", "abstract": True, "properties": [{"name": "name"}]}, headers=admin)
+    airline = {"name": "Airline", "extends": "Organization", "properties": [{"name": "iata", "key": True}]}
+    client.post(draft, json=airline, headers=admin)
+    types = {
+        t["name"]: t
+        for t in client.get(f"{graph}/models/Carriers", headers=admin).json()["draft_version"]["node_types"]
+    }
+
+    orphan = client.post(draft, json={"name": "Orphan", "extends": "Missing"}, headers=admin)
+    remove_parent = client.delete(f"{draft}/{types['Organization']['key']}", headers=admin)
+    exported = client.get(f"{graph}/models/Carriers/export?format=linkml", headers=admin)
+    file = {"format": "linkml", "content": exported.text, "name": "CarriersCopy"}
+    copied = client.post(f"{graph}/models/import", json=file, headers=admin).json()["model"]["draft_version"]
+    copy = {t["name"]: (t["extends"], t["abstract"]) for t in copied["node_types"]}
+
+    assert types["Airline"]["extends"] == "Organization"
+    assert [(i["source"], i["property"]["name"]) for i in types["Airline"]["inherited"]] == [("Organization", "name")]
+    assert (orphan.status_code, remove_parent.status_code) == (422, 422)
+    assert "Airline extend Organization" in remove_parent.json()["detail"]
+    assert copy == {"Organization": (None, True), "Airline": ("Organization", False)}
+
+
 def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
