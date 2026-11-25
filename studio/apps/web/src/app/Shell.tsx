@@ -4,6 +4,7 @@
  * | Region | Holds |
  * |---|---|
  * | header | the product menu and the breadcrumb; ⌘K, loads running, the Assistant, the account |
+ * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
  *
@@ -17,7 +18,9 @@
  *     }
  *
  * The views column folds to its icon rail and takes the tree column with it;
- * ⌘B (Ctrl+B) flips it, and the choice is kept for the next visit.
+ * ⌘B (Ctrl+B) flips it, and the choice is kept for the next visit. The
+ * assistant's state sits above the frame (`AssistantProvider`), so the panel
+ * keeps its session and a streaming turn when the page, and the frame, change.
  */
 import { AppLayoutV2 } from "@invana/themes";
 import {
@@ -48,6 +51,8 @@ import {
 	useNavigate,
 	useParams,
 } from "react-router";
+import { AssistantPanel } from "@/assistant/AssistantPanel";
+import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
@@ -135,19 +140,30 @@ function useProducts() {
 
 const none = () => undefined;
 
-/** The Assistant's place in the header; it opens the right region once the assistant is built. */
+/** Opens and closes the assistant in the right region; inside a Graph only. */
 function AssistantButton() {
+	const assistant = useAssistant();
+	const inGraph = !!assistant.graph;
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
 				<span>
-					<Button variant="outline" size="sm" disabled className="text-primary">
+					<Button
+						variant={assistant.open ? "secondary" : "outline"}
+						size="sm"
+						disabled={!inGraph}
+						aria-pressed={assistant.open}
+						className="text-primary"
+						onClick={assistant.toggle}
+					>
 						<Sparkles />
 						Assistant
 					</Button>
 				</span>
 			</TooltipTrigger>
-			<TooltipContent>Coming with the assistant</TooltipContent>
+			<TooltipContent>
+				{inGraph ? "Assistant ⌘J" : "Open a Graph to ask the assistant"}
+			</TooltipContent>
 		</Tooltip>
 	);
 }
@@ -168,6 +184,7 @@ function Frame({
 	const products = useProducts();
 	const account = useAccountNavItem();
 	const { graph } = useParams();
+	const assistant = useAssistant();
 
 	return (
 		<AppLayoutV2
@@ -219,6 +236,16 @@ function Frame({
 					: undefined
 			}
 			mainSection={{ content: <Outlet /> }}
+			rightSection={
+				assistant.open
+					? {
+							defaultSize: "400px",
+							minSize: "320px",
+							maxSize: "640px",
+							content: <AssistantPanel />,
+						}
+					: undefined
+			}
 		/>
 	);
 }
@@ -236,8 +263,9 @@ export function Shell() {
 	const crumbs = matches.flatMap((m) =>
 		(handle(m)?.crumb?.(m.params) ?? []).map((label) => ({ label })),
 	);
+	const { graph } = useParams();
 	return (
-		<>
+		<AssistantProvider graph={graph}>
 			<Frame
 				key={owner?.id ?? "none"}
 				useNav={useNav}
@@ -245,6 +273,6 @@ export function Shell() {
 				crumbs={crumbs}
 			/>
 			<SettingsModal />
-		</>
+		</AssistantProvider>
 	);
 }

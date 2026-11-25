@@ -1,0 +1,188 @@
+/**
+ * The assistant through the engine: the LLMs a session may pick, the person's
+ * sessions, one session with its turns, and a turn read as it streams.
+ *
+ * A turn is `POST …/turns` answered as server-sent events, so it is read with
+ * `fetch` and a stream reader (an `EventSource` cannot POST); it goes through
+ * the api-client, so it carries the session's token and refreshes it once on
+ * a 401. What is refused before the stream starts (busy, no LLM) throws the
+ * engine's problem body, as every other call here does.
+ *
+ *     for await (const event of askTurn(graph, sessionId, { question, context }, signal)) {
+ *       // { event: "step" | "block" | "done" | "error", data }
+ *     }
+ */
+import type { components } from "@invana-studio/api-client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/app/session";
+
+type S = components["schemas"];
+export type AssistantLlm = S["AssistantLlm"];
+export type SessionOut = S["SessionOut"];
+export type SessionDetail = S["SessionDetail"];
+export type TurnOut = S["TurnOut"];
+export type TurnIn = S["TurnIn"];
+
+/** One event of a streamed turn, as the engine names it. */
+export type TurnEvent =
+	| { event: "step"; data: ToolCall }
+	| { event: "block"; data: EngineBlock }
+	| { event: "done"; data: TurnDone }
+	| { event: "error"; data: { code: string; detail: string } };
+
+/** A tool the LLM called: its name, arguments, `ok` or the error's code, and its time. */
+export interface ToolCall {
+	name: string;
+	arguments: Record<string, unknown>;
+	outcome: string;
+	took_ms: number;
+}
+
+/** One block of an answer, as the engine writes it: `text`, `proposal` or `filters`. */
+export type EngineBlock = { kind: string } & Record<string, unknown>;
+
+/** The end of a turn: its number, state, blocks, tool calls, tokens and time. */
+export interface TurnDone {
+	n: number;
+	state: "answered" | "stopped";
+	blocks: EngineBlock[];
+	tools: ToolCall[];
+	tokens_in: number;
+	tokens_out: number;
+	took_ms: number;
+}
+
+async function unwrap<T>(
+	call: Promise<{ data?: T; error?: unknown }>,
+): Promise<T> {
+	const { data, error } = await call;
+	if (error !== undefined) throw error;
+	return data as T;
+}
+
+export const assistantKeys = {
+	all: (graph: string) => ["graphs", graph, "assistant"] as const,
+	llms: (graph: string) => ["graphs", graph, "assistant", "llms"] as const,
+	sessions: (graph: string) =>
+		["graphs", graph, "assistant", "sessions"] as const,
+	session: (graph: string, id: string) =>
+		["graphs", graph, "assistant", "sessions", id] as const,
+};
+
+/** The LLMs the person may pick: in use and allowed for their role, each saying whether it takes tools. */
+export function useAssistantLlms(graph: string, enabled = true) {
+	return useQuery({
+		queryKey: assistantKeys.llms(graph),
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/assistant/llms", {
+					params: { path: { graph } },
+				}),
+			),
+	});
+}
+
+/** The person's sessions in the Graph, newest first. */
+export function useAssistantSessions(graph: string, enabled = true) {
+	return useQuery({
+		queryKey: assistantKeys.sessions(graph),
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/assistant/sessions", {
+					params: { path: { graph } },
+				}),
+			),
+	});
+}
+
+/** One of the person's sessions, with its turns. */
+export function useAssistantSession(graph: string, id: string | null) {
+	return useQuery({
+		queryKey: assistantKeys.session(graph, id ?? ""),
+		enabled: id !== null,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/assistant/sessions/{session_id}", {
+					params: { path: { graph, session_id: id ?? "" } },
+				}),
+			),
+	});
+}
+
+/** Start a session with the LLM picked, or the assistant default when none is. */
+export function useStartSession(graph: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (pick: { connection_id: string; llm: string } | null) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/assistant/sessions", {
+					params: { path: { graph } },
+					body: pick ?? {},
+				}),
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({
+				queryKey: assistantKeys.sessions(graph),
+			}),
+	});
+}
+
+/** Stop a running turn; it ends before its next step. */
+export function stopTurn(graph: string, sessionId: string, n: number) {
+	return unwrap(
+		api.POST(
+			"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop",
+			{
+				params: { path: { graph, session_id: sessionId, n } },
+			},
+		),
+	);
+}
+
+/** Ask a question; yields the turn's events as they arrive. */
+export async function* askTurn(
+	graph: string,
+	sessionId: string,
+	body: TurnIn,
+	signal: AbortSignal,
+): AsyncGenerator<TurnEvent> {
+	const { response, error } = await api.POST(
+		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns",
+		{
+			params: { path: { graph, session_id: sessionId } },
+			body,
+			parseAs: "stream",
+			signal,
+		},
+	);
+	if (error !== undefined) throw error;
+	if (!response.body) return;
+	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+	let buffer = "";
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buffer += value;
+		let end = buffer.indexOf("\n\n");
+		while (end >= 0) {
+			const event = parse(buffer.slice(0, end));
+			buffer = buffer.slice(end + 2);
+			if (event) yield event;
+			end = buffer.indexOf("\n\n");
+		}
+	}
+}
+
+/** One `event: …` / `data: …` frame. */
+function parse(frame: string): TurnEvent | undefined {
+	let name = "";
+	let data = "";
+	for (const line of frame.split("\n")) {
+		if (line.startsWith("event: ")) name = line.slice(7);
+		else if (line.startsWith("data: ")) data += line.slice(6);
+	}
+	if (!name || !data) return undefined;
+	return { event: name, data: JSON.parse(data) } as TurnEvent;
+}

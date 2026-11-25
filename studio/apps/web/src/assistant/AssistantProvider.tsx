@@ -1,0 +1,354 @@
+/**
+ * The assistant's state for the whole app, held above the shell's frame so it
+ * survives moving between pages: whether the panel is open, the session in it,
+ * the context chips, the LLM picked for the next session, and the turn that is
+ * streaming. The open flag is kept per browser; the rest lasts the visit.
+ *
+ *     <AssistantProvider graph={graph}>…</AssistantProvider>
+ *     const assistant = useAssistant();
+ *     assistant.toggle();                                   // ⌘J does the same
+ *     assistant.addChip({ kind: "type", ref: "Air/airport", label: "Air.airport" });
+ *     await assistant.ask("Which airports have no icao?", null);
+ *
+ * A turn is read here, not in the panel, so it keeps streaming when the panel
+ * closes or the page changes. Moving to another Graph starts over.
+ */
+import { useQueryClient } from "@tanstack/react-query";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { type ContextChip, chipId, type PanelTurn } from "./conversation";
+import {
+	type AssistantLlm,
+	askTurn,
+	assistantKeys,
+	type SessionDetail,
+	stopTurn,
+	type ToolCall,
+	type TurnDone,
+	useStartSession,
+} from "./queries";
+
+const OPEN_KEY = "invana.assistant.open";
+
+/** An LLM picked for the next session: its provider and its id. */
+export interface LlmPick {
+	connection_id: string;
+	llm: string;
+}
+
+export interface AssistantState {
+	/** The Graph the assistant reads; none outside a Graph. */
+	graph: string | undefined;
+	open: boolean;
+	setOpen: (open: boolean) => void;
+	toggle: () => void;
+	/** The session shown; null is a new conversation, started on the first question. */
+	sessionId: string | null;
+	openSession: (id: string | null) => void;
+	chips: ContextChip[];
+	addChip: (chip: ContextChip) => void;
+	removeChip: (id: string) => void;
+	/** The LLM for the next session; null is the assistant default. */
+	pick: LlmPick | null;
+	choose: (pick: LlmPick, current: SessionDetail | undefined) => void;
+	/** The turn streaming, or the last one refused, drawn after the saved ones. */
+	live: PanelTurn | null;
+	running: boolean;
+	/** Ask; a new conversation starts with `using`, the LLM the picker shows (null: the default). */
+	ask: (question: string, using: LlmPick | null) => Promise<void>;
+	stop: () => void;
+}
+
+const AssistantContext = createContext<AssistantState | null>(null);
+
+/** The assistant's state; only under `AssistantProvider`. */
+export function useAssistant(): AssistantState {
+	const state = useContext(AssistantContext);
+	if (!state)
+		throw new Error("useAssistant needs an AssistantProvider above it.");
+	return state;
+}
+
+function readOpen(): boolean {
+	try {
+		return localStorage.getItem(OPEN_KEY) === "true";
+	} catch {
+		return false;
+	}
+}
+
+function keepOpen(open: boolean) {
+	try {
+		localStorage.setItem(OPEN_KEY, String(open));
+	} catch {
+		// A private window keeps it for this visit only.
+	}
+}
+
+function isProblem(e: unknown): e is { code: string; detail: string } {
+	return typeof e === "object" && e !== null && "code" in e && "detail" in e;
+}
+
+export function AssistantProvider({
+	graph,
+	children,
+}: {
+	graph: string | undefined;
+	children: ReactNode;
+}) {
+	const queryClient = useQueryClient();
+	const [open, setOpenState] = useState(readOpen);
+	const [sessionId, setSessionId] = useState<string | null>(null);
+	const [chips, setChips] = useState<ContextChip[]>([]);
+	const [pick, setPick] = useState<LlmPick | null>(null);
+	const [live, setLive] = useState<PanelTurn | null>(null);
+	const abort = useRef<AbortController | null>(null);
+	const start = useStartSession(graph ?? "");
+
+	const setOpen = useCallback((next: boolean) => {
+		setOpenState(next);
+		keepOpen(next);
+	}, []);
+	const toggle = useCallback(() => {
+		setOpenState((now) => {
+			keepOpen(!now);
+			return !now;
+		});
+	}, []);
+
+	// ⌘J (Ctrl+J) opens and closes the panel inside a Graph.
+	useEffect(() => {
+		if (!graph) return;
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+				e.preventDefault();
+				toggle();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [graph, toggle]);
+
+	// Another Graph is another conversation.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on the Graph alone
+	useEffect(() => {
+		abort.current?.abort();
+		setSessionId(null);
+		setChips([]);
+		setLive(null);
+	}, [graph]);
+
+	const openSession = useCallback((id: string | null) => {
+		abort.current?.abort();
+		setSessionId(id);
+		setLive(null);
+	}, []);
+
+	const addChip = useCallback(
+		(chip: ContextChip) => {
+			setChips((now) =>
+				now.some((c) => chipId(c) === chipId(chip)) ? now : [...now, chip],
+			);
+			setOpen(true);
+		},
+		[setOpen],
+	);
+	const removeChip = useCallback((id: string) => {
+		setChips((now) => now.filter((c) => chipId(c) !== id));
+	}, []);
+
+	const choose = useCallback(
+		(next: LlmPick, current: SessionDetail | undefined) => {
+			setPick(next);
+			// One LLM per session: another LLM is another conversation.
+			if (
+				current &&
+				(current.connection_id !== next.connection_id ||
+					current.llm !== next.llm)
+			)
+				openSession(null);
+		},
+		[openSession],
+	);
+
+	const running = live?.state === "running";
+
+	const ask = useCallback(
+		async (question: string, using: LlmPick | null) => {
+			if (!graph || running) return;
+			const asked = chips;
+			const base = {
+				question,
+				context: asked,
+				blocks: [],
+				tools: [],
+				took_ms: 0,
+				created_at: new Date().toISOString(),
+			};
+			let id = sessionId;
+			let n = 1;
+			if (id === null) {
+				try {
+					id = (await start.mutateAsync(using)).id;
+				} catch (e) {
+					setLive({
+						...base,
+						n,
+						state: "failed",
+						error: isProblem(e)
+							? e
+							: { code: "unknown", detail: "The session could not start." },
+					});
+					return;
+				}
+				setSessionId(id);
+			} else {
+				const saved = queryClient.getQueryData<SessionDetail>(
+					assistantKeys.session(graph, id),
+				);
+				n = (saved?.turns.at(-1)?.n ?? 0) + 1;
+			}
+			const turn: PanelTurn = { ...base, n, state: "running" };
+			setLive(turn);
+			const controller = new AbortController();
+			abort.current = controller;
+			const tools: ToolCall[] = [];
+			try {
+				for await (const e of askTurn(
+					graph,
+					id,
+					{ question, context: asked.map((c) => ({ ...c })) },
+					controller.signal,
+				)) {
+					if (e.event === "step") {
+						tools.push(e.data);
+						setLive((now) => (now ? { ...now, tools: [...tools] } : now));
+					} else if (e.event === "block") {
+						setLive((now) =>
+							now ? { ...now, blocks: [...now.blocks, e.data] } : now,
+						);
+					} else if (e.event === "done") {
+						const done: TurnDone = e.data;
+						setLive((now) =>
+							now
+								? {
+										...now,
+										n: done.n,
+										state: done.state,
+										blocks: done.blocks,
+										tools: done.tools,
+										tokens_in: done.tokens_in,
+										tokens_out: done.tokens_out,
+										took_ms: done.took_ms,
+									}
+								: now,
+						);
+					} else if (e.event === "error") {
+						setLive((now) =>
+							now ? { ...now, state: "failed", error: e.data } : now,
+						);
+					}
+				}
+			} catch (e) {
+				if (controller.signal.aborted) return;
+				setLive((now) =>
+					now
+						? {
+								...now,
+								state: "failed",
+								error: isProblem(e)
+									? e
+									: { code: "unknown", detail: "The answer stopped arriving." },
+							}
+						: now,
+				);
+				return;
+			}
+			// The saved turn replaces the streamed one once it is read back; a failed one stays, with why.
+			await queryClient.invalidateQueries({
+				queryKey: assistantKeys.all(graph),
+			});
+			setLive((now) =>
+				now && !now.error && now.state !== "running" ? null : now,
+			);
+		},
+		[graph, running, chips, sessionId, start, queryClient],
+	);
+
+	const stop = useCallback(() => {
+		if (!graph || !sessionId || !live || live.state !== "running") return;
+		void stopTurn(graph, sessionId, live.n).catch(() => undefined);
+	}, [graph, sessionId, live]);
+
+	const value = useMemo<AssistantState>(
+		() => ({
+			graph,
+			open: open && !!graph,
+			setOpen,
+			toggle,
+			sessionId,
+			openSession,
+			chips,
+			addChip,
+			removeChip,
+			pick,
+			choose,
+			live,
+			running,
+			ask,
+			stop,
+		}),
+		[
+			graph,
+			open,
+			setOpen,
+			toggle,
+			sessionId,
+			openSession,
+			chips,
+			addChip,
+			removeChip,
+			pick,
+			choose,
+			live,
+			running,
+			ask,
+			stop,
+		],
+	);
+
+	return (
+		<AssistantContext.Provider value={value}>
+			{children}
+		</AssistantContext.Provider>
+	);
+}
+
+/**
+ * The LLM a new session would think with: the one picked, else the default when
+ * it takes tools, else the first that does; the default without tools only
+ * when none does, so the refusal says why.
+ */
+export function nextLlm(
+	llms: AssistantLlm[] | undefined,
+	pick: LlmPick | null,
+): AssistantLlm | undefined {
+	if (!llms?.length) return undefined;
+	if (pick)
+		return llms.find(
+			(l) => l.connection_id === pick.connection_id && l.llm === pick.llm,
+		);
+	return (
+		llms.find((l) => l.default && l.tools) ??
+		llms.find((l) => l.tools) ??
+		llms.find((l) => l.default)
+	);
+}
