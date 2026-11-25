@@ -1,10 +1,11 @@
 /**
  * New World and Edit World, one modal: its name, description, the models it
  * sees and, under each seen model, the node and edge types it hides and, for
- * each type it shows, the property its time, position and region filters read.
+ * each type it shows, the property its time and region filters read.
  * The types listed are the model's active version, the only one a World reads;
- * the engine offers each type's candidates and a suggested pick. The window, box
- * and regions appear once a type has a field for them.
+ * the engine offers each type's candidates and a suggested pick. The window and
+ * regions appear once a type has a field for them; the box reads each node type's
+ * own geo, so it is always offered.
  */
 import {
 	Checkbox,
@@ -47,7 +48,7 @@ const same = (a: Hidden) => (b: Hidden) =>
 	a.model === b.model && a.type === b.type;
 const NONE = "none";
 
-/** The time, position and region choices of one type, as select values and the fields each stands for. */
+/** The time and region choices of one type, as select values and the fields each stands for. */
 function choices(c: FieldCandidates) {
 	const o = c.options;
 	const time: [string, string, WorldField["field"][], string[]][] = (
@@ -62,24 +63,10 @@ function choices(c: FieldCandidates) {
 			["time_start", "time_end"],
 			[start, end],
 		]);
-	const position: [string, string, WorldField["field"][], string[]][] = [];
-	const lats =
-		c.suggested.lat && c.suggested.lon ? [c.suggested.lat] : (o.lat ?? []);
-	const lons =
-		c.suggested.lat && c.suggested.lon ? [c.suggested.lon] : (o.lon ?? []);
-	for (const lat of lats)
-		for (const lon of lons)
-			if (lat !== lon)
-				position.push([
-					`pair:${lat}:${lon}`,
-					`${lat}, ${lon}`,
-					["lat", "lon"],
-					[lat, lon],
-				]);
 	const region: [string, string, WorldField["field"][], string[]][] = (
 		o.region ?? []
 	).map((p) => [`region:${p}`, p, ["region"], [p]]);
-	return { time, position, region };
+	return { time, region };
 }
 
 function FieldRow({
@@ -118,11 +105,11 @@ function FieldRow({
 	};
 	const id = `fields-${c.model}-${c.type}`;
 	return (
-		<div className="grid grid-cols-[1fr_repeat(3,8.5rem)] items-center gap-2 text-sm">
+		<div className="grid grid-cols-[1fr_repeat(2,8.5rem)] items-center gap-2 text-sm">
 			<span id={id} className="truncate">
 				{c.type} <span className="text-muted-foreground">{c.kind} type</span>
 			</span>
-			{(["time", "position", "region"] as const).map((group) => (
+			{(["time", "region"] as const).map((group) => (
 				<Select
 					key={group}
 					value={current(group)}
@@ -220,7 +207,7 @@ export function WorldDialog({
 					: null,
 			window_to:
 				has("time", "time_start") && windowTo ? `${windowTo}T23:59:59Z` : null,
-			bbox: has("lat") && bbox.every((v) => v.trim() !== "") ? box : null,
+			bbox: bbox.every((v) => v.trim() !== "") ? box : null,
 			regions: has("region")
 				? regions
 						.split(",")
@@ -371,77 +358,76 @@ export function WorldDialog({
 						})}
 					</fieldset>
 
-					{(has("time", "time_start") || has("lat") || has("region")) && (
-						<div className="grid gap-3 rounded-control border p-3">
-							{has("time", "time_start") && (
-								<div className="grid grid-cols-2 gap-3">
-									<div className="grid gap-1.5">
-										<Label htmlFor="world-from">Window from</Label>
-										<Input
-											id="world-from"
-											type="date"
-											value={windowFrom}
-											onChange={(e) => setWindowFrom(e.target.value)}
-										/>
-									</div>
-									<div className="grid gap-1.5">
-										<Label htmlFor="world-to">Window to</Label>
-										<Input
-											id="world-to"
-											type="date"
-											value={windowTo}
-											onChange={(e) => setWindowTo(e.target.value)}
-										/>
-									</div>
-								</div>
-							)}
-							{has("lat") && (
-								<div className="grid grid-cols-4 gap-2">
-									{["South", "West", "North", "East"].map((edge, i) => (
-										<div key={edge} className="grid gap-1.5">
-											<Label htmlFor={`world-${edge}`}>{edge}</Label>
-											<Input
-												id={`world-${edge}`}
-												type="number"
-												step="any"
-												value={bbox[i]}
-												onChange={(e) =>
-													setBbox((now) =>
-														now.map((v, j) => (j === i ? e.target.value : v)),
-													)
-												}
-											/>
-										</div>
-									))}
-								</div>
-							)}
-							{has("region") && (
+					<div className="grid gap-3 rounded-control border p-3">
+						{has("time", "time_start") && (
+							<div className="grid grid-cols-2 gap-3">
 								<div className="grid gap-1.5">
-									<Label htmlFor="world-regions">Regions</Label>
+									<Label htmlFor="world-from">Window from</Label>
 									<Input
-										id="world-regions"
-										value={regions}
-										onChange={(e) => setRegions(e.target.value)}
-										placeholder="GB, IE"
+										id="world-from"
+										type="date"
+										value={windowFrom}
+										onChange={(e) => setWindowFrom(e.target.value)}
 									/>
 								</div>
-							)}
-							<div className="flex items-center gap-2 text-sm">
-								<Switch
-									id="world-missing"
-									checked={includeMissing}
-									onCheckedChange={setIncludeMissing}
-								/>
-								<Label htmlFor="world-missing">
-									Keep items with no value in a filtered field
-								</Label>
+								<div className="grid gap-1.5">
+									<Label htmlFor="world-to">Window to</Label>
+									<Input
+										id="world-to"
+										type="date"
+										value={windowTo}
+										onChange={(e) => setWindowTo(e.target.value)}
+									/>
+								</div>
 							</div>
-							<p className="text-muted-foreground text-sm">
-								The window is in UTC and covers whole days. A type with no field
-								is not filtered.
-							</p>
+						)}
+
+						<div className="grid grid-cols-4 gap-2">
+							{["South", "West", "North", "East"].map((edge, i) => (
+								<div key={edge} className="grid gap-1.5">
+									<Label htmlFor={`world-${edge}`}>{edge}</Label>
+									<Input
+										id={`world-${edge}`}
+										type="number"
+										step="any"
+										value={bbox[i]}
+										onChange={(e) =>
+											setBbox((now) =>
+												now.map((v, j) => (j === i ? e.target.value : v)),
+											)
+										}
+									/>
+								</div>
+							))}
 						</div>
-					)}
+
+						{has("region") && (
+							<div className="grid gap-1.5">
+								<Label htmlFor="world-regions">Regions</Label>
+								<Input
+									id="world-regions"
+									value={regions}
+									onChange={(e) => setRegions(e.target.value)}
+									placeholder="GB, IE"
+								/>
+							</div>
+						)}
+						<div className="flex items-center gap-2 text-sm">
+							<Switch
+								id="world-missing"
+								checked={includeMissing}
+								onCheckedChange={setIncludeMissing}
+							/>
+							<Label htmlFor="world-missing">
+								Keep items with no value in a filtered field
+							</Label>
+						</div>
+						<p className="text-muted-foreground text-sm">
+							The window is in UTC and covers whole days. A type with no field
+							is not filtered. The box reads each node type's geo, set on the
+							type; a type without one is not filtered by it.
+						</p>
+					</div>
 
 					{edit.error && (
 						<p role="alert" className="text-destructive text-sm">

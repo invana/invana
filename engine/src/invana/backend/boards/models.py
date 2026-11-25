@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from invana.backend.boards.spec import SPEC_VERSION, BoardSpec
 from invana.backend.boards.story import STORY_VERSION
 from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.ontology.models.base import Geo
 from invana.backend.ontology.queryplan.aggregate import AggregateRow
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
 
@@ -116,6 +117,8 @@ class PanelRead(BaseModel):
     rows: list[AggregateRow] = []  # an aggregate's
     groups: int | None = None  # an aggregate's groups before its limit
     refs: list[RefRead] = []  # a narrative's
+    geo: dict[str, Geo] = {}  # a map's: each node type it answers, by Model.type, and the properties that place it
+    unplaced: int | None = None  # a map's nodes without both values, left off it
     issue: PanelIssue | None = None
 
 
@@ -152,3 +155,4 @@ class BoardRead(BaseModel):
     stale_at: datetime  # read_at plus 15 minutes
     panels: list[PanelRead]
     story: StoryRead | None = None  # when the whole board is read and has a story
+    map_basemap: str | None = None  # when the board has a map: themed, none, or a MapLibre style URL

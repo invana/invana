@@ -36,7 +36,7 @@ from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
-from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
+from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective
 from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
@@ -68,6 +68,7 @@ from invana.backend.ontology.models.store import (
     update_node_type,
     version_content,
 )
+from invana.backend.ontology.models.validate import suggest_geo
 from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
@@ -150,6 +151,9 @@ class NodeTypeOut(BaseModel):
     iri: str | None  # the ontology class an import read it from
     extends: str | None  # the parent's name
     abstract: bool
+    geo: Geo | None  # its own, else its nearest ancestor's
+    geo_from: str | None  # the ancestor geo is inherited from
+    geo_suggested: Geo | None  # a likely pair, when it has no geo
     properties: list[Property]
     inherited: list[InheritedOut]
 
@@ -329,6 +333,9 @@ def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]
             iri=t.iri,
             extends=names.get(t.extends) if t.extends else None,
             abstract=t.abstract,
+            geo=types[t.key].geo,
+            geo_from=types[t.key].geo_from,
+            geo_suggested=suggest_geo(types[t.key].properties) if types[t.key].geo is None else None,
             properties=t.properties,
             inherited=[InheritedOut(source=i.source, property=i.property) for i in types[t.key].inherited],
         )

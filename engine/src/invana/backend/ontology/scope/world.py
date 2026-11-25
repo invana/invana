@@ -50,7 +50,7 @@ class World(HasId, HasTimestamps, Base):
     description: Mapped[str] = mapped_column(default="")
     window_from: Mapped[datetime | None]  # UTC; time fields on or after
     window_to: Mapped[datetime | None]  # UTC; time fields on or before
-    bbox: Mapped[list[float] | None] = mapped_column(ARRAY(Float))  # south, west, north, east; lat/lon fields inside
+    bbox: Mapped[list[float] | None] = mapped_column(ARRAY(Float))  # south, west, north, east; node types' geo inside
     regions: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=text("'{}'"))
     include_missing: Mapped[bool] = mapped_column(default=False, server_default=text("false"))  # absent values pass
 

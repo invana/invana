@@ -35,7 +35,7 @@ import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import { type Property, useDraft, useDraftCheck, useModel } from "./queries";
-import { InheritedProperties, TypeKind } from "./TypeKind";
+import { InheritedProperties, TypeGeo, TypeKind } from "./TypeKind";
 
 function RenameDialog({
 	open,
@@ -260,6 +260,13 @@ export function TypePage() {
 				)}
 				<TypeKind
 					model={m}
+					node={node}
+					editable={editable}
+					onChange={(body) =>
+						draft.mutate({ op: "change-node", key: node.key, body })
+					}
+				/>
+				<TypeGeo
 					node={node}
 					editable={editable}
 					onChange={(body) =>

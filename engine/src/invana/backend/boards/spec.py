@@ -20,12 +20,12 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.queryplan.ir import Aggregate, GroupBy, Measure, Order, QueryPlan
-from invana.backend.ontology.queryplan.validator import validate, validate_aggregate
+from invana.backend.ontology.queryplan.validator import Resolved, validate, validate_aggregate
 from invana.backend.ontology.scope.world import World
 
 SPEC_VERSION = 1
 MAX_PANELS = 12
-PLAN_KINDS = ("canvas", "table", "record")  # the kinds read from a plan source
+PLAN_KINDS = ("canvas", "table", "record", "map")  # the kinds read from a plan source
 AGGREGATE_KINDS = ("metric", "ranked", "bars", "timeseries")  # the kinds read from an aggregate source
 KINDS = (*PLAN_KINDS, *AGGREGATE_KINDS, "narrative")
 REFERENCE = re.compile(r"\{([a-z0-9][a-z0-9_-]*)(?:#(\d+))?\.([a-z0-9_-]+)\}")  # {panel#n.measure}
@@ -62,7 +62,7 @@ class Panel(BaseModel):
     """One view on a board, filled from its source."""
 
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=40)  # unique on the board
-    kind: str  # canvas, table, record, metric, ranked, bars, timeseries, narrative
+    kind: str  # canvas, table, record, map, metric, ranked, bars, timeseries, narrative
     title: str = ""
     source: Source | None = None  # none for a narrative
     options: dict[str, Any] = {}  # by kind: a narrative's text
@@ -283,8 +283,23 @@ async def check_spec(
             _, found = await validate_aggregate(session, graph, panel.source.aggregate(name), principal)
             at = f"{_where(spec, panel.id)}.source"
         else:
-            _, found = await validate(session, graph, panel.source.plan.model_copy(update={"world": name}), principal)
+            resolved, found = await validate(
+                session, graph, panel.source.plan.model_copy(update={"world": name}), principal
+            )
+            if panel.kind == "map" and resolved is not None:
+                issues += _unplaced(resolved, f"{_where(spec, panel.id)}.source")
         issues += [BoardIssue(code=i.code, where=f"{at}.{i.where}", message=i.message) for i in found]
+    return issues
+
+
+def _unplaced(resolved: Resolved, at: str) -> list[BoardIssue]:
+    """A map's plan answers only types that declare ``geo``; each that does not is named."""
+    issues = []
+    for name in resolved.node_types:
+        scoped = resolved.scope.nodes.get(name)
+        if scoped is not None and scoped.geo is None:
+            message = f"A map places nodes by their type's geo, and {name} declares none; draw it on a canvas or table."
+            issues.append(BoardIssue(code="board.bad_source", where=at, message=message))
     return issues
 
 

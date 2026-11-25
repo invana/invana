@@ -1,7 +1,8 @@
-"""A World's time and geo fields: which property of each type its window, box and regions read.
+"""A World's time and region fields: which property of each type its window and regions read.
 
 A World picks them per seen node or edge type, so one type may be filtered on
-``opened`` in one World and ``inspected`` in another. The engine checks every
+``opened`` in one World and ``inspected`` in another. Its box reads no field: it
+reads each node type's own ``geo``. The engine checks every
 pick against the active versions and the guardrails, and suggests candidates by
 range and name; nothing is set until someone picks it::
 
@@ -29,8 +30,6 @@ class FieldKind(StrEnum):
     TIME = "time"  # an event or a reading: inside the window
     TIME_START = "time_start"  # a period's start: on or before the window's end
     TIME_END = "time_end"  # a period's end: on or after the window's start
-    LAT = "lat"
-    LON = "lon"
     REGION = "region"
 
 
@@ -38,19 +37,15 @@ FIELD_RANGES = {
     FieldKind.TIME: {Range.DATE, Range.DATETIME},
     FieldKind.TIME_START: {Range.DATE, Range.DATETIME},
     FieldKind.TIME_END: {Range.DATE, Range.DATETIME},
-    FieldKind.LAT: {Range.FLOAT, Range.INT},
-    FieldKind.LON: {Range.FLOAT, Range.INT},
     FieldKind.REGION: {Range.STRING, Range.ENUM},
 }
 LIKELY = {  # names a pick is suggested from, best first
     FieldKind.TIME: ("timestamp", "time", "at", "date", "created_at", "occurred_at"),
     FieldKind.TIME_START: ("valid_from", "start", "starts_at", "from", "opened"),
     FieldKind.TIME_END: ("valid_to", "end", "ends_at", "to", "closed"),
-    FieldKind.LAT: ("lat", "latitude"),
-    FieldKind.LON: ("lon", "lng", "long", "longitude"),
     FieldKind.REGION: ("region", "country", "country_code", "iso_country"),
 }
-PAIRS = ((FieldKind.TIME_START, FieldKind.TIME_END), (FieldKind.LAT, FieldKind.LON))
+PAIRS = ((FieldKind.TIME_START, FieldKind.TIME_END),)
 
 
 class WorldField(Base):

@@ -1,0 +1,5 @@
+---
+"invana": minor
+---
+
+A board can hold a map. A node type now says where its nodes are with `geo`, the two numeric properties that hold its latitude and longitude, set on the type's page (with the engine's suggested pair), proposed by the assistant in Model, inherited by subtypes and carried in LinkML; the AirRoutes starter declares it on `airport`. A map panel places a plan's nodes by their type's `geo`, draws the edges between them as arcs, says how many nodes have no position, and lies over a basemap that follows the theme, light or dark, tinted with its palette (`INVANA_MAP_BASEMAP`: `themed` by default, `none` for a plain background with no outside request, or a style URL). A map of a type without `geo` is refused before anything is read (`board.bad_source`), and one whose `geo` is masked or never leaves in the World it is read in is refused on its panel (`plan.guarded`). A World's box now filters each node type by its `geo`, so a World no longer picks a latitude and longitude field per type; a type whose `geo` never leaves is left unfiltered. Studio draws a panel kind it does not know as one that says so, instead of a blank.

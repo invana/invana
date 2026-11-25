@@ -9284,6 +9284,17 @@
 								"type": "null"
 							}
 						]
+					},
+					"map_basemap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Map Basemap"
 					}
 				},
 				"type": "object",
@@ -10847,7 +10858,7 @@
 			},
 			"FieldKind": {
 				"type": "string",
-				"enum": ["time", "time_start", "time_end", "lat", "lon", "region"],
+				"enum": ["time", "time_start", "time_end", "region"],
 				"title": "FieldKind",
 				"description": "What a World's filter reads a property as."
 			},
@@ -11117,6 +11128,35 @@
 				"required": ["llm", "text", "tokens_in", "tokens_out", "stop"],
 				"title": "Generated",
 				"description": "An LLM's answer and the tokens it took."
+			},
+			"Geo": {
+				"properties": {
+					"lat": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Lat"
+					},
+					"lon": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Lon"
+					}
+				},
+				"type": "object",
+				"title": "Geo",
+				"description": "Where a node type's nodes are: the names of its latitude and longitude properties."
 			},
 			"GlobalModelOut": {
 				"properties": {
@@ -13150,6 +13190,16 @@
 						"title": "Abstract",
 						"default": false
 					},
+					"geo": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Geo"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -13209,6 +13259,37 @@
 						"type": "boolean",
 						"title": "Abstract"
 					},
+					"geo": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Geo"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"geo_from": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Geo From"
+					},
+					"geo_suggested": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Geo"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -13233,6 +13314,9 @@
 					"iri",
 					"extends",
 					"abstract",
+					"geo",
+					"geo_from",
+					"geo_suggested",
 					"properties",
 					"inherited"
 				],
@@ -13307,6 +13391,16 @@
 							}
 						],
 						"title": "Abstract"
+					},
+					"geo": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Geo"
+							},
+							{
+								"type": "null"
+							}
+						]
 					},
 					"properties": {
 						"anyOf": [
@@ -13554,6 +13648,25 @@
 						"type": "array",
 						"title": "Refs",
 						"default": []
+					},
+					"geo": {
+						"additionalProperties": {
+							"$ref": "#/components/schemas/Geo"
+						},
+						"type": "object",
+						"title": "Geo",
+						"default": {}
+					},
+					"unplaced": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Unplaced"
 					},
 					"issue": {
 						"anyOf": [

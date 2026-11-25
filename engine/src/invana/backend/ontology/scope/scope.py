@@ -31,8 +31,8 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, ScopeRule, Subgraph
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldInvalid
-from invana.backend.ontology.models.base import Property, Range
-from invana.backend.ontology.models.hierarchy import ancestors
+from invana.backend.ontology.models.base import Content, NodeTypeShape, Property, Range
+from invana.backend.ontology.models.hierarchy import ancestors, geo_of
 from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.fields import FieldKind, WorldField
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule, guarded
@@ -76,6 +76,7 @@ class ScopedType:
     db: str  # the label or relationship type
     properties: list[Property]
     fields: dict[FieldKind, Property] = field(default_factory=dict)
+    geo: tuple[Property, Property] | None = None  # the latitude and longitude its type's geo names
 
 
 def _bound(at: datetime, prop: Property) -> tuple[str, list[Any]]:
@@ -103,6 +104,11 @@ class WorldScope:
                 f"World {self.world.name} filters on {', '.join(self.broken)}, which the active versions no longer "
                 "have; pick its fields again."
             )
+
+    def geo_guarded(self, t: ScopedType, *rules: GuardrailRule) -> bool:
+        """Whether a ``geo`` property of ``t`` carries one of ``rules`` (any guardrail when none are named)."""
+        found = {self.guarded.rule(t.name, p.name) for p in t.geo or ()}
+        return bool(found & set(rules)) if rules else bool(found - {None})
 
     def _filters(self, t: ScopedType) -> list[MatchFilter]:
         w = self.world
@@ -133,15 +139,16 @@ class WorldScope:
             add(f[FieldKind.TIME_START], "lte", *_bound(w.window_to, f[FieldKind.TIME_START]))
         if FieldKind.TIME_END in f and w.window_from:
             add(f[FieldKind.TIME_END], "gte", *_bound(w.window_from, f[FieldKind.TIME_END]))
-        if FieldKind.LAT in f and w.bbox:
+        if t.geo and w.bbox and not self.geo_guarded(t, GuardrailRule.NEVER_LEAVES):
+            lat, lon = t.geo  # a geo that never leaves is not filtered on: that would tell its value
             south, west, north, east = w.bbox
-            add(f[FieldKind.LAT], "gte", south)
-            add(f[FieldKind.LAT], "lte", north)
+            add(lat, "gte", south)
+            add(lat, "lte", north)
             if west <= east:
-                add(f[FieldKind.LON], "gte", west)
-                add(f[FieldKind.LON], "lte", east)
+                add(lon, "gte", west)
+                add(lon, "lte", east)
             else:  # across the antimeridian
-                add(f[FieldKind.LON], "outside", [east, west])
+                add(lon, "outside", [east, west])
         if FieldKind.REGION in f and w.regions:
             add(f[FieldKind.REGION], "in", list(w.regions))
         return found
@@ -225,6 +232,16 @@ def _fields(
     return found
 
 
+def _geo(content: Content, shape: NodeTypeShape) -> tuple[Property, Property] | None:
+    """The latitude and longitude properties a node type's ``geo`` (own or inherited) names, if both are there."""
+    geo = geo_of(content, shape)
+    if geo is None:
+        return None
+    props = {p.name: p for t in (*reversed(ancestors(content, shape)), shape) for p in t.properties}
+    lat, lon = props.get(geo.lat or ""), props.get(geo.lon or "")
+    return (lat, lon) if lat and lon else None
+
+
 async def world_scope(session: AsyncSession, graph: Graph, name: str | None, principal: Principal) -> WorldScope:
     """The Scope of World ``name`` (the default World when none) in ``graph``; ``WorldDenied`` unless granted."""
     world, view = await world_lens(session, graph, name)
@@ -245,6 +262,7 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
                 lineage = [shape.key]
                 if kind == "node":
                     lineage += [a.key for a in ancestors(content, shape)]  # type: ignore[arg-type]
+                    t.geo = _geo(content, shape)  # type: ignore[arg-type]
                 t.fields = _fields(rows, model.id, lineage, t, broken)
                 (nodes if kind == "node" else edges)[name_] = t
     for stitch in view.stitches:

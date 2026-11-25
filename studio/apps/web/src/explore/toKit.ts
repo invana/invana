@@ -109,6 +109,13 @@ function table(r: PanelRead | undefined): Record<string, unknown> {
 	};
 }
 
+/** The map panel's basemap from the engine's `map_basemap`: a URL is a style, still tinted with the theme. */
+function basemapOf(setting: string | null | undefined) {
+	if (setting === "none") return { basemap: "none" };
+	if (!setting || setting === "themed") return { basemap: "themed" };
+	return { basemap: "themed", styleUrl: setting };
+}
+
 /** A table's rows lit: the engine's record ids as the positions the table draws them at. */
 function highlightRows(r: PanelRead | undefined, lit: string[]) {
 	if (!r || !lit.length) return {};
@@ -386,7 +393,29 @@ function kitPanel(
 				kind: "record",
 				options: record(r),
 			} as PanelSpec<Kinds>;
-		default:
+		case "map": {
+			const left = r?.unplaced ?? 0;
+			return {
+				...base,
+				kind: "map",
+				flush: true,
+				grow: 2,
+				options: {
+					dataRef: canvasRef(board.id, p.id),
+					canvasId: canvasRef(board.id, p.id),
+					geo: r?.geo ?? {},
+					// The engine's setting: themed (follows the theme), none, or a style URL.
+					...basemapOf(ctx.read?.map_basemap),
+					styling: styling(r, ctx),
+					...(left
+						? {
+								note: `${left.toLocaleString()} ${left === 1 ? "has" : "have"} no position`,
+							}
+						: {}),
+				},
+			} as PanelSpec<Kinds>;
+		}
+		case "narrative":
 			return {
 				...base,
 				kind: "narrative",
@@ -396,6 +425,15 @@ function kitPanel(
 					panels,
 					ctx.read,
 				),
+			} as PanelSpec<Kinds>;
+		default:
+			return {
+				...base,
+				kind: "cannot",
+				options: {
+					reason: `Studio cannot draw a ${p.kind} panel yet.`,
+					remedy: "Ask the assistant for another kind of panel.",
+				},
 			} as PanelSpec<Kinds>;
 	}
 }
@@ -453,9 +491,10 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 		},
 		rows: board.spec.rows.map(
 			(row): RowSpec<Kinds> => ({
-				// A canvas has no height of its own: its row fills, unless the spec gave it one.
+				// A canvas or map has no height of its own, so its row always fills: the
+				// board's leftover height, or the row's own when the spec gave it one.
 				...(row.fill ||
-				(!row.height && row.panels.some((p) => p.kind === "canvas"))
+				row.panels.some((p) => p.kind === "canvas" || p.kind === "map")
 					? { fill: true }
 					: {}),
 				...(row.height ? { height: row.height } : {}),

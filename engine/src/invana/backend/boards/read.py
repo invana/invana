@@ -11,6 +11,7 @@ every time; Studio only formats them::
 
 import uuid
 from datetime import timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,14 +23,18 @@ from invana.backend.boards.models import BoardRead, LitRead, PanelIssue, PanelRe
 from invana.backend.boards.spec import REFERENCE, AggregateSource, BoardIssue, BoardSpec, board_invalid
 from invana.backend.boards.story import Story
 from invana.backend.connectors.guard import Guarded
+from invana.backend.core.config import get_settings
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.errors import PlanInvalid
+from invana.backend.ontology.errors import PlanInvalid, plan_invalid
+from invana.backend.ontology.models.base import Geo
 from invana.backend.ontology.queryplan.aggregate import run_aggregate
 from invana.backend.ontology.queryplan.log import Caller, CallerKind
 from invana.backend.ontology.queryplan.run import run_plan
 from invana.backend.ontology.scope.access import require_world
+from invana.backend.ontology.scope.guardrails import GuardrailRule
+from invana.backend.ontology.scope.scope import PlanNode, WorldScope, world_scope
 
 STALE_AFTER = timedelta(minutes=15)
 
@@ -76,6 +81,28 @@ def _read_story(story: Story, reads: dict[str, PanelRead]) -> StoryRead:
         gone = bool(rows) and not lit.ids if lit else False
         steps.append(StepRead(step=step.id, refs=_refs(step.caption, reads), lit=lit, status="gone" if gone else "ok"))
     return StoryRead(title=story.title, steps=steps)
+
+
+def _placed(ws: WorldScope, nodes: list[PlanNode], run_id: str) -> dict[str, Any]:
+    """A map's placing: each type's ``geo`` and how many nodes lack a value; a guarded ``geo`` refuses the panel."""
+    geo: dict[str, Geo] = {}
+    for type_name in sorted({n.type for n in nodes}):
+        t = ws.nodes.get(type_name)
+        if t is None or t.geo is None:
+            continue
+        if ws.geo_guarded(t, GuardrailRule.MASKED, GuardrailRule.NEVER_LEAVES):
+            refused = plan_invalid("plan.guarded", f"{type_name}'s position is guarded here, so a map cannot place it.")
+            refused.extra["run_id"] = run_id
+            raise refused
+        geo[type_name] = Geo(lat=t.geo[0].name, lon=t.geo[1].name)
+    unplaced = sum(
+        1
+        for n in nodes
+        if n.type not in geo
+        or n.properties.get(geo[n.type].lat or "") is None
+        or n.properties.get(geo[n.type].lon or "") is None
+    )
+    return {"geo": geo, "unplaced": unplaced}
 
 
 async def read_board(
@@ -125,6 +152,8 @@ async def read_board(
                 plan = panel.source.plan.model_copy(update={"world": name})
                 found = await run_plan(session, graph, connector, plan, principal, caller=caller)
                 shown = {"nodes": found.nodes, "edges": found.edges}
+                if panel.kind == "map":
+                    shown |= _placed(await world_scope(session, graph, name, principal), found.nodes, found.run_id)
         except InvanaError as error:
             ask = await _admins(session) if ask is None else ask
             reads[panel.id] = PanelRead(
@@ -157,8 +186,15 @@ async def read_board(
             refs=_refs(str(narrative.options.get("text", "")), reads),
         )
     done = [reads[p.id] for p in spec.panels() if p.id in reads]
+    mapped = any(p.kind == "map" for p in spec.panels())
     read_at = min((r.read_at for r in done), default=utcnow())
     told = _read_story(Story.model_validate(board.story), reads) if board.story and not panels else None
     return BoardRead(
-        board=board.id, world=ref, read_at=read_at, stale_at=read_at + STALE_AFTER, panels=done, story=told
+        board=board.id,
+        world=ref,
+        read_at=read_at,
+        stale_at=read_at + STALE_AFTER,
+        panels=done,
+        story=told,
+        map_basemap=get_settings().map_basemap if mapped else None,
     )

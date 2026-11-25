@@ -2679,6 +2679,8 @@ export interface components {
 			/** Panels */
 			panels: components["schemas"]["PanelRead"][];
 			story?: components["schemas"]["StoryRead"] | null;
+			/** Map Basemap */
+			map_basemap?: string | null;
 		};
 		/**
 		 * BoardSpec
@@ -3378,7 +3380,7 @@ export interface components {
 		 * @description What a World's filter reads a property as.
 		 * @enum {string}
 		 */
-		FieldKind: "time" | "time_start" | "time_end" | "lat" | "lon" | "region";
+		FieldKind: "time" | "time_start" | "time_end" | "region";
 		/**
 		 * FieldOut
 		 * @description A field as set, and whether its property is still on the type's active version.
@@ -3526,6 +3528,16 @@ export interface components {
 			/** Tokens Out */
 			tokens_out: number;
 			stop: components["schemas"]["Stop"];
+		};
+		/**
+		 * Geo
+		 * @description Where a node type's nodes are: the names of its latitude and longitude properties.
+		 */
+		Geo: {
+			/** Lat */
+			lat?: string | null;
+			/** Lon */
+			lon?: string | null;
 		};
 		/**
 		 * GlobalModelOut
@@ -4483,6 +4495,7 @@ export interface components {
 			 * @default false
 			 */
 			abstract: boolean;
+			geo?: components["schemas"]["Geo"] | null;
 			/**
 			 * Properties
 			 * @default []
@@ -4511,6 +4524,10 @@ export interface components {
 			extends: string | null;
 			/** Abstract */
 			abstract: boolean;
+			geo: components["schemas"]["Geo"] | null;
+			/** Geo From */
+			geo_from: string | null;
+			geo_suggested: components["schemas"]["Geo"] | null;
 			/** Properties */
 			properties: components["schemas"]["Property"][];
 			/** Inherited */
@@ -4533,6 +4550,7 @@ export interface components {
 			extends?: string | null;
 			/** Abstract */
 			abstract?: boolean | null;
+			geo?: components["schemas"]["Geo"] | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
 		};
@@ -4670,6 +4688,15 @@ export interface components {
 			 * @default []
 			 */
 			refs: components["schemas"]["RefRead"][];
+			/**
+			 * Geo
+			 * @default {}
+			 */
+			geo: {
+				[key: string]: components["schemas"]["Geo"];
+			};
+			/** Unplaced */
+			unplaced?: number | null;
 			issue?: components["schemas"]["PanelIssue"] | null;
 		};
 		/**

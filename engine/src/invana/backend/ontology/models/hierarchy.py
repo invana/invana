@@ -19,7 +19,7 @@ where it breaks, and validation names it::
 import uuid
 from dataclasses import dataclass
 
-from invana.backend.ontology.models.base import Content, NodeTypeShape, Property
+from invana.backend.ontology.models.base import Content, Geo, NodeTypeShape, Property
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,18 @@ class EffectiveType:
     ancestors: tuple[NodeTypeShape, ...]  # parent first
     inherited: tuple[Inherited, ...]  # topmost ancestor's first
     descendants: tuple[NodeTypeShape, ...]
+
+    @property
+    def geo(self) -> Geo | None:
+        """The type's own ``geo``, else its nearest ancestor's."""
+        return next((t.geo for t in (self.shape, *self.ancestors) if t.geo is not None), None)
+
+    @property
+    def geo_from(self) -> str | None:
+        """The ancestor ``geo`` is inherited from; ``None`` when the type declares its own, or has none."""
+        if self.shape.geo is not None:
+            return None
+        return next((a.name for a in self.ancestors if a.geo is not None), None)
 
     @property
     def properties(self) -> list[Property]:
@@ -64,6 +76,11 @@ def ancestors(content: Content, shape: NodeTypeShape) -> list[NodeTypeShape]:
         seen.add(key)
         key = parent.extends
     return found
+
+
+def geo_of(content: Content, shape: NodeTypeShape) -> Geo | None:
+    """``shape``'s own ``geo``, else its nearest ancestor's; from ``extends`` alone, so a flat view gives the same."""
+    return next((t.geo for t in (shape, *ancestors(content, shape)) if t.geo is not None), None)
 
 
 def in_cycle(content: Content, shape: NodeTypeShape) -> bool:

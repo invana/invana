@@ -507,3 +507,80 @@ test.describe("the assistant", () => {
 		await expect(page.getByText("Added", { exact: true })).toBeVisible();
 	});
 });
+
+test("a map panel draws the airports on a basemap and refuses a type with no position", async ({
+	page,
+}) => {
+	test.setTimeout(3 * 60_000);
+	const shots =
+		"/private/tmp/claude-501/-Users-ravi-merugu-Projects-invana-invana/e59a6c02-f7dd-4b24-aeed-0ab2b7936955/scratchpad";
+	const airport = "AirRoutes.airport";
+	const mapPanel = (id: string, type: string) => ({
+		id,
+		kind: "map",
+		title: "airports map",
+		source: { kind: "plan", plan: { start: { type }, limit: 50 } },
+	});
+	const spec = (title: string, type: string) => ({
+		title,
+		world: "default",
+		spec: { version: 1, rows: [{ panels: [mapPanel("airports-map", type)] }] },
+	});
+
+	const made = await ok(
+		api.post(`/api/graphs/${GRAPH}/boards`, {
+			data: spec("e2e map", airport),
+		}),
+	);
+	boards.push(made.id);
+	const read = await ok(
+		api.post(`/api/graphs/${GRAPH}/boards/${made.id}/read`),
+	);
+	const read0 = read.panels[0];
+	expect(read0.status, JSON.stringify(read0).slice(0, 400)).toBe("ok");
+	expect(Object.keys(read0.geo)).toContain(airport);
+	expect(read0.nodes.length).toBeGreaterThan(0);
+	expect(read.map_basemap).toBe("themed");
+
+	// A type with no geo is refused at create and no board is kept.
+	const bare = counts.find(
+		(c) =>
+			c.model === "AirRoutes" &&
+			["country", "continent", "airline"].includes(c.type),
+	);
+	expect(bare, "a node type with no position").toBeTruthy();
+	const listed = await boardIds();
+	const refused = await api.post(`/api/graphs/${GRAPH}/boards`, {
+		data: spec("e2e no geo", `AirRoutes.${bare?.type}`),
+	});
+	expect(refused.status()).toBe(422);
+	expect(await refused.text()).toContain("board.bad_source");
+	expect(await boardIds()).toEqual(listed);
+
+	const errors: string[] = [];
+	page.on("console", (m) => {
+		if (m.type() === "error") errors.push(`console: ${m.text()}`);
+	});
+	page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore/boards/${made.id}?world=default`);
+	const title = page.getByText("airports map", { exact: true }).first();
+	await expect(title).toBeVisible();
+	const card = page
+		.locator("[data-focusable]")
+		.filter({ hasText: "airports map" })
+		.first();
+	const scope = (await card.count()) ? card : page.locator("main");
+	const canvas = scope.locator("canvas").first();
+	await expect(canvas).toBeVisible();
+	const box = await canvas.boundingBox();
+	expect(box?.width ?? 0).toBeGreaterThan(0);
+	expect(box?.height ?? 0).toBeGreaterThan(0);
+	await expect(scope.getByText(/Studio cannot draw/)).toHaveCount(0);
+	await expect(page.getByText(/Studio cannot draw/)).toHaveCount(0);
+	await page.waitForTimeout(3000);
+	await page.screenshot({ path: `${shots}/ex10-map.png`, fullPage: true });
+	await scope.screenshot({ path: `${shots}/ex10-map-panel.png` });
+	expect(errors.filter((e) => e.startsWith("pageerror"))).toEqual([]);
+});

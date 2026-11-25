@@ -46,6 +46,8 @@ def _describe_type(t: NodeTypeShape | EdgeTypeShape, content: Content) -> str:
     if isinstance(t, NodeTypeShape):
         parent = content.node_type(t.extends) if t.extends else None
         head = "abstract" if t.abstract else f"label {t.db_label}"
+        if t.geo is not None:
+            head += f" · geo {t.geo.lat}, {t.geo.lon}"
         return f"{head} · extends {parent.name if parent else '?'}" if t.extends else head
     source, target = content.node_type(t.source_key), content.node_type(t.target_key)
     ends = f"{source.name if source else '?'} → {target.name if target else '?'}"

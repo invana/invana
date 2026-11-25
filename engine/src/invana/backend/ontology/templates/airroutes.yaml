@@ -9,6 +9,8 @@ default_range: string
 classes:
   airport:
     description: An airport, keyed by its IATA code.
+    annotations:
+      invana_geo: lat,lon
     attributes:
       code:
         range: string

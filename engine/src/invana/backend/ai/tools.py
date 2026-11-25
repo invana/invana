@@ -46,7 +46,7 @@ from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.diff import diff
-from invana.backend.ontology.models.hierarchy import Inherited, effective
+from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
 from invana.backend.ontology.stitches import StitchState, list_stitches
 
@@ -98,6 +98,8 @@ def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) 
         out["extends"] = parent.name
     if t.abstract:
         out["abstract"] = True
+    if (geo := geo_of(content, t)) is not None:
+        out["geo"] = geo.model_dump()
     if inherited:
         out["inherited"] = [_property(i.property) | {"from": i.source} for i in inherited]
     return out
@@ -479,14 +481,15 @@ TOOLS: dict[str, AssistantTool] = {
                     "Lay out a new board in Explore for a question on a new topic, or when asked. The engine fills "
                     "every panel and shows it to the person; you get ids, never values. spec: {rows: [{panels, "
                     "fill?, height?}]}; a panel: {id (a slug, unique), kind, title, source?, options?}. kind canvas, "
-                    "table or record reads source {kind: 'plan', plan: a QueryPlan without world: {start: {type: "
+                    "table, record or map reads source {kind: 'plan', plan: a QueryPlan without world: {start: {type: "
                     "'Model.type', where?}, steps?, limit?}}; kind metric, ranked, bars or timeseries reads source "
                     "{kind: 'aggregate', plan, group_by?: {at, property, bucket?: day|week|month|year}, measures: "
                     "[{name, fn: count|sum|avg|min|max, at?, property?}] (up to 4), order?: {by, desc}, limit?}: "
                     "metric no group_by, ranked a group_by property ordered by a measure, bars a group_by, "
                     "timeseries a date bucket; kind narrative reads nothing, options {text}, whose numbers are "
                     "references to an aggregate panel, {panel#n.measure} or {panel#n.group} (never a number "
-                    "written out). Up to "
+                    "written out). A map places nodes by their type's geo, so offer one only when every type its "
+                    "plan answers declares geo (read_model shows it). Up to "
                     f"{MAX_PANELS} panels. The board reads in the person's World."
                 ),
                 input_schema={

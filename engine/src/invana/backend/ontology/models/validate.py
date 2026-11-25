@@ -11,14 +11,22 @@ from collections import Counter
 
 from pydantic import BaseModel
 
-from invana.backend.ontology.models.base import Content, IndexChoice, NodeTypeShape, Property, Range, is_provenance
+from invana.backend.ontology.models.base import (
+    Content,
+    Geo,
+    IndexChoice,
+    NodeTypeShape,
+    Property,
+    Range,
+    is_provenance,
+)
 from invana.backend.ontology.models.hierarchy import EffectiveType, effective, in_cycle
 
 
 class Issue(BaseModel):
     """One reason a version cannot be published."""
 
-    code: str  # type.*, extends.*, property.* (property.reserved: an _inv_ key), edge.bad_end
+    code: str  # type.*, extends.*, property.* (property.reserved: an _inv_ key), geo.*, edge.bad_end
     where: str  # type, or type.property
     message: str
 
@@ -101,6 +109,42 @@ def _redefined(t: EffectiveType) -> list[Issue]:
     ]
 
 
+GEO_RANGES = {Range.FLOAT, Range.INT}
+GEO_NAMES = {"lat": ("lat", "latitude"), "lon": ("lon", "lng", "long", "longitude")}  # a suggestion, best first
+
+
+def suggest_geo(properties: list[Property]) -> Geo | None:
+    """A likely ``geo`` among ``properties``: a number named like a latitude and one like a longitude."""
+    fits = {p.name for p in properties if p.range in GEO_RANGES and not p.multivalued}
+    lat = next((n for n in GEO_NAMES["lat"] if n in fits), None)
+    lon = next((n for n in GEO_NAMES["lon"] if n in fits), None)
+    return Geo(lat=lat, lon=lon) if lat and lon else None
+
+
+def _geo(t: EffectiveType) -> list[Issue]:
+    """A type's own ``geo``: both properties named, each on the type (own or inherited), one number each."""
+    geo, name = t.shape.geo, t.shape.name
+    if geo is None:
+        return []
+    if (geo.lat is None) != (geo.lon is None):
+        message = f"{name}'s geo needs both lat and lon, or neither."
+        return [Issue(code="geo.half", where=f"{name}.geo", message=message)]
+    props = {p.name: p for p in t.properties}
+    issues: list[Issue] = []
+    for side, prop_name in (("lat", geo.lat), ("lon", geo.lon)):
+        if prop_name is None:
+            continue
+        prop = props.get(prop_name)
+        where = f"{name}.geo.{side}"
+        if prop is None:
+            message = f"{name} has no property {prop_name}."
+            issues.append(Issue(code="geo.unknown_property", where=where, message=message))
+        elif prop.range not in GEO_RANGES or prop.multivalued:
+            message = f"{name}.{prop_name} cannot be its {side}: that takes one float or int value."
+            issues.append(Issue(code="geo.bad_range", where=where, message=message))
+    return issues
+
+
 def validate_content(content: Content) -> list[Issue]:
     """Every issue that stops ``content`` from being published; empty when it is valid."""
     issues: list[Issue] = []
@@ -110,6 +154,7 @@ def validate_content(content: Content) -> list[Issue]:
         issues += _extends(content, node_type)
         issues += _keys(resolved)
         issues += _redefined(resolved)
+        issues += _geo(resolved)
         issues += _properties(node_type.name, node_type.properties)
     for edge_type in content.edge_types:
         for end in (edge_type.source_key, edge_type.target_key):

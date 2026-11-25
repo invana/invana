@@ -46,7 +46,7 @@ export function storySteps(
 				</>
 			),
 			panel: s.panel,
-			...(on?.kind === "canvas"
+			...(on?.kind === "canvas" || on?.kind === "map"
 				? {
 						canvas: {
 							canvasId: canvasRef(board.id, s.panel),

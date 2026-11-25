@@ -3,10 +3,12 @@
  * abstract. In a draft, modellers and admins change the parent and the
  * Abstract switch; each saves to the draft at once. `InheritedProperties`
  * lists what the type inherits, read only, each leading to the type it comes
- * from.
+ * from. `TypeGeo` picks the two numbers that place its nodes on a map (`geo`),
+ * offering the engine's suggested pair; an inherited one shows where it is from.
  *
  * ```tsx
  * <TypeKind model={m} node={airline} editable onChange={(body) => save(body)} />
+ * <TypeGeo node={airport} editable onChange={(body) => save(body)} />
  * <InheritedProperties graph="airways" model={m} node={airline} />
  * ```
  */
@@ -20,6 +22,7 @@ import {
 	Switch,
 } from "@invana/forms";
 import {
+	Button,
 	Table,
 	TableBody,
 	TableCell,
@@ -27,6 +30,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { useState } from "react";
 import { Link } from "react-router";
 import { drawnVersion } from "./board";
 import { describe } from "./describe";
@@ -176,6 +180,96 @@ export function InheritedProperties({
 				this type's label too; a unique one is unique within each label, not
 				across its siblings.
 			</p>
+		</section>
+	);
+}
+
+type Geo = { lat: string; lon: string };
+const NUMBERS = new Set(["float", "int"]);
+
+/** Where a node type's nodes are: its latitude and longitude, both or neither, saved to the draft. */
+export function TypeGeo({
+	node,
+	editable,
+	onChange,
+}: {
+	node: NodeTypeInfo;
+	editable: boolean;
+	onChange: (body: { geo: Geo | null }) => void;
+}) {
+	const numbers = [
+		...node.inherited.map((i) => i.property),
+		...node.properties,
+	].filter((p) => NUMBERS.has(p.range ?? "string") && !p.multivalued);
+	const saved = node.geo
+		? { lat: node.geo.lat ?? "", lon: node.geo.lon ?? "" }
+		: null;
+	const [half, setHalf] = useState<Partial<Geo> | null>(null);
+	const shown = half ?? saved ?? {};
+	const pick = (side: keyof Geo, value: string) => {
+		const next = { ...shown, [side]: value === NONE ? undefined : value };
+		if (next.lat && next.lon) {
+			setHalf(null);
+			onChange({ geo: { lat: next.lat, lon: next.lon } });
+		} else if (!next.lat && !next.lon) {
+			setHalf(null);
+			onChange({ geo: null });
+		} else setHalf(next);
+	};
+	const suggested = node.geo_suggested;
+	return (
+		<section
+			aria-label="Geo"
+			className="grid gap-x-6 gap-y-3 rounded-control border p-3 sm:grid-cols-[repeat(2,minmax(0,12rem))_minmax(0,1fr)]"
+		>
+			{(["lat", "lon"] as const).map((side) => (
+				<div key={side} className="grid gap-1.5">
+					<Label htmlFor={`type-geo-${side}`}>
+						{side === "lat" ? "Latitude" : "Longitude"}
+					</Label>
+					<Select
+						value={shown[side] || NONE}
+						disabled={!editable || numbers.length === 0}
+						onValueChange={(v) => pick(side, v)}
+					>
+						<SelectTrigger id={`type-geo-${side}`}>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value={NONE}>None</SelectItem>
+							{numbers.map((p) => (
+								<SelectItem key={p.name} value={p.name}>
+									{p.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			))}
+			<div className="grid content-start gap-1.5 text-sm">
+				<p className="text-muted-foreground">
+					{node.geo_from
+						? `Inherited from ${node.geo_from}; pick both to set its own.`
+						: half
+							? "Pick both, or neither."
+							: "Places its nodes on a map, and a World's box filters by it."}
+				</p>
+				{editable && !node.geo && suggested?.lat && suggested.lon && (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="justify-self-start"
+						onClick={() =>
+							onChange({
+								geo: { lat: suggested.lat ?? "", lon: suggested.lon ?? "" },
+							})
+						}
+					>
+						Use {suggested.lat}, {suggested.lon}
+					</Button>
+				)}
+			</div>
 		</section>
 	);
 }

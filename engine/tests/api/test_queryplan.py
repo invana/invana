@@ -104,6 +104,11 @@ def _stitched(client: TestClient, admin: dict[str, str], kind: str) -> Iterator[
     for name, label in (("Ports", "Port"), ("Hubs", "Hub")):
         drafted = client.post(f"{graph}/models/draft-from-data", json={"name": name, "labels": [label]}, headers=admin)
         assert drafted.status_code == 201, drafted.text
+        if name == "Hubs":  # a Hub is placed by its lat and lon, which a World's box reads
+            hub = client.get(f"{graph}/models/Hubs", headers=admin).json()["draft_version"]["node_types"][0]
+            geo = {"geo": {"lat": "lat", "lon": "lon"}}
+            placed = client.patch(f"{graph}/models/Hubs/draft/node-types/{hub['key']}", json=geo, headers=admin)
+            assert placed.status_code == 200, placed.text
         published = client.post(f"{graph}/models/{name}/publish", json={}, headers=admin)
         assert published.status_code == 200, published.text
     for stitch in (
@@ -196,8 +201,6 @@ EARLY_EUROPE = {
     "models": ["Ports", "Hubs"],
     "fields": [
         {"model": "Ports", "type": "Port", "field": "time", "property": "opened"},
-        {"model": "Hubs", "type": "Hub", "field": "lat", "property": "lat"},
-        {"model": "Hubs", "type": "Hub", "field": "lon", "property": "lon"},
     ],
     "window_from": "1940-01-01T00:00:00Z",
     "window_to": "1947-12-31T23:59:59Z",
@@ -253,7 +256,7 @@ def test_a_worlds_window_and_box_keep_the_same_nodes_everywhere_through_a_plan_a
         assert _found(served.json())[0] == {("Ports.Port", "LHR"), ("Hubs.Hub", "LHR")}, served.text
 
 
-def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_refused_and_changes_are_recorded(
+def test_a_geo_under_never_leaves_goes_unfiltered_a_dropped_field_and_a_members_raw_read_are_refused(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
     analyst = _bearer(client, add_user("ada"))
@@ -264,7 +267,8 @@ def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_r
             headers=admin,
         )
         guarded = client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=admin)
-        dated = {**EARLY_EUROPE, "name": "dated", "fields": EARLY_EUROPE["fields"][:1], "bbox": None}
+        hubs = client.get(f"{graph}/nodes", params={"type": "Hubs.Hub", "world": "early-europe"}, headers=admin)
+        dated = {**EARLY_EUROPE, "name": "dated", "bbox": None}
         client.post(f"{graph}/worlds", json=dated, headers=admin)
         client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=admin)
         client.post(f"{graph}/models/Ports/draft", headers=admin)
@@ -280,14 +284,14 @@ def test_a_field_under_never_leaves_a_dropped_field_and_a_members_raw_read_are_r
         runs = client.get(f"{graph}/query-runs", headers=admin).json()["runs"]
         events = client.get("/api/access/events", params={"action": "world_changed"}, headers=admin).json()["events"]
 
-        assert (guarded.status_code, guarded.json()["code"]) == (422, "world.invalid")
-        assert "never leaves" in guarded.json()["detail"]
-        assert [w["rule"] for w in warned if w["rule"] == "world"] == ["world"]
+        assert guarded.status_code == 201, guarded.text
+        assert len(hubs.json()["nodes"]) == 2, hubs.text  # the box cannot read a lat that never leaves
+        assert [w["rule"] for w in warned if w["rule"] == "world"] == ["world", "world"]  # both Worlds read opened
         assert (broken.status_code, broken.json()["code"]) == (422, "world.invalid")
         assert (refused.status_code, refused.json()["code"]) == (422, "plan.out_of_world")
         assert raw.status_code == 403
         assert runs[-1]["world_hash"]
-        assert [e["detail"]["name"] for e in events] == ["dated"]
+        assert sorted(e["detail"]["name"] for e in events) == ["dated", "early-europe"]
 
 
 def test_an_analyst_reads_only_in_a_world_granted_to_them_and_narrowing_the_default_world_refuses_its_reads(

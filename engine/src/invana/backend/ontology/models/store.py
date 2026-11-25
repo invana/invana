@@ -14,6 +14,7 @@ caller's session and leaves committing to it::
 
 import re
 import uuid
+from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -28,6 +29,7 @@ from invana.backend.ontology.models.base import (
     Content,
     EdgeType,
     EdgeTypeShape,
+    Geo,
     Model,
     ModelVersion,
     NodeType,
@@ -48,6 +50,7 @@ class NodeTypeIn(BaseModel):
     iri: str | None = None
     extends: str | None = None  # the parent node type's name
     abstract: bool = False
+    geo: Geo | None = None  # the properties that place a node on a map
     properties: list[Property] = []
 
 
@@ -60,6 +63,7 @@ class NodeTypePatch(BaseModel):
     iri: str | None = None
     extends: str | None = None  # the parent's name; null clears it
     abstract: bool | None = None
+    geo: Geo | None = None  # null clears it
     properties: list[Property] | None = None
 
 
@@ -284,6 +288,11 @@ async def discard_draft(session: AsyncSession, model: Model) -> None:
 # ── editing the draft ───────────────────────────────────────────────────────
 
 
+def _geo(geo: Geo | None) -> dict[str, Any] | None:
+    """``geo`` as the column holds it; one with neither property named is none."""
+    return geo.model_dump(exclude_none=True) if geo and (geo.lat or geo.lon) else None
+
+
 def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
     return NodeType(
         version_id=version.id,
@@ -294,6 +303,7 @@ def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
         iri=shape.iri,
         extends=shape.extends,
         abstract=shape.abstract,
+        geo=_geo(shape.geo),
         properties=dump_properties(shape.properties),
     )
 
@@ -343,6 +353,7 @@ async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -
         iri=data.iri,
         extends=await _node_key(session, draft, data.extends) if data.extends else None,
         abstract=data.abstract,
+        geo=data.geo,
         properties=data.properties,
     )
     session.add(_node_row(draft, shape))
@@ -366,6 +377,8 @@ async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, 
         row.extends = await _node_key(session, draft, patch.extends) if patch.extends else None
     if patch.abstract is not None:
         row.abstract = patch.abstract
+    if "geo" in patch.model_fields_set:
+        row.geo = _geo(patch.geo)
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has a type named {patch.name!r}.")

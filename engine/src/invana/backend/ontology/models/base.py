@@ -101,6 +101,13 @@ class Property(BaseModel):
         return self.property or self.name
 
 
+class Geo(BaseModel):
+    """Where a node type's nodes are: the names of its latitude and longitude properties."""
+
+    lat: str | None = None
+    lon: str | None = None
+
+
 class NodeTypeShape(BaseModel):
     """A node type as plain data."""
 
@@ -111,6 +118,7 @@ class NodeTypeShape(BaseModel):
     iri: str | None = None  # the ontology class it was read from
     extends: uuid.UUID | None = None  # the parent node type's key, in the same version
     abstract: bool = False  # no nodes of its own, only its subtypes'
+    geo: Geo | None = None  # the properties that place a node on a map
     properties: list[Property] = []
 
     @property
@@ -210,6 +218,7 @@ class NodeType(HasId, Base):
     iri: Mapped[str | None]  # the ontology class an import read it from
     extends: Mapped[uuid.UUID | None]  # the parent node type's key in the same version
     abstract: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    geo: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {lat, lon}: property names
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> NodeTypeShape:
@@ -222,6 +231,7 @@ class NodeType(HasId, Base):
             iri=self.iri,
             extends=self.extends,
             abstract=self.abstract,
+            geo=Geo.model_validate(self.geo) if self.geo else None,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 

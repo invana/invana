@@ -18,7 +18,7 @@ import yaml
 from pydantic import ValidationError as PydanticValidationError
 
 from invana.backend.core.errors import ValidationFailed
-from invana.backend.ontology.models.base import Content, Property, Range
+from invana.backend.ontology.models.base import Content, Geo, Property, Range
 from invana.backend.ontology.models.store import EdgeTypeIn, ModelDraft, NodeTypeIn, check_model_name
 
 TO_LINKML = {
@@ -87,8 +87,11 @@ def to_linkml(name: str, description: str, content: Content) -> str:
             cls["abstract"] = True
         if t.description:
             cls["description"] = t.description
-        if t.label and t.label != t.name:
-            cls["annotations"] = {"invana_label": t.label}
+        annotations = {"invana_label": t.label} if t.label and t.label != t.name else {}
+        if t.geo is not None:
+            annotations["invana_geo"] = f"{t.geo.lat},{t.geo.lon}"
+        if annotations:
+            cls["annotations"] = annotations
         cls["attributes"] = {p.name: _slot(p, enums, t.name) for p in t.properties}
         classes[t.name] = cls
     for e in content.edge_types:
@@ -118,6 +121,14 @@ def to_linkml(name: str, description: str, content: Content) -> str:
     if enums:
         schema["enums"] = enums
     return yaml.safe_dump(schema, sort_keys=False, allow_unicode=True)
+
+
+def _geo(value: Any) -> Geo | None:
+    """``invana_geo`` (``lat,lon``) as a ``Geo``; anything else is none."""
+    if not isinstance(value, str) or value.count(",") != 1:
+        return None
+    lat, lon = (part.strip() for part in value.split(","))
+    return Geo(lat=lat or None, lon=lon or None)
 
 
 def _property(name: str, slot: dict[str, Any], enums: dict[str, Any]) -> Property:
@@ -207,6 +218,7 @@ def _from_linkml(text: str) -> ModelDraft:
                     iri=cls.get("class_uri"),
                     extends=cls.get("is_a"),
                     abstract=bool(cls.get("abstract")),
+                    geo=_geo(annotations.get("invana_geo")),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items()],
                 )
             )
