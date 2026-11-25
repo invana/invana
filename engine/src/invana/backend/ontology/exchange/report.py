@@ -40,6 +40,7 @@ class NoteList(BaseModel):
 class ImportReport(BaseModel):
     """The types an import brought, what it skipped, and what it noted."""
 
+    classes: list[str] = []  # every class an ontology declares, by local name, for a picker; empty for LinkML
     types: NoteList = Field(default_factory=NoteList)
     skipped: NoteList = Field(default_factory=NoteList)
     notes: NoteList = Field(default_factory=NoteList)

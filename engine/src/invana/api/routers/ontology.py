@@ -29,6 +29,7 @@ from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
+from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
@@ -223,6 +224,7 @@ class ImportIn(BaseModel):
     format: Format
     content: str = Field(max_length=20_000_000)  # the file's text; the engine never fetches
     name: str | None = None  # the new model's name; the file's when absent
+    types: list[str] | None = None  # an ontology's classes, by name or IRI; absent: every one; empty: list them only
     dry_run: bool = False  # answer the draft and the report, create nothing
 
 
@@ -431,7 +433,7 @@ async def import_model(
     graph: str, body: ImportIn, response: Response, _: ModellerPrincipal, database: DatabaseDep
 ) -> ImportOut:
     """Create a model from a file; its v1 is a draft holding what the file declares. A dry run creates nothing."""
-    draft, report = read(body.format, body.content)
+    draft, report = read(body.format, body.content, body.types)
     if body.name:
         check_model_name(body.name)
         draft = draft.model_copy(update={"name": body.name})
@@ -507,6 +509,7 @@ async def export(
     _: CurrentPrincipal,
     database: DatabaseDep,
     version: int | None = None,
+    syntax: Syntax = Syntax.TURTLE,
 ) -> Response:
     """A version as a file in ``format``: the one asked for, else the active one, else the draft."""
     async with database.session() as session:
@@ -518,12 +521,13 @@ async def export(
         )
         if chosen is None:
             raise NotFound(f"{m.name} has no version.")
-        text = write(fmt, m.name, m.description, await version_content(session, chosen))
+        text = write(fmt, m.name, m.description, await version_content(session, chosen), syntax)
     exchange = FORMATS[fmt]
+    filename = exchange.filename(m.name, chosen.number, syntax)
     return Response(
         text,
-        media_type=exchange.media_type,
-        headers={"Content-Disposition": f'attachment; filename="{exchange.filename(m.name, chosen.number)}"'},
+        media_type=exchange.media_type(syntax),
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

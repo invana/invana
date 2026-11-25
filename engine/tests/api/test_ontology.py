@@ -7,6 +7,7 @@ runs over ``neo4j-test``; both come from ``docker compose --profile test up -d``
 
 import os
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -127,6 +128,29 @@ def test_a_subtype_answers_what_it_inherits_and_keeps_its_parent_through_linkml(
     assert (orphan.status_code, remove_parent.status_code) == (422, 422)
     assert "Airline extend Organization" in remove_parent.json()["detail"]
     assert copy == {"Organization": (None, True), "Airline": ("Organization", False)}
+
+
+def test_an_owl_file_imports_the_picked_types_and_a_model_exports_as_owl_and_shacl(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    graph = _graph(client, admin, "tinkergraph", GREMLIN)
+    owl = (Path(__file__).parents[1] / "backend" / "ontology" / "fixtures" / "aviation.ttl").read_text()
+    file = {"format": "owl", "content": owl, "types": ["Airline"]}
+
+    dry = client.post(f"{graph}/models/import", json=file | {"dry_run": True}, headers=admin).json()
+    imported = client.post(f"{graph}/models/import", json=file, headers=admin)
+    shacl = client.get(f"{graph}/models/Aviation/export?format=shacl", headers=admin)
+    json_ld = client.get(f"{graph}/models/Aviation/export?format=owl&syntax=json-ld", headers=admin)
+    airline = next(t for t in imported.json()["model"]["draft_version"]["node_types"] if t["name"] == "Airline")
+
+    assert dry["model"] is None
+    assert {t["subject"]: t["kind"] for t in dry["report"]["types"]["items"]}["Organization"] == "pulled_in"
+    assert (imported.status_code, airline["extends"], airline["iri"]) == (
+        201, "Organization", "https://example.org/aviation#Airline"
+    )  # fmt: skip
+    assert shacl.headers["content-type"].startswith("text/turtle")
+    assert 'filename="Aviation-v1.shacl.ttl"' in shacl.headers["content-disposition"]
+    assert json_ld.headers["content-type"].startswith("application/ld+json")
 
 
 def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(

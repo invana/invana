@@ -19,6 +19,7 @@ dependencies = [
     "pydantic-settings>=2.13",
     "pyjwt>=2.10",
     "pyyaml>=6.0",
+    "rdflib>=7.1",
     "sqlalchemy[asyncio]>=2.0.49",
     "structlog>=25.5",
     "typer>=0.16",

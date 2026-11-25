@@ -1,0 +1,21 @@
+@prefix : <https://example.org/aviation#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/aviation> a owl:Ontology ; rdfs:label "Aviation" ; rdfs:comment "Who flies what, where." .
+
+:Organization a owl:Class ; rdfs:comment "Anything that runs a business." .
+:Airline a owl:Class ; rdfs:subClassOf :Organization ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :iata ; owl:cardinality 1 ] ;
+    owl:hasKey ( :iata ) .
+:Airport a owl:Class ; owl:hasKey ( :code ) .
+:Aircraft a owl:Class .
+
+:name a owl:DatatypeProperty ; rdfs:domain :Organization ; rdfs:range xsd:string .
+:iata a owl:DatatypeProperty ; rdfs:domain :Airline ; rdfs:range xsd:string .
+:founded a owl:DatatypeProperty ; rdfs:domain :Airline ; rdfs:range xsd:date .
+:code a owl:DatatypeProperty ; rdfs:domain :Airport ; rdfs:range xsd:string .
+:elevation a owl:DatatypeProperty ; rdfs:domain :Airport ; rdfs:range xsd:integer .
+:hubAt a owl:ObjectProperty ; rdfs:domain :Airline ; rdfs:range :Airport .
+:operates a owl:ObjectProperty ; rdfs:domain [ owl:unionOf ( :Airline :Airport ) ] ; rdfs:range :Aircraft .
