@@ -313,7 +313,12 @@ export function toSpec(
 	return {
 		id,
 		title,
-		composer: { placeholder, context, hints: false },
+		composer: {
+			placeholder,
+			label: "Ask the assistant",
+			context,
+			hints: false,
+		},
 		turns: turns.flatMap((t): Turn[] => [
 			{
 				id: `q${t.n}`,

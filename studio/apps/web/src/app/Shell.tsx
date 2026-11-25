@@ -235,15 +235,7 @@ function Frame({
 					? { defaultSize: "280px", content: <TreeView {...tree} /> }
 					: undefined
 			}
-			mainSection={{
-				// A wide page (a table) must not push the assistant off screen: the
-				// page's width stops here, as the kit's main does not stop it yet.
-				content: (
-					<div className="h-full min-w-0 [contain:inline-size]">
-						<Outlet />
-					</div>
-				),
-			}}
+			mainSection={{ content: <Outlet /> }}
 			rightSection={
 				assistant.open
 					? {

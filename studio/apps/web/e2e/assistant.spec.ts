@@ -137,8 +137,7 @@ async function fresh(page: Page) {
 
 /** Ask, and wait for the answer to settle. */
 async function ask(page: Page, question: string) {
-	// The kit's composer has no accessible name yet; its placeholder is the handle.
-	await page.getByPlaceholder("Ask, or say what to change").fill(question);
+	await page.getByRole("textbox", { name: "Ask the assistant" }).fill(question);
 	await page.keyboard.press("Enter");
 	await expect(
 		page.getByRole("button", { name: "Stop", exact: true }),
@@ -162,6 +161,10 @@ test("an admin adds airport as context, asks for a property and accepts it into 
 	await expect(
 		page.getByRole("button", { name: `Remove ${MODEL}.airport` }),
 	).toBeVisible();
+	// The type's wide table must not push the panel off screen.
+	await expect(
+		page.getByRole("textbox", { name: "Ask the assistant" }),
+	).toBeInViewport({ ratio: 1 });
 
 	const accept = page.getByRole("button", {
 		name: `Accept ${MODEL}.airport.iata`,
