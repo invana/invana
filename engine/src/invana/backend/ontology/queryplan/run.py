@@ -8,8 +8,10 @@ runs that never reached the database::
     explained = await explain_plan(session, graph, connector, plan, principal)
 """
 
+import asyncio
 import time
 import uuid
+from collections.abc import Awaitable
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -21,14 +23,15 @@ from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import Advice, CompiledQuery, ExplainPlan, ExplainStep
 from invana.backend.connectors.sources.graph.tools import RUN_QUERY_PLAN
 from invana.backend.connectors.tools import Feature, feature
+from invana.backend.core.config import get_settings
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.errors import plan_invalid
+from invana.backend.ontology.errors import QueryTimeout, plan_invalid
 from invana.backend.ontology.models.base import IndexChoice
 from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.compilers import compile_match
-from invana.backend.ontology.queryplan.ir import QueryPlan
+from invana.backend.ontology.queryplan.ir import Aggregate, PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
 from invana.backend.ontology.queryplan.validator import Resolved, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
@@ -92,6 +95,42 @@ async def _world_id(session: AsyncSession, graph: Graph, name: str | None) -> uu
     return await session.scalar(select(World.id).where(World.graph_id == graph.id, World.name == name))
 
 
+async def refuse(
+    session: AsyncSession,
+    graph: Graph,
+    connector: Guarded,
+    source: QueryPlan | Aggregate,
+    issues: list[PlanIssue],
+    caller: Caller | None,
+) -> None:
+    """Record the refused run (when there is a ``caller``) and raise the error for ``issues``, with the run's id."""
+    refused = plan_invalid(issues[0].code, " ".join(i.message for i in issues))
+    if caller is not None:
+        plan = source.plan if isinstance(source, Aggregate) else source
+        run = await record_run(
+            session,
+            graph,
+            source,
+            world_id=await _world_id(session, graph, plan.world),
+            caller=caller,
+            protocol=connector.manifest.protocol,
+            status=RunStatus.REFUSED,
+            error_code=issues[0].code,
+        )
+        await session.commit()
+        refused.extra["run_id"] = str(run.id)
+    raise refused
+
+
+async def stop_after[T](read: Awaitable[T]) -> T:
+    """``read``, or ``QueryTimeout`` when the database has not answered in ``INVANA_QUERY_TIMEOUT_S`` seconds."""
+    seconds = get_settings().query_timeout_s
+    try:
+        return await asyncio.wait_for(read, seconds)
+    except TimeoutError:
+        raise QueryTimeout(f"The database did not answer within {seconds} s.") from None
+
+
 async def _compiled(
     session: AsyncSession,
     graph: Graph,
@@ -102,21 +141,8 @@ async def _compiled(
 ) -> tuple[Resolved, CompiledQuery]:
     resolved, issues = await validate(session, graph, plan, principal)
     if resolved is None:
-        refused = plan_invalid(issues[0].code, " ".join(i.message for i in issues))
-        if caller is not None:
-            run = await record_run(
-                session,
-                graph,
-                plan,
-                world_id=await _world_id(session, graph, plan.world),
-                caller=caller,
-                protocol=connector.manifest.protocol,
-                status=RunStatus.REFUSED,
-                error_code=issues[0].code,
-            )
-            await session.commit()
-            refused.extra["run_id"] = str(run.id)
-        raise refused
+        await refuse(session, graph, connector, plan, issues, caller)
+    assert resolved is not None
     resolved.match.scope = resolved.scope.scope()
     return resolved, compile_match(connector.manifest.protocol, resolved.match)
 
@@ -131,7 +157,7 @@ async def run_plan(
     world_id, world_hash = (world.id if world else None), resolved.scope.hash
     started = time.perf_counter()
     try:
-        found = await connector.within(world_id).run_compiled(compiled)
+        found = await stop_after(connector.within(world_id).run_compiled(compiled))
     except InvanaError as error:
         took = (time.perf_counter() - started) * 1000
         run = await record_run(

@@ -8807,6 +8807,85 @@
 				"title": "Advice",
 				"description": "An index worth adding: a filtered property the database scanned for, with none declared on it."
 			},
+			"AggregateRow": {
+				"properties": {
+					"group": {
+						"title": "Group"
+					},
+					"measures": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"type": "number"
+								},
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Measures"
+					}
+				},
+				"type": "object",
+				"required": ["group", "measures"],
+				"title": "AggregateRow",
+				"description": "One group and its measures; ``group`` is null when ungrouped, a bucket's first day as an ISO date."
+			},
+			"AggregateSource": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"const": "aggregate",
+						"title": "Kind"
+					},
+					"plan": {
+						"$ref": "#/components/schemas/QueryPlan"
+					},
+					"group_by": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/GroupBy"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"measures": {
+						"items": {
+							"$ref": "#/components/schemas/Measure"
+						},
+						"type": "array",
+						"title": "Measures",
+						"default": []
+					},
+					"order": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Order"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"limit": {
+						"type": "integer",
+						"maximum": 200.0,
+						"minimum": 1.0,
+						"title": "Limit",
+						"default": 25
+					}
+				},
+				"type": "object",
+				"required": ["kind", "plan"],
+				"title": "AggregateSource",
+				"description": "An aggregate over a plan, read in the board's World; the plan never names a World of its own."
+			},
 			"ApiKeyIn": {
 				"properties": {
 					"name": {
@@ -11078,6 +11157,35 @@
 				"title": "GraphSchema",
 				"description": "What a graph holds, by label."
 			},
+			"GroupBy": {
+				"properties": {
+					"at": {
+						"type": "integer",
+						"title": "At",
+						"default": 0
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"bucket": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["day", "week", "month", "year"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Bucket"
+					}
+				},
+				"type": "object",
+				"required": ["property"],
+				"title": "GroupBy",
+				"description": "What an aggregate groups by: a property of the node at path position ``at`` (0 the start, ``i`` ``steps[i-1]``),\na date or datetime one optionally cut to a ``bucket``."
+			},
 			"GuardrailIn": {
 				"properties": {
 					"name": {
@@ -12312,6 +12420,39 @@
 				"title": "MappingIn",
 				"description": "A draft's new mapping."
 			},
+			"Measure": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"fn": {
+						"type": "string",
+						"enum": ["count", "sum", "avg", "min", "max"],
+						"title": "Fn"
+					},
+					"at": {
+						"type": "integer",
+						"title": "At",
+						"default": 0
+					},
+					"property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Property"
+					}
+				},
+				"type": "object",
+				"required": ["name", "fn"],
+				"title": "Measure",
+				"description": "One number per group: ``count`` of paths, or ``sum``, ``avg``, ``min``, ``max`` of a numeric property."
+			},
 			"MergeIn": {
 				"properties": {
 					"into": {
@@ -13021,6 +13162,23 @@
 				"title": "NoteList",
 				"description": "Notes of one kind: the first ``MAX_LISTED`` of them, and how many in all."
 			},
+			"Order": {
+				"properties": {
+					"by": {
+						"type": "string",
+						"title": "By"
+					},
+					"desc": {
+						"type": "boolean",
+						"title": "Desc",
+						"default": true
+					}
+				},
+				"type": "object",
+				"required": ["by"],
+				"title": "Order",
+				"description": "How the groups are ordered: by a measure's name, or ``group``."
+			},
 			"Outcome": {
 				"type": "string",
 				"enum": ["allowed", "denied"],
@@ -13047,12 +13205,27 @@
 					"source": {
 						"anyOf": [
 							{
-								"$ref": "#/components/schemas/PlanSource"
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/PlanSource"
+									},
+									{
+										"$ref": "#/components/schemas/AggregateSource"
+									}
+								],
+								"discriminator": {
+									"propertyName": "kind",
+									"mapping": {
+										"aggregate": "#/components/schemas/AggregateSource",
+										"plan": "#/components/schemas/PlanSource"
+									}
+								}
 							},
 							{
 								"type": "null"
 							}
-						]
+						],
+						"title": "Source"
 					},
 					"options": {
 						"additionalProperties": true,
@@ -13137,6 +13310,33 @@
 						},
 						"type": "array",
 						"title": "Edges",
+						"default": []
+					},
+					"rows": {
+						"items": {
+							"$ref": "#/components/schemas/AggregateRow"
+						},
+						"type": "array",
+						"title": "Rows",
+						"default": []
+					},
+					"groups": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Groups"
+					},
+					"refs": {
+						"items": {
+							"$ref": "#/components/schemas/RefRead"
+						},
+						"type": "array",
+						"title": "Refs",
 						"default": []
 					},
 					"issue": {
@@ -14134,6 +14334,47 @@
 				"required": ["property", "range", "value", "written_by"],
 				"title": "RecordValue",
 				"description": "One value of a record."
+			},
+			"RefRead": {
+				"properties": {
+					"ref": {
+						"type": "string",
+						"title": "Ref"
+					},
+					"panel": {
+						"type": "string",
+						"title": "Panel"
+					},
+					"value": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Value"
+					},
+					"group": {
+						"title": "Group"
+					},
+					"status": {
+						"type": "string",
+						"enum": ["ok", "missing", "refused"],
+						"title": "Status"
+					}
+				},
+				"type": "object",
+				"required": ["ref", "panel", "value", "group", "status"],
+				"title": "RefRead",
+				"description": "A narrative reference, resolved by the engine from the panel's read."
 			},
 			"RefusalRow": {
 				"properties": {

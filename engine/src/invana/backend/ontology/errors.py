@@ -82,10 +82,21 @@ PLAN_CODES = (
     "plan.bad_filter",
     "plan.out_of_world",
     "plan.guarded",
+    "plan.bad_group",
+    "plan.bad_measure",
+    "plan.bad_order",
 )
 _PLAN_ERRORS: dict[str, type[PlanInvalid]] = {
     code: type(f"Plan_{code.split('.')[1]}", (PlanInvalid,), {"code": code}) for code in PLAN_CODES
 }
+
+
+class QueryTimeout(InvanaError):
+    """The database did not answer a plan or an aggregate within ``INVANA_QUERY_TIMEOUT_S``."""
+
+    status = 504
+    code = "plan.timeout"
+    title = "Query timed out"
 
 
 def plan_invalid(code: str, detail: str) -> PlanInvalid:

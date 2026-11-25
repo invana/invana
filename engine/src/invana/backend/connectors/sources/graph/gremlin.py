@@ -34,7 +34,9 @@ from invana.backend.connectors.sources.graph.base import (
     Join,
     LabelInfo,
     Match,
+    MatchAggregate,
     MatchFilter,
+    MatchMeasure,
     MatchNode,
     Node,
     NodeUpdate,
@@ -179,10 +181,11 @@ def _key(key: str, fold: bool) -> GraphTraversal:
     return __.values(key).to_lower() if fold else __.values(key)
 
 
-def traverse(g: GraphTraversalSource, match: Match) -> tuple[GraphTraversal, list[str]]:
+def traverse(g: GraphTraversalSource, match: Match, *, limited: bool = True) -> tuple[GraphTraversal, list[str]]:
     """The traversal a resolved plan stands for, and the step names it selects (``n0``, ``r1``, ``n1``, …).
 
-    Values reach the server as bytecode arguments, never as query text.
+    Values reach the server as bytecode arguments, never as query text. An aggregate reads every path, so it
+    passes ``limited=False``.
     """
     t = _filtered(scoped(g, match.scope).V(), match.start).as_("n0")
     names = ["n0"]
@@ -197,7 +200,7 @@ def traverse(g: GraphTraversalSource, match: Match) -> tuple[GraphTraversal, lis
         ends = {"out": edges.in_v, "in": edges.out_v, "both": edges.other_v}[hop.direction]()
         t = _filtered(ends, hop.node).as_(f"n{i}")
         names += [f"r{i}", f"n{i}"]
-    return t.limit(match.limit), names
+    return (t.limit(match.limit) if limited else t), names
 
 
 def _selected(t: GraphTraversal, names: list[str]) -> GraphTraversal:
@@ -205,6 +208,48 @@ def _selected(t: GraphTraversal, names: list[str]) -> GraphTraversal:
     for name in names:
         t = t.by(__.element_map()) if name.startswith("n") else t.by(edge_fields(__.identity()))
     return t
+
+
+def _reduced(measure: MatchMeasure | None, *, counted: bool, base: GraphTraversal | None = None) -> GraphTraversal:
+    """The step reducing paths to ``measure`` (the paths themselves when ``None``); ``counted`` counts its values."""
+    t = base if base is not None else __
+    if measure is None or measure.fn == "count":
+        return t.count()
+    t = t.select(f"n{measure.at}").values(measure.key)
+    if counted:
+        return t.count()
+    return {"sum": t.sum_, "avg": t.sum_, "min": t.min_, "max": t.max_}[measure.fn]()
+
+
+def _joined(aggregate: MatchAggregate, found: dict[str, Any]) -> list[dict[str, Any]]:
+    """The columns of an aggregate, each a ``{group: value}`` (a bare value when ungrouped), as one row per group.
+
+    The groups are those the path count names; a measure a group had no value for is null."""
+    paths = found["#paths"]
+    if aggregate.group is None:
+        row: dict[str, Any] = {"group": None}
+        for column, _, _ in aggregate.columns():
+            row[column] = found[column] if column != "#paths" else None
+        return [_named(aggregate, row, paths)]
+    rows = []
+    for group, count in paths.items():
+        row = {"group": group}
+        for column, _, _ in aggregate.columns():
+            row[column] = count if column == "#paths" else found[column].get(group)
+        rows.append(_named(aggregate, row, count))
+    return rows
+
+
+def _named(aggregate: MatchAggregate, row: dict[str, Any], paths: Any) -> dict[str, Any]:
+    """``row`` with each ``count`` measure its paths, the shape ``run_aggregate_compiled`` answers."""
+    out: dict[str, Any] = {"group": row["group"]}
+    for m in aggregate.measures:
+        out[m.name] = paths if m.fn == "count" else row.get(m.name)
+        if m.fn == "avg":
+            out[f"{m.name}#n"] = row.get(f"{m.name}#n") or 0
+        elif m.fn == "sum":
+            out[f"{m.name}#n"] = 0 if out[m.name] is None else 1  # a sum is absent when nothing was summed
+    return out
 
 
 class GremlinConnector(GraphConnector):
@@ -682,6 +727,26 @@ class GremlinConnector(GraphConnector):
                     edge = to_edge(value)
                     edges.setdefault(edge.id, edge)
         return Subgraph(nodes=list(nodes.values()), edges=list(edges.values()))
+
+    async def run_aggregate_compiled(self, compiled: CompiledQuery) -> list[dict[str, Any]]:
+        aggregate = compiled.aggregate
+        assert aggregate is not None
+
+        def read(g: GraphTraversalSource) -> dict[str, Any]:
+            found: dict[str, Any] = {}
+            for column, measure, counted in aggregate.columns():
+                t, _ = traverse(g, compiled.match, limited=False)
+                if aggregate.group is not None:
+                    at = f"n{aggregate.group.at}"
+                    t = t.where(__.select(at).has(aggregate.group.key))
+                    by = __.select(at).values(aggregate.group.key)
+                    t = t.group().by(by).by(_reduced(measure, counted=counted))
+                else:
+                    t = _reduced(measure, counted=counted, base=t)
+                found[column] = t.next() if aggregate.group is not None else (t.to_list() or [None])[0]
+            return found
+
+        return _joined(aggregate, await self.run(read))
 
     async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
         """The traversal's ``profile()``: each step with the elements it passed on."""

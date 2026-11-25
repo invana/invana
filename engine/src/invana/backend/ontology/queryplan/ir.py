@@ -49,6 +49,51 @@ class QueryPlan(BaseModel):
     limit: int = Field(default=25, ge=1, le=200)
 
 
+class GroupBy(BaseModel):
+    """What an aggregate groups by: a property of the node at path position ``at`` (0 the start, ``i`` ``steps[i-1]``),
+    a date or datetime one optionally cut to a ``bucket``."""
+
+    at: int = 0
+    property: str
+    bucket: Literal["day", "week", "month", "year"] | None = None
+
+
+class Measure(BaseModel):
+    """One number per group: ``count`` of paths, or ``sum``, ``avg``, ``min``, ``max`` of a numeric property."""
+
+    name: str  # a slug, unique in the aggregate
+    fn: Literal["count", "sum", "avg", "min", "max"]
+    at: int = 0
+    property: str | None = None  # none for count
+
+
+class Order(BaseModel):
+    """How the groups are ordered: by a measure's name, or ``group``."""
+
+    by: str
+    desc: bool = True
+
+
+class Aggregate(BaseModel):
+    """A plan's matched paths, grouped and measured: rows of a group and its numbers instead of paths.
+
+    ``plan.limit`` is ignored: every matched path counts. ``limit`` is the group rows returned::
+
+        routes = [Step(via="AirRoutes.route", to="AirRoutes.airport")]
+        Aggregate(
+            plan=QueryPlan(start=Start(type="AirRoutes.airport"), steps=routes),
+            group_by=GroupBy(property="code"),
+            measures=[Measure(name="routes_out", fn="count")],
+        )
+    """
+
+    plan: QueryPlan
+    group_by: GroupBy | None = None
+    measures: list[Measure] = []
+    order: Order | None = None
+    limit: int = Field(default=25, ge=1, le=200)
+
+
 class PlanIssue(BaseModel):
     """One reason a plan cannot run."""
 

@@ -33,8 +33,10 @@ from typing import Any
 from invana.backend.connectors.sources.graph.base import (
     CompiledQuery,
     Match,
+    MatchAggregate,
     MatchFilter,
     MatchHop,
+    MatchMeasure,
     MatchNode,
     Scope,
 )
@@ -124,20 +126,60 @@ def _pattern(var: str, node: MatchNode) -> str:
     return f"({var}:{quote(node.labels[0])})" if len(node.labels) == 1 else f"({var})"
 
 
-def compile_match(match: Match) -> CompiledQuery:
-    """Cypher for ``match``, with its values in ``params`` and the World's lines and params named."""
+def _matched(match: Match) -> tuple[_Writer, list[str]]:
+    """The writer holding the ``MATCH`` lines of ``match``, and the variables they bind."""
     w = _Writer(match.scope)
     w.start(match.start)
     returned = ["n0"]
     for i, hop in enumerate(match.hops, 1):
         returned += w.hop(i, hop)
-    w.params["limit"] = match.limit
-    w.lines.append((f"RETURN {', '.join(returned)} LIMIT $limit", False))
+    return w, returned
+
+
+def _compiled(w: _Writer, match: Match, aggregate: MatchAggregate | None = None) -> CompiledQuery:
     return CompiledQuery(
         protocol="cypher",
         text="\n".join(text for text, _ in w.lines),
         params=w.params,
         match=match,
+        aggregate=aggregate,
         world_lines=[i for i, (_, added) in enumerate(w.lines, 1) if added],
         world_params=w.world,
     )
+
+
+def compile_match(match: Match) -> CompiledQuery:
+    """Cypher for ``match``, with its values in ``params`` and the World's lines and params named."""
+    w, returned = _matched(match)
+    w.params["limit"] = match.limit
+    w.lines.append((f"RETURN {', '.join(returned)} LIMIT $limit", False))
+    return _compiled(w, match)
+
+
+def _measure(i: int, m: MatchMeasure) -> list[str]:
+    """The columns of measure ``i``: its value, and for ``sum`` and ``avg`` the values counted (Memgraph refuses an
+    aggregation inside ``CASE``, so a sum of nothing is made null by the engine)."""
+    column = f"m{i}"
+    if m.fn == "count":
+        return [f"count(*) AS {column}"]
+    value = f"n{m.at}.{quote(m.key or '')}"
+    if m.fn in ("sum", "avg"):
+        return [f"sum({value}) AS {column}", f"count({value}) AS {column}n"]
+    return [f"{m.fn}({value}) AS {column}"]
+
+
+def compile_aggregate(match: Match, aggregate: MatchAggregate) -> CompiledQuery:
+    """Cypher for an aggregate over ``match``: a row per group, ``g`` and ``m0``, ``m1``, … per measure.
+
+    A path with no group value is left out. A date grouped into buckets is grouped by its day, which
+    the engine rolls up. Every group is returned; the engine orders them and cuts the limit.
+    """
+    w, bound = _matched(match)
+    group = aggregate.group
+    if group is not None:
+        key = f"n{group.at}.{quote(group.key)}"
+        expr = f"substring(toString({key}), 0, 10)" if group.day else key
+        w.lines.append((f"WITH {', '.join(bound)}, {expr} AS g WHERE g IS NOT NULL", False))
+    columns = [column for i, m in enumerate(aggregate.measures) for column in _measure(i, m)]
+    w.lines.append((f"RETURN {', '.join([*(['g'] if group else []), *columns])}", False))
+    return _compiled(w, match, aggregate)

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.boards.spec import SPEC_VERSION, BoardSpec
 from invana.backend.core.db import Base, HasId, HasTimestamps
+from invana.backend.ontology.queryplan.aggregate import AggregateRow
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
 
 
@@ -88,6 +89,16 @@ class PanelIssue(BaseModel):
     ask: list[str]  # the Graph's admins, by name
 
 
+class RefRead(BaseModel):
+    """A narrative reference, resolved by the engine from the panel's read."""
+
+    ref: str  # as written: panel#n.measure
+    panel: str
+    value: float | int | str | None  # the measure, or the group's name for ``.group``
+    group: Any  # the row's group
+    status: Literal["ok", "missing", "refused"]  # missing: the row is not there; refused: the panel did not read
+
+
 class PanelRead(BaseModel):
     """One panel's source, read."""
 
@@ -99,6 +110,9 @@ class PanelRead(BaseModel):
     run_id: str | None  # the run it was recorded as
     nodes: list[PlanNode] = []
     edges: list[PlanEdge] = []
+    rows: list[AggregateRow] = []  # an aggregate's
+    groups: int | None = None  # an aggregate's groups before its limit
+    refs: list[RefRead] = []  # a narrative's
     issue: PanelIssue | None = None
 
 

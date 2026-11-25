@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=15, ge=1)
     refresh_token_days: int = Field(default=30, ge=1)
     query_log_retention_days: int = Field(default=90, ge=1)  # query runs older than this are pruned
+    query_timeout_s: int = Field(default=30, ge=1)  # a plan or aggregate the database has not answered by then fails
     storage_url: str = "http://localhost:9000"  # the default storage's S3 store; empty for AWS
     storage_bucket: str = "invana-storage"
     storage_access_key: str = "invana"

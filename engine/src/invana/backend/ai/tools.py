@@ -453,7 +453,13 @@ TOOLS: dict[str, AssistantTool] = {
                     "every panel and shows it to the person; you get ids, never values. spec: {rows: [{panels, "
                     "fill?, height?}]}; a panel: {id (a slug, unique), kind, title, source?, options?}. kind canvas, "
                     "table or record reads source {kind: 'plan', plan: a QueryPlan without world: {start: {type: "
-                    "'Model.type', where?}, steps?, limit?}}; kind narrative reads nothing, options {text}. Up to "
+                    "'Model.type', where?}, steps?, limit?}}; kind metric, ranked, bars or timeseries reads source "
+                    "{kind: 'aggregate', plan, group_by?: {at, property, bucket?: day|week|month|year}, measures: "
+                    "[{name, fn: count|sum|avg|min|max, at?, property?}] (up to 4), order?: {by, desc}, limit?}: "
+                    "metric no group_by, ranked a group_by property ordered by a measure, bars a group_by, "
+                    "timeseries a date bucket; kind narrative reads nothing, options {text}, whose numbers are "
+                    "references to an aggregate panel, {panel#n.measure} or {panel#n.group} (never a number "
+                    "written out). Up to "
                     f"{MAX_PANELS} panels. The board reads in the person's World."
                 ),
                 input_schema={

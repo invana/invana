@@ -549,6 +549,19 @@ class CypherConnector(GraphConnector):
                     edges.setdefault(value.element_id, to_edge(value))
         return Subgraph(nodes=list(nodes.values()), edges=list(edges.values()))
 
+    async def run_aggregate_compiled(self, compiled: CompiledQuery) -> list[dict[str, Any]]:
+        aggregate = compiled.aggregate
+        assert aggregate is not None
+        rows = []
+        for record in await self.run(compiled.text, **compiled.params):
+            row: dict[str, Any] = {"group": record["g"] if aggregate.group is not None else None}
+            for i, m in enumerate(aggregate.measures):
+                row[m.name] = record[f"m{i}"]
+                if m.fn in ("sum", "avg"):
+                    row[f"{m.name}#n"] = record[f"m{i}n"]
+            rows.append(row)
+        return rows
+
     async def explain(self, compiled: CompiledQuery) -> ExplainPlan:
         """Neo4j's ``PROFILE`` tree, root first; a vendor whose plan comes back as rows overrides it."""
         _, summary = await self._execute_with_summary("PROFILE " + compiled.text, compiled.params, READ_ACCESS)

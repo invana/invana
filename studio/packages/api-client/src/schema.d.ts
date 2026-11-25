@@ -2499,6 +2499,42 @@ export interface components {
 			index: "range" | "text";
 		};
 		/**
+		 * AggregateRow
+		 * @description One group and its measures; ``group`` is null when ungrouped, a bucket's first day as an ISO date.
+		 */
+		AggregateRow: {
+			/** Group */
+			group: unknown;
+			/** Measures */
+			measures: {
+				[key: string]: number | null;
+			};
+		};
+		/**
+		 * AggregateSource
+		 * @description An aggregate over a plan, read in the board's World; the plan never names a World of its own.
+		 */
+		AggregateSource: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: "aggregate";
+			plan: components["schemas"]["QueryPlan"];
+			group_by?: components["schemas"]["GroupBy"] | null;
+			/**
+			 * Measures
+			 * @default []
+			 */
+			measures: components["schemas"]["Measure"][];
+			order?: components["schemas"]["Order"] | null;
+			/**
+			 * Limit
+			 * @default 25
+			 */
+			limit: number;
+		};
+		/**
 		 * ApiKeyIn
 		 * @description What a new API key is for, and optionally when it expires.
 		 */
@@ -3565,6 +3601,22 @@ export interface components {
 			relationship_types: components["schemas"]["LabelInfo"][];
 		};
 		/**
+		 * GroupBy
+		 * @description What an aggregate groups by: a property of the node at path position ``at`` (0 the start, ``i`` ``steps[i-1]``),
+		 *     a date or datetime one optionally cut to a ``bucket``.
+		 */
+		GroupBy: {
+			/**
+			 * At
+			 * @default 0
+			 */
+			at: number;
+			/** Property */
+			property: string;
+			/** Bucket */
+			bucket?: ("day" | "week" | "month" | "year") | null;
+		};
+		/**
 		 * GuardrailIn
 		 * @description A new guardrail.
 		 */
@@ -4139,6 +4191,26 @@ export interface components {
 			mapping: components["schemas"]["Mapping"];
 		};
 		/**
+		 * Measure
+		 * @description One number per group: ``count`` of paths, or ``sum``, ``avg``, ``min``, ``max`` of a numeric property.
+		 */
+		Measure: {
+			/** Name */
+			name: string;
+			/**
+			 * Fn
+			 * @enum {string}
+			 */
+			fn: "count" | "sum" | "avg" | "min" | "max";
+			/**
+			 * At
+			 * @default 0
+			 */
+			at: number;
+			/** Property */
+			property?: string | null;
+		};
+		/**
 		 * MergeIn
 		 * @description Records merged into one survivor, and why.
 		 */
@@ -4443,6 +4515,19 @@ export interface components {
 			count: number;
 		};
 		/**
+		 * Order
+		 * @description How the groups are ordered: by a measure's name, or ``group``.
+		 */
+		Order: {
+			/** By */
+			by: string;
+			/**
+			 * Desc
+			 * @default true
+			 */
+			desc: boolean;
+		};
+		/**
 		 * Outcome
 		 * @description Whether the action was allowed.
 		 * @enum {string}
@@ -4462,7 +4547,13 @@ export interface components {
 			 * @default
 			 */
 			title: string;
-			source?: components["schemas"]["PlanSource"] | null;
+			/** Source */
+			source?:
+				| (
+						| components["schemas"]["PlanSource"]
+						| components["schemas"]["AggregateSource"]
+				  )
+				| null;
 			/**
 			 * Options
 			 * @default {}
@@ -4515,6 +4606,18 @@ export interface components {
 			 * @default []
 			 */
 			edges: components["schemas"]["PlanEdge"][];
+			/**
+			 * Rows
+			 * @default []
+			 */
+			rows: components["schemas"]["AggregateRow"][];
+			/** Groups */
+			groups?: number | null;
+			/**
+			 * Refs
+			 * @default []
+			 */
+			refs: components["schemas"]["RefRead"][];
 			issue?: components["schemas"]["PanelIssue"] | null;
 		};
 		/**
@@ -4649,9 +4752,8 @@ export interface components {
 		 */
 		PlanSource: {
 			/**
-			 * Kind
-			 * @default plan
-			 * @constant
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
 			 */
 			kind: "plan";
 			plan: components["schemas"]["QueryPlan"];
@@ -5030,6 +5132,25 @@ export interface components {
 			/** Value */
 			value: unknown;
 			written_by: components["schemas"]["LoadRef"] | null;
+		};
+		/**
+		 * RefRead
+		 * @description A narrative reference, resolved by the engine from the panel's read.
+		 */
+		RefRead: {
+			/** Ref */
+			ref: string;
+			/** Panel */
+			panel: string;
+			/** Value */
+			value: number | string | null;
+			/** Group */
+			group: unknown;
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "ok" | "missing" | "refused";
 		};
 		/**
 		 * RefusalRow

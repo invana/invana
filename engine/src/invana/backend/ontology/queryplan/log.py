@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, Index, delete, false, func, or_, select
+from sqlalchemy import Enum, ForeignKey, Index, Text, delete, false, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.queryplan.ir import QueryPlan
+from invana.backend.ontology.queryplan.ir import Aggregate, QueryPlan
 
 LOG_LIMIT = 100
 
@@ -66,7 +66,8 @@ class QueryRun(HasId, HasCreatedAt, Base):
     protocol: Mapped[str]  # cypher, gremlin
     status: Mapped[RunStatus] = mapped_column(_enum(RunStatus, "query_run_status"))
     error_code: Mapped[str | None]
-    rows: Mapped[int] = mapped_column(default=0)  # nodes + edges returned
+    rows: Mapped[int] = mapped_column(default=0)  # nodes + edges returned; an aggregate's groups
+    aggregated: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     took_ms: Mapped[float] = mapped_column(default=0.0)
 
 
@@ -112,12 +113,16 @@ class QueryLog(BaseModel):
     shapes: list[ShapeStats]
 
 
-def plan_shape(plan: QueryPlan) -> tuple[dict[str, Any], str]:
-    """The plan with every filter value replaced by ``?``, and a hash that groups runs of it."""
+def plan_shape(plan: QueryPlan | Aggregate) -> tuple[dict[str, Any], str]:
+    """The plan with every filter value replaced by ``?``, and a hash that groups runs of it; an aggregate is its
+    plan's shape with its group and measures, ``kind`` ``aggregate``, so its hash is never a plan's."""
     shape = plan.model_dump(mode="json")
-    for where in [shape["start"]["where"], *(s["where"] for s in shape["steps"])]:
+    body = shape["plan"] if isinstance(plan, Aggregate) else shape
+    for where in [body["start"]["where"], *(s["where"] for s in body["steps"])]:
         for f in where:
             f["value"] = "?"
+    if isinstance(plan, Aggregate):
+        shape["kind"] = "aggregate"
     text = json.dumps(shape, sort_keys=True)
     return shape, hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -125,7 +130,7 @@ def plan_shape(plan: QueryPlan) -> tuple[dict[str, Any], str]:
 async def record_run(
     session: AsyncSession,
     graph: Graph,
-    plan: QueryPlan,
+    plan: QueryPlan | Aggregate,
     *,
     world_id: uuid.UUID | None,
     world_hash: str | None = None,
@@ -135,6 +140,7 @@ async def record_run(
     error_code: str | None = None,
     rows: int = 0,
     took_ms: float = 0.0,
+    aggregated: list[str] | None = None,
 ) -> QueryRun:
     """Record one run, and prune the runs older than the retention."""
     shape, shape_hash = plan_shape(plan)
@@ -151,6 +157,7 @@ async def record_run(
         error_code=error_code,
         rows=rows,
         took_ms=took_ms,
+        aggregated=aggregated or [],
     )
     session.add(run)
     cutoff = utcnow() - timedelta(days=get_settings().query_log_retention_days)

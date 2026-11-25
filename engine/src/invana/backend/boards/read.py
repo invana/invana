@@ -18,13 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.roles import Role
 from invana.backend.boards.boards import board_world, named_world, own_board, world_ref
-from invana.backend.boards.models import BoardRead, PanelIssue, PanelRead
-from invana.backend.boards.spec import BoardIssue, BoardSpec, board_invalid
+from invana.backend.boards.models import BoardRead, PanelIssue, PanelRead, RefRead
+from invana.backend.boards.spec import REFERENCE, AggregateSource, BoardIssue, BoardSpec, board_invalid
 from invana.backend.connectors.guard import Guarded
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import PlanInvalid
+from invana.backend.ontology.queryplan.aggregate import run_aggregate
 from invana.backend.ontology.queryplan.log import Caller, CallerKind
 from invana.backend.ontology.queryplan.run import run_plan
 from invana.backend.ontology.scope.access import require_world
@@ -38,6 +39,25 @@ async def _admins(session: AsyncSession) -> list[str]:
         select(User.display_name).where(User.role == Role.ADMIN, User.is_active).order_by(User.display_name)
     )
     return list(names)
+
+
+def _refs(text: str, reads: dict[str, PanelRead]) -> list[RefRead]:
+    """Each distinct reference in ``text`` resolved from the panel reads: its value, its row's group, and its status."""
+    found: list[RefRead] = []
+    for match in REFERENCE.finditer(text):
+        written, (panel, n, key) = match.group(0)[1:-1], match.groups()
+        if any(r.ref == written for r in found):
+            continue
+        read = reads.get(panel)
+        row = read.rows[int(n or 1) - 1] if read and read.status == "ok" and int(n or 1) <= len(read.rows) else None
+        if read is None or read.status != "ok":
+            found.append(RefRead(ref=written, panel=panel, value=None, group=None, status="refused"))
+        elif row is None:
+            found.append(RefRead(ref=written, panel=panel, value=None, group=None, status="missing"))
+        else:
+            value = row.group if key == "group" else row.measures.get(key)
+            found.append(RefRead(ref=written, panel=panel, value=value, group=row.group, status="ok"))
+    return found
 
 
 async def read_board(
@@ -66,39 +86,58 @@ async def read_board(
             raise board_invalid(missing)
     caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
     ref = world_ref(w)
+    name = w.name if w else None
     ask: list[str] | None = None
-    reads: list[PanelRead] = []
+    reads: dict[str, PanelRead] = {}
+    narratives = [p for p in spec.panels() if p.kind == "narrative" and (not panels or p.id in panels)]
+    wanted = set(panels) if panels else None
+    if wanted is not None:  # a narrative needs the panels its references name
+        for narrative in narratives:
+            wanted |= {f.group(1) for f in REFERENCE.finditer(str(narrative.options.get("text", "")))}
     for panel in spec.panels():
-        if panel.source is None or (panels and panel.id not in panels):
+        if panel.source is None or (wanted is not None and panel.id not in wanted):
             continue
-        plan = panel.source.plan.model_copy(update={"world": w.name if w else None})
         try:
-            found = await run_plan(session, graph, connector, plan, principal, caller=caller)
+            if isinstance(panel.source, AggregateSource):
+                found = await run_aggregate(
+                    session, graph, connector, panel.source.aggregate(name), principal, caller=caller
+                )
+                shown = {"rows": found.rows, "groups": found.groups}
+            else:
+                plan = panel.source.plan.model_copy(update={"world": name})
+                found = await run_plan(session, graph, connector, plan, principal, caller=caller)
+                shown = {"nodes": found.nodes, "edges": found.edges}
         except InvanaError as error:
             ask = await _admins(session) if ask is None else ask
-            reads.append(
-                PanelRead(
-                    panel=panel.id,
-                    status="refused" if isinstance(error, PlanInvalid) else "failed",
-                    world=ref,
-                    read_at=utcnow(),
-                    took_ms=0.0,
-                    run_id=error.extra.get("run_id"),
-                    issue=PanelIssue(code=error.code, message=error.detail, ask=ask),
-                )
-            )
-            continue
-        reads.append(
-            PanelRead(
+            reads[panel.id] = PanelRead(
                 panel=panel.id,
-                status="ok",
+                status="refused" if isinstance(error, PlanInvalid) else "failed",
                 world=ref,
                 read_at=utcnow(),
-                took_ms=found.took_ms,
-                run_id=found.run_id,
-                nodes=found.nodes,
-                edges=found.edges,
+                took_ms=0.0,
+                run_id=error.extra.get("run_id"),
+                issue=PanelIssue(code=error.code, message=error.detail, ask=ask),
             )
+            continue
+        reads[panel.id] = PanelRead(
+            panel=panel.id,
+            status="ok",
+            world=ref,
+            read_at=utcnow(),
+            took_ms=found.took_ms,
+            run_id=found.run_id,
+            **shown,
         )
-    read_at = min((r.read_at for r in reads), default=utcnow())
-    return BoardRead(board=board.id, world=ref, read_at=read_at, stale_at=read_at + STALE_AFTER, panels=reads)
+    for narrative in narratives:
+        reads[narrative.id] = PanelRead(
+            panel=narrative.id,
+            status="ok",
+            world=ref,
+            read_at=utcnow(),
+            took_ms=0.0,
+            run_id=None,
+            refs=_refs(str(narrative.options.get("text", "")), reads),
+        )
+    done = [reads[p.id] for p in spec.panels() if p.id in reads]
+    read_at = min((r.read_at for r in done), default=utcnow())
+    return BoardRead(board=board.id, world=ref, read_at=read_at, stale_at=read_at + STALE_AFTER, panels=done)

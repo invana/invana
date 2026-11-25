@@ -10,18 +10,27 @@ result. An invalid one comes back as its issues, every one at once::
 A World the caller may not use is refused (``WorldDenied``) before any check.
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.connectors.sources.graph.base import Match, MatchFilter, MatchHop, MatchNode
+from invana.backend.connectors.sources.graph.base import (
+    Match,
+    MatchAggregate,
+    MatchFilter,
+    MatchGroup,
+    MatchHop,
+    MatchMeasure,
+    MatchNode,
+)
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import EdgeTypeShape, NodeTypeShape, Range
+from invana.backend.ontology.models.base import EdgeTypeShape, NodeTypeShape, Property, Range
 from invana.backend.ontology.models.hierarchy import labels, lineage
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.queryplan.ir import Filter, PlanIssue, QueryPlan, Step
+from invana.backend.ontology.queryplan.ir import Aggregate, Filter, Measure, PlanIssue, QueryPlan, Step
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
 from invana.backend.ontology.scope.scope import WorldScope, world_scope
 from invana.backend.ontology.stitches import StitchKind, StitchMatch, StitchOut, StitchState, list_stitches
@@ -46,6 +55,22 @@ class Resolved:
     match: Match
     scope: WorldScope
     node_types: dict[str, NodeTypeShape] = field(default_factory=dict)  # Model.type → shape, for every type it reads
+
+
+NUMERIC = {Range.INT, Range.FLOAT, Range.MONEY}
+DATES = {Range.DATE, Range.DATETIME}
+MAX_MEASURES = 4
+SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+@dataclass
+class ResolvedAggregate:
+    """A valid aggregate, resolved: its plan's ``Resolved``, the group and measures by database key, and the
+    ``type_key:property`` of each property it grouped or measured."""
+
+    resolved: Resolved
+    aggregate: MatchAggregate
+    aggregated: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -245,3 +270,103 @@ def _anchor_keys(
     left = next((p.db_key for p in before.properties if p.name == pair[0]), None)
     right = next((p.db_key for p in after.properties if p.name == pair[1]), None)
     return (left, right) if left and right else None
+
+
+class _AggregateCheck:
+    """The checks of one aggregate over its valid plan: every issue it finds, and what it grouped and measured."""
+
+    def __init__(self, resolved: Resolved, aggregate: Aggregate) -> None:
+        self.resolved = resolved
+        self.aggregate = aggregate
+        self.types = [aggregate.plan.start.type, *(s.to for s in aggregate.plan.steps)]
+        self.issues: list[PlanIssue] = []
+        self.used: list[str] = []
+
+    def issue(self, code: str, where: str, message: str) -> None:
+        self.issues.append(PlanIssue(code=code, where=where, message=message))
+
+    def prop(self, at: int, name: str, where: str, code: str) -> tuple[str, Property] | None:
+        """The property ``name`` of the node at ``at``, unless it is not there or guarded."""
+        if not 0 <= at < len(self.types):
+            self.issue(code, f"{where}.at", f"The path has {len(self.types)} nodes; {at} is not one of them.")
+            return None
+        type_name = self.types[at]
+        shape = self.resolved.node_types[type_name]
+        found = next((p for p in shape.properties if p.name == name), None)
+        if found is None:
+            self.issue("plan.unknown_property", f"{where}.property", f"{type_name} has no property {name}.")
+        elif self.resolved.scope.guarded.rule(type_name, found.name) in (
+            GuardrailRule.NEVER_LEAVES,
+            GuardrailRule.MASKED,
+        ):
+            self.issue(
+                "plan.guarded", f"{where}.property", f"{type_name}.{found.name} is guarded; it is not aggregated."
+            )
+        else:
+            self.used.append(f"{shape.key}:{found.name}")
+            return type_name, found
+        return None
+
+    def group(self) -> MatchGroup | None:
+        g = self.aggregate.group_by
+        found = self.prop(g.at, g.property, "group_by", "plan.bad_group") if g else None
+        if g is None or found is None:
+            return None
+        name, prop = found
+        if prop.range is Range.POINT or prop.multivalued:
+            self.issue("plan.bad_group", "group_by.property", f"{name}.{prop.name} cannot be grouped by.")
+        elif g.bucket is not None and prop.range not in DATES:
+            self.issue("plan.bad_group", "group_by.bucket", f"{name}.{prop.name} is a {prop.range}, not a date.")
+        else:
+            return MatchGroup(at=g.at, key=prop.db_key, day=g.bucket is not None)
+        return None
+
+    def measure(self, i: int, m: Measure) -> MatchMeasure | None:
+        where = f"measures[{i}]"
+        if m.fn == "count":
+            if m.property is not None:
+                self.issue("plan.bad_measure", f"{where}.property", "count takes no property.")
+                return None
+            return MatchMeasure(name=m.name, fn="count")
+        if m.property is None:
+            self.issue("plan.bad_measure", f"{where}.property", f"{m.fn} needs a numeric property.")
+            return None
+        found = self.prop(m.at, m.property, where, "plan.bad_measure")
+        if found is not None and found[1].range not in NUMERIC:
+            message = f"{found[0]}.{found[1].name} is a {found[1].range}, not a number."
+            self.issue("plan.bad_measure", f"{where}.property", message)
+        elif found is not None:
+            return MatchMeasure(name=m.name, fn=m.fn, at=m.at, key=found[1].db_key)
+        return None
+
+    def run(self) -> ResolvedAggregate | None:
+        group = self.group()
+        measures: list[MatchMeasure] = []
+        names: set[str] = set()
+        if not self.aggregate.measures or len(self.aggregate.measures) > MAX_MEASURES:
+            self.issue("plan.bad_measure", "measures", f"An aggregate takes 1 to {MAX_MEASURES} measures.")
+        for i, m in enumerate(self.aggregate.measures):
+            if not SLUG.match(m.name) or m.name in names:
+                self.issue("plan.bad_measure", f"measures[{i}].name", f"{m.name!r} is not a slug, or is used twice.")
+            names.add(m.name)
+            found = self.measure(i, m)
+            if found is not None:
+                measures.append(found)
+        order = self.aggregate.order
+        if order is not None and order.by != "group" and order.by not in names:
+            self.issue("plan.bad_order", "order.by", f"{order.by!r} is neither a measure of this aggregate nor group.")
+        if self.issues:
+            return None
+        return ResolvedAggregate(self.resolved, MatchAggregate(group=group, measures=measures), sorted(set(self.used)))
+
+
+async def validate_aggregate(
+    session: AsyncSession, graph: Graph, aggregate: Aggregate, principal: Principal
+) -> tuple[ResolvedAggregate | None, list[PlanIssue]]:
+    """Resolve ``aggregate``, or return every issue that stops it: its plan's, and if that is valid, its own."""
+    resolved, issues = await validate(session, graph, aggregate.plan, principal)
+    if resolved is None:
+        return None, issues
+    check = _AggregateCheck(resolved, aggregate)
+    found = check.run()
+    return (found, []) if found else (None, check.issues)

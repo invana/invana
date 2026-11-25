@@ -15,7 +15,15 @@ Scope filters a label or type the plan reads, a first line renders the
 import json
 from typing import Any
 
-from invana.backend.connectors.sources.graph.base import CompiledQuery, Match, MatchFilter, MatchNode, ScopeRule
+from invana.backend.connectors.sources.graph.base import (
+    CompiledQuery,
+    Match,
+    MatchAggregate,
+    MatchFilter,
+    MatchMeasure,
+    MatchNode,
+    ScopeRule,
+)
 
 OPS = {
     "eq": "eq",
@@ -66,9 +74,8 @@ def _strategy(match: Match, params: dict[str, Any]) -> str | None:
     return f"g.withStrategies(SubgraphStrategy({', '.join(parts)}))"
 
 
-def compile_match(match: Match) -> CompiledQuery:
-    """The rendering of ``match`` as a traversal, with its values in ``params`` and the World's line named."""
-    params: dict[str, Any] = {}
+def _lines(match: Match, params: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The traversal's lines, and the names of the params the World's Scope added."""
     strategy = _strategy(match, params)
     world = list(params)
 
@@ -85,12 +92,60 @@ def compile_match(match: Match) -> CompiledQuery:
             continue
         edge, end = STEPS[hop.direction]
         lines.append(f".{edge}({_s(hop.type or '')}).as('r{i}').{end}(){node(hop.node)}.as('n{i}')")
+    return lines, world
+
+
+def compile_match(match: Match) -> CompiledQuery:
+    """The rendering of ``match`` as a traversal, with its values in ``params`` and the World's line named."""
+    params: dict[str, Any] = {}
+    lines, world = _lines(match, params)
     lines.append(f".limit({match.limit})")
     return CompiledQuery(
         protocol="gremlin",
         text="\n  ".join(lines),
         params=params,
         match=match,
-        world_lines=[1] if strategy else [],
+        world_lines=[1] if match.scope is not None and world_filtered(lines) else [],
+        world_params=world,
+    )
+
+
+def world_filtered(lines: list[str]) -> bool:
+    """Whether the first line is the ``SubgraphStrategy``."""
+    return lines[0].startswith("g.withStrategies")
+
+
+def value_step(m: MatchMeasure, *, counted: bool = False) -> str:
+    """The step reducing a group's paths to measure ``m``; ``counted`` the values it found rather than their sum."""
+    if m.fn == "count":
+        return ".count()"
+    values = f".select('n{m.at}').values({_s(m.key or '')})"
+    step = "sum" if m.fn == "avg" else m.fn
+    return f"{values}.count()" if counted else f"{values}.{step}()"
+
+
+def compile_aggregate(match: Match, aggregate: MatchAggregate) -> CompiledQuery:
+    """The rendering of an aggregate over ``match``: the traversal once, then each column's ``group()`` tail.
+
+    Gremlin reduces one thing per ``group()``, so each measure is its own tail; the connector runs them and the
+    engine joins the answers by group. A path with no group value is left out.
+    """
+    params: dict[str, Any] = {}
+    lines, world = _lines(match, params)
+    group = aggregate.group
+    if group is not None:
+        lines.append(f".where(__.select('n{group.at}').has({_s(group.key)}))")
+    by = f".by(__.select('n{group.at}').values({_s(group.key)}))" if group else ""
+    for column, m, counted in aggregate.columns():
+        step = value_step(m, counted=counted) if m else ".count()"
+        tail = f".group(){by}.by(__{step})" if group else step
+        lines.append(f"{tail}  // {column}")
+    return CompiledQuery(
+        protocol="gremlin",
+        text="\n  ".join(lines),
+        params=params,
+        match=match,
+        aggregate=aggregate,
+        world_lines=[1] if world_filtered(lines) else [],
         world_params=world,
     )

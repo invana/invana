@@ -191,6 +191,41 @@ class Match(BaseModel):
     scope: Scope | None = None  # None reads the whole database (an admin's diagnostic only)
 
 
+class MatchGroup(BaseModel):
+    """What an aggregate groups by: a stored key on the node at path position ``at``, a date cut to its day."""
+
+    at: int
+    key: str
+    day: bool = False  # a date or datetime key: the database groups by its day, the engine rolls it up
+
+
+class MatchMeasure(BaseModel):
+    """One measure of an aggregate, over a stored key on the node at ``at`` (none for ``count``)."""
+
+    name: str
+    fn: Literal["count", "sum", "avg", "min", "max"]
+    at: int = 0
+    key: str | None = None
+
+
+class MatchAggregate(BaseModel):
+    """An aggregate resolved to database names: the group, and the measures, over every path the match finds."""
+
+    group: MatchGroup | None = None
+    measures: list[MatchMeasure]
+
+    def columns(self) -> list[tuple[str, MatchMeasure | None, bool]]:
+        """What a Gremlin aggregate runs, each a ``(column, measure, counted)``: the paths per group first, which names
+        the groups; then each measure's value, and an ``avg``'s values counted. Gremlin reduces one thing per group."""
+        found: list[tuple[str, MatchMeasure | None, bool]] = [("#paths", None, False)]
+        for m in self.measures:
+            if m.fn != "count":
+                found.append((m.name, m, False))
+            if m.fn == "avg":
+                found.append((f"{m.name}#n", m, True))
+        return found
+
+
 class CompiledQuery(BaseModel):
     """What a QueryPlan compiler hands a connector; the only query a connector runs."""
 
@@ -198,6 +233,7 @@ class CompiledQuery(BaseModel):
     text: str  # Cypher with $params, or the traversal rendered for people
     params: dict[str, Any] = {}
     match: Match
+    aggregate: MatchAggregate | None = None  # set when the query is an aggregate's
     world_lines: list[int] = []  # 1-based lines of text the World's Scope added
     world_params: list[str] = []  # names in params the World's Scope added
 
@@ -610,6 +646,12 @@ class GraphConnector(Connector):
     @abstractmethod
     async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
         """The nodes and edges on every path ``compiled`` finds, each once."""
+
+    @tool(RUN_QUERY_PLAN)
+    @abstractmethod
+    async def run_aggregate_compiled(self, compiled: CompiledQuery) -> list[dict[str, Any]]:
+        """The partial answer of an aggregate, a row per group: ``group`` (null when ungrouped) and, per measure, its
+        ``name`` and, for ``sum`` and ``avg``, ``name + "#n"``, the values counted (0: it had none)."""
 
     @tool(RUN_QUERY_PLAN)
     @abstractmethod

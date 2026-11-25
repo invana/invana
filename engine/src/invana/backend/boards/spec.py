@@ -9,6 +9,7 @@ the whole of it with ``BoardInvalid``, every issue listed, so the board is uncha
     issues = patched.issues + await check_spec(session, graph, principal, world, patched.spec, plans=patched.touched)
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
@@ -18,14 +19,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.queryplan.ir import QueryPlan
-from invana.backend.ontology.queryplan.validator import validate
+from invana.backend.ontology.queryplan.ir import Aggregate, GroupBy, Measure, Order, QueryPlan
+from invana.backend.ontology.queryplan.validator import validate, validate_aggregate
 from invana.backend.ontology.scope.world import World
 
 SPEC_VERSION = 1
 MAX_PANELS = 12
 PLAN_KINDS = ("canvas", "table", "record")  # the kinds read from a plan source
-KINDS = (*PLAN_KINDS, "narrative")
+AGGREGATE_KINDS = ("metric", "ranked", "bars", "timeseries")  # the kinds read from an aggregate source
+KINDS = (*PLAN_KINDS, *AGGREGATE_KINDS, "narrative")
+REFERENCE = re.compile(r"\{([a-z0-9][a-z0-9_-]*)(?:#(\d+))?\.([a-z0-9_-]+)\}")  # {panel#n.measure}
+LITERAL_NUMBER = re.compile(r"(?<![A-Za-z0-9_.,])\d+(?:[.,]\d+)*(?![A-Za-z0-9_])")  # 412, 3.5, 1,200; not H1 or A380
 
 
 class PlanSource(BaseModel):
@@ -35,13 +39,32 @@ class PlanSource(BaseModel):
     plan: QueryPlan
 
 
+class AggregateSource(BaseModel):
+    """An aggregate over a plan, read in the board's World; the plan never names a World of its own."""
+
+    kind: Literal["aggregate"]
+    plan: QueryPlan
+    group_by: GroupBy | None = None
+    measures: list[Measure] = []
+    order: Order | None = None
+    limit: int = Field(default=25, ge=1, le=200)
+
+    def aggregate(self, world: str | None) -> Aggregate:
+        """The ``Aggregate`` this source is, its plan in ``world``."""
+        plan = self.plan.model_copy(update={"world": world})
+        return Aggregate(plan=plan, group_by=self.group_by, measures=self.measures, order=self.order, limit=self.limit)
+
+
+Source = Annotated[PlanSource | AggregateSource, Field(discriminator="kind")]
+
+
 class Panel(BaseModel):
     """One view on a board, filled from its source."""
 
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=40)  # unique on the board
-    kind: str  # canvas, table, record, narrative
+    kind: str  # canvas, table, record, metric, ranked, bars, timeseries, narrative
     title: str = ""
-    source: PlanSource | None = None  # none for a narrative
+    source: Source | None = None  # none for a narrative
     options: dict[str, Any] = {}  # by kind: a narrative's text
 
 
@@ -80,7 +103,7 @@ class ChangeOp(BaseModel):
     op: Literal["change"]
     panel: str
     title: str | None = None
-    source: PlanSource | None = None
+    source: Source | None = None
     options: dict[str, Any] | None = None
 
 
@@ -129,6 +152,67 @@ def _where(spec: BoardSpec, panel_id: str) -> str:
     return panel_id
 
 
+def _unfit_aggregate(kind: str, source: AggregateSource) -> str | None:
+    """Why ``source`` does not suit a figure ``kind``, or ``None`` when it does."""
+    group, order = source.group_by, source.order
+    if kind == "metric":
+        return "A metric panel reads an aggregate with no group_by." if group else None
+    if group is None:
+        return f"A {kind} panel reads an aggregate with a group_by."
+    if kind == "ranked" and (group.bucket or (order and (order.by == "group" or not order.desc))):
+        return "A ranked panel groups by a property, not a bucket, and is ordered by a measure, descending."
+    if kind == "timeseries" and (not group.bucket or (order and (order.by != "group" or order.desc))):
+        return "A timeseries panel groups by a date bucket and is ordered by group, ascending."
+    return None
+
+
+def _unfit(kind: str, source: Any) -> str | None:
+    """Why ``source`` is not what a ``kind`` panel reads, or ``None`` when it is."""
+    if kind in PLAN_KINDS:
+        return None if isinstance(source, PlanSource) else f"A {kind} panel reads a plan."
+    if kind not in AGGREGATE_KINDS:
+        return f"A {kind} panel reads nothing." if source is not None else None
+    if not isinstance(source, AggregateSource):
+        return f"A {kind} panel reads an aggregate."
+    return _unfit_aggregate(kind, source)
+
+
+def _fit(panel: Panel, at: str) -> list[BoardIssue]:
+    """Whether ``panel``'s source is the one its kind reads, and a figure kind's aggregate suits it."""
+    message = _unfit(panel.kind, panel.source)
+    return [BoardIssue(code="board.bad_source", where=f"{at}.source", message=message)] if message else []
+
+
+def _references(spec: BoardSpec) -> list[BoardIssue]:
+    """The checks on narratives: every reference reads an aggregate panel's value, and no number is written out."""
+    issues: list[BoardIssue] = []
+    held = {p.id: p for p in spec.panels()}
+    for r, row in enumerate(spec.rows):
+        for p, panel in enumerate(row.panels):
+            text = panel.options.get("text") if panel.kind == "narrative" else None
+            if not isinstance(text, str):
+                continue
+            at = f"rows[{r}].panels[{p}].options.text"
+            for found in REFERENCE.finditer(text):
+                name, n, key = found.groups()
+                source = held[name].source if name in held else None
+                if not isinstance(source, AggregateSource):
+                    message = f"{found.group(0)} names no aggregate panel."
+                elif key != "group" and key not in {m.name for m in source.measures}:
+                    message = f"{found.group(0)}: {name} has no measure {key!r}."
+                elif key == "group" and source.group_by is None:
+                    message = f"{found.group(0)}: {name} is not grouped."
+                elif n is not None and not 1 <= int(n) <= source.limit:
+                    message = f"{found.group(0)}: {name} holds at most {source.limit} rows."
+                else:
+                    continue
+                issues.append(BoardIssue(code="board.bad_reference", where=at, message=message))
+            for number in LITERAL_NUMBER.finditer(REFERENCE.sub("", text)):
+                message = f"{number.group(0)!r} is written out; refer to a panel's value, as {{panel#1.measure}}."
+                issues.append(BoardIssue(code="board.literal_number", where=at, message=message))
+    return issues
+
+
 def _shape(spec: BoardSpec) -> list[BoardIssue]:
     """The checks that read nothing: kinds, sources, ids, counts."""
     issues: list[BoardIssue] = []
@@ -160,18 +244,8 @@ def _shape(spec: BoardSpec) -> list[BoardIssue]:
                         message=f"{panel.kind!r} is not a panel kind; the kinds are {', '.join(KINDS)}.",
                     )
                 )
-            elif panel.kind in PLAN_KINDS and panel.source is None:
-                issues.append(
-                    BoardIssue(
-                        code="board.bad_source", where=f"{at}.source", message=f"A {panel.kind} panel reads a plan."
-                    )
-                )
-            elif panel.kind not in PLAN_KINDS and panel.source is not None:
-                issues.append(
-                    BoardIssue(
-                        code="board.bad_source", where=f"{at}.source", message=f"A {panel.kind} panel reads nothing."
-                    )
-                )
+            else:
+                issues += _fit(panel, at)
             if panel.source is not None and panel.source.plan.world is not None:
                 issues.append(
                     BoardIssue(
@@ -180,7 +254,7 @@ def _shape(spec: BoardSpec) -> list[BoardIssue]:
                         message="A source reads in the board's World and names none of its own.",
                     )
                 )
-    return issues
+    return issues + _references(spec)
 
 
 async def check_spec(
@@ -197,9 +271,13 @@ async def check_spec(
     for panel in spec.panels():
         if panel.source is None or panel.source.plan.world is not None or (plans is not None and panel.id not in plans):
             continue
-        plan = panel.source.plan.model_copy(update={"world": world.name if world else None})
-        _, found = await validate(session, graph, plan, principal)
+        name = world.name if world else None
         at = f"{_where(spec, panel.id)}.source.plan"
+        if isinstance(panel.source, AggregateSource):
+            _, found = await validate_aggregate(session, graph, panel.source.aggregate(name), principal)
+            at = f"{_where(spec, panel.id)}.source"
+        else:
+            _, found = await validate(session, graph, panel.source.plan.model_copy(update={"world": name}), principal)
         issues += [BoardIssue(code=i.code, where=f"{at}.{i.where}", message=i.message) for i in found]
     return issues
 
