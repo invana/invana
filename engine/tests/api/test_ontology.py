@@ -10,7 +10,6 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
@@ -38,7 +37,7 @@ def _graph(client: TestClient, admin: dict[str, str], kind: str, config: dict, n
 def _types(version: dict) -> dict:
     """A version's types by name, without lineage keys, for comparing two models."""
     return {
-        "nodes": {t["name"]: (t["label"], t["properties"]) for t in version["node_types"]},
+        "nodes": {t["name"]: (t["label"], t["iri"], t["properties"]) for t in version["node_types"]},
         "edges": {e["name"]: (e["type"], e["source"], e["target"], e["properties"]) for e in version["edge_types"]},
     }
 
@@ -81,18 +80,25 @@ def test_a_draft_is_published_then_changed_into_v2_and_v1_retires(client: TestCl
 def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, admin: dict[str, str]) -> None:
     graph = _graph(client, admin, "tinkergraph", GREMLIN)
     client.post(f"{graph}/models/from-starter/airroutes", headers=admin)
-
-    exported = client.get(f"{graph}/models/AirRoutes/linkml", headers=admin)
-    schema = yaml.safe_load(exported.text)
-    schema["name"] = "AirRoutesCopy"
-    imported = client.post(
-        f"{graph}/models/import", json={"linkml": yaml.safe_dump(schema, sort_keys=False)}, headers=admin
+    airport = client.get(f"{graph}/models/AirRoutes", headers=admin).json()["draft_version"]["node_types"][0]
+    client.patch(
+        f"{graph}/models/AirRoutes/draft/node-types/{airport['key']}",
+        json={"iri": "https://schema.org/Airport"},
+        headers=admin,
     )
+
+    exported = client.get(f"{graph}/models/AirRoutes/export?format=linkml", headers=admin)
+    file = {"format": "linkml", "content": exported.text, "name": "AirRoutesCopy"}
+    dry = client.post(f"{graph}/models/import", json=file | {"dry_run": True}, headers=admin)
+    imported = client.post(f"{graph}/models/import", json=file, headers=admin)
     original = client.get(f"{graph}/models/AirRoutes", headers=admin).json()
 
     assert exported.headers["content-type"].startswith("application/yaml")
+    assert 'filename="AirRoutes-v1.yaml"' in exported.headers["content-disposition"]
+    assert (dry.status_code, dry.json()["model"], dry.json()["draft"]["name"]) == (200, None, "AirRoutesCopy")
     assert imported.status_code == 201
-    assert _types(imported.json()["draft_version"]) == _types(original["draft_version"])
+    assert _types(imported.json()["model"]["draft_version"]) == _types(original["draft_version"])
+    assert "https://schema.org/Airport" in {t["iri"] for t in original["draft_version"]["node_types"]}
 
 
 def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(
@@ -114,7 +120,10 @@ def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(
     no_draft = client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Engine"}, headers=admin)
     by_analyst = client.post(f"{graph}/models", json={"name": "Other"}, headers=analyst)
     bad_name = client.post(f"{graph}/models", json={"name": "my own model"}, headers=admin)
-    bad_schema = client.post(f"{graph}/models/import", json={"linkml": "name: air-routes\n"}, headers=admin)
+    bad_schema = client.post(
+        f"{graph}/models/import", json={"format": "linkml", "content": "name: air-routes\n"}, headers=admin
+    )
+    bad_format = client.post(f"{graph}/models/import", json={"format": "owl2", "content": ""}, headers=admin)
     connection_id = client.get(graph, headers=admin).json()["connection_id"]
     second_graph = client.post("/api/graphs", json={"name": "again", "connection_id": connection_id}, headers=admin)
 
@@ -125,6 +134,7 @@ def test_an_invalid_draft_a_missing_draft_and_an_analyst_are_refused(
     assert (bad_name.status_code, bad_name.json()["code"]) == (422, "validation_failed")
     assert "'my own model' is not a model name" in bad_name.json()["detail"]
     assert (bad_schema.status_code, bad_schema.json()["code"]) == (422, "validation_failed")
+    assert bad_format.status_code == 422
     assert second_graph.status_code == 409
 
 

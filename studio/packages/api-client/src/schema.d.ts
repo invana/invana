@@ -821,10 +821,10 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Import Linkml
-		 * @description Create a model from a LinkML schema; its v1 is a draft holding the schema's types.
+		 * Import Model
+		 * @description Create a model from a file; its v1 is a draft holding what the file declares. A dry run creates nothing.
 		 */
-		post: operations["import_linkml_api_graphs__graph__models_import_post"];
+		post: operations["import_model_api_graphs__graph__models_import_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -919,7 +919,7 @@ export interface paths {
 		patch: operations["update_api_graphs__graph__models__model__patch"];
 		trace?: never;
 	};
-	"/api/graphs/{graph}/models/{model}/linkml": {
+	"/api/graphs/{graph}/models/{model}/export": {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -927,10 +927,10 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * Linkml
-		 * @description A version as LinkML YAML: the one asked for, else the active one, else the draft.
+		 * Export
+		 * @description A version as a file in ``format``: the one asked for, else the active one, else the draft.
 		 */
-		get: operations["linkml_api_graphs__graph__models__model__linkml_get"];
+		get: operations["export_api_graphs__graph__models__model__export_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -2916,6 +2916,8 @@ export interface components {
 			 * @default
 			 */
 			description: string;
+			/** Iri */
+			iri?: string | null;
 			/**
 			 * Properties
 			 * @default []
@@ -2952,6 +2954,8 @@ export interface components {
 			target_key: string;
 			/** Description */
 			description: string;
+			/** Iri */
+			iri: string | null;
 			/** Properties */
 			properties: components["schemas"]["Property"][];
 		};
@@ -2970,6 +2974,8 @@ export interface components {
 			target?: string | null;
 			/** Description */
 			description?: string | null;
+			/** Iri */
+			iri?: string | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
 		};
@@ -3109,6 +3115,12 @@ export interface components {
 			message: string;
 			index?: components["schemas"]["IndexInfo"] | null;
 		};
+		/**
+		 * Format
+		 * @description A format a model comes in from or goes out as.
+		 * @enum {string}
+		 */
+		Format: "linkml";
 		/**
 		 * FromDataIn
 		 * @description The new model's name and the labels to draft it from.
@@ -3405,6 +3417,40 @@ export interface components {
 		 */
 		How: "upload" | "connection" | "fix" | "add" | "merge" | "undo";
 		/**
+		 * ImportIn
+		 * @description A file to import as a new model.
+		 */
+		ImportIn: {
+			format: components["schemas"]["Format"];
+			/** Content */
+			content: string;
+			/** Name */
+			name?: string | null;
+			/**
+			 * Dry Run
+			 * @default false
+			 */
+			dry_run: boolean;
+		};
+		/**
+		 * ImportOut
+		 * @description What an import read, and the model it created; no model on a dry run.
+		 */
+		ImportOut: {
+			model: components["schemas"]["ModelOut"] | null;
+			draft: components["schemas"]["ModelDraft"];
+			report: components["schemas"]["ImportReport"];
+		};
+		/**
+		 * ImportReport
+		 * @description The types an import brought, what it skipped, and what it noted.
+		 */
+		ImportReport: {
+			types?: components["schemas"]["NoteList"];
+			skipped?: components["schemas"]["NoteList"];
+			notes?: components["schemas"]["NoteList"];
+		};
+		/**
 		 * IndexChoice
 		 * @description The index a property asks for; created in the database on publish.
 		 * @enum {string}
@@ -3502,14 +3548,6 @@ export interface components {
 			hidden_edge_types: number;
 			/** Hidden Stitches */
 			hidden_stitches: number;
-		};
-		/**
-		 * LinkMLIn
-		 * @description A LinkML schema to import as a new model.
-		 */
-		LinkMLIn: {
-			/** Linkml */
-			linkml: string;
 		};
 		/**
 		 * LlmAccessIn
@@ -3855,6 +3893,29 @@ export interface components {
 			changed: boolean;
 		};
 		/**
+		 * ModelDraft
+		 * @description A whole model as data: what an import, a starter or the data drafts.
+		 */
+		ModelDraft: {
+			/** Name */
+			name: string;
+			/**
+			 * Description
+			 * @default
+			 */
+			description: string;
+			/**
+			 * Node Types
+			 * @default []
+			 */
+			node_types: components["schemas"]["NodeTypeIn"][];
+			/**
+			 * Edge Types
+			 * @default []
+			 */
+			edge_types: components["schemas"]["EdgeTypeIn"][];
+		};
+		/**
 		 * ModelIn
 		 * @description A new, empty model.
 		 */
@@ -3990,6 +4051,8 @@ export interface components {
 			 * @default
 			 */
 			description: string;
+			/** Iri */
+			iri?: string | null;
 			/**
 			 * Properties
 			 * @default []
@@ -4012,6 +4075,8 @@ export interface components {
 			label: string;
 			/** Description */
 			description: string;
+			/** Iri */
+			iri: string | null;
 			/** Properties */
 			properties: components["schemas"]["Property"][];
 		};
@@ -4026,8 +4091,40 @@ export interface components {
 			label?: string | null;
 			/** Description */
 			description?: string | null;
+			/** Iri */
+			iri?: string | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
+		};
+		/**
+		 * Note
+		 * @description One thing an import did or did not do.
+		 */
+		Note: {
+			/** Subject */
+			subject: string;
+			/** Kind */
+			kind: string;
+			/** Message */
+			message: string;
+			/** Iri */
+			iri?: string | null;
+		};
+		/**
+		 * NoteList
+		 * @description Notes of one kind: the first ``MAX_LISTED`` of them, and how many in all.
+		 */
+		NoteList: {
+			/**
+			 * Items
+			 * @default []
+			 */
+			items: components["schemas"]["Note"][];
+			/**
+			 * Count
+			 * @default 0
+			 */
+			count: number;
 		};
 		/**
 		 * Outcome
@@ -4192,6 +4289,8 @@ export interface components {
 			 * @default
 			 */
 			description: string;
+			/** Iri */
+			iri?: string | null;
 		};
 		/**
 		 * ProposalOut
@@ -7221,7 +7320,7 @@ export interface operations {
 			};
 		};
 	};
-	import_linkml_api_graphs__graph__models_import_post: {
+	import_model_api_graphs__graph__models_import_post: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -7232,7 +7331,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				"application/json": components["schemas"]["LinkMLIn"];
+				"application/json": components["schemas"]["ImportIn"];
 			};
 		};
 		responses: {
@@ -7242,7 +7341,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ModelOut"];
+					"application/json": components["schemas"]["ImportOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -7452,9 +7551,10 @@ export interface operations {
 			};
 		};
 	};
-	linkml_api_graphs__graph__models__model__linkml_get: {
+	export_api_graphs__graph__models__model__export_get: {
 		parameters: {
-			query?: {
+			query: {
+				format: components["schemas"]["Format"];
 				version?: number | null;
 			};
 			header?: never;

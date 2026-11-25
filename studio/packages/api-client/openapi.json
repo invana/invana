@@ -2538,9 +2538,9 @@
 		"/api/graphs/{graph}/models/import": {
 			"post": {
 				"tags": ["ontology"],
-				"summary": "Import Linkml",
-				"description": "Create a model from a LinkML schema; its v1 is a draft holding the schema's types.",
-				"operationId": "import_linkml_api_graphs__graph__models_import_post",
+				"summary": "Import Model",
+				"description": "Create a model from a file; its v1 is a draft holding what the file declares. A dry run creates nothing.",
+				"operationId": "import_model_api_graphs__graph__models_import_post",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -2562,7 +2562,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/LinkMLIn"
+								"$ref": "#/components/schemas/ImportIn"
 							}
 						}
 					}
@@ -2573,7 +2573,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ModelOut"
+									"$ref": "#/components/schemas/ImportOut"
 								}
 							}
 						}
@@ -2916,12 +2916,12 @@
 				}
 			}
 		},
-		"/api/graphs/{graph}/models/{model}/linkml": {
+		"/api/graphs/{graph}/models/{model}/export": {
 			"get": {
 				"tags": ["ontology"],
-				"summary": "Linkml",
-				"description": "A version as LinkML YAML: the one asked for, else the active one, else the draft.",
-				"operationId": "linkml_api_graphs__graph__models__model__linkml_get",
+				"summary": "Export",
+				"description": "A version as a file in ``format``: the one asked for, else the active one, else the draft.",
+				"operationId": "export_api_graphs__graph__models__model__export_get",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -2944,6 +2944,14 @@
 						"schema": {
 							"type": "string",
 							"title": "Model"
+						}
+					},
+					{
+						"name": "format",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"$ref": "#/components/schemas/Format"
 						}
 					},
 					{
@@ -9492,6 +9500,17 @@
 						"title": "Description",
 						"default": ""
 					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -9543,6 +9562,17 @@
 						"type": "string",
 						"title": "Description"
 					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -9561,6 +9591,7 @@
 					"source_key",
 					"target_key",
 					"description",
+					"iri",
 					"properties"
 				],
 				"title": "EdgeTypeOut",
@@ -9623,6 +9654,17 @@
 							}
 						],
 						"title": "Description"
+					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
 					},
 					"properties": {
 						"anyOf": [
@@ -9907,6 +9949,12 @@
 				"required": ["kind", "model", "where", "message"],
 				"title": "Finding",
 				"description": "One mismatch between a model's active version and the database."
+			},
+			"Format": {
+				"type": "string",
+				"enum": ["linkml"],
+				"title": "Format",
+				"description": "A format a model comes in from or goes out as."
 			},
 			"FromDataIn": {
 				"properties": {
@@ -10451,6 +10499,78 @@
 				"title": "How",
 				"description": "Where a load's rows come from."
 			},
+			"ImportIn": {
+				"properties": {
+					"format": {
+						"$ref": "#/components/schemas/Format"
+					},
+					"content": {
+						"type": "string",
+						"maxLength": 20000000,
+						"title": "Content"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"dry_run": {
+						"type": "boolean",
+						"title": "Dry Run",
+						"default": false
+					}
+				},
+				"type": "object",
+				"required": ["format", "content"],
+				"title": "ImportIn",
+				"description": "A file to import as a new model."
+			},
+			"ImportOut": {
+				"properties": {
+					"model": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ModelOut"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"draft": {
+						"$ref": "#/components/schemas/ModelDraft"
+					},
+					"report": {
+						"$ref": "#/components/schemas/ImportReport"
+					}
+				},
+				"type": "object",
+				"required": ["model", "draft", "report"],
+				"title": "ImportOut",
+				"description": "What an import read, and the model it created; no model on a dry run."
+			},
+			"ImportReport": {
+				"properties": {
+					"types": {
+						"$ref": "#/components/schemas/NoteList"
+					},
+					"skipped": {
+						"$ref": "#/components/schemas/NoteList"
+					},
+					"notes": {
+						"$ref": "#/components/schemas/NoteList"
+					}
+				},
+				"type": "object",
+				"title": "ImportReport",
+				"description": "The types an import brought, what it skipped, and what it noted."
+			},
 			"IndexChoice": {
 				"type": "string",
 				"enum": ["none", "range", "text", "point"],
@@ -10622,18 +10742,6 @@
 				],
 				"title": "LensCounts",
 				"description": "What a World's Lens shows and leaves out."
-			},
-			"LinkMLIn": {
-				"properties": {
-					"linkml": {
-						"type": "string",
-						"title": "Linkml"
-					}
-				},
-				"type": "object",
-				"required": ["linkml"],
-				"title": "LinkMLIn",
-				"description": "A LinkML schema to import as a new model."
 			},
 			"LlmAccessIn": {
 				"properties": {
@@ -11468,6 +11576,40 @@
 				"title": "MergeValue",
 				"description": "One property of the survivor after the merge."
 			},
+			"ModelDraft": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+						"title": "Name"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description",
+						"default": ""
+					},
+					"node_types": {
+						"items": {
+							"$ref": "#/components/schemas/NodeTypeIn"
+						},
+						"type": "array",
+						"title": "Node Types",
+						"default": []
+					},
+					"edge_types": {
+						"items": {
+							"$ref": "#/components/schemas/EdgeTypeIn"
+						},
+						"type": "array",
+						"title": "Edge Types",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "ModelDraft",
+				"description": "A whole model as data: what an import, a starter or the data drafts."
+			},
 			"ModelIn": {
 				"properties": {
 					"name": {
@@ -11784,6 +11926,17 @@
 						"title": "Description",
 						"default": ""
 					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -11817,6 +11970,17 @@
 						"type": "string",
 						"title": "Description"
 					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -11826,7 +11990,14 @@
 					}
 				},
 				"type": "object",
-				"required": ["key", "name", "label", "description", "properties"],
+				"required": [
+					"key",
+					"name",
+					"label",
+					"description",
+					"iri",
+					"properties"
+				],
 				"title": "NodeTypeOut",
 				"description": "A node type, with the label it maps to."
 			},
@@ -11866,6 +12037,17 @@
 						],
 						"title": "Description"
 					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					},
 					"properties": {
 						"anyOf": [
 							{
@@ -11884,6 +12066,57 @@
 				"type": "object",
 				"title": "NodeTypePatch",
 				"description": "What to change on a draft's node type; a field left out stays."
+			},
+			"Note": {
+				"properties": {
+					"subject": {
+						"type": "string",
+						"title": "Subject"
+					},
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"message": {
+						"type": "string",
+						"title": "Message"
+					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
+					}
+				},
+				"type": "object",
+				"required": ["subject", "kind", "message"],
+				"title": "Note",
+				"description": "One thing an import did or did not do."
+			},
+			"NoteList": {
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/Note"
+						},
+						"type": "array",
+						"title": "Items",
+						"default": []
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count",
+						"default": 0
+					}
+				},
+				"type": "object",
+				"title": "NoteList",
+				"description": "Notes of one kind: the first ``MAX_LISTED`` of them, and how many in all."
 			},
 			"Outcome": {
 				"type": "string",
@@ -12151,6 +12384,17 @@
 						"type": "string",
 						"title": "Description",
 						"default": ""
+					},
+					"iri": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Iri"
 					}
 				},
 				"additionalProperties": false,

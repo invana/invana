@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
@@ -28,20 +28,23 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.graphs.graphs import Graph, get_graph, graph_connection
+from invana.backend.ontology.exchange import FORMATS, Format, read, write
+from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Property
 from invana.backend.ontology.models.diff import Change, diff
-from invana.backend.ontology.models.linkml import from_linkml, to_linkml
 from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
     EdgeTypePatch,
+    ModelDraft,
     NodeTypeIn,
     NodeTypePatch,
     active_version,
     actives,
     add_edge_type,
     add_node_type,
+    check_model_name,
     create_model,
     create_model_from_draft,
     delete_model,
@@ -130,6 +133,7 @@ class NodeTypeOut(BaseModel):
     name: str
     label: str  # in the database
     description: str
+    iri: str | None  # the ontology class an import read it from
     properties: list[Property]
 
 
@@ -144,6 +148,7 @@ class EdgeTypeOut(BaseModel):
     source_key: uuid.UUID
     target_key: uuid.UUID
     description: str
+    iri: str | None  # the ontology property an import read it from
     properties: list[Property]
 
 
@@ -201,10 +206,21 @@ class ModelPatch(BaseModel):
     description: str | None = None
 
 
-class LinkMLIn(BaseModel):
-    """A LinkML schema to import as a new model."""
+class ImportIn(BaseModel):
+    """A file to import as a new model."""
 
-    linkml: str
+    format: Format
+    content: str = Field(max_length=20_000_000)  # the file's text; the engine never fetches
+    name: str | None = None  # the new model's name; the file's when absent
+    dry_run: bool = False  # answer the draft and the report, create nothing
+
+
+class ImportOut(BaseModel):
+    """What an import read, and the model it created; no model on a dry run."""
+
+    model: ModelOut | None
+    draft: ModelDraft
+    report: ImportReport
 
 
 class PublishIn(BaseModel):
@@ -286,7 +302,9 @@ class WorldsOut(BaseModel):
 def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]]:
     names = {t.key: t.name for t in content.node_types}
     nodes = [
-        NodeTypeOut(key=t.key, name=t.name, label=t.db_label, description=t.description, properties=t.properties)
+        NodeTypeOut(
+            key=t.key, name=t.name, label=t.db_label, description=t.description, iri=t.iri, properties=t.properties
+        )
         for t in content.node_types
     ]
     edges = [
@@ -299,6 +317,7 @@ def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]
             source_key=e.source_key,
             target_key=e.target_key,
             description=e.description,
+            iri=e.iri,
             properties=e.properties,
         )
         for e in content.edge_types
@@ -388,13 +407,21 @@ async def create(graph: str, body: ModelIn, _: ModellerPrincipal, database: Data
 
 
 @router.post("/models/import", status_code=status.HTTP_201_CREATED)
-async def import_linkml(graph: str, body: LinkMLIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
-    """Create a model from a LinkML schema; its v1 is a draft holding the schema's types."""
-    draft = from_linkml(body.linkml)
+async def import_model(
+    graph: str, body: ImportIn, response: Response, _: ModellerPrincipal, database: DatabaseDep
+) -> ImportOut:
+    """Create a model from a file; its v1 is a draft holding what the file declares. A dry run creates nothing."""
+    draft, report = read(body.format, body.content)
+    if body.name:
+        check_model_name(body.name)
+        draft = draft.model_copy(update={"name": body.name})
+    if body.dry_run:
+        response.status_code = status.HTTP_200_OK
+        return ImportOut(model=None, draft=draft, report=report)
     async with database.session() as session:
         model = await create_model_from_draft(session, await get_graph(session, graph), draft)
         await session.refresh(model)
-        return await _model_out(session, model)
+        return ImportOut(model=await _model_out(session, model), draft=draft, report=report)
 
 
 @router.get("/starters")
@@ -452,11 +479,16 @@ async def delete(graph: str, model: str, _: AdminPrincipal, database: DatabaseDe
         await delete_model(session, await get_graph(session, graph), model)
 
 
-@router.get("/models/{model}/linkml")
-async def linkml(
-    graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep, version: int | None = None
+@router.get("/models/{model}/export")
+async def export(
+    graph: str,
+    model: str,
+    fmt: Annotated[Format, Query(alias="format")],
+    _: CurrentPrincipal,
+    database: DatabaseDep,
+    version: int | None = None,
 ) -> Response:
-    """A version as LinkML YAML: the one asked for, else the active one, else the draft."""
+    """A version as a file in ``format``: the one asked for, else the active one, else the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph), model)
         chosen = (
@@ -466,11 +498,12 @@ async def linkml(
         )
         if chosen is None:
             raise NotFound(f"{m.name} has no version.")
-        text = to_linkml(m.name, m.description, await version_content(session, chosen))
+        text = write(fmt, m.name, m.description, await version_content(session, chosen))
+    exchange = FORMATS[fmt]
     return Response(
         text,
-        media_type="application/yaml",
-        headers={"Content-Disposition": f'attachment; filename="{m.name}-v{chosen.number}.yaml"'},
+        media_type=exchange.media_type,
+        headers={"Content-Disposition": f'attachment; filename="{exchange.filename(m.name, chosen.number)}"'},
     )
 
 

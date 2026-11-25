@@ -29,7 +29,7 @@ import { EdgeTypeCard } from "./EdgeTypeCard";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
-	downloadLinkML,
+	downloadModel,
 	type ModelInfo,
 	useDraft,
 	useDraftCheck,
@@ -83,7 +83,7 @@ function Header({
 				<Button
 					variant="ghost"
 					size="sm"
-					onClick={() => void downloadLinkML(graph, model.name)}
+					onClick={() => void downloadModel(graph, model.name, "linkml")}
 				>
 					<Download /> Export LinkML
 				</Button>

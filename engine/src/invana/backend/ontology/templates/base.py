@@ -13,7 +13,7 @@ import yaml
 from pydantic import BaseModel
 
 from invana.backend.core.errors import NotFound
-from invana.backend.ontology.models.linkml import from_linkml
+from invana.backend.ontology.exchange.linkml import from_linkml
 from invana.backend.ontology.models.store import ModelDraft
 
 

@@ -93,6 +93,7 @@ class Property(BaseModel):
     index: IndexChoice = IndexChoice.NONE
     constraint: Constraint | None = None
     description: str = ""
+    iri: str | None = None  # the ontology property it was read from
 
     @builtins.property  # the field above is named ``property``
     def db_key(self) -> str:
@@ -107,6 +108,7 @@ class NodeTypeShape(BaseModel):
     name: str = Field(pattern=NAME)
     label: str | None = None  # the label in the database; the name when absent
     description: str = ""
+    iri: str | None = None  # the ontology class it was read from
     properties: list[Property] = []
 
     @property
@@ -124,6 +126,7 @@ class EdgeTypeShape(BaseModel):
     source_key: uuid.UUID
     target_key: uuid.UUID
     description: str = ""
+    iri: str | None = None  # the ontology property it was read from
     properties: list[Property] = []
 
     @property
@@ -202,6 +205,7 @@ class NodeType(HasId, Base):
     name: Mapped[str]
     label: Mapped[str | None]  # in the database; the name when null
     description: Mapped[str] = mapped_column(default="")
+    iri: Mapped[str | None]  # the ontology class an import read it from
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> NodeTypeShape:
@@ -211,6 +215,7 @@ class NodeType(HasId, Base):
             name=self.name,
             label=self.label,
             description=self.description,
+            iri=self.iri,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 
@@ -230,6 +235,7 @@ class EdgeType(HasId, Base):
     source_key: Mapped[uuid.UUID]  # a node type key in the same version
     target_key: Mapped[uuid.UUID]
     description: Mapped[str] = mapped_column(default="")
+    iri: Mapped[str | None]  # the ontology property an import read it from
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> EdgeTypeShape:
@@ -241,6 +247,7 @@ class EdgeType(HasId, Base):
             source_key=self.source_key,
             target_key=self.target_key,
             description=self.description,
+            iri=self.iri,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 

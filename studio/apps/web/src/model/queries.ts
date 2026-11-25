@@ -163,9 +163,12 @@ export function useCreateModel(graph: string) {
 				return unwrap(
 					api.POST("/api/graphs/{graph}/models/import", {
 						...path(graph),
-						body: { linkml: input.linkml },
+						body: { format: "linkml", content: input.linkml, dry_run: false },
 					}),
-				);
+				).then((out) => {
+					if (!out.model) throw new Error("The import created no model.");
+					return out.model;
+				});
 			return unwrap(
 				api.POST("/api/graphs/{graph}/models", {
 					...path(graph),
@@ -348,16 +351,19 @@ export function useDraft(graph: string, model: string) {
 	});
 }
 
-/** The LinkML export's URL for a version; fetched with the session token. */
-export async function downloadLinkML(
+export type ExportFormat = components["schemas"]["Format"];
+
+/** Download a version in an exchange format; fetched with the session token. */
+export async function downloadModel(
 	graph: string,
 	model: string,
+	format: ExportFormat,
 	version?: number,
 ) {
 	const { data, error, response } = await api.GET(
-		"/api/graphs/{graph}/models/{model}/linkml",
+		"/api/graphs/{graph}/models/{model}/export",
 		{
-			params: { path: { graph, model }, query: { version } },
+			params: { path: { graph, model }, query: { format, version } },
 			parseAs: "text",
 		},
 	);
@@ -365,9 +371,11 @@ export async function downloadLinkML(
 	const name =
 		/filename="([^"]+)"/.exec(
 			response.headers.get("content-disposition") ?? "",
-		)?.[1] ?? `${model}.yaml`;
+		)?.[1] ?? model;
 	const url = URL.createObjectURL(
-		new Blob([data as string], { type: "application/yaml" }),
+		new Blob([data as string], {
+			type: response.headers.get("content-type") ?? "text/plain",
+		}),
 	);
 	const link = document.createElement("a");
 	link.href = url;

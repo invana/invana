@@ -2,7 +2,8 @@
 
 LinkML is the exchange format, never the store. A node type is a class; an edge
 type is a class with ``represents_relationship: true`` whose ``subject`` and
-``object`` slots name its ends. What LinkML has no word for (the label, the
+``object`` slots name its ends. A type's or property's ``iri`` is its
+``class_uri`` or ``slot_uri``. What LinkML has no word for (the label, the
 property key, index) rides in ``annotations`` under ``invana_*``, so an
 export imports back to the same types::
 
@@ -57,6 +58,8 @@ def _invana_annotations(p: Property) -> dict[str, Any]:
 def _slot(p: Property, enums: dict[str, Any], owner: str) -> dict[str, Any]:
     range_, annotations = _range(p, enums, owner)
     slot: dict[str, Any] = {"range": range_}
+    if p.iri:
+        slot["slot_uri"] = p.iri
     flags = {"identifier": p.key, "required": p.required, "multivalued": p.multivalued}
     slot |= {k: True for k, on in flags.items() if on}
     if p.description:
@@ -75,7 +78,7 @@ def to_linkml(name: str, description: str, content: Content) -> str:
     enums: dict[str, Any] = {}
     classes: dict[str, Any] = {}
     for t in content.node_types:
-        cls: dict[str, Any] = {}
+        cls: dict[str, Any] = {"class_uri": t.iri} if t.iri else {}
         if t.description:
             cls["description"] = t.description
         if t.label and t.label != t.name:
@@ -85,6 +88,8 @@ def to_linkml(name: str, description: str, content: Content) -> str:
     for e in content.edge_types:
         source, target = content.node_type(e.source_key), content.node_type(e.target_key)
         cls = {"represents_relationship": True}
+        if e.iri:
+            cls["class_uri"] = e.iri
         if e.description:
             cls["description"] = e.description
         if e.type and e.type != e.name:
@@ -142,6 +147,7 @@ def _property(name: str, slot: dict[str, Any], enums: dict[str, Any]) -> Propert
             "index": annotations.get("invana_index", "none"),
             "constraint": constraint,
             "description": slot.get("description") or "",
+            "iri": slot.get("slot_uri"),
         }
     )
 
@@ -182,6 +188,7 @@ def _from_linkml(text: str) -> ModelDraft:
                     source=ends["subject"],
                     target=ends["object"],
                     description=cls.get("description") or "",
+                    iri=cls.get("class_uri"),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items() if n not in ENDS],
                 )
             )
@@ -191,6 +198,7 @@ def _from_linkml(text: str) -> ModelDraft:
                     name=class_name,
                     label=annotations.get("invana_label"),
                     description=cls.get("description") or "",
+                    iri=cls.get("class_uri"),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items()],
                 )
             )

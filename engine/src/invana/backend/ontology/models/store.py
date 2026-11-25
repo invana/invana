@@ -43,6 +43,7 @@ class NodeTypeIn(BaseModel):
     name: str = Field(pattern=NAME)
     label: str | None = None
     description: str = ""
+    iri: str | None = None
     properties: list[Property] = []
 
 
@@ -52,6 +53,7 @@ class NodeTypePatch(BaseModel):
     name: str | None = Field(default=None, pattern=NAME)
     label: str | None = None
     description: str | None = None
+    iri: str | None = None
     properties: list[Property] | None = None
 
 
@@ -63,6 +65,7 @@ class EdgeTypeIn(BaseModel):
     source: str
     target: str
     description: str = ""
+    iri: str | None = None
     properties: list[Property] = []
 
 
@@ -74,6 +77,7 @@ class EdgeTypePatch(BaseModel):
     source: str | None = None
     target: str | None = None
     description: str | None = None
+    iri: str | None = None
     properties: list[Property] | None = None
 
 
@@ -270,6 +274,7 @@ def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
         name=shape.name,
         label=shape.label,
         description=shape.description,
+        iri=shape.iri,
         properties=dump_properties(shape.properties),
     )
 
@@ -283,6 +288,7 @@ def _edge_row(version: ModelVersion, shape: EdgeTypeShape) -> EdgeType:
         source_key=shape.source_key,
         target_key=shape.target_key,
         description=shape.description,
+        iri=shape.iri,
         properties=dump_properties(shape.properties),
     )
 
@@ -311,7 +317,9 @@ async def _node_key(session: AsyncSession, draft: ModelVersion, name: str) -> uu
 async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -> NodeTypeShape:
     """Add a node type to the draft."""
     draft = await require_draft(session, model)
-    shape = NodeTypeShape(name=data.name, label=data.label, description=data.description, properties=data.properties)
+    shape = NodeTypeShape(
+        name=data.name, label=data.label, description=data.description, iri=data.iri, properties=data.properties
+    )
     session.add(_node_row(draft, shape))
     await _flush(session, f"The draft already has a type named {data.name!r}.")
     return shape
@@ -326,6 +334,8 @@ async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, 
         row.label = patch.label
     if patch.description is not None:
         row.description = patch.description
+    if "iri" in patch.model_fields_set:
+        row.iri = patch.iri
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has a type named {patch.name!r}.")
@@ -357,6 +367,7 @@ async def add_edge_type(session: AsyncSession, model: Model, data: EdgeTypeIn) -
         source_key=await _node_key(session, draft, data.source),
         target_key=await _node_key(session, draft, data.target),
         description=data.description,
+        iri=data.iri,
         properties=data.properties,
     )
     session.add(_edge_row(draft, shape))
@@ -378,6 +389,8 @@ async def update_edge_type(session: AsyncSession, model: Model, key: uuid.UUID, 
         row.target_key = await _node_key(session, draft, patch.target)
     if patch.description is not None:
         row.description = patch.description
+    if "iri" in patch.model_fields_set:
+        row.iri = patch.iri
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has an edge type named {patch.name!r}.")
