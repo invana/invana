@@ -223,12 +223,12 @@ services:
     container_name: invana-ollama-test
     profiles: ["test"]
     ports:
-      - "11435:11434" # the Ollama API; the LLM tests' one small LLM
-    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 2 && ollama pull qwen2.5:0.5b && wait"]
+      - "11435:11434" # the Ollama API; the LLM tests' small LLM, and an embedding model that takes no tools
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 2 && ollama pull qwen2.5:0.5b && ollama pull all-minilm && wait"]
     volumes:
-      - ollama-test-models:/root/.ollama # the pulled LLM survives a restart
+      - ollama-test-models:/root/.ollama # the pulled models survive a restart
     healthcheck:
-      test: ["CMD-SHELL", "ollama list | grep -q qwen2.5:0.5b"]
+      test: ["CMD-SHELL", "ollama list | grep -q qwen2.5:0.5b && ollama list | grep -q all-minilm"]
       interval: 5s
       timeout: 5s
       retries: 120

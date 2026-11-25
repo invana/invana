@@ -56,7 +56,7 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
     stats = client.get(f"{connection}/stats", headers=admin).json()
     usage = client.get(f"{connection}/usage", headers=admin).json()
 
-    assert [{k: v for k, v in llm.items() if k != "loaded"} for llm in listed] == [
+    assert [{k: v for k, v in llm.items() if k != "loaded"} for llm in listed if llm["id"] == LLM] == [
         {
             "id": LLM,
             "title": LLM,
@@ -69,12 +69,13 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
         }
     ]
     assert off.status_code == 403 and "not in use" in off.json()["detail"]
-    assert switched[0]["in_use"] and switched[0]["roles"] == {"analyst": True, "modeller": True, "admin": True}
+    mine = next(llm for llm in switched if llm["id"] == LLM)
+    assert mine["in_use"] and mine["roles"] == {"analyst": True, "modeller": True, "admin": True}
     assert by_analyst.status_code == 403
     assert answered.status_code == 200
     answer = answered.json()
     assert answer["text"] and answer["tokens_in"] > 0 and 0 < answer["tokens_out"] <= 8
-    assert {f["key"]: f["value"] for f in stats["figures"]} == {"llms": 1, "in_use": 1}
+    assert {f["key"]: f["value"] for f in stats["figures"]} == {"llms": 2, "in_use": 1}
     assert (usage["tokens_in"], usage["tokens_out"]) == (answer["tokens_in"], answer["tokens_out"])
     assert usage["by_llm"] == [{"name": LLM, "calls": answer["tokens_in"] + answer["tokens_out"]}]
     assert usage["refused"] == 1  # the call before it was switched on
@@ -96,7 +97,7 @@ def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
     by_admin = client.post(f"{connection}/generate", json=ASK, headers=admin)
     picked = client.put("/api/llm-defaults", json=pick, headers=admin).json()["defaults"]
     choices = client.get("/api/llm-defaults", headers=analyst).json()["choices"]
-    used_by = client.get(f"{connection}/llms", headers=admin).json()[0]["used_by"]
+    used_by = next(llm["used_by"] for llm in client.get(f"{connection}/llms", headers=admin).json() if llm["id"] == LLM)
     client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=admin)
     after_off = client.get("/api/llm-defaults", headers=analyst).json()["defaults"]
 

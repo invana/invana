@@ -1,7 +1,7 @@
 """The assistant: its read tools as the person asking, a turn streamed against a real LLM, and its refusals.
 
 Runs against ``neo4j-test`` (two airports in one published model) and ``ollama-test``
-(``qwen2.5:0.5b``, which takes tools). A 0.5B LLM samples: now and then it answers
+(``qwen2.5:0.5b``, which takes tools; ``all-minilm``, which takes none). A 0.5B LLM samples: now and then it answers
 without calling a tool, so the streamed turn is asked a few times; the stream, the
 saved turn and its tokens are what is under test.
 """
@@ -26,6 +26,7 @@ from tests.conftest import Account
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
 LLM = "qwen2.5:0.5b"
+NO_TOOLS = "all-minilm:latest"
 
 
 @pytest.fixture(autouse=True)
@@ -168,6 +169,22 @@ def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(
     assert (started.status_code, started.json()["code"]) == (403, "permission_denied")
 
 
+def test_an_llm_that_takes_no_tools_is_listed_but_starts_no_session(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, admin, analyst = _setup(client, add_user)
+    llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
+    client.patch(f"/api/connections/{llm_id}/llms", json={"llms": {NO_TOOLS: {"in_use": True}}}, headers=admin)
+
+    listed = client.get(f"{graph}/assistant/llms", headers=analyst).json()
+    started = client.post(
+        f"{graph}/assistant/sessions", json={"connection_id": llm_id, "llm": NO_TOOLS}, headers=analyst
+    )
+
+    assert [(c["llm"], c["tools"]) for c in listed] == [(NO_TOOLS, False), (LLM, True)]
+    assert (started.status_code, started.json()["code"]) == (422, "assistant.llm_no_tools")
+
+
 async def _running_turn(client: TestClient, session_id: str, username: str) -> int:
     """Save a turn as running, as a question does before its loop, without calling the LLM."""
     state = client.app.state
@@ -244,8 +261,8 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
         indexed = driver.execute_query("SHOW INDEXES YIELD properties WHERE 'iata' IN properties").records
 
     assert [(s["n"], s["kind"], s["issues"]) for s in told["steps"]] == [
-        (1, "node_type.add", []),
-        (2, "property.add", []),
+        (1, "property.add", []),
+        (2, "node_type.add", []),
     ]
     assert blocks[0]["kind"] == "proposal" and blocks[0]["id"] == told["proposal"]
     assert accepted.status_code == 200, accepted.text
@@ -253,6 +270,40 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     assert _types(client, graph, modeller, 2) == {"airport": ["code", "name", "iata"], "country": ["code"]}
     assert _types(client, graph, modeller, 1) == {"airport": ["code", "name"]}
     assert indexed == []
+
+
+KEY = [{"name": "code", "key": True}]
+
+
+def test_a_step_that_reads_a_type_a_later_step_makes_moves_after_it(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    graph, _, _ = _setup(client, add_user)
+    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
+    session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
+    written = [
+        {
+            "kind": "edge_type.add",
+            "model": "Air",
+            "args": {"name": "in_country", "source": "airport", "target": "country"},
+        },
+        {"kind": "node_type.add", "model": "Air", "args": {"name": "country", "properties": KEY}},
+        {"kind": "node_type.add", "model": "Air", "args": {"name": "city", "properties": KEY}},
+        {"kind": "node_type.change", "model": "Air", "type": "city", "args": {"name": "town"}},
+        {"kind": "property.add", "model": "Air", "type": "town", "args": {"name": "population"}},
+        {"kind": "property.add", "model": "Air", "type": "nowhere", "args": {"name": "x"}},
+    ]
+
+    told, _ = client.portal.call(_propose, client, "mona", session["id"], written)
+
+    assert [(s["kind"], s["target"]["type"], s["issues"]) for s in told["steps"]] == [
+        ("node_type.add", "country", []),
+        ("edge_type.add", "in_country", []),
+        ("node_type.add", "city", []),
+        ("node_type.change", "city", []),
+        ("property.add", "town", []),
+        ("property.add", "nowhere", ["Air has no type named nowhere."]),
+    ]
 
 
 def test_a_step_whose_draft_was_discarded_is_stale_and_changes_nothing(

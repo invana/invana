@@ -123,19 +123,6 @@ StepKind = Literal[
 ]
 KIND_NAMES: tuple[str, ...] = StepKind.__args__  # type: ignore[attr-defined]
 
-# adds before changes before removes, so a step comes after the one it needs
-ORDER = {
-    "node_type.add": 0,
-    "edge_type.add": 1,
-    "property.add": 2,
-    "node_type.change": 3,
-    "edge_type.change": 3,
-    "property.change": 3,
-    "property.remove": 4,
-    "edge_type.remove": 5,
-    "node_type.remove": 6,
-    "stitch.declare": 7,
-}
 ARGS: dict[str, type[BaseModel]] = {
     "node_type.add": NodeTypeIn,
     "node_type.change": NodeTypePatch,
@@ -432,6 +419,46 @@ def _parse(raw: dict[str, Any], i: int) -> tuple[StepIn, BaseModel | None]:
         raise ValidationFailed(f"Step {i}: {where} {first['msg']}.") from None
 
 
+def _needs(step: StepIn, args: BaseModel | None) -> set[str]:
+    """The type names ``step`` reads in its model."""
+    if isinstance(args, EdgeTypeIn):
+        return {args.source, args.target}
+    names = {step.type} if step.type and step.kind not in ("node_type.add", "stitch.declare") else set()
+    if isinstance(args, EdgeTypePatch):
+        names |= {e for e in (args.source, args.target) if e}
+    return names
+
+
+def _provides(step: StepIn, args: BaseModel | None) -> str | None:
+    """The type name ``step`` makes in its model: one it adds, or a new name."""
+    if isinstance(args, NodeTypeIn | EdgeTypeIn):
+        return args.name
+    if isinstance(args, NodeTypePatch | EdgeTypePatch) and args.name and args.name != step.type:
+        return args.name
+    return None
+
+
+def _next(left: list[tuple[StepIn, BaseModel | None]], sims: dict[str, _Sim]) -> int:
+    """The first step, in the order written, that has what it needs; the first left if none has.
+
+    A step waits only while a type it reads is missing from the draft and a step still
+    left would make it (added, or renamed to it); a node type's removal waits for the
+    edge type removals left in its model.
+    """
+
+    def ready(i: int) -> bool:
+        step, args = left[i]
+        if step.model is None:
+            return True
+        others = [s for j, s in enumerate(left) if j != i and s[0].model == step.model]
+        made = {_provides(*s) for s in others}
+        if any(_find(sims[step.model].content, name) is None and name in made for name in _needs(step, args)):
+            return False
+        return step.kind != "node_type.remove" or all(s.kind != "edge_type.remove" for s, _ in others)
+
+    return next((i for i in range(len(left)) if ready(i)), 0)
+
+
 async def propose(
     session: AsyncSession,
     graph: Graph,
@@ -442,18 +469,26 @@ async def propose(
 ) -> ProposalOut:
     """Check ``steps`` against the drafts as they would be on accept, and save them as a proposal.
 
-    A malformed step refuses the whole proposal, so the LLM can write it again; a step
-    that would not fit is kept with its issues, so the person sees why.
+    Steps keep the order written, except that a step reading a type a later step makes
+    (adds, or renames to) moves after it. A malformed step refuses the whole proposal,
+    so the LLM can write it again; a step that would not fit is kept with its issues, so
+    the person sees why.
     """
     if not steps:
         raise ValidationFailed("A proposal needs at least one step.")
     parsed = [_parse(raw, i) for i, raw in enumerate(steps, 1)]
-    parsed.sort(key=lambda p: ORDER[p[0].kind])
     sims: dict[str, _Sim] = {}
+    for model_name in dict.fromkeys(s.model for s, _ in parsed if s.model is not None):
+        model = await get_model(session, graph, model_name)
+        draft = await draft_version(session, model)
+        version = draft or await active_version(session, model)
+        content = await version_content(session, version) if version else Content()
+        sims[model_name] = _Sim(model, draft.id if draft else None, content)
     published: dict[str, Content] | None = None
     plans: list[_Planned] = []
-    for n, (step, args) in enumerate(parsed, 1):
-        plan = _Planned(n=n, kind=step.kind, target={}, args=step.args)
+    while parsed:
+        step, args = parsed.pop(_next(parsed, sims))
+        plan = _Planned(n=len(plans) + 1, kind=step.kind, target={}, args=step.args)
         if args is not None:
             plan.args = args.model_dump(mode="json", exclude_unset=True)
         if step.kind == "stitch.declare":
@@ -463,12 +498,6 @@ async def propose(
             _check_stitch(plan, args, published)
         else:
             assert step.model is not None
-            if step.model not in sims:
-                model = await get_model(session, graph, step.model)
-                draft = await draft_version(session, model)
-                version = draft or await active_version(session, model)
-                content = await version_content(session, version) if version else Content()
-                sims[step.model] = _Sim(model, draft.id if draft else None, content)
             plan.sim = sims[step.model]
             _simulate(plan.sim, plan, step, args)
         plans.append(plan)
