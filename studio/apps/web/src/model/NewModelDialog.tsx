@@ -1,8 +1,10 @@
 /**
- * New model: start blank, from a starter, from a LinkML file, or from the
- * data (pick labels; the engine drafts types from them and says why for each
- * choice, which this dialog shows once before opening the model). Each opens
- * as a draft (v1), so nothing is live until it is published.
+ * New model: start blank, from a starter, from a file, or from the data (pick
+ * labels; the engine drafts types from them and says why for each choice,
+ * which this dialog shows once before opening the model). A file is LinkML
+ * (`.yaml`) or an OWL / RDFS ontology, its format from its extension; an
+ * ontology's classes are picked first (`OntologyPicker`). Each opens as a
+ * draft (v1), so nothing is live until it is published.
  */
 import { Checkbox, Input, Label, Textarea } from "@invana/forms";
 import {
@@ -21,16 +23,23 @@ import { problemMessage } from "@invana-studio/api-client";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
 import { useSchema } from "@/connections/queries";
+import { MAX_UNPICKED, OntologyPicker } from "./OntologyPicker";
 import { modelPaths } from "./paths";
 import {
 	type FromData,
+	type ImportFormat,
 	useCreateModel,
 	useDraftFromData,
 	useGraph,
 	useStarters,
 } from "./queries";
 
-type From = "blank" | "starter" | "linkml" | "data";
+type From = "blank" | "starter" | "file" | "data";
+
+/** The files a model imports from; the format is read from the extension. */
+const ACCEPT = ".yaml,.yml,.ttl,.owl,.rdf,.xml,.jsonld,.nt";
+const formatOf = (filename: string): ImportFormat =>
+	/\.ya?ml$/i.test(filename) ? "linkml" : "owl";
 
 export function NewModelDialog({
 	graph,
@@ -50,7 +59,12 @@ export function NewModelDialog({
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [starter, setStarter] = useState("");
-	const [linkml, setLinkml] = useState("");
+	const [file, setFile] = useState<{
+		content: string;
+		format: ImportFormat;
+	} | null>(null);
+	const [picked, setPicked] = useState<string[]>([]);
+	const [classCount, setClassCount] = useState<number | null>(null);
 	const [labels, setLabels] = useState<string[]>([]);
 	const [drafted, setDrafted] = useState<FromData | null>(null);
 	const schema = useSchema(connection, open && from === "data" && !!connection);
@@ -58,7 +72,11 @@ export function NewModelDialog({
 	const ready =
 		(from === "blank" && name.trim() !== "") ||
 		(from === "starter" && starter !== "") ||
-		(from === "linkml" && linkml !== "") ||
+		(from === "file" &&
+			file !== null &&
+			(file.format === "linkml" ||
+				(classCount !== null &&
+					(picked.length > 0 || classCount <= MAX_UNPICKED)))) ||
 		(from === "data" && name.trim() !== "" && labels.length > 0);
 	const failure = create.error ?? fromData.error;
 
@@ -78,7 +96,13 @@ export function NewModelDialog({
 				? { from, name: name.trim(), description }
 				: from === "starter"
 					? { from, starter }
-					: { from, linkml };
+					: {
+							from: "file" as const,
+							format: file?.format ?? "linkml",
+							content: file?.content ?? "",
+							types: picked.length > 0 ? picked : null,
+							name: name.trim() || null,
+						};
 		create.mutate(input, {
 			onSuccess: (model) => {
 				onOpenChange(false);
@@ -139,7 +163,7 @@ export function NewModelDialog({
 					>
 						<ToggleGroupItem value="blank">Blank</ToggleGroupItem>
 						<ToggleGroupItem value="starter">A starter</ToggleGroupItem>
-						<ToggleGroupItem value="linkml">A LinkML file</ToggleGroupItem>
+						<ToggleGroupItem value="file">A file</ToggleGroupItem>
 						<ToggleGroupItem value="data">From the data</ToggleGroupItem>
 					</ToggleGroup>
 
@@ -238,21 +262,56 @@ export function NewModelDialog({
 						</fieldset>
 					)}
 
-					{from === "linkml" && (
-						<div className="grid gap-1.5">
-							<Label htmlFor="model-file">LinkML schema (.yaml)</Label>
-							<Input
-								id="model-file"
-								type="file"
-								accept=".yaml,.yml"
-								onChange={async (e) =>
-									setLinkml((await e.target.files?.[0]?.text()) ?? "")
-								}
-							/>
-							<p className="text-muted-foreground text-sm">
-								Classes become node types; a class that represents a
-								relationship becomes an edge type.
-							</p>
+					{from === "file" && (
+						<div className="grid gap-3">
+							<div className="grid gap-1.5">
+								<Label htmlFor="model-file">File</Label>
+								<Input
+									id="model-file"
+									type="file"
+									accept={ACCEPT}
+									aria-describedby="model-file-hint"
+									onChange={async (e) => {
+										const chosen = e.target.files?.[0];
+										setPicked([]);
+										setClassCount(null);
+										setFile(
+											chosen
+												? {
+														content: await chosen.text(),
+														format: formatOf(chosen.name),
+													}
+												: null,
+										);
+									}}
+								/>
+								<p
+									id="model-file-hint"
+									className="text-muted-foreground text-sm"
+								>
+									LinkML (.yaml) or an OWL / RDFS ontology such as schema.org
+									(.ttl, .owl, .rdf, .jsonld, .nt). Classes become node types,
+									subclasses extend their parent.
+								</p>
+							</div>
+							<div className="grid gap-1.5">
+								<Label htmlFor="model-file-name">Name</Label>
+								<Input
+									id="model-file-name"
+									value={name}
+									onChange={(e) => setName(e.target.value)}
+									placeholder="The file's own name"
+								/>
+							</div>
+							{file?.format === "owl" && (
+								<OntologyPicker
+									graph={graph}
+									content={file.content}
+									picked={picked}
+									onPick={setPicked}
+									onClasses={setClassCount}
+								/>
+							)}
 						</div>
 					)}
 

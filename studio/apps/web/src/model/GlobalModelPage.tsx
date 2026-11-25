@@ -77,7 +77,7 @@ export function GlobalModelPage() {
 			<div className="flex h-full items-center justify-center p-6">
 				<EmptyState
 					title="No models yet"
-					description="The global model draws every model in this Graph. Start one blank, from a starter, or from a LinkML file."
+					description="The global model draws every model in this Graph. Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology."
 					actions={
 						canModel && (
 							<Button onClick={() => setAdding(true)}>New model</Button>

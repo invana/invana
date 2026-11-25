@@ -21,15 +21,15 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { drawnVersion, hueOf, modelBoard } from "./board";
 import { EdgeTypeCard } from "./EdgeTypeCard";
+import { ExportMenu } from "./ExportMenu";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
-	downloadModel,
 	type ModelInfo,
 	useDraft,
 	useDraftCheck,
@@ -80,13 +80,7 @@ function Header({
 				)}
 			</div>
 			<div className="flex items-center gap-2">
-				<Button
-					variant="ghost"
-					size="sm"
-					onClick={() => void downloadModel(graph, model.name, "linkml")}
-				>
-					<Download /> Export LinkML
-				</Button>
+				<ExportMenu graph={graph} model={model.name} />
 				{canModel && !model.draft && (
 					<Button
 						variant="outline"

@@ -1,7 +1,9 @@
 /**
- * A node type: what it maps to and its properties. In a draft, modellers and admins add a
- * property or open one in a modal to edit it; the draft banner says what is
- * staged and leads to publishing.
+ * A node type: what it maps to, the ontology class it came from, its parent
+ * and whether it is abstract (`TypeKind`), its own properties, then what it
+ * inherits. In a draft, modellers and admins add a property or open one in a
+ * modal to edit it; the draft banner says what is staged and leads to
+ * publishing.
  */
 import { Input, Label } from "@invana/forms";
 import {
@@ -33,6 +35,7 @@ import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import { type Property, useDraft, useDraftCheck, useModel } from "./queries";
+import { InheritedProperties, TypeKind } from "./TypeKind";
 
 function RenameDialog({
 	open,
@@ -195,8 +198,19 @@ export function TypePage() {
 					<h1 className="text-heading">{node.name}</h1>
 					<Badge variant="outline">node type</Badge>
 					<span className="text-muted-foreground text-sm">
-						label <span className="font-mono">{node.label}</span> · key{" "}
-						{node.properties.find((p) => p.key)?.name ?? "none"} ·{" "}
+						{node.abstract ? (
+							"abstract"
+						) : (
+							<>
+								label <span className="font-mono">{node.label}</span>
+							</>
+						)}{" "}
+						· key{" "}
+						{[
+							...node.inherited.map((i) => i.property),
+							...node.properties,
+						].find((p) => p.key)?.name ?? "none"}{" "}
+						·{" "}
 						<Link
 							to={modelPaths.model(graph, m.name, "types")}
 							className="hover:underline"
@@ -231,9 +245,27 @@ export function TypePage() {
 						</>
 					)}
 				</div>
+				{node.iri && (
+					<a
+						href={node.iri}
+						target="_blank"
+						rel="noreferrer"
+						className="w-fit font-mono text-muted-foreground text-sm hover:underline"
+					>
+						{node.iri}
+					</a>
+				)}
 				{node.description && (
 					<p className="text-muted-foreground">{node.description}</p>
 				)}
+				<TypeKind
+					model={m}
+					node={node}
+					editable={editable}
+					onChange={(body) =>
+						draft.mutate({ op: "change-node", key: node.key, body })
+					}
+				/>
 				<div className="overflow-x-auto rounded-control border">
 					<Table>
 						<TableHeader>
@@ -302,6 +334,7 @@ export function TypePage() {
 					Publishing creates the declared indexes and uniqueness constraints in
 					the database, where it manages them.
 				</p>
+				<InheritedProperties graph={graph} model={m} node={node} />
 				{draft.isError && editing === undefined && (
 					<p role="alert" className="text-destructive text-sm">
 						{problemMessage(draft.error)}

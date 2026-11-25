@@ -143,7 +143,7 @@ export function useStarters(graph: string) {
 	});
 }
 
-/** A new model: empty, from a starter, or from a LinkML file. */
+/** A new model: empty, from a starter, or from a file (LinkML or OWL, with the classes picked). */
 export function useCreateModel(graph: string) {
 	const queries = useQueryClient();
 	return useMutation({
@@ -151,7 +151,13 @@ export function useCreateModel(graph: string) {
 			input:
 				| { from: "blank"; name: string; description: string }
 				| { from: "starter"; starter: string }
-				| { from: "linkml"; linkml: string },
+				| {
+						from: "file";
+						format: ImportFormat;
+						content: string;
+						types: string[] | null;
+						name: string | null;
+				  },
 		) => {
 			if (input.from === "starter")
 				return unwrap(
@@ -159,11 +165,17 @@ export function useCreateModel(graph: string) {
 						params: { path: { graph, name: input.starter } },
 					}),
 				);
-			if (input.from === "linkml")
+			if (input.from === "file")
 				return unwrap(
 					api.POST("/api/graphs/{graph}/models/import", {
 						...path(graph),
-						body: { format: "linkml", content: input.linkml, dry_run: false },
+						body: {
+							format: input.format,
+							content: input.content,
+							types: input.types,
+							name: input.name,
+							dry_run: false,
+						},
 					}),
 				).then((out) => {
 					if (!out.model) throw new Error("The import created no model.");
@@ -352,18 +364,39 @@ export function useDraft(graph: string, model: string) {
 }
 
 export type ExportFormat = components["schemas"]["Format"];
+export type ImportFormat = Exclude<ExportFormat, "shacl">;
+export type ExportSyntax = components["schemas"]["Syntax"];
+export type ImportPreview = components["schemas"]["ImportOut"];
+
+/** What importing a file would make, created nothing: an empty `types` only lists an ontology's classes. */
+export function useImportPreview(graph: string) {
+	return useMutation({
+		mutationFn: (body: {
+			format: ImportFormat;
+			content: string;
+			types: string[] | null;
+		}) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/models/import", {
+					...path(graph),
+					body: { ...body, dry_run: true },
+				}),
+			),
+	});
+}
 
 /** Download a version in an exchange format; fetched with the session token. */
 export async function downloadModel(
 	graph: string,
 	model: string,
 	format: ExportFormat,
+	syntax: ExportSyntax = "turtle",
 	version?: number,
 ) {
 	const { data, error, response } = await api.GET(
 		"/api/graphs/{graph}/models/{model}/export",
 		{
-			params: { path: { graph, model }, query: { format, version } },
+			params: { path: { graph, model }, query: { format, syntax, version } },
 			parseAs: "text",
 		},
 	);

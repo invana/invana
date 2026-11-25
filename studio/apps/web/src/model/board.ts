@@ -9,6 +9,9 @@
  * | a node type | a `SchemaTypeData` node in its model's frame: `Model.type` |
  * | a property | a schema card row; `key` is its identity |
  * | an edge type | an edge between two node types |
+ * | `extends` | a heavier edge from the subtype to its parent, labelled `extends` |
+ * | `abstract` | the `abstract` badge on its card |
+ * | an inherited property | a schema card row after its own, its type marked `inherited` |
  */
 import { SCHEMA_FRAME_TYPE } from "@invana/canvas-ui";
 import type { GraphData } from "@invana/graph";
@@ -28,6 +31,13 @@ export function hueOf(name: string): number {
 export const drawnVersion = (model: ModelInfo): VersionContent | null =>
 	model.draft_version ?? model.active_version ?? null;
 
+/** How `extends` is drawn: heavier than an edge type, with a larger head, so a hierarchy reads at a glance. */
+const EXTENDS_STYLE = {
+	strokeWidth: 2.5,
+	arrowTargetShape: "triangle",
+	arrowTargetSize: 12,
+};
+
 function typesOf(
 	model: ModelInfo,
 	version: VersionContent,
@@ -44,13 +54,34 @@ function typesOf(
 			icon: "lucide/box",
 			...(framed ? { frame: model.name } : {}),
 			hue,
-			properties: t.properties.map((p) => ({
-				name: p.name,
-				type: p.range ?? "string",
-				...(p.key ? { identity: true } : {}),
-			})),
+			...(t.abstract ? { badge: "abstract" } : {}),
+			properties: [
+				...t.properties.map((p) => ({
+					name: p.name,
+					type: p.range ?? "string",
+					...(p.key ? { identity: true } : {}),
+				})),
+				...t.inherited.map(({ property: p }) => ({
+					name: p.name,
+					type: `${p.range ?? "string"} · inherited`,
+					...(p.key ? { identity: true } : {}),
+				})),
+			],
 		},
 	}));
+	const parents = version.node_types
+		.filter((t) => t.extends)
+		.map((t) => ({
+			id: `extends:${model.name}.${t.name}`,
+			type: "extends",
+			source: typeId(model.name, t.name),
+			target: typeId(model.name, t.extends as string),
+			style: EXTENDS_STYLE,
+			data: {
+				kind: "edge",
+				rows: [{ label: "kind", value: `${t.name} extends ${t.extends}` }],
+			},
+		}));
 	const edges = version.edge_types.map((e) => ({
 		id: `${model.name}.${e.name}`,
 		type: e.type,
@@ -62,7 +93,7 @@ function typesOf(
 			rows: [{ label: "kind", value: `${model.name} edge type` }],
 		},
 	}));
-	return { nodes, edges } as unknown as GraphData;
+	return { nodes, edges: [...edges, ...parents] } as unknown as GraphData;
 }
 
 /** How a stitch is drawn: dashed, the only edges that cross frames. */

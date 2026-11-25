@@ -3120,7 +3120,7 @@ export interface components {
 		 * @description A format a model comes in from or goes out as.
 		 * @enum {string}
 		 */
-		Format: "linkml";
+		Format: "linkml" | "owl" | "shacl";
 		/**
 		 * FromDataIn
 		 * @description The new model's name and the labels to draft it from.
@@ -3426,6 +3426,8 @@ export interface components {
 			content: string;
 			/** Name */
 			name?: string | null;
+			/** Types */
+			types?: string[] | null;
 			/**
 			 * Dry Run
 			 * @default false
@@ -3446,6 +3448,11 @@ export interface components {
 		 * @description The types an import brought, what it skipped, and what it noted.
 		 */
 		ImportReport: {
+			/**
+			 * Classes
+			 * @default []
+			 */
+			classes: string[];
 			types?: components["schemas"]["NoteList"];
 			skipped?: components["schemas"]["NoteList"];
 			notes?: components["schemas"]["NoteList"];
@@ -5159,6 +5166,12 @@ export interface components {
 			/** To Sampled */
 			to_sampled: number;
 		};
+		/**
+		 * Syntax
+		 * @description How RDF is written.
+		 * @enum {string}
+		 */
+		Syntax: "turtle" | "json-ld" | "rdf-xml";
 		/**
 		 * TargetMatches
 		 * @description What a guardrail target would match in the active versions, before it is saved.
@@ -7583,6 +7596,7 @@ export interface operations {
 			query: {
 				format: components["schemas"]["Format"];
 				version?: number | null;
+				syntax?: components["schemas"]["Syntax"];
 			};
 			header?: never;
 			path: {

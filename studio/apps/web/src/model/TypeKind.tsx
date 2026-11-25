@@ -1,0 +1,181 @@
+/**
+ * What kind of node type this is: its parent (`extends`) and whether it is
+ * abstract. In a draft, modellers and admins change the parent and the
+ * Abstract switch; each saves to the draft at once. `InheritedProperties`
+ * lists what the type inherits, read only, each leading to the type it comes
+ * from.
+ *
+ * ```tsx
+ * <TypeKind model={m} node={airline} editable onChange={(body) => save(body)} />
+ * <InheritedProperties graph="airways" model={m} node={airline} />
+ * ```
+ */
+import {
+	Label,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Switch,
+} from "@invana/forms";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { Link } from "react-router";
+import { drawnVersion } from "./board";
+import { describe } from "./describe";
+import { modelPaths } from "./paths";
+import type { ModelInfo, NodeTypeInfo } from "./queries";
+
+const NONE = "__none__";
+
+/** The node types ``node`` may extend: any of its model's but itself and those below it. */
+function parentsFor(model: ModelInfo, node: NodeTypeInfo): NodeTypeInfo[] {
+	const types = drawnVersion(model)?.node_types ?? [];
+	const below = new Set<string>([node.name]);
+	let grew = true;
+	while (grew) {
+		grew = false;
+		for (const t of types)
+			if (t.extends && below.has(t.extends) && !below.has(t.name)) {
+				below.add(t.name);
+				grew = true;
+			}
+	}
+	return types.filter((t) => !below.has(t.name));
+}
+
+export function TypeKind({
+	model,
+	node,
+	editable,
+	onChange,
+}: {
+	model: ModelInfo;
+	node: NodeTypeInfo;
+	editable: boolean;
+	onChange: (body: { extends?: string | null; abstract?: boolean }) => void;
+}) {
+	return (
+		<section
+			aria-label="Kind of type"
+			className="grid gap-x-6 gap-y-3 rounded-control border p-3 sm:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]"
+		>
+			<div className="grid gap-1.5">
+				<Label htmlFor="type-extends">Extends</Label>
+				<Select
+					value={node.extends ?? NONE}
+					disabled={!editable}
+					onValueChange={(v) => onChange({ extends: v === NONE ? null : v })}
+				>
+					<SelectTrigger id="type-extends">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={NONE}>No parent</SelectItem>
+						{parentsFor(model, node).map((t) => (
+							<SelectItem key={t.key} value={t.name}>
+								{t.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<p className="text-muted-foreground text-sm">
+					A node type of {model.name}. Reads of the parent include this type.
+				</p>
+			</div>
+			<div className="grid content-start gap-1.5">
+				<div className="flex items-center gap-2">
+					<Switch
+						id="type-abstract"
+						checked={node.abstract}
+						disabled={!editable}
+						onCheckedChange={(on) => onChange({ abstract: on })}
+					/>
+					<Label htmlFor="type-abstract">Abstract</Label>
+				</div>
+				<p className="text-muted-foreground text-sm">
+					No records of its own, only its subtypes'.
+				</p>
+			</div>
+		</section>
+	);
+}
+
+export function InheritedProperties({
+	graph,
+	model,
+	node,
+}: {
+	graph: string;
+	model: ModelInfo;
+	node: NodeTypeInfo;
+}) {
+	if (node.inherited.length === 0) return null;
+	const types = drawnVersion(model)?.node_types ?? [];
+	const keyOf = (name: string) => types.find((t) => t.name === name)?.key;
+	return (
+		<section aria-labelledby="inherited-title" className="flex flex-col gap-2">
+			<h2 id="inherited-title" className="font-semibold">
+				Inherited · {node.inherited.length}
+			</h2>
+			<div className="overflow-x-auto rounded-control border">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Property</TableHead>
+							<TableHead>Range</TableHead>
+							<TableHead>Property in DB</TableHead>
+							<TableHead>Flags</TableHead>
+							<TableHead>From</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{node.inherited.map(({ source, property: p }) => {
+							const key = keyOf(source);
+							return (
+								<TableRow key={`${source}.${p.name}`}>
+									<TableCell className="text-muted-foreground">
+										{p.name}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{p.range ?? "string"}
+									</TableCell>
+									<TableCell className="font-mono text-muted-foreground">
+										{p.property ?? p.name}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{describe.flags(p)}
+									</TableCell>
+									<TableCell>
+										{key ? (
+											<Link
+												to={modelPaths.type(graph, model.name, key)}
+												className="hover:underline"
+											>
+												{source}
+											</Link>
+										) : (
+											source
+										)}
+									</TableCell>
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</div>
+			<p className="text-muted-foreground text-sm">
+				Edit them on the type they come from. Publish makes their indexes on
+				this type's label too; a unique one is unique within each label, not
+				across its siblings.
+			</p>
+		</section>
+	);
+}

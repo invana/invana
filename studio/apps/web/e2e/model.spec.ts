@@ -139,6 +139,61 @@ test("an admin edits a property into the draft and publishes it", async ({
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toHaveCount(0);
 });
 
+const AVIATION = `@prefix : <https://example.org/aviation#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+<https://example.org/aviation> a owl:Ontology ; rdfs:label "Aviation" .
+:Organization a owl:Class .
+:Airline a owl:Class ; rdfs:subClassOf :Organization ; owl:hasKey ( :iata ) .
+:Airport a owl:Class ; owl:hasKey ( :code ) .
+:Spaceport a owl:Class .
+:name a owl:DatatypeProperty ; rdfs:domain :Organization ; rdfs:range xsd:string .
+:iata a owl:DatatypeProperty ; rdfs:domain :Airline ; rdfs:range xsd:string .
+:code a owl:DatatypeProperty ; rdfs:domain :Airport ; rdfs:range xsd:string .
+:hubAt a owl:ObjectProperty ; rdfs:domain :Airline ; rdfs:range :Airport .
+`;
+
+test("a model comes in from an OWL file, its subtype inherits, and it goes out as OWL", async ({
+	page,
+}) => {
+	await signIn(page, E2E_ADMIN);
+	await page.goto(`/g/${GRAPH}/model`);
+	await page.getByRole("button", { name: "New model" }).first().click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByRole("radio", { name: "A file" }).click();
+	await dialog.getByLabel("File").setInputFiles({
+		name: "aviation.ttl",
+		mimeType: "text/turtle",
+		buffer: Buffer.from(AVIATION),
+	});
+	await expect(dialog.getByText("0 picked of 4 classes")).toBeVisible();
+	await dialog.getByLabel("Airline").check();
+	await dialog.getByRole("button", { name: "Preview the draft" }).click();
+	// Airline brings its parent and the class its hubAt points at; Spaceport stays out.
+	await expect(dialog.getByText(/^3 node types · 1 edge types/)).toBeVisible();
+	await dialog.getByRole("button", { name: "Create draft" }).click();
+	await expect(page).toHaveURL(/\/models\/Aviation/);
+
+	await page.getByRole("button", { name: "Export" }).click();
+	await page.getByRole("menuitem", { name: /^OWL/ }).hover();
+	const download = page.waitForEvent("download");
+	await page.getByRole("menuitem", { name: "Turtle" }).click();
+	expect((await download).suggestedFilename()).toBe("Aviation-v1.ttl");
+
+	await page.getByRole("tab", { name: "Types" }).click();
+	await page
+		.getByRole("table")
+		.first()
+		.getByRole("link", { name: "Airline", exact: true })
+		.click();
+	await expect(page.getByLabel("Extends")).toHaveText("Organization");
+	const inherited = page.getByRole("region", { name: /^Inherited/ });
+	await expect(
+		inherited.getByRole("row", { name: /^name string name/ }),
+	).toBeVisible();
+});
+
 test("an analyst reads the model but cannot change it", async ({ page }) => {
 	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model`);

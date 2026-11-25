@@ -2969,6 +2969,15 @@
 							],
 							"title": "Version"
 						}
+					},
+					{
+						"name": "syntax",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"$ref": "#/components/schemas/Syntax",
+							"default": "turtle"
+						}
 					}
 				],
 				"responses": {
@@ -9952,7 +9961,7 @@
 			},
 			"Format": {
 				"type": "string",
-				"enum": ["linkml"],
+				"enum": ["linkml", "owl", "shacl"],
 				"title": "Format",
 				"description": "A format a model comes in from or goes out as."
 			},
@@ -10520,6 +10529,20 @@
 						],
 						"title": "Name"
 					},
+					"types": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Types"
+					},
 					"dry_run": {
 						"type": "boolean",
 						"title": "Dry Run",
@@ -10557,6 +10580,14 @@
 			},
 			"ImportReport": {
 				"properties": {
+					"classes": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Classes",
+						"default": []
+					},
 					"types": {
 						"$ref": "#/components/schemas/NoteList"
 					},
@@ -14286,6 +14317,12 @@
 				],
 				"title": "Suggestion",
 				"description": "An anchor the data suggests: two key properties whose sampled values overlap."
+			},
+			"Syntax": {
+				"type": "string",
+				"enum": ["turtle", "json-ld", "rdf-xml"],
+				"title": "Syntax",
+				"description": "How RDF is written."
 			},
 			"TargetMatches": {
 				"properties": {
