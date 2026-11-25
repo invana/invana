@@ -106,6 +106,7 @@ class CypherConnector(GraphConnector):
 
     config: CypherConnectionSettings
     node_by_id = "elementId(n) = $id"  # finds a node by its id; a vendor without elementId overrides it
+    edge_order = "elementId(r)"  # orders a node's edges for paging; a vendor without elementId overrides it
 
     def __init__(self, config: BaseModel) -> None:
         super().__init__(config)
@@ -201,26 +202,68 @@ class CypherConnector(GraphConnector):
         records = await self.run(f"MATCH (n:{quote(label)}){clause} RETURN n LIMIT $limit", **params)
         return [to_node(r["n"]) for r in records]
 
-    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
-        params: dict[str, Any] = {"id": node_id, "limit": limit}
-        inside = edge = other = ""
-        if scope is not None:
-            inside = f" AND {scope_condition('n', scope.nodes, params)}"
-            edge = scope_condition("r", scope.edges, params, edge=True)
-            other = f" WHERE {edge} AND {scope_condition('m', scope.nodes, params)}"
+    async def _found(self, node_id: str, scope: Scope | None, params: dict[str, Any]) -> str | None:
+        """The ``MATCH`` of the node inside ``scope``, its params added; ``None`` when it is not there."""
+        params["id"] = node_id
+        inside = f" AND {scope_condition('n', scope.nodes, params)}" if scope is not None else ""
+        found = f"MATCH (n) WHERE {self.node_by_id}{inside}"
+        return found if await self.run(f"{found} RETURN n LIMIT 1", **params) else None
+
+    @staticmethod
+    def _other(scope: Scope | None, params: dict[str, Any]) -> str:
+        """The condition on ``r`` and ``m`` that keeps both inside ``scope``."""
+        if scope is None:
+            return ""
+        edge, other = scope_condition("r", scope.edges, params, edge=True), scope_condition("m", scope.nodes, params)
+        return f" WHERE {edge} AND {other}"
+
+    async def neighbours(
+        self,
+        node_id: str,
+        limit: int,
+        scope: Scope | None = None,
+        *,
+        via: str | None = None,
+        direction: Literal["out", "in", "both"] = "both",
+        skip: int = 0,
+    ) -> Subgraph:
+        params: dict[str, Any] = {}
+        found = await self._found(node_id, scope, params)
+        if found is None:
+            return Subgraph(nodes=[], edges=[])
+        left, right = {"out": ("-", "->"), "in": ("<-", "-"), "both": ("-", "-")}[direction]
+        typed = f":{quote(via)}" if via else ""
         records = await self.run(
-            f"MATCH (n) WHERE {self.node_by_id}{inside} OPTIONAL MATCH (n)-[r]-(m){other} RETURN n, r, m LIMIT $limit",
+            f"{found} MATCH (n){left}[r{typed}]{right}(m){self._other(scope, params)} "
+            f"RETURN n, r, m ORDER BY {self.edge_order} SKIP $skip LIMIT $limit",
             **params,
+            skip=skip,
+            limit=limit,
         )
         if not records:
-            return Subgraph(nodes=[], edges=[])
+            start = await self.run(f"{found} RETURN n", **params)
+            return Subgraph(nodes=[to_node(start[0]["n"])], edges=[])
         nodes = {records[0]["n"].element_id: to_node(records[0]["n"])}
-        edges = []
         for record in records:
-            if record["m"] is not None:
-                nodes.setdefault(record["m"].element_id, to_node(record["m"]))
-                edges.append(to_edge(record["r"]))
-        return Subgraph(nodes=list(nodes.values()), edges=edges)
+            nodes.setdefault(record["m"].element_id, to_node(record["m"]))
+        return Subgraph(nodes=list(nodes.values()), edges=[to_edge(r["r"]) for r in records])
+
+    async def neighbour_counts(self, node_id: str, scope: Scope | None = None) -> list[EdgeCount] | None:
+        params: dict[str, Any] = {}
+        found = await self._found(node_id, scope, params)
+        if found is None:
+            return None
+        other = self._other(scope, params)
+        counts: list[EdgeCount] = []
+        for direction, pattern in (("out", "(n)-[r]->(m)"), ("in", "(n)<-[r]-(m)")):
+            records = await self.run(
+                f"{found} MATCH {pattern}{other} "
+                "UNWIND labels(m) AS other RETURN type(r) AS type, other, count(*) AS count ORDER BY type, other",
+                **params,
+            )
+            counts += [EdgeCount(type=r["type"], direction=direction, other=r["other"], count=r["count"])
+                       for r in records]  # fmt: skip
+        return counts
 
     async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
         records = await self.run(

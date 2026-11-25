@@ -8,18 +8,22 @@ record before it raises, so the log keeps runs that never reached the database::
 """
 
 import time
+from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.sources.graph.base import CompiledQuery, ExplainPlan
+from invana.backend.connectors.sources.graph.base import Advice, CompiledQuery, ExplainPlan, ExplainStep
 from invana.backend.connectors.sources.graph.tools import RUN_QUERY_PLAN
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import plan_invalid
+from invana.backend.ontology.models.base import IndexChoice
+from invana.backend.ontology.models.hierarchy import ancestors
+from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.compilers import compile_match
 from invana.backend.ontology.queryplan.ir import QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
@@ -30,11 +34,34 @@ RUN_QUERY = Feature("run_query", "Run a query", (RUN_QUERY_PLAN,))
 EXPLAIN_QUERY = Feature("explain_query", "Explain a query", (RUN_QUERY_PLAN,))
 
 
+class Param(BaseModel):
+    """One value of the query, and where it came from: the caller's own filters, or the World's Scope."""
+
+    name: str
+    value: Any
+    source: Literal["filter", "world"]
+
+
 class Compiled(BaseModel):
-    """The query as run, values left as parameters."""
+    """The query as run, values left as parameters, and what the World added to it."""
 
     protocol: str
     text: str
+    world_lines: list[int] = []  # 1-based lines of text the World's Scope added
+    params: list[Param] = []
+
+    @classmethod
+    def of(cls, compiled: CompiledQuery) -> Compiled:
+        """``compiled`` as shown to the caller."""
+        world = set(compiled.world_params)
+        return cls(
+            protocol=compiled.protocol,
+            text=compiled.text,
+            world_lines=compiled.world_lines,
+            params=[
+                Param(name=k, value=v, source="world" if k in world else "filter") for k, v in compiled.params.items()
+            ],
+        )
 
 
 class PlanResult(BaseModel):
@@ -125,7 +152,7 @@ async def run_plan(
     return PlanResult(
         nodes=nodes,
         edges=edges,
-        compiled=Compiled(protocol=compiled.protocol, text=compiled.text),
+        compiled=Compiled.of(compiled),
         took_ms=round(took, 2),
         run_id=str(run.id),
     )
@@ -135,8 +162,30 @@ async def run_plan(
 async def explain_plan(
     session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, principal: Principal
 ) -> Explained:
-    """``plan``'s compiled query and the database's plan for it; not recorded as a run."""
-    _, compiled = await _compiled(session, graph, connector, plan, principal, None)
-    return Explained(
-        compiled=Compiled(protocol=compiled.protocol, text=compiled.text), plan=await connector.explain(compiled)
-    )
+    """``plan``'s compiled query and the database's plan for it, with index advice; not recorded as a run."""
+    resolved, compiled = await _compiled(session, graph, connector, plan, principal, None)
+    explained = await connector.explain(compiled)
+    explained.advice = await _advice(session, graph, plan, resolved, explained.steps)
+    return Explained(compiled=Compiled.of(compiled), plan=explained)
+
+
+async def _advice(
+    session: AsyncSession, graph: Graph, plan: QueryPlan, resolved: Resolved, steps: list[ExplainStep]
+) -> list[Advice]:
+    """Each filtered property with no key or index declared and no index used on it, on the type declaring it."""
+    used = [s.index for s in steps if s.index]
+    contents = {m.name: c for m, c in await actives(session, graph)}
+    found: dict[tuple[str, str, str], Advice] = {}
+    for type_name, where in [(plan.start.type, plan.start.where), *((s.to, s.where) for s in plan.steps)]:
+        shape = resolved.node_types[type_name]
+        model = type_name.partition(".")[0]
+        chain = [shape, *ancestors(contents[model], shape)]
+        for f in where:
+            prop = next(p for p in shape.properties if p.name == f.property)
+            if prop.key or prop.index is not IndexChoice.NONE or any(prop.db_key in u for u in used):
+                continue
+            declared = [t.name for t in chain if any(p.name == prop.name for p in t.properties)][-1]
+            index = "text" if f.op == "contains" else "range"
+            found.setdefault((model, declared, prop.name), Advice(model=model, type=declared, property=prop.name,
+                                                                  index=index))  # fmt: skip
+    return list(found.values())

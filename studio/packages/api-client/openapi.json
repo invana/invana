@@ -5180,11 +5180,86 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/nodes/{node_id}/expand": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World Expand",
+				"description": "What a node expands to inside the World, one row per edge type or stitch and direction, with its count.",
+				"operationId": "world_expand_api_graphs__graph__nodes__node_id__expand_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "node_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Node Id"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ExpandRow"
+									},
+									"title": "Response World Expand Api Graphs  Graph  Nodes  Node Id  Expand Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/nodes/{node_id}/neighbours": {
 			"get": {
 				"tags": ["ontology"],
 				"summary": "World Neighbours",
-				"description": "A node and its neighbours, inside the World; 404 when the node is outside it.",
+				"description": "A node and its neighbours along ``via`` in ``direction``, a page at a time, inside the World; 404 outside it.",
 				"operationId": "world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get",
 				"security": [
 					{
@@ -5224,6 +5299,44 @@
 								}
 							],
 							"title": "World"
+						}
+					},
+					{
+						"name": "via",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Via"
+						}
+					},
+					{
+						"name": "direction",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"enum": ["out", "in", "both"],
+							"type": "string",
+							"default": "both",
+							"title": "Direction"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "After"
 						}
 					},
 					{
@@ -5495,7 +5608,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Query Runs",
-				"description": "The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.",
+				"description": "The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.\n\n``mine`` keeps the caller's own runs.",
 				"operationId": "query_runs_api_graphs__graph__query_runs_get",
 				"security": [
 					{
@@ -5543,6 +5656,16 @@
 								}
 							],
 							"title": "Shape"
+						}
+					},
+					{
+						"name": "mine",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false,
+							"title": "Mine"
 						}
 					}
 				],
@@ -8280,6 +8403,31 @@
 				"title": "AdoptIn",
 				"description": "An index the database holds, to declare in the draft."
 			},
+			"Advice": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"index": {
+						"type": "string",
+						"enum": ["range", "text"],
+						"title": "Index"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "property", "index"],
+				"title": "Advice",
+				"description": "An index worth adding: a filtered property the database scanned for, with none declared on it."
+			},
 			"ApiKeyIn": {
 				"properties": {
 					"name": {
@@ -8667,12 +8815,28 @@
 					"text": {
 						"type": "string",
 						"title": "Text"
+					},
+					"world_lines": {
+						"items": {
+							"type": "integer"
+						},
+						"type": "array",
+						"title": "World Lines",
+						"default": []
+					},
+					"params": {
+						"items": {
+							"$ref": "#/components/schemas/Param"
+						},
+						"type": "array",
+						"title": "Params",
+						"default": []
 					}
 				},
 				"type": "object",
 				"required": ["protocol", "text"],
 				"title": "Compiled",
-				"description": "The query as run, values left as parameters."
+				"description": "The query as run, values left as parameters, and what the World added to it."
 			},
 			"ConnectionCheck": {
 				"properties": {
@@ -9750,6 +9914,35 @@
 				"title": "EdgeTypePatch",
 				"description": "What to change on a draft's edge type; a field left out stays."
 			},
+			"ExpandRow": {
+				"properties": {
+					"via": {
+						"type": "string",
+						"title": "Via"
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in"],
+						"title": "Direction"
+					},
+					"to": {
+						"type": "string",
+						"title": "To"
+					},
+					"stitch": {
+						"type": "boolean",
+						"title": "Stitch"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["via", "direction", "to", "stitch", "count"],
+				"title": "ExpandRow",
+				"description": "What a node expands to along one edge type or stitch, in one direction, inside the World."
+			},
 			"ExplainPlan": {
 				"properties": {
 					"steps": {
@@ -9765,6 +9958,14 @@
 						},
 						"type": "array",
 						"title": "Warnings",
+						"default": []
+					},
+					"advice": {
+						"items": {
+							"$ref": "#/components/schemas/Advice"
+						},
+						"type": "array",
+						"title": "Advice",
 						"default": []
 					}
 				},
@@ -12293,6 +12494,26 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"Param": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"value": {
+						"title": "Value"
+					},
+					"source": {
+						"type": "string",
+						"enum": ["filter", "world"],
+						"title": "Source"
+					}
+				},
+				"type": "object",
+				"required": ["name", "value", "source"],
+				"title": "Param",
+				"description": "One value of the query, and where it came from: the caller's own filters, or the World's Scope."
+			},
 			"ParseRequest": {
 				"properties": {
 					"language": {
@@ -13377,6 +13598,17 @@
 						"type": "array",
 						"title": "Edges",
 						"default": []
+					},
+					"next": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next"
 					}
 				},
 				"type": "object",

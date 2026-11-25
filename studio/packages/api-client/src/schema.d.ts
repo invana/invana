@@ -1519,6 +1519,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/nodes/{node_id}/expand": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World Expand
+		 * @description What a node expands to inside the World, one row per edge type or stitch and direction, with its count.
+		 */
+		get: operations["world_expand_api_graphs__graph__nodes__node_id__expand_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/nodes/{node_id}/neighbours": {
 		parameters: {
 			query?: never;
@@ -1528,7 +1548,7 @@ export interface paths {
 		};
 		/**
 		 * World Neighbours
-		 * @description A node and its neighbours, inside the World; 404 when the node is outside it.
+		 * @description A node and its neighbours along ``via`` in ``direction``, a page at a time, inside the World; 404 outside it.
 		 */
 		get: operations["world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get"];
 		put?: never;
@@ -1629,6 +1649,8 @@ export interface paths {
 		/**
 		 * Query Runs
 		 * @description The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.
+		 *
+		 *     ``mine`` keeps the caller's own runs.
 		 */
 		get: operations["query_runs_api_graphs__graph__query_runs_get"];
 		put?: never;
@@ -2372,6 +2394,23 @@ export interface components {
 			kind: components["schemas"]["IndexKind"];
 		};
 		/**
+		 * Advice
+		 * @description An index worth adding: a filtered property the database scanned for, with none declared on it.
+		 */
+		Advice: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/** Property */
+			property: string;
+			/**
+			 * Index
+			 * @enum {string}
+			 */
+			index: "range" | "text";
+		};
+		/**
 		 * ApiKeyIn
 		 * @description What a new API key is for, and optionally when it expires.
 		 */
@@ -2555,13 +2594,23 @@ export interface components {
 		};
 		/**
 		 * Compiled
-		 * @description The query as run, values left as parameters.
+		 * @description The query as run, values left as parameters, and what the World added to it.
 		 */
 		Compiled: {
 			/** Protocol */
 			protocol: string;
 			/** Text */
 			text: string;
+			/**
+			 * World Lines
+			 * @default []
+			 */
+			world_lines: number[];
+			/**
+			 * Params
+			 * @default []
+			 */
+			params: components["schemas"]["Param"][];
 		};
 		/**
 		 * ConnectionCheck
@@ -3000,6 +3049,25 @@ export interface components {
 			properties?: components["schemas"]["Property"][] | null;
 		};
 		/**
+		 * ExpandRow
+		 * @description What a node expands to along one edge type or stitch, in one direction, inside the World.
+		 */
+		ExpandRow: {
+			/** Via */
+			via: string;
+			/**
+			 * Direction
+			 * @enum {string}
+			 */
+			direction: "out" | "in";
+			/** To */
+			to: string;
+			/** Stitch */
+			stitch: boolean;
+			/** Count */
+			count: number;
+		};
+		/**
 		 * ExplainPlan
 		 * @description The database's plan for a compiled query, normalised, and what to look at.
 		 */
@@ -3011,6 +3079,11 @@ export interface components {
 			 * @default []
 			 */
 			warnings: string[];
+			/**
+			 * Advice
+			 * @default []
+			 */
+			advice: components["schemas"]["Advice"][];
 		};
 		/**
 		 * ExplainStep
@@ -4188,6 +4261,21 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * Param
+		 * @description One value of the query, and where it came from: the caller's own filters, or the World's Scope.
+		 */
+		Param: {
+			/** Name */
+			name: string;
+			/** Value */
+			value: unknown;
+			/**
+			 * Source
+			 * @enum {string}
+			 */
+			source: "filter" | "world";
+		};
+		/**
 		 * ParseRequest
 		 * @description Text to read into a plan, in the World ``world`` (the default one when absent).
 		 */
@@ -4749,6 +4837,8 @@ export interface components {
 			 * @default []
 			 */
 			edges: components["schemas"]["PlanEdge"][];
+			/** Next */
+			next?: number | null;
 		};
 		/**
 		 * SessionDetail
@@ -8912,10 +9002,47 @@ export interface operations {
 			};
 		};
 	};
+	world_expand_api_graphs__graph__nodes__node_id__expand_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				node_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ExpandRow"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	world_neighbours_api_graphs__graph__nodes__node_id__neighbours_get: {
 		parameters: {
 			query?: {
 				world?: string | null;
+				via?: string | null;
+				direction?: "out" | "in" | "both";
+				after?: number;
 				limit?: number;
 			};
 			header?: never;
@@ -9092,6 +9219,7 @@ export interface operations {
 			query?: {
 				since?: string | null;
 				shape?: string | null;
+				mine?: boolean;
 			};
 			header?: never;
 			path: {

@@ -466,3 +466,68 @@ def test_typed_gremlin_reads_into_the_same_plan_as_its_cypher_twin_and_asks_for_
         assert unsure["plan"] is None
         assert [(i["code"], i["line"], i["column"]) for i in unsure["issues"]] == [("plan.bad_step", 2, 9)]
         assert "hasLabel" in unsure["issues"][0]["message"]
+
+
+def _node_id(client: TestClient, graph: str, admin: dict[str, str], type_: str, key: str, value: str) -> str:
+    """The database id of the one node of ``type_`` whose ``key`` is ``value``, quoted for a path."""
+    plan = {"start": {"type": type_, "where": [{"property": key, "op": "eq", "value": value}]}}
+    found = client.post(f"{graph}/query", json=plan, headers=admin).json()["nodes"]
+    return quote(found[0]["id"], safe="")
+
+
+@pytest.mark.parametrize("kind", list(DATABASES))
+def test_expand_counts_match_the_neighbours_read_along_each_row_and_a_node_outside_the_window_is_not_counted(
+    client: TestClient, admin: dict[str, str], kind: str
+) -> None:
+    for graph in _stitched(client, admin, kind):
+        node = f"{graph}/nodes/{_node_id(client, graph, admin, 'Ports.Port', 'code', 'LHR')}"
+        rows = client.get(f"{node}/expand", headers=admin).json()
+        along = [
+            client.get(
+                f"{node}/neighbours", params={"via": r["via"], "direction": r["direction"]}, headers=admin
+            ).json()
+            for r in rows
+        ]
+        first = client.get(f"{node}/neighbours", params={"limit": 1}, headers=admin).json()
+        second = client.get(f"{node}/neighbours", params={"limit": 1, "after": 1}, headers=admin).json()
+        client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=admin)
+        early = client.get(f"{node}/expand", params={"world": "early-europe"}, headers=admin).json()
+        unknown = client.get(f"{node}/neighbours", params={"via": "Ports.NOPE"}, headers=admin)
+
+        assert [(r["via"], r["direction"], r["to"], r["stitch"], r["count"]) for r in rows] == [
+            ("Ports.ROUTE", "out", "Ports.Port", False, 1),
+            ("SERVES", "out", "Hubs.Hub", True, 1),
+        ]
+        assert [len(a["edges"]) for a in along] == [r["count"] for r in rows]
+        assert [{n["type"] for n in a["nodes"]} for a in along] == [{"Ports.Port"}, {"Ports.Port", "Hubs.Hub"}]
+        assert (len(first["edges"]), first["next"], len(second["edges"]), second["next"]) == (1, 1, 1, None)
+        assert first["edges"][0]["id"] != second["edges"][0]["id"]
+        assert [(r["via"], r["count"]) for r in early] == [("SERVES", 1)]  # JFK opened in 1948, after the window
+        assert unknown.status_code == 404
+
+
+@pytest.mark.parametrize("kind", ["neo4j", "tinkergraph"])
+def test_a_run_names_the_worlds_lines_and_params_explain_advises_an_index_and_mine_keeps_ones_own_runs(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account], kind: str
+) -> None:
+    other = _bearer(client, add_user("ada", role=Role.ADMIN))
+    for graph in _stitched(client, admin, kind):
+        client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=admin)
+        plan = {
+            "world": "early-europe",
+            "start": {"type": "Hubs.Hub", "where": [{"property": "lat", "op": "gt", "value": 10}]},
+        }
+        ran = client.post(f"{graph}/query", json=plan, headers=admin).json()
+        explained = client.post(f"{graph}/query/explain", json=plan, headers=admin).json()
+        client.post(f"{graph}/query", json=plan, headers=other)
+        mine = client.get(f"{graph}/query-runs", params={"mine": True}, headers=admin).json()
+        everyone = client.get(f"{graph}/query-runs", headers=admin).json()
+
+        compiled = ran["compiled"]
+        lines = compiled["text"].split("\n")
+        world = [p["name"] for p in compiled["params"] if p["source"] == "world"]
+        assert compiled["world_lines"] and world
+        assert all(any(f"${name}" in lines[i - 1] for i in compiled["world_lines"]) for name in world)
+        assert 10 in [p["value"] for p in compiled["params"] if p["source"] == "filter"]
+        assert explained["plan"]["advice"] == [{"model": "Hubs", "type": "Hub", "property": "lat", "index": "range"}]
+        assert (len(mine["runs"]), len(everyone["runs"])) == (1, 2)

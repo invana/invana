@@ -142,6 +142,7 @@ def scoped(g: GraphTraversalSource, scope: Scope | None) -> GraphTraversalSource
     return g.with_strategies(SubgraphStrategy(vertices=_rules(scope.nodes), edges=_rules(scope.edges)))
 
 
+ALONG = {"out": ("out_e", "in_v"), "in": ("in_e", "out_v"), "both": ("both_e", "other_v")}  # edge step, end step
 BATCH = 100  # rows in one write traversal, which travels as bytecode
 # A write ends in ``count().next()``, never ``iterate()``: gremlinpython 3.8 sends ``iterate()`` as a ``discard()``
 # step that servers before TinkerPop 3.8 (JanusGraph, ArcadeDB) refuse.
@@ -289,18 +290,53 @@ class GremlinConnector(GraphConnector):
 
         return await self.run(read)
 
-    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
+    async def neighbours(
+        self,
+        node_id: str,
+        limit: int,
+        scope: Scope | None = None,
+        *,
+        via: str | None = None,
+        direction: Literal["out", "in", "both"] = "both",
+        skip: int = 0,
+    ) -> Subgraph:
         vid = self.parse_id(node_id)
+        step, end = ALONG[direction]
 
         def read(g: GraphTraversalSource) -> Subgraph:
             source = scoped(g, scope) if scope is not None else g
             start = source.V(vid).element_map().to_list()
             if not start:
                 return Subgraph(nodes=[], edges=[])
-            edges = edge_fields(source.V(vid).both_e().limit(limit)).to_list()
-            others = source.V(vid).both_e().limit(limit).other_v().dedup().element_map().to_list()
+
+            def along() -> GraphTraversal:  # a step changes its traversal, so one each
+                return getattr(source.V(vid), step)(*([via] if via else [])).range_(skip, skip + limit)
+
+            edges = edge_fields(along()).to_list()
+            others = getattr(along(), end)().dedup().element_map().to_list()
             nodes = {n.id: n for n in [to_node(start[0]), *map(to_node, others)]}
             return Subgraph(nodes=list(nodes.values()), edges=[to_edge(e) for e in edges])
+
+        return await self.run(read)
+
+    async def neighbour_counts(self, node_id: str, scope: Scope | None = None) -> list[EdgeCount] | None:
+        vid = self.parse_id(node_id)
+
+        def read(g: GraphTraversalSource) -> list[EdgeCount] | None:
+            source = scoped(g, scope) if scope is not None else g
+            if not source.V(vid).count().next():
+                return None
+            found: list[EdgeCount] = []
+            for direction in ("out", "in"):
+                step, end = ALONG[direction]
+                edges = getattr(source.V(vid), step)()
+                grouped = edges.group().by(__.label()).by(getattr(__, end)().label().group_count()).next()
+                found += [
+                    EdgeCount(type=t, direction=direction, other=o, count=c)
+                    for t, ends in sorted(grouped.items())
+                    for o, c in sorted(ends.items())
+                ]
+            return found
 
         return await self.run(read)
 

@@ -1,11 +1,15 @@
-"""The Cypher compiler: labels, types and keys quoted, every value a ``$param``.
+"""The Cypher compiler: labels, types and keys quoted, every value a ``$param``, one condition per line.
 
 One ``MATCH`` per hop, so a later hop starts from the node the one before it
 reached; an anchor is a ``MATCH`` on the next label joined by its key pair. The
-World's Scope adds its filters to every node and relationship on the path::
+World's Scope adds its filters to every node and relationship on the path, each
+on a line of its own, so ``world_lines`` can name them::
 
-    MATCH (n0:`airport`) WHERE n0.`code` = $p0 AND n0.`opened` >= $p1
-    MATCH (n0)-[r1:`route`]->(n1:`airport`) WHERE n1.`opened` >= $p2
+    MATCH (n0:`airport`)
+    WHERE n0.`code` = $p0
+      AND n0.`opened` >= $p1                 ← the World's
+    MATCH (n0)-[r1:`route`]->(n1:`airport`)
+    WHERE n1.`opened` >= $p2                 ← the World's
     RETURN n0, r1, n1 LIMIT $limit
 
 A type with subtypes reads each of its labels with that label's Scope filters.
@@ -13,13 +17,27 @@ At the start of a plan that is one ``MATCH`` per label under ``UNION``, so each
 uses its label's index (Memgraph scans every node for a label disjunction); a
 later hop, which expands from the node before it, filters on the labels::
 
-    CALL { MATCH (n0:`Airline`) WHERE … RETURN n0 UNION MATCH (n0:`Publisher`) WHERE … RETURN n0 }
-    MATCH (n0)-[r1:`hubAt`]->(n1) WHERE ((n1:`Airport` AND …) OR (n1:`Heliport` AND …))
+    CALL {
+      MATCH (n0:`Airline`)
+      RETURN n0
+      UNION
+      MATCH (n0:`Publisher`)
+      RETURN n0
+    }
+    MATCH (n0)-[r1:`hubAt`]->(n1)
+    WHERE ((n1:`Airport`) OR (n1:`Heliport`))
 """
 
 from typing import Any
 
-from invana.backend.connectors.sources.graph.base import CompiledQuery, Match, MatchFilter, MatchNode, Scope
+from invana.backend.connectors.sources.graph.base import (
+    CompiledQuery,
+    Match,
+    MatchFilter,
+    MatchHop,
+    MatchNode,
+    Scope,
+)
 from invana.backend.connectors.sources.graph.cypher_text import filters, quote
 
 ARROWS = {"out": ("-", "->"), "in": ("<-", "-"), "both": ("-", "-")}
@@ -33,57 +51,93 @@ def _scoped(scope: Scope | None, name: str, *, edge: bool) -> list[MatchFilter] 
     return None if rule is None else rule.where
 
 
-def compile_match(match: Match) -> CompiledQuery:
-    """Cypher for ``match``, with its values in ``params``."""
-    params: dict[str, Any] = {}
+class _Writer:
+    """The lines of one query, each marked when the World's Scope added it, and its params."""
 
-    def pattern(var: str, node: MatchNode) -> str:
-        return f"({var}:{quote(node.labels[0])})" if len(node.labels) == 1 else f"({var})"
+    def __init__(self, scope: Scope | None) -> None:
+        self.scope = scope
+        self.params: dict[str, Any] = {}
+        self.world: list[str] = []
+        self.lines: list[tuple[str, bool]] = []
 
-    def where(var: str, node: MatchNode, extra: list[str]) -> str:
-        conditions = [*extra, *filters(var, node.where, params)]
+    def scoped(self, var: str, where: list[MatchFilter]) -> list[str]:
+        before = set(self.params)
+        found = filters(var, where, self.params)
+        self.world.extend(k for k in self.params if k not in before)
+        return found
+
+    def clause(self, head: str, conditions: list[tuple[str, bool]], indent: str = "") -> None:
+        self.lines.append((indent + head, False))
+        for i, (condition, added) in enumerate(conditions):
+            self.lines.append((f"{indent}{'WHERE' if i == 0 else '  AND'} {condition}", added))
+
+    def on_node(self, var: str, node: MatchNode) -> list[tuple[str, bool]]:
+        found = [(c, False) for c in filters(var, node.where, self.params)]
         if len(node.labels) == 1:
-            scoped = _scoped(match.scope, node.labels[0], edge=False)
-            conditions += ["false"] if scoped is None else filters(var, scoped, params)
-        else:
-            each = []
-            for label in node.labels:
-                scoped = _scoped(match.scope, label, edge=False)
-                if scoped is not None:
-                    each.append(" AND ".join([f"{var}:{quote(label)}", *filters(var, scoped, params)]))
-            conditions.append(f"({' OR '.join(f'({c})' for c in each)})" if each else "false")
-        return f" WHERE {' AND '.join(conditions)}" if conditions else ""
-
-    def start(node: MatchNode) -> str:
-        if len(node.labels) == 1:
-            return f"MATCH {pattern('n0', node)}{where('n0', node, [])}"
-        branches = []
+            rule = _scoped(self.scope, node.labels[0], edge=False)
+            return found + ([("false", True)] if rule is None else [(c, True) for c in self.scoped(var, rule)])
+        each, added = [], False
         for label in node.labels:
-            scoped = _scoped(match.scope, label, edge=False)
-            if scoped is not None:
-                conditions = [*filters("n0", node.where, params), *filters("n0", scoped, params)]
-                clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
-                branches.append(f"MATCH (n0:{quote(label)}){clause} RETURN n0")
-        if not branches:
-            return "MATCH (n0) WHERE false"
-        return "CALL {\n  " + "\n  UNION\n  ".join(branches) + "\n}"
+            rule = _scoped(self.scope, label, edge=False)
+            if rule is not None:
+                conditions = self.scoped(var, rule)
+                added = added or bool(conditions)
+                each.append(" AND ".join([f"{var}:{quote(label)}", *conditions]))
+        return [*found, (f"({' OR '.join(f'({c})' for c in each)})", added) if each else ("false", True)]
 
-    lines = [start(match.start)]
-    returned = ["n0"]
-    for i, hop in enumerate(match.hops, 1):
-        node = pattern(f"n{i}", hop.node)
+    def start(self, node: MatchNode) -> None:
+        if len(node.labels) == 1:
+            self.clause(f"MATCH {_pattern('n0', node)}", self.on_node("n0", node))
+            return
+        branches = [label for label in node.labels if _scoped(self.scope, label, edge=False) is not None]
+        if not branches:
+            self.clause("MATCH (n0)", [("false", True)])
+            return
+        self.lines.append(("CALL {", False))
+        for i, label in enumerate(branches):
+            if i:
+                self.lines.append(("  UNION", False))
+            rule = _scoped(self.scope, label, edge=False) or []
+            own = [(c, False) for c in filters("n0", node.where, self.params)]
+            self.clause(f"MATCH (n0:{quote(label)})", own + [(c, True) for c in self.scoped("n0", rule)], indent="  ")
+            self.lines.append(("  RETURN n0", False))
+        self.lines.append(("}", False))
+
+    def hop(self, i: int, hop: MatchHop) -> list[str]:
+        """Write hop ``i``; the variables it returns."""
+        node = _pattern(f"n{i}", hop.node)
         if hop.anchor is not None:
             before, this = (f"n{i - 1}.{quote(hop.anchor[0])}", f"n{i}.{quote(hop.anchor[1])}")
             join = f"toLower({this}) = toLower({before})" if hop.fold else f"{this} = {before}"
-            lines.append(f"MATCH {node}{where(f'n{i}', hop.node, [join])}")
-            returned.append(f"n{i}")
-            continue
+            self.clause(f"MATCH {node}", [(join, False), *self.on_node(f"n{i}", hop.node)])
+            return [f"n{i}"]
         left, right = ARROWS[hop.direction]
         assert hop.type is not None
-        scoped = _scoped(match.scope, hop.type, edge=True)
-        edge = ["false"] if scoped is None else filters(f"r{i}", scoped, params)
-        lines.append(f"MATCH (n{i - 1}){left}[r{i}:{quote(hop.type)}]{right}{node}{where(f'n{i}', hop.node, edge)}")
-        returned += [f"r{i}", f"n{i}"]
-    params["limit"] = match.limit
-    lines.append(f"RETURN {', '.join(returned)} LIMIT $limit")
-    return CompiledQuery(protocol="cypher", text="\n".join(lines), params=params, match=match)
+        rule = _scoped(self.scope, hop.type, edge=True)
+        edge = [("false", True)] if rule is None else [(c, True) for c in self.scoped(f"r{i}", rule)]
+        head = f"MATCH (n{i - 1}){left}[r{i}:{quote(hop.type)}]{right}{node}"
+        self.clause(head, [*edge, *self.on_node(f"n{i}", hop.node)])
+        return [f"r{i}", f"n{i}"]
+
+
+def _pattern(var: str, node: MatchNode) -> str:
+    return f"({var}:{quote(node.labels[0])})" if len(node.labels) == 1 else f"({var})"
+
+
+def compile_match(match: Match) -> CompiledQuery:
+    """Cypher for ``match``, with its values in ``params`` and the World's lines and params named."""
+    w = _Writer(match.scope)
+    w.start(match.start)
+    returned = ["n0"]
+    for i, hop in enumerate(match.hops, 1):
+        returned += w.hop(i, hop)
+    w.params["limit"] = match.limit
+    w.lines.append((f"RETURN {', '.join(returned)} LIMIT $limit", False))
+    return CompiledQuery(
+        protocol="cypher",
+        text="\n".join(text for text, _ in w.lines),
+        params=w.params,
+        match=match,
+        world_lines=[i for i, (_, added) in enumerate(w.lines, 1) if added],
+        world_params=w.world,
+    )

@@ -10,7 +10,7 @@ Every function here calls the ontology backend, which an assistant calls too.
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, Field
@@ -88,7 +88,7 @@ from invana.backend.ontology.scope.guardrails import (
     target_matches,
     update_guardrail,
 )
-from invana.backend.ontology.scope.reads import ScopedRead, scoped_neighbours, scoped_nodes
+from invana.backend.ontology.scope.reads import ExpandRow, ScopedRead, expand_counts, scoped_neighbours, scoped_nodes
 from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
     DEFAULT_WORLD,
@@ -1135,6 +1135,22 @@ async def world_nodes(
         return await scoped_nodes(session, g, connector, principal, type_name=type, world=world, limit=limit)
 
 
+@router.get("/nodes/{node_id}/expand")
+async def world_expand(
+    graph: str,
+    node_id: str,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    world: str | None = None,
+) -> list[ExpandRow]:
+    """What a node expands to inside the World, one row per edge type or stitch and direction, with its count."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        connector = await _require_connector(request, session, g, principal)
+        return await expand_counts(session, g, connector, principal, node_id=node_id, world=world)
+
+
 @router.get("/nodes/{node_id}/neighbours")
 async def world_neighbours(
     graph: str,
@@ -1143,13 +1159,27 @@ async def world_neighbours(
     principal: CurrentPrincipal,
     database: DatabaseDep,
     world: str | None = None,
+    via: str | None = None,
+    direction: Literal["out", "in", "both"] = "both",
+    after: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 25,
 ) -> ScopedRead:
-    """A node and its neighbours, inside the World; 404 when the node is outside it."""
+    """A node and its neighbours along ``via`` in ``direction``, a page at a time, inside the World; 404 outside it."""
     async with database.session() as session:
         g = await get_graph(session, graph)
         connector = await _require_connector(request, session, g, principal)
-        return await scoped_neighbours(session, g, connector, principal, node_id=node_id, world=world, limit=limit)
+        return await scoped_neighbours(
+            session,
+            g,
+            connector,
+            principal,
+            node_id=node_id,
+            world=world,
+            via=via,
+            direction=direction,
+            after=after,
+            limit=limit,
+        )
 
 
 # ── queries ─────────────────────────────────────────────────────────────────
@@ -1204,9 +1234,14 @@ async def query_runs(
     database: DatabaseDep,
     since: datetime | None = None,
     shape: str | None = None,
+    mine: bool = False,
 ) -> QueryLog:
-    """The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash."""
+    """The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.
+
+    ``mine`` keeps the caller's own runs.
+    """
     async with database.session() as session:
         g = await get_graph(session, graph)
         usable = await usable_world_ids(session, g, principal)
-        return await query_log(session, g, since=since, shape=shape, worlds=usable)
+        caller = principal.user_id if mine else None
+        return await query_log(session, g, since=since, shape=shape, worlds=usable, caller_id=caller)

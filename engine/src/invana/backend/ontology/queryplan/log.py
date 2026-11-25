@@ -166,12 +166,16 @@ async def query_log(
     since: datetime | None,
     shape: str | None,
     worlds: set[uuid.UUID | None] | None = None,
+    caller_id: uuid.UUID | None = None,
 ) -> QueryLog:
     """The latest ``LOG_LIMIT`` runs, and per shape: how many ran, how many were ok, their mean and worst times.
 
     ``worlds`` keeps the runs in those Worlds alone (``None`` among them: the default World); unset keeps every run.
+    ``caller_id`` keeps one caller's runs.
     """
     conditions = [QueryRun.graph_id == graph.id]
+    if caller_id is not None:
+        conditions.append(QueryRun.caller_id == caller_id)
     if worlds is not None:
         ids = [w for w in worlds if w is not None]
         kept = [QueryRun.world_id.in_(ids)] if ids else []

@@ -198,6 +198,8 @@ class CompiledQuery(BaseModel):
     text: str  # Cypher with $params, or the traversal rendered for people
     params: dict[str, Any] = {}
     match: Match
+    world_lines: list[int] = []  # 1-based lines of text the World's Scope added
+    world_params: list[str] = []  # names in params the World's Scope added
 
 
 class ExplainStep(BaseModel):
@@ -209,11 +211,21 @@ class ExplainStep(BaseModel):
     index: str | None = None  # the index it used, if any
 
 
+class Advice(BaseModel):
+    """An index worth adding: a filtered property the database scanned for, with none declared on it."""
+
+    model: str
+    type: str  # the node type that declares the property
+    property: str
+    index: Literal["range", "text"]
+
+
 class ExplainPlan(BaseModel):
     """The database's plan for a compiled query, normalised, and what to look at."""
 
     steps: list[ExplainStep]
     warnings: list[str] = []
+    advice: list[Advice] = []
 
 
 def scan_warnings(steps: list[ExplainStep], filtered: bool) -> list[str]:
@@ -443,10 +455,28 @@ class GraphConnector(Connector):
 
     @tool(READ_RECORDS)
     @abstractmethod
-    async def neighbours(self, node_id: str, limit: int, scope: Scope | None = None) -> Subgraph:
-        """The node, up to ``limit`` of its neighbours and the edges joining them; inside ``scope`` when given.
+    async def neighbours(
+        self,
+        node_id: str,
+        limit: int,
+        scope: Scope | None = None,
+        *,
+        via: str | None = None,
+        direction: Literal["out", "in", "both"] = "both",
+        skip: int = 0,
+    ) -> Subgraph:
+        """The node, its neighbours along up to ``limit`` edges after the first ``skip``, and those edges.
 
+        ``via`` keeps one relationship type, ``direction`` one way along it; inside ``scope`` when given.
         Empty when ``scope`` leaves the node out.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def neighbour_counts(self, node_id: str, scope: Scope | None = None) -> list[EdgeCount] | None:
+        """Per relationship type and direction, how many edges the node has, by the label at the other end.
+
+        Counted inside ``scope`` when given, both ends; ``None`` when the node is not there.
         """
 
     @tool(PROFILE_DATA)
