@@ -1,5 +1,6 @@
 /**
- * An LLM provider's LLMs: each with its exact version, context, **In use** and,
+ * An LLM provider's LLMs: each with its exact version, context, **Tools** (whether
+ * it takes tools, so it can run the assistant), **In use** and,
  * once in use, a switch per role, which admins change; the jobs it is the
  * default for; Loaded when it is in memory now (Ollama, LM Studio); Retired when
  * the provider no longer offers it. **Try** asks an
@@ -120,6 +121,7 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 							<TableRow>
 								<TableHead>LLM</TableHead>
 								<TableHead>Context</TableHead>
+								<TableHead>Tools</TableHead>
 								<TableHead>In use</TableHead>
 								{ROLES.map((r) => (
 									<TableHead key={r.role}>{r.title.slice(0, -1)}</TableHead>
@@ -145,6 +147,15 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 										{llm.context_tokens == null
 											? "—"
 											: `${count.format(llm.context_tokens)} tokens`}
+									</TableCell>
+									<TableCell
+										title={
+											llm.tools
+												? "Takes tools: it can run the assistant"
+												: "Takes no tools: it cannot run the assistant"
+										}
+									>
+										{llm.tools ? "Yes" : "No"}
 									</TableCell>
 									<TableCell>
 										<Switch
