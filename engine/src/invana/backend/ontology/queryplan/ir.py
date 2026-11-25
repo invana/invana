@@ -53,5 +53,7 @@ class PlanIssue(BaseModel):
     """One reason a plan cannot run."""
 
     code: str  # plan.unknown_type, plan.unknown_property, plan.unknown_edge, plan.bad_step, …
-    where: str  # start, steps[0], steps[1].where[0]
+    where: str  # start, steps[0], steps[1].where[0]; text, for an issue in typed text itself
     message: str
+    line: int | None = None  # 1-based, where typed text wrote it
+    column: int | None = None  # 1-based

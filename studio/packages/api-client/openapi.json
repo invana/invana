@@ -5379,6 +5379,62 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/query/parse": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Query Parse",
+				"description": "Typed Cypher read into a QueryPlan in its World, with every issue on its line. Nothing reaches the database.",
+				"operationId": "query_parse_api_graphs__graph__query_parse_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ParseRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ParseResult"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/query/explain": {
 			"post": {
 				"tags": ["ontology"],
@@ -10745,6 +10801,10 @@
 				"title": "LabelInfo",
 				"description": "A node label or relationship type, how many there are, and the property keys seen."
 			},
+			"Language": {
+				"type": "string",
+				"const": "cypher"
+			},
 			"LensCounts": {
 				"properties": {
 					"models": {
@@ -12233,6 +12293,58 @@
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
 			},
+			"ParseRequest": {
+				"properties": {
+					"language": {
+						"$ref": "#/components/schemas/Language"
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 20000,
+						"title": "Text"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World"
+					}
+				},
+				"type": "object",
+				"required": ["language", "text"],
+				"title": "ParseRequest",
+				"description": "Text to read into a plan, in the World ``world`` (the default one when absent)."
+			},
+			"ParseResult": {
+				"properties": {
+					"plan": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/QueryPlan"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"issues": {
+						"items": {
+							"$ref": "#/components/schemas/PlanIssue"
+						},
+						"type": "array",
+						"title": "Issues"
+					}
+				},
+				"type": "object",
+				"required": ["plan", "issues"],
+				"title": "ParseResult",
+				"description": "The plan when the text reads and validates, else ``None``; and every issue, each on its line."
+			},
 			"PendingOut": {
 				"properties": {
 					"status": {
@@ -12327,6 +12439,28 @@
 					"message": {
 						"type": "string",
 						"title": "Message"
+					},
+					"line": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Line"
+					},
+					"column": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Column"
 					}
 				},
 				"type": "object",

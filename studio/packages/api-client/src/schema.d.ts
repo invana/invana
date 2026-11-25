@@ -1579,6 +1579,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/query/parse": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Query Parse
+		 * @description Typed Cypher read into a QueryPlan in its World, with every issue on its line. Nothing reaches the database.
+		 */
+		post: operations["query_parse_api_graphs__graph__query_parse_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/query/explain": {
 		parameters: {
 			query?: never;
@@ -3545,6 +3565,8 @@ export interface components {
 			/** Properties */
 			properties: string[];
 		};
+		/** @constant */
+		Language: "cypher";
 		/**
 		 * LensCounts
 		 * @description What a World's Lens shows and leaves out.
@@ -4166,6 +4188,26 @@ export interface components {
 		 */
 		Outcome: "allowed" | "denied";
 		/**
+		 * ParseRequest
+		 * @description Text to read into a plan, in the World ``world`` (the default one when absent).
+		 */
+		ParseRequest: {
+			language: components["schemas"]["Language"];
+			/** Text */
+			text: string;
+			/** World */
+			world?: string | null;
+		};
+		/**
+		 * ParseResult
+		 * @description The plan when the text reads and validates, else ``None``; and every issue, each on its line.
+		 */
+		ParseResult: {
+			plan: components["schemas"]["QueryPlan"] | null;
+			/** Issues */
+			issues: components["schemas"]["PlanIssue"][];
+		};
+		/**
 		 * PendingOut
 		 * @description Where a sign-in stands while the form waits.
 		 */
@@ -4222,6 +4264,10 @@ export interface components {
 			where: string;
 			/** Message */
 			message: string;
+			/** Line */
+			line?: number | null;
+			/** Column */
+			column?: number | null;
 		};
 		/**
 		 * PlanNode
@@ -8958,6 +9004,41 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["PlanIssue"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	query_parse_api_graphs__graph__query_parse_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ParseRequest"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ParseResult"];
 				};
 			};
 			/** @description Validation Error */

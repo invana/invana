@@ -362,3 +362,78 @@ def test_a_plan_over_a_parent_reads_its_subtypes_everywhere_and_hiding_the_paren
         assert (refused.status_code, refused.json()["code"]) == (422, "plan.out_of_world")
     finally:
         _load(kind, DATABASES[kind], wipe_only=True)
+
+
+TYPED = (  # PLAN, typed
+    "MATCH (a:Port {code: 'JFK'})<-[:ROUTE]-(b:Port)\n      -[:SERVES]->(h:Hub)-[:anchor]-(c:Port)\nRETURN a, b, h, c"
+)
+
+
+def _parse(client: TestClient, graph: str, admin: dict[str, str], text: str, world: str | None = None) -> Any:
+    parsed = client.post(
+        f"{graph}/query/parse", json={"language": "cypher", "text": text, "world": world}, headers=admin
+    )
+    assert parsed.status_code == 200, parsed.text
+    return parsed.json()
+
+
+def test_typed_cypher_reads_into_the_builders_plan_and_runs_to_its_result(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    for graph in _stitched(client, admin, "neo4j"):
+        parsed = _parse(client, graph, admin, TYPED)
+        typed = client.post(f"{graph}/query", json=parsed["plan"], headers=admin)
+        built = client.post(f"{graph}/query", json=PLAN, headers=admin)
+
+        assert parsed["issues"] == []
+        assert parsed["plan"]["start"] == PLAN["start"]
+        assert [(s["via"], s["direction"], s["to"]) for s in parsed["plan"]["steps"]] == [
+            ("Ports.ROUTE", "in", "Ports.Port"),
+            ("SERVES", "out", "Hubs.Hub"),
+            ("anchor", "both", "Ports.Port"),
+        ]
+        assert _found(typed.json()) == _found(built.json())
+
+
+def test_typed_text_names_a_hidden_type_a_guarded_filter_and_an_unsupported_clause_on_their_lines_and_writes_nothing(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    for graph in _stitched(client, admin, "neo4j"):
+        client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
+        write = _parse(client, graph, admin, "CREATE (x:Port {code: 'ZZZ'})\nRETURN x")
+        client.post(
+            f"{graph}/guardrails", json={"name": "codes", "rule": "never_leaves", "target": "*.code"}, headers=admin
+        )
+        text = "MATCH (p:Port)-[:SERVES]->(h:Hub)\nWHERE p.code = 'LHR'\nRETURN p.code ORDER BY p.opened"
+        parsed = _parse(client, graph, admin, text, world="ports")
+        ports = client.post(f"{graph}/query", json={"start": {"type": "Ports.Port"}}, headers=admin).json()
+
+        assert parsed["plan"] is None
+        assert {(i["code"], i["line"]) for i in parsed["issues"]} == {
+            ("plan.out_of_world", 1),
+            ("plan.guarded", 2),
+            ("plan.guarded", 3),  # the returned code
+            ("plan.unsupported", 3),
+        }
+        assert write["plan"] is None
+        assert (write["issues"][0]["code"], write["issues"][0]["line"]) == ("plan.unsupported", 1)
+        assert len(ports["nodes"]) == 2  # no ZZZ
+
+
+def test_a_bare_name_two_seen_models_hold_is_ambiguous_and_the_backticked_name_reads(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    for graph in _stitched(client, admin, "neo4j"):
+        drafted = client.post(
+            f"{graph}/models/draft-from-data", json={"name": "Docks", "labels": ["Port"]}, headers=admin
+        )
+        assert drafted.status_code == 201, drafted.text
+        published = client.post(f"{graph}/models/Docks/publish", json={}, headers=admin)
+        assert published.status_code == 200, published.text
+        bare = _parse(client, graph, admin, "MATCH (p:Port)\nRETURN p")
+        named = _parse(client, graph, admin, "MATCH (p:`Docks.Port`)\nRETURN p")
+
+        assert bare["plan"] is None
+        assert [(i["code"], i["line"], i["column"]) for i in bare["issues"]] == [("plan.ambiguous_type", 1, 10)]
+        assert "Docks and Ports" in bare["issues"][0]["message"]
+        assert (named["issues"], named["plan"]["start"]["type"]) == ([], "Docks.Port")

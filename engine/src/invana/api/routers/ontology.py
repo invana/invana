@@ -67,6 +67,7 @@ from invana.backend.ontology.models.store import (
 from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
+from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
 from invana.backend.ontology.queryplan.validator import validate
 from invana.backend.ontology.scope.access import (
     WorldAccessIn,
@@ -1174,6 +1175,16 @@ async def query_validate(
     async with database.session() as session:
         _, issues = await validate(session, await get_graph(session, graph), body, principal)
         return issues
+
+
+@router.post("/query/parse")
+async def query_parse(
+    graph: str, body: ParseRequest, principal: CurrentPrincipal, database: DatabaseDep
+) -> ParseResult:
+    """Typed Cypher read into a QueryPlan in its World, with every issue on its line. Nothing reaches the database."""
+    async with database.session() as session:
+        g = await get_graph(session, graph)
+        return await parse_text(session, g, principal, language=body.language, text=body.text, world=body.world)
 
 
 @router.post("/query/explain")
