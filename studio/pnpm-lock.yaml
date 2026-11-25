@@ -6,6 +6,7 @@ settings:
 
 overrides:
   '@invana/ui': link:../../design-kit/packages/ui
+  '@invana/assistant': link:../../design-kit/packages/assistant
   '@invana/themes': link:../../design-kit/packages/themes
   '@invana/forms': link:../../design-kit/packages/forms
   '@invana/tables': link:../../design-kit/packages/tables
@@ -42,6 +43,9 @@ importers:
       '@invana-studio/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@invana/assistant':
+        specifier: link:../../../../design-kit/packages/assistant
+        version: link:../../../../design-kit/packages/assistant
       '@invana/blocks':
         specifier: link:../../../../design-kit/packages/blocks
         version: link:../../../../design-kit/packages/blocks

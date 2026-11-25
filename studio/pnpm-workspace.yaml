@@ -12,6 +12,7 @@ minimumReleaseAgeExclude:
 # Studio builds against the local design-kit and canvas checkouts, beside this repo.
 overrides:
   "@invana/ui": link:../../design-kit/packages/ui
+  "@invana/assistant": link:../../design-kit/packages/assistant
   "@invana/themes": link:../../design-kit/packages/themes
   "@invana/forms": link:../../design-kit/packages/forms
   "@invana/tables": link:../../design-kit/packages/tables
