@@ -42,6 +42,8 @@ const ACTIONS: Record<Action, string> = {
 	guardrail_changed: "Guardrail changed",
 	llm_defaults_changed: "Default LLMs changed",
 	storage_changed: "Storage changed",
+	proposal_accepted: "Proposal step accepted",
+	proposal_rejected: "Proposal step rejected",
 };
 
 const time = new Intl.DateTimeFormat(undefined, {

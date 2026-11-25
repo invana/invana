@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai.proposals import ProposalOut, accept_all, accept_step, get_proposal, reject_step
+from invana.backend.ai.accept import accept_all, accept_step, reject_step
+from invana.backend.ai.proposals import ProposalOut, get_proposal
 from invana.backend.ai.runtime import Context, Event, begin, run, stop
 from invana.backend.ai.sessions import (
     AssistantLlm,

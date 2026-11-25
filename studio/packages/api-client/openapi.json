@@ -7887,7 +7887,9 @@
 					"world_changed",
 					"guardrail_changed",
 					"llm_defaults_changed",
-					"storage_changed"
+					"storage_changed",
+					"proposal_accepted",
+					"proposal_rejected"
 				],
 				"title": "AccessAction",
 				"description": "What happened."

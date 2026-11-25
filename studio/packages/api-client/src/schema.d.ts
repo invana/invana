@@ -2244,7 +2244,9 @@ export interface components {
 			| "world_changed"
 			| "guardrail_changed"
 			| "llm_defaults_changed"
-			| "storage_changed";
+			| "storage_changed"
+			| "proposal_accepted"
+			| "proposal_rejected";
 		/**
 		 * AccessEventOut
 		 * @description One access event.

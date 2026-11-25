@@ -52,6 +52,8 @@ class AccessAction(StrEnum):
     GUARDRAIL_CHANGED = "guardrail_changed"
     LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
     STORAGE_CHANGED = "storage_changed"
+    PROPOSAL_ACCEPTED = "proposal_accepted"
+    PROPOSAL_REJECTED = "proposal_rejected"
 
 
 class Outcome(StrEnum):

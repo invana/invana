@@ -23,7 +23,8 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai.proposals import KIND_NAMES, block, propose
+from invana.backend.ai.proposals import KIND_NAMES, block
+from invana.backend.ai.propose import propose
 from invana.backend.connectors.guard import CallRecord
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.base import ToolSpec

@@ -243,10 +243,26 @@ def _types(client: TestClient, graph: str, headers: dict, number: int) -> dict[s
     return {t["name"]: [p["name"] for p in t["properties"]] for t in version["node_types"]}
 
 
+def _decided(client: TestClient, admin: dict) -> list[tuple]:
+    """The access record's decided steps, oldest first: action, status, who, step, and what it made or why stale."""
+    params = {"action": ["proposal_accepted", "proposal_rejected"]}
+    events = client.get("/api/access/events", params=params, headers=admin).json()["events"]
+    return [
+        (
+            e["action"],
+            e["status"],
+            e["username"],
+            e["detail"]["n"],
+            e["detail"].get("result") or e["detail"].get("stale"),
+        )
+        for e in reversed(events)
+    ]
+
+
 def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_database_until_publish(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, _, _ = _setup(client, add_user)
+    graph, admin, _ = _setup(client, add_user)
     modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
     session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
     country = {
@@ -270,6 +286,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     assert _types(client, graph, modeller, 2) == {"airport": ["code", "name", "iata"], "country": ["code"]}
     assert _types(client, graph, modeller, 1) == {"airport": ["code", "name"]}
     assert indexed == []
+    assert [d[:4] for d in _decided(client, admin)] == [("proposal_accepted", 200, "mona", n) for n in (1, 2)]
 
 
 KEY = [{"name": "code", "key": True}]
@@ -322,6 +339,8 @@ def test_a_step_whose_draft_was_discarded_is_stale_and_changes_nothing(
     assert (accepted.status_code, accepted.json()["code"]) == (409, "proposal.stale")
     assert step["state"] == "stale" and "published or discarded" in step["reason"]
     assert _types(client, graph, admin, 2) == {"airport": ["code", "name"]}
+    [(action, status, _, n, why)] = _decided(client, admin)
+    assert (action, status, n) == ("proposal_accepted", 409, 1) and "published or discarded" in why
 
 
 def test_an_analysts_accept_is_refused_and_their_proposal_is_not_another_persons(
@@ -341,3 +360,4 @@ def test_an_analysts_accept_is_refused_and_their_proposal_is_not_another_persons
     assert by_admin.status_code == 404
     assert rejected.json()["steps"][0]["state"] == "rejected"
     assert [v["number"] for v in versions] == [1]
+    assert _decided(client, admin) == [("proposal_rejected", 200, "ada", 1, None)]
