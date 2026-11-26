@@ -62,3 +62,42 @@ test("the status bar, ⌘K and ⌘B", async ({ page }) => {
 	await expect(views.getByText("Global model")).toBeHidden();
 	await page.keyboard.press("ControlOrMeta+b");
 });
+
+test("the lit rail item is the current page, and the tree column's put-away state survives a reload", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/model`);
+
+	const rail = page
+		.getByRole("navigation")
+		.filter({ has: page.getByRole("button", { name: /^Global model/ }) })
+		.first();
+	const lit = rail.locator('button[aria-current="page"]');
+	await expect(lit).toHaveCount(1);
+	await expect(lit).toHaveAccessibleName(/^Global model/);
+
+	const filter = page.getByPlaceholder(/Filter models and types/);
+	await expect(filter).toBeVisible();
+
+	await lit.click();
+	await expect(filter).toBeHidden();
+	await page.reload();
+	await expect(rail.locator('button[aria-current="page"]')).toHaveCount(1);
+	await expect(filter).toBeHidden();
+
+	await rail.getByRole("button", { name: /^Global model/ }).click();
+	await expect(filter).toBeVisible();
+});
+
+test("outside a Graph the status bar says so and shows no Graph or loads", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto("/");
+
+	const status = page.getByLabel("Status");
+	await expect(status).toHaveText(/No Graph open/);
+	await expect(status).not.toContainText(GRAPH);
+	await expect(status).not.toContainText(/running/i);
+});
