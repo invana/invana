@@ -54,6 +54,10 @@ export interface AssistantState {
 	/** The session shown; null is a new conversation, started on the first question. */
 	sessionId: string | null;
 	openSession: (id: string | null) => void;
+	/** The thread, or the list of conversations one step back from it. */
+	view: "chat" | "history";
+	/** History: go back one step to the list of conversations. */
+	showHistory: () => void;
 	chips: ContextChip[];
 	addChip: (chip: ContextChip) => void;
 	removeChip: (id: string) => void;
@@ -117,6 +121,7 @@ export function AssistantProvider({
 	const queryClient = useQueryClient();
 	const [open, setOpenState] = useState(readOpen);
 	const [sessionId, setSessionId] = useState<string | null>(null);
+	const [view, setView] = useState<"chat" | "history">("chat");
 	const [chips, setChips] = useState<ContextChip[]>([]);
 	const [pageContext, setPageContext] = useState<ContextChip[]>([]);
 	const [pick, setPick] = useState<LlmPick | null>(null);
@@ -154,6 +159,7 @@ export function AssistantProvider({
 	useEffect(() => {
 		abort.current?.abort();
 		setSessionId(null);
+		setView("chat");
 		setChips([]);
 		setLive(null);
 		setApplied(new Set());
@@ -162,9 +168,12 @@ export function AssistantProvider({
 	const openSession = useCallback((id: string | null) => {
 		abort.current?.abort();
 		setSessionId(id);
+		setView("chat");
 		setLive(null);
 		setApplied(new Set());
 	}, []);
+
+	const showHistory = useCallback(() => setView("history"), []);
 
 	const markApplied = useCallback((key: string, on: boolean) => {
 		setApplied((now) => {
@@ -328,6 +337,8 @@ export function AssistantProvider({
 			toggle,
 			sessionId,
 			openSession,
+			view,
+			showHistory,
 			chips,
 			addChip,
 			removeChip,
@@ -349,6 +360,8 @@ export function AssistantProvider({
 			toggle,
 			sessionId,
 			openSession,
+			view,
+			showHistory,
 			chips,
 			addChip,
 			removeChip,

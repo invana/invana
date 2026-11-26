@@ -2,6 +2,8 @@
  * The assistant in the shell's right region: a header (the conversation's
  * title, History, a new conversation, the LLM picker, the Read only mark) over
  * the kit's `ChatSession`, whose spec Studio builds from the engine's turns.
+ * History is one step back: it shows the kit's `ConversationList`, and a row or
+ * New goes in again.
  *
  *     rightSection={assistant.open ? { content: <AssistantPanel /> } : undefined}
  *
@@ -10,7 +12,11 @@
  * Accept, Reject and Accept all go through the engine as the person. Filters
  * open Records filtered, marked as the assistant's.
  */
-import { ChatSession, type ChatSessionIcons } from "@invana/assistant";
+import {
+	ChatSession,
+	type ChatSessionIcons,
+	ConversationList,
+} from "@invana/assistant";
 import {
 	Select,
 	SelectContent,
@@ -20,19 +26,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import {
-	Badge,
-	Button,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-	EmptyState,
-} from "@invana/ui";
+import { Badge, Button, EmptyState } from "@invana/ui";
 import {
 	ArrowUp,
+	ChartColumn,
 	Copy,
 	History,
 	ListTree,
@@ -44,7 +41,6 @@ import {
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
-import { when } from "@/graphdata/format";
 import { recordSearch } from "@/graphdata/RecordsPage";
 import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
@@ -78,6 +74,9 @@ const ICONS: Partial<ChatSessionIcons> = {
 	stop: <Square />,
 	copy: <Copy />,
 	steps: <ListTree />,
+	report: <ChartColumn />,
+	history: <History />,
+	newChat: <Plus />,
 	close: <X />,
 };
 
@@ -151,57 +150,45 @@ function LlmPicker({
 	);
 }
 
-/** The person's conversations in this Graph; picking one opens it. */
-function HistoryMenu({ graph }: { graph: string }) {
+/**
+ * The person's conversations in this Graph, one step back from the thread:
+ * a row or New goes in again, as the thread's own History came here.
+ */
+function HistoryList({ graph }: { graph: string }) {
 	const assistant = useAssistant();
 	const sessions = useAssistantSessions(graph);
+	const items = useMemo(
+		() =>
+			(sessions.data ?? []).map((s) => ({
+				id: s.id,
+				title: s.title || "Untitled",
+				at: s.updated_at,
+				meta: s.llm,
+			})),
+		[sessions.data],
+	);
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button
-					size="icon-xs"
-					variant="ghost"
-					aria-label="History"
-					title="History"
-				>
-					<History />
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-72">
-				<DropdownMenuLabel>Your conversations in {graph}</DropdownMenuLabel>
-				{sessions.data?.length ? (
-					sessions.data.map((s) => (
-						<DropdownMenuItem
-							key={s.id}
-							onSelect={() => assistant.openSession(s.id)}
-							className="flex flex-col items-start gap-0"
-						>
-							<span className="w-full truncate">{s.title || "Untitled"}</span>
-							<span className="text-sm text-muted-foreground">
-								{when(s.updated_at)} · {s.llm}
-							</span>
-						</DropdownMenuItem>
-					))
-				) : (
-					<DropdownMenuItem disabled>No conversations yet</DropdownMenuItem>
-				)}
-				<DropdownMenuSeparator />
-				<DropdownMenuLabel className="font-normal text-muted-foreground">
-					Only you see your conversations.
-				</DropdownMenuLabel>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<ConversationList
+			items={items}
+			activeId={assistant.sessionId}
+			title={`Your conversations in ${graph}`}
+			note="Only you see your conversations."
+			icons={{ newChat: <Plus />, close: <X /> }}
+			onClose={() => assistant.setOpen(false)}
+			onEvent={(e) => {
+				if (e.type === "new-conversation") assistant.openSession(null);
+				if (e.type === "open-conversation") assistant.openSession(e.id);
+			}}
+		/>
 	);
 }
 
 function Header({
-	graph,
 	title,
 	llms,
 	loading,
 	session,
 }: {
-	graph: string;
 	title: string;
 	llms: AssistantLlm[];
 	loading: boolean;
@@ -217,7 +204,15 @@ function Header({
 				<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
 					{title}
 				</span>
-				<HistoryMenu graph={graph} />
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="History"
+					title="History"
+					onClick={assistant.showHistory}
+				>
+					<History />
+				</Button>
 				<Button
 					size="icon-xs"
 					variant="ghost"
@@ -256,7 +251,17 @@ function Header({
 	);
 }
 
+/** The assistant's right region: the thread, or History, one step back from it. */
 export function AssistantPanel() {
+	const assistant = useAssistant();
+	return assistant.view === "history" ? (
+		<HistoryList graph={assistant.graph ?? ""} />
+	) : (
+		<AssistantChat />
+	);
+}
+
+function AssistantChat() {
 	const assistant = useAssistant();
 	const settings = useSettingsRoute();
 	const graph = assistant.graph ?? "";
@@ -408,7 +413,6 @@ export function AssistantPanel() {
 			actions={["copy", "steps"]}
 			header={
 				<Header
-					graph={graph}
 					title={title}
 					llms={llms.data ?? []}
 					loading={llms.isPending}
