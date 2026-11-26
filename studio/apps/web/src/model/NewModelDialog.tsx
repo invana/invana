@@ -207,6 +207,29 @@ export function NewModelDialog({
 						<fieldset className="grid max-h-64 gap-1.5 overflow-auto">
 							<legend className="pb-1.5 text-sm">Labels to draft from</legend>
 							{schema.isPending && <Spinner />}
+							{schema.isError && (
+								<p role="alert" className="text-destructive text-sm">
+									{problemMessage(schema.error)}
+								</p>
+							)}
+							{schema.isSuccess &&
+								!schema.data.node_labels.some((l) => l.count > 0) && (
+									<div className="grid gap-2 rounded-control border border-dashed p-3 text-sm">
+										<p>
+											This database holds no data yet. Start from a blank model,
+											a starter or a file, or load data into it first.
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="justify-self-start"
+											onClick={() => setFrom("blank")}
+										>
+											Start blank
+										</Button>
+									</div>
+								)}
 							{schema.data?.node_labels
 								.filter((l) => l.count > 0)
 								.map((l) => (

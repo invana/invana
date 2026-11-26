@@ -55,7 +55,7 @@ const COPY: Record<
 	model: {
 		title: "Draft a model",
 		reason:
-			"A model names the node and edge types in the data. Draft one from what the database holds.",
+			"A model names the node and edge types in the data. Draft one from what the database holds, or start blank, from a starter or from a file.",
 		button: "Draft from the data",
 		ask: "Ask a modeller to draft a model",
 	},

@@ -112,7 +112,7 @@ test.describe
 					}),
 				)
 			).json();
-			connectionId = connection.id;
+			connectionId = (connection as { id: string }).id;
 			await ok(
 				await admin.post("/api/graphs", {
 					data: { name: GRAPH, connection_id: connectionId },
