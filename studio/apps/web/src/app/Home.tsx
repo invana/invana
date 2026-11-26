@@ -554,11 +554,11 @@ export function Home() {
 						<Start returning />
 						{graphs.isSuccess && graphs.data.length === 0 && <NoGraphs />}
 						{data.graphs.length > 0 && <RecentGraphs graphs={data.graphs} />}
-						{data.boards.length > 0 && <RecentBoards boards={data.boards} />}
 					</>
 				}
 				right={
 					<>
+						{data.boards.length > 0 && <RecentBoards boards={data.boards} />}
 						{data.drafts.length > 0 && <Drafts drafts={data.drafts} />}
 						{data.changed.length > 0 && <Changed changed={data.changed} />}
 						<SetupCard />

@@ -42,13 +42,7 @@ import {
 	TreeView,
 	type TreeViewProps,
 } from "@invana/ui";
-import {
-	Bot,
-	Hexagon,
-	PanelLeftClose,
-	PanelLeftOpen,
-	Telescope,
-} from "lucide-react";
+import { Bot, Hexagon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
 	Link,
@@ -152,8 +146,8 @@ function useProduct() {
 			? "explore"
 			: "";
 	const options = [
-		{ value: "explore", label: "Explore", icon: Telescope },
-		{ value: "model", label: "Model", icon: Hexagon },
+		{ value: "explore", label: "Explore" },
+		{ value: "model", label: "Model" },
 	];
 	return {
 		current,
