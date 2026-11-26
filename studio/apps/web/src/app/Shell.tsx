@@ -17,8 +17,9 @@
  *       children: [{ path: "guardrails", handle: { crumb: () => ["Guardrails"] }, … }],
  *     }
  *
- * The views column folds to its icon rail and takes the tree column with it;
- * ⌘B (Ctrl+B) flips it, and the choice is kept for the next visit. The
+ * The views column folds to its icon rail; ⌘B (Ctrl+B) flips it, and the choice
+ * is kept for the next visit. The tree column is the layout's own: folded, a click
+ * on a view opens it beside the rail, and the lit view again puts it away. The
  * assistant's state sits above the frame (`AssistantProvider`), so the panel
  * keeps its session and a streaming turn when the page, and the frame, change.
  */
@@ -241,7 +242,7 @@ function Frame({
 					: undefined
 			}
 			leftSection={
-				tree && expanded
+				tree
 					? { defaultSize: "280px", content: <TreeView {...tree} /> }
 					: undefined
 			}

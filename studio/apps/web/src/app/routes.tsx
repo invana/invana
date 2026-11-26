@@ -6,6 +6,7 @@
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate } from "react-router";
 import { ExplorePage } from "@/explore/ExplorePage";
+import { useExploreNavVertical } from "@/explore/nav";
 import { useExploreTreeView } from "@/explore/tree";
 import { LoadPage } from "@/graphdata/LoadPage";
 import { LoadsPage } from "@/graphdata/LoadsPage";
@@ -37,7 +38,10 @@ const loads: ShellHandle = {
 	treeView: useLoadsTreeView,
 };
 
-const explore: ShellHandle = { treeView: useExploreTreeView };
+const explore: ShellHandle = {
+	navVertical: useExploreNavVertical,
+	treeView: useExploreTreeView,
+};
 
 export const router = createBrowserRouter([
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },

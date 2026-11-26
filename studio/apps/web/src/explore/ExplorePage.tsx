@@ -178,16 +178,22 @@ export function ExplorePage() {
 	// A board opened by its address alone reads in its own World.
 	const routedBoard = boards[open.indexOf(routed ?? "")];
 	useEffect(() => {
-		if (routed && routedBoard && !search.has("world"))
+		if (routed && routedBoard && !search.has("world")) {
+			const to = explorePaths.board(
+				graph,
+				routed,
+				routedBoard.world.name,
+				search.get("story") === "1",
+			);
+			// Settings, open over the page, stays open.
+			const settings = search.get("settings");
 			navigate(
-				explorePaths.board(
-					graph,
-					routed,
-					routedBoard.world.name,
-					search.get("story") === "1",
-				),
+				settings
+					? `${to}&settings=${encodeURIComponent(settings).replaceAll("%2F", "/")}`
+					: to,
 				{ replace: true },
 			);
+		}
 	}, [routed, routedBoard, search, graph, navigate]);
 
 	// The Story of the board on screen: played when asked for (`?story=1`, a header action).

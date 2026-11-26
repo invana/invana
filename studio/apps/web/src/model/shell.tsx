@@ -40,7 +40,6 @@ import {
 	Gauge,
 	Hexagon,
 	KeyRound,
-	Layers,
 	ListTree,
 	Lock,
 	Network,
@@ -114,9 +113,11 @@ export function useModelNavVertical(): NavVerticalProps {
 	const go = (to: string) => () => navigate(to);
 	const later = { disabled: true, count: "Later" };
 	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
+	const view = viewOf(pathname, graph);
 
 	return {
-		activeKey: viewOf(pathname, graph),
+		// A model's own pages are the Global model view's.
+		activeKey: view === "models" ? "global" : view,
 		groups: [
 			{
 				label: "Model",
@@ -125,12 +126,6 @@ export function useModelNavVertical(): NavVerticalProps {
 						key: "global",
 						name: "Global model",
 						icon: Network,
-						onClick: go(modelPaths.global(graph)),
-					},
-					{
-						key: "models",
-						name: "Models",
-						icon: Layers,
 						count: info?.models,
 						countTone: info?.drafts ? "warning" : undefined,
 						onClick: go(modelPaths.global(graph)),
