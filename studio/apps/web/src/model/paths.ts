@@ -1,7 +1,6 @@
 /** Where the Model product's pages are. */
 
 export const modelPaths = {
-	graphs: "/model",
 	global: (graph: string) => `/g/${graph}/model`,
 	database: (graph: string) => `/g/${graph}/model/database`,
 	/** The global model with a stitch selected, its card open. */

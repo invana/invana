@@ -45,17 +45,20 @@ export function NewModelDialog({
 	graph,
 	open,
 	onOpenChange,
+	start = "blank",
 }: {
 	graph: string;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** The way in it opens on; Home's "Import a model" opens on `file`. */
+	start?: From;
 }) {
 	const navigate = useNavigate();
 	const create = useCreateModel(graph);
 	const fromData = useDraftFromData(graph);
 	const starters = useStarters(graph);
 	const connection = useGraph(graph).data?.connection_id ?? "";
-	const [from, setFrom] = useState<From>("blank");
+	const [from, setFrom] = useState<From>(start);
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [starter, setStarter] = useState("");

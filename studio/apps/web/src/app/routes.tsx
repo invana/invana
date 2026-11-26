@@ -4,9 +4,10 @@
  * A route names its left columns and its crumbs in its `handle` (`ShellHandle`).
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, useParams } from "react-router";
 import { ExplorePage } from "@/explore/ExplorePage";
 import { useExploreNavVertical } from "@/explore/nav";
+import { explorePaths } from "@/explore/paths";
 import { useExploreTreeView } from "@/explore/tree";
 import { LoadPage } from "@/graphdata/LoadPage";
 import { LoadsPage } from "@/graphdata/LoadsPage";
@@ -15,7 +16,6 @@ import { RecordsIndex, RecordsPage } from "@/graphdata/RecordsPage";
 import { useLoadsTreeView, useRecordsTreeView } from "@/graphdata/tree";
 import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
-import { GraphsPage } from "@/model/GraphsPage";
 import { GuardrailsPage } from "@/model/GuardrailsPage";
 import { ModelPage } from "@/model/ModelPage";
 import { useModelNavVertical, useModelTreeView } from "@/model/shell";
@@ -43,6 +43,12 @@ const explore: ShellHandle = {
 	treeView: useExploreTreeView,
 };
 
+/** A bare `/g/:graph` opens that Graph in Explore. */
+function GraphIndex() {
+	const { graph = "" } = useParams();
+	return <Navigate to={explorePaths.home(graph)} replace />;
+}
+
 export const router = createBrowserRouter([
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },
 	{
@@ -52,7 +58,8 @@ export const router = createBrowserRouter([
 				element: <Shell />,
 				children: [
 					{ index: true, element: <Home /> },
-					{ path: "model", element: <GraphsPage /> },
+					{ path: "model", element: <Navigate to="/" replace /> },
+					{ path: "g/:graph", element: <GraphIndex /> },
 					{
 						// One page for both: the boards stay mounted as tabs while the address names the open one.
 						path: "g/:graph/explore",

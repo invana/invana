@@ -1,20 +1,320 @@
-/** The signed-in home. Pages arrive with the blocks that build them. */
+/**
+ * Home: where a signed-in user starts. The start rows on the left, then the
+ * Graphs they may open; the Setup card beside them (stacked on a narrow screen).
+ *
+ * | Start row | Who sees it | Does |
+ * |---|---|---|
+ * | Connect a database | admins | opens Settings › Connections › new |
+ * | New Graph | admins | opens the New Graph modal (`?new-graph`) |
+ * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it in Explore |
+ * | Import a model | modellers and admins; disabled with no Graphs | opens New model on a file, in the Graph picked (asked only when there are several) |
+ *
+ * Recent lists the Graphs by name and database, each opening in Explore. The
+ * Setup card names the four steps; how far along they are is the engine's to
+ * say, and Studio shows none until it does.
+ */
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+	Item,
+	ItemContent,
+	ItemDescription,
+	ItemGroup,
+	ItemMedia,
+	ItemTitle,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { useAuth, useRole } from "@invana-studio/auth";
+import {
+	Database,
+	Folder,
+	Hexagon,
+	Layers,
+	type LucideIcon,
+	Plug,
+	Plus,
+} from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { explorePaths } from "@/explore/paths";
+import { useNewGraphRoute } from "@/model/NewGraphDialog";
+import { NewModelDialog } from "@/model/NewModelDialog";
+import { useGraphs } from "@/model/queries";
+import { useSettingsRoute } from "@/settings/route";
 
-import { Card, CardDescription, CardHeader, CardTitle } from "@invana/ui";
-import { useAuth } from "@invana-studio/auth";
+/** The four Setup steps, in order: a title and why it matters. */
+const STEPS = [
+	{
+		key: "connect",
+		title: "Connect a database",
+		reason:
+			"A Graph lives in a graph database. Connect Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph.",
+	},
+	{
+		key: "model",
+		title: "Draft a model",
+		reason:
+			"A model names the node and edge types in the data. Draft one from what the database holds.",
+	},
+	{
+		key: "publish",
+		title: "Publish it",
+		reason:
+			"Publishing makes the model the Graph’s. Explore and the assistant read only published models.",
+	},
+	{
+		key: "board",
+		title: "Ask a question",
+		reason:
+			"Ask in plain words. The assistant lays out a board: a map, a table, figures.",
+	},
+];
+
+type GraphChoice = { name: string; connection_kind: string };
+
+function SectionTitle({ children }: { children: ReactNode }) {
+	return <h2 className="mb-2 font-semibold text-base">{children}</h2>;
+}
+
+/** One start row: an icon, what it does and a muted line under it. A button, so a menu can open from it. */
+function StartRow({
+	icon: Icon,
+	label,
+	hint,
+	...button
+}: ComponentProps<"button"> & {
+	icon: LucideIcon;
+	label: string;
+	hint: string;
+}) {
+	return (
+		<Item asChild size="sm" className="px-2">
+			<button type="button" {...button}>
+				<ItemMedia variant="icon">
+					<Icon />
+				</ItemMedia>
+				<ItemContent className="gap-0">
+					<ItemTitle className="font-semibold">{label}</ItemTitle>
+					<ItemDescription className="text-sm">{hint}</ItemDescription>
+				</ItemContent>
+			</button>
+		</Item>
+	);
+}
+
+/** The Graphs to choose from, opened from a start row. */
+function GraphMenu({
+	graphs,
+	onPick,
+	children,
+}: {
+	graphs: GraphChoice[];
+	onPick: (graph: string) => void;
+	children: ReactNode;
+}) {
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				{graphs.map((g) => (
+					<DropdownMenuItem key={g.name} onSelect={() => onPick(g.name)}>
+						<span className="flex-1">{g.name}</span>
+						<span className="text-muted-foreground text-xs">
+							{g.connection_kind}
+						</span>
+					</DropdownMenuItem>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+function Start() {
+	const { isAdmin, canModel } = useRole();
+	const navigate = useNavigate();
+	const settings = useSettingsRoute();
+	const newGraph = useNewGraphRoute();
+	const graphs = useGraphs();
+	const list = graphs.data ?? [];
+	const none = graphs.isSuccess && list.length === 0;
+	const [importInto, setImportInto] = useState<string | null>(null);
+
+	const open = (
+		<StartRow
+			icon={Folder}
+			label="Open a Graph"
+			hint={none ? "No Graphs yet" : "Everything you may use in this install"}
+			disabled={list.length === 0}
+		/>
+	);
+	const importRow = (
+		<StartRow
+			icon={Layers}
+			label="Import a model"
+			hint={
+				none
+					? "Needs a Graph. Connect a database first."
+					: "From OWL, RDFS or LinkML"
+			}
+			disabled={list.length === 0}
+			onClick={
+				list.length === 1 ? () => setImportInto(list[0].name) : undefined
+			}
+		/>
+	);
+
+	return (
+		<section>
+			<SectionTitle>Start</SectionTitle>
+			<ItemGroup>
+				{isAdmin && (
+					<StartRow
+						icon={Plug}
+						label="Connect a database"
+						hint="Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph"
+						onClick={() => settings.go("connections/new")}
+					/>
+				)}
+				{isAdmin && (
+					<StartRow
+						icon={Plus}
+						label="New Graph"
+						hint="Connect a database and give it a name"
+						onClick={newGraph.go}
+					/>
+				)}
+				{list.length > 0 ? (
+					<GraphMenu
+						graphs={list}
+						onPick={(g) => navigate(explorePaths.home(g))}
+					>
+						{open}
+					</GraphMenu>
+				) : (
+					open
+				)}
+				{canModel &&
+					(list.length > 1 ? (
+						<GraphMenu graphs={list} onPick={setImportInto}>
+							{importRow}
+						</GraphMenu>
+					) : (
+						importRow
+					))}
+			</ItemGroup>
+			{importInto && (
+				<NewModelDialog
+					graph={importInto}
+					open
+					start="file"
+					onOpenChange={(next) => !next && setImportInto(null)}
+				/>
+			)}
+		</section>
+	);
+}
+
+function Recent() {
+	const graphs = useGraphs();
+	return (
+		<section>
+			<SectionTitle>Recent</SectionTitle>
+			{graphs.isError && (
+				<p role="alert" className="text-destructive text-sm">
+					{problemMessage(graphs.error)}
+				</p>
+			)}
+			{graphs.isSuccess && graphs.data.length === 0 && (
+				<p className="rounded-md border border-dashed p-4 text-muted-foreground">
+					No Graphs yet. The ones you open, and their boards, will be here.
+				</p>
+			)}
+			{graphs.isSuccess && graphs.data.length > 0 && (
+				<ItemGroup>
+					{graphs.data.map((g) => (
+						<Item key={g.id} asChild size="sm" className="px-2">
+							<Link to={explorePaths.home(g.name)}>
+								<ItemMedia variant="icon">
+									<Database />
+								</ItemMedia>
+								<ItemContent className="flex-row items-baseline gap-2">
+									<ItemTitle className="font-semibold">{g.name}</ItemTitle>
+									<ItemDescription className="text-sm">
+										{g.connection_kind}
+									</ItemDescription>
+								</ItemContent>
+							</Link>
+						</Item>
+					))}
+				</ItemGroup>
+			)}
+		</section>
+	);
+}
+
+function Setup() {
+	return (
+		<Card className="border-primary">
+			<CardHeader>
+				<CardTitle>Get started</CardTitle>
+				<CardDescription>
+					Progress arrives with the engine's Setup facts.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<ol className="flex flex-col divide-y">
+					{STEPS.map((s, i) => (
+						<li key={s.key} className="flex items-start gap-2.5 py-2">
+							<span
+								aria-hidden="true"
+								className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 font-semibold text-muted-foreground text-xs"
+							>
+								{i + 1}
+							</span>
+							<span className="flex min-w-0 flex-col gap-1">
+								<span className="font-semibold">{s.title}</span>
+								<span className="text-muted-foreground text-sm">
+									{s.reason}
+								</span>
+							</span>
+						</li>
+					))}
+				</ol>
+			</CardContent>
+		</Card>
+	);
+}
 
 export function Home() {
 	const { user } = useAuth();
 	return (
-		<div className="flex h-full items-center justify-center p-4">
-			<Card className="w-full max-w-md">
-				<CardHeader>
-					<CardTitle>Welcome, {user?.display_name}</CardTitle>
-					<CardDescription>
-						You are signed in. Your graphs and projects will appear here.
-					</CardDescription>
-				</CardHeader>
-			</Card>
+		<div className="flex h-full justify-center overflow-auto px-4 pt-14 pb-8 md:px-10">
+			<div className="flex w-full max-w-6xl flex-col gap-7">
+				<header className="flex flex-col gap-1.5">
+					<div className="flex items-center gap-2.5">
+						<Hexagon className="size-6 text-primary" aria-hidden="true" />
+						<h1 className="text-heading">Welcome, {user?.display_name}</h1>
+					</div>
+					<p className="max-w-2xl text-muted-foreground">
+						Invana turns a graph database into a model that people and AI agents
+						can ask, and answers only from what the model allows.
+					</p>
+				</header>
+				<div className="grid items-start gap-7 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
+					<div className="flex flex-col gap-7">
+						<Start />
+						<Recent />
+					</div>
+					<Setup />
+				</div>
+			</div>
 		</div>
 	);
 }

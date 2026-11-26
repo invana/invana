@@ -1,6 +1,14 @@
 /**
- * Model › Graphs: every Graph, each over one connection. Opening one opens its
- * global model; admins create one over a connection that serves none yet.
+ * New Graph: a modal over whatever page is open, for admins. It names a Graph
+ * over a connection that serves none yet, then opens the Graph's global model.
+ * Whether it is open lives in the URL (`?new-graph`), so Home's start row and
+ * the header's "New Graph…" open the same modal:
+ *
+ *     const newGraph = useNewGraphRoute();
+ *     newGraph.go();     // open it over the current page
+ *     newGraph.close();
+ *
+ * `Shell` mounts `<NewGraphDialog />` once, beside Settings.
  */
 import { Input, Label } from "@invana/forms";
 import {
@@ -11,48 +19,60 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	EmptyState,
-	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { useConnections } from "@/connections/queries";
 import { modelPaths } from "./paths";
 import { useCreateGraph, useGraphs } from "./queries";
 
-function NewGraphDialog({
-	open,
-	onOpenChange,
-	taken,
-}: {
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	taken: Set<string>;
-}) {
+export const NEW_GRAPH_PARAM = "new-graph";
+
+export function useNewGraphRoute() {
+	const [params] = useSearchParams();
+	const navigate = useNavigate();
+	const set = (open: boolean) => {
+		const updated = new URLSearchParams(params);
+		if (open) updated.set(NEW_GRAPH_PARAM, "");
+		else updated.delete(NEW_GRAPH_PARAM);
+		navigate({ search: updated.toString() });
+	};
+	return {
+		open: params.has(NEW_GRAPH_PARAM),
+		go: () => set(true),
+		close: () => set(false),
+	};
+}
+
+export function NewGraphDialog() {
+	const { isAdmin } = useRole();
+	const route = useNewGraphRoute();
+	if (!isAdmin || !route.open) return null;
+	return <NewGraphForm onClose={route.close} />;
+}
+
+function NewGraphForm({ onClose }: { onClose: () => void }) {
 	const navigate = useNavigate();
 	const connections = useConnections();
+	const graphs = useGraphs();
 	const create = useCreateGraph();
 	const [name, setName] = useState("");
 	const [connection, setConnection] = useState("");
+	const taken = new Set((graphs.data ?? []).map((g) => g.connection_id));
 	const free = (connections.data ?? []).filter((c) => !taken.has(c.id));
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		create.mutate(
 			{ name: name.trim(), connection_id: connection },
-			{
-				onSuccess: (graph) => {
-					onOpenChange(false);
-					navigate(modelPaths.global(graph.name));
-				},
-			},
+			{ onSuccess: (graph) => navigate(modelPaths.global(graph.name)) },
 		);
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
 			<DialogContent>
 				<form onSubmit={submit} className="flex flex-col gap-4">
 					<DialogHeader>
@@ -73,7 +93,7 @@ function NewGraphDialog({
 					</div>
 					<fieldset className="grid gap-2">
 						<legend className="pb-1.5 text-sm">Connection</legend>
-						{free.length === 0 && (
+						{connections.isSuccess && free.length === 0 && (
 							<p className="text-muted-foreground text-sm">
 								Every connection already serves a Graph. Add one in Settings ›
 								Connections.
@@ -104,11 +124,7 @@ function NewGraphDialog({
 						</p>
 					)}
 					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
+						<Button type="button" variant="outline" onClick={onClose}>
 							Cancel
 						</Button>
 						<Button
@@ -121,65 +137,5 @@ function NewGraphDialog({
 				</form>
 			</DialogContent>
 		</Dialog>
-	);
-}
-
-export function GraphsPage() {
-	const { isAdmin: admin } = useRole();
-	const graphs = useGraphs();
-	const [adding, setAdding] = useState(false);
-	const taken = new Set((graphs.data ?? []).map((g) => g.connection_id));
-
-	if (graphs.isPending)
-		return (
-			<div className="flex justify-center p-8">
-				<Spinner />
-			</div>
-		);
-	if (graphs.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(graphs.error)}
-			</p>
-		);
-
-	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-			<div className="flex items-center gap-3">
-				<h1 className="flex-1 text-heading">Graphs</h1>
-				{admin && <Button onClick={() => setAdding(true)}>New Graph</Button>}
-			</div>
-			{graphs.data.length === 0 ? (
-				<EmptyState
-					title="No Graphs yet"
-					description={
-						admin
-							? "Name a Graph over a connection, then describe it with models."
-							: "Ask an admin to create one."
-					}
-					actions={
-						admin && <Button onClick={() => setAdding(true)}>New Graph</Button>
-					}
-				/>
-			) : (
-				<ul className="flex flex-col divide-y rounded-control border bg-card">
-					{graphs.data.map((g) => (
-						<li key={g.id}>
-							<Link
-								to={modelPaths.global(g.name)}
-								className="flex items-center gap-3 p-3 hover:bg-accent"
-							>
-								<span className="flex-1 font-semibold">{g.name}</span>
-								<span className="text-muted-foreground text-sm">
-									{g.connection_name} · {g.connection_kind} · {g.models}{" "}
-									{g.models === 1 ? "model" : "models"}
-								</span>
-							</Link>
-						</li>
-					))}
-				</ul>
-			)}
-			<NewGraphDialog open={adding} onOpenChange={setAdding} taken={taken} />
-		</div>
 	);
 }

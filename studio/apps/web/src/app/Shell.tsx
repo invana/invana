@@ -55,6 +55,7 @@ import {
 } from "react-router";
 import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
+import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
 import { GraphSwitcher } from "./GraphSwitcher";
@@ -131,12 +132,12 @@ function useTreeHidden(): [boolean, (next: boolean) => void] {
 	return [hidden, set];
 }
 
-/** The product menu: Home, then Explore and Model, each on the open graph or the graph list. */
+/** The product menu: Home, then Explore and Model, each on the open graph, or Home outside one. */
 function useProducts() {
 	const { pathname } = useLocation();
 	const { graph } = useParams();
 	const navigate = useNavigate();
-	const inModel = pathname === "/model" || /^\/g\/[^/]+\/model/.test(pathname);
+	const inModel = /^\/g\/[^/]+\/model/.test(pathname);
 	const inExplore = /^\/g\/[^/]+\/explore/.test(pathname);
 	return [
 		{
@@ -156,7 +157,7 @@ function useProducts() {
 					description: "Boards of the data, laid out by the assistant",
 					icon: Telescope,
 					current: inExplore,
-					onSelect: () => navigate(graph ? `/g/${graph}/explore` : "/model"),
+					onSelect: () => navigate(graph ? `/g/${graph}/explore` : "/"),
 				},
 				{
 					key: "model",
@@ -164,7 +165,7 @@ function useProducts() {
 					description: "Types, stitches, worlds and guardrails",
 					icon: Hexagon,
 					current: inModel,
-					onSelect: () => navigate(graph ? `/g/${graph}/model` : "/model"),
+					onSelect: () => navigate(graph ? `/g/${graph}/model` : "/"),
 				},
 			],
 		},
@@ -336,6 +337,7 @@ export function Shell() {
 				crumbs={crumbs}
 			/>
 			<SettingsModal />
+			<NewGraphDialog />
 		</AssistantProvider>
 	);
 }
