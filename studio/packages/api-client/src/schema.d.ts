@@ -3042,6 +3042,20 @@ export interface components {
 			oauth_pending_id?: string | null;
 		};
 		/**
+		 * ConnectionReport
+		 * @description What a run did through one connection.
+		 */
+		ConnectionReport: {
+			/** Name */
+			name: string;
+			/** Calls */
+			calls: number;
+			/** Rows */
+			rows: number;
+			/** Failed */
+			failed: number;
+		};
+		/**
 		 * ConnectionUsage
 		 * @description One connection's use, as the Connections list shows it.
 		 */
@@ -5546,6 +5560,32 @@ export interface components {
 			}[];
 		};
 		/**
+		 * RunReport
+		 * @description A turn in counters, written by the engine from what the turn kept; the Studio only words it.
+		 */
+		RunReport: {
+			/** Calls */
+			calls: number;
+			/** Reads */
+			reads: number;
+			/** Writes */
+			writes: number;
+			/** Failed */
+			failed: number;
+			/** Approved */
+			approved: number;
+			/** Rows */
+			rows: number;
+			/** Tokens */
+			tokens: {
+				[key: string]: number;
+			};
+			/** Connections */
+			connections: components["schemas"]["ConnectionReport"][];
+			/** Sent */
+			sent: components["schemas"]["SentReport"][];
+		};
+		/**
 		 * RunStatus
 		 * @description How a run ended.
 		 * @enum {string}
@@ -5585,6 +5625,18 @@ export interface components {
 			| "loads"
 			| "load"
 			| "world";
+		/**
+		 * SentReport
+		 * @description What left for the LLM, by the tool that read it: ``count`` calls, ``chars`` characters.
+		 */
+		SentReport: {
+			/** Label */
+			label: string;
+			/** Count */
+			count: number;
+			/** Chars */
+			chars: number;
+		};
 		/**
 		 * SessionDetail
 		 * @description A session with its turns, oldest first.
@@ -6333,6 +6385,7 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			report?: components["schemas"]["RunReport"] | null;
 		};
 		/**
 		 * TurnState

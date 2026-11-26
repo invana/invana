@@ -30,12 +30,12 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.ai.errors import AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.prompt import board_text, context_text, history, system_prompt
 from invana.backend.ai.sessions import Session, Turn, TurnState, own_session
-from invana.backend.ai.tools import TOOLS, ToolRun, read_global_model, run_tool
+from invana.backend.ai.tools import TOOLS, ToolResult, ToolRun, read_global_model, run_tool
 from invana.backend.boards.boards import BoardNotFound, get_board
-from invana.backend.connectors.connections import get_connection
+from invana.backend.connectors.connections import Connection, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
-from invana.backend.connectors.sources.llm.base import Conversed, LlmTakesNoTools, Message, ToolSpec
+from invana.backend.connectors.sources.llm.base import Conversed, LlmTakesNoTools, Message, ToolCall, ToolSpec
 from invana.backend.connectors.sources.llm.tools import GENERATE
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import Settings
@@ -45,6 +45,17 @@ from invana.backend.graphs.graphs import Graph
 
 ASSISTANT = Feature("assistant", "Assistant", (GENERATE,))
 TITLE_CHARS = 80
+KEPT_CHARS = 8_000  # what a step keeps of what the LLM saw; ``llm_chars`` says how much there was
+CAME_BACK_CHARS = 300  # the start of what a tool answered, for its step's record
+
+
+def _line(args: dict[str, Any]) -> str:
+    """A call's arguments in one line: ``model Air · type airport``."""
+    return " · ".join(
+        f"{k} {json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v}"
+        for k, v in args.items()
+        if v not in (None, "")
+    )
 
 
 @dataclass
@@ -77,6 +88,7 @@ class Begun:
     provider: Guarded
     messages: list[Message]
     context: list[dict[str, Any]]
+    database: str | None = None  # the Graph's connection, as the steps that reach it name it
 
 
 async def begin(
@@ -107,6 +119,7 @@ async def begin(
         await session.flush()
         turn_id, llm = turn.id, row.llm
         opened = await _open_board(session, ctx, context)
+        reached = await session.get(Connection, ctx.graph.connection_id)
     overview = await read_global_model(_tools(ctx), {})
     asked = "\n".join(filter(None, [context_text(context), opened, question]))
     messages = [
@@ -114,7 +127,7 @@ async def begin(
         *history(before),
         Message(role="user", text=asked),
     ]
-    return Begun(session_id, turn_id, n, llm, provider, messages, context)
+    return Begun(session_id, turn_id, n, llm, provider, messages, context, reached.name if reached else None)
 
 
 async def _open_board(session: AsyncSession, ctx: Context, context: list[dict[str, Any]]) -> str:
@@ -143,6 +156,40 @@ async def _converse(
         return await provider.converse(llm=llm, messages=messages, tools=tools, max_tokens=max_tokens)
     except LlmTakesNoTools as refused:
         raise AssistantLlmNoTools(refused.detail) from None
+
+
+def _step(
+    call: ToolCall,
+    answer: Conversed,
+    outcome: str,
+    text: str,
+    began: float,
+    round_: int,
+    result: ToolResult | None,
+    database: str | None,
+) -> dict[str, Any]:
+    """One tool call as the turn keeps it: what went in, how it ran, what came back and what the LLM saw."""
+    tool = TOOLS.get(call.name)
+    writes = bool(tool and tool.writes)
+    return {
+        "name": call.name,
+        "arguments": call.arguments,
+        "outcome": outcome,
+        "took_ms": round((time.perf_counter() - began) * 1000, 1),
+        "round": round_,
+        "summary": _line(call.arguments),
+        "result": (result.result if result else "") or (f"{len(text):,} characters" if outcome == "ok" else ""),
+        "writes": writes,
+        "rows": result.rows if result else 0,
+        "connection": database if result and result.connection else None,
+        "went_in": json.dumps(call.arguments, ensure_ascii=False),
+        "policy": "proposes; nothing changes until the person accepts" if writes else "reads as the person",
+        "came_back": text[:CAME_BACK_CHARS],
+        "llm_saw": text[:KEPT_CHARS],
+        "llm_chars": len(text),
+        "tokens_in": answer.tokens_in,
+        "tokens_out": answer.tokens_out,
+    }
 
 
 async def _stopped(ctx: Context, turn_id: uuid.UUID) -> bool:
@@ -177,7 +224,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
 
     try:
         answer: Conversed | None = None
-        for _ in range(ctx.settings.assistant_max_steps):
+        for round_ in range(ctx.settings.assistant_max_steps):
             if await _stopped(ctx, begun.turn_id):
                 state = TurnState.STOPPED
                 break
@@ -188,14 +235,14 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
             messages.append(Message(role="assistant", text=answer.text, tool_calls=answer.tool_calls))
             for call in answer.tool_calls:
                 began = time.perf_counter()
+                result: ToolResult | None = None
                 try:
                     result = await run_tool(_tools(ctx, begun), call.name, call.arguments)
                     outcome, text = "ok", result.text
                     blocks.extend(result.blocks)
                 except InvanaError as error:
                     outcome, text = error.code, f"{error.code}: {error.detail}"
-                took = round((time.perf_counter() - began) * 1000, 1)
-                entry = {"name": call.name, "arguments": call.arguments, "outcome": outcome, "took_ms": took}
+                entry = _step(call, answer, outcome, text, began, round_, result, begun.database)
                 calls.append(entry)
                 yield Event(event="step", data=entry)
                 messages.append(Message(role="tool", tool_call_id=call.id, text=text))

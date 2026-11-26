@@ -1,7 +1,8 @@
 /**
  * The assistant in the shell's right region: a header (the conversation's
- * title, History, a new conversation, the LLM picker, the Read only mark) over
- * the kit's `ChatSession`, whose spec Studio builds from the engine's turns.
+ * title, the Read only mark, History, a new conversation) over the kit's
+ * `ChatSession`, whose spec Studio builds from the engine's turns. The LLM is
+ * picked in the composer, and one LLM serves a whole conversation.
  * History is one step back: it shows the kit's `ConversationList`, and a row or
  * New goes in again.
  *
@@ -15,17 +16,9 @@
 import {
 	ChatSession,
 	type ChatSessionIcons,
+	type ComposerControl,
 	ConversationList,
 } from "@invana/assistant";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "@invana/forms";
 import { Badge, Button, EmptyState } from "@invana/ui";
 import {
 	ArrowUp,
@@ -58,7 +51,6 @@ import {
 	type AssistantLlm,
 	type Decision,
 	type EngineBlock,
-	type SessionDetail,
 	useAssistantLlms,
 	useAssistantSession,
 	useAssistantSessions,
@@ -83,71 +75,39 @@ const ICONS: Partial<ChatSessionIcons> = {
 const pickKey = (p: { connection_id: string; llm: string }) =>
 	`${p.connection_id}|${p.llm}`;
 
-/** The LLMs by provider, with the session's own when it is no longer offered. */
-function LlmPicker({
-	llms,
-	loading,
-	value,
-	onPick,
-}: {
-	llms: AssistantLlm[];
-	loading: boolean;
-	value: LlmPick | undefined;
-	onPick: (pick: LlmPick) => void;
-}) {
-	const groups = new Map<string, AssistantLlm[]>();
-	for (const l of llms)
-		groups.set(l.connection, [...(groups.get(l.connection) ?? []), l]);
+/**
+ * The composer's LLM control: the LLMs by provider, the session's own too when it
+ * is no longer offered. One that takes no tools is listed, not pickable. The
+ * kit opens it upward and holds it shut while a run is live.
+ */
+function llmControl(
+	llms: AssistantLlm[],
+	loading: boolean,
+	value: LlmPick | undefined,
+): ComposerControl {
 	const listed = value && llms.some((l) => pickKey(l) === pickKey(value));
-	return (
-		<Select
-			value={value ? pickKey(value) : undefined}
-			onValueChange={(key) => {
-				const [connection_id, ...rest] = key.split("|");
-				onPick({ connection_id, llm: rest.join("|") });
-			}}
-		>
-			<SelectTrigger
-				aria-label="LLM"
-				className="h-control-sm min-w-0 flex-1 font-mono"
-			>
-				<SelectValue placeholder={loading ? "" : "No LLM in use"} />
-			</SelectTrigger>
-			<SelectContent>
-				<SelectGroup>
-					<SelectLabel className="max-w-72 whitespace-normal font-normal text-muted-foreground">
-						LLMs in use that your role may use. One that takes no tools cannot
-						run the assistant.
-					</SelectLabel>
-					{value && !listed ? (
-						<SelectItem value={pickKey(value)} className="font-mono">
-							{value.llm}
-						</SelectItem>
-					) : null}
-				</SelectGroup>
-				{[...groups].map(([provider, items]) => (
-					<SelectGroup key={provider}>
-						<SelectLabel>{provider}</SelectLabel>
-						{items.map((l) => (
-							<SelectItem
-								key={pickKey(l)}
-								value={pickKey(l)}
-								disabled={!l.tools}
-								className="font-mono"
-							>
-								{l.llm}
-								<span className="ml-2 font-sans text-muted-foreground">
-									{[l.default && "the default", l.tools ? "tools" : "no tools"]
-										.filter(Boolean)
-										.join(" · ")}
-								</span>
-							</SelectItem>
-						))}
-					</SelectGroup>
-				))}
-			</SelectContent>
-		</Select>
-	);
+	return {
+		id: "model",
+		label: "LLM",
+		align: "start",
+		value: value ? pickKey(value) : undefined,
+		placeholder: loading ? "" : "No LLM in use",
+		note: "LLMs in use that your role may use. One that takes no tools cannot run the assistant.",
+		options: [
+			...(value && !listed
+				? [{ value: pickKey(value), label: value.llm }]
+				: []),
+			...llms.map((l) => ({
+				value: pickKey(l),
+				label: l.llm,
+				group: l.connection,
+				hint: [l.default && "the default", l.tools ? "tools" : "no tools"]
+					.filter(Boolean)
+					.join(" · "),
+				disabled: !l.tools,
+			})),
+		],
+	};
 }
 
 /**
@@ -183,70 +143,47 @@ function HistoryList({ graph }: { graph: string }) {
 	);
 }
 
-function Header({
-	title,
-	llms,
-	loading,
-	session,
-}: {
-	title: string;
-	llms: AssistantLlm[];
-	loading: boolean;
-	session: SessionDetail | undefined;
-}) {
+function Header({ title }: { title: string }) {
 	const assistant = useAssistant();
-	const value: LlmPick | undefined = session?.connection_id
-		? { connection_id: session.connection_id, llm: session.llm }
-		: nextLlm(llms, assistant.pick);
 	return (
-		<div className="flex flex-col gap-1.5 border-b border-border px-3 py-2">
-			<div className="flex items-center gap-1">
-				<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
-					{title}
-				</span>
-				<Button
-					size="icon-xs"
-					variant="ghost"
-					aria-label="History"
-					title="History"
-					onClick={assistant.showHistory}
-				>
-					<History />
-				</Button>
-				<Button
-					size="icon-xs"
-					variant="ghost"
-					aria-label="New conversation"
-					title="New conversation"
-					onClick={() => assistant.openSession(null)}
-				>
-					<Plus />
-				</Button>
-				<Button
-					size="icon-xs"
-					variant="ghost"
-					aria-label="Close the assistant"
-					title="Close ⌘J"
-					onClick={() => assistant.setOpen(false)}
-				>
-					<X />
-				</Button>
-			</div>
-			<div className="flex items-center gap-2">
-				<LlmPicker
-					llms={llms}
-					loading={loading}
-					value={value}
-					onPick={(pick) => assistant.choose(pick, session)}
-				/>
-				<Badge
-					variant="outline"
-					tone="muted"
-					title="Nothing changes until you accept a step"
-				>
-					Read only
-				</Badge>
-			</div>
+		<div className="flex items-center gap-1 border-b border-border px-3 py-2">
+			<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
+				{title}
+			</span>
+			<Badge
+				variant="outline"
+				tone="muted"
+				title="Nothing changes until you accept a step"
+			>
+				Read only
+			</Badge>
+			<Button
+				size="icon-xs"
+				variant="ghost"
+				aria-label="History"
+				title="History"
+				onClick={assistant.showHistory}
+			>
+				<History />
+			</Button>
+			<Button
+				size="icon-xs"
+				variant="ghost"
+				aria-label="New conversation"
+				title="New conversation"
+				onClick={() => assistant.openSession(null)}
+			>
+				<Plus />
+			</Button>
+			<Button
+				size="icon-xs"
+				variant="ghost"
+				aria-label="Close the assistant"
+				title="Close ⌘J"
+				onClick={() => assistant.setOpen(false)}
+			>
+				<X />
+			</Button>
 		</div>
 	);
 }
@@ -274,7 +211,13 @@ function AssistantChat() {
 			(session.data?.turns ?? []).filter((t) => t.n !== live?.n).map(fromSaved),
 		[session.data, live?.n],
 	);
-	const turns = useMemo(() => (live ? [...saved, live] : saved), [saved, live]);
+	// A turn that is streaming reaches the thread as patches (`stream`), so the spec
+	// holds none of it: a spec that changed on every step would start the stream over.
+	const streaming = live?.state === "running";
+	const turns = useMemo(
+		() => (live && !streaming ? [...saved, live] : saved),
+		[saved, live, streaming],
+	);
 	const title = session.data?.title || live?.question || "New conversation";
 	const using = nextLlm(llms.data, assistant.pick);
 	const navigate = useNavigate();
@@ -289,13 +232,17 @@ function AssistantChat() {
 		[turns],
 	);
 	const proposals = useProposals(graph, proposalIds);
+	// `useQueries` returns a new array each render; what changed is when its data did.
+	const proposalsKey = proposals.map((q) => q.dataUpdatedAt).join(",");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: proposalsKey stands for proposals
 	const liveState = useMemo<LiveState>(() => {
-		const now = new Map<string, { summary: string; steps: EngineStep[] }>();
+		const now: LiveState["proposals"] = new Map();
 		proposals.forEach((q, i) => {
 			if (q.data)
 				now.set(proposalIds[i], {
 					summary: q.data.summary,
 					steps: q.data.steps as unknown as EngineStep[],
+					proposedAt: q.data.created_at,
 				});
 		});
 		return {
@@ -305,7 +252,7 @@ function AssistantChat() {
 			applied: assistant.applied,
 		};
 	}, [
-		proposals,
+		proposalsKey,
 		proposalIds,
 		decide.isPending,
 		decide.variables,
@@ -382,6 +329,17 @@ function AssistantChat() {
 		);
 	};
 
+	const llmName = session.data?.llm ?? using?.llm;
+	const value: LlmPick | undefined = session.data?.connection_id
+		? { connection_id: session.data.connection_id, llm: session.data.llm }
+		: using
+			? { connection_id: using.connection_id, llm: using.llm }
+			: undefined;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: value is read from its parts
+	const controls = useMemo(
+		() => [llmControl(llms.data ?? [], llms.isPending, value)],
+		[llms.data, llms.isPending, value?.connection_id, value?.llm],
+	);
 	const spec = useMemo(
 		() =>
 			toSpec(
@@ -389,18 +347,19 @@ function AssistantChat() {
 				title,
 				turns,
 				assistant.chips,
-				session.data?.llm ?? using?.llm,
+				llmName,
 				PLACEHOLDER,
 				liveState,
+				controls,
 			),
 		[
 			assistant.sessionId,
 			title,
 			turns,
 			assistant.chips,
-			session.data?.llm,
-			using?.llm,
+			llmName,
 			liveState,
+			controls,
 		],
 	);
 	const noLlm = llms.isSuccess && llms.data.length === 0;
@@ -408,17 +367,10 @@ function AssistantChat() {
 	return (
 		<ChatSession
 			spec={spec}
-			variant="web"
+			stream={assistant.stream}
 			icons={ICONS}
-			actions={["copy", "steps"]}
-			header={
-				<Header
-					title={title}
-					llms={llms.data ?? []}
-					loading={llms.isPending}
-					session={session.data}
-				/>
-			}
+			actions={["steps", "report"]}
+			header={<Header title={title} />}
 			emptyState={
 				noLlm ? (
 					<EmptyState
@@ -450,7 +402,13 @@ function AssistantChat() {
 				void assistant.ask(
 					e.text,
 					pick ? { connection_id: pick.connection_id, llm: pick.llm } : null,
+					llmName,
 				);
+			}}
+			onSetting={(e) => {
+				if (e.id !== "model") return;
+				const [connection_id, ...rest] = e.value.split("|");
+				assistant.choose({ connection_id, llm: rest.join("|") }, session.data);
 			}}
 			onStop={assistant.stop}
 			onRemoveContext={(e) => assistant.removeChip(e.id)}

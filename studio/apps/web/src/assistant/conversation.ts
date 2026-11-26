@@ -12,13 +12,16 @@
 import type {
 	AnswerTurn,
 	ComposerContext,
+	ComposerControl,
 	ConversationSpec,
+	RunReport,
 	Turn,
 } from "@invana/assistant";
 import type {
 	BlockOptionsByKind,
 	ProposalStep,
 	ProposalStepState,
+	TraceIoRow,
 	TraceStep,
 } from "@invana/blocks";
 import type { EngineBlock, ToolCall, TurnOut } from "./queries";
@@ -42,6 +45,8 @@ export interface PanelTurn {
 	created_at: string;
 	tokens_in?: number;
 	tokens_out?: number;
+	/** The turn in counters, the engine's; none while it streams. */
+	report?: TurnOut["report"];
 	error?: { code: string; detail: string };
 }
 
@@ -93,17 +98,64 @@ function argsLine(args: Record<string, unknown> | undefined): string {
 		.join(" · ");
 }
 
-function trace(tools: ToolCall[]): TraceStep[] {
-	return tools.map((t, i) => ({
+/** The LLM's text in the record, with the whole of it behind Show all. */
+function sawRow(t: ToolCall): TraceIoRow | undefined {
+	if (!t.llm_saw) return undefined;
+	const part =
+		t.llm_saw.length > 160 ? `${t.llm_saw.slice(0, 160)}…` : t.llm_saw;
+	const kept = t.llm_chars ?? t.llm_saw.length;
+	const note =
+		kept > t.llm_saw.length
+			? `\n\n(${t.llm_saw.length.toLocaleString()} of ${kept.toLocaleString()} characters kept)`
+			: "";
+	return {
+		label: "the LLM saw",
+		value: part,
+		full: part === t.llm_saw && !note ? undefined : `${t.llm_saw}${note}`,
+	};
+}
+
+/** What a step's record shows: went in, parsed, policy; came back, what the LLM saw, tokens. */
+function record(t: ToolCall): TraceStep["io"] {
+	if (!t.went_in) return undefined;
+	const saw = sawRow(t);
+	return {
+		input: [
+			{ label: "went in", value: t.went_in, code: true },
+			{ label: "parsed", value: t.summary || "no arguments" },
+			...(t.policy ? [{ label: "policy", value: t.policy }] : []),
+		],
+		output: [
+			{ label: "came back", value: t.came_back || t.outcome },
+			...(saw ? [saw] : []),
+			...(t.tokens_in !== undefined
+				? [
+						{
+							label: "tokens",
+							value: `${t.tokens_in.toLocaleString()} in · ${(t.tokens_out ?? 0).toLocaleString()} out`,
+						},
+					]
+				: []),
+		],
+	};
+}
+
+/** The `i`th tool call as a step row: its summary, its result, its record. */
+export function traceStepOf(t: ToolCall, i: number): TraceStep {
+	return {
 		id: `t${i + 1}`,
 		label: t.name,
 		key: t.name,
-		detail: argsLine(t.arguments),
+		detail: t.summary ?? argsLine(t.arguments),
+		result: t.result || undefined,
 		state: t.outcome === "ok" ? "done" : "failed",
 		error: t.outcome === "ok" ? undefined : t.outcome,
 		duration: t.took_ms,
-	}));
+		io: record(t),
+	};
 }
+
+const trace = (tools: ToolCall[]): TraceStep[] => tools.map(traceStepOf);
 
 export interface EngineStep {
 	n: number;
@@ -129,7 +181,10 @@ export const stepId = (proposal: string, n: number) => `${proposal}:${n}`;
 /** What the panel knows beyond the saved turns: proposals as they stand, what is being decided, what was applied. */
 export interface LiveState {
 	/** Each proposal as the engine reads it now, by id; a turn's block is a snapshot of when it was made. */
-	proposals: Map<string, { summary: string; steps: EngineStep[] }>;
+	proposals: Map<
+		string,
+		{ summary: string; steps: EngineStep[]; proposedAt?: string }
+	>;
 	/** The proposal being decided, whose buttons wait. */
 	busy: string | null;
 	/** Why the last decision on a proposal was refused, by id. */
@@ -167,8 +222,14 @@ function lands(steps: EngineStep[]): string | undefined {
 	return text[0].toUpperCase() + text.slice(1);
 }
 
-function step(proposal: string, s: EngineStep, busy: boolean): ProposalStep {
+function step(
+	proposal: string,
+	s: EngineStep,
+	busy: boolean,
+	proposedAt?: string,
+): ProposalStep {
 	return {
+		waitingSince: s.state === "open" ? proposedAt : undefined,
 		id: stepId(proposal, s.n),
 		busy,
 		kind: s.kind,
@@ -198,7 +259,7 @@ export const openStoryId = (index: number) => `open-story:${index}`;
 export const filtersKey = (turn: number, index: number) => `${turn}:${index}`;
 
 /** One engine block as the kit's; a kind the panel does not know is left out. */
-function block(
+export function block(
 	b: EngineBlock,
 	index: number,
 	turn: number,
@@ -212,7 +273,7 @@ function block(
 		const steps = now?.steps ?? ((b.steps ?? []) as EngineStep[]);
 		const spec: BlockOptionsByKind["proposal"] = {
 			heading: (now?.summary ?? String(b.summary ?? "")) || undefined,
-			steps: steps.map((s) => step(id, s, live.busy === id)),
+			steps: steps.map((s) => step(id, s, live.busy === id, now?.proposedAt)),
 			consequence: live.errors.get(id) ?? lands(steps),
 			actions: [],
 		};
@@ -268,7 +329,7 @@ function block(
 	return null;
 }
 
-function answer(
+export function answer(
 	turn: PanelTurn,
 	llm: string | undefined,
 	live: LiveState,
@@ -318,6 +379,7 @@ function answer(
 					}
 				: undefined,
 		startedAt: turn.created_at,
+		report: reportOf(turn.report),
 		duration: turn.state === "running" ? undefined : turn.took_ms,
 		meta: [llm, tokens].filter(Boolean).join(" · ") || undefined,
 	};
@@ -325,6 +387,12 @@ function answer(
 
 /** The chip's id in the composer: its kind and its ref. */
 export const chipId = (c: ContextChip) => `${c.kind}:${c.ref}`;
+
+/** The engine's report as the kit's: its tokens are named in and out. */
+function reportOf(r: TurnOut["report"]): RunReport | undefined {
+	if (!r) return undefined;
+	return { ...r, tokens: { in: r.tokens.in ?? 0, out: r.tokens.out ?? 0 } };
+}
 
 /** The whole conversation for `ChatSession`. */
 export function toSpec(
@@ -335,6 +403,7 @@ export function toSpec(
 	llm: string | undefined,
 	placeholder: string,
 	live: LiveState = NO_LIVE,
+	controls: ComposerControl[] = [],
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({
 		id: chipId(c),
@@ -348,17 +417,26 @@ export function toSpec(
 			placeholder,
 			label: "Ask the assistant",
 			context,
-			hints: false,
+			controls,
 		},
-		turns: turns.flatMap((t): Turn[] => [
-			{
-				id: `q${t.n}`,
-				role: "analyst",
-				text: t.question,
-				context: t.context.length ? t.context.map((c) => c.label) : undefined,
-				at: t.created_at,
-			},
-			answer(t, llm, live),
-		]),
+		turns: turns.flatMap((t) => exchange(t, llm, live)),
 	};
+}
+
+/** One turn as the thread draws it: the person's question, then the answer. */
+export function exchange(
+	t: PanelTurn,
+	llm: string | undefined,
+	live: LiveState = NO_LIVE,
+): Turn[] {
+	return [
+		{
+			id: `q${t.n}`,
+			role: "analyst",
+			text: t.question,
+			context: t.context.length ? t.context.map((c) => c.label) : undefined,
+			at: t.created_at,
+		},
+		answer(t, llm, live),
+	];
 }

@@ -28,7 +28,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, UniqueConstraint, select
+from sqlalchemy import Enum, ForeignKey, UniqueConstraint, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -92,6 +92,76 @@ class Turn(HasId, HasCreatedAt, Base):
     took_ms: Mapped[float] = mapped_column(default=0.0)
 
 
+class ConnectionReport(BaseModel):
+    """What a run did through one connection."""
+
+    name: str
+    calls: int
+    rows: int
+    failed: int
+
+
+class SentReport(BaseModel):
+    """What left for the LLM, by the tool that read it: ``count`` calls, ``chars`` characters."""
+
+    label: str
+    count: int
+    chars: int
+
+
+class RunReport(BaseModel):
+    """A turn in counters, written by the engine from what the turn kept; the Studio only words it."""
+
+    calls: int
+    reads: int
+    writes: int
+    failed: int
+    approved: int  # proposed steps the person accepted
+    rows: int
+    tokens: dict[str, int]  # in, out
+    connections: list[ConnectionReport]
+    sent: list[SentReport]
+
+
+def run_report(turn: Turn, approved: int, llm_connection: str | None) -> RunReport:
+    """The report of a turn: its tool calls counted, and per connection the LLM's and the Graph's database."""
+    calls = turn.tools
+    failed = [c for c in calls if c.get("outcome") != "ok"]
+    writes = [c for c in calls if c.get("writes")]
+    by: dict[str, list[dict[str, Any]]] = {}
+    for c in calls:
+        if c.get("connection"):
+            by.setdefault(str(c["connection"]), []).append(c)
+    connections = [
+        ConnectionReport(
+            name=name,
+            calls=len(cs),
+            rows=sum(int(c.get("rows", 0)) for c in cs),
+            failed=sum(c.get("outcome") != "ok" for c in cs),
+        )
+        for name, cs in by.items()
+    ]
+    rounds = len({c.get("round") for c in calls}) + (1 if turn.state is TurnState.ANSWERED else 0)
+    if llm_connection and rounds:
+        connections.insert(0, ConnectionReport(name=llm_connection, calls=rounds, rows=0, failed=0))
+    sent: dict[str, SentReport] = {}
+    for c in calls:
+        row = sent.setdefault(str(c["name"]), SentReport(label=str(c["name"]), count=0, chars=0))
+        row.count += 1
+        row.chars += int(c.get("llm_chars", 0))
+    return RunReport(
+        calls=len(calls),
+        reads=len(calls) - len(writes),
+        writes=len(writes),
+        failed=len(failed),
+        approved=approved,
+        rows=sum(int(c.get("rows", 0)) for c in calls),
+        tokens={"in": turn.tokens_in, "out": turn.tokens_out},
+        connections=connections,
+        sent=list(sent.values()),
+    )
+
+
 class TurnOut(BaseModel):
     """One question and its answer, as the person reads it."""
 
@@ -105,6 +175,7 @@ class TurnOut(BaseModel):
     tokens_out: int
     took_ms: float
     created_at: datetime
+    report: RunReport | None = None  # the turn in counters; none while it runs
 
 
 class SessionOut(BaseModel):
@@ -274,12 +345,32 @@ async def get_session(
     session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID
 ) -> SessionDetail:
     """The person's session with its turns."""
-    row = await own_session(session, graph, principal, session_id)
-    turns = await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n))
-    return SessionDetail(
-        **(await _out(session, row)).model_dump(),
-        turns=[TurnOut.model_validate(t, from_attributes=True) for t in turns],
+    from invana.backend.ai.proposals import (  # noqa: PLC0415 - proposals import this module
+        Proposal,
+        ProposalStep,
+        StepState,
     )
+
+    row = await own_session(session, graph, principal, session_id)
+    out = await _out(session, row)
+    turns = list(await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n)))
+    accepted = dict(
+        (
+            await session.execute(
+                select(Proposal.turn_id, func.count())
+                .join(ProposalStep, ProposalStep.proposal_id == Proposal.id)
+                .where(Proposal.session_id == row.id, ProposalStep.state == StepState.ACCEPTED)
+                .group_by(Proposal.turn_id)
+            )
+        ).all()
+    )
+    shown = []
+    for t in turns:
+        turn = TurnOut.model_validate(t, from_attributes=True)
+        if t.state is not TurnState.RUNNING:
+            turn.report = run_report(t, accepted.get(t.id, 0), out.connection)
+        shown.append(turn)
+    return SessionDetail(**out.model_dump(), turns=shown)
 
 
 async def delete_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> None:

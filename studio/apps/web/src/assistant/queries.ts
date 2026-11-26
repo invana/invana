@@ -37,12 +37,30 @@ export type TurnEvent =
 	| { event: "done"; data: TurnDone }
 	| { event: "error"; data: { code: string; detail: string } };
 
-/** A tool the LLM called: its name, arguments, `ok` or the error's code, and its time. */
+/**
+ * A tool the LLM called, as the engine kept it: its name, arguments, `ok` or the
+ * error's code and its time; the words for its row (`summary`, `result`); and what
+ * went in, how it was read, the policy it ran under, what came back and what the
+ * LLM saw (`llm_chars` is the whole, `llm_saw` what is kept), with the tokens of
+ * the converse that asked for it. Turns saved before these were kept lack them.
+ */
 export interface ToolCall {
 	name: string;
 	arguments: Record<string, unknown>;
 	outcome: string;
 	took_ms: number;
+	summary?: string;
+	result?: string;
+	writes?: boolean;
+	rows?: number;
+	connection?: string | null;
+	went_in?: string;
+	policy?: string;
+	came_back?: string;
+	llm_saw?: string;
+	llm_chars?: number;
+	tokens_in?: number;
+	tokens_out?: number;
 }
 
 /** One block of an answer, as the engine writes it: `text`, `proposal` or `filters`. */

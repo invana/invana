@@ -70,10 +70,17 @@ class ToolRun:
 
 @dataclass
 class ToolResult:
-    """What a tool answers: text for the LLM, blocks for the person."""
+    """What a tool answers: text for the LLM, blocks for the person.
+
+    ``result`` is the tool's own words for what it came to (``12 match``), shown at the end of its step's row;
+    ``rows`` the records it counted; ``connection`` the Graph's connection when it reached the database.
+    """
 
     text: str
     blocks: list[dict[str, Any]] = field(default_factory=list)
+    result: str = ""
+    rows: int = 0
+    connection: bool = False
 
 
 def _text(value: Any) -> str:
@@ -264,7 +271,13 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
         "q": q,
         "total": page.total,
     }
-    return ToolResult(_text({"total": page.total, "columns": columns, "shown_to_the_person": True}), [block])
+    return ToolResult(
+        _text({"total": page.total, "columns": columns, "shown_to_the_person": True}),
+        [block],
+        result=f"{page.total:,} match",
+        rows=page.total,
+        connection=True,
+    )
 
 
 async def propose_changes(run: ToolRun, args: dict[str, Any]) -> ToolResult:
@@ -282,6 +295,7 @@ async def propose_changes(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     return ToolResult(
         _text({"proposal": str(proposal.id), "steps": shown, "the_person_accepts_or_rejects_each_step": True}),
         [block(proposal)],
+        result=f"{len(shown)} {'step' if len(shown) == 1 else 'steps'}",
     )
 
 
@@ -390,6 +404,7 @@ class AssistantTool:
 
     spec: ToolSpec
     run: Callable[[ToolRun, dict[str, Any]], Awaitable[ToolResult]]
+    writes: bool = False  # proposes or lays out something; every other tool only reads
 
 
 TOOLS: dict[str, AssistantTool] = {
@@ -473,6 +488,7 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             propose_changes,
+            writes=True,
         ),
         AssistantTool(
             ToolSpec(
@@ -499,6 +515,7 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             create_board_tool,
+            writes=True,
         ),
         AssistantTool(
             ToolSpec(
@@ -515,6 +532,7 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             patch_board_tool,
+            writes=True,
         ),
         AssistantTool(
             ToolSpec(
@@ -539,6 +557,7 @@ TOOLS: dict[str, AssistantTool] = {
                 },
             ),
             tell_story_tool,
+            writes=True,
         ),
     )
 }

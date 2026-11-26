@@ -38,7 +38,14 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	useBlocker,
 	useNavigate,
@@ -70,6 +77,7 @@ import {
 	useRemovePanel,
 	useStory,
 } from "./queries";
+import { SelectionChips } from "./SelectionChips";
 import { type StoryFocus, storySteps } from "./storySteps";
 import {
 	ACTIONS,
@@ -479,7 +487,10 @@ export function ExplorePage() {
 			) : spec.pages.length ? (
 				<CanvasBoardProvider resolveData={resolveData}>
 					{canvasesIn(open).map((c) => (
-						<CanvasProbe key={c.id} id={c.id} engines={engines} />
+						<Fragment key={c.id}>
+							<CanvasProbe id={c.id} engines={engines} />
+							<SelectionChips id={c.id} />
+						</Fragment>
 					))}
 					<div className="relative min-h-0 flex-1">
 						<BoardPages

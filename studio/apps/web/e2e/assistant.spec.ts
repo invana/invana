@@ -131,7 +131,7 @@ async function fresh(page: Page) {
 	if (!(await panel.isVisible()))
 		await page.getByRole("button", { name: "Assistant" }).click();
 	await panel.click();
-	await page.getByRole("combobox", { name: "LLM" }).click();
+	await page.getByRole("button", { name: "LLM" }).click();
 	await page.getByRole("option", { name: new RegExp(`^${LLM}`) }).click();
 }
 

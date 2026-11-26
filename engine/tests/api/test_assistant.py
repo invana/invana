@@ -150,6 +150,12 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
     assert [(t["n"], t["state"]) for t in kept["turns"]] == [(1, "answered")]
     assert kept["turns"][0]["tools"][0]["name"] == events[0][1]["name"]
     assert listed[0]["id"] == session["id"]
+    step = events[0][1]
+    assert step["writes"] is False and step["llm_chars"] > 0 and step["result"] and step["llm_saw"]
+    report = kept["turns"][0]["report"]
+    assert report["calls"] == len(kept["turns"][0]["tools"]) and report["failed"] == 0 and report["approved"] == 0
+    assert report["tokens"] == {"in": done["tokens_in"], "out": done["tokens_out"]}
+    assert report["connections"][0]["name"] == "ollama"
 
 
 def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(

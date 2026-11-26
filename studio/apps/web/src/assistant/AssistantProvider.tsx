@@ -14,6 +14,7 @@
  * A turn is read here, not in the panel, so it keeps streaming when the panel
  * closes or the page changes. Moving to another Graph starts over.
  */
+import type { ConversationPatch, PatchSource } from "@invana/assistant";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
@@ -25,7 +26,16 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type ContextChip, chipId, type PanelTurn } from "./conversation";
+import {
+	answer,
+	block,
+	type ContextChip,
+	chipId,
+	exchange,
+	NO_LIVE,
+	type PanelTurn,
+	traceStepOf,
+} from "./conversation";
 import {
 	type AssistantLlm,
 	askTurn,
@@ -59,7 +69,8 @@ export interface AssistantState {
 	/** History: go back one step to the list of conversations. */
 	showHistory: () => void;
 	chips: ContextChip[];
-	addChip: (chip: ContextChip) => void;
+	/** Add a chip above the composer; the panel opens unless `open` is false (a selection on a board). */
+	addChip: (chip: ContextChip, open?: boolean) => void;
 	removeChip: (id: string) => void;
 	/** What the open page adds to every turn, after the chips — Explore's World and open board; not removable. */
 	pageContext: ContextChip[];
@@ -69,12 +80,19 @@ export interface AssistantState {
 	choose: (pick: LlmPick, current: SessionDetail | undefined) => void;
 	/** The turn streaming, or the last one refused, drawn after the saved ones. */
 	live: PanelTurn | null;
+	/**
+	 * The streaming turn as patches for `<ChatSession stream>`: every patch from the
+	 * start, then the new ones as they arrive. Opened again (the panel remounts, the
+	 * spec changes), it replays, so what is drawn never misses a step. Null when no
+	 * turn is streaming.
+	 */
+	stream: ((signal: AbortSignal) => PatchSource) | null;
 	running: boolean;
 	/** Filters blocks applied to Records, as `<turn>:<block index>`; kept across pages. */
 	applied: Set<string>;
 	markApplied: (key: string, on: boolean) => void;
-	/** Ask; a new conversation starts with `using`, the LLM the picker shows (null: the default). */
-	ask: (question: string, using: LlmPick | null) => Promise<void>;
+	/** Ask; a new conversation starts with `using`, the LLM the composer shows (null: the default); `llm` is named on the answer. */
+	ask: (question: string, using: LlmPick | null, llm?: string) => Promise<void>;
 	stop: () => void;
 }
 
@@ -104,6 +122,44 @@ function keepOpen(open: boolean) {
 	}
 }
 
+/** A turn's patches as they are made: read from the start, however late it is opened. */
+class PatchLog {
+	private patches: ConversationPatch[] = [];
+	private wake: (() => void) | null = null;
+	private done = false;
+
+	push(...next: ConversationPatch[]) {
+		this.patches.push(...next);
+		this.wake?.();
+	}
+
+	end() {
+		this.done = true;
+		this.wake?.();
+	}
+
+	source = (signal: AbortSignal): PatchSource =>
+		this.read(signal) as PatchSource;
+
+	private async *read(signal: AbortSignal) {
+		let at = 0;
+		while (!signal.aborted) {
+			if (at < this.patches.length) {
+				const batch = this.patches.slice(at);
+				at = this.patches.length;
+				yield batch;
+			} else if (this.done) {
+				return;
+			} else {
+				await new Promise<void>((resolve) => {
+					this.wake = resolve;
+					signal.addEventListener("abort", () => resolve(), { once: true });
+				});
+			}
+		}
+	}
+}
+
 function isProblem(e: unknown): e is { code: string; detail: string } {
 	return typeof e === "object" && e !== null && "code" in e && "detail" in e;
 }
@@ -126,6 +182,7 @@ export function AssistantProvider({
 	const [pageContext, setPageContext] = useState<ContextChip[]>([]);
 	const [pick, setPick] = useState<LlmPick | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
+	const [stream, setStream] = useState<PatchLog["source"] | null>(null);
 	const [applied, setApplied] = useState<Set<string>>(new Set());
 	const abort = useRef<AbortController | null>(null);
 	const start = useStartSession(graph ?? "");
@@ -185,11 +242,11 @@ export function AssistantProvider({
 	}, []);
 
 	const addChip = useCallback(
-		(chip: ContextChip) => {
+		(chip: ContextChip, open = true) => {
 			setChips((now) =>
 				now.some((c) => chipId(c) === chipId(chip)) ? now : [...now, chip],
 			);
-			setOpen(true);
+			if (open) setOpen(true);
 		},
 		[setOpen],
 	);
@@ -214,7 +271,7 @@ export function AssistantProvider({
 	const running = live?.state === "running";
 
 	const ask = useCallback(
-		async (question: string, using: LlmPick | null) => {
+		async (question: string, using: LlmPick | null, llm?: string) => {
 			if (!graph || running) return;
 			const asked = [
 				...chips,
@@ -255,9 +312,27 @@ export function AssistantProvider({
 			}
 			const turn: PanelTurn = { ...base, n, state: "running" };
 			setLive(turn);
+			const log = new PatchLog();
+			const [question_, answering] = exchange(turn, llm, NO_LIVE);
+			log.push(
+				{ op: "add-turn", turn: question_ },
+				{ op: "add-turn", turn: answering },
+			);
+			setStream(() => log.source);
 			const controller = new AbortController();
 			abort.current = controller;
 			const tools: ToolCall[] = [];
+			const blocks: PanelTurn["blocks"] = [];
+			/** The answer as it stands, whole: how a settled or refused turn is drawn in place. */
+			const settle = (now: PanelTurn): ConversationPatch => {
+				const {
+					id: _id,
+					role: _role,
+					kind: _kind,
+					...fields
+				} = answer(now, llm, NO_LIVE);
+				return { op: "update-turn", turn: `a${now.n}`, fields };
+			};
 			try {
 				for await (const e of askTurn(
 					graph,
@@ -271,34 +346,51 @@ export function AssistantProvider({
 				)) {
 					if (e.event === "step") {
 						tools.push(e.data);
+						log.push({
+							op: "add-trace-step",
+							turn: `a${n}`,
+							step: traceStepOf(e.data, tools.length - 1),
+						});
 						setLive((now) => (now ? { ...now, tools: [...tools] } : now));
 					} else if (e.event === "block") {
+						blocks.push(e.data);
+						const drawn = block(e.data, blocks.length - 1, n, NO_LIVE);
+						if (drawn)
+							log.push({ op: "add-block", turn: `a${n}`, block: drawn });
 						setLive((now) =>
 							now ? { ...now, blocks: [...now.blocks, e.data] } : now,
 						);
 					} else if (e.event === "done") {
 						const done: TurnDone = e.data;
-						setLive((now) =>
-							now
-								? {
-										...now,
-										n: done.n,
-										state: done.state,
-										blocks: done.blocks,
-										tools: done.tools,
-										tokens_in: done.tokens_in,
-										tokens_out: done.tokens_out,
-										took_ms: done.took_ms,
-									}
-								: now,
-						);
+						const settled: PanelTurn = {
+							...turn,
+							n: done.n,
+							state: done.state,
+							blocks: done.blocks,
+							tools: done.tools,
+							tokens_in: done.tokens_in,
+							tokens_out: done.tokens_out,
+							took_ms: done.took_ms,
+						};
+						log.push(settle(settled));
+						setLive((now) => (now ? { ...now, ...settled } : now));
 					} else if (e.event === "error") {
+						log.push(
+							settle({
+								...turn,
+								tools,
+								blocks,
+								state: "failed",
+								error: e.data,
+							}),
+						);
 						setLive((now) =>
 							now ? { ...now, state: "failed", error: e.data } : now,
 						);
 					}
 				}
 			} catch (e) {
+				log.end();
 				if (controller.signal.aborted) return;
 				setLive((now) =>
 					now
@@ -313,6 +405,7 @@ export function AssistantProvider({
 				);
 				return;
 			}
+			log.end();
 			// The saved turn replaces the streamed one once it is read back; a failed one stays, with why.
 			await queryClient.invalidateQueries({
 				queryKey: assistantKeys.all(graph),
@@ -347,6 +440,7 @@ export function AssistantProvider({
 			pick,
 			choose,
 			live,
+			stream: live?.state === "running" ? stream : null,
 			running,
 			applied,
 			markApplied,
@@ -369,6 +463,7 @@ export function AssistantProvider({
 			pick,
 			choose,
 			live,
+			stream,
 			running,
 			applied,
 			markApplied,

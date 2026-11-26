@@ -10107,6 +10107,30 @@
 				"title": "ConnectionPatch",
 				"description": "What to change; a secret left out of ``config`` keeps its value; a finished sign-in replaces the tokens."
 			},
+			"ConnectionReport": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					}
+				},
+				"type": "object",
+				"required": ["name", "calls", "rows", "failed"],
+				"title": "ConnectionReport",
+				"description": "What a run did through one connection."
+			},
 			"ConnectionUsage": {
 				"properties": {
 					"connection_id": {
@@ -15523,6 +15547,69 @@
 				"title": "RowsOut",
 				"description": "The first rows of one dataset, as plain JSON values."
 			},
+			"RunReport": {
+				"properties": {
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"reads": {
+						"type": "integer",
+						"title": "Reads"
+					},
+					"writes": {
+						"type": "integer",
+						"title": "Writes"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"approved": {
+						"type": "integer",
+						"title": "Approved"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"tokens": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"type": "object",
+						"title": "Tokens"
+					},
+					"connections": {
+						"items": {
+							"$ref": "#/components/schemas/ConnectionReport"
+						},
+						"type": "array",
+						"title": "Connections"
+					},
+					"sent": {
+						"items": {
+							"$ref": "#/components/schemas/SentReport"
+						},
+						"type": "array",
+						"title": "Sent"
+					}
+				},
+				"type": "object",
+				"required": [
+					"calls",
+					"reads",
+					"writes",
+					"failed",
+					"approved",
+					"rows",
+					"tokens",
+					"connections",
+					"sent"
+				],
+				"title": "RunReport",
+				"description": "A turn in counters, written by the engine from what the turn kept; the Studio only words it."
+			},
 			"RunStatus": {
 				"type": "string",
 				"enum": ["ok", "refused", "failed"],
@@ -15582,6 +15669,26 @@
 				],
 				"title": "Section",
 				"description": "One Studio page of an area."
+			},
+			"SentReport": {
+				"properties": {
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					},
+					"chars": {
+						"type": "integer",
+						"title": "Chars"
+					}
+				},
+				"type": "object",
+				"required": ["label", "count", "chars"],
+				"title": "SentReport",
+				"description": "What left for the LLM, by the tool that read it: ``count`` calls, ``chars`` characters."
 			},
 			"SessionDetail": {
 				"properties": {
@@ -17213,6 +17320,16 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"report": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/RunReport"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
