@@ -1,9 +1,11 @@
 """Boards: a saved layout of panels on one Graph, in one World, owned by its maker.
 
 A board stores its spec, never a value; opening it reads every source again
-(``read.py``). The shapes the API answers live here too::
+(``read.py``), which stamps the reader's ``BoardLastRead``. The shapes the API
+answers live here too::
 
     board = Board(graph_id=graph.id, owner_id=principal.user_id, world_id=None, title="Hubs", spec=spec)
+    last = await session.get(BoardLastRead, (principal.user_id, board.id))  # when they last read it, and in which World
 """
 
 import uuid
@@ -37,6 +39,17 @@ class Board(HasId, HasTimestamps, Base):
     spec_version: Mapped[int] = mapped_column(default=SPEC_VERSION)  # the BoardSpec format
     story: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the Story; null until told
     story_version: Mapped[int] = mapped_column(default=STORY_VERSION)  # the Story format
+
+
+class BoardLastRead(Base):
+    """A person's last read of a board, stamped by the engine when the read settles."""
+
+    __tablename__ = "board_reads"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    board_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True)
+    read_at: Mapped[datetime]  # the last read
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))  # null: default
 
 
 class WorldRef(BaseModel):

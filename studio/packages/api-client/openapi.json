@@ -8607,6 +8607,132 @@
 					}
 				}
 			}
+		},
+		"/api/graphs/{graph}/place": {
+			"put": {
+				"tags": ["home"],
+				"summary": "Put",
+				"description": "Keep the caller's place in the Graph; its refs must be the Graph's and its World one the caller may use.",
+				"operationId": "put_api_graphs__graph__place_put",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PlaceIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": ["home"],
+				"summary": "Place",
+				"description": "The caller's place in the Graph, with its label; null before the first put.",
+				"operationId": "place_api_graphs__graph__place_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PlaceOut"
+										},
+										{
+											"type": "null"
+										}
+									],
+									"title": "Response Place Api Graphs  Graph  Place Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/me/home": {
+			"get": {
+				"tags": ["home"],
+				"summary": "Me Home",
+				"description": "Everything Home shows the caller.",
+				"operationId": "me_home_api_me_home_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HomeOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
 		}
 	},
 	"components": {
@@ -9136,6 +9262,12 @@
 				],
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
+			},
+			"Area": {
+				"type": "string",
+				"enum": ["explore", "model"],
+				"title": "Area",
+				"description": "The product a place is in."
 			},
 			"AssistantLlm": {
 				"properties": {
@@ -11633,6 +11765,221 @@
 				"title": "HiddenType",
 				"description": "A type to hide, by model and type name."
 			},
+			"HomeBoard": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"read_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Read At"
+					}
+				},
+				"type": "object",
+				"required": ["id", "title", "graph", "world", "read_at"],
+				"title": "HomeBoard",
+				"description": "One of the caller's boards, by its last read."
+			},
+			"HomeChange": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["load", "stale_boards", "published"],
+						"title": "Kind"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"detail": {
+						"type": "string",
+						"title": "Detail"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "title", "detail", "graph", "at"],
+				"title": "HomeChange",
+				"description": "Something that happened in a Graph since the caller's visit before this one."
+			},
+			"HomeContinue": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"place": {
+						"$ref": "#/components/schemas/PlaceOut"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "place"],
+				"title": "HomeContinue",
+				"description": "Where the caller was last: a Graph and the place in it."
+			},
+			"HomeDraft": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"number": {
+						"type": "integer",
+						"title": "Number"
+					},
+					"changes": {
+						"type": "integer",
+						"title": "Changes"
+					},
+					"edited_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Edited At"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "model", "number", "changes", "edited_at"],
+				"title": "HomeDraft",
+				"description": "An open draft."
+			},
+			"HomeGraph": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"connection_kind": {
+						"type": "string",
+						"title": "Connection Kind"
+					},
+					"place": {
+						"$ref": "#/components/schemas/PlaceOut"
+					},
+					"reachable": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Reachable"
+					},
+					"last_read_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Read At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"name",
+					"connection_kind",
+					"place",
+					"reachable",
+					"last_read_at"
+				],
+				"title": "HomeGraph",
+				"description": "A Graph the caller has been in."
+			},
+			"HomeOut": {
+				"properties": {
+					"continue": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/HomeContinue"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"graphs": {
+						"items": {
+							"$ref": "#/components/schemas/HomeGraph"
+						},
+						"type": "array",
+						"title": "Graphs"
+					},
+					"boards": {
+						"items": {
+							"$ref": "#/components/schemas/HomeBoard"
+						},
+						"type": "array",
+						"title": "Boards"
+					},
+					"drafts": {
+						"items": {
+							"$ref": "#/components/schemas/HomeDraft"
+						},
+						"type": "array",
+						"title": "Drafts"
+					},
+					"changed": {
+						"items": {
+							"$ref": "#/components/schemas/HomeChange"
+						},
+						"type": "array",
+						"title": "Changed"
+					},
+					"returning": {
+						"type": "boolean",
+						"title": "Returning"
+					}
+				},
+				"type": "object",
+				"required": [
+					"continue",
+					"graphs",
+					"boards",
+					"drafts",
+					"changed",
+					"returning"
+				],
+				"title": "HomeOut",
+				"description": "Everything Home shows."
+			},
 			"How": {
 				"type": "string",
 				"enum": ["upload", "connection", "fix", "add", "merge", "undo"],
@@ -13815,6 +14162,194 @@
 				"title": "PerDay",
 				"description": "Calls on one UTC day."
 			},
+			"PlaceIn": {
+				"properties": {
+					"area": {
+						"$ref": "#/components/schemas/Area"
+					},
+					"section": {
+						"$ref": "#/components/schemas/Section"
+					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"model": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"record": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Record"
+					},
+					"load": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Load"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World"
+					}
+				},
+				"type": "object",
+				"required": ["area", "section"],
+				"title": "PlaceIn",
+				"description": "A place to put: models, types and Worlds by name (a type also by key), boards and loads by id."
+			},
+			"PlaceOut": {
+				"properties": {
+					"area": {
+						"$ref": "#/components/schemas/Area"
+					},
+					"section": {
+						"$ref": "#/components/schemas/Section"
+					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"model": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/TypeRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"record": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Record"
+					},
+					"load": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Load"
+					},
+					"world": {
+						"$ref": "#/components/schemas/WorldRef"
+					},
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"visited_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Visited At"
+					},
+					"since": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Since"
+					}
+				},
+				"type": "object",
+				"required": [
+					"area",
+					"section",
+					"board",
+					"model",
+					"type",
+					"record",
+					"load",
+					"world",
+					"label",
+					"visited_at",
+					"since"
+				],
+				"title": "PlaceOut",
+				"description": "A place as it reads today, with its label."
+			},
 			"PlanEdge": {
 				"properties": {
 					"id": {
@@ -14903,6 +15438,26 @@
 				"required": ["nodes"],
 				"title": "ScopedRead",
 				"description": "Nodes and the edges among them, by model names, inside a World."
+			},
+			"Section": {
+				"type": "string",
+				"enum": [
+					"explore",
+					"board",
+					"global_model",
+					"database",
+					"guardrails",
+					"model",
+					"type",
+					"records",
+					"type_records",
+					"record",
+					"loads",
+					"load",
+					"world"
+				],
+				"title": "Section",
+				"description": "One Studio page of an area."
 			},
 			"SessionDetail": {
 				"properties": {
@@ -16547,6 +17102,23 @@
 				"enum": ["node", "edge"],
 				"title": "TypeKind",
 				"description": "What a load writes into."
+			},
+			"TypeRef": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["key", "name"],
+				"title": "TypeRef",
+				"description": "A type by lineage key and today's name."
 			},
 			"UndoPreview": {
 				"properties": {

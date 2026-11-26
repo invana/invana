@@ -200,6 +200,8 @@ class ModelVersion(HasId, HasCreatedAt, Base):
     note: Mapped[str] = mapped_column(default="")  # the publisher's
     published_at: Mapped[datetime | None]
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    edited_at: Mapped[datetime | None]  # a draft's last edit
+    changes: Mapped[int] = mapped_column(default=0, server_default=text("0"))  # a draft's diff against the active
 
 
 class NodeType(HasId, Base):

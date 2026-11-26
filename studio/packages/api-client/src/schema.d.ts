@@ -2377,6 +2377,50 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/place": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Place
+		 * @description The caller's place in the Graph, with its label; null before the first put.
+		 */
+		get: operations["place_api_graphs__graph__place_get"];
+		/**
+		 * Put
+		 * @description Keep the caller's place in the Graph; its refs must be the Graph's and its World one the caller may use.
+		 */
+		put: operations["put_api_graphs__graph__place_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/me/home": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Me Home
+		 * @description Everything Home shows the caller.
+		 */
+		get: operations["me_home_api_me_home_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2596,6 +2640,12 @@ export interface components {
 			 */
 			created_at: string;
 		};
+		/**
+		 * Area
+		 * @description The product a place is in.
+		 * @enum {string}
+		 */
+		Area: "explore" | "model";
 		/**
 		 * AssistantLlm
 		 * @description An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run.
@@ -3796,6 +3846,106 @@ export interface components {
 			type: string;
 		};
 		/**
+		 * HomeBoard
+		 * @description One of the caller's boards, by its last read.
+		 */
+		HomeBoard: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Title */
+			title: string;
+			/** Graph */
+			graph: string;
+			world: components["schemas"]["WorldRef"];
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at: string;
+		};
+		/**
+		 * HomeChange
+		 * @description Something that happened in a Graph since the caller's visit before this one.
+		 */
+		HomeChange: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "load" | "stale_boards" | "published";
+			/** Title */
+			title: string;
+			/** Detail */
+			detail: string;
+			/** Graph */
+			graph: string;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+		};
+		/**
+		 * HomeContinue
+		 * @description Where the caller was last: a Graph and the place in it.
+		 */
+		HomeContinue: {
+			/** Graph */
+			graph: string;
+			place: components["schemas"]["PlaceOut"];
+		};
+		/**
+		 * HomeDraft
+		 * @description An open draft.
+		 */
+		HomeDraft: {
+			/** Graph */
+			graph: string;
+			/** Model */
+			model: string;
+			/** Number */
+			number: number;
+			/** Changes */
+			changes: number;
+			/** Edited At */
+			edited_at: string | null;
+		};
+		/**
+		 * HomeGraph
+		 * @description A Graph the caller has been in.
+		 */
+		HomeGraph: {
+			/** Name */
+			name: string;
+			/** Connection Kind */
+			connection_kind: string;
+			place: components["schemas"]["PlaceOut"];
+			/** Reachable */
+			reachable: boolean | null;
+			/** Last Read At */
+			last_read_at: string | null;
+		};
+		/**
+		 * HomeOut
+		 * @description Everything Home shows.
+		 */
+		HomeOut: {
+			continue: components["schemas"]["HomeContinue"] | null;
+			/** Graphs */
+			graphs: components["schemas"]["HomeGraph"][];
+			/** Boards */
+			boards: components["schemas"]["HomeBoard"][];
+			/** Drafts */
+			drafts: components["schemas"]["HomeDraft"][];
+			/** Changed */
+			changed: components["schemas"]["HomeChange"][];
+			/** Returning */
+			returning: boolean;
+		};
+		/**
 		 * How
 		 * @description Where a load's rows come from.
 		 * @enum {string}
@@ -4763,6 +4913,53 @@ export interface components {
 			calls: number;
 		};
 		/**
+		 * PlaceIn
+		 * @description A place to put: models, types and Worlds by name (a type also by key), boards and loads by id.
+		 */
+		PlaceIn: {
+			area: components["schemas"]["Area"];
+			section: components["schemas"]["Section"];
+			/** Board */
+			board?: string | null;
+			/** Model */
+			model?: string | null;
+			/** Type */
+			type?: string | null;
+			/** Record */
+			record?: string | null;
+			/** Load */
+			load?: string | null;
+			/** World */
+			world?: string | null;
+		};
+		/**
+		 * PlaceOut
+		 * @description A place as it reads today, with its label.
+		 */
+		PlaceOut: {
+			area: components["schemas"]["Area"];
+			section: components["schemas"]["Section"];
+			/** Board */
+			board: string | null;
+			/** Model */
+			model: string | null;
+			type: components["schemas"]["TypeRef"] | null;
+			/** Record */
+			record: string | null;
+			/** Load */
+			load: string | null;
+			world: components["schemas"]["WorldRef"];
+			/** Label */
+			label: string;
+			/**
+			 * Visited At
+			 * Format: date-time
+			 */
+			visited_at: string;
+			/** Since */
+			since: string | null;
+		};
+		/**
 		 * PlanEdge
 		 * @description An edge in a result.
 		 */
@@ -5325,6 +5522,25 @@ export interface components {
 			/** Next */
 			next?: number | null;
 		};
+		/**
+		 * Section
+		 * @description One Studio page of an area.
+		 * @enum {string}
+		 */
+		Section:
+			| "explore"
+			| "board"
+			| "global_model"
+			| "database"
+			| "guardrails"
+			| "model"
+			| "type"
+			| "records"
+			| "type_records"
+			| "record"
+			| "loads"
+			| "load"
+			| "world";
 		/**
 		 * SessionDetail
 		 * @description A session with its turns, oldest first.
@@ -6086,6 +6302,19 @@ export interface components {
 		 * @enum {string}
 		 */
 		TypeKind: "node" | "edge";
+		/**
+		 * TypeRef
+		 * @description A type by lineage key and today's name.
+		 */
+		TypeRef: {
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
+			/** Name */
+			name: string;
+		};
 		/**
 		 * UndoPreview
 		 * @description What an undo would do; nothing changes.
@@ -11260,6 +11489,90 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	place_api_graphs__graph__place_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PlaceOut"] | null;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	put_api_graphs__graph__place_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PlaceIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	me_home_api_me_home_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HomeOut"];
 				};
 			};
 		};

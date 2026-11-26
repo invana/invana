@@ -27,6 +27,7 @@ from invana.api.routers import (
     graphdata,
     graphs,
     health,
+    home,
     llms,
     ontology,
     sign_in,
@@ -127,5 +128,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(graphdata.router)
     app.include_router(assistant.router)
     app.include_router(boards.router)
+    app.include_router(home.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

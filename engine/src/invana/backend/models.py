@@ -9,13 +9,14 @@ from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessEvent
 from invana.backend.ai.proposals import Proposal, ProposalStep
 from invana.backend.ai.sessions import Session, Turn
-from invana.backend.boards.models import Board
+from invana.backend.boards.models import Board, BoardLastRead
 from invana.backend.connectors.connections import Connection
 from invana.backend.connectors.sources.llm.access import LlmDefault
 from invana.backend.connectors.sources.tools.sign_in import OAuthClient, OAuthPending
 from invana.backend.connectors.storage import StorageSetting
 from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRefusal
 from invana.backend.graphs.graphs import Graph
+from invana.backend.home.places import UserPlace
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.queryplan.log import QueryRun
 from invana.backend.ontology.scope.access import WorldAccess
@@ -28,6 +29,7 @@ __all__ = [
     "AccessEvent",
     "ApiKey",
     "Board",
+    "BoardLastRead",
     "Connection",
     "EdgeType",
     "Graph",
@@ -51,6 +53,7 @@ __all__ = [
     "StorageSetting",
     "Turn",
     "User",
+    "UserPlace",
     "World",
     "WorldAccess",
     "WorldField",

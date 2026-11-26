@@ -3,7 +3,8 @@
 A source is a plan, run through ``run_plan``, so the World's Scope and guardrails
 apply and the run lands in the query log. A refused or failed source fills its
 panel with the issue and whom to ask; the others still read. The engine stamps
-every time; Studio only formats them::
+every time; Studio only formats them. A settled read stamps the reader's
+``board_reads`` row, which Home reads::
 
     read = await read_board(session, graph, connector, principal, board_id)
     read = await read_board(session, graph, connector, principal, board_id, world="EU", panels=["hubs"])
@@ -14,12 +15,22 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.roles import Role
 from invana.backend.boards.boards import board_world, named_world, own_board, world_ref
-from invana.backend.boards.models import BoardRead, LitRead, PanelIssue, PanelRead, RefRead, StepRead, StoryRead
+from invana.backend.boards.models import (
+    BoardLastRead,
+    BoardRead,
+    LitRead,
+    PanelIssue,
+    PanelRead,
+    RefRead,
+    StepRead,
+    StoryRead,
+)
 from invana.backend.boards.spec import REFERENCE, AggregateSource, BoardIssue, BoardSpec, board_invalid
 from invana.backend.boards.story import Story
 from invana.backend.connectors.guard import Guarded
@@ -103,6 +114,17 @@ def _placed(ws: WorldScope, nodes: list[PlanNode], run_id: str) -> dict[str, Any
         or n.properties.get(geo[n.type].lon or "") is None
     )
     return {"geo": geo, "unplaced": unplaced}
+
+
+async def _stamp(session: AsyncSession, principal: Principal, board_id: uuid.UUID, world_id: uuid.UUID | None) -> None:
+    """Record that ``principal`` read the board just now, in ``world_id``."""
+    now = utcnow()
+    stamp = insert(BoardLastRead).values(user_id=principal.user_id, board_id=board_id, read_at=now, world_id=world_id)
+    await session.execute(
+        stamp.on_conflict_do_update(
+            index_elements=[BoardLastRead.user_id, BoardLastRead.board_id], set_={"read_at": now, "world_id": world_id}
+        )
+    )
 
 
 async def read_board(
@@ -189,6 +211,7 @@ async def read_board(
     mapped = any(p.kind == "map" for p in spec.panels())
     read_at = min((r.read_at for r in done), default=utcnow())
     told = _read_story(Story.model_validate(board.story), reads) if board.story and not panels else None
+    await _stamp(session, principal, board.id, w.id if w else None)
     return BoardRead(
         board=board.id,
         world=ref,

@@ -1,0 +1,109 @@
+"""Places and Home: a put starts or continues a visit, Home lists the caller's own, and a bad place is refused.
+
+Runs against ``neo4j-test`` with the Ports and Hubs graph of ``test_queryplan``.
+"""
+
+# ruff: noqa: RUF001, RUF003 — labels are joined with ›, as Studio's breadcrumb is
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from invana.backend.access.roles import Role
+from tests.api.test_boards import SPEC
+from tests.api.test_ontology import _bearer
+from tests.api.test_queryplan import _stitched
+from tests.conftest import Account
+
+
+@pytest.fixture
+def admin(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
+    return _bearer(client, add_user("grace", role=Role.ADMIN))
+
+
+def _backdate(client: TestClient, hours: int) -> None:
+    """Move every place's last put and every publish ``hours`` back, as if the visit ended then."""
+
+    async def run() -> None:
+        async with client.app.state.database.session() as session:
+            back = {"h": hours}
+            await session.execute(
+                text("UPDATE user_places SET visited_at = visited_at - make_interval(hours => :h)"), back
+            )
+            await session.execute(
+                text("UPDATE ontology_model_versions SET published_at = published_at - make_interval(hours => :h)"),
+                back,
+            )
+
+    client.portal.call(run)
+
+
+def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_since_their_last_visit(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    empty = client.get("/api/me/home", headers=admin).json()
+    for graph in _stitched(client, admin, "neo4j"):
+        name = graph.rsplit("/", 1)[-1]
+        board = client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=admin).json()
+        client.post(f"{graph}/boards/{board['id']}/read", headers=admin)
+        put = client.put(
+            f"{graph}/place", json={"area": "explore", "section": "board", "board": board["id"]}, headers=admin
+        )
+        first = client.get(f"{graph}/place", headers=admin).json()
+        _backdate(client, 2)
+        client.put(
+            f"{graph}/place", json={"area": "model", "section": "type", "model": "Ports", "type": "Port"}, headers=admin
+        )
+        client.post(f"{graph}/models/Ports/draft", headers=admin)
+        client.post(f"{graph}/models/Ports/draft/node-types", json={"name": "Dock", "properties": []}, headers=admin)
+        client.post(f"{graph}/models/Hubs/draft", headers=admin)
+        client.post(f"{graph}/models/Hubs/publish", json={"note": "same"}, headers=admin)
+        place = client.get(f"{graph}/place", headers=admin).json()
+        home = client.get("/api/me/home", headers=admin).json()
+
+        assert (empty["continue"], empty["returning"], empty["graphs"]) == (None, False, [])
+        assert put.status_code == 204, put.text
+        assert (first["label"], first["board"], first["since"]) == ("Explore › Ports and hubs", board["id"], None)
+        assert (place["section"], place["label"], place["type"]["name"]) == ("type", "Model › Ports › Port", "Port")
+        assert datetime.fromisoformat(place["since"]) < datetime.fromisoformat(place["visited_at"]) - timedelta(hours=1)
+        assert home["returning"] and home["continue"]["graph"] == name
+        assert home["continue"]["place"]["label"] == "Model › Ports › Port"
+        assert [(g["name"], g["connection_kind"]) for g in home["graphs"]] == [(name, "neo4j")]
+        assert home["graphs"][0]["last_read_at"] is not None
+        assert [(b["title"], b["world"]["name"]) for b in home["boards"]] == [("Ports and hubs", "default")]
+        assert [(d["model"], d["changes"]) for d in home["drafts"]] == [("Ports", 1)]
+        assert [(c["kind"], c["title"], c["detail"]) for c in home["changed"]] == [
+            ("published", "Hubs v2 published", "same")
+        ]
+
+
+def test_a_bad_place_is_refused_and_a_deleted_board_reads_as_explore(
+    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    analyst = _bearer(client, add_user("ada"))
+    for graph in _stitched(client, admin, "neo4j"):
+        client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
+        board = client.post(f"{graph}/boards", json={"title": "Mine", "spec": SPEC}, headers=admin).json()["id"]
+        refused = [
+            client.put(f"{graph}/place", json={"area": "model", "section": "board", "board": board}, headers=admin),
+            client.put(f"{graph}/place", json={"area": "explore", "section": "board"}, headers=admin),
+            client.put(f"{graph}/place", json={"area": "explore", "section": "board", "board": board}, headers=analyst),
+            client.put(
+                f"{graph}/place", json={"area": "explore", "section": "explore", "world": "ports"}, headers=analyst
+            ),
+        ]
+        client.put(f"{graph}/place", json={"area": "explore", "section": "board", "board": board}, headers=admin)
+        client.delete(f"{graph}/boards/{board}", headers=admin)
+        place = client.get(f"{graph}/place", headers=admin).json()
+
+        assert [(r.status_code, r.json()["code"]) for r in refused] == [
+            (422, "place.invalid"),
+            (422, "place.invalid"),
+            (404, "board.not_found"),
+            (403, "world.denied"),
+        ]
+        assert client.get(f"{graph}/place", headers=analyst).json() is None
+        assert (place["section"], place["board"], place["label"]) == ("explore", None, "Explore")
