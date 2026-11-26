@@ -27,6 +27,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
@@ -78,6 +79,7 @@ from invana.backend.connectors.usage import Usage, UsageList, usage_by_connectio
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
+from invana.backend.graphs.graphs import Graph, connection_category
 from invana.backend.ontology.models.store import labels_in_a_model
 
 router = APIRouter(tags=["connections"])
@@ -160,6 +162,7 @@ class ConnectionOut(BaseModel):
     id: uuid.UUID
     name: str
     kind: str
+    category: Category | None  # its connector's category; null when the connector is not installed
     config: dict[str, Any]
     has_secrets: bool
     address: str | None  # the setting the connector's manifest names as its address
@@ -204,6 +207,7 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         id=connection.id,
         name=connection.name,
         kind=connection.kind,
+        category=connection_category(connection),
         config=connection.config,
         has_secrets=bool(box.decrypt(connection.secrets)),
         address=_address(connection),
@@ -330,10 +334,21 @@ async def check_settings(
 
 
 @router.get("/api/connections")
-async def connections(request: Request, _: CurrentPrincipal, database: DatabaseDep) -> list[ConnectionOut]:
-    """List every connection, without secrets."""
+async def connections(
+    request: Request,
+    _: CurrentPrincipal,
+    database: DatabaseDep,
+    category: Annotated[Category | None, Query(description="Only connections of this category.")] = None,
+    free: Annotated[bool, Query(description="Only connections no Graph is over.")] = False,
+) -> list[ConnectionOut]:
+    """List every connection, without secrets; ``category`` and ``free`` narrow the list."""
     async with database.session() as session:
-        return [_out(c, _box(request)) for c in await list_connections(session)]
+        taken = set(await session.scalars(select(Graph.connection_id))) if free else set()
+        return [
+            _out(c, _box(request))
+            for c in await list_connections(session)
+            if (category is None or connection_category(c) is category) and c.id not in taken
+        ]
 
 
 @router.post("/api/connections", status_code=status.HTTP_201_CREATED)

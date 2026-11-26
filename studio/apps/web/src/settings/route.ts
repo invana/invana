@@ -12,6 +12,9 @@
 import { useNavigate, useSearchParams } from "react-router";
 
 export const SETTINGS_PARAM = "settings";
+/** Set while Add a connection serves New Graph; closing Settings drops it and the name it carries. */
+export const FOR_PARAM = "for";
+export const GRAPH_NAME_PARAM = "graph-name";
 
 export function useSettingsRoute() {
 	const [params] = useSearchParams();
@@ -22,8 +25,11 @@ export function useSettingsRoute() {
 	// `/` is legal in a query, so it stays readable: `?settings=connections/new/neo4j`.
 	const set = (next: string | null) => {
 		const updated = new URLSearchParams(params);
-		if (next === null) updated.delete(SETTINGS_PARAM);
-		else updated.set(SETTINGS_PARAM, next);
+		if (next === null) {
+			updated.delete(SETTINGS_PARAM);
+			updated.delete(FOR_PARAM);
+			updated.delete(GRAPH_NAME_PARAM);
+		} else updated.set(SETTINGS_PARAM, next);
 		navigate({ search: updated.toString().replaceAll("%2F", "/") });
 	};
 

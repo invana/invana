@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.connectors.connections import Connection, get_connection
+from invana.backend.connectors.manifest import Category
+from invana.backend.connectors.registry import connector_registry
 from invana.backend.core.db import Base, HasId, HasTimestamps
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 
@@ -34,6 +36,21 @@ class Graph(HasId, HasTimestamps, Base):
     description: Mapped[str] = mapped_column(default="")
     drift: Mapped[int | None]  # findings at the last drift check; null before the first
     drift_checked_at: Mapped[datetime | None]
+
+
+class NotGraphDatabase(ValidationFailed):
+    """A Graph is held by a graph database; the connection chosen is another kind of source."""
+
+    code = "graph.not_graph_database"
+    title = "Not a graph database"
+
+
+def connection_category(connection: Connection) -> Category | None:
+    """The category of the connection's connector, or None when the connector is not installed."""
+    try:
+        return connector_registry.get(connection.kind).manifest.category
+    except NotFound:
+        return None
 
 
 def _check_name(name: str) -> str:
@@ -54,7 +71,11 @@ async def _flush(session: AsyncSession) -> None:
 
 async def create_graph(session: AsyncSession, *, name: str, connection_id: uuid.UUID, description: str = "") -> Graph:
     """Create a Graph over an existing connection."""
-    await get_connection(session, connection_id)
+    connection = await get_connection(session, connection_id)
+    if connection_category(connection) is not Category.GRAPH_DATABASE:
+        raise NotGraphDatabase(
+            f"{connection.name} is a {connection.kind} connection. A Graph is held by a graph database."
+        )
     graph = Graph(name=_check_name(name), connection_id=connection_id, description=description)
     session.add(graph)
     await _flush(session)

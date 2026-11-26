@@ -9,10 +9,14 @@
  * | `<id>[/<tab>]`     | one connection, on one tab        |
  *
  * Adding is for admins; a member who opens one of those paths sees the
- * connections instead.
+ * connections instead. Opened from New Graph (`for=new-graph` in the URL), the
+ * catalog lists graph databases only, and saving returns to New Graph with the
+ * new connection chosen.
  */
 
 import { useRole } from "@invana-studio/auth";
+import { useState } from "react";
+import { useReturnToNewGraph } from "@/model/NewGraphDialog";
 import { ConnectionForm } from "./ConnectionForm";
 import { ConnectionPage } from "./ConnectionPage";
 import { ConnectionsSection } from "./ConnectionsSection";
@@ -26,6 +30,8 @@ export function ConnectionsSettings({
 	go: (path: string) => void;
 }) {
 	const { isAdmin } = useRole();
+	const forNewGraph = useReturnToNewGraph();
+	const [graphDatabasesOnly, setGraphDatabasesOnly] = useState(true);
 	const list = () => go("connections");
 	const [first, second] = path[0] === "new" && !isAdmin ? [] : path;
 
@@ -33,7 +39,9 @@ export function ConnectionsSettings({
 		return (
 			<ConnectionForm
 				kind={second}
-				onSaved={(id) => go(`connections/${id}`)}
+				onSaved={(id) =>
+					forNewGraph.active ? forNewGraph.back(id) : go(`connections/${id}`)
+				}
 				onCancel={list}
 				onBack={list}
 				onChange={() => go("connections/new")}
@@ -45,6 +53,8 @@ export function ConnectionsSettings({
 			<ConnectorCatalog
 				onPick={(kind) => go(`connections/new/${kind}`)}
 				onBack={list}
+				onlyGraphDatabases={forNewGraph.active && graphDatabasesOnly}
+				onShowEvery={() => setGraphDatabasesOnly(false)}
 			/>
 		);
 	}

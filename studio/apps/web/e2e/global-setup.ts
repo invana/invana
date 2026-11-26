@@ -1,6 +1,6 @@
 /**
  * Make sure the `e2e` analyst and the `e2e-admin` admin exist with their role
- * and a known password, through the engine's own CLI; they are the only users the specs add
+ * and a known password, through the engine's own CLI; with `e2e-fresh` (a placeless admin the Home specs create themselves) they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
  * (`docker compose --profile test up -d`) for the connections spec, a table
  * into the throwaway test Postgres for the datasets spec, and start

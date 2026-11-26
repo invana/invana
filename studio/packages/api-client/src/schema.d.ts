@@ -340,7 +340,7 @@ export interface paths {
 		};
 		/**
 		 * Connections
-		 * @description List every connection, without secrets.
+		 * @description List every connection, without secrets; ``category`` and ``free`` narrow the list.
 		 */
 		get: operations["connections_api_connections_get"];
 		put?: never;
@@ -750,7 +750,10 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create
-		 * @description Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World.
+		 * @description Create a Graph over a saved graph-database connection, which serves one Graph.
+		 *
+		 *     Another kind of connection is refused with 422 ``graph.not_graph_database``. Analysts and modellers
+		 *     use the Graph's default World.
 		 */
 		post: operations["create_api_graphs_post"];
 		delete?: never;
@@ -2961,6 +2964,7 @@ export interface components {
 			name: string;
 			/** Kind */
 			kind: string;
+			category: components["schemas"]["Category"] | null;
 			/** Config */
 			config: {
 				[key: string]: unknown;
@@ -7285,7 +7289,12 @@ export interface operations {
 	};
 	connections_api_connections_get: {
 		parameters: {
-			query?: never;
+			query?: {
+				/** @description Only connections of this category. */
+				category?: components["schemas"]["Category"] | null;
+				/** @description Only connections no Graph is over. */
+				free?: boolean;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;
@@ -7299,6 +7308,15 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ConnectionOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};

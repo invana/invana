@@ -68,6 +68,19 @@ export function useConnections() {
 	});
 }
 
+/** The graph databases no Graph is over yet: what New Graph may choose from. */
+export function useFreeGraphDatabases() {
+	return useQuery({
+		queryKey: [...keys.connections, "free-graph-databases"],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections", {
+					params: { query: { category: "graph-database", free: true } },
+				}),
+			),
+	});
+}
+
 export function useSchema(id: string, enabled = true) {
 	return useQuery({
 		queryKey: [...keys.connection(id), "schema"],

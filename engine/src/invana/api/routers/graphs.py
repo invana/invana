@@ -1,6 +1,7 @@
 """``/api/graphs``: Graphs, each a named scope over one connection.
 
-Anyone signed in lists and reads them; admins create, change and delete them.
+Anyone signed in lists and reads them; modellers and admins create one over a graph database;
+admins change and delete them.
 """
 
 import uuid
@@ -11,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.connections import get_connection
@@ -115,8 +116,12 @@ async def graphs(principal: CurrentPrincipal, database: DatabaseDep) -> list[Gra
 
 
 @router.post("/api/graphs", status_code=status.HTTP_201_CREATED)
-async def create(body: GraphIn, principal: AdminPrincipal, database: DatabaseDep) -> GraphOut:
-    """Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World."""
+async def create(body: GraphIn, principal: ModellerPrincipal, database: DatabaseDep) -> GraphOut:
+    """Create a Graph over a saved graph-database connection, which serves one Graph.
+
+    Another kind of connection is refused with 422 ``graph.not_graph_database``. Analysts and modellers
+    use the Graph's default World.
+    """
     async with database.session() as session:
         graph = await create_graph(
             session, name=body.name, connection_id=body.connection_id, description=body.description

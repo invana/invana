@@ -9,10 +9,10 @@
  *
  * | Start row | Who sees it | Does |
  * |---|---|---|
- * | Connect a database | admins, on first login | opens Settings › Connections › new |
- * | New Graph | admins | opens the New Graph modal (`?new-graph`) |
+ * | Connect a database | admins, on first login | opens Settings › Add a connection, graph databases only; saving returns to New Graph with it chosen |
+ * | New Graph | modellers and admins; disabled with its reason for an analyst | opens the New Graph modal (`?new-graph`) |
  * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it where the reader last was, or in Explore |
- * | Import a model | modellers and admins, on first login; disabled with no Graphs | opens New model on a file, in the Graph picked (asked only when there are several) |
+ * | Import a model | modellers and admins, on first login; disabled with "Create a Graph first" when there are none | opens New model on a file, in the Graph picked (asked only when there are several) |
  *
  * The Setup card names the four steps; how far along they are is the engine's to
  * say, and Studio shows none until it does.
@@ -60,11 +60,13 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
 import { counted } from "@/graphdata/format";
-import { useNewGraphRoute } from "@/model/NewGraphDialog";
+import {
+	NEW_GRAPH_DISABLED_REASON,
+	useNewGraphRoute,
+} from "@/model/NewGraphDialog";
 import { NewModelDialog } from "@/model/NewModelDialog";
 import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
-import { useSettingsRoute } from "@/settings/route";
 import { ago } from "./ago";
 import { placePath } from "./place";
 import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
@@ -171,7 +173,6 @@ function GraphMenu({
 function Start({ returning = false }: { returning?: boolean }) {
 	const { isAdmin, canModel } = useRole();
 	const openGraph = useOpenGraph();
-	const settings = useSettingsRoute();
 	const newGraph = useNewGraphRoute();
 	const graphs = useGraphs();
 	const list = graphs.data ?? [];
@@ -190,11 +191,7 @@ function Start({ returning = false }: { returning?: boolean }) {
 		<StartRow
 			icon={Layers}
 			label="Import a model"
-			hint={
-				none
-					? "Needs a Graph. Connect a database first."
-					: "From OWL, RDFS or LinkML"
-			}
+			hint={none ? "Create a Graph first" : "From OWL, RDFS or LinkML"}
 			disabled={list.length === 0}
 			onClick={
 				list.length === 1 ? () => setImportInto(list[0].name) : undefined
@@ -211,17 +208,20 @@ function Start({ returning = false }: { returning?: boolean }) {
 						icon={Plug}
 						label="Connect a database"
 						hint="Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph"
-						onClick={() => settings.go("connections/new")}
+						onClick={() => newGraph.addDatabase()}
 					/>
 				)}
-				{isAdmin && (
-					<StartRow
-						icon={Plus}
-						label="New Graph"
-						hint="Connect a database and give it a name"
-						onClick={newGraph.go}
-					/>
-				)}
+				<StartRow
+					icon={Plus}
+					label="New Graph"
+					hint={
+						canModel
+							? "Name a Graph over a graph database"
+							: NEW_GRAPH_DISABLED_REASON
+					}
+					disabled={!canModel}
+					onClick={newGraph.go}
+				/>
 				{list.length > 0 ? (
 					<GraphMenu graphs={list} onPick={(g) => void openGraph(g)}>
 						{open}

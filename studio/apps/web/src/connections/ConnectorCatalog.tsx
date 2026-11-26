@@ -2,10 +2,13 @@
  * Settings › Connections › Add a connection: every installed connector, read
  * from its manifest, under a heading per category, a card each: its mark,
  * title, summary, publisher and when it last changed. A card opens its form;
- * a connector that is Coming soon is drawn disabled and opens nothing.
+ * a connector that is Coming soon is drawn disabled and opens nothing. Opened
+ * from New Graph it lists graph databases only, under a removable chip, until
+ * **Show every connector**.
  */
 
 import {
+	AppliedFilters,
 	BrandMark,
 	CatalogCard,
 	RecordHeader,
@@ -21,19 +24,26 @@ import { useConnectors } from "./queries";
 export function ConnectorCatalog({
 	onPick,
 	onBack,
+	onlyGraphDatabases = false,
+	onShowEvery,
 }: {
 	onPick: (kind: string) => void;
 	onBack: () => void;
+	/** List graph databases only, the way New Graph needs them. */
+	onlyGraphDatabases?: boolean;
+	onShowEvery?: () => void;
 }) {
 	const connectors = useConnectors();
 	const [search, setSearch] = useState("");
 
 	const needle = search.trim().toLowerCase();
-	const shown = (connectors.data ?? []).filter((c) =>
-		[c.title, c.summary, c.protocol].some((text) =>
-			text.toLowerCase().includes(needle),
-		),
-	);
+	const shown = (connectors.data ?? [])
+		.filter((c) => !onlyGraphDatabases || c.category === "graph-database")
+		.filter((c) =>
+			[c.title, c.summary, c.protocol].some((text) =>
+				text.toLowerCase().includes(needle),
+			),
+		);
 	const groups = CATEGORY_ORDER.map((category) => ({
 		category,
 		cards: shown.filter((c) => c.category === category),
@@ -53,6 +63,33 @@ export function ConnectorCatalog({
 					onChange={setSearch}
 				/>
 			</div>
+
+			{onlyGraphDatabases && (
+				<div className="flex flex-col gap-2">
+					<AppliedFilters
+						filters={[
+							{
+								field: "category",
+								title: "Category",
+								value: "graph-database",
+								label: "Graph databases",
+							},
+						]}
+						onRemove={onShowEvery}
+					/>
+					<p className="text-muted-foreground text-sm">
+						A Graph is held by a graph database. SQL and files are added later,
+						as sources of a model.{" "}
+						<button
+							type="button"
+							className="underline underline-offset-2"
+							onClick={onShowEvery}
+						>
+							Show every connector
+						</button>
+					</p>
+				</div>
+			)}
 
 			{connectors.isError ? (
 				<p role="alert" className="text-destructive">

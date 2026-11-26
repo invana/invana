@@ -220,3 +220,35 @@ def test_an_admin_lists_a_graphs_indexes_where_its_database_manages_them(
 
     assert (listed.status_code, listed.json()) == (200, [])
     assert (by_analyst.status_code, unmanaged.status_code) == (403, 422)
+
+
+def test_a_graph_is_over_a_graph_database_and_the_list_narrows_by_category_and_free(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
+    analyst = _bearer(client, add_user("ada"))
+    db = client.post(
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin
+    ).json()
+    llm = client.post(
+        "/api/connections",
+        json={"name": "local-llm", "kind": "ollama", "config": {"url": "http://localhost:11434"}},
+        headers=admin,
+    ).json()
+
+    by_category = client.get("/api/connections?category=graph-database", headers=analyst).json()
+    free_before = client.get("/api/connections?free=true&category=graph-database", headers=analyst).json()
+    not_a_database = client.post("/api/graphs", json={"name": "bad", "connection_id": llm["id"]}, headers=modeller)
+    by_analyst = client.post("/api/graphs", json={"name": "nope", "connection_id": db["id"]}, headers=analyst)
+    created = client.post("/api/graphs", json={"name": "people", "connection_id": db["id"]}, headers=modeller)
+    free_after = client.get("/api/connections?free=true&category=graph-database", headers=analyst).json()
+    renamed_by_modeller = client.patch("/api/graphs/people", json={"name": "ppl"}, headers=modeller)
+
+    assert [c["name"] for c in by_category] == ["people"] and by_category[0]["category"] == "graph-database"
+    assert [c["name"] for c in free_before] == ["people"]
+    assert (not_a_database.status_code, not_a_database.json()["code"]) == (422, "graph.not_graph_database")
+    assert by_analyst.status_code == 403
+    assert created.status_code == 201
+    assert free_after == []
+    assert renamed_by_modeller.status_code == 403

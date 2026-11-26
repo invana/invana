@@ -105,8 +105,10 @@ export function useCreateGraph() {
 	return useMutation({
 		mutationFn: (body: { name: string; connection_id: string }) =>
 			unwrap(api.POST("/api/graphs", { body: { description: "", ...body } })),
-		onSuccess: () =>
-			void queries.invalidateQueries({ queryKey: modelKeys.graphs }),
+		onSuccess: () => {
+			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
+			void queries.invalidateQueries({ queryKey: ["connections"] }); // the connection is no longer free
+		},
 	});
 }
 

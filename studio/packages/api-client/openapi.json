@@ -863,44 +863,91 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Connections",
-				"description": "List every connection, without secrets.",
+				"description": "List every connection, without secrets; ``category`` and ``free`` narrow the list.",
 				"operationId": "connections_api_connections_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "category",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Category"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "Only connections of this category.",
+							"title": "Category"
+						},
+						"description": "Only connections of this category."
+					},
+					{
+						"name": "free",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"description": "Only connections no Graph is over.",
+							"default": false,
+							"title": "Free"
+						},
+						"description": "Only connections no Graph is over."
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Successful Response",
 						"content": {
 							"application/json": {
 								"schema": {
+									"type": "array",
 									"items": {
 										"$ref": "#/components/schemas/ConnectionOut"
 									},
-									"type": "array",
 									"title": "Response Connections Api Connections Get"
 								}
 							}
 						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
 					}
-				},
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				]
+				}
 			},
 			"post": {
 				"tags": ["connections"],
 				"summary": "Create",
 				"description": "Save a connection. It is not contacted, so a source that is down can still be saved.",
 				"operationId": "create_api_connections_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
 				"requestBody": {
+					"required": true,
 					"content": {
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/ConnectionIn"
 							}
 						}
-					},
-					"required": true
+					}
 				},
 				"responses": {
 					"201": {
@@ -923,12 +970,7 @@
 							}
 						}
 					}
-				},
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				]
+				}
 			}
 		},
 		"/api/connections/{connection_id}": {
@@ -2253,7 +2295,7 @@
 			"post": {
 				"tags": ["graphs"],
 				"summary": "Create",
-				"description": "Create a Graph over a saved connection, which serves one Graph; analysts and modellers use its default World.",
+				"description": "Create a Graph over a saved graph-database connection, which serves one Graph.\n\nAnother kind of connection is refused with 422 ``graph.not_graph_database``. Analysts and modellers\nuse the Graph's default World.",
 				"operationId": "create_api_graphs_post",
 				"requestBody": {
 					"content": {
@@ -9863,6 +9905,16 @@
 						"type": "string",
 						"title": "Kind"
 					},
+					"category": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Category"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"config": {
 						"additionalProperties": true,
 						"type": "object",
@@ -9929,6 +9981,7 @@
 					"id",
 					"name",
 					"kind",
+					"category",
 					"config",
 					"has_secrets",
 					"address",

@@ -47,7 +47,7 @@ export function GraphSwitcher() {
 	const navigate = useNavigate();
 	const graphs = useGraphs().data ?? [];
 	const been = new Map((useHome().data?.graphs ?? []).map((g) => [g.name, g]));
-	const { isAdmin } = useRole();
+	const { canModel } = useRole();
 	const newGraph = useNewGraphRoute();
 	const open = useOpenGraph();
 	return (
@@ -87,7 +87,7 @@ export function GraphSwitcher() {
 						icon: House,
 						onSelect: () => navigate("/"),
 					},
-					...(isAdmin
+					...(canModel
 						? [
 								{
 									id: "new",

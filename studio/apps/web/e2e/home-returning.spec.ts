@@ -6,7 +6,6 @@
  * the first-login layout. The board the spec makes is removed afterwards and the
  * admin's place is put back in Explore.
  */
-import { execFileSync } from "node:child_process";
 import {
 	type APIRequestContext,
 	expect,
@@ -14,12 +13,11 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_ADMIN, E2E_FRESH, E2E_PASSWORD } from "./account";
+import { ensureFreshUser, signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const GRAPH = process.env.E2E_GRAPH ?? "airways";
-const FRESH = "e2e-fresh";
-const engine = new URL("../../../../engine", import.meta.url).pathname;
 
 type Home = {
 	returning: boolean;
@@ -48,14 +46,6 @@ async function homeOf(api: APIRequestContext): Promise<Home> {
 	return res.json();
 }
 
-async function signIn(page: Page, username: string) {
-	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(username);
-	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
-	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: username }).waitFor();
-}
-
 /** Goes to ``path`` and waits for the Studio to put that place (after its 2 s). */
 async function moveTo(page: Page, path: string) {
 	const put = page.waitForResponse(
@@ -78,29 +68,7 @@ let boardId: string | undefined;
 
 test.beforeAll(async () => {
 	admin = await login(E2E_ADMIN);
-	try {
-		// A user who never opens a Graph; kept between runs, as users have no delete.
-		execFileSync(
-			"uv",
-			[
-				"run",
-				"invana",
-				"users",
-				"create",
-				"--username",
-				FRESH,
-				"--email",
-				`${FRESH}@example.com`,
-				"--password",
-				E2E_PASSWORD,
-				"--role",
-				"analyst",
-			],
-			{ cwd: engine, stdio: "pipe" },
-		);
-	} catch {
-		// already there
-	}
+	ensureFreshUser();
 });
 
 test.afterAll(async () => {
@@ -204,13 +172,13 @@ test("an opened board is under Recent boards and Home shows only what the engine
 test("a user with no place sees the first-login Home, not the returning one", async ({
 	page,
 }) => {
-	const fresh = await login(FRESH);
+	const fresh = await login(E2E_FRESH);
 	const home = await homeOf(fresh);
 	await fresh.dispose();
 	expect(home.returning).toBe(false);
 	expect(home.continue).toBeNull();
 
-	await signIn(page, FRESH);
+	await signIn(page, E2E_FRESH);
 	await page.goto("/");
 	await expect(page.getByRole("heading", { name: /^Welcome, / })).toBeVisible();
 	await expect(page.getByText("Continue where you left off")).toHaveCount(0);
