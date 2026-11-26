@@ -18,7 +18,7 @@
  *     }
  *
  * The views column folds to its icon rail; ⌘B (Ctrl+B) flips it, and the choice
- * is kept for the next visit. The tree column is the layout's own: folded, a click
+ * is kept for the next visit, and so is a tree column put away. The tree column is the layout's own: folded, a click
  * on a view opens it beside the rail, and the lit view again puts it away. The
  * assistant's state sits above the frame (`AssistantProvider`), so the panel
  * keeps its session and a streaming turn when the page, and the frame, change.
@@ -72,6 +72,7 @@ export interface ShellHandle {
 }
 
 const EXPANDED_KEY = "invana.shell.expanded";
+const TREE_HIDDEN_KEY = "invana.shell.tree-hidden";
 
 /** Whether the views column is open; kept per browser, open when nothing is stored. */
 function useExpanded(): [boolean, (next: boolean) => void] {
@@ -108,6 +109,26 @@ function useExpanded(): [boolean, (next: boolean) => void] {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 	return [expanded, set];
+}
+
+/** Whether the tree column is put away on the open rail; kept per browser, shown when nothing is stored. */
+function useTreeHidden(): [boolean, (next: boolean) => void] {
+	const [hidden, setState] = useState(() => {
+		try {
+			return localStorage.getItem(TREE_HIDDEN_KEY) === "true";
+		} catch {
+			return false;
+		}
+	});
+	const set = useCallback((next: boolean) => {
+		setState(next);
+		try {
+			localStorage.setItem(TREE_HIDDEN_KEY, String(next));
+		} catch {
+			// A private window keeps it for this visit only.
+		}
+	}, []);
+	return [hidden, set];
 }
 
 /** The product menu: Home, then Explore and Model, each on the open graph or the graph list. */
@@ -213,6 +234,7 @@ function Frame({
 }) {
 	const nav = (useNav ?? none)();
 	const [expanded, setExpanded] = useExpanded();
+	const [treeHidden, setTreeHidden] = useTreeHidden();
 	const products = useProducts();
 	const account = useAccountNavItem();
 	const { graph } = useParams();
@@ -242,15 +264,11 @@ function Frame({
 					</div>
 				),
 			}}
-			footer={
-				graph
-					? {
-							className: "px-0",
-							left: <StatusBar graph={graph} />,
-							right: <StatusBarEnd graph={graph} />,
-						}
-					: undefined
-			}
+			footer={{
+				className: "px-0",
+				left: <StatusBar graph={graph} />,
+				right: <StatusBarEnd graph={graph} />,
+			}}
 			leftNav={
 				nav
 					? {
@@ -267,6 +285,8 @@ function Frame({
 						}
 					: undefined
 			}
+			treeHidden={treeHidden}
+			onTreeHiddenChange={setTreeHidden}
 			leftSection={
 				useTree
 					? {

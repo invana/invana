@@ -3,7 +3,7 @@
  *
  * | Part | Shows |
  * |---|---|
- * | `StatusBar` | the Graph and its database, what its models hold, drafts open |
+ * | `StatusBar` | the Graph and its database, what its models hold, drafts open; "No Graph open" outside a Graph |
  * | `StatusBarEnd` | its right end: loads running, the theme |
  * | `RunningButton` | loads running now, opening Loads; nothing while none runs |
  */
@@ -19,7 +19,20 @@ const THEMES = { light: "Light", dark: "Dark", system: "System" } as const;
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export function StatusBar({ graph }: { graph: string }) {
+/** The bar outside a Graph: it says so, with no state dot. */
+function NoGraphBar() {
+	return (
+		<AppStatusBar aria-label="Status" className="border-t-0 px-1">
+			No Graph open
+		</AppStatusBar>
+	);
+}
+
+export function StatusBar({ graph }: { graph?: string }) {
+	return graph ? <GraphBar graph={graph} /> : <NoGraphBar />;
+}
+
+function GraphBar({ graph }: { graph: string }) {
 	const info = useGraph(graph).data;
 	if (!info) return null;
 
@@ -49,9 +62,17 @@ export function StatusBar({ graph }: { graph: string }) {
 	);
 }
 
-/** The status bar's right end: loads running, and the theme. */
-export function StatusBarEnd({ graph }: { graph: string }) {
+/** The status bar's right end: loads running inside a Graph, and the theme. */
+export function StatusBarEnd({ graph }: { graph?: string }) {
+	return graph ? <EndInGraph graph={graph} /> : <End running={0} />;
+}
+
+function EndInGraph({ graph }: { graph: string }) {
 	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
+	return <End running={running} />;
+}
+
+function End({ running }: { running: number }) {
 	const { mode } = useTheme();
 	return (
 		<span className="flex items-center gap-4 px-2 text-sm text-muted-foreground">
