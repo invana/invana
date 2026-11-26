@@ -179,7 +179,28 @@ function AssistantButton() {
 	);
 }
 
-/** The layout for one set of column hooks; remounted when the hooks change, so each keeps its order. */
+/** The tree column's content: it calls its own hook, so pages with different tree hooks share one `Frame`. */
+function TreeColumn({ useTree }: { useTree: () => TreeViewProps }) {
+	return <TreeView {...useTree()} />;
+}
+
+/** One small id per column hook: a hook that changes remounts what calls it, so its order holds. */
+const hookIds = new Map<unknown, number>();
+function hookId(hook?: unknown): number {
+	if (!hook) return 0;
+	let id = hookIds.get(hook);
+	if (id === undefined) {
+		id = hookIds.size + 1;
+		hookIds.set(hook, id);
+	}
+	return id;
+}
+
+/**
+ * The layout for one views-column hook; remounted when that hook changes, so it keeps its order.
+ * The tree hook may differ page to page inside it (`TreeColumn`), so moving between a product's
+ * views never remounts the layout, which would drop the tree column's open state.
+ */
 function Frame({
 	useNav,
 	useTree,
@@ -190,7 +211,6 @@ function Frame({
 	crumbs: HeaderTrailCrumb[];
 }) {
 	const nav = (useNav ?? none)();
-	const tree = (useTree ?? none)();
 	const [expanded, setExpanded] = useExpanded();
 	const products = useProducts();
 	const account = useAccountNavItem();
@@ -242,8 +262,11 @@ function Frame({
 					: undefined
 			}
 			leftSection={
-				tree
-					? { defaultSize: "280px", content: <TreeView {...tree} /> }
+				useTree
+					? {
+							defaultSize: "280px",
+							content: <TreeColumn key={hookId(useTree)} useTree={useTree} />,
+						}
 					: undefined
 			}
 			mainSection={{ content: <Outlet /> }}
@@ -265,7 +288,7 @@ export function Shell() {
 	const matches = useMatches();
 	const handle = (m: (typeof matches)[number]) =>
 		m.handle as ShellHandle | undefined;
-	// The deepest route that names the columns; its id keys the frame, so the column hooks stay put within it.
+	// The deepest route that names the columns; its rail hook keys the frame, so the hooks stay put within it.
 	const owner = [...matches]
 		.reverse()
 		.find((m) => handle(m)?.navVertical || handle(m)?.treeView);
@@ -281,7 +304,7 @@ export function Shell() {
 			page={crumbs.map((c) => c.label).join(" › ")}
 		>
 			<Frame
-				key={owner?.id ?? "none"}
+				key={hookId(useNav)}
 				useNav={useNav}
 				useTree={useTree}
 				crumbs={crumbs}
