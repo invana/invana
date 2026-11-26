@@ -9,7 +9,9 @@
  *
  * `/g/:graph/model/records` with no type opens the first one there is.
  */
+
 import { Checkbox, Input } from "@invana/forms";
+import { dataVar } from "@invana/styling/color";
 import { type ColumnDef, DataTable } from "@invana/tables";
 import {
 	Badge,
@@ -226,7 +228,7 @@ export function RecordsPage() {
 				<span
 					aria-hidden
 					className="size-3 rounded-full"
-					style={{ background: `var(--color-data-${hueOf(model)})` }}
+					style={{ background: dataVar(hueOf(model)) }}
 				/>
 				<h1 className="font-semibold text-xl">{type}</h1>
 				<Badge variant="outline">

@@ -5,6 +5,7 @@
  * first edit does) or delete it from the draft; everyone else reads it. A
  * property opens in the same modal as a node type's.
  */
+
 import {
 	Input,
 	Label,
@@ -14,6 +15,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
+import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
@@ -135,7 +137,7 @@ export function EdgeTypeCard({
 				<span
 					aria-hidden
 					className="size-2.5 rounded-full"
-					style={{ background: `var(--color-data-${hueOf(model.name)})` }}
+					style={{ background: dataVar(hueOf(model.name)) }}
 				/>
 				<span className="font-semibold">{found.name}</span>
 				<span className="flex-1 truncate text-muted-foreground text-sm">

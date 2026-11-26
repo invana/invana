@@ -14,6 +14,7 @@
  * a tab or leaving Explore asks first (`DropsWork.tsx`), and a reload asks
  * through the browser.
  */
+
 import { BoardPages, type BoardPagesSpec } from "@invana/boards";
 import {
 	BoardStory,
@@ -21,6 +22,7 @@ import {
 	CanvasBoardProvider,
 } from "@invana/canvas-ui/boards";
 import { type GraphCanvas, readCssColor } from "@invana/graph";
+import { dataVar } from "@invana/styling/color";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -103,7 +105,7 @@ function useTypeKeys(graph: string): Map<string, string> {
 
 /** A model's colour, resolved from its data token, as the canvas takes it. */
 function colourOf(model: string): string | undefined {
-	const n = readCssColor(`var(--color-data-${hueOf(model)})`);
+	const n = readCssColor(dataVar(hueOf(model)));
 	return n === undefined ? undefined : `#${n.toString(16).padStart(6, "0")}`;
 }
 

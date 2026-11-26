@@ -6,7 +6,9 @@
  * delete it. `default` is the default World: it sees every model and filters
  * nothing, so its page holds who may use it alone.
  */
+
 import { SchemaBoard } from "@invana/canvas-ui";
+import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card, EmptyState, Eyebrow, Spinner } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
@@ -100,7 +102,7 @@ function WorldCard({
 								<span
 									aria-hidden
 									className="size-2 rounded-full"
-									style={{ background: `var(--color-data-${hueOf(m)})` }}
+									style={{ background: dataVar(hueOf(m)) }}
 								/>
 								{m}
 							</span>

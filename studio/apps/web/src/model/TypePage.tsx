@@ -5,7 +5,9 @@
  * modal to edit it; the draft banner says what is staged and leads to
  * publishing.
  */
+
 import { Input, Label } from "@invana/forms";
+import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
 	Button,
@@ -193,7 +195,7 @@ export function TypePage() {
 					<span
 						aria-hidden
 						className="size-3 rounded-full"
-						style={{ background: `var(--color-data-${hueOf(m.name)})` }}
+						style={{ background: dataVar(hueOf(m.name)) }}
 					/>
 					<h1 className="text-heading">{node.name}</h1>
 					<Badge variant="outline">node type</Badge>

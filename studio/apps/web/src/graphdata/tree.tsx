@@ -8,6 +8,7 @@
  *
  * Every count is the engine's.
  */
+import { dataVar } from "@invana/styling/color";
 import type { TreeItem, TreeViewProps } from "@invana/ui";
 import { Circle, Upload } from "lucide-react";
 import type { MouseEvent } from "react";
@@ -53,7 +54,7 @@ export function useRecordsTreeView(): TreeViewProps {
 			<Circle
 				aria-hidden
 				className="size-3 shrink-0"
-				style={{ color: `var(--color-data-${hueOf(c.model)})` }}
+				style={{ color: dataVar(hueOf(c.model)) }}
 			/>
 		),
 		meta: c.count.toLocaleString(),

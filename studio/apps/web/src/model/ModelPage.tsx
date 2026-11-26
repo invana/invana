@@ -3,7 +3,9 @@
  * schema board), Types (node and edge types as tables) and Versions (history
  * and a diff). The tab is in the URL (`?tab=`), Board by default.
  */
+
 import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
+import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
 	Button,
@@ -65,7 +67,7 @@ function Header({
 					<span
 						aria-hidden
 						className="size-3 rounded-full"
-						style={{ background: `var(--color-data-${hueOf(model.name)})` }}
+						style={{ background: dataVar(hueOf(model.name)) }}
 					/>
 					<h1 className="text-heading">{model.name}</h1>
 					{model.active && <Badge tone="success">v{model.active} active</Badge>}

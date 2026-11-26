@@ -7,6 +7,7 @@
  * The World is the page's `?world=`; without one, the default World when the
  * caller may use it, else their first. Every count is the engine's.
  */
+import { dataVar } from "@invana/styling/color";
 import { RichSelect, type TreeItem, type TreeViewProps } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Circle, Compass, Hexagon, LayoutDashboard } from "lucide-react";
@@ -161,7 +162,7 @@ export function useExploreTreeView(): TreeViewProps {
 				<Circle
 					aria-hidden
 					className="size-3 shrink-0"
-					style={{ color: `var(--color-data-${hueOf(c.model)})` }}
+					style={{ color: dataVar(hueOf(c.model)) }}
 				/>
 			),
 			meta: c.count.toLocaleString(),

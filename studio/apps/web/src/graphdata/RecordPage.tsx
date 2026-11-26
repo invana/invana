@@ -5,6 +5,7 @@
  * value reads as •••, one that never leaves is not shown. Fix values opens
  * its form; once the fix settles, the values and history read again.
  */
+import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
 	Button,
@@ -59,7 +60,7 @@ export function RecordPage() {
 				<span
 					aria-hidden
 					className="size-3 rounded-full"
-					style={{ background: `var(--color-data-${hueOf(model)})` }}
+					style={{ background: dataVar(hueOf(model)) }}
 				/>
 				<h1 className="font-semibold text-xl">
 					<span className="font-mono">{key}</span>

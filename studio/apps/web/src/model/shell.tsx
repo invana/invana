@@ -20,6 +20,7 @@
  * components. Every number shown is one the engine returns; a row whose
  * number the engine does not count yet shows none.
  */
+import { dataVar } from "@invana/styling/color";
 import {
 	ButtonWithTooltip,
 	type ExpandedKeys,
@@ -361,7 +362,7 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 
 	const models: TreeItem[] = (global?.models ?? []).map((m) => {
 		const version = drawnVersion(m);
-		const hue = `var(--color-data-${hueOf(m.name)})`;
+		const hue = dataVar(hueOf(m.name));
 		const stitches = (global?.stitches ?? []).filter(
 			(s) => s.from_model === m.name || s.to_model === m.name,
 		);

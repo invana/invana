@@ -3,6 +3,7 @@
  * its key, the edge types that touch it, and the way into it. It floats over
  * the board, so the right region stays the assistant's.
  */
+import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card } from "@invana/ui";
 import { X } from "lucide-react";
 import { Link } from "react-router";
@@ -39,7 +40,7 @@ export function TypeCard({
 				<span
 					aria-hidden
 					className="size-2.5 rounded-full"
-					style={{ background: `var(--color-data-${hueOf(model.name)})` }}
+					style={{ background: dataVar(hueOf(model.name)) }}
 				/>
 				<span className="font-semibold">{node.name}</span>
 				<span className="flex-1 truncate text-muted-foreground text-sm">
