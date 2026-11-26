@@ -14,8 +14,7 @@
  * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it where the reader last was, or in Explore |
  * | Import a model | modellers and admins, on first login; disabled with "Create a Graph first" when there are none | opens New model on a file, in the Graph picked (asked only when there are several) |
  *
- * The Setup card names the four steps; how far along they are is the engine's to
- * say, and Studio shows none until it does.
+ * The Setup card is the engine's four steps ([Setup](./Setup.tsx)).
  */
 import {
 	Badge,
@@ -70,34 +69,7 @@ import { useGraphs } from "@/model/queries";
 import { ago } from "./ago";
 import { placePath } from "./place";
 import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
-
-/** The four Setup steps, in order: a title and why it matters. */
-const STEPS = [
-	{
-		key: "connect",
-		title: "Connect a database",
-		reason:
-			"A Graph lives in a graph database. Connect Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph.",
-	},
-	{
-		key: "model",
-		title: "Draft a model",
-		reason:
-			"A model names the node and edge types in the data. Draft one from what the database holds.",
-	},
-	{
-		key: "publish",
-		title: "Publish it",
-		reason:
-			"Publishing makes the model the Graph’s. Explore and the assistant read only published models.",
-	},
-	{
-		key: "board",
-		title: "Ask a question",
-		reason:
-			"Ask in plain words. The assistant lays out a board: a map, a table, figures.",
-	},
-];
+import { SetupCard } from "./Setup";
 
 type GraphChoice = { name: string; connection_kind: string };
 
@@ -286,39 +258,6 @@ function Recent() {
 				</ItemGroup>
 			)}
 		</section>
-	);
-}
-
-function Setup() {
-	return (
-		<Card className="border-primary">
-			<CardHeader>
-				<CardTitle>Get started</CardTitle>
-				<CardDescription>
-					Progress arrives with the engine's Setup facts.
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<ol className="flex flex-col divide-y">
-					{STEPS.map((s, i) => (
-						<li key={s.key} className="flex items-start gap-2.5 py-2">
-							<span
-								aria-hidden="true"
-								className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 font-semibold text-muted-foreground text-xs"
-							>
-								{i + 1}
-							</span>
-							<span className="flex min-w-0 flex-col gap-1">
-								<span className="font-semibold">{s.title}</span>
-								<span className="text-muted-foreground text-sm">
-									{s.reason}
-								</span>
-							</span>
-						</li>
-					))}
-				</ol>
-			</CardContent>
-		</Card>
 	);
 }
 
@@ -594,7 +533,7 @@ export function Home() {
 					<>
 						{data.drafts.length > 0 && <Drafts drafts={data.drafts} />}
 						{data.changed.length > 0 && <Changed changed={data.changed} />}
-						<Setup />
+						<SetupCard />
 					</>
 				}
 			/>
@@ -609,7 +548,7 @@ export function Home() {
 					<Recent />
 				</>
 			}
-			right={<Setup />}
+			right={<SetupCard />}
 		/>
 	);
 }

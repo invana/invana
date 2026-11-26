@@ -62,6 +62,7 @@ import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
 import { GraphSwitcher } from "./GraphSwitcher";
 import { PlaceReporter } from "./placeQueries";
+import { SetupChip } from "./Setup";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
 import { UserMenu, useAccountNavItem } from "./UserMenu";
 
@@ -254,6 +255,7 @@ function Frame({
 							<span className="flex items-center gap-2">
 								<ProductMenu title="Invana" groups={products} />
 								<GraphSwitcher />
+								<SetupChip />
 							</span>
 						}
 						crumbs={crumbs}

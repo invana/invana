@@ -9,9 +9,12 @@ from fastapi import APIRouter, Response, status
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
+from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.home.home import HomeOut, home
 from invana.backend.home.places import PlaceIn, PlaceOut, get_place, put_place
+from invana.backend.home.setup import SetupOut, me_setup, setup_for
+from invana.backend.ontology.scope.access import usable_world_ids
 
 router = APIRouter(tags=["home"])
 
@@ -36,3 +39,20 @@ async def me_home(principal: CurrentPrincipal, database: DatabaseDep) -> HomeOut
     """Everything Home shows the caller."""
     async with database.session() as session:
         return await home(session, principal)
+
+
+@router.get("/api/me/setup")
+async def me_setup_route(principal: CurrentPrincipal, database: DatabaseDep) -> SetupOut:
+    """How far the caller's Graph is along its four first steps; all undone, with no Graph, when there is none."""
+    async with database.session() as session:
+        return await me_setup(session, principal)
+
+
+@router.get("/api/graphs/{graph}/setup")
+async def graph_setup(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> SetupOut:
+    """How far one Graph is along its four first steps."""
+    async with database.session() as session:
+        found = await get_graph(session, graph)
+        if (usable := await usable_world_ids(session, found, principal)) is not None and not usable:
+            raise NotFound(f"No Graph named {graph!r}.")
+        return await setup_for(session, found)

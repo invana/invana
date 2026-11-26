@@ -2424,6 +2424,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/me/setup": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Me Setup Route
+		 * @description How far the caller's Graph is along its four first steps; all undone, with no Graph, when there is none.
+		 */
+		get: operations["me_setup_route_api_me_setup_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/setup": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Graph Setup
+		 * @description How far one Graph is along its four first steps.
+		 */
+		get: operations["graph_setup_api_graphs__graph__setup_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5614,6 +5654,35 @@ export interface components {
 			 * Format: date-time
 			 */
 			updated_at: string;
+		};
+		/**
+		 * SetupOut
+		 * @description A Graph's four steps.
+		 */
+		SetupOut: {
+			/** Graph */
+			graph: string | null;
+			/** Done */
+			done: number;
+			/** Total */
+			total: number;
+			/** Steps */
+			steps: components["schemas"]["SetupStep"][];
+		};
+		/**
+		 * SetupStep
+		 * @description One step and whether its fact holds.
+		 */
+		SetupStep: {
+			/**
+			 * Key
+			 * @enum {string}
+			 */
+			key: "connect" | "model" | "publish" | "board";
+			/** Done */
+			done: boolean;
+			/** At */
+			at: string | null;
 		};
 		/**
 		 * ShapeStats
@@ -11591,6 +11660,57 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["HomeOut"];
+				};
+			};
+		};
+	};
+	me_setup_route_api_me_setup_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SetupOut"];
+				};
+			};
+		};
+	};
+	graph_setup_api_graphs__graph__setup_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SetupOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};

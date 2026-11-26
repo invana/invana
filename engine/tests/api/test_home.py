@@ -107,3 +107,26 @@ def test_a_bad_place_is_refused_and_a_deleted_board_reads_as_explore(
         ]
         assert client.get(f"{graph}/place", headers=analyst).json() is None
         assert (place["section"], place["board"], place["label"]) == ("explore", None, "Explore")
+
+
+def test_setup_reads_what_exists_and_counts_a_board_last(client: TestClient, admin: dict[str, str]) -> None:
+    none = client.get("/api/me/setup", headers=admin).json()
+    for graph in _stitched(client, admin, "neo4j"):
+        before = client.get(f"{graph}/setup", headers=admin).json()
+        mine = client.get("/api/me/setup", headers=admin).json()
+        client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=admin)
+        after = client.get(f"{graph}/setup", headers=admin).json()
+        missing = client.get("/api/graphs/nope/setup", headers=admin)
+
+        assert (none["graph"], none["done"], none["total"]) == (None, 0, 4)
+        assert not any(step["done"] for step in none["steps"])
+        assert [(s["key"], s["done"]) for s in before["steps"]] == [
+            ("connect", True),
+            ("model", True),
+            ("publish", True),
+            ("board", False),
+        ]
+        assert (before["done"], before["steps"][3]["at"]) == (3, None)
+        assert mine["graph"] == graph.rsplit("/", 1)[-1] and mine["done"] == 3
+        assert (after["done"], after["total"]) == (4, 4) and after["steps"][3]["at"] is not None
+        assert missing.status_code == 404

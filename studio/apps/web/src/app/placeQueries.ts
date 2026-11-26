@@ -5,6 +5,7 @@
  * | Export | Does |
  * |---|---|
  * | `useHome` | `GET /api/me/home` |
+ * | `useSetup` | `GET /api/me/setup`: the four first steps of the caller's Graph |
  * | `useOpenGraph` | opens a Graph at `GET …/place`, Explore when none or the read fails |
  * | `PlaceReporter` | puts the place of each Explore and Model page, 2 s after the last move, once per change; a refused put is dropped |
  */
@@ -17,11 +18,13 @@ import { type Place, placeFromPath, placePath } from "./place";
 import { api } from "./session";
 
 export type HomeInfo = components["schemas"]["HomeOut"];
+export type SetupInfo = components["schemas"]["SetupOut"];
 
 const REPORT_AFTER_MS = 2000;
 
 export const homeKeys = {
 	home: ["me", "home"] as const,
+	setup: ["me", "setup"] as const,
 	place: (graph: string) => ["graphs", graph, "place"] as const,
 };
 
@@ -32,6 +35,18 @@ export function useHome() {
 			const { data, error } = await api.GET("/api/me/home");
 			if (error !== undefined) throw error;
 			return data as HomeInfo;
+		},
+	});
+}
+
+export function useSetup() {
+	return useQuery({
+		queryKey: homeKeys.setup,
+		refetchOnMount: "always",
+		queryFn: async () => {
+			const { data, error } = await api.GET("/api/me/setup");
+			if (error !== undefined) throw error;
+			return data as SetupInfo;
 		},
 	});
 }

@@ -8775,6 +8775,77 @@
 					}
 				]
 			}
+		},
+		"/api/me/setup": {
+			"get": {
+				"tags": ["home"],
+				"summary": "Me Setup Route",
+				"description": "How far the caller's Graph is along its four first steps; all undone, with no Graph, when there is none.",
+				"operationId": "me_setup_route_api_me_setup_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SetupOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/graphs/{graph}/setup": {
+			"get": {
+				"tags": ["home"],
+				"summary": "Graph Setup",
+				"description": "How far one Graph is along its four first steps.",
+				"operationId": "graph_setup_api_graphs__graph__setup_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SetupOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -15673,6 +15744,69 @@
 				],
 				"title": "SessionOut",
 				"description": "A session, as its person lists it."
+			},
+			"SetupOut": {
+				"properties": {
+					"graph": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph"
+					},
+					"done": {
+						"type": "integer",
+						"title": "Done"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/SetupStep"
+						},
+						"type": "array",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "done", "total", "steps"],
+				"title": "SetupOut",
+				"description": "A Graph's four steps."
+			},
+			"SetupStep": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"enum": ["connect", "model", "publish", "board"],
+						"title": "Key"
+					},
+					"done": {
+						"type": "boolean",
+						"title": "Done"
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["key", "done", "at"],
+				"title": "SetupStep",
+				"description": "One step and whether its fact holds."
 			},
 			"ShapeStats": {
 				"properties": {

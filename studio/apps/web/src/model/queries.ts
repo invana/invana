@@ -108,6 +108,7 @@ export function useCreateGraph() {
 		onSuccess: () => {
 			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
 			void queries.invalidateQueries({ queryKey: ["connections"] }); // the connection is no longer free
+			void queries.invalidateQueries({ queryKey: ["me", "setup"] });
 		},
 	});
 }
