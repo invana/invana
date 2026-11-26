@@ -1,19 +1,25 @@
 /**
- * Home: where a signed-in user starts. The start rows on the left, then the
- * Graphs they may open; the Setup card beside them (stacked on a narrow screen).
+ * Home: where a signed-in user starts. Everything on it is `GET /api/me/home`
+ * or the Graphs list; Studio formats it and counts nothing.
+ *
+ * | Who | Left | Right |
+ * |---|---|---|
+ * | first login (`returning` false) | the start rows, then every Graph under Recent | the Setup card |
+ * | a returning user | Continue (the one primary action), the start rows, Recent Graphs (each opening in its place, with its reachability), Recent boards | Open drafts, What changed since you left, the Setup card |
  *
  * | Start row | Who sees it | Does |
  * |---|---|---|
- * | Connect a database | admins | opens Settings › Connections › new |
+ * | Connect a database | admins, on first login | opens Settings › Connections › new |
  * | New Graph | admins | opens the New Graph modal (`?new-graph`) |
- * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it in Explore |
- * | Import a model | modellers and admins; disabled with no Graphs | opens New model on a file, in the Graph picked (asked only when there are several) |
+ * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it where the reader last was, or in Explore |
+ * | Import a model | modellers and admins, on first login; disabled with no Graphs | opens New model on a file, in the Graph picked (asked only when there are several) |
  *
- * Recent lists the Graphs by name and database, each opening in Explore. The
- * Setup card names the four steps; how far along they are is the engine's to
+ * The Setup card names the four steps; how far along they are is the engine's to
  * say, and Studio shows none until it does.
  */
 import {
+	Badge,
+	Button,
 	Card,
 	CardContent,
 	CardDescription,
@@ -23,31 +29,45 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
+	Eyebrow,
 	Item,
 	ItemContent,
 	ItemDescription,
 	ItemGroup,
 	ItemMedia,
 	ItemTitle,
+	StatusDot,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useAuth, useRole } from "@invana-studio/auth";
 import {
+	ArrowRight,
+	Check,
+	Compass,
 	Database,
+	FileDiff,
 	Folder,
 	Hexagon,
 	Layers,
+	LayoutDashboard,
 	type LucideIcon,
 	Plug,
 	Plus,
+	RefreshCw,
+	Upload,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
+import { counted } from "@/graphdata/format";
 import { useNewGraphRoute } from "@/model/NewGraphDialog";
 import { NewModelDialog } from "@/model/NewModelDialog";
+import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
 import { useSettingsRoute } from "@/settings/route";
+import { ago } from "./ago";
+import { placePath } from "./place";
+import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
 
 /** The four Setup steps, in order: a title and why it matters. */
 const STEPS = [
@@ -79,8 +99,19 @@ const STEPS = [
 
 type GraphChoice = { name: string; connection_kind: string };
 
-function SectionTitle({ children }: { children: ReactNode }) {
-	return <h2 className="mb-2 font-semibold text-base">{children}</h2>;
+function SectionTitle({
+	children,
+	aside,
+}: {
+	children: ReactNode;
+	aside?: ReactNode;
+}) {
+	return (
+		<div className="mb-2 flex items-baseline gap-2">
+			<h2 className="font-semibold text-base">{children}</h2>
+			{aside && <span className="text-muted-foreground text-sm">{aside}</span>}
+		</div>
+	);
 }
 
 /** One start row: an icon, what it does and a muted line under it. A button, so a menu can open from it. */
@@ -136,9 +167,10 @@ function GraphMenu({
 	);
 }
 
-function Start() {
+/** The start rows; a returning user sees New Graph and Open a Graph only. */
+function Start({ returning = false }: { returning?: boolean }) {
 	const { isAdmin, canModel } = useRole();
-	const navigate = useNavigate();
+	const openGraph = useOpenGraph();
 	const settings = useSettingsRoute();
 	const newGraph = useNewGraphRoute();
 	const graphs = useGraphs();
@@ -174,7 +206,7 @@ function Start() {
 		<section>
 			<SectionTitle>Start</SectionTitle>
 			<ItemGroup>
-				{isAdmin && (
+				{isAdmin && !returning && (
 					<StartRow
 						icon={Plug}
 						label="Connect a database"
@@ -191,16 +223,14 @@ function Start() {
 					/>
 				)}
 				{list.length > 0 ? (
-					<GraphMenu
-						graphs={list}
-						onPick={(g) => navigate(explorePaths.home(g))}
-					>
+					<GraphMenu graphs={list} onPick={(g) => void openGraph(g)}>
 						{open}
 					</GraphMenu>
 				) : (
 					open
 				)}
 				{canModel &&
+					!returning &&
 					(list.length > 1 ? (
 						<GraphMenu graphs={list} onPick={setImportInto}>
 							{importRow}
@@ -292,29 +322,294 @@ function Setup() {
 	);
 }
 
-export function Home() {
-	const { user } = useAuth();
+type HomeGraph = HomeInfo["graphs"][number];
+
+const worldName = (w: { id: string | null; name: string }) =>
+	w.id === null ? "Default" : w.name;
+
+/** Where the reader was last: the one primary action. */
+function Continue({ at }: { at: NonNullable<HomeInfo["continue"]> }) {
+	const navigate = useNavigate();
+	const { graph, place } = at;
+	return (
+		<Card className="border-primary">
+			<CardContent className="flex items-center gap-4">
+				<span
+					aria-hidden="true"
+					className="flex size-11 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"
+				>
+					<Compass className="size-5" />
+				</span>
+				<span className="flex min-w-0 grow flex-col gap-0.5">
+					<Eyebrow>Continue where you left off</Eyebrow>
+					<span className="truncate font-semibold text-base">
+						{place.label}
+					</span>
+					<span className="text-muted-foreground text-sm">
+						{graph} · World {worldName(place.world)} · {ago(place.visited_at)}
+					</span>
+				</span>
+				<Button onClick={() => navigate(placePath(graph, place))}>
+					Continue
+					<ArrowRight />
+				</Button>
+			</CardContent>
+		</Card>
+	);
+}
+
+/** The database's last check; nothing when it was never checked. */
+function Reach({ reachable }: { reachable: boolean | null }) {
+	if (reachable === null) return null;
+	return (
+		<span
+			className={`inline-flex items-center gap-1 text-sm ${reachable ? "text-primary" : "text-warning"}`}
+		>
+			<StatusDot tone={reachable ? "success" : "warning"} />
+			{reachable ? "Connected" : "Can’t reach the database"}
+		</span>
+	);
+}
+
+function RecentGraph({ g }: { g: HomeGraph }) {
+	return (
+		<Item asChild size="sm" className="px-2">
+			<Link to={placePath(g.name, g.place)}>
+				<ItemMedia variant="icon">
+					<Database />
+				</ItemMedia>
+				<ItemContent className="min-w-0 gap-0">
+					<span className="flex items-center gap-2">
+						<ItemTitle className="font-semibold">{g.name}</ItemTitle>
+						<span className="text-muted-foreground text-sm">
+							{g.connection_kind}
+						</span>
+						<Reach reachable={g.reachable} />
+					</span>
+					<ItemDescription className="truncate text-sm">
+						Opens in {g.place.label}
+					</ItemDescription>
+					{g.reachable === false && (
+						<span className="text-sm text-warning">
+							{g.last_read_at ? `Last read ${ago(g.last_read_at)}. ` : ""}
+							Check the connection in Settings › Connections.
+						</span>
+					)}
+				</ItemContent>
+				<span className="whitespace-nowrap text-muted-foreground text-sm">
+					{ago(g.place.visited_at)}
+				</span>
+			</Link>
+		</Item>
+	);
+}
+
+function RecentGraphs({ graphs }: { graphs: HomeGraph[] }) {
+	return (
+		<section>
+			<SectionTitle aside="opens in the place you last used">
+				Recent Graphs
+			</SectionTitle>
+			<ItemGroup>
+				{graphs.map((g) => (
+					<RecentGraph key={g.name} g={g} />
+				))}
+			</ItemGroup>
+		</section>
+	);
+}
+
+function RecentBoards({ boards }: { boards: HomeInfo["boards"] }) {
+	return (
+		<section>
+			<SectionTitle>Recent boards</SectionTitle>
+			<ItemGroup>
+				{boards.map((b) => (
+					<Item key={b.id} asChild size="sm" className="px-2">
+						<Link
+							to={explorePaths.board(
+								b.graph,
+								b.id,
+								b.world.id === null ? undefined : b.world.name,
+							)}
+						>
+							<ItemMedia variant="icon">
+								<LayoutDashboard />
+							</ItemMedia>
+							<ItemContent className="min-w-0">
+								<ItemTitle className="truncate">{b.title}</ItemTitle>
+							</ItemContent>
+							<span className="whitespace-nowrap text-muted-foreground text-sm">
+								{b.graph} · {worldName(b.world)}
+							</span>
+							<span className="w-20 text-right text-muted-foreground text-sm">
+								{ago(b.read_at)}
+							</span>
+						</Link>
+					</Item>
+				))}
+			</ItemGroup>
+		</section>
+	);
+}
+
+function Drafts({ drafts }: { drafts: HomeInfo["drafts"] }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Open drafts</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<ItemGroup>
+					{drafts.map((d) => (
+						<Item
+							key={`${d.graph}/${d.model}`}
+							asChild
+							size="sm"
+							className="px-0"
+						>
+							<Link to={modelPaths.model(d.graph, d.model)}>
+								<ItemMedia variant="icon">
+									<FileDiff />
+								</ItemMedia>
+								<ItemContent className="gap-0">
+									<ItemTitle>
+										{d.model} · v{d.number} draft
+									</ItemTitle>
+									<ItemDescription className="text-sm">
+										{[
+											d.graph,
+											counted(d.changes, "change"),
+											d.edited_at && `edited ${ago(d.edited_at)}`,
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</ItemDescription>
+								</ItemContent>
+								<Badge variant="soft" tone="warning">
+									Draft
+								</Badge>
+							</Link>
+						</Item>
+					))}
+				</ItemGroup>
+			</CardContent>
+		</Card>
+	);
+}
+
+const CHANGE: Record<
+	HomeInfo["changed"][number]["kind"],
+	{ icon: LucideIcon; className: string }
+> = {
+	load: { icon: Check, className: "text-primary" },
+	stale_boards: { icon: RefreshCw, className: "text-warning" },
+	published: { icon: Upload, className: "text-info" },
+};
+
+function Changed({ changed }: { changed: HomeInfo["changed"] }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>What changed since you left</CardTitle>
+				<CardDescription>from the engine</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<ul className="flex flex-col divide-y">
+					{changed.map((c) => {
+						const { icon: Icon, className } = CHANGE[c.kind];
+						return (
+							<li
+								key={`${c.kind}/${c.graph}/${c.title}/${c.at}`}
+								className="flex items-start gap-2.5 py-1.5"
+							>
+								<Icon
+									aria-hidden="true"
+									className={`mt-0.5 size-4 shrink-0 ${className}`}
+								/>
+								<span className="flex min-w-0 flex-col">
+									<span>{c.title}</span>
+									<span className="text-muted-foreground text-sm">
+										{[c.graph, c.detail, ago(c.at)].filter(Boolean).join(" · ")}
+									</span>
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			</CardContent>
+		</Card>
+	);
+}
+
+function Page({
+	title,
+	lead,
+	left,
+	right,
+}: {
+	title: string;
+	lead: string;
+	left: ReactNode;
+	right: ReactNode;
+}) {
 	return (
 		<div className="flex h-full justify-center overflow-auto px-4 pt-14 pb-8 md:px-10">
 			<div className="flex w-full max-w-6xl flex-col gap-7">
 				<header className="flex flex-col gap-1.5">
 					<div className="flex items-center gap-2.5">
 						<Hexagon className="size-6 text-primary" aria-hidden="true" />
-						<h1 className="text-heading">Welcome, {user?.display_name}</h1>
+						<h1 className="text-heading">{title}</h1>
 					</div>
-					<p className="max-w-2xl text-muted-foreground">
-						Invana turns a graph database into a model that people and AI agents
-						can ask, and answers only from what the model allows.
-					</p>
+					<p className="max-w-2xl text-muted-foreground">{lead}</p>
 				</header>
 				<div className="grid items-start gap-7 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
-					<div className="flex flex-col gap-7">
-						<Start />
-						<Recent />
-					</div>
-					<Setup />
+					<div className="flex flex-col gap-7">{left}</div>
+					<div className="flex flex-col gap-5">{right}</div>
 				</div>
 			</div>
 		</div>
+	);
+}
+
+export function Home() {
+	const { user } = useAuth();
+	const home = useHome();
+	if (home.isPending) return null;
+	const data = home.data;
+	if (data?.returning)
+		return (
+			<Page
+				title={`Welcome back, ${user?.display_name}`}
+				lead="Pick up where you were. A Graph opens in the place you last used in it."
+				left={
+					<>
+						{data.continue && <Continue at={data.continue} />}
+						<Start returning />
+						{data.graphs.length > 0 && <RecentGraphs graphs={data.graphs} />}
+						{data.boards.length > 0 && <RecentBoards boards={data.boards} />}
+					</>
+				}
+				right={
+					<>
+						{data.drafts.length > 0 && <Drafts drafts={data.drafts} />}
+						{data.changed.length > 0 && <Changed changed={data.changed} />}
+						<Setup />
+					</>
+				}
+			/>
+		);
+	return (
+		<Page
+			title={`Welcome, ${user?.display_name}`}
+			lead="Invana turns a graph database into a model that people and AI agents can ask, and answers only from what the model allows."
+			left={
+				<>
+					<Start />
+					<Recent />
+				</>
+			}
+			right={<Setup />}
+		/>
 	);
 }

@@ -8,6 +8,8 @@
  * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
  *
+ * Inside a Graph it puts the reader's place as they move (`PlaceReporter`).
+ *
  * A route names its left columns and its place in the breadcrumb through its
  * `handle`; each column is a hook named for the kit component it feeds:
  *
@@ -59,6 +61,7 @@ import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
 import { GraphSwitcher } from "./GraphSwitcher";
+import { PlaceReporter } from "./placeQueries";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
 import { UserMenu, useAccountNavItem } from "./UserMenu";
 
@@ -338,6 +341,7 @@ export function Shell() {
 			/>
 			<SettingsModal />
 			<NewGraphDialog />
+			{graph && <PlaceReporter graph={graph} />}
 		</AssistantProvider>
 	);
 }

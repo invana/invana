@@ -22,6 +22,7 @@ import { useModelNavVertical, useModelTreeView } from "@/model/shell";
 import { TypePage } from "@/model/TypePage";
 import { WorldPage } from "@/model/WorldPage";
 import { Home } from "./Home";
+import { useGraphEntry } from "./placeQueries";
 import { Shell, type ShellHandle } from "./Shell";
 
 const model: ShellHandle = {
@@ -43,10 +44,12 @@ const explore: ShellHandle = {
 	treeView: useExploreTreeView,
 };
 
-/** A bare `/g/:graph` opens that Graph in Explore. */
+/** A bare `/g/:graph` opens that Graph where its reader last was, or in Explore. */
 function GraphIndex() {
 	const { graph = "" } = useParams();
-	return <Navigate to={explorePaths.home(graph)} replace />;
+	const entry = useGraphEntry(graph);
+	if (entry.isPending) return null;
+	return <Navigate to={entry.data ?? explorePaths.home(graph)} replace />;
 }
 
 export const router = createBrowserRouter([

@@ -3,18 +3,18 @@
  *
  * | Picker | Shows | Choosing |
  * |---|---|---|
- * | Graph | every Graph the caller may use, with its database; "No Graph" on Home; All Graphs · New Graph… (admins; the `?new-graph` modal) below | opens that Graph in the product the reader is in (Explore from Home) |
+ * | Graph | every Graph the caller may use, with its database and the place last used in it (Home's `graphs`); "No Graph" on Home; All Graphs · New Graph… (admins; the `?new-graph` modal) below | opens that Graph where the reader last was, or in Explore |
  * | World | the Worlds the caller may use in the open Graph; hidden outside a Graph | sets the page's `?world=` |
  */
 import { RichSelect } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import { Compass, Hexagon, House, Plus } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { explorePaths } from "@/explore/paths";
 import { DEFAULT_WORLD, useExploreWorld } from "@/explore/world";
 import { useNewGraphRoute } from "@/model/NewGraphDialog";
-import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
+import { ago } from "./ago";
+import { useHome, useOpenGraph } from "./placeQueries";
 
 const NONE = "";
 
@@ -44,14 +44,12 @@ function WorldPicker({ graph }: { graph: string }) {
 
 export function GraphSwitcher() {
 	const { graph = "" } = useParams();
-	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const graphs = useGraphs().data ?? [];
+	const been = new Map((useHome().data?.graphs ?? []).map((g) => [g.name, g]));
 	const { isAdmin } = useRole();
 	const newGraph = useNewGraphRoute();
-	const inModel = /^\/g\/[^/]+\/model/.test(pathname);
-	const open = (name: string) =>
-		navigate(inModel ? modelPaths.global(name) : explorePaths.home(name));
+	const open = useOpenGraph();
 	return (
 		<span className="flex items-center gap-1 text-sm font-normal">
 			<RichSelect
@@ -61,12 +59,27 @@ export function GraphSwitcher() {
 				triggerIcon={Hexagon}
 				value={graph}
 				placeholder="No Graph"
-				options={graphs.map((g) => ({
-					value: g.name,
-					label: g.name,
-					description: g.connection_kind,
-				}))}
-				onChange={(next) => open(next as string)}
+				options={graphs.map((g) => {
+					const last = been.get(g.name);
+					return {
+						value: g.name,
+						label: g.name,
+						description: last ? (
+							<>
+								{g.connection_kind} · {last.place.label}
+								{last.reachable === false && (
+									<span className="block text-warning">
+										Can’t reach the database
+									</span>
+								)}
+							</>
+						) : (
+							g.connection_kind
+						),
+						badge: last && ago(last.place.visited_at),
+					};
+				})}
+				onChange={(next) => void open(next as string)}
 				actions={[
 					{
 						id: "home",
