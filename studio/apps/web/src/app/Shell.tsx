@@ -60,6 +60,7 @@ import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
+import { FullscreenToggle } from "./FullscreenToggle";
 import { GraphSwitcher } from "./GraphSwitcher";
 import { PlaceReporter } from "./placeQueries";
 import { SetupChip } from "./Setup";
@@ -266,7 +267,8 @@ function Frame({
 						<CommandMenu />
 						{graph && <RunningButton graph={graph} />}
 						<AssistantButton />
-						<UserMenu />
+						{!nav && <UserMenu />}
+						<FullscreenToggle />
 					</div>
 				),
 			}}

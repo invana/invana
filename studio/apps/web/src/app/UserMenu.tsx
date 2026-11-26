@@ -3,7 +3,7 @@
  *
  * | Part | Where |
  * |---|---|
- * | `UserMenu` | the header's right end, a round initial |
+ * | `UserMenu` | the header's right end, a round initial, only where there is no views column (Home) |
  * | `useAccountNavItem` | the views column's foot, the name with the same menu |
  */
 
