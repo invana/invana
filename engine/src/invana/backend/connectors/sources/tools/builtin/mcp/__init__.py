@@ -1,1 +1,1 @@
-"""The built-in ``mcp-server`` connector kind: its manifest names ``McpConnector`` itself; needs ``invana[mcp]``."""
+"""The built-in ``mcp-server`` connector kind: its manifest names ``McpServerConnector``; needs ``invana[mcp]``."""

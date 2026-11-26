@@ -1,4 +1,4 @@
-"""``McpConnector``: a remote MCP server's tools, over streamable HTTP.
+"""``McpConnector``: a remote MCP server's tools, over streamable HTTP; ``McpServerConnector``: the built-in kind.
 
 Needs the ``mcp`` SDK. Invana is the client; it starts no server (no stdio). A
 session is opened for each read and closed after it, so nothing is held between
@@ -17,7 +17,11 @@ and a 401 renews it once and tries again. A connector without ``tokens`` is not
 signed in and is refused. A preset whose server takes a key sets ``oauth = False``
 and sends the key from its own ``auth_headers``. A tool's kind comes from the
 server's marks; its default roles from ``default_roles``: none for an arbitrary
-server, every role for a read tool when a preset sets ``trust_marks``. An HTTP
+server, every role for a read tool when a preset sets ``trust_marks``.
+
+``McpServerConnector`` is the built-in ``mcp-server`` kind: any server, signed in
+with OAuth or, with ``auth="key"``, with an API key it was given (a self-hosted
+server), sent as ``Authorization: Bearer``. An HTTP
 error status (a refused token) or a protocol error is ``SourceRefused``; no answer
 is ``SourceUnavailable``.
 """
@@ -25,14 +29,14 @@ is ``SourceUnavailable``.
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal, Self
 
 import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, TextContent, ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from invana.backend.access.roles import EVERYONE, NOBODY, Role
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
@@ -201,3 +205,32 @@ class McpConnector(ToolConnector):
         if not isinstance(result, CallToolResult):
             raise SourceRefused(f"{self.manifest.title} asked for input Invana cannot give ({type(result).__name__}).")
         return ToolResult(content=_content(result), is_error=result.is_error)
+
+
+class McpServerSettings(McpSettings):
+    """Any MCP server, and how it signs in: OAuth, or an API key it was given."""
+
+    auth: Literal["oauth", "key"] = Field(
+        default="oauth", title="Sign-in", description="oauth signs in below; key sends the API key."
+    )
+    api_key: SecretStr | None = Field(
+        default=None, title="API key", description="Sent as Authorization: Bearer; only with key."
+    )
+
+    @model_validator(mode="after")
+    def _key_given(self) -> Self:
+        if self.auth == "key" and not (self.api_key and self.api_key.get_secret_value()):
+            raise ValueError("an API key is required when Sign-in is key")
+        return self
+
+
+class McpServerConnector(McpConnector):
+    """The built-in ``mcp-server`` kind: any MCP server, signed in with OAuth or an API key."""
+
+    config: McpServerSettings
+
+    async def auth_headers(self) -> dict[str, str]:
+        """The API key as ``Authorization: Bearer`` with ``auth="key"``; else the OAuth access token."""
+        if self.config.api_key is not None and self.config.auth == "key":
+            return {"Authorization": f"Bearer {self.config.api_key.get_secret_value()}"}
+        return await super().auth_headers()

@@ -1,7 +1,8 @@
-"""The built-in ``mcp-server`` kind lists, marks and calls a real MCP server's tools with its OAuth token."""
+"""The built-in ``mcp-server`` kind lists, marks and calls a real MCP server's tools, signed in with OAuth or a key."""
 
 import asyncio
 
+import pydantic
 import pytest
 
 from invana.backend.access.roles import NOBODY
@@ -54,3 +55,19 @@ def test_not_signed_in_a_refused_token_an_absent_server_and_an_internal_address(
         asyncio.run(absent.tools())
     with pytest.raises(ValidationFailed, match="INVANA_EGRESS_ALLOW"):
         asyncio.run(internal.tools())
+
+
+def test_a_key_lists_the_tools_without_signing_in(mcp_server: McpTestServer) -> None:
+    assert mcp_server.approver is not None
+    connector = McpConnector.from_values({"url": mcp_server.url, "auth": "key", "api_key": mcp_server.approver.mint()})
+
+    assert {t.name for t in asyncio.run(connector.tools())} == {"find_flight", "cancel_flight"}
+
+
+def test_a_wrong_key_is_refused_and_key_without_one_is_invalid(mcp_server: McpTestServer) -> None:
+    wrong = McpConnector.from_values({"url": mcp_server.url, "auth": "key", "api_key": "wrong"})
+
+    with pytest.raises(SourceRefused, match="401"):  # a key is never renewed
+        asyncio.run(wrong.tools())
+    with pytest.raises(pydantic.ValidationError, match="API key is required"):
+        McpConnector.from_values({"url": mcp_server.url, "auth": "key"})

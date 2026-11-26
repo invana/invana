@@ -6,8 +6,8 @@
  * when changing a connection a blank one keeps the stored secret. Check checks
  * the settings without saving them; after a failed check, Save becomes "Save
  * anyway", since a source can be down while it is being set up. A kind that
- * signs in with OAuth shows the sign-in panel; unsaved settings are checked and
- * saved with the sign-in it finished.
+ * signs in with OAuth shows the sign-in panel, unless its `auth` setting is
+ * `key`; unsaved settings are checked and saved with the sign-in it finished.
  *
  * The form is at most 40rem wide, each field with its description under it, in
  * two columns, with Name and the connector's address field across both; on a
@@ -201,6 +201,7 @@ function Fields({
 				.map((f) => [f.name, values[f.name] === "" ? null : values[f.name]]),
 		);
 	const blankSecrets = fields.some((f) => f.secret && values[f.name] === "");
+	const oauth = connector.oauth && values.auth !== "key";
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
@@ -217,7 +218,7 @@ function Fields({
 	};
 	const test = () =>
 		check.mutate(
-			connection && (blankSecrets || connector.oauth)
+			connection && (blankSecrets || oauth)
 				? { id: connection.id }
 				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
@@ -300,7 +301,7 @@ function Fields({
 				})}
 			</FieldGroup>
 
-			{connector.oauth && (
+			{oauth && (
 				<SignInPanel
 					kind={connector.kind}
 					url={values.url ?? ""}

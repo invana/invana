@@ -15,4 +15,4 @@ links:
       url: https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization
 address: url
 capabilities: [check, tools, call]
-connector: invana.backend.connectors.sources.tools.mcp:McpConnector
+connector: invana.backend.connectors.sources.tools.mcp:McpServerConnector
