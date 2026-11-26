@@ -6,7 +6,7 @@
  * |---|---|---|
  * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) and Settings at its foot |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds, under `ModelTreeHeader` |
- * | `ModelTreeHeader` | the tree's `header` | the Graph picker and the view's + (New model, New World, New guardrail, Upload a file) |
+ * | `ModelTreeHeader` | the tree's `header` | the view's + (New model, New World, New guardrail, Upload a file) |
  *
  * | View | Tree |
  * |---|---|
@@ -25,7 +25,6 @@ import {
 	ButtonWithTooltip,
 	type ExpandedKeys,
 	type NavVerticalProps,
-	RichSelect,
 	type TreeItem,
 	type TreeViewProps,
 } from "@invana/ui";
@@ -38,7 +37,6 @@ import {
 	Compass,
 	Database,
 	Gauge,
-	Hexagon,
 	KeyRound,
 	ListTree,
 	Lock,
@@ -68,7 +66,6 @@ import {
 	useDrift,
 	useGlobalModel,
 	useGraph,
-	useGraphs,
 	useGuardrails,
 	useWorlds,
 } from "./queries";
@@ -207,13 +204,12 @@ export function useModelNavVertical(): NavVerticalProps {
 	};
 }
 
-/** The tree column's top: the Graph picker, and the open view's + when the reader may use it. */
+/** The tree column's top: the open view's + when the reader may use it. */
 export function ModelTreeHeader() {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const { isAdmin, canModel } = useRole();
-	const graphs = useGraphs().data ?? [];
 	const view = viewOf(pathname, graph);
 	const [open, setOpen] = useState(false);
 
@@ -232,26 +228,6 @@ export function ModelTreeHeader() {
 
 	return (
 		<div className="flex items-center gap-1.5 px-2 pt-2">
-			<RichSelect
-				label="Graph"
-				triggerAriaLabel="Graph"
-				triggerIcon={Hexagon}
-				className="min-w-0 flex-1"
-				value={graph}
-				options={graphs.map((g) => ({
-					value: g.name,
-					label: g.name,
-					description: g.connection_kind,
-				}))}
-				onChange={(next) => navigate(modelPaths.global(next as string))}
-				actions={[
-					{
-						id: "all",
-						label: "All graphs",
-						onSelect: () => navigate(modelPaths.graphs),
-					},
-				]}
-			/>
 			{action?.may && (
 				<ButtonWithTooltip
 					tooltip={action.label}

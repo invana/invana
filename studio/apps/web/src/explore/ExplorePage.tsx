@@ -77,7 +77,7 @@ import {
 	toKitBoard,
 	worldLabel,
 } from "./toKit";
-import { useExploreWorld } from "./tree";
+import { useExploreWorld } from "./world";
 
 const ICONS = {
 	refresh: RefreshCw,

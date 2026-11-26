@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | the product menu and the breadcrumb; ⌘K, loads running, the Assistant, the account |
+ * | header | the product menu, the Graph and World pickers and the breadcrumb; ⌘K, loads running, the Assistant, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -57,6 +57,7 @@ import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { CommandMenu } from "./CommandMenu";
+import { GraphSwitcher } from "./GraphSwitcher";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
 import { UserMenu, useAccountNavItem } from "./UserMenu";
 
@@ -223,7 +224,12 @@ function Frame({
 				className: "!h-10 px-2",
 				left: (
 					<HeaderTrail
-						brand={<ProductMenu title="Invana" groups={products} />}
+						brand={
+							<span className="flex items-center gap-2">
+								<ProductMenu title="Invana" groups={products} />
+								<GraphSwitcher />
+							</span>
+						}
 						crumbs={crumbs}
 					/>
 				),
