@@ -4,9 +4,15 @@
  * may not see falls back to the first one they may.
  */
 
-import { NavDialog, type NavDialogGroup } from "@invana/ui";
+import { Button, NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth, useRole } from "@invana-studio/auth";
-import { Database, HardDrive, Palette, ShieldCheck } from "lucide-react";
+import {
+	Database,
+	HardDrive,
+	LogOut,
+	Palette,
+	ShieldCheck,
+} from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { AppearanceSection } from "./AppearanceSection";
@@ -14,7 +20,7 @@ import { useSettingsRoute } from "./route";
 import { StorageSection } from "./StorageSection";
 
 export function SettingsModal() {
-	const { user } = useAuth();
+	const { user, signOut } = useAuth();
 	const { isAdmin } = useRole();
 	const settings = useSettingsRoute();
 	if (!user) return null;
@@ -46,6 +52,17 @@ export function SettingsModal() {
 			groups={groups}
 			activeKey={section}
 			onSelect={settings.go}
+			leftNavFooter={
+				<Button
+					variant="ghost"
+					size="sm"
+					className="w-full justify-start"
+					onClick={() => void signOut()}
+				>
+					<LogOut />
+					Sign out
+				</Button>
+			}
 		>
 			{section === "appearance" && <AppearanceSection />}
 			{section === "connections" && (
