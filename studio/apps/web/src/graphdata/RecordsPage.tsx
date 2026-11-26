@@ -13,15 +13,7 @@
 import { Checkbox, Input } from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { type ColumnDef, DataTable } from "@invana/tables";
-import {
-	Badge,
-	Button,
-	EmptyState,
-	RichSelect,
-	SearchInput,
-	Spinner,
-} from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { Badge, Button, EmptyState, RichSelect, SearchInput } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import {
 	ChevronLeft,
@@ -34,7 +26,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
 import { hueOf } from "@/model/board";
+import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
 import { AddDialog } from "./AddDialog";
@@ -92,9 +87,15 @@ export function RecordsIndex() {
 			/>
 		);
 	return (
-		<div className="p-6">
+		<div className="flex flex-col gap-4 p-6">
+			<PageTitle title="Records" />
 			{counts.isPending ? (
-				<Spinner />
+				<Loading />
+			) : counts.isError ? (
+				<ErrorAlert
+					error={counts.error}
+					onRetry={() => void counts.refetch()}
+				/>
 			) : (
 				<EmptyState
 					title="No node types yet"
@@ -108,7 +109,8 @@ export function RecordsIndex() {
 export function RecordsPage() {
 	const { graph = "", model = "", type = "" } = useParams();
 	const { canModel } = useRole();
-	const info = useModel(graph, model).data;
+	const modelQuery = useModel(graph, model);
+	const info = modelQuery.data;
 	const shape = info?.active_version?.node_types.find((t) => t.name === type);
 	const [params, setParams] = useSearchParams();
 	const { q, where, byAssistant } = recordFilters(params);
@@ -222,34 +224,67 @@ export function RecordsPage() {
 		},
 	];
 
+	if (modelQuery.isPending) return <Loading />;
+	if (modelQuery.isError)
+		return isNotFound(modelQuery.error) ? (
+			<NotFound
+				thing="Model"
+				backTo={modelPaths.records(graph)}
+				backLabel="Records"
+			/>
+		) : (
+			<div className="p-6">
+				<ErrorAlert
+					error={modelQuery.error}
+					onRetry={() => void modelQuery.refetch()}
+				/>
+			</div>
+		);
+	if (!shape)
+		return (
+			<NotFound
+				thing="Type"
+				backTo={modelPaths.records(graph)}
+				backLabel="Records"
+			/>
+		);
+	const mayLoad = canModel;
+	const askModeller = (to: string) =>
+		mayLoad ? undefined : String(askA("modeller", to));
+
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-auto p-6">
-			<div className="flex flex-wrap items-center gap-2.5">
-				<span
-					aria-hidden
-					className="size-3 rounded-full"
-					style={{ background: dataVar(hueOf(model)) }}
-				/>
-				<h1 className="font-semibold text-xl">{type}</h1>
-				<Badge variant="outline">
-					{model}
-					{info?.active ? ` v${info.active}` : ""}
-				</Badge>
-				{shape && (
-					<span className="text-muted-foreground text-sm">
-						{shape.description ? `${shape.description} · ` : ""}key {key?.name}{" "}
-						· {properties.length} properties
+			<PageTitle
+				title={
+					<span className="flex items-center gap-2.5">
+						<span
+							aria-hidden
+							className="size-3 shrink-0 rounded-full"
+							style={{ background: dataVar(hueOf(model)) }}
+						/>
+						{type}
 					</span>
-				)}
-				<span className="grow" />
-				<Link className="text-sm" to={modelPaths.model(graph, model)}>
-					The type in Model
-				</Link>
-				{canModel && (
+				}
+				lead={[
+					`${model}${info?.active ? ` v${info.active}` : ""}`,
+					shape.description,
+					`key ${key?.name} · ${count(properties.length, "property", "properties")}`,
+					data
+						? `${data.total.toLocaleString()} ${type} records in the default World, counted by the engine at ${when(data.counted_at)}`
+						: null,
+				]
+					.filter(Boolean)
+					.join(" · ")}
+				actions={
 					<>
+						<Link className="text-sm" to={modelPaths.model(graph, model)}>
+							The type in Model
+						</Link>
 						<Button
 							size="sm"
 							variant="outline"
+							disabled={!mayLoad}
+							title={askModeller("add records")}
 							onClick={() => setAddingRecords(true)}
 						>
 							<Pencil /> Add by hand
@@ -257,13 +292,15 @@ export function RecordsPage() {
 						<Button
 							size="sm"
 							variant="outline"
+							disabled={!mayLoad}
+							title={askModeller("load a file")}
 							onClick={() => setUploading(true)}
 						>
 							<Upload /> Load into {type}
 						</Button>
 					</>
-				)}
-			</div>
+				}
+			/>
 
 			<div className="flex flex-wrap items-center gap-2">
 				<div className="w-72">
@@ -337,26 +374,27 @@ export function RecordsPage() {
 				<span className="grow" />
 				{data && (
 					<span className="text-muted-foreground text-sm">
-						{data.records.length.toLocaleString()} of{" "}
-						{data.total.toLocaleString()} {type} records · in key order ·
-						counted by the engine at {when(data.counted_at)}
+						{data.records.length.toLocaleString()} shown · in key order
 					</span>
 				)}
 			</div>
 
 			{records.isError && (
-				<p role="alert" className="text-destructive">
-					{problemMessage(records.error)}
-				</p>
+				<ErrorAlert
+					error={records.error}
+					onRetry={() => void records.refetch()}
+				/>
 			)}
-			{records.isPending && <Spinner />}
+			{records.isPending && <Loading />}
 			{data && data.records.length === 0 && (
 				<EmptyState
 					title={`No ${type} records${q || where.length ? " match" : " yet"}`}
 					description={
 						q || where.length
 							? "Clear the search or a filter."
-							: `Load a file into ${type} and they show here.`
+							: canModel
+								? `Load a file into ${type} and they show here.`
+								: askA("modeller", `load a file into ${type}`)
 					}
 				/>
 			)}

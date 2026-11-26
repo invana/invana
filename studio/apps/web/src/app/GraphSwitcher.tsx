@@ -8,7 +8,7 @@
  */
 import { RichSelect } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
-import { Compass, Hexagon, House, Plus } from "lucide-react";
+import { Compass, Database, House, Plus } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { DEFAULT_WORLD, useExploreWorld } from "@/explore/world";
 import { useNewGraphRoute } from "@/model/NewGraphDialog";
@@ -22,6 +22,7 @@ function WorldPicker({ graph }: { graph: string }) {
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const { world, usable } = useExploreWorld(graph);
+	if (!usable.length) return null;
 	return (
 		<RichSelect
 			appearance="inline"
@@ -30,7 +31,7 @@ function WorldPicker({ graph }: { graph: string }) {
 			triggerIcon={Compass}
 			value={world ?? NONE}
 			placeholder="No World"
-			disabled={!usable.length}
+			triggerClassName="h-control-sm font-semibold"
 			options={usable.map((w) => ({
 				value: w,
 				label: w === DEFAULT_WORLD ? "Default" : w,
@@ -50,15 +51,28 @@ export function GraphSwitcher() {
 	const { canModel } = useRole();
 	const newGraph = useNewGraphRoute();
 	const open = useOpenGraph();
+	const kinds = new Map(graphs.map((g) => [g.name, g.connection_kind]));
 	return (
-		<span className="flex items-center gap-1 text-sm font-normal">
+		<span className="flex items-center gap-1 text-base font-normal">
 			<RichSelect
 				appearance="inline"
 				label="Graph"
 				triggerAriaLabel="Graph"
-				triggerIcon={Hexagon}
+				triggerIcon={Database}
+				triggerClassName="h-control-sm"
 				value={graph}
-				placeholder="No Graph"
+				renderValue={([picked]) =>
+					picked ? (
+						<>
+							<span className="font-semibold">{picked.label}</span>
+							<span className="text-muted-foreground text-sm">
+								{kinds.get(graph)}
+							</span>
+						</>
+					) : (
+						<span className="font-semibold text-warning">No Graph</span>
+					)
+				}
 				options={graphs.map((g) => {
 					const last = been.get(g.name);
 					return {

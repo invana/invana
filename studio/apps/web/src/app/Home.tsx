@@ -28,6 +28,7 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
+	EmptyState,
 	Eyebrow,
 	Item,
 	ItemContent,
@@ -37,7 +38,6 @@ import {
 	ItemTitle,
 	StatusDot,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useAuth, useRole } from "@invana-studio/auth";
 import {
 	ArrowRight,
@@ -46,7 +46,6 @@ import {
 	Database,
 	FileDiff,
 	Folder,
-	Hexagon,
 	Layers,
 	LayoutDashboard,
 	type LucideIcon,
@@ -67,9 +66,11 @@ import { NewModelDialog } from "@/model/NewModelDialog";
 import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
 import { ago } from "./ago";
+import { PageTitle } from "./PageTitle";
 import { placePath } from "./place";
 import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
 import { SetupCard } from "./Setup";
+import { askA, ErrorAlert, Loading } from "./states";
 
 type GraphChoice = { name: string; connection_kind: string };
 
@@ -155,7 +156,9 @@ function Start({ returning = false }: { returning?: boolean }) {
 		<StartRow
 			icon={Folder}
 			label="Open a Graph"
-			hint={none ? "No Graphs yet" : "Everything you may use in this install"}
+			hint={
+				none ? "Create a Graph first" : "Everything you may use in this install"
+			}
 			disabled={list.length === 0}
 		/>
 	);
@@ -223,21 +226,40 @@ function Start({ returning = false }: { returning?: boolean }) {
 	);
 }
 
+/** The one empty state for "no Graph to open", wherever Home has none. */
+function NoGraphs() {
+	const { canModel } = useRole();
+	const newGraph = useNewGraphRoute();
+	return (
+		<EmptyState
+			title="No Graphs yet"
+			description={
+				canModel
+					? "A Graph is a graph database with a model over it. The ones you open, and their boards, will be here."
+					: askA("modeller or an admin", "create a Graph")
+			}
+			actions={
+				canModel ? (
+					<Button onClick={newGraph.go}>
+						<Plus />
+						New Graph
+					</Button>
+				) : undefined
+			}
+		/>
+	);
+}
+
 function Recent() {
 	const graphs = useGraphs();
 	return (
 		<section>
 			<SectionTitle>Recent</SectionTitle>
+			{graphs.isPending && <Loading />}
 			{graphs.isError && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(graphs.error)}
-				</p>
+				<ErrorAlert error={graphs.error} title="Graphs didn't load" />
 			)}
-			{graphs.isSuccess && graphs.data.length === 0 && (
-				<p className="rounded-md border border-dashed p-4 text-muted-foreground">
-					No Graphs yet. The ones you open, and their boards, will be here.
-				</p>
-			)}
+			{graphs.isSuccess && graphs.data.length === 0 && <NoGraphs />}
 			{graphs.isSuccess && graphs.data.length > 0 && (
 				<ItemGroup>
 					{graphs.data.map((g) => (
@@ -495,13 +517,7 @@ function Page({
 	return (
 		<div className="flex h-full justify-center overflow-auto px-4 pt-14 pb-8 md:px-10">
 			<div className="flex w-full max-w-6xl flex-col gap-7">
-				<header className="flex flex-col gap-1.5">
-					<div className="flex items-center gap-2.5">
-						<Hexagon className="size-6 text-primary" aria-hidden="true" />
-						<h1 className="text-heading">{title}</h1>
-					</div>
-					<p className="max-w-2xl text-muted-foreground">{lead}</p>
-				</header>
+				<PageTitle title={title} lead={lead} />
 				<div className="grid items-start gap-7 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
 					<div className="flex flex-col gap-7">{left}</div>
 					<div className="flex flex-col gap-5">{right}</div>
@@ -514,7 +530,18 @@ function Page({
 export function Home() {
 	const { user } = useAuth();
 	const home = useHome();
-	if (home.isPending) return null;
+	const graphs = useGraphs();
+	if (home.isPending) return <Loading />;
+	if (home.isError)
+		return (
+			<div className="p-6">
+				<ErrorAlert
+					error={home.error}
+					title="Home didn't load"
+					onRetry={() => void home.refetch()}
+				/>
+			</div>
+		);
 	const data = home.data;
 	if (data?.returning)
 		return (
@@ -525,6 +552,7 @@ export function Home() {
 					<>
 						{data.continue && <Continue at={data.continue} />}
 						<Start returning />
+						{graphs.isSuccess && graphs.data.length === 0 && <NoGraphs />}
 						{data.graphs.length > 0 && <RecentGraphs graphs={data.graphs} />}
 						{data.boards.length > 0 && <RecentBoards boards={data.boards} />}
 					</>

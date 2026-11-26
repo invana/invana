@@ -11,7 +11,6 @@ import {
 	EmptyState,
 	MetricGrid,
 	MetricTile,
-	Spinner,
 	StatusDot,
 	Table,
 	TableBody,
@@ -20,11 +19,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { ChevronRight, Download, Pencil, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading } from "@/app/states";
 import { modelPaths } from "@/model/paths";
 import { AddDialog } from "./AddDialog";
 import { when } from "./format";
@@ -32,6 +32,7 @@ import {
 	download,
 	type LoadState,
 	type LoadView,
+	useLoadCounts,
 	useLoads,
 	useLoadsSummary,
 } from "./queries";
@@ -68,49 +69,59 @@ export function LoadStateText({ load }: { load: LoadView }) {
 
 export function LoadsPage() {
 	const { graph = "" } = useParams();
-	const [search, setSearch] = useSearchParams();
+	const [search] = useSearchParams();
 	const { canModel } = useRole();
 	const model = search.get("model") ?? undefined;
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
 	const [uploading, setUploading] = useState(false);
 	const [adding, setAdding] = useState(false);
-	// The tree column's + (Upload a file) arrives as `?upload=1`.
-	useEffect(() => {
-		if (search.get("upload") !== "1") return;
-		setUploading(true);
-		setSearch(
-			(now) => {
-				now.delete("upload");
-				return now;
-			},
-			{ replace: true },
-		);
-	}, [search, setSearch]);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
 	const summary = useLoadsSummary(graph).data;
+	const counts = useLoadCounts(graph).data;
+	// The engine's count of the loads shown: all of them, or those of the model or state picked.
+	const total = model
+		? counts?.by_model[model]
+		: state
+			? counts?.by_state[state]
+			: counts?.total;
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<div className="flex items-start gap-4">
-				<div className="flex flex-1 flex-col gap-1">
-					<h1 className="font-semibold text-xl">Loads</h1>
-					<p className="text-muted-foreground">
-						Every write of data into a model, newest first. A load never
-						deletes; Undo removes what it wrote.
-					</p>
-				</div>
-				{canModel && (
+			<PageTitle
+				title="Loads"
+				lead={[
+					total === undefined ? null : `${count(total, "load")} in ${graph}`,
+					"Every write of data into a model, newest first. A load never deletes; Undo removes what it wrote.",
+				]
+					.filter(Boolean)
+					.join(" · ")}
+				actions={
 					<>
-						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={!canModel}
+							title={
+								canModel ? undefined : String(askA("modeller", "add data"))
+							}
+							onClick={() => setAdding(true)}
+						>
 							<Pencil /> Add by hand
 						</Button>
-						<Button size="sm" onClick={() => setUploading(true)}>
+						<Button
+							size="sm"
+							disabled={!canModel}
+							title={
+								canModel ? undefined : String(askA("modeller", "load a file"))
+							}
+							onClick={() => setUploading(true)}
+						>
 							<Upload /> Upload a file
 						</Button>
 					</>
-				)}
-			</div>
+				}
+			/>
 			{summary && (
 				<MetricGrid columns={4}>
 					<MetricTile
@@ -146,16 +157,25 @@ export function LoadsPage() {
 					</Link>
 				</div>
 			)}
-			{loads.isPending && <Spinner />}
+			{loads.isPending && <Loading />}
 			{loads.isError && (
-				<p role="alert" className="text-destructive">
-					{problemMessage(loads.error)}
-				</p>
+				<ErrorAlert error={loads.error} onRetry={() => void loads.refetch()} />
 			)}
 			{loads.data?.loads.length === 0 && (
 				<EmptyState
 					title="No loads yet"
-					description="Upload a CSV, JSON or JSON Lines file into a type, and it shows here."
+					description={
+						canModel
+							? "Upload a CSV, JSON or JSON Lines file into a type, and it shows here."
+							: askA("modeller", "upload a file")
+					}
+					actions={
+						canModel && (
+							<Button size="sm" onClick={() => setUploading(true)}>
+								<Upload /> Upload a file
+							</Button>
+						)
+					}
 				/>
 			)}
 			{loads.data && loads.data.loads.length > 0 && (

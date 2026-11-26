@@ -22,7 +22,24 @@ export function useExploreWorld(graph: string) {
 	return {
 		world,
 		usable,
+		/** The Worlds are still being read. */
+		loading: worlds.isPending,
+		/** The read of the Worlds failed (a missing Graph included). */
+		error: worlds.error,
+		/** The World the address names when it is not the caller's; Explore says so, never swaps it silently. */
+		missing:
+			worlds.isSuccess && asked && !usable.includes(asked) ? asked : undefined,
 		/** Loaded, and no World is the caller's here. */
 		none: worlds.isSuccess && usable.length === 0,
 	};
+}
+
+/** Whether the engine answered "not found" (404 or `not_found`) for a read. */
+export function isMissing(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		(("status" in error && error.status === 404) ||
+			("code" in error && error.code === "not_found"))
+	);
 }

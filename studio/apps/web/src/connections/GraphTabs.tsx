@@ -12,7 +12,6 @@ import {
 	CardDescription,
 	CardHeader,
 	CardTitle,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -20,9 +19,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
 import { useIndexes, useSample, useSchema } from "./queries";
+import { Reading } from "./Reading";
 
 const count = new Intl.NumberFormat();
 
@@ -86,10 +86,8 @@ function Labels({
 
 function Sample({ id, label }: { id: string; label: string }) {
 	const nodes = useSample(id, label);
-	if (nodes.isPending) return <Spinner />;
-	if (nodes.isError) {
-		return <p className="text-destructive">{problemMessage(nodes.error)}</p>;
-	}
+	if (nodes.isPending) return <Loading />;
+	if (nodes.isError) return <ErrorAlert error={nodes.error} />;
 	const keys = [
 		...new Set(nodes.data.flatMap((n) => Object.keys(n.properties))),
 	]
@@ -137,21 +135,9 @@ function Sample({ id, label }: { id: string; label: string }) {
 	);
 }
 
-function Loading({ error }: { error?: unknown }) {
-	return error ? (
-		<p role="alert" className="text-destructive">
-			{problemMessage(error)}
-		</p>
-	) : (
-		<div className="flex justify-center p-10">
-			<Spinner />
-		</div>
-	);
-}
-
 export function SchemaTab({ id }: { id: string }) {
 	const schema = useSchema(id);
-	if (!schema.data) return <Loading error={schema.error} />;
+	if (!schema.data) return <Reading error={schema.error} />;
 	return (
 		<div className="grid gap-6">
 			<Labels
@@ -171,7 +157,7 @@ export function SchemaTab({ id }: { id: string }) {
 export function SampleTab({ id }: { id: string }) {
 	const schema = useSchema(id);
 	const [label, setLabel] = useState<string | null>(null);
-	if (!schema.data) return <Loading error={schema.error} />;
+	if (!schema.data) return <Reading error={schema.error} />;
 	return (
 		<div className="grid gap-6">
 			<Labels
@@ -188,7 +174,7 @@ export function SampleTab({ id }: { id: string }) {
 
 export function IndexesTab({ id }: { id: string }) {
 	const indexes = useIndexes(id);
-	if (!indexes.data) return <Loading error={indexes.error} />;
+	if (!indexes.data) return <Reading error={indexes.error} />;
 	return (
 		<Card>
 			<CardHeader>

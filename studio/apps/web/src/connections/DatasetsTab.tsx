@@ -11,7 +11,6 @@ import {
 	CardDescription,
 	CardHeader,
 	CardTitle,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -19,28 +18,16 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
 import { useDatasets, useRows } from "./queries";
+import { Reading } from "./Reading";
 
 const count = new Intl.NumberFormat();
-
-function Loading({ error }: { error?: unknown }) {
-	return error ? (
-		<p role="alert" className="text-destructive">
-			{problemMessage(error)}
-		</p>
-	) : (
-		<div className="flex justify-center p-10">
-			<Spinner />
-		</div>
-	);
-}
 
 export function DatasetsTab({ id, label }: { id: string; label: string }) {
 	const datasets = useDatasets(id);
 	const [picked, setPicked] = useState<string | null>(null);
-	if (!datasets.data) return <Loading error={datasets.error} />;
+	if (!datasets.data) return <Reading error={datasets.error} />;
 	return (
 		<div className="grid gap-6">
 			<Card>
@@ -94,7 +81,7 @@ export function DatasetsTab({ id, label }: { id: string; label: string }) {
 
 function Rows({ id, dataset }: { id: string; dataset: string }) {
 	const rows = useRows(id, dataset);
-	if (!rows.data) return <Loading error={rows.error} />;
+	if (!rows.data) return <Reading error={rows.error} />;
 	const keys = [...new Set(rows.data.rows.flatMap((r) => Object.keys(r)))];
 	return (
 		<Card>

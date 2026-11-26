@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | the product menu, the Graph and World pickers and the breadcrumb; ⌘K, loads running, the Assistant, the account |
+ * | header | Invana, the product dropdown, the Graph and World pickers and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -27,11 +27,15 @@
  */
 import { AppLayoutV2 } from "@invana/themes";
 import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
 	Button,
-	HeaderTrail,
-	type HeaderTrailCrumb,
 	type NavVerticalProps,
-	ProductMenu,
+	RichSelect,
+	Separator,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
@@ -39,15 +43,15 @@ import {
 	type TreeViewProps,
 } from "@invana/ui";
 import {
+	Bot,
 	Hexagon,
-	House,
 	PanelLeftClose,
 	PanelLeftOpen,
-	Sparkles,
 	Telescope,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
+	Link,
 	Outlet,
 	type Params,
 	useLocation,
@@ -137,44 +141,83 @@ function useTreeHidden(): [boolean, (next: boolean) => void] {
 	return [hidden, set];
 }
 
-/** The product menu: Home, then Explore and Model, each on the open graph, or Home outside one. */
-function useProducts() {
+/** The products on the open Graph, and which one the route is in; none outside a Graph. */
+function useProduct() {
 	const { pathname } = useLocation();
 	const { graph } = useParams();
 	const navigate = useNavigate();
-	const inModel = /^\/g\/[^/]+\/model/.test(pathname);
-	const inExplore = /^\/g\/[^/]+\/explore/.test(pathname);
-	return [
-		{
-			label: "Invana",
-			items: [
-				{
-					key: "home",
-					name: "Home",
-					description: "Where to start",
-					icon: House,
-					current: pathname === "/",
-					onSelect: () => navigate("/"),
-				},
-				{
-					key: "explore",
-					name: "Explore",
-					description: "Boards of the data, laid out by the assistant",
-					icon: Telescope,
-					current: inExplore,
-					onSelect: () => navigate(graph ? `/g/${graph}/explore` : "/"),
-				},
-				{
-					key: "model",
-					name: "Model",
-					description: "Types, stitches, worlds and guardrails",
-					icon: Hexagon,
-					current: inModel,
-					onSelect: () => navigate(graph ? `/g/${graph}/model` : "/"),
-				},
-			],
-		},
+	const current = /^\/g\/[^/]+\/model/.test(pathname)
+		? "model"
+		: /^\/g\/[^/]+\/explore/.test(pathname)
+			? "explore"
+			: "";
+	const options = [
+		{ value: "explore", label: "Explore", icon: Telescope },
+		{ value: "model", label: "Model", icon: Hexagon },
 	];
+	return {
+		current,
+		name: options.find((o) => o.value === current)?.label,
+		options,
+		visible: !!graph,
+		open: (key: string) => graph && navigate(`/g/${graph}/${key}`),
+	};
+}
+
+/** Invana (a plain link to Home), the product dropdown, then the Graph and World; a rule between each part. */
+function HeaderLeft({ crumbs }: { crumbs: string[] }) {
+	const product = useProduct();
+	const { graph } = useParams();
+	const shown = crumbs.filter((c) => c !== product.name && c !== graph);
+	return (
+		<div className="flex min-w-0 items-center gap-2">
+			<Button
+				asChild
+				variant="ghost"
+				size="sm"
+				className="gap-1.5 px-2 font-bold"
+			>
+				<Link to="/" aria-label="Invana, Home">
+					<Hexagon className="text-primary" />
+					Invana
+				</Link>
+			</Button>
+			{product.visible && (
+				<>
+					<Separator orientation="vertical" className="h-4" />
+					<RichSelect
+						appearance="inline"
+						triggerAriaLabel="Product"
+						triggerClassName="h-control-sm font-semibold"
+						value={product.current}
+						placeholder="Product"
+						options={product.options}
+						onChange={(next) => product.open(next as string)}
+					/>
+				</>
+			)}
+			<Separator orientation="vertical" className="h-4" />
+			<GraphSwitcher />
+			{shown.length > 0 && (
+				<Breadcrumb className="min-w-0">
+					<BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
+						{shown.map((label, i) => (
+							<BreadcrumbItem key={label} className="gap-1.5 whitespace-nowrap">
+								<BreadcrumbSeparator />
+								{i === shown.length - 1 ? (
+									<BreadcrumbPage className="font-semibold">
+										{label}
+									</BreadcrumbPage>
+								) : (
+									<span>{label}</span>
+								)}
+							</BreadcrumbItem>
+						))}
+					</BreadcrumbList>
+				</Breadcrumb>
+			)}
+		</div>
+	);
 }
 
 const none = () => undefined;
@@ -195,7 +238,7 @@ function AssistantButton() {
 						className="text-primary"
 						onClick={assistant.toggle}
 					>
-						<Sparkles />
+						<Bot />
 						Assistant
 					</Button>
 				</span>
@@ -236,12 +279,11 @@ function Frame({
 }: {
 	useNav?: () => NavVerticalProps;
 	useTree?: () => TreeViewProps;
-	crumbs: HeaderTrailCrumb[];
+	crumbs: string[];
 }) {
 	const nav = (useNav ?? none)();
 	const [expanded, setExpanded] = useExpanded();
 	const [treeHidden, setTreeHidden] = useTreeHidden();
-	const products = useProducts();
 	const account = useAccountNavItem();
 	const { graph } = useParams();
 	const assistant = useAssistant();
@@ -249,23 +291,13 @@ function Frame({
 	return (
 		<AppLayoutV2
 			header={{
-				className: "!h-10 px-2",
-				left: (
-					<HeaderTrail
-						brand={
-							<span className="flex items-center gap-2">
-								<ProductMenu title="Invana" groups={products} />
-								<GraphSwitcher />
-								<SetupChip />
-							</span>
-						}
-						crumbs={crumbs}
-					/>
-				),
+				className: "!h-[45px] px-2",
+				left: <HeaderLeft crumbs={crumbs} />,
 				right: (
 					<div className="flex items-center gap-2">
 						<CommandMenu />
 						{graph && <RunningButton graph={graph} />}
+						<SetupChip />
 						<AssistantButton />
 						{!nav && <UserMenu />}
 						<FullscreenToggle />
@@ -281,6 +313,7 @@ function Frame({
 				nav
 					? {
 							...nav,
+							className: "px-1.5",
 							bottomNavItems: [...(nav.bottomNavItems ?? []), ...account],
 							expanded,
 							onExpandedChange: setExpanded,
@@ -328,15 +361,10 @@ export function Shell() {
 		.find((m) => handle(m)?.navVertical || handle(m)?.treeView);
 	const useNav = owner && handle(owner)?.navVertical;
 	const useTree = owner && handle(owner)?.treeView;
-	const crumbs = matches.flatMap((m) =>
-		(handle(m)?.crumb?.(m.params) ?? []).map((label) => ({ label })),
-	);
+	const crumbs = matches.flatMap((m) => handle(m)?.crumb?.(m.params) ?? []);
 	const { graph } = useParams();
 	return (
-		<AssistantProvider
-			graph={graph}
-			page={crumbs.map((c) => c.label).join(" › ")}
-		>
+		<AssistantProvider graph={graph} page={crumbs.join(" › ")}>
 			<Frame
 				key={hookId(useNav)}
 				useNav={useNav}

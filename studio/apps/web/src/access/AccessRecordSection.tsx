@@ -16,7 +16,7 @@ import {
 	RemotePaginatedTable,
 	type TableFilter,
 } from "@invana/tables";
-import { Badge } from "@invana/ui";
+import { Badge, SectionHeader } from "@invana/ui";
 import { type components, problemMessage } from "@invana-studio/api-client";
 import { useRef } from "react";
 import { api } from "@/app/session";
@@ -157,6 +157,7 @@ export function AccessRecordSection() {
 
 	return (
 		<div className="space-y-4">
+			<SectionHeader title="Access record" />
 			<p className="text-muted-foreground">
 				Every sign-in, sign-out, key and connection change, data read and
 				refusal, newest first.

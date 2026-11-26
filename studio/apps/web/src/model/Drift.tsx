@@ -10,7 +10,6 @@ import {
 	Badge,
 	Button,
 	EmptyState,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -18,9 +17,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { RefreshCw } from "lucide-react";
+import { count } from "@/app/PageTitle";
+import { ErrorAlert, Loading } from "@/app/states";
 import { type Finding, useAdopt, useDrift, useRepair } from "./queries";
 
 export const KIND: Record<
@@ -51,17 +51,10 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 			</p>
 		);
 
-	if (drift.isPending)
-		return (
-			<div className="flex justify-center p-6">
-				<Spinner />
-			</div>
-		);
+	if (drift.isPending) return <Loading />;
 	if (drift.isError)
 		return (
-			<p role="alert" className="text-destructive text-sm">
-				{problemMessage(drift.error)}
-			</p>
+			<ErrorAlert error={drift.error} onRetry={() => void drift.refetch()} />
 		);
 
 	const findings = drift.data.findings.filter(
@@ -77,18 +70,18 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="flex-1 text-muted-foreground text-sm">
-					{findings.length} finding{findings.length === 1 ? "" : "s"} · checked{" "}
+					{count(findings.length, "finding")} · checked{" "}
 					{new Date(drift.data.checked_at).toLocaleString()}
 				</span>
 				{canModel &&
-					[...missing].map(([name, count]) => (
+					[...missing].map(([name, n]) => (
 						<Button
 							key={name}
 							size="sm"
 							onClick={() => repair.mutate(name)}
 							disabled={repair.isPending}
 						>
-							Repair {name} · {count}
+							Repair {name} · {n}
 						</Button>
 					))}
 				<Button
@@ -100,11 +93,7 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					<RefreshCw /> Check again
 				</Button>
 			</div>
-			{failure && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(failure)}
-				</p>
-			)}
+			{failure && <ErrorAlert error={failure} title="That didn't work" />}
 			{findings.length === 0 ? (
 				<EmptyState
 					title="In step"

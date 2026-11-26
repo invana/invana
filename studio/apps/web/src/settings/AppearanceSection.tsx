@@ -13,7 +13,7 @@ export function AppearanceSection() {
 	const { mode, setMode } = useTheme();
 	return (
 		<div className="space-y-4">
-			<SectionHeader title="Theme" />
+			<SectionHeader title="Appearance" />
 			<SegmentedControl
 				aria-label="Theme"
 				options={MODES}

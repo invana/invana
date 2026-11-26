@@ -9,13 +9,15 @@
 
 import { SchemaBoard } from "@invana/canvas-ui";
 import { dataVar } from "@invana/styling/color";
-import { Badge, Button, Card, EmptyState, Eyebrow, Spinner } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { Badge, Button, Card, EmptyState, Eyebrow } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import { Pencil, Trash2, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard, hueOf } from "./board";
+import { isNotFound } from "./isNotFound";
 import { modelPaths } from "./paths";
 import {
 	useWorld,
@@ -27,8 +29,24 @@ import {
 import { accessLine, WhoMayUseDialog } from "./WhoMayUseDialog";
 import { WorldDialog } from "./WorldDialog";
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-	`${n} ${n === 1 ? one : many}`;
+/** New World: admins create one; anyone else sees it disabled with who to ask. */
+function NewWorldButton({ graph }: { graph: string }) {
+	const { isAdmin } = useRole();
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<Button
+				size="sm"
+				disabled={!isAdmin}
+				title={isAdmin ? undefined : String(askA("admin", "create a World"))}
+				onClick={() => setOpen(true)}
+			>
+				New World
+			</Button>
+			{open && <WorldDialog graph={graph} open={open} onOpenChange={setOpen} />}
+		</>
+	);
+}
 
 function WorldCard({
 	graph,
@@ -110,15 +128,15 @@ function WorldCard({
 					</dd>
 					<dt className="text-muted-foreground">Shows</dt>
 					<dd>
-						{plural(c.node_types, "node type")} ·{" "}
-						{plural(c.edge_types, "edge type")} ·{" "}
-						{plural(c.stitches, "stitch", "stitches")}
+						{count(c.node_types, "node type")} ·{" "}
+						{count(c.edge_types, "edge type")} ·{" "}
+						{count(c.stitches, "stitch", "stitches")}
 					</dd>
 					<dt className="text-muted-foreground">Hides</dt>
 					<dd>
-						{plural(c.hidden_node_types, "node type")} ·{" "}
-						{plural(c.hidden_edge_types, "edge type")} ·{" "}
-						{plural(c.hidden_stitches, "stitch", "stitches")}
+						{count(c.hidden_node_types, "node type")} ·{" "}
+						{count(c.hidden_edge_types, "edge type")} ·{" "}
+						{count(c.hidden_stitches, "stitch", "stitches")}
 					</dd>
 					{(world.window_from || world.window_to) && (
 						<>
@@ -206,9 +224,7 @@ function WorldCard({
 					</div>
 				)}
 				{edit.error && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(edit.error)}
-					</p>
+					<ErrorAlert error={edit.error} title="That didn't work" />
 				)}
 			</div>
 		</Card>
@@ -248,40 +264,63 @@ function AccessRow({
 /** The default World: what it is, and who may use it (admins). The tree column lists the Worlds. */
 function DefaultWorldPage({ graph }: { graph: string }) {
 	const worlds = useWorlds(graph);
+	const title = (
+		<div className="px-6 pt-5">
+			<PageTitle
+				title="Default World"
+				lead="Sees every model and filters nothing; the guardrails still apply."
+				actions={<NewWorldButton graph={graph} />}
+			/>
+		</div>
+	);
 	if (worlds.isPending)
 		return (
-			<div className="flex h-full items-center justify-center">
-				<Spinner />
+			<div className="flex h-full flex-col">
+				{title}
+				<Loading />
 			</div>
 		);
 	if (worlds.isError)
 		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(worlds.error)}
-			</p>
+			<div className="flex h-full flex-col">
+				{title}
+				<div className="p-6">
+					<ErrorAlert
+						error={worlds.error}
+						onRetry={() => void worlds.refetch()}
+					/>
+				</div>
+			</div>
 		);
 	const { default_access, can_use_default } = worlds.data;
 	return (
-		<div className="flex h-full justify-center overflow-auto p-6">
-			<Card
-				role="region"
-				aria-label="World default"
-				className="h-fit w-full max-w-xl gap-4 p-4 text-sm"
-			>
-				<div className="flex flex-col gap-1">
-					<span className="font-semibold">Default</span>
-					<p className="text-muted-foreground">
-						Sees every model and filters nothing; the guardrails still apply.
-						{can_use_default ? "" : " You may not use it."}
-					</p>
-				</div>
-				{default_access && (
-					<div className="flex flex-col gap-1.5">
-						<Eyebrow>Who may use it</Eyebrow>
-						<AccessRow graph={graph} world="default" access={default_access} />
+		<div className="flex h-full flex-col overflow-auto">
+			{title}
+			<div className="flex justify-center p-6">
+				<Card
+					role="region"
+					aria-label="World default"
+					className="h-fit w-full max-w-xl gap-4 p-4 text-sm"
+				>
+					<div className="flex flex-col gap-1">
+						<span className="font-semibold">Default</span>
+						<p className="text-muted-foreground">
+							Sees every model and filters nothing; the guardrails still apply.
+							{can_use_default ? "" : " You may not use it."}
+						</p>
 					</div>
-				)}
-			</Card>
+					{default_access && (
+						<div className="flex flex-col gap-1.5">
+							<Eyebrow>Who may use it</Eyebrow>
+							<AccessRow
+								graph={graph}
+								world="default"
+								access={default_access}
+							/>
+						</div>
+					)}
+				</Card>
+			</div>
 		</div>
 	);
 }
@@ -305,22 +344,40 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 		[lens],
 	);
 
-	if (world.isPending)
-		return (
-			<div className="flex h-full items-center justify-center">
-				<Spinner />
+	const frame = (body: ReactNode, lead?: string) => (
+		<div className="flex h-full flex-col">
+			<div className="px-6 pt-5 pb-3">
+				<PageTitle
+					title={name}
+					lead={lead}
+					actions={<NewWorldButton graph={graph} />}
+				/>
 			</div>
-		);
+			<div className="relative min-h-0 flex-1">{body}</div>
+		</div>
+	);
+	if (world.isPending) return frame(<Loading />);
 	if (world.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(world.error)}
-			</p>
+		return frame(
+			isNotFound(world.error) ? (
+				<NotFound
+					thing="World"
+					backTo={modelPaths.world(graph, "default")}
+					backLabel="Default World"
+				/>
+			) : (
+				<div className="p-6">
+					<ErrorAlert
+						error={world.error}
+						onRetry={() => void world.refetch()}
+					/>
+				</div>
+			),
 		);
 
 	const c = world.data.counts;
-	return (
-		<div className="relative h-full">
+	return frame(
+		<>
 			{c.models === 0 ? (
 				<div className="flex h-full items-center justify-center p-6">
 					<EmptyState
@@ -329,12 +386,7 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 					/>
 				</div>
 			) : (
-				<SchemaBoard
-					key={name}
-					data={data}
-					title={`${world.data.name} · ${plural(c.models, "model")} · ${plural(c.node_types, "node type")} · ${plural(c.edge_types, "edge type")}`}
-					theme="tokens"
-				/>
+				<SchemaBoard key={name} data={data} theme="tokens" />
 			)}
 			<WorldCard
 				graph={graph}
@@ -359,6 +411,11 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 					onOpenChange={setEditing}
 				/>
 			)}
-		</div>
+		</>,
+		[
+			count(c.models, "model"),
+			count(c.node_types, "node type"),
+			count(c.edge_types, "edge type"),
+		].join(" · "),
 	);
 }

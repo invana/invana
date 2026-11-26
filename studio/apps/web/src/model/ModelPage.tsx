@@ -10,7 +10,6 @@ import {
 	Badge,
 	Button,
 	EmptyState,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -21,14 +20,16 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { PageTitle } from "@/app/PageTitle";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { drawnVersion, hueOf, modelBoard } from "./board";
 import { EdgeTypeCard } from "./EdgeTypeCard";
 import { ExportMenu } from "./ExportMenu";
+import { isNotFound } from "./isNotFound";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import {
@@ -61,58 +62,64 @@ function Header({
 	const draft = useDraft(graph, model.name);
 	const [publishing, setPublishing] = useState(false);
 	return (
-		<div className="flex flex-wrap items-start gap-4">
-			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
-				<div className="flex items-center gap-2.5">
-					<span
-						aria-hidden
-						className="size-3 rounded-full"
-						style={{ background: dataVar(hueOf(model.name)) }}
-					/>
-					<h1 className="text-heading">{model.name}</h1>
-					{model.active && <Badge tone="success">v{model.active} active</Badge>}
-					{model.draft && (
-						<Badge tone="warning">
-							v{model.draft} draft · {model.staged} staged
-						</Badge>
-					)}
-				</div>
-				{model.description && (
-					<p className="text-muted-foreground">{model.description}</p>
-				)}
-			</div>
-			<div className="flex items-center gap-2">
-				<ExportMenu graph={graph} model={model.name} />
-				{canModel && !model.draft && (
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => draft.mutate({ op: "start" })}
-						disabled={draft.isPending}
-					>
-						Start a draft
-					</Button>
-				)}
-				{canModel && model.draft && model.active && (
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => draft.mutate({ op: "discard" })}
-						disabled={draft.isPending}
-					>
-						Discard draft
-					</Button>
-				)}
-				{canModel && model.draft && (
-					<Button size="sm" onClick={() => setPublishing(true)}>
-						Review and publish v{model.draft}
-					</Button>
-				)}
-			</div>
+		<div className="flex flex-col gap-2">
+			<PageTitle
+				title={
+					<span className="flex items-center gap-2.5">
+						<span
+							aria-hidden
+							className="size-3 shrink-0 rounded-full"
+							style={{ background: dataVar(hueOf(model.name)) }}
+						/>
+						{model.name}
+					</span>
+				}
+				lead={
+					<span className="flex flex-wrap items-center gap-2">
+						{model.active && (
+							<Badge tone="success">v{model.active} active</Badge>
+						)}
+						{model.draft && (
+							<Badge tone="warning">
+								v{model.draft} draft · {model.staged} staged
+							</Badge>
+						)}
+						{model.description}
+					</span>
+				}
+				actions={
+					<>
+						<ExportMenu graph={graph} model={model.name} />
+						{canModel && !model.draft && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => draft.mutate({ op: "start" })}
+								disabled={draft.isPending}
+							>
+								Start a draft
+							</Button>
+						)}
+						{canModel && model.draft && model.active && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => draft.mutate({ op: "discard" })}
+								disabled={draft.isPending}
+							>
+								Discard draft
+							</Button>
+						)}
+						{canModel && model.draft && (
+							<Button size="sm" onClick={() => setPublishing(true)}>
+								Review and publish v{model.draft}
+							</Button>
+						)}
+					</>
+				}
+			/>
 			{draft.isError && (
-				<p role="alert" className="w-full text-destructive text-sm">
-					{problemMessage(draft.error)}
-				</p>
+				<ErrorAlert error={draft.error} title="That didn't work" />
 			)}
 			{model.draft && (
 				<PublishDialog
@@ -355,9 +362,7 @@ function TypesTab({
 				</div>
 			</section>
 			{draft.isError && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(draft.error)}
-				</p>
+				<ErrorAlert error={draft.error} title="That didn't work" />
 			)}
 			<NodeTypeDialog
 				graph={graph}
@@ -463,17 +468,18 @@ export function ModelPage() {
 	const model = useModel(graph, name);
 	const tab = (params.get("tab") as Tab | null) ?? "board";
 
-	if (model.isPending)
-		return (
-			<div className="flex h-full items-center justify-center">
-				<Spinner />
-			</div>
-		);
+	if (model.isPending) return <Loading />;
 	if (model.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(model.error)}
-			</p>
+		return isNotFound(model.error) ? (
+			<NotFound
+				thing="Model"
+				backTo={modelPaths.global(graph)}
+				backLabel="Global model"
+			/>
+		) : (
+			<div className="p-6">
+				<ErrorAlert error={model.error} onRetry={() => void model.refetch()} />
+			</div>
 		);
 
 	return (

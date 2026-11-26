@@ -112,8 +112,8 @@ test("an admin draws a type from the left, refreshes the board and deletes it", 
 	expect(drawn, "the Graph lists node types").toBeTruthy();
 	await signIn(page);
 	await page.goto(`/g/${GRAPH}/model`);
-	await page.getByRole("button", { name: /^Products/ }).click();
-	await page.getByRole("menuitem", { name: /^Explore/ }).click();
+	await page.getByRole("button", { name: "Product", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: /^Explore/ }).click();
 	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore`));
 	await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "World" })).toBeVisible();

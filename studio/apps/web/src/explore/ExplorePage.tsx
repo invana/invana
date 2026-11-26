@@ -45,6 +45,8 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
 import { useGlobalModel } from "@/model/queries";
@@ -61,6 +63,7 @@ import {
 	type BoardRead,
 	boardKeys,
 	useBoardReads,
+	useBoards,
 	useDeleteBoard,
 	useOpenBoards,
 	useReadPanels,
@@ -77,7 +80,7 @@ import {
 	toKitBoard,
 	worldLabel,
 } from "./toKit";
-import { useExploreWorld } from "./world";
+import { isMissing, useExploreWorld } from "./world";
 
 const ICONS = {
 	refresh: RefreshCw,
@@ -132,7 +135,14 @@ export function ExplorePage() {
 	const navigate = useNavigate();
 	const client = useQueryClient();
 	const assistant = useAssistant();
-	const { world, none } = useExploreWorld(graph);
+	const {
+		world,
+		none,
+		loading,
+		error: worldsError,
+		missing,
+	} = useExploreWorld(graph);
+	const boardList = useBoards(graph, world ?? "");
 	const [open, setOpen] = useState<string[]>([]);
 	const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
 	const [asking, setAsking] = useState<Asking | null>(null);
@@ -169,8 +179,12 @@ export function ExplorePage() {
 	const remove = useRemovePanel(graph);
 	const drop = useDeleteBoard(graph);
 
-	// A board gone (deleted elsewhere, or never the caller's) leaves the tabs.
-	const gone = open.filter((_, i) => saved[i]?.isError).join(",");
+	// A board gone (deleted elsewhere, or never the caller's) says so while it is the one on screen;
+	// its tab leaves only once the reader has moved off it, never silently under their eyes.
+	const routedSaved = saved[open.indexOf(routed ?? "")];
+	const gone = open
+		.filter((id, i) => id !== routed && saved[i]?.isError)
+		.join(",");
 	useEffect(() => {
 		if (gone) setOpen((now) => now.filter((b) => !gone.split(",").includes(b)));
 	}, [gone]);
@@ -412,6 +426,13 @@ export function ExplorePage() {
 
 	const failed = reads.find((r) => r.error)?.error ?? remove.error;
 
+	if (loading) return <Loading />;
+	if (worldsError)
+		return isMissing(worldsError) ? (
+			<NotFound thing="Graph" backTo="/" backLabel="Back to Home" />
+		) : (
+			<ErrorAlert error={worldsError} title="Explore didn't load" />
+		);
 	if (none)
 		return (
 			<EmptyState
@@ -419,15 +440,43 @@ export function ExplorePage() {
 				description="Explore reads in a World. Ask an admin of this Graph to grant you one."
 			/>
 		);
+	if (missing)
+		return (
+			<NotFound
+				thing="World"
+				backTo={explorePaths.home(graph)}
+				backLabel="Back to Explore"
+			/>
+		);
+
+	const lead = boardList.isSuccess
+		? `${count(boardList.data.length, "board")} in World ${worldLabel(world ?? "default")}`
+		: undefined;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
+			<div className="px-3 pt-2">
+				<PageTitle title="Explore" lead={lead} />
+			</div>
 			{failed && (
 				<p role="alert" className="text-destructive px-3 py-1 text-sm">
 					{problemMessage(failed)}
 				</p>
 			)}
-			{spec.pages.length ? (
+			{routed && routedSaved?.isError ? (
+				isMissing(routedSaved.error) ? (
+					<NotFound
+						thing="Board"
+						backTo={explorePaths.home(graph, world)}
+						backLabel="Back to Explore"
+					/>
+				) : (
+					<ErrorAlert
+						error={routedSaved.error}
+						title="That board didn't load"
+					/>
+				)
+			) : spec.pages.length ? (
 				<CanvasBoardProvider resolveData={resolveData}>
 					{canvasesIn(open).map((c) => (
 						<CanvasProbe key={c.id} id={c.id} engines={engines} />

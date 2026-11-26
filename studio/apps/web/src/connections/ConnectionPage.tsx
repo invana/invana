@@ -18,16 +18,15 @@ import {
 	PropertyList,
 	PropertyRow,
 	RecordHeader,
-	Spinner,
 	StatusDot,
 	Tabs,
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
 import { DatasetsTab } from "./DatasetsTab";
@@ -64,18 +63,22 @@ export function ConnectionPage({
 	);
 	const check = useCheck();
 
-	if (connections.isPending) {
+	if (connections.isPending) return <Loading />;
+	if (connections.isError) {
 		return (
-			<div className="flex justify-center p-10">
-				<Spinner />
-			</div>
+			<ErrorAlert
+				error={connections.error}
+				onRetry={() => void connections.refetch()}
+			/>
 		);
 	}
 	if (!connection) {
 		return (
-			<p role="alert" className="text-destructive">
-				This connection no longer exists.
-			</p>
+			<NotFound
+				thing="Connection"
+				backTo="?settings=connections"
+				backLabel="Connections"
+			/>
 		);
 	}
 	const title = connector?.title ?? connection.kind;
@@ -240,18 +243,10 @@ function ConnectionBoard({
 	const board = useBoard(id, tab, version);
 	if (board.isError) {
 		return (
-			<p role="alert" className="text-destructive">
-				{problemMessage(board.error)}
-			</p>
+			<ErrorAlert error={board.error} onRetry={() => void board.refetch()} />
 		);
 	}
-	if (!board.data) {
-		return (
-			<div className="flex justify-center p-10">
-				<Spinner />
-			</div>
-		);
-	}
+	if (!board.data) return <Loading />;
 	const spec = board.data as unknown as AnyBoardSpec;
 	if (spec.rows.length === 0) {
 		return (
@@ -302,9 +297,7 @@ function Advanced({
 						</span>
 					</div>
 					{remove.error && (
-						<p role="alert" className="text-destructive">
-							{problemMessage(remove.error)}
-						</p>
+						<ErrorAlert error={remove.error} title="That didn't work" />
 					)}
 					<div className="flex justify-end gap-2">
 						<Button

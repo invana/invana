@@ -24,7 +24,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Eyebrow,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -36,6 +35,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type Role,
 	type ToolInfo,
@@ -285,18 +285,10 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 	const [open, setOpen] = useState<string | null>(null);
 	const [trying, setTrying] = useState<ToolInfo | null>(null);
 
-	if (tools.isPending) {
-		return (
-			<div className="flex justify-center p-10">
-				<Spinner />
-			</div>
-		);
-	}
+	if (tools.isPending) return <Loading />;
 	if (tools.isError) {
 		return (
-			<p role="alert" className="text-destructive">
-				{problemMessage(tools.error)}
-			</p>
+			<ErrorAlert error={tools.error} onRetry={() => void tools.refetch()} />
 		);
 	}
 	const toggle = (tool: ToolInfo, role: Role, on: boolean) => {
@@ -334,9 +326,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				{access.isError && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(access.error)}
-					</p>
+					<ErrorAlert error={access.error} title="That didn't work" />
 				)}
 				{tools.data.tools.length === 0 ? (
 					<p className="text-muted-foreground">

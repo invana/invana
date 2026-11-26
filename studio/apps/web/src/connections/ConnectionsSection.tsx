@@ -13,7 +13,7 @@ import {
 	MetricGrid,
 	MetricTile,
 	SearchInput,
-	Spinner,
+	SectionHeader,
 	StatusDot,
 	Table,
 	TableBody,
@@ -22,9 +22,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { Fragment, useState } from "react";
+import { askA, ErrorAlert, Loading } from "@/app/states";
 import { CATEGORIES, CATEGORY_ORDER, holds } from "./categories";
 import {
 	type Connection,
@@ -57,18 +57,13 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 
 	if (connections.isError) {
 		return (
-			<p role="alert" className="text-destructive">
-				{problemMessage(connections.error)}
-			</p>
+			<ErrorAlert
+				error={connections.error}
+				onRetry={() => void connections.refetch()}
+			/>
 		);
 	}
-	if (connections.isPending) {
-		return (
-			<div className="flex justify-center p-8">
-				<Spinner />
-			</div>
-		);
-	}
+	if (connections.isPending) return <Loading />;
 	if (connections.data.length === 0) {
 		return (
 			<EmptyState
@@ -76,7 +71,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 				description={
 					admin
 						? "Add a graph database or a tool to start."
-						: "Ask an admin to add one."
+						: askA("admin", "add one")
 				}
 				actions={add}
 			/>
@@ -97,16 +92,17 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-3">
-				<div className="flex flex-1 flex-col">
-					<strong>Connections</strong>
-					<span className="text-muted-foreground">
-						Every source and tool Invana reaches
-						{admin && ", and how each was used in the last 30 days"}
-					</span>
-				</div>
-				{add}
-			</div>
+			<SectionHeader
+				bare
+				className="px-0"
+				title="Connections"
+				count={connections.data.length}
+				actions={add}
+			/>
+			<p className="text-muted-foreground">
+				Every source and tool Invana reaches
+				{admin && ", and how each was used in the last 30 days"}
+			</p>
 
 			{admin && (
 				<MetricGrid columns={4}>

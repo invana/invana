@@ -12,17 +12,19 @@
  */
 import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
-import { Button, Card, EmptyState, Spinner, StatusDot } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { Button, Card, EmptyState, StatusDot } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard } from "./board";
 import { ConnectPanel, type End } from "./ConnectPanel";
 import { EdgeTypeCard } from "./EdgeTypeCard";
+import { isNotFound } from "./isNotFound";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
-import { useGlobalModel } from "./queries";
+import { useGlobalModel, useGraph } from "./queries";
 import { StitchCard } from "./StitchCard";
 import { TypeCard } from "./TypeCard";
 
@@ -44,6 +46,7 @@ export function GlobalModelPage() {
 	const { graph = "" } = useParams();
 	const { canModel } = useRole();
 	const board = useGlobalModel(graph);
+	const info = useGraph(graph).data;
 	const [params, setParams] = useSearchParams();
 	const linked = params.get("stitch");
 	const [picked, setPicked] = useState<SchemaBoardSelection>(null);
@@ -60,32 +63,74 @@ export function GlobalModelPage() {
 	const stitches = board.data?.stitches ?? [];
 	const data = useMemo(() => globalBoard(models, stitches), [models, stitches]);
 
-	if (board.isPending)
-		return (
-			<div className="flex h-full items-center justify-center">
-				<Spinner />
+	// The lead is the engine's own counts of the Graph, never summed here.
+	const lead = info
+		? [
+				count(info.models, "model"),
+				count(info.node_types, "node type"),
+				count(info.edge_types, "edge type"),
+				count(info.stitches, "stitch", "stitches"),
+			].join(" · ")
+		: undefined;
+	const title = (
+		<PageTitle
+			title="Global model"
+			lead={lead}
+			actions={
+				<Button
+					size="sm"
+					disabled={!canModel}
+					title={
+						canModel ? undefined : String(askA("modeller", "start a model"))
+					}
+					onClick={() => setAdding(true)}
+				>
+					New model
+				</Button>
+			}
+		/>
+	);
+	const frame = (body: ReactNode) => (
+		<div className="flex h-full flex-col">
+			<div className="px-6 pt-5 pb-3">{title}</div>
+			<div className="relative min-h-0 flex-1 [contain:inline-size]">
+				{body}
 			</div>
-		);
+			<NewModelDialog graph={graph} open={adding} onOpenChange={setAdding} />
+		</div>
+	);
+
+	if (board.isPending) return frame(<Loading />);
 	if (board.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(board.error)}
-			</p>
+		return frame(
+			isNotFound(board.error) ? (
+				<NotFound thing="Graph" backTo="/" backLabel="Home" />
+			) : (
+				<div className="p-6">
+					<ErrorAlert
+						error={board.error}
+						onRetry={() => void board.refetch()}
+					/>
+				</div>
+			),
 		);
 	if (models.length === 0)
-		return (
+		return frame(
 			<div className="flex h-full items-center justify-center p-6">
 				<EmptyState
 					title="No models yet"
-					description="The global model draws every model in this Graph. Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology."
+					description={`The global model draws every model in this Graph. ${
+						canModel
+							? "Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology."
+							: askA("modeller", "start one")
+					}`}
 					actions={
 						canModel && (
 							<Button onClick={() => setAdding(true)}>New model</Button>
 						)
 					}
 				/>
-				<NewModelDialog graph={graph} open={adding} onOpenChange={setAdding} />
-			</div>
+			</div>,
 		);
 
 	const onConnect = (source: string, target: string): string | null => {
@@ -127,15 +172,11 @@ export function GlobalModelPage() {
 	const model = models.find((m) => m.name === selectedModel);
 	const edgeModel = edge && models.find((m) => m.name === edge.model);
 	const drafts = models.filter((m) => m.draft !== null);
-	const nodeTypes = models.reduce((n, m) => n + m.node_types, 0);
-	const edgeTypes = models.reduce((n, m) => n + m.edge_types, 0);
 
-	return (
-		// The board's toolbar row would widen the kit's main column past the window; contain it.
-		<div className="relative h-full [contain:inline-size]">
+	return frame(
+		<>
 			<SchemaBoard
 				data={data}
-				title={`Global model · ${models.length} models · ${nodeTypes} node · ${edgeTypes} edge types`}
 				selected={selected}
 				onSelect={select}
 				theme="tokens"
@@ -198,6 +239,6 @@ export function GlobalModelPage() {
 					</Button>
 				</Card>
 			)}
-		</div>
+		</>,
 	);
 }

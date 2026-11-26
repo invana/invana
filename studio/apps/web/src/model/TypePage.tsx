@@ -16,7 +16,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	Spinner,
 	StatusDot,
 	Table,
 	TableBody,
@@ -30,9 +29,12 @@ import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { PageTitle } from "@/app/PageTitle";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
+import { isNotFound } from "./isNotFound";
 import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
@@ -122,25 +124,28 @@ export function TypePage() {
 	const [renaming, setRenaming] = useState(false);
 	const [publishing, setPublishing] = useState(false);
 
-	if (model.isPending)
-		return (
-			<div className="flex h-full items-center justify-center">
-				<Spinner />
-			</div>
-		);
+	if (model.isPending) return <Loading />;
 	if (model.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(model.error)}
-			</p>
+		return isNotFound(model.error) ? (
+			<NotFound
+				thing="Model"
+				backTo={modelPaths.global(graph)}
+				backLabel="Global model"
+			/>
+		) : (
+			<div className="p-6">
+				<ErrorAlert error={model.error} onRetry={() => void model.refetch()} />
+			</div>
 		);
 	const m = model.data;
 	const node = drawnVersion(m)?.node_types.find((t) => t.key === key);
 	if (!node)
 		return (
-			<p className="p-6 text-muted-foreground">
-				This model has no such node type.
-			</p>
+			<NotFound
+				thing="Type"
+				backTo={modelPaths.model(graph, modelName, "types")}
+				backLabel={`${modelName}'s types`}
+			/>
 		);
 	const editable = canModel && m.draft !== null;
 	const staged = check.data?.staged ?? [];
@@ -191,62 +196,71 @@ export function TypePage() {
 				</div>
 			)}
 			<div className="flex flex-col gap-4 p-6">
-				<div className="flex flex-wrap items-center gap-2.5">
-					<span
-						aria-hidden
-						className="size-3 rounded-full"
-						style={{ background: dataVar(hueOf(m.name)) }}
-					/>
-					<h1 className="text-heading">{node.name}</h1>
-					<Badge variant="outline">node type</Badge>
-					<span className="text-muted-foreground text-sm">
-						{node.abstract ? (
-							"abstract"
-						) : (
-							<>
-								label <span className="font-mono">{node.label}</span>
-							</>
-						)}{" "}
-						· key{" "}
-						{[
-							...node.inherited.map((i) => i.property),
-							...node.properties,
-						].find((p) => p.key)?.name ?? "none"}{" "}
-						·{" "}
-						<Link
-							to={modelPaths.model(graph, m.name, "types")}
-							className="hover:underline"
-						>
-							{m.name}
-						</Link>
-					</span>
-					<span className="flex-1" />
-					<AddToAssistant
-						chip={{
-							kind: "type",
-							ref: `${m.name}/${node.key}`,
-							label: `${m.name}.${node.name}`,
-						}}
-					/>
-					{editable && (
+				<PageTitle
+					title={
+						<span className="flex items-center gap-2.5">
+							<span
+								aria-hidden
+								className="size-3 shrink-0 rounded-full"
+								style={{ background: dataVar(hueOf(m.name)) }}
+							/>
+							{node.name}
+						</span>
+					}
+					lead={
+						<span className="flex flex-wrap items-center gap-2">
+							<Badge variant="outline">node type</Badge>
+							{node.abstract ? (
+								"abstract"
+							) : (
+								<>
+									label <span className="font-mono">{node.label}</span>
+								</>
+							)}{" "}
+							· key{" "}
+							{[
+								...node.inherited.map((i) => i.property),
+								...node.properties,
+							].find((p) => p.key)?.name ?? "none"}{" "}
+							·{" "}
+							<Link
+								to={modelPaths.model(graph, m.name, "types")}
+								className="hover:underline"
+							>
+								{m.name}
+							</Link>
+						</span>
+					}
+					actions={
 						<>
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() => setRenaming(true)}
-							>
-								<Pencil /> Rename
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => setEditing(null)}
-							>
-								<Plus /> Add property
-							</Button>
+							<AddToAssistant
+								chip={{
+									kind: "type",
+									ref: `${m.name}/${node.key}`,
+									label: `${m.name}.${node.name}`,
+								}}
+							/>
+							{editable && (
+								<>
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setRenaming(true)}
+									>
+										<Pencil /> Rename
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => setEditing(null)}
+									>
+										<Plus /> Add property
+									</Button>
+								</>
+							)}
 						</>
-					)}
-				</div>
+					}
+				/>
 				{node.iri && (
 					<a
 						href={node.iri}
@@ -345,9 +359,7 @@ export function TypePage() {
 				</p>
 				<InheritedProperties graph={graph} model={m} node={node} />
 				{draft.isError && editing === undefined && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(draft.error)}
-					</p>
+					<ErrorAlert error={draft.error} title="That didn't work" />
 				)}
 			</div>
 			<PropertyDialog

@@ -6,7 +6,7 @@
  * | Export | Where | Shows |
  * |---|---|---|
  * | `SetupCard` | Home | "Get started · n of 4" and the steps; nothing at 4 of 4 |
- * | `SetupChip` | the header | "Setup n of 4", opening the same steps; nothing at 4 of 4 |
+ * | `SetupChip` | the header | "Setup n/4", opening the same steps; nothing at 4 of 4 |
  *
  * The first step not done is the next one: lit, with its reason and one button.
  * What the button does depends on the role; someone who may not do the step is
@@ -209,12 +209,17 @@ export function SetupChip() {
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<Button variant="outline" size="sm" aria-label="Setup">
+				<Button
+					variant="ghost"
+					size="sm"
+					aria-label="Setup"
+					className="font-medium"
+				>
 					<ListChecks />
-					Setup {setup.done} of {setup.total}
+					Setup {setup.done}/{setup.total}
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent align="start" className="w-96">
+			<PopoverContent align="end" className="w-96">
 				<Steps setup={setup} onGo={() => setOpen(false)} />
 			</PopoverContent>
 		</Popover>

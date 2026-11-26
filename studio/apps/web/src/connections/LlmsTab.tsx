@@ -34,7 +34,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -45,6 +44,7 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type Job,
 	type LlmChoice,
@@ -105,14 +105,10 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				{(llms.error || set.error) && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(llms.error ?? set.error)}
-					</p>
+					<ErrorAlert error={llms.error ?? set.error} />
 				)}
 				{llms.isPending ? (
-					<div className="flex justify-center p-8">
-						<Spinner />
-					</div>
+					<Loading />
 				) : llms.data?.length === 0 ? (
 					<p className="text-muted-foreground">This provider offers no LLMs.</p>
 				) : (
@@ -295,9 +291,7 @@ function Defaults({ admin }: { admin: boolean }) {
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				{(defaults.error || set.error) && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(defaults.error ?? set.error)}
-					</p>
+					<ErrorAlert error={defaults.error ?? set.error} />
 				)}
 				{data &&
 					(Object.keys(JOBS) as Job[]).map((job) => {

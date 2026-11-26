@@ -14,10 +14,9 @@ import {
 	RecordHeader,
 	SearchInput,
 	SectionHeader,
-	Spinner,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
 import { CATEGORIES, CATEGORY_ORDER, day } from "./categories";
 import { useConnectors } from "./queries";
 
@@ -92,13 +91,12 @@ export function ConnectorCatalog({
 			)}
 
 			{connectors.isError ? (
-				<p role="alert" className="text-destructive">
-					{problemMessage(connectors.error)}
-				</p>
+				<ErrorAlert
+					error={connectors.error}
+					onRetry={() => void connectors.refetch()}
+				/>
 			) : connectors.isPending ? (
-				<div className="flex justify-center p-8">
-					<Spinner />
-				</div>
+				<Loading />
 			) : (
 				<>
 					{groups.map(({ category, cards }) => (

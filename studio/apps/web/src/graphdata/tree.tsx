@@ -4,18 +4,18 @@
  * | Hook | Shows |
  * |---|---|
  * | `useRecordsTreeView` | every model's node types, each with its record count |
- * | `useLoadsTreeView` | All loads, then loads by the model they wrote into and by state |
+ * | `useLoadsTreeView` | loads by the model they wrote into and by state |
  *
- * Every count is the engine's.
+ * Every row's count is the engine's; each group's header counts the rows under it.
  */
 import { dataVar } from "@invana/styling/color";
 import type { TreeItem, TreeViewProps } from "@invana/ui";
-import { Circle, Upload } from "lucide-react";
+import { Circle } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { hueOf } from "@/model/board";
 import { modelPaths } from "@/model/paths";
-import { ModelTreeHeader } from "@/model/shell";
+import { groupCounts } from "@/model/shell";
 import { type LoadState, useLoadCounts, useRecordCounts } from "./queries";
 
 export const STATES: Record<
@@ -65,12 +65,12 @@ export function useRecordsTreeView(): TreeViewProps {
 		items,
 		searchable: true,
 		searchPlaceholder: "Filter types",
-		header: <ModelTreeHeader />,
+		groupMeta: groupCounts(items, "type"),
 		activeId: model && type ? `${model}:${type}` : undefined,
 	};
 }
 
-/** Loads: all of them, then by the model they wrote into and by state; each row filters the list. */
+/** Loads: by the model they wrote into and by state; each row filters the list. */
 export function useLoadsTreeView(): TreeViewProps {
 	const { graph = "" } = useParams();
 	const [search] = useSearchParams();
@@ -79,13 +79,6 @@ export function useLoadsTreeView(): TreeViewProps {
 	const at = (query: string) =>
 		link(`${modelPaths.loads(graph)}${query ? `?${query}` : ""}`);
 	const items: TreeItem[] = [
-		{
-			id: "all",
-			label: "All loads",
-			icon: <Upload aria-hidden className="size-3 shrink-0" />,
-			meta: counts?.total.toLocaleString(),
-			...at(""),
-		},
 		...Object.entries(counts?.by_model ?? {}).map(([name, n]) => ({
 			id: `model:${name}`,
 			label: name,
@@ -109,7 +102,16 @@ export function useLoadsTreeView(): TreeViewProps {
 		items,
 		searchable: true,
 		searchPlaceholder: "Filter loads",
-		header: <ModelTreeHeader />,
-		activeId: model ? `model:${model}` : state ? `state:${state}` : "all",
+		groupMeta: {
+			...groupCounts(
+				items.filter((i) => i.group === "Into"),
+				"model",
+			),
+			...groupCounts(
+				items.filter((i) => i.group === "State"),
+				"state",
+			),
+		},
+		activeId: model ? `model:${model}` : state ? `state:${state}` : undefined,
 	};
 }

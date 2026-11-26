@@ -1,0 +1,121 @@
+/**
+ * The header, the states and the page titles every page shares: Invana links to
+ * Home, the product dropdown shows only in a Graph, Setup sits before the
+ * Assistant and Full screen is last; a missing Graph or World says "isn't here"
+ * with a link back; Home never shows first-run while it loads; every page has one
+ * h1 and no tree has an "All" row. Reads only; nothing is created.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+
+const GRAPH = process.env.E2E_GRAPH ?? "airways";
+
+async function signIn(page: Page) {
+	await page.goto("/sign-in");
+	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+}
+
+const product = (page: Page) =>
+	page.getByRole("button", { name: "Product", exact: true });
+
+test("Invana links to Home; the product dropdown is only in a Graph", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto("/");
+	await expect(product(page)).toHaveCount(0);
+
+	await page.goto(`/g/${GRAPH}/explore`);
+	await expect(product(page)).toBeVisible();
+	await page.getByRole("link", { name: "Invana, Home" }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(product(page)).toHaveCount(0);
+});
+
+test("Setup sits left of the Assistant and Full screen is last", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore`);
+	const header = page.getByRole("navigation").first();
+	await expect(header.getByRole("button").last()).toHaveAccessibleName(
+		/full screen/i,
+	);
+	const setup = header.getByRole("button", { name: "Setup", exact: true });
+	if (await setup.count()) {
+		await expect(setup).toContainText(/\d\/4/);
+		const a = await setup.boundingBox();
+		const b = await header
+			.getByRole("button", { name: /assistant/i })
+			.first()
+			.boundingBox();
+		expect(a && b && a.x < b.x).toBe(true);
+	} else {
+		// 4 of 4: the chip is gone
+		await expect(header.getByText(/Setup \d\/4/)).toHaveCount(0);
+	}
+});
+
+test("a missing Graph says it isn't here and links back", async ({ page }) => {
+	await signIn(page);
+	await page.goto("/g/no-such-graph-e2e/explore");
+	await expect(page.getByText("Graph isn't here.")).toBeVisible();
+	await page.getByRole("link", { name: "Back to Home" }).click();
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test("a bad ?world= says World isn't here and keeps the URL", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/explore?world=no-such-world-e2e`);
+	await expect(page.getByText("World isn't here.")).toBeVisible();
+	await expect(page).toHaveURL(/world=no-such-world-e2e/);
+	await expect(
+		page.getByRole("link", { name: "Back to Explore" }),
+	).toBeVisible();
+});
+
+test("Home shows loading, never first-run, while its reads are in flight", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.route("**/api/graphs**", async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+	await page.goto("/");
+	await expect(page.getByText("Loading…").first()).toBeVisible();
+	await expect(page.getByText(/Get started/)).toHaveCount(0);
+	await expect(page.getByText("Loading…").first()).toBeHidden();
+});
+
+test("every page has one h1, and no tree has an All row", async ({ page }) => {
+	await signIn(page);
+	const pages = [
+		"/",
+		`/g/${GRAPH}/explore`,
+		`/g/${GRAPH}/model`,
+		`/g/${GRAPH}/model/loads`,
+	];
+	for (const path of pages) {
+		await page.goto(path);
+		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+	}
+	await page.goto(`/g/${GRAPH}/model`);
+	await expect(page.getByRole("button", { name: /^All\b/ })).toHaveCount(0);
+	await expect(page.getByRole("link", { name: /^All\b/ })).toHaveCount(0);
+});
+
+test("the Loads lead names its Graph", async ({ page }) => {
+	await signIn(page);
+	await page.goto(`/g/${GRAPH}/model/loads`);
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Loads");
+	await expect(
+		page.getByText(new RegExp(`\\d+ loads? in ${GRAPH}`)),
+	).toBeVisible();
+});

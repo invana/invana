@@ -17,7 +17,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 	EmptyState,
-	Spinner,
 	StatusDot,
 	Table,
 	TableBody,
@@ -33,6 +32,8 @@ import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useParams } from "react-router";
+import { count, PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading } from "@/app/states";
 import {
 	type GuardrailInfo,
 	type GuardrailInput,
@@ -182,30 +183,40 @@ export function GuardrailsPage() {
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<div className="flex items-start gap-4">
-				<div className="flex flex-1 flex-col gap-1">
-					<h1 className="font-semibold">Guardrails</h1>
-					<p className="text-muted-foreground">
-						What may never leave {graph}, or leaves it masked. In force in every
-						World, the default included; no World can lift one.
-					</p>
-				</div>
-				{admin && (
-					<Button size="sm" onClick={() => setOpen("new")}>
+			<PageTitle
+				title="Guardrails"
+				lead={[
+					rails.data ? count(rails.data.length, "guardrail") : null,
+					`What may never leave ${graph}, or leaves it masked. In force in every World, the default included; no World can lift one.`,
+				]
+					.filter(Boolean)
+					.join(" · ")}
+				actions={
+					<Button
+						size="sm"
+						disabled={!admin}
+						title={admin ? undefined : String(askA("admin", "add a guardrail"))}
+						onClick={() => setOpen("new")}
+					>
 						<Plus /> New guardrail
 					</Button>
-				)}
-			</div>
-			{rails.isPending && <Spinner />}
+				}
+			/>
+			{rails.isPending && <Loading />}
 			{rails.isError && (
-				<p role="alert" className="text-destructive">
-					{problemMessage(rails.error)}
-				</p>
+				<ErrorAlert error={rails.error} onRetry={() => void rails.refetch()} />
+			)}
+			{edit.isError && (
+				<ErrorAlert error={edit.error} title="That didn't work" />
 			)}
 			{rails.data?.length === 0 && (
 				<EmptyState
 					title="No guardrails"
-					description="Every property may leave the Graph in any World. Add one to keep a property in, or to show it masked."
+					description={`Every property may leave the Graph in any World. ${
+						admin
+							? "Add one to keep a property in, or to show it masked."
+							: askA("admin", "add one")
+					}`}
 					actions={
 						admin && (
 							<Button size="sm" onClick={() => setOpen("new")}>

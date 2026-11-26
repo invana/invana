@@ -7,9 +7,7 @@
  */
 import { dataVar } from "@invana/styling/color";
 import {
-	Badge,
 	Button,
-	Spinner,
 	StatusDot,
 	Table,
 	TableBody,
@@ -22,12 +20,14 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
 import { hueOf } from "@/model/board";
+import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
 import { FixDialog } from "./FixDialog";
@@ -56,30 +56,44 @@ export function RecordPage() {
 
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-auto p-6">
-			<div className="flex flex-wrap items-center gap-2.5">
-				<span
-					aria-hidden
-					className="size-3 rounded-full"
-					style={{ background: dataVar(hueOf(model)) }}
-				/>
-				<h1 className="font-semibold text-xl">
-					<span className="font-mono">{key}</span>
-					{typeof name === "string" ? ` · ${name}` : ""}
-				</h1>
-				<Badge variant="outline">
-					{type} · {model}
-					{info?.active ? ` v${info.active}` : ""}
-				</Badge>
-				<span className="grow" />
-				<Link className="text-sm" to={modelPaths.records(graph, model, type)}>
-					All {type} records
-				</Link>
-				{canModel && data && (
-					<Button size="sm" onClick={() => setFixing(true)}>
-						<Pencil /> Fix values
-					</Button>
-				)}
-			</div>
+			<PageTitle
+				title={
+					<span className="flex items-center gap-2.5">
+						<span
+							aria-hidden
+							className="size-3 shrink-0 rounded-full"
+							style={{ background: dataVar(hueOf(model)) }}
+						/>
+						<span>
+							<span className="font-mono">{key}</span>
+							{typeof name === "string" ? ` · ${name}` : ""}
+						</span>
+					</span>
+				}
+				lead={`${type} · ${model}${info?.active ? ` v${info.active}` : ""}`}
+				actions={
+					<>
+						<Link
+							className="text-sm"
+							to={modelPaths.records(graph, model, type)}
+						>
+							All {type} records
+						</Link>
+						{data && (
+							<Button
+								size="sm"
+								disabled={!canModel}
+								title={
+									canModel ? undefined : String(askA("modeller", "fix values"))
+								}
+								onClick={() => setFixing(true)}
+							>
+								<Pencil /> Fix values
+							</Button>
+						)}
+					</>
+				}
+			/>
 			{fixing && (
 				<FixDialog
 					graph={graph}
@@ -90,12 +104,20 @@ export function RecordPage() {
 				/>
 			)}
 
-			{record.isPending && <Spinner />}
-			{record.isError && (
-				<p role="alert" className="text-destructive">
-					{problemMessage(record.error)}
-				</p>
-			)}
+			{record.isPending && <Loading />}
+			{record.isError &&
+				(isNotFound(record.error) ? (
+					<NotFound
+						thing="Record"
+						backTo={modelPaths.records(graph, model, type)}
+						backLabel={`All ${type} records`}
+					/>
+				) : (
+					<ErrorAlert
+						error={record.error}
+						onRetry={() => void record.refetch()}
+					/>
+				))}
 			{data && (
 				<Tabs defaultValue="values">
 					<TabsList>
@@ -182,9 +204,10 @@ export function RecordPage() {
 						className="flex max-w-3xl flex-col gap-3"
 					>
 						{history.isError && (
-							<p role="alert" className="text-destructive">
-								{problemMessage(history.error)}
-							</p>
+							<ErrorAlert
+								error={history.error}
+								onRetry={() => void history.refetch()}
+							/>
 						)}
 						{history.data?.length === 0 && (
 							<p className="text-muted-foreground">

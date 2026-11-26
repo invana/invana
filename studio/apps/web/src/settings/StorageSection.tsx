@@ -3,10 +3,10 @@
  * uploads. Admins pick one, or none; everyone sees which it is. Who may upload,
  * download or discard is that connection's own file tools, on its Tools tab.
  */
-import { RichSelect, Spinner } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { RichSelect, SectionHeader } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import { HardDrive } from "lucide-react";
+import { ErrorAlert, Loading } from "@/app/states";
 import { useSetStorage, useStorage } from "@/graphdata/queries";
 
 const NONE = "";
@@ -19,11 +19,12 @@ export function StorageSection() {
 
 	return (
 		<div className="flex flex-col gap-4">
+			<SectionHeader title="Storage" />
 			<p className="text-muted-foreground">
 				Where Invana keeps its own files: every upload a load reads. Its file
 				tools decide who may upload, download or discard.
 			</p>
-			{storage.isPending && <Spinner />}
+			{storage.isPending && <Loading />}
 			{found && (
 				<RichSelect
 					label="Storage"
@@ -49,9 +50,10 @@ export function StorageSection() {
 				</p>
 			)}
 			{(storage.error || pick.error) && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(storage.error ?? pick.error)}
-				</p>
+				<ErrorAlert
+					error={storage.error ?? pick.error}
+					title="Storage didn't save"
+				/>
 			)}
 		</div>
 	);

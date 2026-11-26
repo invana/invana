@@ -36,7 +36,7 @@ test("the pickers sit in the header and a Graph opens in the product", async ({
 	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore`));
 	await expect(worldTrigger(page)).toBeVisible();
 
-	const header = page.getByRole("navigation", { name: "Breadcrumb" });
+	const header = page.getByRole("navigation").first();
 	await expect(header.getByRole("button", { name: "Graph" })).toBeVisible();
 	await expect(header.getByRole("button", { name: "World" })).toBeVisible();
 	// exactly one of each on the page, so none in the tree column

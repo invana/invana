@@ -122,12 +122,12 @@ export function CommandMenu() {
 			<Button
 				variant="outline"
 				size="sm"
-				className="w-72 justify-start text-muted-foreground"
+				className="w-60 justify-start text-muted-foreground"
 				onClick={() => setOpen(true)}
 			>
 				<Search />
 				<span className="flex-1 text-left">Open anything</span>
-				<Kbd>⌘K</Kbd>
+				<Kbd className="border border-border bg-transparent">⌘K</Kbd>
 			</Button>
 			<CommandDialog open={open} onOpenChange={setOpen}>
 				<CommandInput placeholder="Open a view, a model, a type, a Graph or Settings" />

@@ -18,7 +18,6 @@ import {
 	Button,
 	MetricGrid,
 	MetricTile,
-	Spinner,
 	StatusDot,
 	Table,
 	TableBody,
@@ -36,6 +35,9 @@ import { useRole } from "@invana-studio/auth";
 import { ChevronRight, Download } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { PageTitle } from "@/app/PageTitle";
+import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { shown, when } from "./format";
 import { FROM_A_SOURCE, LoadStateText } from "./LoadsPage";
@@ -166,11 +168,9 @@ function Changes({ graph, load }: { graph: string; load: LoadView }) {
 	const page = useLoadChanges(graph, load.id, after.at(-1));
 	if (page.isError)
 		return (
-			<p role="alert" className="text-destructive">
-				{problemMessage(page.error)}
-			</p>
+			<ErrorAlert error={page.error} onRetry={() => void page.refetch()} />
 		);
-	if (!page.data) return <Spinner />;
+	if (!page.data) return <Loading />;
 	return (
 		<div className="flex flex-col gap-2">
 			<div className="border">
@@ -251,11 +251,9 @@ function Refused({ graph, load }: { graph: string; load: LoadView }) {
 	const page = useLoadRefusals(graph, load.id, after.at(-1));
 	if (page.isError)
 		return (
-			<p role="alert" className="text-destructive">
-				{problemMessage(page.error)}
-			</p>
+			<ErrorAlert error={page.error} onRetry={() => void page.refetch()} />
 		);
-	if (!page.data) return <Spinner />;
+	if (!page.data) return <Loading />;
 	return (
 		<div className="flex flex-col gap-2">
 			<div className="border">
@@ -355,22 +353,32 @@ export function LoadPage() {
 	const [asking, setAsking] = useState(false);
 
 	if (query.isError)
-		return (
-			<p role="alert" className="p-6 text-destructive">
-				{problemMessage(query.error)}
-			</p>
+		return isNotFound(query.error) ? (
+			<NotFound
+				thing="Load"
+				backTo={modelPaths.loads(graph)}
+				backLabel="Loads"
+			/>
+		) : (
+			<div className="p-6">
+				<ErrorAlert error={query.error} onRetry={() => void query.refetch()} />
+			</div>
 		);
-	if (!load) return <Spinner className="m-6" />;
+	if (!load) return <Loading />;
 
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-auto p-6">
-			<div className="flex flex-wrap items-start gap-2.5">
-				<div className="flex min-w-0 flex-1 flex-col gap-1">
-					<div className="flex items-center gap-2.5">
-						<h1 className="font-mono font-semibold text-xl">{load.source}</h1>
-						<LoadStateText load={load} />
-					</div>
-					<span className="text-muted-foreground">
+			<PageTitle
+				title={
+					<span className="flex items-center gap-2.5">
+						<span className="font-mono">{load.source}</span>
+						<span className="font-normal text-base">
+							<LoadStateText load={load} />
+						</span>
+					</span>
+				}
+				lead={
+					<>
 						{load.how === "undo" ? "Undid a load of " : "Into "}
 						<Link to={modelPaths.records(graph, load.model, load.type)}>
 							{load.model} › {load.type}
@@ -386,44 +394,52 @@ export function LoadPage() {
 								</Link>
 							</>
 						)}
-					</span>
-				</div>
-				{load.file_format && (
-					<Button
-						size="sm"
-						variant="ghost"
-						onClick={() => void download(graph, id, "file", load.source)}
-					>
-						<Download /> The file
-					</Button>
-				)}
-				{load.refused > 0 && FROM_A_SOURCE.has(load.how) && (
-					<Button
-						size="sm"
-						variant="outline"
-						onClick={() =>
-							void download(
-								graph,
-								id,
-								"refusals.csv",
-								`${load.source}-refused.csv`,
-							)
-						}
-					>
-						<Download /> Refused rows
-					</Button>
-				)}
-				{undoable && canModel && (
-					<Button
-						size="sm"
-						variant="outline"
-						className="text-destructive"
-						onClick={() => setAsking(true)}
-					>
-						Undo load
-					</Button>
-				)}
-			</div>
+					</>
+				}
+				actions={
+					<>
+						{load.file_format && (
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() => void download(graph, id, "file", load.source)}
+							>
+								<Download /> The file
+							</Button>
+						)}
+						{load.refused > 0 && FROM_A_SOURCE.has(load.how) && (
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() =>
+									void download(
+										graph,
+										id,
+										"refusals.csv",
+										`${load.source}-refused.csv`,
+									)
+								}
+							>
+								<Download /> Refused rows
+							</Button>
+						)}
+						{undoable && (
+							<Button
+								size="sm"
+								variant="outline"
+								className="text-destructive"
+								disabled={!canModel}
+								title={
+									canModel ? undefined : String(askA("modeller", "undo it"))
+								}
+								onClick={() => setAsking(true)}
+							>
+								Undo load
+							</Button>
+						)}
+					</>
+				}
+			/>
 
 			{load.note && (
 				<p className="text-muted-foreground">

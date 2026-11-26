@@ -141,12 +141,12 @@ test.describe
 			).not.toHaveAttribute("aria-current", "step");
 		});
 
-		test("the header chip reads Setup 1 of 4 and opens the four steps", async ({
+		test("the header chip reads Setup 1/4 and opens the four steps", async ({
 			page,
 		}) => {
 			await signIn(page, OWNER);
 			await page.goto(`/g/${GRAPH}/model`);
-			await expect(chip(page)).toHaveText(/Setup 1 of 4/);
+			await expect(chip(page)).toHaveText(/Setup 1\/4/);
 			await chip(page).click();
 			const pop = page.locator("[data-radix-popper-content-wrapper]");
 			for (const name of [
@@ -206,7 +206,7 @@ test.describe
 					.locator('li[aria-current="step"]')
 					.getByRole("button", { name: "Open Explore" }),
 			).toBeVisible();
-			await expect(chip(page)).toHaveText(/Setup 3 of 4/);
+			await expect(chip(page)).toHaveText(/Setup 3\/4/);
 
 			await ok(
 				await admin.post(`/api/graphs/${GRAPH}/boards`, {

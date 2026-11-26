@@ -5,15 +5,15 @@
  * | Hook | Feeds | Shows |
  * |---|---|---|
  * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) and Settings at its foot |
- * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds, under `ModelTreeHeader` |
- * | `ModelTreeHeader` | the tree's `header` | the view's + (New model, New World, New guardrail, Upload a file) |
+ * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds; each group's header counts the rows under it |
+ * | `groupCounts` | a tree's `groupMeta` | the rows under each group, worded with `count` |
  *
  * | View | Tree |
  * |---|---|
  * | Global model | the models, then Stitches across models |
  * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
  * | Worlds | Default, then the Worlds the reader may use |
- * | Guardrails | All guardrails, then each by its rule; one that matches nothing is flagged |
+ * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | Database | the drift findings by where they are |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
@@ -21,14 +21,12 @@
  * number the engine does not count yet shows none.
  */
 import { dataVar } from "@invana/styling/color";
-import {
-	ButtonWithTooltip,
-	type ExpandedKeys,
-	type NavVerticalProps,
-	type TreeItem,
-	type TreeViewProps,
+import type {
+	ExpandedKeys,
+	NavVerticalProps,
+	TreeItem,
+	TreeViewProps,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import {
 	Activity,
 	ArrowRight,
@@ -41,7 +39,6 @@ import {
 	ListTree,
 	Lock,
 	Network,
-	Plus,
 	Settings,
 	Share2,
 	ShieldCheck,
@@ -52,12 +49,11 @@ import {
 import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { count } from "@/app/PageTitle";
 import { useLoadCounts } from "@/graphdata/queries";
 import { useSettingsRoute } from "@/settings/route";
 import { drawnVersion, hueOf } from "./board";
 import { KIND } from "./Drift";
-import { GuardrailDialog } from "./GuardrailsPage";
-import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
 import {
 	type Finding,
@@ -69,7 +65,6 @@ import {
 	useGuardrails,
 	useWorlds,
 } from "./queries";
-import { WorldDialog } from "./WorldDialog";
 
 /** A view of the Model product, by the views column's keys. */
 type View =
@@ -204,51 +199,17 @@ export function useModelNavVertical(): NavVerticalProps {
 	};
 }
 
-/** The tree column's top: the open view's + when the reader may use it. */
-export function ModelTreeHeader() {
-	const { graph = "" } = useParams();
-	const { pathname } = useLocation();
-	const navigate = useNavigate();
-	const { isAdmin, canModel } = useRole();
-	const view = viewOf(pathname, graph);
-	const [open, setOpen] = useState(false);
-
-	const plus: Partial<Record<View, { label: string; may: boolean }>> = {
-		global: { label: "New model", may: canModel },
-		models: { label: "New model", may: canModel },
-		worlds: { label: "New World", may: isAdmin },
-		guardrails: { label: "New guardrail", may: isAdmin },
-		loads: { label: "Upload a file", may: canModel },
-	};
-	const action = plus[view];
-	const onPlus = () =>
-		view === "loads"
-			? navigate(`${modelPaths.loads(graph)}?upload=1`)
-			: setOpen(true);
-
-	return (
-		<div className="flex items-center gap-1.5 px-2 pt-2">
-			{action?.may && (
-				<ButtonWithTooltip
-					tooltip={action.label}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={action.label}
-					onClick={onPlus}
-				>
-					<Plus />
-				</ButtonWithTooltip>
-			)}
-			{open && (view === "global" || view === "models") && (
-				<NewModelDialog graph={graph} open={open} onOpenChange={setOpen} />
-			)}
-			{open && view === "worlds" && (
-				<WorldDialog graph={graph} open={open} onOpenChange={setOpen} />
-			)}
-			{open && view === "guardrails" && (
-				<GuardrailDialog graph={graph} onClose={() => setOpen(false)} />
-			)}
-		</div>
+/** A tree's `groupMeta`: each group's header counts the rows under it, in `noun`. */
+export function groupCounts(
+	items: TreeItem[],
+	noun: string,
+	plural?: string,
+): Record<string, string> {
+	const counts: Record<string, number> = {};
+	for (const item of items)
+		if (item.group) counts[item.group] = (counts[item.group] ?? 0) + 1;
+	return Object.fromEntries(
+		Object.entries(counts).map(([group, n]) => [group, count(n, noun, plural)]),
 	);
 }
 
@@ -344,13 +305,15 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 		const constraints = props.filter(
 			({ p }) => p.key || p.unique || p.required || p.constraint,
 		);
+		// A branch counts the rows under it, so it agrees with them while a draft is open.
 		const branch = (
 			id: string,
 			label: string,
 			children: TreeItem[],
-			meta?: TreeItem["meta"],
 		): TreeItem[] =>
-			children.length ? [{ id: `${m.name}:${id}`, label, meta, children }] : [];
+			children.length
+				? [{ id: `${m.name}:${id}`, label, meta: children.length, children }]
+				: [];
 		return {
 			id: `model:${m.name}`,
 			label: m.name,
@@ -370,7 +333,6 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 						icon: rowIcon("node", hue),
 						...link(modelPaths.type(graph, m.name, t.key)),
 					})),
-					m.node_types,
 				),
 				...branch(
 					"edges",
@@ -381,7 +343,6 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 						icon: rowIcon("edge", hue),
 						...link(modelPaths.model(graph, m.name, "types")),
 					})),
-					m.edge_types,
 				),
 				...branch(
 					"stitches",
@@ -469,38 +430,28 @@ function useWorldsTree(graph: string): TreeItem[] {
 	];
 }
 
-/** All guardrails, then each under its rule; one that matches nothing is flagged. */
+/** Each guardrail under its rule; one that matches nothing is flagged. */
 function useGuardrailsTree(graph: string): TreeItem[] {
-	const info = useGraph(graph).data;
 	const rails = useGuardrails(graph).data ?? [];
 	const link = useLink();
 	const here = link(modelPaths.guardrails(graph));
-	return [
-		{
-			id: "rails:all",
-			label: "All guardrails",
-			icon: rowIcon("rail"),
-			meta: info?.guardrails,
-			...here,
-		},
-		...rails.map((r) => ({
-			id: `rail:${r.id}`,
-			label: r.target,
-			icon: rowIcon("rail"),
-			group: r.rule === "never_leaves" ? "Never leaves" : "Masked",
-			title: r.name,
-			...(r.matches === 0
-				? {
-						meta: "matches nothing",
-						metaTone: "warning" as const,
-						tone: "warning" as const,
-					}
-				: {
-						meta: `${r.matches} ${r.matches === 1 ? "property" : "properties"}`,
-					}),
-			...here,
-		})),
-	];
+	return rails.map((r) => ({
+		id: `rail:${r.id}`,
+		label: r.target,
+		icon: rowIcon("rail"),
+		group: r.rule === "never_leaves" ? "Never leaves" : "Masked",
+		title: r.name,
+		...(r.matches === 0
+			? {
+					meta: "matches nothing",
+					metaTone: "warning" as const,
+					tone: "warning" as const,
+				}
+			: {
+					meta: `${r.matches} ${r.matches === 1 ? "property" : "properties"}`,
+				}),
+		...here,
+	}));
 }
 
 const WHERE: Record<Finding["kind"], string> = {
@@ -561,8 +512,7 @@ export function useModelTreeView(): TreeViewProps {
 	const worlds = useWorldsTree(graph);
 	const rails = useGuardrailsTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
-	const header = <ModelTreeHeader />;
-	const column = { variant: "column" as const, searchable: true, header };
+	const column = { variant: "column" as const, searchable: true };
 
 	if (view === "worlds")
 		return {
@@ -576,16 +526,41 @@ export function useModelTreeView(): TreeViewProps {
 			...column,
 			items: rails,
 			searchPlaceholder: "Filter guardrails",
-			activeId: "rails:all",
+			groupMeta: groupCounts(rails, "guardrail"),
 		};
 	if (view === "database")
-		return { ...column, items: database, searchPlaceholder: "Filter drift" };
+		return {
+			...column,
+			items: database,
+			searchPlaceholder: "Filter drift",
+			groupMeta: groupCounts(database, "finding"),
+		};
 	const group = info ? `${graph} · ${info.connection_kind}` : graph;
+	const across = models.find((m) => m.id === "stitches");
 	return {
 		...column,
 		items: models,
 		searchPlaceholder: "Filter models and types",
-		groupMeta: info ? { [group]: `${info.models} models` } : undefined,
+		// Each header counts the rows under it: the models, and the stitches across them.
+		groupMeta: {
+			...(models.some((m) => m.group === group)
+				? {
+						[group]: count(
+							models.filter((m) => m.group === group).length,
+							"model",
+						),
+					}
+				: {}),
+			...(across?.children
+				? {
+						"Across models": count(
+							across.children.length,
+							"stitch",
+							"stitches",
+						),
+					}
+				: {}),
+		},
 		activeId: type ? `${open}:${type}` : open ? `model:${open}` : undefined,
 		expanded,
 		onExpandedChange: setExpanded,

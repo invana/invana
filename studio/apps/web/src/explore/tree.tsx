@@ -10,6 +10,8 @@ import { problemMessage } from "@invana-studio/api-client";
 import { Circle, LayoutDashboard } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
+import { count } from "@/app/PageTitle";
+import { ErrorAlert } from "@/app/states";
 import { useRecordCounts } from "@/graphdata/queries";
 import { hueOf } from "@/model/board";
 import { explorePaths } from "./paths";
@@ -67,8 +69,20 @@ export function useExploreTreeView(): TreeViewProps {
 	const { graph = "", board = "" } = useParams();
 	const navigate = useNavigate();
 	const { world } = useExploreWorld(graph);
-	const boards = useBoards(graph, world ?? "").data ?? [];
-	const counts = useRecordCounts(graph, world).data ?? [];
+	const boardsRead = useBoards(graph, world ?? "");
+	const countsRead = useRecordCounts(graph, world);
+	const boards = boardsRead.data ?? [];
+	const counts = countsRead.data ?? [];
+	const groupMeta: Record<string, string> = {};
+	if (boardsRead.isSuccess)
+		groupMeta["My boards"] = count(boards.length, "board");
+	if (countsRead.isSuccess)
+		for (const c of counts)
+			groupMeta[c.model] = count(
+				counts.filter((x) => x.model === c.model).length,
+				"type",
+			);
+	const readError = boardsRead.error ?? countsRead.error;
 	const { draw, error } = useDraw(graph, world);
 	const go =
 		(to: string) =>
@@ -109,8 +123,12 @@ export function useExploreTreeView(): TreeViewProps {
 		items,
 		searchable: true,
 		searchPlaceholder: "Filter boards and types",
+		groupMeta,
 		header: (
 			<>
+				{readError && (
+					<ErrorAlert error={readError} title="The tree didn't load" />
+				)}
 				{error && (
 					<p role="alert" className="text-destructive px-2 pt-1 text-xs">
 						{problemMessage(error)}
