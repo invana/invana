@@ -482,7 +482,7 @@ function TracePanel({
 					/>
 					<LegendItem
 						kind="outline"
-						color="var(--color-warning)"
+						color="color-mix(in srgb, var(--color-foreground) 40%, transparent)"
 						label="Approval: you deciding on a step"
 					/>
 					<LegendItem

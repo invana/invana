@@ -6,7 +6,7 @@
  * |---|---|---|
  * | **Thinking** | the LLM working out what to do, one per converse | blue |
  * | a **tool call** | a tool running | green (red when it failed or was refused) |
- * | **Approval** | the person deciding on a proposed step | amber outline |
+ * | **Approval** | the person deciding on a proposed step | outline |
  * | **Idle** | nothing happening, between one turn and the next | grey |
  *
  * A **Turn** row only groups its question's thinking and calls; it has no bar of
@@ -25,7 +25,7 @@ import { took } from "./format";
 /** A turn shows this many rows; more fold its earlier ones behind one line. */
 export const MAX_ROWS = 40;
 
-/** Thinking is blue, idle grey; a call's green, red and the approval's amber outline are the Gantt's own. */
+/** Thinking is blue, idle grey; a call's green, red and the approval's outline are the Gantt's own. */
 export const TRACE_PALETTE = {
 	thinking: "bg-info",
 	idle: "bg-muted-foreground/30",

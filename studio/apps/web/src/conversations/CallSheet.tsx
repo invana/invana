@@ -15,7 +15,7 @@ import {
 	type ToolCallRecord,
 	type ToolCallStatus,
 } from "@invana/ui";
-import { ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useState } from "react";
 import { type ToolCall, useProposals } from "@/assistant/queries";
 import { count, took } from "./format";
@@ -39,9 +39,13 @@ function what(call: ToolCall) {
 				? "It laid out a change and wrote nothing: a step waits for a person to accept it."
 				: undefined,
 		};
+	const refused = callStatus(call) === "refused";
 	return {
-		title: call.outcome,
-		text: call.came_back,
+		title: `${refused ? "Refused" : "Failed"}: ${call.outcome}`,
+		text:
+			call.came_back && call.came_back !== call.outcome
+				? call.came_back
+				: undefined,
 		note: "The assistant acts as the person it works for, with their role and World, and no more.",
 	};
 }
@@ -230,7 +234,9 @@ export function CallSheet({
 					tool={call.name}
 					status={statusOf(call)}
 					statusLabel={
-						call.outcome !== "ok" ? `Failed · ${call.outcome}` : undefined
+						call.outcome !== "ok"
+							? `${callStatus(call) === "refused" ? "Refused" : "Failed"} · ${call.outcome}`
+							: undefined
 					}
 					subtitle={`${title} · turn ${placed.turn}`}
 					what={what(call)}
@@ -248,7 +254,7 @@ export function CallSheet({
 						</>
 					}
 					actions={
-						<>
+						<span className="mr-8 flex">
 							<Button
 								variant="ghost"
 								size="icon-sm"
@@ -267,15 +273,7 @@ export function CallSheet({
 							>
 								<ChevronRight size={14} />
 							</Button>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Close"
-								onClick={onClose}
-							>
-								<X size={14} />
-							</Button>
-						</>
+						</span>
 					}
 				/>
 			</SheetContent>
