@@ -114,16 +114,17 @@ function NoGraphs() {
 	);
 }
 
-/** The database's last check; nothing when it was never checked. */
+/** The database's last check as a dot on the icon's corner; nothing when it was never checked. */
 function Reach({ reachable }: { reachable: boolean | null }) {
 	if (reachable === null) return null;
 	return (
-		<span
-			className={`inline-flex items-center gap-1 text-sm ${reachable ? "text-primary" : "text-warning"}`}
-		>
-			<StatusDot tone={reachable ? "success" : "warning"} />
-			{reachable ? "Connected" : "Can’t reach the database"}
-		</span>
+		<StatusDot
+			size="md"
+			tone={reachable ? "success" : "warning"}
+			label={reachable ? "Connected" : "Can’t reach the database"}
+			title={reachable ? "Connected" : "Can’t reach the database"}
+			className="absolute -top-1 -right-1 ring-2 ring-background"
+		/>
 	);
 }
 
@@ -143,14 +144,12 @@ function GraphRow({
 	const where = home ? `Opens in ${home.place.label}` : "Opens in Explore";
 	const row = (
 		<>
-			<ItemMedia variant="icon">
+			<ItemMedia variant="icon" className="relative">
 				<Database />
+				{home && <Reach reachable={home.reachable} />}
 			</ItemMedia>
 			<ItemContent className="min-w-0 gap-0">
-				<span className="flex items-center gap-2">
-					<ItemTitle className="font-semibold">{name}</ItemTitle>
-					{home && <Reach reachable={home.reachable} />}
-				</span>
+				<ItemTitle className="font-semibold">{name}</ItemTitle>
 				<ItemDescription className="truncate text-sm">
 					{kind}
 					{tab === "recent" && home
