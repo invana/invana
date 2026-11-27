@@ -42,10 +42,8 @@ from invana.backend.access.record.recorder import AccessRecorder, delete_expired
 from invana.backend.ai.preferences import delete_expired
 from invana.backend.ai.sessions import fail_stale_turns
 from invana.backend.connectors.pool import ConnectorPool
-from invana.backend.connectors.storage import ensure_default_storage
 from invana.backend.core.config import Environment, Settings, get_settings
 from invana.backend.core.db import Database
-from invana.backend.core.errors import InvanaError
 from invana.backend.core.logging import configure_logging, get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
@@ -87,7 +85,7 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
         await asyncio.sleep(SWEEP_EVERY_SECONDS)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915 - the app's wiring, in one place
+def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app for ``settings``, or for the process settings when None."""
     settings = settings or get_settings()
     configure_logging(settings)
@@ -99,14 +97,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915 - 
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
         await _sweep_loads(database)
-        if settings.env is not Environment.TEST:  # tests start apps on purpose-built data; they call it directly
-            try:
-                async with database.session() as session:
-                    made = await ensure_default_storage(session, secret_box, settings)
-                if made is not None:
-                    log.info("default_storage_picked", connection=made.name)
-            except (InvanaError, SQLAlchemyError) as error:
-                log.warning("default_storage_not_picked", error=str(error))
         sweeping = (
             None if settings.env is Environment.TEST else asyncio.create_task(_sweep_sessions(database, settings))
         )
@@ -148,7 +138,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915 - 
     app.include_router(health.router)
     app.include_router(auth_routes.router)
     app.include_router(access.router)
-    app.include_router(users.router)
     app.include_router(sign_in.router)
     app.include_router(connections.router)
     app.include_router(llms.router)
@@ -160,5 +149,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915 - 
     app.include_router(assistant.everywhere)
     app.include_router(boards.router)
     app.include_router(home.router)
+    app.include_router(users.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

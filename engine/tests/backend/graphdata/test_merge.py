@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import EdgeRow, End
 from invana.backend.graphdata.check import HandRow
@@ -47,7 +46,7 @@ async def _state(graph: Any) -> dict[str, Any]:
 
 async def _with_sxf(acting: Acting) -> None:
     """SXF, added by hand."""
-    graph = await get_graph(acting.session, "air")
+    graph = await get_graph(acting.session, "air", acting.principal.user_id)
     sxf = HandRow(key="SXF", values={"name": "Schönefeld", "runways": 0})
     added = await add_records(acting, graph, model="Air", type="Airport", rows=[sxf])
     await preview_load(acting, added)
@@ -56,7 +55,7 @@ async def _with_sxf(acting: Acting) -> None:
 
 
 async def _merged(acting: Acting, keep: dict[str, Any]) -> tuple[MergePreview, Load]:
-    graph = await get_graph(acting.session, "air")
+    graph = await get_graph(acting.session, "air", acting.principal.user_id)
     load = await merge_records(acting, graph, model="Air", type="Airport", into="BER", from_=["SXF"], keep=keep)
     preview = await preview_merge(acting, load)
     await run_merge(acting, load)
@@ -73,9 +72,9 @@ async def _undone(acting: Acting, load_id: Any) -> Load:
 def test_a_merge_moves_edges_to_the_survivor_drops_one_it_has_and_its_undo_makes_everything_again(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    _model(client, _bearer(client, admin_account))
-    act = _acting(client, _principal(client, modeller, Role.MODELLER))
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
     act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))  # BER Berlin 2, CDG Paris 4
     act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
     act(_with_sxf)
@@ -107,16 +106,16 @@ def test_a_merge_moves_edges_to_the_survivor_drops_one_it_has_and_its_undo_makes
 def test_a_merge_is_refused_edges_the_model_does_not_declare_and_a_record_named_twice(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    _model(client, _bearer(client, admin_account))
-    act = _acting(client, _principal(client, modeller, Role.MODELLER))
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
     act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
     act(_with_sxf)
     near = [EdgeRow(source="SXF", target="CDG")]
     client.portal.call(_graph, lambda g: g.create_edges("LD_NEAR", AIRPORT, AIRPORT, near))  # type: ignore[union-attr]
 
     async def refused(acting: Acting) -> MergePreview:
-        graph = await get_graph(acting.session, "air")
+        graph = await get_graph(acting.session, "air", acting.principal.user_id)
         load = await merge_records(acting, graph, model="Air", type="Airport", into="BER", from_=["SXF"])
         preview = await preview_merge(acting, load)
         with pytest.raises(MergeOtherEdges, match="LD_NEAR"):

@@ -20,7 +20,6 @@ from gremlin_python.process.graph_traversal import __
 from neo4j import GraphDatabase
 from sqlalchemy import make_url
 
-from invana.backend.access.roles import Role
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
@@ -97,7 +96,7 @@ def _bearer(client: TestClient, account: Account) -> dict[str, str]:
 def test_the_installed_connectors_are_listed_from_their_manifests_and_an_unknown_one_is_refused(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    admin = _bearer(client, add_user("grace"))
     client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
 
     listed = {k["kind"]: k for k in client.get("/api/connectors", headers=admin).json()}
@@ -118,18 +117,21 @@ def test_the_installed_connectors_are_listed_from_their_manifests_and_an_unknown
 def test_a_secret_is_stored_encrypted_and_never_returned(
     client: TestClient, add_user: Callable[..., Account], database_url: str
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
+    admin = _bearer(client, add_user("grace"))
+    ada = _bearer(client, add_user("ada"))
     body = {"name": "people", "kind": "neo4j", "config": NEO4J}
 
     created = client.post("/api/connections", json=body, headers=admin)
-    refused = client.post("/api/connections", json={**body, "name": "other"}, headers=analyst)
-    schema = client.get(f"/api/connections/{created.json()['id']}/schema", headers=analyst)
+    same_name = client.post("/api/connections", json=body, headers=ada)  # a name is unique per owner
+    schema = client.get(f"/api/connections/{created.json()['id']}/schema", headers=ada)
+    listed = client.get("/api/connections", headers=ada).json()
 
     assert created.status_code == 201
     assert created.json()["has_secrets"] is True
     assert "password" not in created.json()["config"]
-    assert (refused.status_code, schema.status_code) == (403, 403)  # the schema outside a World is an admin's
+    assert same_name.status_code == 201 and same_name.json()["id"] != created.json()["id"]
+    assert schema.status_code == 404  # another person's connection is not found
+    assert [c["id"] for c in listed] == [same_name.json()["id"]]
 
     async def stored() -> bytes:
         url = make_url(database_url)
@@ -145,7 +147,7 @@ def test_a_secret_is_stored_encrypted_and_never_returned(
 
 
 def test_check_reports_reachable_and_unreachable_sources(client: TestClient, add_user: Callable[..., Account]) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    admin = _bearer(client, add_user("grace"))
     saved = client.post(
         "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin
     ).json()
@@ -183,7 +185,7 @@ def test_schema_sample_and_neighbours(
     add_user: Callable[..., Account],
 ) -> None:
     request.getfixturevalue(graph)
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    admin = _bearer(client, add_user("grace"))
     connection = client.post(
         "/api/connections", json={"name": "people", "kind": kind, "config": config}, headers=admin
     ).json()
@@ -202,11 +204,11 @@ def test_schema_sample_and_neighbours(
 
 
 @pytest.mark.usefixtures("neo4j_graph", "gremlin_graph")
-def test_an_admin_lists_a_graphs_indexes_where_its_database_manages_them(
+def test_an_owner_lists_a_graphs_indexes_where_its_database_manages_them(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
+    admin = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
     ids = {
         kind: client.post(
             "/api/connections", json={"name": kind, "kind": kind, "config": config}, headers=admin
@@ -215,40 +217,43 @@ def test_an_admin_lists_a_graphs_indexes_where_its_database_manages_them(
     }
 
     listed = client.get(f"/api/connections/{ids['neo4j']}/indexes", headers=admin)
-    by_analyst = client.get(f"/api/connections/{ids['neo4j']}/indexes", headers=analyst)
+    by_other = client.get(f"/api/connections/{ids['neo4j']}/indexes", headers=other)
     unmanaged = client.get(f"/api/connections/{ids['tinkergraph']}/indexes", headers=admin)
 
     assert (listed.status_code, listed.json()) == (200, [])
-    assert (by_analyst.status_code, unmanaged.status_code) == (403, 422)
+    assert (by_other.status_code, unmanaged.status_code) == (404, 422)
 
 
-def test_a_graph_is_over_a_graph_database_and_the_list_narrows_by_category_and_free(
+def test_a_graph_is_over_a_graph_database_the_list_narrows_by_category_and_free_and_it_is_its_owners(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
-    analyst = _bearer(client, add_user("ada"))
+    owner = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
     db = client.post(
-        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner
     ).json()
     llm = client.post(
         "/api/connections",
         json={"name": "local-llm", "kind": "ollama", "config": {"url": "http://localhost:11434"}},
-        headers=admin,
+        headers=owner,
     ).json()
 
-    by_category = client.get("/api/connections?category=graph-database", headers=analyst).json()
-    free_before = client.get("/api/connections?free=true&category=graph-database", headers=analyst).json()
-    not_a_database = client.post("/api/graphs", json={"name": "bad", "connection_id": llm["id"]}, headers=modeller)
-    by_analyst = client.post("/api/graphs", json={"name": "nope", "connection_id": db["id"]}, headers=analyst)
-    created = client.post("/api/graphs", json={"name": "people", "connection_id": db["id"]}, headers=modeller)
-    free_after = client.get("/api/connections?free=true&category=graph-database", headers=analyst).json()
-    renamed_by_modeller = client.patch("/api/graphs/people", json={"name": "ppl"}, headers=modeller)
+    by_category = client.get("/api/connections?category=graph-database", headers=owner).json()
+    free_before = client.get("/api/connections?free=true&category=graph-database", headers=owner).json()
+    not_a_database = client.post("/api/graphs", json={"name": "bad", "connection_id": llm["id"]}, headers=owner)
+    by_other = client.post("/api/graphs", json={"name": "nope", "connection_id": db["id"]}, headers=other)
+    created = client.post("/api/graphs", json={"name": "people", "connection_id": db["id"]}, headers=owner)
+    free_after = client.get("/api/connections?free=true&category=graph-database", headers=owner).json()
+    seen_by_other = client.get("/api/graphs/people", headers=other)
+    renamed_by_other = client.patch("/api/graphs/people", json={"name": "ppl"}, headers=other)
+    deleted_by_other = client.delete("/api/graphs/people", headers=other)
 
     assert [c["name"] for c in by_category] == ["people"] and by_category[0]["category"] == "graph-database"
     assert [c["name"] for c in free_before] == ["people"]
     assert (not_a_database.status_code, not_a_database.json()["code"]) == (422, "graph.not_graph_database")
-    assert by_analyst.status_code == 403
+    assert by_other.status_code == 404  # another person's connection is not found
     assert created.status_code == 201
     assert free_after == []
-    assert renamed_by_modeller.status_code == 403
+    assert (seen_by_other.status_code, renamed_by_other.status_code, deleted_by_other.status_code) == (404, 404, 404)
+    assert client.get("/api/graphs", headers=other).json() == []
+    assert [g["name"] for g in client.get("/api/graphs", headers=owner).json()] == ["people"]

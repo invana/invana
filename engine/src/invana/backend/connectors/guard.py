@@ -1,12 +1,12 @@
 """The guard: the only way a request reaches a connector.
 
 ``ConnectorPool.guarded(connection, principal)`` wraps the open connector in a
-``Guarded`` holding an ``Access``: the caller's role and the connection's tool
-switches. Each call through it is checked before it runs::
+``Guarded`` holding an ``Access``: the connection's tool and LLM switches. The
+connection must be the caller's own. Each call through it is checked before it runs::
 
     graph = await pool.guarded(connection, principal)
-    await graph.schema()            # read_schema: allowed for the caller's role, or PermissionDenied
-    await graph.run("MATCH ...")    # no tool: PermissionDenied, even for an admin
+    await graph.schema()            # read_schema: on, or PermissionDenied
+    await graph.run("MATCH ...")    # no tool: PermissionDenied
 
 Calls a connector makes on itself go to the real object and are not checked
 again. A feature checks all
@@ -17,8 +17,7 @@ but checked only when the run asks for it, before it is called::
     graph.require(CREATE_RECORDS, UPDATE_RECORDS)   # PermissionDenied naming each, or granted for this run
 
 A tool naming an LLM (``generate``) is also checked against that LLM's own
-switches (``connections.llm_access``): it must be in use and allowed for the
-caller's role.
+switches (``connections.llm_access``): it must be in use.
 
 A method that streams (an async generator: ``iter_rows``, ``read_file``) is
 checked when the caller starts reading, and recorded once it ends, however it
@@ -45,7 +44,6 @@ from typing import Any
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
-from invana.backend.access.roles import Role, allowed_roles
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.tools import Feature, Tool, called_by_name, current_feature, granted, tool_of
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied
@@ -85,40 +83,32 @@ class UndeclaredTool(RuntimeError):
 
 
 class Access:
-    """A caller's role on one connection, against that connection's tool switches."""
+    """One connection's tool and LLM switches, which its owner keeps."""
 
     def __init__(
         self,
         connection_name: str,
-        stored: dict[str, list[str]] | None,
-        role: Role,
+        stored: dict[str, bool] | None,
         llm_access: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.connection_name = connection_name
         self.stored = stored or {}
-        self.role = role
         self.llm_access = llm_access or {}
 
     def require_llm(self, llm: str) -> None:
-        """Refuse an LLM that is not in use here, or not allowed for the caller's role."""
+        """Refuse an LLM that is not in use here."""
         switches = self.llm_access.get(llm)
         if not switches or not switches.get("in_use"):
-            raise PermissionDenied(f"{llm} is not in use on {self.connection_name!r}; an admin switches it on.")
-        if self.role.value not in switches.get("roles", []):
-            raise PermissionDenied(f"{llm} is not allowed for {self.role} on {self.connection_name!r}.")
-
-    def roles_for(self, t: Tool) -> frozenset[Role]:
-        """The roles allowed to call ``t``: its stored switches, else its defaults."""
-        return allowed_roles(self.stored.get(t.name), t.default_roles)
+            raise PermissionDenied(f"{llm} is not in use on {self.connection_name!r}; switch it on first.")
 
     def allows(self, t: Tool) -> bool:
-        """Whether the caller's role may call ``t`` here."""
-        return self.role in self.roles_for(t)
+        """Whether ``t`` is on here: its stored switch, else its default."""
+        return self.stored.get(t.name, t.default_on)
 
     def require(self, t: Tool) -> None:
-        """Refuse a call to ``t`` the caller's role is not allowed, or one the running feature did not declare."""
+        """Refuse a call to ``t`` that is off, or one the running feature did not declare."""
         if not self.allows(t):
-            raise PermissionDenied(f"{t.title} is not allowed for {self.role} on {self.connection_name!r}.")
+            raise PermissionDenied(f"{t.title} is off on {self.connection_name!r}.")
         running = current_feature.get()
         if running is not None and t not in running.needs and t not in granted.get():
             asked = "without asking for it first" if t in running.per_run else "without declaring it"
@@ -129,9 +119,7 @@ class Access:
         missing = [t.title for t in tools if not self.allows(t)]
         if missing:
             subject = feature.title if feature else "This"
-            raise PermissionDenied(
-                f"{subject} needs {', '.join(missing)}, not allowed for {self.role} on {self.connection_name!r}."
-            )
+            raise PermissionDenied(f"{subject} needs {', '.join(missing)}, switched off on {self.connection_name!r}.")
 
 
 class Guarded:

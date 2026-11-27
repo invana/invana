@@ -78,7 +78,7 @@ def list_(
     """A type's records in key order, with the total."""
 
     async def work(acting: Acting) -> RecordPage:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         return await list_records(
             acting, g, model=model, type=type_, world=world, where=_where(where), q=q, after=after, limit=limit
         )
@@ -108,7 +108,7 @@ def show(
     """One record: its values with who wrote each, its provenance, and its edges."""
 
     async def work(acting: Acting) -> Record:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         return await get_record(acting, g, model=model, type=type_, key=key, world=world)
 
     found = signed_in(token, work, "invana records show")
@@ -139,7 +139,7 @@ def history(
     """Every load's write to a record, newest first."""
 
     async def work(acting: Acting) -> list[RecordEvent]:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         return await record_history(acting, g, model=model, type=type_, key=key)
 
     events = signed_in(token, work, "invana records history")
@@ -170,7 +170,7 @@ def fix(
         raise typer.BadParameter("Give a value to set (--set) or to clear (--clear).")
 
     async def work(acting: Acting) -> LoadView:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         rows = []
         for key in keys:
             try:
@@ -204,7 +204,7 @@ def add(
     values = _where(set_)
 
     async def work(acting: Acting) -> LoadView:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         key = await _key_of(acting, g, model, type_)
         if key not in values:
             raise ValidationFailed(f"Give the key: --set {key}=VALUE.")
@@ -247,7 +247,7 @@ def merge(
     """Merge records into one: print the survivor's values and the edges moved, ask, merge."""
 
     async def work(acting: Acting) -> LoadView:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         load = await merge_records(
             acting, g, model=model, type=type_, into=into, from_=from_, keep=_where(keep), note=note
         )

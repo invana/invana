@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.sources.graph.base import MatchAggregate, MatchMeasure
 from invana.backend.ontology.queryplan.aggregate import combine
 from invana.backend.ontology.queryplan.ir import Aggregate, GroupBy, Measure, QueryPlan, Start
@@ -68,20 +67,20 @@ SPEC = {
 
 
 @pytest.fixture
-def admin(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
-    return _bearer(client, add_user("grace", role=Role.ADMIN))
+def owner(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
+    return _bearer(client, add_user("grace"))
 
 
 @pytest.mark.parametrize("kind", list(DATABASES))
 def test_an_aggregate_answers_the_same_numbers_everywhere_counted_by_hand(
-    client: TestClient, admin: dict[str, str], kind: str
+    client: TestClient, owner: dict[str, str], kind: str
 ) -> None:
-    for graph in _stitched(client, admin, kind):
-        created = client.post(f"{graph}/boards", json={"title": "Figures", "spec": SPEC}, headers=admin)
+    for graph in _stitched(client, owner, kind):
+        created = client.post(f"{graph}/boards", json={"title": "Figures", "spec": SPEC}, headers=owner)
         assert created.status_code == 201, created.text
-        read = client.post(f"{graph}/boards/{created.json()['id']}/read", headers=admin).json()
+        read = client.post(f"{graph}/boards/{created.json()['id']}/read", headers=owner).json()
         panels = {p["panel"]: p for p in read["panels"]}
-        log = client.get(f"{graph}/query-runs", headers=admin).json()
+        log = client.get(f"{graph}/query-runs", headers=owner).json()
 
         assert {p["status"] for p in panels.values()} == {"ok"}, [p["issue"] for p in panels.values() if p["issue"]]
         (only,) = panels["hubs"]["rows"]
@@ -114,11 +113,11 @@ def test_an_aggregate_answers_the_same_numbers_everywhere_counted_by_hand(
 
 
 def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_every_issue(
-    client: TestClient, admin: dict[str, str]
+    client: TestClient, owner: dict[str, str]
 ) -> None:
-    for graph in _stitched(client, admin, "neo4j"):
+    for graph in _stitched(client, owner, "neo4j"):
         guarded = client.post(
-            f"{graph}/guardrails", json={"name": "iata", "rule": "masked", "target": "Hubs.Hub.iata"}, headers=admin
+            f"{graph}/guardrails", json={"name": "iata", "rule": "masked", "target": "Hubs.Hub.iata"}, headers=owner
         )
         bad = {
             "rows": [
@@ -168,7 +167,7 @@ def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_
                 }
             ]
         }
-        refused = client.post(f"{graph}/boards", json={"title": "Bad", "spec": bad}, headers=admin)
+        refused = client.post(f"{graph}/boards", json={"title": "Bad", "spec": bad}, headers=owner)
 
         assert guarded.status_code == 201, guarded.text
         assert refused.status_code == 422, refused.text
@@ -183,7 +182,7 @@ def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_
             codes.count("board.bad_source") == 3
         )  # a grouped metric, a ranked ascending, a timeseries without a bucket
         assert {"plan.guarded", "plan.bad_measure", "plan.bad_group", "plan.bad_order"} <= set(codes)
-        assert client.get(f"{graph}/boards", headers=admin).json() == []
+        assert client.get(f"{graph}/boards", headers=owner).json() == []
 
 
 def test_a_week_month_and_year_roll_up_and_an_average_is_the_sum_over_the_values_counted() -> None:

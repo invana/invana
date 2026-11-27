@@ -56,21 +56,50 @@ def test_migrate_brings_the_database_to_head(on_test_database: None, database_ur
     assert asyncio.run(_current_revision(database_url)) == head
 
 
-def test_users_create_makes_a_user_who_can_sign_in_and_set_role_changes_their_role(
+def test_users_create_makes_a_user_who_changes_the_password_and_set_active_switches_them(
     on_test_database: None, client: TestClient
 ) -> None:
     result = runner.invoke(
         app,
-        ["users", "create", "--username", "Grace", "--email", "grace@example.com", "--role", "admin"],
+        ["users", "create", "--username", "Grace", "--email", "grace@example.com"],
         input="grace-password-123\ngrace-password-123\n",
     )
-    changed = runner.invoke(app, ["users", "set-role", "--username", "grace", "--role", "modeller"])
-    unknown = runner.invoke(app, ["users", "set-role", "--username", "grace", "--role", "member"])
+    response = client.post("/api/auth/login", json={"username": "grace", "password": "grace-password-123"})
+    off = runner.invoke(app, ["users", "set-active", "--username", "grace", "--off"])
+    refused = client.post("/api/auth/login", json={"username": "grace", "password": "grace-password-123"})
+    on = runner.invoke(app, ["users", "set-active", "--username", "grace", "--on"])
+    unknown = runner.invoke(app, ["users", "set-active", "--username", "nobody", "--on"])
 
     assert result.exit_code == 0, result.output
-    assert "Created admin grace." in result.stdout
-    assert changed.exit_code == 0 and "grace is now modeller." in changed.stdout
-    assert unknown.exit_code != 0
-    response = client.post("/api/auth/login", json={"username": "grace", "password": "grace-password-123"})
-    assert response.status_code == 200
-    assert response.json()["user"]["role"] == "modeller"
+    assert "Created grace." in result.stdout
+    assert response.status_code == 200 and response.json()["user"]["must_change_password"] is True
+    assert off.exit_code == 0 and refused.status_code == 401
+    assert on.exit_code == 0 and unknown.exit_code != 0
+    assert (
+        client.post("/api/auth/login", json={"username": "grace", "password": "grace-password-123"}).status_code == 200
+    )
+
+
+def test_the_cli_makes_platform_admins_and_refuses_to_remove_the_last_one(
+    on_test_database: None, client: TestClient
+) -> None:
+    password = "grace-password-123\ngrace-password-123\n"
+    made = runner.invoke(
+        app, ["users", "create", "--username", "grace", "--email", "g@example.com", "--admin"], input=password
+    )
+    plain = runner.invoke(
+        app,
+        ["users", "create", "--username", "ada", "--email", "a@example.com"],
+        input=password.replace("grace", "ada"),
+    )
+    demoted = runner.invoke(app, ["users", "set-admin", "--username", "grace", "--off"])
+    off = runner.invoke(app, ["users", "set-active", "--username", "grace", "--off"])
+    promoted = runner.invoke(app, ["users", "set-admin", "--username", "ada", "--on"])
+    now_ok = runner.invoke(app, ["users", "set-admin", "--username", "grace", "--off"])
+
+    assert made.exit_code == 0 and plain.exit_code == 0, made.output + plain.output
+    assert demoted.exit_code != 0 and "last active platform admin" in demoted.output
+    assert off.exit_code != 0
+    assert promoted.exit_code == 0 and now_ok.exit_code == 0 and "no longer a platform admin" in now_ok.stdout
+    login = client.post("/api/auth/login", json={"username": "ada", "password": "ada-password-123"})
+    assert login.json()["user"]["is_platform_admin"] is True

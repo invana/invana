@@ -96,7 +96,7 @@ async def _chunks(path: Path) -> AsyncIterator[bytes]:
 
 
 async def _found(acting: Acting, graph: str, load_id: str) -> tuple[Graph, Load]:
-    g = await get_graph(acting.session, graph)
+    g = await get_graph(acting.session, graph, acting.principal.user_id)
     try:
         key = uuid.UUID(load_id)
     except ValueError as error:
@@ -206,7 +206,7 @@ def create(
     path = Path(source)
 
     async def work(acting: Acting) -> list[LoadView]:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         if path.is_dir():
             sources = [(name, {"file": (p.name, _chunks(p))}) for name, p in await _folder(acting, g, path, model)]
         else:
@@ -307,7 +307,7 @@ def list_(
     """Loads, newest first."""
 
     async def work(acting: Acting) -> list[LoadView]:
-        g = await get_graph(acting.session, graph)
+        g = await get_graph(acting.session, graph, acting.principal.user_id)
         filters = await load_filters(acting.session, g, model=model, type=type_, by=by)
         if filters is None:
             return []

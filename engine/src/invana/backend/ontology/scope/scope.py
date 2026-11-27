@@ -33,7 +33,6 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, NodeTypeShape, Property, Range
 from invana.backend.ontology.models.hierarchy import ancestors, geo_of
-from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.fields import FieldKind, WorldField
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule, guarded
 from invana.backend.ontology.scope.world import Lens, World, world_fields, world_lens
@@ -243,9 +242,8 @@ def _geo(content: Content, shape: NodeTypeShape) -> tuple[Property, Property] | 
 
 
 async def world_scope(session: AsyncSession, graph: Graph, name: str | None, principal: Principal) -> WorldScope:
-    """The Scope of World ``name`` (the default World when none) in ``graph``; ``WorldDenied`` unless granted."""
+    """The Scope of World ``name`` (the default World when none) in ``graph``."""
     world, view = await world_lens(session, graph, name)
-    await require_world(session, graph, world, principal)
     guards = await guarded(session, graph)
     rows = await world_fields(session, world) if world is not None else []
     nodes: dict[str, ScopedType] = {}

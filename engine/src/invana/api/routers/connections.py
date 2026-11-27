@@ -1,17 +1,16 @@
 """``/api/connectors`` and ``/api/connections``: installed connectors, saved connections, graph reads and use.
 
 Connectors are listed from their manifests, so the list imports no driver; one
-connector's settings form (``/api/connectors/{kind}``) loads it. Admins create,
-change and delete connections, and read a graph's schema, nodes and neighbours
-outside any World as a diagnostic; anyone signed in lists and checks them, and
-every check of a saved connection is stored on it, with what the source holds
+connector's settings form (``/api/connectors/{kind}``) loads it. A person
+creates, changes, checks and deletes their own connections, and reads a graph's
+schema, nodes and neighbours outside any World as a diagnostic; another
+person's connection is not found. Every check of a saved connection is stored on it, with what the source holds
 (``stats``) when it answers. Secrets are accepted on the way in and never
 returned. Every connector is reached through the guard, so each call is checked
-against the caller's role and the connection's tool switches and written to the
-access record as ``tool_called``. Anyone signed in lists a connection's tools;
-admins set which roles may call each; a tool called by name is called by the
-roles it allows, its arguments' keys recorded, never their values. Admins read
-how each connection is used (``/usage``); its Overview and Usage boards
+against the connection's tool switches and written to the access record as
+``tool_called``. The owner lists a connection's tools and switches each on or
+off; a tool called by name is called when it is on, its arguments' keys
+recorded, never their values. The owner reads how each connection is used (``/usage``); its Overview and Usage boards
 (``/board``) are the family's ``board.yml`` filled with both. Coming soon
 connectors are listed after the installed ones and cannot be added. A connection
 that signs in with OAuth (``sign_in.py`` router) takes its tokens on create or
@@ -30,11 +29,10 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
-from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
 from invana.backend.connectors.boards import FAMILY_OF, Family, Tab, fill_board
 from invana.backend.connectors.connections import (
@@ -77,7 +75,7 @@ from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of, used_by
 from invana.backend.connectors.usage import Usage, UsageList, usage_by_connection, usage_summary, window
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceUnavailable, ValidationFailed
+from invana.backend.core.errors import InvanaError, NotFound, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph, connection_category
 from invana.backend.ontology.models.store import labels_in_a_model
@@ -270,10 +268,10 @@ async def _record(
 
 
 @router.get("/api/connectors")
-async def connectors(_: CurrentPrincipal, database: DatabaseDep) -> list[ConnectorOut]:
+async def connectors(principal: CurrentPrincipal, database: DatabaseDep) -> list[ConnectorOut]:
     """List the installed connectors from their manifests, with their connection counts, then those Coming soon."""
     async with database.session() as session:
-        counts = await count_by_kind(session)
+        counts = await count_by_kind(session, principal.user_id)
     installed = connector_registry.items()
     return [ConnectorOut(**_connector_out(one, counts.get(kind, 0))) for kind, one in installed.items()] + [
         ConnectorOut(
@@ -293,12 +291,12 @@ async def connectors(_: CurrentPrincipal, database: DatabaseDep) -> list[Connect
 
 
 @router.get("/api/connectors/{kind}")
-async def connector(kind: str, _: AdminPrincipal, database: DatabaseDep) -> ConnectorDetailOut:
+async def connector(kind: str, principal: CurrentPrincipal, database: DatabaseDep) -> ConnectorDetailOut:
     """One installed connector and the settings it takes, for the new-connection form."""
     installed = installed_connector(kind)
     config = installed.connector().config_model()
     async with database.session() as session:
-        counts = await count_by_kind(session)
+        counts = await count_by_kind(session, principal.user_id)
     return ConnectorDetailOut(
         **_connector_out(installed, counts.get(kind, 0)),
         config_schema=config.model_json_schema(),
@@ -313,7 +311,7 @@ async def check_settings(
     kind: str,
     config: dict[str, Any],
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     oauth_pending_id: uuid.UUID | None = None,
 ) -> ConnectionCheck:
@@ -336,17 +334,21 @@ async def check_settings(
 @router.get("/api/connections")
 async def connections(
     request: Request,
-    _: CurrentPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     category: Annotated[Category | None, Query(description="Only connections of this category.")] = None,
     free: Annotated[bool, Query(description="Only connections no Graph is over.")] = False,
 ) -> list[ConnectionOut]:
     """List every connection, without secrets; ``category`` and ``free`` narrow the list."""
     async with database.session() as session:
-        taken = set(await session.scalars(select(Graph.connection_id))) if free else set()
+        taken = (
+            set(await session.scalars(select(Graph.connection_id).where(Graph.owner_id == principal.user_id)))
+            if free
+            else set()
+        )
         return [
             _out(c, _box(request))
-            for c in await list_connections(session)
+            for c in await list_connections(session, principal.user_id)
             if (category is None or connection_category(c) is category) and c.id not in taken
         ]
 
@@ -355,7 +357,7 @@ async def connections(
 async def create(
     body: ConnectionIn,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
@@ -363,7 +365,7 @@ async def create(
     """Save a connection. It is not contacted, so a source that is down can still be saved."""
     async with database.session() as session:
         connection = await create_connection(
-            session, _box(request), name=body.name, kind=body.kind, values=body.config, created_by=principal.user_id
+            session, _box(request), name=body.name, kind=body.kind, values=body.config, owner_id=principal.user_id
         )
         signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _record(
@@ -402,14 +404,16 @@ async def update(
     connection_id: uuid.UUID,
     body: ConnectionPatch,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> ConnectionOut:
     """Rename a connection or change its settings."""
     async with database.session() as session:
-        connection = await update_connection(session, _box(request), connection_id, name=body.name, values=body.config)
+        connection = await update_connection(
+            session, _box(request), connection_id, principal.user_id, name=body.name, values=body.config
+        )
         signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _pool(request).drop(connection_id)
     await _record(
@@ -429,14 +433,14 @@ async def update(
 async def delete(
     connection_id: uuid.UUID,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> None:
     """Delete a connection and close its driver."""
     async with database.session() as session:
-        connection = await delete_connection(session, connection_id)
+        connection = await delete_connection(session, connection_id, principal.user_id)
     await _pool(request).drop(connection_id)
     await _record(
         recorder, AccessAction.CONNECTION_DELETED, context, principal, 204, name=connection.name, kind=connection.kind
@@ -447,7 +451,7 @@ async def _connector(
     request: Request, database: DatabaseDep, connection_id: uuid.UUID, principal: Principal
 ) -> tuple[Connection, Guarded]:
     async with database.session() as session:
-        connection = await get_connection(session, connection_id)
+        connection = await get_connection(session, connection_id, principal.user_id)
     return connection, await _pool(request).guarded(connection, principal, call_record(request))
 
 
@@ -472,7 +476,7 @@ async def check(
     except SourceUnavailable as error:
         result = ConnectionCheck(ok=False, error=error.detail)
     async with database.session() as session:
-        connection = await record_check(session, connection_id, result)
+        connection = await record_check(session, connection_id, principal.user_id, result)
         checked_at = connection.last_checked_at or utcnow()
     if result.ok and source is not None:
         with suppress(InvanaError):  # the check answered; the figures stay as last read
@@ -484,10 +488,10 @@ async def check(
 async def schema(
     connection_id: uuid.UUID,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
 ) -> GraphSchema:
-    """Every node label and relationship type, outside any World: an admin's diagnostic."""
+    """Every node label and relationship type, outside any World: a diagnostic."""
     _, graph = await _graph(request, database, connection_id, principal)
     return await graph.schema()
 
@@ -497,11 +501,11 @@ async def nodes(
     connection_id: uuid.UUID,
     label: str,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     limit: Limit = 25,
 ) -> list[Node]:
-    """Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World."""
+    """Sample nodes with ``label``, outside any World: a diagnostic; data is read through a World."""
     _, graph = await _graph(request, database, connection_id, principal)
     return await graph.sample(label, limit)
 
@@ -511,7 +515,7 @@ async def neighbours(
     connection_id: uuid.UUID,
     node_id: str,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     limit: Limit = 25,
 ) -> Subgraph:
@@ -522,9 +526,9 @@ async def neighbours(
 
 @router.get("/api/connections/{connection_id}/indexes")
 async def indexes(
-    connection_id: uuid.UUID, request: Request, principal: AdminPrincipal, database: DatabaseDep
+    connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> list[IndexInfo]:
-    """Every index and uniqueness constraint on the graph's node labels: an admin's diagnostic."""
+    """Every index and uniqueness constraint on the graph's node labels: a diagnostic."""
     _, graph = await _graph(request, database, connection_id, principal)
     return await graph.indexes()
 
@@ -568,14 +572,6 @@ async def rows(
     return RowsOut(dataset=dataset, rows=await source.rows(dataset, limit))
 
 
-class ToolRoles(BaseModel):
-    """Whether each role may call a tool on this connection."""
-
-    analyst: bool
-    modeller: bool
-    admin: bool
-
-
 class ToolCovers(BaseModel):
     """A connector method a tool covers, and the first line of its docstring."""
 
@@ -592,15 +588,15 @@ class ToolUsedBy(BaseModel):
 
 
 class ToolOut(BaseModel):
-    """A tool, who may call it on this connection, what it covers and what uses it."""
+    """A tool, whether it is on for this connection, what it covers and what uses it."""
 
     name: str
     title: str
     description: str
     kind: Kind  # the verb: read, create, update or delete
     destructive: bool  # says it cannot be put back: a warning, not a limit
-    roles: ToolRoles
-    defaults: bool  # no stored switches: its roles are its defaults
+    on: bool  # the switch
+    defaults: bool  # no stored switch: it is at its default
     by_name: bool  # called through POST …/tools/{name}/call
     input_schema: dict[str, Any] | None  # for a tool called by name
     covers: list[ToolCovers]  # empty for a tool called by name
@@ -622,9 +618,9 @@ class ToolsOut(BaseModel):
 
 
 class ToolAccessIn(BaseModel):
-    """Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool."""
+    """On or off per tool; a tool given null returns to its default, and ``access: null`` resets every tool."""
 
-    access: dict[str, list[Role] | None] | None
+    access: dict[str, bool | None] | None
 
 
 def _summary(cls: type, method: str) -> str:
@@ -645,7 +641,6 @@ async def _offered(guarded: Guarded) -> list[tuple[Tool, list[str], bool]]:
 
 
 def _tool_out(guarded: Guarded, t: Tool, methods: list[str], by_name: bool) -> ToolOut:
-    roles = guarded.access.roles_for(t)
     cls = type(guarded.connector)
     return ToolOut(
         name=t.name,
@@ -653,7 +648,7 @@ def _tool_out(guarded: Guarded, t: Tool, methods: list[str], by_name: bool) -> T
         description=t.description,
         kind=t.kind,
         destructive=t.destructive,
-        roles=ToolRoles(**{role.value: role in roles for role in Role}),
+        on=guarded.access.allows(t),
         defaults=t.name not in guarded.access.stored,
         by_name=by_name,
         input_schema=t.input_schema,
@@ -683,7 +678,7 @@ async def _tools_out(
 async def tools(
     connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ToolsOut:
-    """Every tool the connection offers, with the roles allowed, what it covers and the features using it."""
+    """Every tool the connection offers, with its switch, what it covers and the features using it."""
     connection, guarded = await _connector(request, database, connection_id, principal)
     return await _tools_out(database, connection, guarded, await _offered(guarded))
 
@@ -693,19 +688,19 @@ async def set_tools(
     connection_id: uuid.UUID,
     body: ToolAccessIn,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> ToolsOut:
-    """Set which roles may call each tool, or return tools to their defaults."""
+    """Switch tools on or off, or return tools to their defaults."""
     _, guarded = await _connector(request, database, connection_id, principal)
     offered = await _offered(guarded)
     unknown = sorted(set(body.access or {}) - {t.name for t, _, _ in offered})
     if unknown:
         raise ValidationFailed(f"The connection offers no tool named {', '.join(map(repr, unknown))}.")
     async with database.session() as session:
-        connection = await set_tool_access(session, connection_id, body.access, changed_by=principal.user_id)
+        connection = await set_tool_access(session, connection_id, principal.user_id, body.access)
     await _record(
         recorder,
         AccessAction.CONNECTION_UPDATED,
@@ -729,7 +724,7 @@ async def call_tool(
     principal: CurrentPrincipal,
     database: DatabaseDep,
 ) -> ToolResult:
-    """Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``."""
+    """Call a tool by name with JSON arguments, if it is on; a service's refusal has ``is_error``."""
     connection, guarded = await _connector(request, database, connection_id, principal)
     if not isinstance(guarded.connector, ToolConnector):
         raise ValidationFailed(f"{connection.name!r} offers no tools.")
@@ -755,14 +750,14 @@ async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Gu
 
         stats = stats.with_figures(
             Figure(key="tools", label="Tools", value=len(offered)),
-            Figure(key="switched_on", label="Switched on", value=count(lambda t: bool(guarded.access.roles_for(t)))),
+            Figure(key="switched_on", label="Switched on", value=count(guarded.access.allows)),
             Figure(key="create", label="Create", value=count(lambda t: t.kind is Kind.CREATE)),
             Figure(key="update", label="Update", value=count(lambda t: t.kind is Kind.UPDATE)),
             Figure(key="delete", label="Delete", value=count(lambda t: t.kind is Kind.DELETE)),
             Figure(key="destructive", label="Destructive", value=count(lambda t: t.destructive)),
         )
     async with database.session() as session:
-        await record_stats(session, connection.id, stats)
+        await record_stats(session, connection.id, connection.owner_id, stats)
     return stats
 
 
@@ -804,11 +799,11 @@ async def _usage(
 
 @router.get("/api/connections/{connection_id}/usage")
 async def usage(
-    connection_id: uuid.UUID, principal: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
+    connection_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep, start: From = None, end: To = None
 ) -> Usage:
     """How the caller used the connection between ``from`` and ``to``, counted from the access record."""
     async with database.session() as session:
-        connection = await get_connection(session, connection_id)
+        connection = await get_connection(session, connection_id, principal.user_id)
     return await _usage(database, principal, connection, start, end)
 
 
@@ -821,12 +816,10 @@ async def board(
     start: From = None,
     end: To = None,
 ) -> dict[str, Any]:
-    """The connection's Overview or Usage board as a ``BoardSpec``; use is shown to admins only."""
-    if tab == "usage" and principal.role is not Role.ADMIN:
-        raise PermissionDenied("Only admins see how a connection is used.")
+    """The connection's Overview or Usage board as a ``BoardSpec``."""
     async with database.session() as session:
-        connection = await get_connection(session, connection_id)
+        connection = await get_connection(session, connection_id, principal.user_id)
     family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
     stored = Stats.model_validate(connection.last_stats) if connection.last_stats else None
-    used = await _usage(database, principal, connection, start, end) if principal.role is Role.ADMIN else None
+    used = await _usage(database, principal, connection, start, end)
     return fill_board(family, tab, stats=stored, usage=used)

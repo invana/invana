@@ -1,11 +1,10 @@
 """An LLM provider's LLMs, their switches, Try, and the default LLM for each job.
 
-Anyone signed in lists a provider's LLMs, each with whether it is in use, the
-roles allowed, whether the provider still offers it and the jobs it is the
-default for; admins switch LLMs on and off and set their roles. ``generate``
-answers through the guard, so the LLM must be in use for the caller's role, and
-each call is recorded with its LLM and tokens. Admins set the default LLM per
-job, recorded as ``llm_defaults_changed``.
+A person lists the LLMs of their own providers, each with whether it is in use,
+whether the provider still offers it and the jobs it is the default for, and
+switches them on and off. ``generate`` answers through the guard, so the LLM
+must be in use, and each call is recorded with its LLM and tokens. A person sets
+their default LLM per job, recorded as ``llm_defaults_changed``.
 """
 
 import uuid
@@ -14,11 +13,10 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, call_record
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction
-from invana.backend.access.roles import Role
 from invana.backend.connectors.connections import Connection, get_connection, list_connections
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -43,24 +41,15 @@ from invana.backend.core.errors import ValidationFailed
 router = APIRouter(tags=["llms"])
 
 
-class LlmRoles(BaseModel):
-    """Whether each role may call an LLM."""
-
-    analyst: bool
-    modeller: bool
-    admin: bool
-
-
 class LlmOut(Llm):
-    """An LLM, whether it is in use and for whom, and the jobs it is the default for."""
+    """An LLM, whether it is in use, and the jobs it is the default for."""
 
     in_use: bool
-    roles: LlmRoles
     used_by: list[Job]
 
 
 class LlmAccessIn(BaseModel):
-    """LLMs to switch on or off, with their roles; null forgets one."""
+    """LLMs to switch on or off; null forgets one."""
 
     llms: dict[str, LlmSwitch | None]
 
@@ -110,7 +99,7 @@ async def _provider(
     request: Request, database: DatabaseDep, connection_id: uuid.UUID, principal: Principal
 ) -> tuple[Connection, Guarded]:
     async with database.session() as session:
-        connection = await get_connection(session, connection_id)
+        connection = await get_connection(session, connection_id, principal.user_id)
     guarded = await _pool(request).guarded(connection, principal, call_record(request))
     if not isinstance(guarded.connector, LlmProvider):
         raise ValidationFailed(f"{connection.name!r} is not an LLM provider.")
@@ -128,12 +117,10 @@ async def _llms_out(
     out = []
     for llm in [*offered, *retired]:
         switch = stored.get(llm.id, {})
-        roles = set(switch.get("roles", [])) if switch.get("in_use") else set()
         out.append(
             LlmOut(
                 **llm.model_dump(),
                 in_use=bool(switch.get("in_use")),
-                roles=LlmRoles(**{r.value: r.value in roles for r in Role}),
                 used_by=used.get(llm.id, []),
             )
         )
@@ -154,19 +141,19 @@ async def set_llms(
     connection_id: uuid.UUID,
     body: LlmAccessIn,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> list[LlmOut]:
-    """Switch LLMs on or off and set their roles; an LLM the provider does not offer is refused unless forgotten."""
+    """Switch LLMs on or off; an LLM the provider does not offer is refused unless forgotten."""
     connection, provider = await _provider(request, database, connection_id, principal)
     offered = await provider.llms()
     unknown = sorted(i for i, s in body.llms.items() if s is not None and i not in {llm.id for llm in offered})
     if unknown:
         raise ValidationFailed(f"{connection.name!r} offers no LLM named {', '.join(map(repr, unknown))}.")
     async with database.session() as session:
-        connection = await set_llm_access(session, connection_id, body.llms)
+        connection = await set_llm_access(session, connection_id, principal.user_id, body.llms)
     await recorder.record(
         AccessAction.CONNECTION_UPDATED,
         context,
@@ -187,7 +174,7 @@ async def set_llms(
 async def generate(
     connection_id: uuid.UUID, body: GenerateIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> Generated:
-    """One answer from an LLM in use for the caller's role; recorded with its tokens."""
+    """One answer from an LLM in use; recorded with its tokens."""
     _, provider = await _provider(request, database, connection_id, principal)
     messages = [Message(role=m.role, text=m.text) for m in body.messages]
     return await provider.generate(llm=body.llm, messages=messages, max_tokens=body.max_tokens)
@@ -198,7 +185,7 @@ async def defaults(principal: CurrentPrincipal, database: DatabaseDep) -> Defaul
     """The caller's default for every job, or null, and every LLM in use to pick from; no provider is called."""
     async with database.session() as session:
         found = await list_defaults(session, principal.user_id)
-        providers = await list_connections(session)
+        providers = await list_connections(session, principal.user_id)
     return DefaultsOut(
         defaults={
             job: DefaultOut(connection_id=one[0].id, connection=one[0].name, llm=one[1]) if one else None
@@ -242,7 +229,7 @@ async def set_defaults(
                 picked.llm if picked else None,
             )
             if picked:
-                connection = await get_connection(session, picked.connection_id)
+                connection = await get_connection(session, picked.connection_id, principal.user_id)
                 changed[job.value] = {"connection": connection.name, "llm": picked.llm}
             else:
                 changed[job.value] = None

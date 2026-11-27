@@ -19,7 +19,6 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.guard import Access, Guarded
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.llm.base import LlmTakesNoTools, Message, ToolSpec
@@ -37,25 +36,25 @@ def loopback(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INVANA_EGRESS_ALLOW", "127.0.0.1")
 
 
-def _add(client: TestClient, admin: dict[str, str], kind: str, url: str) -> str:
+def _add(client: TestClient, owner: dict[str, str], kind: str, url: str) -> str:
     body = {"name": kind, "kind": kind, "config": {"url": url}}
-    return f"/api/connections/{client.post('/api/connections', json=body, headers=admin).json()['id']}"
+    return f"/api/connections/{client.post('/api/connections', json=body, headers=owner).json()['id']}"
 
 
 def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
-    connection = _add(client, admin, "ollama", OLLAMA)
+    owner = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
+    connection = _add(client, owner, "ollama", OLLAMA)
 
-    listed = client.get(f"{connection}/llms", headers=analyst).json()
-    off = client.post(f"{connection}/generate", json=ASK, headers=admin)
-    switched = client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin).json()
-    by_analyst = client.patch(f"{connection}/llms", json={"llms": {LLM: None}}, headers=analyst)
-    answered = client.post(f"{connection}/generate", json=ASK, headers=admin)
-    stats = client.get(f"{connection}/stats", headers=admin).json()
-    usage = client.get(f"{connection}/usage", headers=admin).json()
+    listed = client.get(f"{connection}/llms", headers=owner).json()
+    off = client.post(f"{connection}/generate", json=ASK, headers=owner)
+    switched = client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=owner).json()
+    by_other = client.patch(f"{connection}/llms", json={"llms": {LLM: None}}, headers=other)
+    answered = client.post(f"{connection}/generate", json=ASK, headers=owner)
+    stats = client.get(f"{connection}/stats", headers=owner).json()
+    usage = client.get(f"{connection}/usage", headers=owner).json()
 
     assert [{k: v for k, v in llm.items() if k != "loaded"} for llm in listed if llm["id"] == LLM] == [
         {
@@ -65,14 +64,13 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
             "retired": False,
             "tools": True,
             "in_use": False,
-            "roles": {"analyst": False, "modeller": False, "admin": False},
             "used_by": [],
         }
     ]
     assert off.status_code == 403 and "not in use" in off.json()["detail"]
     mine = next(llm for llm in switched if llm["id"] == LLM)
-    assert mine["in_use"] and mine["roles"] == {"analyst": True, "modeller": True, "admin": True}
-    assert by_analyst.status_code == 403
+    assert mine["in_use"]
+    assert by_other.status_code == 404  # another person's provider is not found
     assert answered.status_code == 200
     answer = answered.json()
     assert answer["text"] and answer["tokens_in"] > 0 and 0 < answer["tokens_out"] <= 8
@@ -82,38 +80,38 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
     assert usage["refused"] == 1  # the call before it was switched on
 
 
-def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
+def test_a_default_per_job_takes_only_an_llm_in_use_and_is_each_persons_own(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
-    connection = _add(client, admin, "openai-compatible", f"{OLLAMA}/v1")
+    owner = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
+    connection = _add(client, owner, "openai-compatible", f"{OLLAMA}/v1")
     connection_id = connection.rsplit("/", 1)[1]
     pick = {"assistant": {"connection_id": connection_id, "llm": LLM}}
 
-    not_in_use = client.put("/api/llm-defaults", json=pick, headers=admin)
-    unknown = client.patch(f"{connection}/llms", json={"llms": {"nosuch": {"in_use": True}}}, headers=admin)
-    client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": True, "roles": ["admin"]}}}, headers=admin)
-    by_analyst = client.post(f"{connection}/generate", json=ASK, headers=analyst)
-    by_admin = client.post(f"{connection}/generate", json=ASK, headers=admin)
-    picked = client.put("/api/llm-defaults", json=pick, headers=admin).json()["defaults"]
-    choices = client.get("/api/llm-defaults", headers=analyst).json()["choices"]
-    used_by = next(llm["used_by"] for llm in client.get(f"{connection}/llms", headers=admin).json() if llm["id"] == LLM)
-    theirs = client.get("/api/llm-defaults", headers=analyst).json()["defaults"]
-    ollama = _add(client, admin, "ollama", OLLAMA)
+    not_in_use = client.put("/api/llm-defaults", json=pick, headers=owner)
+    unknown = client.patch(f"{connection}/llms", json={"llms": {"nosuch": {"in_use": True}}}, headers=owner)
+    client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=owner)
+    by_other = client.post(f"{connection}/generate", json=ASK, headers=other)
+    by_owner = client.post(f"{connection}/generate", json=ASK, headers=owner)
+    picked = client.put("/api/llm-defaults", json=pick, headers=owner).json()["defaults"]
+    choices = client.get("/api/llm-defaults", headers=owner).json()["choices"]
+    used_by = next(llm["used_by"] for llm in client.get(f"{connection}/llms", headers=owner).json() if llm["id"] == LLM)
+    theirs = client.get("/api/llm-defaults", headers=other).json()["defaults"]
+    ollama = _add(client, owner, "ollama", OLLAMA)
     ollama_id = ollama.rsplit("/", 1)[1]
-    no_tools = client.patch(f"{ollama}/llms", json={"llms": {NO_TOOLS: {"in_use": True}}}, headers=admin)
+    no_tools = client.patch(f"{ollama}/llms", json={"llms": {NO_TOOLS: {"in_use": True}}}, headers=owner)
     refused = client.put(
-        "/api/llm-defaults", json={"assistant": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=analyst
+        "/api/llm-defaults", json={"assistant": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=owner
     )
     for_drafts = client.put(
-        "/api/llm-defaults", json={"draft_models": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=analyst
+        "/api/llm-defaults", json={"draft_models": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=owner
     )
-    client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=admin)
-    after_off = client.get("/api/llm-defaults", headers=admin).json()["defaults"]
+    client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=owner)
+    after_off = client.get("/api/llm-defaults", headers=owner).json()["defaults"]
 
     assert not_in_use.status_code == 422 and unknown.status_code == 422
-    assert (by_analyst.status_code, by_admin.status_code) == (403, 200)
+    assert (by_other.status_code, by_owner.status_code) == (404, 200)
     assert picked["assistant"] == {"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}
     assert picked["draft_models"] is None
     assert choices == [{"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}]
@@ -140,9 +138,9 @@ ASKED = [
 
 
 def _in_use(kind: str, config: dict[str, str]) -> Guarded:
-    """A provider through the guard, as an analyst, with ``LLM`` switched on for every role."""
+    """A provider through the guard, with ``LLM`` switched on."""
     provider = connector_registry.get(kind).connector().from_values(config)
-    return Guarded(provider, Access(kind, None, Role.ANALYST, {LLM: {"in_use": True, "roles": ["analyst"]}}))
+    return Guarded(provider, Access(kind, None, {LLM: {"in_use": True}}))
 
 
 @pytest.mark.parametrize(("kind", "url"), [("ollama", OLLAMA), ("openai-compatible", f"{OLLAMA}/v1")])

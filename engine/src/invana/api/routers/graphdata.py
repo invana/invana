@@ -145,8 +145,8 @@ async def _one(session: AsyncSession, load: Load) -> LoadView:
     return (await load_views(session, [load]))[0]
 
 
-async def _load(session: AsyncSession, graph: str, load_id: uuid.UUID) -> tuple[Graph, Load]:
-    g = await get_graph(session, graph)
+async def _load(session: AsyncSession, graph: str, load_id: uuid.UUID, principal: Principal) -> tuple[Graph, Load]:
+    g = await get_graph(session, graph, principal.user_id)
     return g, await get_load(session, g, load_id)
 
 
@@ -191,7 +191,7 @@ async def upload(
     if length is not None and length.isdigit() and int(length) > limit:
         raise TooLarge(f"The file is over {limit:,} bytes.")
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         acting = _acting(request, session, principal)
         load = await create_load(acting, g, model=model, type=type_, file=(name, request.stream()))
         return await _one(session, load)
@@ -203,7 +203,7 @@ async def create(
 ) -> LoadView:
     """A draft load of a connection's dataset; its mapping, as given or suggested."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         acting = _acting(request, session, principal)
         load = await create_load(
             acting,
@@ -219,7 +219,7 @@ async def create(
 @router.get("/loads")
 async def loads(
     graph: str,
-    _: CurrentPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     model: str | None = None,
     type_: Annotated[str | None, Query(alias="type")] = None,
@@ -231,7 +231,7 @@ async def loads(
 ) -> LoadsPage:
     """The Graph's loads, newest first; ``model``, ``type`` and ``by`` (a username) are names."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         filters = await load_filters(session, g, model=model, type=type_, by=by)
         if filters is None:
             return LoadsPage(loads=[], next=None)
@@ -250,26 +250,26 @@ async def loads(
 
 @router.get("/loads/summary")
 async def summary(
-    graph: str, _: CurrentPrincipal, database: DatabaseDep, since: datetime | None = None
+    graph: str, principal: CurrentPrincipal, database: DatabaseDep, since: datetime | None = None
 ) -> LoadsSummary:
     """The Loads tiles: what loads made since ``since`` did (the last seven days when not given)."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await loads_summary(session, g, since=since or utcnow() - timedelta(days=SUMMARY_DAYS))
 
 
 @router.get("/loads/counts")
-async def counts(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> LoadsCounts:
+async def counts(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> LoadsCounts:
     """How many loads the Graph has: in all, per model and per state."""
     async with database.session() as session:
-        return await loads_counts(session, await get_graph(session, graph))
+        return await loads_counts(session, await get_graph(session, graph, principal.user_id))
 
 
 @router.get("/loads/{load_id}")
-async def one_load(graph: str, load_id: uuid.UUID, _: CurrentPrincipal, database: DatabaseDep) -> LoadView:
+async def one_load(graph: str, load_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> LoadView:
     """One load, with its ``progress`` while it runs."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         return await _one(session, load)
 
 
@@ -284,7 +284,7 @@ async def remap(
 ) -> LoadView:
     """Change a draft's mapping; its preview is cleared."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         await map_load(_acting(request, session, principal), load, body.mapping)
         return await _one(session, load)
 
@@ -295,7 +295,7 @@ async def discard(
 ) -> Response:
     """Drop a draft and its upload."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         await discard_load(_acting(request, session, principal), load)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -306,7 +306,7 @@ async def preview(
 ) -> LoadPreview | MergePreview:
     """What the load would write, every row checked, or what a merge would do; nothing written."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         return await preview_load(_acting(request, session, principal), load)
 
 
@@ -316,7 +316,7 @@ async def run(
 ) -> LoadView:
     """Start writing the draft; it answers at once, ``running``."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         await run_load(_acting(request, session, principal), load)
         return await _one(session, load)
 
@@ -325,7 +325,7 @@ async def run(
 async def changes(
     graph: str,
     load_id: uuid.UUID,
-    _: CurrentPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     q: str | None = None,
     kind: RecordKind | None = None,
@@ -335,7 +335,7 @@ async def changes(
 ) -> ChangesPage:
     """The values the load wrote, each with the value before it, in write order."""
     async with database.session() as session:
-        g, load = await _load(session, graph, load_id)
+        g, load = await _load(session, graph, load_id, principal)
         found = await load_changes(session, g, load, q=q, kind=kind, property=property_, after=after, limit=limit + 1)
         page = found[:limit]
         return ChangesPage(changes=page, next=page[-1].id if len(found) > limit else None)
@@ -345,14 +345,14 @@ async def changes(
 async def refusals(
     graph: str,
     load_id: uuid.UUID,
-    _: CurrentPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     after: int | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> RefusalsPage:
     """Why each refused row was kept out, in row order."""
     async with database.session() as session:
-        g, load = await _load(session, graph, load_id)
+        g, load = await _load(session, graph, load_id, principal)
         found = await load_refusals(session, g, load, after=after, limit=limit + 1)
         page = found[:limit]
         return RefusalsPage(refusals=page, next=page[-1].id if len(found) > limit else None)
@@ -360,16 +360,16 @@ async def refusals(
 
 @router.get("/loads/{load_id}/refusals.csv", response_class=StreamingResponse)
 async def refusals_file(
-    graph: str, load_id: uuid.UUID, _: CurrentPrincipal, database: DatabaseDep
+    graph: str, load_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep
 ) -> StreamingResponse:
     """The refused rows as CSV, with a ``reason`` column, to fix and load again."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         name = f"{load.source.rsplit('.', 1)[0]}-refused.csv"
 
     async def lines() -> AsyncIterator[str]:
         async with database.session() as session:
-            g, found = await _load(session, graph, load_id)
+            g, found = await _load(session, graph, load_id, principal)
             async for line in refusals_csv(session, g, found):
                 yield line
 
@@ -384,7 +384,7 @@ async def the_file(
 ) -> StreamingResponse:
     """The file an upload load read, through storage as the person acting."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         name, chunks = await load_file(_acting(request, session, principal), load)
         body = await _primed(chunks)
     return StreamingResponse(
@@ -398,7 +398,7 @@ async def undo_preview(
 ) -> UndoPreview:
     """What undoing the load would do, read against the graph now; nothing changes."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         return await preview_undo(_acting(request, session, principal), load)
 
 
@@ -408,7 +408,7 @@ async def undo(
 ) -> LoadView:
     """Start undoing the load; it answers at once with the undo load, ``running``."""
     async with database.session() as session:
-        _g, load = await _load(session, graph, load_id)
+        _g, load = await _load(session, graph, load_id, principal)
         undoing = await undo_load(_acting(request, session, principal), load)
         return await _one(session, undoing)
 
@@ -433,7 +433,7 @@ async def record_totals(
 ) -> list[TypeCount]:
     """How many records each node type holds inside ``world``, for the Records tree."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await record_counts(_acting(request, session, principal), g, world=world)
 
 
@@ -454,7 +454,7 @@ async def records(
 ) -> RecordPage:
     """A type's records in key order, inside ``world``, with the total; ``where`` is ``property:value``, repeated."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await list_records(
             _acting(request, session, principal),
             g,
@@ -482,7 +482,7 @@ async def record(
 ) -> Record:
     """One record by its key: its values with who wrote each, its provenance and its edges."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await get_record(_acting(request, session, principal), g, model=model, type=type_, key=key, world=world)
 
 
@@ -500,7 +500,7 @@ async def history(
 ) -> list[RecordEvent]:
     """Every load's write to the record, newest first."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await record_history(
             _acting(request, session, principal), g, model=model, type=type_, key=key, after=after, limit=limit
         )
@@ -518,7 +518,7 @@ async def fix(
 ) -> LoadView:
     """A draft that fixes the values typed into records that exist; preview and run it as any load."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         acting = _acting(request, session, principal)
         load = await fix_records(acting, g, model=model, type=type_, rows=body.rows, note=body.note)
         return await _one(session, load)
@@ -536,7 +536,7 @@ async def add(
 ) -> LoadView:
     """A draft that adds the records typed; preview and run it as any load."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         acting = _acting(request, session, principal)
         load = await add_records(acting, g, model=model, type=type_, rows=body.rows, note=body.note)
         return await _one(session, load)
@@ -554,7 +554,7 @@ async def merge(
 ) -> LoadView:
     """A draft that merges records into one survivor; preview and run it as any load."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         load = await merge_records(
             _acting(request, session, principal),
             g,

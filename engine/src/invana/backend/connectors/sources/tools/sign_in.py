@@ -295,7 +295,7 @@ async def finish_sign_in(
     pending.secrets = _seal(box, kept.model_copy(update={"sign_in": sign_in}))
     pending.expires_at = utcnow() + SIGNED_IN_WAITS
     if pending.connection_id is not None:
-        connection = await get_connection(session, pending.connection_id)
+        connection = await get_connection(session, pending.connection_id, pending.started_by)
         connection.oauth = _seal(box, sign_in)
     return pending
 
@@ -335,9 +335,11 @@ def seal_sign_in(box: SecretBox, sign_in: SignIn) -> bytes:
     return _seal(box, sign_in)
 
 
-async def sign_out(session: AsyncSession, box: SecretBox, connection_id: uuid.UUID) -> tuple[Connection, bool]:
-    """Delete a connection's tokens, asking the server to revoke them first; whether it did."""
-    connection = await get_connection(session, connection_id)
+async def sign_out(
+    session: AsyncSession, box: SecretBox, connection_id: uuid.UUID, owner_id: uuid.UUID
+) -> tuple[Connection, bool]:
+    """Delete an owner's connection's tokens, asking the server to revoke them first; whether it did."""
+    connection = await get_connection(session, connection_id, owner_id)
     sign_in = read_sign_in(connection, box)
     connection.oauth = None
     if sign_in is None or sign_in.revocation_endpoint is None:
@@ -374,15 +376,16 @@ class StaticTokens:
 class TokenSource:
     """The access token a saved connection sends, read from ``connections.oauth`` and refreshed there."""
 
-    def __init__(self, database: Database, box: SecretBox, connection_id: uuid.UUID) -> None:
+    def __init__(self, database: Database, box: SecretBox, connection_id: uuid.UUID, owner_id: uuid.UUID) -> None:
         self.database = database
         self.box = box
         self.connection_id = connection_id
+        self.owner_id = owner_id
 
     async def token(self) -> str:
         """The stored access token, refreshed first when under a minute remains."""
         async with self.database.session() as session:
-            sign_in = _usable(read_sign_in(await get_connection(session, self.connection_id), self.box))
+            sign_in = _usable(read_sign_in(await get_connection(session, self.connection_id, self.owner_id), self.box))
         return await self.refresh(sign_in.access_token) if sign_in.expiring() else sign_in.access_token
 
     async def refresh(self, spent: str) -> str:

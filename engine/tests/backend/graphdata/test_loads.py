@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.access.roles import Role
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import End
 from invana.backend.core.errors import PermissionDenied
@@ -71,20 +70,20 @@ def air() -> Iterator[None]:
     _sql("DROP TABLE IF EXISTS public.airport_in;")
 
 
-def _model(client: TestClient, admin: dict[str, str]) -> str:
+def _model(client: TestClient, owner: dict[str, str]) -> str:
     """The ``air`` Graph over neo4j-test, the ``Air`` model published, storage picked, the routes table connected."""
-    db = client.post("/api/connections", json={"name": "air-db", "kind": "neo4j", "config": NEO4J}, headers=admin)
-    client.post("/api/graphs", json={"name": "air", "connection_id": db.json()["id"]}, headers=admin)
+    db = client.post("/api/connections", json={"name": "air-db", "kind": "neo4j", "config": NEO4J}, headers=owner)
+    client.post("/api/graphs", json={"name": "air", "connection_id": db.json()["id"]}, headers=owner)
     store = {"name": "storage", "kind": "s3", "config": STORE | {"bucket": BUCKET, "prefix": "invana"}}
     client.put(
         "/api/storage",
-        json={"connection_id": client.post("/api/connections", json=store, headers=admin).json()["id"]},
-        headers=admin,
+        json={"connection_id": client.post("/api/connections", json=store, headers=owner).json()["id"]},
+        headers=owner,
     )
     source = {"name": "routes", "kind": "postgres", "config": DATABASE}
-    assert client.post("/api/connections", json=source, headers=admin).status_code == 201
+    assert client.post("/api/connections", json=source, headers=owner).status_code == 201
     graph = "/api/graphs/air/models"
-    client.post(graph, json={"name": "Air"}, headers=admin)
+    client.post(graph, json={"name": "Air"}, headers=owner)
     airport = [
         {"name": "code", "key": True},
         {"name": "name"},
@@ -94,12 +93,12 @@ def _model(client: TestClient, admin: dict[str, str]) -> str:
     client.post(
         f"{graph}/Air/draft/node-types",
         json={"name": "Airport", "label": "LdAirport", "properties": airport},
-        headers=admin,
+        headers=owner,
     )
     client.post(
         f"{graph}/Air/draft/node-types",
         json={"name": "Country", "label": "LdCountry", "properties": [{"name": "iso", "key": True}]},
-        headers=admin,
+        headers=owner,
     )
     edge = {
         "name": "In",
@@ -108,8 +107,8 @@ def _model(client: TestClient, admin: dict[str, str]) -> str:
         "target": "Country",
         "properties": [{"name": "since", "range": "int"}],
     }
-    client.post(f"{graph}/Air/draft/edge-types", json=edge, headers=admin)
-    published = client.post(f"{graph}/Air/publish", json={}, headers=admin)
+    client.post(f"{graph}/Air/draft/edge-types", json=edge, headers=owner)
+    published = client.post(f"{graph}/Air/publish", json={}, headers=owner)
     assert published.status_code == 200, published.text
     return db.json()["id"]
 
@@ -140,7 +139,7 @@ def _file(name: str, data: bytes) -> dict[str, Any]:
 
 async def _loaded(acting: Acting, type_: str, **source: Any) -> tuple[Load, Any]:
     """Create, preview, run and wait for one load; the settled load and its preview."""
-    graph = await get_graph(acting.session, "air")
+    graph = await get_graph(acting.session, "air", acting.principal.user_id)
     load = await create_load(acting, graph, model="Air", type=type_, **source)
     preview = await preview_load(acting, load)
     await run_load(acting, load)
@@ -155,9 +154,9 @@ def _counts(load: Load) -> tuple[Any, ...]:
 def test_a_file_and_a_dataset_load_into_node_and_edge_types_and_a_rerun_writes_nothing(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    _model(client, _bearer(client, admin_account))
-    act = _acting(client, _principal(client, modeller, Role.MODELLER))
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
 
     first, first_preview = act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
     countries, _ = act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
@@ -218,28 +217,27 @@ def test_a_file_and_a_dataset_load_into_node_and_edge_types_and_a_rerun_writes_n
 def test_a_load_is_refused_what_it_may_not_write_a_busy_type_a_changed_version_and_a_bad_file(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    admin = _bearer(client, admin_account)
-    db = _model(client, admin)
-    as_admin = _acting(client, _principal(client, admin_account, Role.ADMIN))
-    as_modeller = _acting(client, _principal(client, modeller, Role.MODELLER))
-    client.patch(f"/api/connections/{db}/tools", json={"access": {"update_records": ["admin"]}}, headers=admin)
+    owner_account = add_user("grace")
+    owner = _bearer(client, owner_account)
+    db = _model(client, owner)
+    act = _acting(client, _principal(client, owner_account))
+    client.patch(f"/api/connections/{db}/tools", json={"access": {"update_records": False}}, headers=owner)
 
-    written, _ = as_admin(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
-    new_only, _ = as_modeller(lambda a: _loaded(a, "Airport", **_file("more.csv", b"code\nAMS\n")))
+    written, _ = act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
+    new_only, _ = act(lambda a: _loaded(a, "Airport", **_file("more.csv", b"code\nAMS\n")))
     with pytest.raises(PermissionDenied, match="Update records"):
-        as_modeller(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS_AGAIN)))
+        act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS_AGAIN)))
     with pytest.raises(NotDraft):
-        as_admin(lambda a: run_load(a, written))
+        act(lambda a: run_load(a, written))
 
     async def drafts(a: Acting) -> tuple[Load, Load]:
-        graph = await get_graph(a.session, "air")
+        graph = await get_graph(a.session, "air", a.principal.user_id)
         one = await create_load(a, graph, model="Air", type="Country", **_file("c1.csv", COUNTRIES))
         two = await create_load(a, graph, model="Air", type="Country", **_file("c2.csv", COUNTRIES))
         one.state = LoadState.RUNNING  # as if another process were writing it
         return one, two
 
-    one, two = as_admin(drafts)
+    one, two = act(drafts)
 
     async def run_two(a: Acting) -> Load:
         load = await a.session.get(Load, two.id)
@@ -247,17 +245,17 @@ def test_a_load_is_refused_what_it_may_not_write_a_busy_type_a_changed_version_a
         return await run_load(a, load)
 
     with pytest.raises(LoadBusy):
-        as_admin(run_two)
-    swept = as_admin(lambda a: sweep_interrupted(a.session))
-    interrupted = as_admin(lambda a: a.session.get(Load, one.id))
+        act(run_two)
+    swept = act(lambda a: sweep_interrupted(a.session))
+    interrupted = act(lambda a: a.session.get(Load, one.id))
 
-    client.post("/api/graphs/air/models/Air/draft", headers=admin)
+    client.post("/api/graphs/air/models/Air/draft", headers=owner)
     client.post(
         "/api/graphs/air/models/Air/draft/node-types",
         json={"name": "Region", "properties": [{"name": "id", "key": True}]},
-        headers=admin,
+        headers=owner,
     )
-    assert client.post("/api/graphs/air/models/Air/publish", json={}, headers=admin).status_code == 200
+    assert client.post("/api/graphs/air/models/Air/publish", json={}, headers=owner).status_code == 200
 
     async def remapped(a: Acting) -> Any:
         load = await a.session.get(Load, two.id)
@@ -267,15 +265,15 @@ def test_a_load_is_refused_what_it_may_not_write_a_busy_type_a_changed_version_a
         await map_load(a, load, Mapping.model_validate(load.mapping))
         return await preview_load(a, load)
 
-    after_remap = as_admin(remapped)
+    after_remap = act(remapped)
     with pytest.raises(TooLarge):
-        _acting(client, _principal(client, admin_account, Role.ADMIN), load_max_bytes=10)(
+        _acting(client, _principal(client, owner_account), load_max_bytes=10)(
             lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS))
         )
     with pytest.raises(Unreadable):
-        as_admin(lambda a: _loaded(a, "Airport", **_file("airports.txt", AIRPORTS)))
+        act(lambda a: _loaded(a, "Airport", **_file("airports.txt", AIRPORTS)))
     with pytest.raises(Unreadable):
-        as_admin(lambda a: _loaded(a, "Airport", **_file("airports.json", b"{not json")))
+        act(lambda a: _loaded(a, "Airport", **_file("airports.json", b"{not json")))
 
     assert _counts(written) == (LoadState.PARTLY, 2, 0, 0, 0, 1)
     assert _counts(new_only) == (LoadState.WRITTEN, 1, 0, 0, 0, 0)

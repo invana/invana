@@ -1,17 +1,17 @@
 """``ToolConnector`` and the shapes a tool read or call returns.
 
 An app is a connection whose connector lists named operations (tools), each with
-a JSON Schema for its arguments, a kind and its default roles, and calls them::
+a JSON Schema for its arguments, a kind and whether it starts on, and calls them::
 
-    for tool in await connector.tools():          # Tool: name, title, kind, default_roles, input_schema
+    for tool in await connector.tools():          # Tool: name, title, kind, default_on, input_schema
         ...
     result = await connector.call("search", {"query": "graph databases"})
     result.is_error, result.content               # [{"type": "text", "text": "…"}]
 
 What the app refuses (an unknown tool, arguments that do not fit) comes back as a
 result with ``is_error``; an app that turns the connection away is
-``SourceRefused``, one that does not answer ``SourceUnavailable``. Which roles may
-call a tool is the guard's concern (``connectors/guard.py``); ``call`` is labelled
+``SourceRefused``, one that does not answer ``SourceUnavailable``. Whether a tool is on is
+the guard's concern (``connectors/guard.py``); ``call`` is labelled
 ``by_name``, so the guard checks the tool ``tools()`` names ``name``.
 """
 

@@ -31,7 +31,6 @@ from invana.backend.graphdata.loads import Load, get_load
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType, VersionState
 from invana.backend.ontology.models.store import get_model
-from invana.backend.ontology.scope.access import may_use, require_world
 from invana.backend.ontology.scope.world import World
 
 VISIT_GAP = timedelta(minutes=30)
@@ -184,8 +183,6 @@ async def put_place(session: AsyncSession, graph: Graph, principal: Principal, d
     type_key = await _type_key(session, model, data.type) if model and "type" in needs and data.type else None
     load = await get_load(session, graph, data.load) if "load" in needs and data.load else None
     world = await named_world(session, graph, data.world)
-    if data.section != Section.WORLD:  # a World's page is read by anyone; the World in use must be granted
-        await require_world(session, graph, world, principal)
     now = utcnow()
     values = {
         "area": data.area,
@@ -216,8 +213,6 @@ async def place_out(session: AsyncSession, graph: Graph, principal: Principal, r
     type_ = TypeRef(key=row.type_key, name=names[row.type_key]) if row.type_key in names else None
     load = await session.get(Load, row.load_id) if row.load_id else None
     world = await session.get(World, row.world_id) if row.world_id else None
-    if row.section != Section.WORLD and world is not None and not await may_use(session, graph, world, principal):
-        world = None
     held = {"board": board, "model": model, "type": type_, "record": row.record_key, "load": load, "world": True}
     section = row.section
     while section in ABOVE and not all(held[ref] for ref in NEEDS[section]):

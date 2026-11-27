@@ -1,6 +1,6 @@
 """OAuth sign-in for a connection: start, the callback, the pending state, and sign out.
 
-An admin starts a sign-in for a saved connection or for unsaved settings and
+A person starts a sign-in for a saved connection or for unsaved settings and
 opens the authorization URL in a new window; the authorization server sends that
 window to ``/api/oauth/callback``, which carries no Invana session, so the
 single-use ``state`` is its proof. The form polls the pending sign-in until it
@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from invana.api.auth.deps import AdminPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessAction
@@ -43,7 +43,7 @@ class StartIn(BaseModel):
     connection_id: uuid.UUID | None = None
     kind: str | None = None
     url: str | None = None
-    client_id: str | None = None  # registered by the admin, for a server without client registration
+    client_id: str | None = None  # registered by the person, for a server without client registration
     client_secret: str | None = None
 
 
@@ -51,7 +51,7 @@ class StartOut(BaseModel):
     """A started sign-in to open in a new window, or the client ID and secret it needs first."""
 
     issuer: str
-    redirect_uri: str  # what an admin registers at a server without client registration
+    redirect_uri: str  # what a person registers at a server without client registration
     needs_client: bool
     pending_id: uuid.UUID | None
     authorize_url: str | None
@@ -84,11 +84,11 @@ def _redirect_uri(request: Request) -> str:
 
 
 @router.post("/api/connections/oauth/start")
-async def start(body: StartIn, request: Request, principal: AdminPrincipal, database: DatabaseDep) -> StartOut:
+async def start(body: StartIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> StartOut:
     """Discover the server's OAuth, register Invana when it can, and return the URL to sign in at."""
     if body.connection_id is not None:
         async with database.session() as session:
-            connection = await get_connection(session, body.connection_id)
+            connection = await get_connection(session, body.connection_id, principal.user_id)
         kind, url = connection.kind, str(connection.config.get("url") or "")
     elif body.kind and body.url:
         kind, url = body.kind, body.url
@@ -137,7 +137,7 @@ async def callback(
     error: str | None = None,
     error_description: str | None = None,
 ) -> HTMLResponse:
-    """Where the authorization server sends the admin back: exchange the code, keep the tokens, close the window."""
+    """Where the authorization server sends the person back: exchange the code, keep the tokens, close the window."""
     try:
         async with database.session() as session:
             pending = await finish_sign_in(
@@ -148,7 +148,11 @@ async def callback(
                 error=" — ".join(filter(None, (error, error_description))) or None,
                 redirect_uri=_redirect_uri(request),
             )
-            connection = await get_connection(session, pending.connection_id) if pending.connection_id else None
+            connection = (
+                await get_connection(session, pending.connection_id, pending.started_by)
+                if pending.connection_id
+                else None
+            )
             user = await session.get(User, pending.started_by)
     except NotFound as unknown:
         return _page("Sign-in not found", unknown.detail, 400)
@@ -168,7 +172,7 @@ async def callback(
 
 
 @router.get("/api/connections/oauth/{pending_id}")
-async def pending_state(pending_id: uuid.UUID, principal: AdminPrincipal, database: DatabaseDep) -> PendingOut:
+async def pending_state(pending_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> PendingOut:
     """Where the caller's sign-in stands: waiting, signed in as an account, or failed and why."""
     async with database.session() as session:
         pending = await get_pending(session, pending_id, principal.user_id)
@@ -179,14 +183,14 @@ async def pending_state(pending_id: uuid.UUID, principal: AdminPrincipal, databa
 async def delete_sign_in(
     connection_id: uuid.UUID,
     request: Request,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> SignOutOut:
     """Sign a connection out: ask the server to revoke its tokens, and delete them."""
     async with database.session() as session:
-        connection, revoked = await sign_out(session, _box(request), connection_id)
+        connection, revoked = await sign_out(session, _box(request), connection_id, principal.user_id)
     await _pool(request).drop(connection_id)
     await recorder.record(
         AccessAction.CONNECTION_UPDATED,

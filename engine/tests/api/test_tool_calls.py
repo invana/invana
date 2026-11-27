@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 
 from invana.backend.access.record.recorder import AccessEvent, UsageDaily, delete_expired_events
-from invana.backend.access.roles import Role
 from invana.backend.core.db import utcnow
 from tests.api.test_connections import NEO4J, _bearer, neo4j_graph  # noqa: F401 - fixture
 from tests.conftest import Account
@@ -22,20 +21,20 @@ from tests.conftest import Account
 def test_a_person_lists_filters_and_opens_only_their_own_calls(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    other = _bearer(client, add_user("ada", role=Role.ADMIN))
-    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
+    owner = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
+    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner)
     url = f"/api/connections/{created.json()['id']}"
-    client.patch(f"{url}/tools", json={"access": {"read_schema": ["admin"], "read_records": []}}, headers=admin)
-    client.get(f"{url}/schema", headers=admin)
-    client.get(f"{url}/nodes", params={"label": "Person"}, headers=admin)  # refused: its switch is closed
-    client.get(f"{url}/schema", headers=other)
+    client.patch(f"{url}/tools", json={"access": {"read_records": False}}, headers=owner)
+    client.get(f"{url}/schema", headers=owner)
+    client.get(f"{url}/nodes", params={"label": "Person"}, headers=owner)  # refused: its switch is closed
+    unseen = client.get(f"{url}/schema", headers=other)  # not found: it is not theirs
 
-    everything = client.get("/api/access/tool-calls", headers=admin).json()
-    refused = client.get("/api/access/tool-calls", params={"outcome": "refused"}, headers=admin).json()
-    by_tool = client.get("/api/access/tool-calls", params={"q": "SCHEMA"}, headers=admin).json()
-    slow = client.get("/api/access/tool-calls", params={"min_ms": 3_600_000}, headers=admin).json()
-    detail = client.get(f"/api/access/tool-calls/{refused['calls'][0]['id']}", headers=admin).json()
+    everything = client.get("/api/access/tool-calls", headers=owner).json()
+    refused = client.get("/api/access/tool-calls", params={"outcome": "refused"}, headers=owner).json()
+    by_tool = client.get("/api/access/tool-calls", params={"q": "SCHEMA"}, headers=owner).json()
+    slow = client.get("/api/access/tool-calls", params={"min_ms": 3_600_000}, headers=owner).json()
+    detail = client.get(f"/api/access/tool-calls/{refused['calls'][0]['id']}", headers=owner).json()
     theirs = client.get(f"/api/access/tool-calls/{refused['calls'][0]['id']}", headers=other)
     usage = client.get("/api/connections/usage", headers=other).json()
 
@@ -46,15 +45,15 @@ def test_a_person_lists_filters_and_opens_only_their_own_calls(
     assert refused["total"] == 1 and by_tool["total"] == 1 and slow["total"] == 0
     assert detail["rule"] == {"kind": "tool_switch", "name": "read_records"} and detail["session_id"] is None
     assert theirs.status_code == 404  # another person's call is not found
-    assert usage["calls"] == 1  # a connection's figures count the caller's own calls
+    assert unseen.status_code == 404 and usage["calls"] == 0  # figures count the caller's own calls
 
 
 def test_the_sweep_deletes_events_past_the_keep_days_and_leaves_usage_whole(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin)
-    client.get(f"/api/connections/{created.json()['id']}/schema", headers=admin)
+    owner = _bearer(client, add_user("grace"))
+    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner)
+    client.get(f"/api/connections/{created.json()['id']}/schema", headers=owner)
     database = client.app.state.database
 
     async def sweep() -> tuple[tuple[int, int], tuple[int, int], int]:

@@ -29,7 +29,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
-from invana.backend.access.roles import EVERYONE
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
 from invana.backend.connectors.sources.tools.egress import check_egress
 from invana.backend.connectors.tools import Kind, Tool
@@ -94,7 +93,7 @@ SEARCH = Tool(
     description="Find messages in a folder by sender, subject, date or unread; newest first.",
     input_schema=_schema(SearchMail),
     kind=Kind.READ,
-    default_roles=EVERYONE,
+    default_on=True,
 )
 READ = Tool(
     name="read_mail",
@@ -102,7 +101,7 @@ READ = Tool(
     description="Read one message: its headers, plain-text body and attachment names.",
     input_schema=_schema(ReadMail),
     kind=Kind.READ,
-    default_roles=EVERYONE,
+    default_on=True,
 )
 
 

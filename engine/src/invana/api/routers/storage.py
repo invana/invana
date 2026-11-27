@@ -1,8 +1,9 @@
 """The storage connection: where Invana keeps its own files, such as uploads.
 
-Anyone signed in reads which connection is storage and the ``s3`` connections
-that could be; admins pick one, or none, recorded as ``storage_changed``. Who may
-upload, download or discard is the storage connection's own file tools.
+A person reads which of their connections is storage and the ``s3`` connections
+of theirs that could be, and picks one, or none, recorded as ``storage_changed``.
+Whether uploads, downloads and discards are on is the storage connection's own
+tool switches.
 """
 
 import uuid
@@ -10,7 +11,7 @@ import uuid
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
 from invana.backend.access.record.recorder import AccessAction
 from invana.backend.connectors.connections import Connection
@@ -27,7 +28,7 @@ class StorageConnection(BaseModel):
 
 
 class StorageOut(BaseModel):
-    """The storage connection, or null, and the connections an admin may pick."""
+    """The storage connection, or null, and the connections they may pick."""
 
     connection: StorageConnection | None
     choices: list[StorageConnection]
@@ -44,25 +45,25 @@ def _one(connection: Connection) -> StorageConnection:
 
 
 @router.get("/api/storage")
-async def get_storage(_: CurrentPrincipal, database: DatabaseDep) -> StorageOut:
-    """Which connection is storage, and every ``s3`` connection that could be."""
+async def get_storage(principal: CurrentPrincipal, database: DatabaseDep) -> StorageOut:
+    """Which connection is the caller's storage, and every ``s3`` connection of theirs that could be."""
     async with database.session() as session:
-        picked = await storage_connection(session)
-        choices = await storage_choices(session)
+        picked = await storage_connection(session, principal.user_id)
+        choices = await storage_choices(session, principal.user_id)
     return StorageOut(connection=_one(picked) if picked else None, choices=[_one(c) for c in choices])
 
 
 @router.put("/api/storage")
 async def put_storage(
     body: StorageIn,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> StorageOut:
     """Pick an ``s3`` connection as storage, or none."""
     async with database.session() as session:
-        await set_storage(session, body.connection_id, principal.user_id)
+        await set_storage(session, principal.user_id, body.connection_id)
     found = await get_storage(principal, database)
     await recorder.record(
         AccessAction.STORAGE_CHANGED,

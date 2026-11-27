@@ -29,7 +29,6 @@ from invana.backend.graphdata.loads import Load
 from invana.backend.graphs.graphs import Graph
 from invana.backend.home.places import PlaceOut, UserPlace, place_out
 from invana.backend.ontology.models.base import Model, ModelVersion, VersionState
-from invana.backend.ontology.scope.access import usable_world_ids
 from invana.backend.ontology.scope.world import World
 
 LIMIT = 10
@@ -161,14 +160,11 @@ async def home(session: AsyncSession, principal: Principal) -> HomeOut:
         await session.execute(
             select(UserPlace, Graph)
             .join(Graph, Graph.id == UserPlace.graph_id)
-            .where(UserPlace.user_id == principal.user_id)
+            .where(UserPlace.user_id == principal.user_id, Graph.owner_id == principal.user_id)
             .order_by(UserPlace.visited_at.desc())
         )
     )
-    usable: dict[uuid.UUID, set[uuid.UUID | None] | None] = {}
-    for _, graph in places:
-        usable[graph.id] = await usable_world_ids(session, graph, principal)
-    open_places = [(row, graph) for row, graph in places if usable[graph.id] is None or usable[graph.id]]
+    open_places = places
 
     graphs: list[HomeGraph] = []
     changed: list[HomeChange] = []
@@ -197,14 +193,10 @@ async def home(session: AsyncSession, principal: Principal) -> HomeOut:
         select(BoardLastRead, Board, Graph)
         .join(Board, Board.id == BoardLastRead.board_id)
         .join(Graph, Graph.id == Board.graph_id)
-        .where(BoardLastRead.user_id == principal.user_id)
+        .where(BoardLastRead.user_id == principal.user_id, Graph.owner_id == principal.user_id)
         .order_by(BoardLastRead.read_at.desc())
     )
     for read, board, graph in reads:
-        if graph.id not in usable:
-            usable[graph.id] = await usable_world_ids(session, graph, principal)
-        if usable[graph.id] is not None and read.world_id not in usable[graph.id]:  # type: ignore[operator]
-            continue
         world = await session.get(World, read.world_id) if read.world_id else None
         boards.append(
             HomeBoard(id=board.id, title=board.title, graph=graph.name, world=world_ref(world), read_at=read.read_at)
@@ -213,7 +205,7 @@ async def home(session: AsyncSession, principal: Principal) -> HomeOut:
             break
 
     drafts: list[HomeDraft] = []
-    if principal.can_model and open_places:
+    if open_places:
         found = await session.execute(
             select(ModelVersion, Model.name, Graph.name)
             .join(Model, Model.id == ModelVersion.model_id)

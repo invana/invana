@@ -16,7 +16,7 @@ sends the access token the pool's ``tokens`` gives as ``Authorization: Bearer``,
 and a 401 renews it once and tries again. A connector without ``tokens`` is not
 signed in and is refused. A preset whose server takes a key sets ``oauth = False``
 and sends the key from its own ``auth_headers``. A tool's kind comes from the
-server's marks; its default roles from ``default_roles``: none for an arbitrary
+server's marks; its default switch from ``default_on``: off for an arbitrary
 server, every role for a read tool when a preset sets ``trust_marks``.
 
 ``McpServerConnector`` is the built-in ``mcp-server`` kind: any server, signed in
@@ -38,7 +38,6 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field, SecretStr, model_validator
 
-from invana.backend.access.roles import EVERYONE, NOBODY, Role
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
 from invana.backend.connectors.sources.tools.egress import check_egress
 from invana.backend.connectors.tools import Kind, Tool
@@ -163,9 +162,9 @@ class McpConnector(ToolConnector):
             return SourceRefused(f"{title} refused the request: {refused}")
         return error
 
-    def default_roles(self, tool: Tool) -> frozenset[Role]:
-        """The roles a tool starts with: every role for a read tool when ``trust_marks``, else none."""
-        return EVERYONE if self.trust_marks and tool.kind is Kind.READ else NOBODY
+    def default_on(self, tool: Tool) -> bool:
+        """Whether a tool starts on: a read tool when ``trust_marks``, else off."""
+        return self.trust_marks and tool.kind is Kind.READ
 
     async def version(self) -> str | None:
         async def named(_: ClientSession, server: Implementation) -> str:
@@ -190,7 +189,7 @@ class McpConnector(ToolConnector):
                         destructive=destructive,
                         input_schema=tool.input_schema,
                     )
-                    found.append(replace(offered, default_roles=self.default_roles(offered)))
+                    found.append(replace(offered, default_on=self.default_on(offered)))
                 cursor = page.next_cursor
                 if not cursor:
                     return found

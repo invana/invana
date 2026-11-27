@@ -9,12 +9,10 @@ from fastapi import APIRouter, Response, status
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
-from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.home.home import HomeOut, home
 from invana.backend.home.places import PlaceIn, PlaceOut, get_place, put_place
 from invana.backend.home.setup import SetupOut, me_setup, setup_for
-from invana.backend.ontology.scope.access import usable_world_ids
 
 router = APIRouter(tags=["home"])
 
@@ -23,7 +21,7 @@ router = APIRouter(tags=["home"])
 async def put(graph: str, body: PlaceIn, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
     """Keep the caller's place in the Graph; its refs must be the Graph's and its World one the caller may use."""
     async with database.session() as session:
-        await put_place(session, await get_graph(session, graph), principal, body)
+        await put_place(session, await get_graph(session, graph, principal.user_id), principal, body)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -31,7 +29,7 @@ async def put(graph: str, body: PlaceIn, principal: CurrentPrincipal, database: 
 async def place(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> PlaceOut | None:
     """The caller's place in the Graph, with its label; null before the first put."""
     async with database.session() as session:
-        return await get_place(session, await get_graph(session, graph), principal)
+        return await get_place(session, await get_graph(session, graph, principal.user_id), principal)
 
 
 @router.get("/api/me/home")
@@ -52,7 +50,5 @@ async def me_setup_route(principal: CurrentPrincipal, database: DatabaseDep) -> 
 async def graph_setup(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> SetupOut:
     """How far one Graph is along its four first steps."""
     async with database.session() as session:
-        found = await get_graph(session, graph)
-        if (usable := await usable_world_ids(session, found, principal)) is not None and not usable:
-            raise NotFound(f"No Graph named {graph!r}.")
+        found = await get_graph(session, graph, principal.user_id)
         return await setup_for(session, found)

@@ -26,7 +26,6 @@ from invana.backend.ontology.queryplan.text.base import Position, TextPlan
 from invana.backend.ontology.queryplan.text.cypher import read_cypher
 from invana.backend.ontology.queryplan.text.gremlin import read_gremlin
 from invana.backend.ontology.queryplan.validator import validate
-from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.guardrails import GuardrailRule, guarded
 from invana.backend.ontology.scope.world import world_lens
 from invana.backend.ontology.stitches import StitchKind, StitchOut, StitchState, list_stitches
@@ -129,9 +128,8 @@ async def parse_text(
     text: str,
     world: str | None = None,
 ) -> ParseResult:
-    """``text`` in ``language`` read into a plan in ``world``; ``WorldDenied`` unless the caller may use it."""
-    world_row, view = await world_lens(session, graph, world)
-    await require_world(session, graph, world_row, principal)
+    """``text`` in ``language`` read into a plan in ``world``."""
+    _, view = await world_lens(session, graph, world)
     read: TextPlan = READERS[language](text)
     if read.plan is None:
         return ParseResult(plan=None, issues=read.issues)

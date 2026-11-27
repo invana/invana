@@ -6,8 +6,6 @@ World's filters to every node and edge on the path and names and guards the
 result. An invalid one comes back as its issues, every one at once::
 
     resolved, issues = await validate(session, graph, plan, principal)
-
-A World the caller may not use is refused (``WorldDenied``) before any check.
 """
 
 import re

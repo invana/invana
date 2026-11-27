@@ -29,7 +29,7 @@ from invana.backend.ai.proposals import (
     proposal_out,
     steps_of,
 )
-from invana.backend.core.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphdata.run import Acting, guarded_graph
 from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.store import (
@@ -180,8 +180,6 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
             proposal = await own_proposal(session, ctx, proposal_id)
             steps = await steps_of(session, proposal)
             step = _open_step(steps, n)
-            if not ctx.principal.can_model:
-                raise PermissionDenied("Accepting a change to a model or a stitch needs a modeller.")
             waiting = [s.n for s in steps if s.n in step.base.get("after", []) and s.state is StepState.OPEN]
             if waiting:
                 raise ValidationFailed(f"Accept step {waiting[0]} first: step {n} needs it.")

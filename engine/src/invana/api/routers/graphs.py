@@ -1,7 +1,6 @@
 """``/api/graphs``: Graphs, each a named scope over one connection.
 
-Anyone signed in lists and reads them; modellers and admins create one over a graph database;
-admins change and delete them.
+A person lists, reads, creates, changes and deletes their own Graphs; another person's is not found.
 """
 
 import uuid
@@ -12,15 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
-from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.connections import get_connection
 from invana.backend.graphdata.loads import Load
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
 from invana.backend.ontology.models.base import Model, ModelVersion, VersionState
 from invana.backend.ontology.models.store import actives, list_models
-from invana.backend.ontology.scope.access import grant_default, usable_world_ids
 from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World
 from invana.backend.ontology.stitches import Stitch, StitchState
@@ -58,7 +55,7 @@ class GraphOut(BaseModel):
     stitches: int  # active stitches across models
     drafts: int  # models with a draft open
     loads: int
-    worlds: int  # the stored Worlds the caller may use
+    worlds: int  # the stored Worlds
     guardrails: int
     drift: int | None  # findings at the last drift check; null before the first
     drift_checked_at: datetime | None
@@ -66,13 +63,10 @@ class GraphOut(BaseModel):
     updated_at: datetime
 
 
-async def graph_out(session: AsyncSession, graph: Graph, principal: Principal) -> GraphOut:
-    """A Graph as the API returns it, with the counts its views column shows to ``principal``."""
-    connection = await get_connection(session, graph.connection_id)
-    usable = await usable_world_ids(session, graph, principal)
+async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
+    """A Graph as the API returns it, with the counts its views column shows."""
+    connection = await get_connection(session, graph.connection_id, graph.owner_id)
     worlds = select(func.count()).select_from(World).where(World.graph_id == graph.id)
-    if usable is not None:
-        worlds = worlds.where(World.id.in_([w for w in usable if w is not None]))
     active = [content for _, content in await actives(session, graph)]
     drafts = (
         select(func.count())
@@ -110,45 +104,45 @@ async def graph_out(session: AsyncSession, graph: Graph, principal: Principal) -
 
 @router.get("/api/graphs")
 async def graphs(principal: CurrentPrincipal, database: DatabaseDep) -> list[GraphOut]:
-    """Every Graph, by name."""
+    """The caller's Graphs, by name."""
     async with database.session() as session:
-        return [await graph_out(session, g, principal) for g in await list_graphs(session)]
+        return [await graph_out(session, g) for g in await list_graphs(session, principal.user_id)]
 
 
 @router.post("/api/graphs", status_code=status.HTTP_201_CREATED)
-async def create(body: GraphIn, principal: ModellerPrincipal, database: DatabaseDep) -> GraphOut:
+async def create(body: GraphIn, principal: CurrentPrincipal, database: DatabaseDep) -> GraphOut:
     """Create a Graph over a saved graph-database connection, which serves one Graph.
 
-    Another kind of connection is refused with 422 ``graph.not_graph_database``. Analysts and modellers
-    use the Graph's default World.
+    Another kind of connection is refused with 422 ``graph.not_graph_database``.
     """
     async with database.session() as session:
         graph = await create_graph(
-            session, name=body.name, connection_id=body.connection_id, description=body.description
+            session, principal.user_id, name=body.name, connection_id=body.connection_id, description=body.description
         )
-        await grant_default(session, graph)
         await session.refresh(graph)
-        return await graph_out(session, graph, principal)
+        return await graph_out(session, graph)
 
 
 @router.get("/api/graphs/{graph}")
 async def graph(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> GraphOut:
     """One Graph."""
     async with database.session() as session:
-        return await graph_out(session, await get_graph(session, graph), principal)
+        return await graph_out(session, await get_graph(session, graph, principal.user_id))
 
 
 @router.patch("/api/graphs/{graph}")
-async def update(graph: str, body: GraphPatch, principal: AdminPrincipal, database: DatabaseDep) -> GraphOut:
+async def update(graph: str, body: GraphPatch, principal: CurrentPrincipal, database: DatabaseDep) -> GraphOut:
     """Rename a Graph or change its description."""
     async with database.session() as session:
-        changed = await update_graph(session, graph, new_name=body.name, description=body.description)
+        changed = await update_graph(
+            session, graph, principal.user_id, new_name=body.name, description=body.description
+        )
         await session.refresh(changed)
-        return await graph_out(session, changed, principal)
+        return await graph_out(session, changed)
 
 
 @router.delete("/api/graphs/{graph}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete(graph: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def delete(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
     """Delete a Graph and its models; the connection stays."""
     async with database.session() as session:
-        await delete_graph(session, graph)
+        await delete_graph(session, graph, principal.user_id)

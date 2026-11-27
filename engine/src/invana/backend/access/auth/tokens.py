@@ -68,7 +68,6 @@ def issue_access_token(user: User, settings: Settings) -> AccessToken:
     lifetime = timedelta(minutes=settings.access_token_minutes)
     claims = {
         "sub": str(user.id),
-        "role": user.role.value,
         "typ": ACCESS,
         "iat": now,
         "exp": now + lifetime,

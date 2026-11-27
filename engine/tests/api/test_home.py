@@ -12,7 +12,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from invana.backend.access.roles import Role
 from tests.api.test_boards import SPEC
 from tests.api.test_ontology import _bearer
 from tests.api.test_queryplan import _stitched
@@ -20,8 +19,8 @@ from tests.conftest import Account
 
 
 @pytest.fixture
-def admin(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
-    return _bearer(client, add_user("grace", role=Role.ADMIN))
+def owner(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
+    return _bearer(client, add_user("grace"))
 
 
 def _backdate(client: TestClient, hours: int) -> None:
@@ -42,27 +41,27 @@ def _backdate(client: TestClient, hours: int) -> None:
 
 
 def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_since_their_last_visit(
-    client: TestClient, admin: dict[str, str]
+    client: TestClient, owner: dict[str, str]
 ) -> None:
-    empty = client.get("/api/me/home", headers=admin).json()
-    for graph in _stitched(client, admin, "neo4j"):
+    empty = client.get("/api/me/home", headers=owner).json()
+    for graph in _stitched(client, owner, "neo4j"):
         name = graph.rsplit("/", 1)[-1]
-        board = client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=admin).json()
-        client.post(f"{graph}/boards/{board['id']}/read", headers=admin)
+        board = client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=owner).json()
+        client.post(f"{graph}/boards/{board['id']}/read", headers=owner)
         put = client.put(
-            f"{graph}/place", json={"area": "explore", "section": "board", "board": board["id"]}, headers=admin
+            f"{graph}/place", json={"area": "explore", "section": "board", "board": board["id"]}, headers=owner
         )
-        first = client.get(f"{graph}/place", headers=admin).json()
+        first = client.get(f"{graph}/place", headers=owner).json()
         _backdate(client, 2)
         client.put(
-            f"{graph}/place", json={"area": "model", "section": "type", "model": "Ports", "type": "Port"}, headers=admin
+            f"{graph}/place", json={"area": "model", "section": "type", "model": "Ports", "type": "Port"}, headers=owner
         )
-        client.post(f"{graph}/models/Ports/draft", headers=admin)
-        client.post(f"{graph}/models/Ports/draft/node-types", json={"name": "Dock", "properties": []}, headers=admin)
-        client.post(f"{graph}/models/Hubs/draft", headers=admin)
-        client.post(f"{graph}/models/Hubs/publish", json={"note": "same"}, headers=admin)
-        place = client.get(f"{graph}/place", headers=admin).json()
-        home = client.get("/api/me/home", headers=admin).json()
+        client.post(f"{graph}/models/Ports/draft", headers=owner)
+        client.post(f"{graph}/models/Ports/draft/node-types", json={"name": "Dock", "properties": []}, headers=owner)
+        client.post(f"{graph}/models/Hubs/draft", headers=owner)
+        client.post(f"{graph}/models/Hubs/publish", json={"note": "same"}, headers=owner)
+        place = client.get(f"{graph}/place", headers=owner).json()
+        home = client.get("/api/me/home", headers=owner).json()
 
         assert (empty["continue"], empty["returning"], empty["graphs"]) == (None, False, [])
         assert put.status_code == 204, put.text
@@ -81,42 +80,42 @@ def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_
 
 
 def test_a_bad_place_is_refused_and_a_deleted_board_reads_as_explore(
-    client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
+    client: TestClient, owner: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
     analyst = _bearer(client, add_user("ada"))
-    for graph in _stitched(client, admin, "neo4j"):
-        client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=admin)
-        board = client.post(f"{graph}/boards", json={"title": "Mine", "spec": SPEC}, headers=admin).json()["id"]
+    for graph in _stitched(client, owner, "neo4j"):
+        client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=owner)
+        board = client.post(f"{graph}/boards", json={"title": "Mine", "spec": SPEC}, headers=owner).json()["id"]
         refused = [
-            client.put(f"{graph}/place", json={"area": "model", "section": "board", "board": board}, headers=admin),
-            client.put(f"{graph}/place", json={"area": "explore", "section": "board"}, headers=admin),
+            client.put(f"{graph}/place", json={"area": "model", "section": "board", "board": board}, headers=owner),
+            client.put(f"{graph}/place", json={"area": "explore", "section": "board"}, headers=owner),
             client.put(f"{graph}/place", json={"area": "explore", "section": "board", "board": board}, headers=analyst),
             client.put(
                 f"{graph}/place", json={"area": "explore", "section": "explore", "world": "ports"}, headers=analyst
             ),
         ]
-        client.put(f"{graph}/place", json={"area": "explore", "section": "board", "board": board}, headers=admin)
-        client.delete(f"{graph}/boards/{board}", headers=admin)
-        place = client.get(f"{graph}/place", headers=admin).json()
+        client.put(f"{graph}/place", json={"area": "explore", "section": "board", "board": board}, headers=owner)
+        client.delete(f"{graph}/boards/{board}", headers=owner)
+        place = client.get(f"{graph}/place", headers=owner).json()
 
         assert [(r.status_code, r.json()["code"]) for r in refused] == [
             (422, "place.invalid"),
             (422, "place.invalid"),
-            (404, "board.not_found"),
-            (403, "world.denied"),
+            (404, "not_found"),
+            (404, "not_found"),
         ]
-        assert client.get(f"{graph}/place", headers=analyst).json() is None
+        assert client.get(f"{graph}/place", headers=analyst).status_code == 404
         assert (place["section"], place["board"], place["label"]) == ("explore", None, "Explore")
 
 
-def test_setup_reads_what_exists_and_counts_a_board_last(client: TestClient, admin: dict[str, str]) -> None:
-    none = client.get("/api/me/setup", headers=admin).json()
-    for graph in _stitched(client, admin, "neo4j"):
-        before = client.get(f"{graph}/setup", headers=admin).json()
-        mine = client.get("/api/me/setup", headers=admin).json()
-        client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=admin)
-        after = client.get(f"{graph}/setup", headers=admin).json()
-        missing = client.get("/api/graphs/nope/setup", headers=admin)
+def test_setup_reads_what_exists_and_counts_a_board_last(client: TestClient, owner: dict[str, str]) -> None:
+    none = client.get("/api/me/setup", headers=owner).json()
+    for graph in _stitched(client, owner, "neo4j"):
+        before = client.get(f"{graph}/setup", headers=owner).json()
+        mine = client.get("/api/me/setup", headers=owner).json()
+        client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=owner)
+        after = client.get(f"{graph}/setup", headers=owner).json()
+        missing = client.get("/api/graphs/nope/setup", headers=owner)
 
         assert (none["graph"], none["done"], none["total"]) == (None, 0, 4)
         assert not any(step["done"] for step in none["steps"])

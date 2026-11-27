@@ -5,7 +5,6 @@ import asyncio
 import pydantic
 import pytest
 
-from invana.backend.access.roles import NOBODY
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.tools.sign_in import StaticTokens
 from invana.backend.connectors.tools import Kind
@@ -31,9 +30,9 @@ def test_lists_marks_and_calls_the_tools(mcp_server: McpTestServer) -> None:
     check, tools, result = asyncio.run(run())
 
     assert check.ok and check.version == "flights 1.0.0"
-    assert {t.name: (t.kind, t.destructive, t.default_roles) for t in tools} == {
-        "find_flight": (Kind.READ, False, NOBODY),  # an arbitrary server's marks are not trusted
-        "cancel_flight": (Kind.UPDATE, True, NOBODY),  # destructive: a warning
+    assert {t.name: (t.kind, t.destructive, t.default_on) for t in tools} == {
+        "find_flight": (Kind.READ, False, False),  # an arbitrary server's marks are not trusted
+        "cancel_flight": (Kind.UPDATE, True, False),  # destructive: a warning
     }
     assert not result.is_error
     assert next(c.data for c in result.content if c.type == "json") == {"code": "BA1", "from": "LHR", "to": "JFK"}

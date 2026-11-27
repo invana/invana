@@ -14,12 +14,10 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.identity.models import Principal, User
-from invana.backend.access.roles import Role
+from invana.backend.access.identity.models import Principal
 from invana.backend.boards.boards import board_world, named_world, own_board, world_ref
 from invana.backend.boards.models import (
     BoardLastRead,
@@ -43,19 +41,10 @@ from invana.backend.ontology.models.base import Geo
 from invana.backend.ontology.queryplan.aggregate import run_aggregate
 from invana.backend.ontology.queryplan.log import Caller, CallerKind
 from invana.backend.ontology.queryplan.run import run_plan
-from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.guardrails import GuardrailRule
 from invana.backend.ontology.scope.scope import PlanNode, WorldScope, world_scope
 
 STALE_AFTER = timedelta(minutes=15)
-
-
-async def _admins(session: AsyncSession) -> list[str]:
-    """Whom to ask about a refusal: the admins, by display name."""
-    names = await session.scalars(
-        select(User.display_name).where(User.role == Role.ADMIN, User.is_active).order_by(User.display_name)
-    )
-    return list(names)
 
 
 def _refs(text: str, reads: dict[str, PanelRead]) -> list[RefRead]:
@@ -140,7 +129,6 @@ async def read_board(
     """Read the board's sources in its World, or in ``world``; ``panels`` reads only those."""
     board = await own_board(session, graph, principal, board_id)
     w = await named_world(session, graph, world) if world is not None else await board_world(session, board)
-    await require_world(session, graph, w, principal)
     spec = BoardSpec.model_validate(board.spec)
     if panels:
         held = {p.id for p in spec.panels()}
@@ -154,7 +142,6 @@ async def read_board(
     caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
     ref = world_ref(w)
     name = w.name if w else None
-    ask: list[str] | None = None
     reads: dict[str, PanelRead] = {}
     narratives = [p for p in spec.panels() if p.kind == "narrative" and (not panels or p.id in panels)]
     wanted = set(panels) if panels else None
@@ -177,7 +164,6 @@ async def read_board(
                 if panel.kind == "map":
                     shown |= _placed(await world_scope(session, graph, name, principal), found.nodes, found.run_id)
         except InvanaError as error:
-            ask = await _admins(session) if ask is None else ask
             reads[panel.id] = PanelRead(
                 panel=panel.id,
                 status="refused" if isinstance(error, PlanInvalid) else "failed",
@@ -185,7 +171,7 @@ async def read_board(
                 read_at=utcnow(),
                 took_ms=0.0,
                 run_id=error.extra.get("run_id"),
-                issue=PanelIssue(code=error.code, message=error.detail, ask=ask),
+                issue=PanelIssue(code=error.code, message=error.detail),
             )
             continue
         reads[panel.id] = PanelRead(

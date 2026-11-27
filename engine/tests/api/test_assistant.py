@@ -18,7 +18,6 @@ from neo4j import GraphDatabase
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
-from invana.backend.access.roles import Role
 from invana.backend.ai.preferences import AssistantPreferences, delete_expired
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
@@ -65,8 +64,7 @@ def _bearer(client: TestClient, account: Account) -> dict[str, str]:
 
 def _setup(client: TestClient, add_user: Callable[..., Account], *, default: bool = True) -> tuple[str, dict, dict]:
     """A Graph with the model Air (airport) published, Ollama's LLM in use, and the assistant default set."""
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
+    admin = _bearer(client, add_user("grace"))
     db = client.post(
         "/api/connections", json={"name": "airways-db", "kind": "neo4j", "config": NEO4J}, headers=admin
     ).json()
@@ -80,9 +78,8 @@ def _setup(client: TestClient, add_user: Callable[..., Account], *, default: boo
     client.patch(f"/api/connections/{llm['id']}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin)
     if default:
         pick = {"assistant": {"connection_id": llm["id"], "llm": LLM}}
-        for person in (admin, analyst):  # a default is each person's own
-            assert client.put("/api/llm-defaults", json=pick, headers=person).status_code == 200
-    return graph, admin, analyst
+        assert client.put("/api/llm-defaults", json=pick, headers=admin).status_code == 200
+    return graph, admin, admin
 
 
 def _events(client: TestClient, url: str, headers: dict, question: str) -> list[tuple[str, dict]]:
@@ -106,9 +103,9 @@ def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
 
     async def as_analyst(name: str, args: dict) -> tuple[str, list[dict]]:
         async with state.database.session() as session:
-            user = await session.scalar(select(User).where(User.username == "ada"))
+            user = await session.scalar(select(User).where(User.username == "grace"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
-        principal = Principal(user.id, user.username, user.role, "access_token")
+        principal = Principal(user.id, user.username, "access_token")
         result = await run_tool(
             ToolRun(state.database, state.connector_pool, principal, state.settings, None, graph.id), name, args
         )
@@ -176,13 +173,14 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
 def test_a_person_lists_their_sessions_in_every_graph_with_counters_and_never_another_persons(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    _, admin, analyst = _setup(client, add_user, default=False)
+    _, _, analyst = _setup(client, add_user, default=False)
+    bob = _bearer(client, add_user("bob"))
     state = client.app.state
 
     async def seed() -> None:
         async with state.database.session() as session:
-            ada = await session.scalar(select(User).where(User.username == "ada"))
-            grace = await session.scalar(select(User).where(User.username == "grace"))
+            ada = await session.scalar(select(User).where(User.username == "grace"))
+            grace = await session.scalar(select(User).where(User.username == "bob"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
             ok, bad = {"outcome": "ok", "took_ms": 10.0}, {"outcome": "denied_by_world", "took_ms": 2.0}
             mine = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="Heathrow")
@@ -221,7 +219,7 @@ def test_a_person_lists_their_sessions_in_every_graph_with_counters_and_never_an
     answered = client.get("/api/assistant/sessions", params={"state": "answered"}, headers=analyst).json()
     elsewhere = client.get("/api/assistant/sessions", params={"graph": "nowhere"}, headers=analyst).json()
     paged = client.get("/api/assistant/sessions", params={"offset": 1}, headers=analyst).json()
-    everyone = client.get("/api/assistant/sessions", headers=admin).json()
+    everyone = client.get("/api/assistant/sessions", headers=bob).json()
 
     row = page["sessions"][0]
     assert page["total"] == 1 and row["title"] == "Heathrow" and row["graph"] == "airways"
@@ -230,7 +228,7 @@ def test_a_person_lists_their_sessions_in_every_graph_with_counters_and_never_an
     assert failing["total"] == 1 and answered["total"] == 0 and elsewhere["total"] == 0
     assert (page["graphs"], page["llms"]) == (["airways"], [LLM]) and elsewhere["graphs"] == ["airways"]
     assert paged["sessions"] == [] and paged["total"] == 1
-    assert [s["title"] for s in everyone["sessions"]] == ["Secret"]  # an admin lists their own, never ada's
+    assert [s["title"] for s in everyone["sessions"]] == ["Secret"]  # a person lists their own, never another's
 
 
 def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
@@ -242,7 +240,7 @@ def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
 
     async def seed() -> tuple[str, str]:
         async with state.database.session() as session:
-            ada = await session.scalar(select(User).where(User.username == "ada"))
+            ada = await session.scalar(select(User).where(User.username == "grace"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
             decided, pending = (
                 Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="decided"),
@@ -345,13 +343,14 @@ def test_the_sweep_deletes_a_session_past_its_owners_keep_days_and_leaves_the_re
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
     _setup(client, add_user, default=False)
+    add_user("bob")
     state = client.app.state
     now = datetime.now(UTC)
 
     async def seed_and_sweep() -> dict[str, bool]:
         async with state.database.session() as session:
-            ada = await session.scalar(select(User).where(User.username == "ada"))
-            grace = await session.scalar(select(User).where(User.username == "grace"))
+            ada = await session.scalar(select(User).where(User.username == "grace"))
+            grace = await session.scalar(select(User).where(User.username == "bob"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
             made: dict[str, Session] = {}
             for title, owner, days, turn_state in (
@@ -401,7 +400,7 @@ def test_a_turn_an_engine_left_running_is_failed_after_a_while_and_a_recent_one_
 
     async def seed_and_sweep() -> tuple[int, dict[str, str]]:
         async with state.database.session() as session:
-            ada = await session.scalar(select(User).where(User.username == "ada"))
+            ada = await session.scalar(select(User).where(User.username == "grace"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
             for title, age in (("stuck", timedelta(hours=2)), ("fresh", timedelta(minutes=1))):
                 row = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title=title)
@@ -429,7 +428,7 @@ def test_a_person_who_keeps_them_for_ever_loses_nothing_to_the_sweep(
 
     async def seed_and_sweep() -> int:
         async with state.database.session() as session:
-            ada = await session.scalar(select(User).where(User.username == "ada"))
+            ada = await session.scalar(select(User).where(User.username == "grace"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
             row = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="ancient")
             session.add_all([row, AssistantPreferences(user_id=ada.id, keep_days=-1)])
@@ -441,21 +440,21 @@ def test_a_person_who_keeps_them_for_ever_loses_nothing_to_the_sweep(
     assert client.portal.call(seed_and_sweep) == 0
 
 
-def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(
+def test_the_llms_a_session_may_pick_are_those_in_use(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
     graph, admin, analyst = _setup(client, add_user)
     llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
 
     for_analyst = client.get(f"{graph}/assistant/llms", headers=analyst).json()
-    admins_only = {"llms": {LLM: {"in_use": True, "roles": ["admin"]}}}
-    client.patch(f"/api/connections/{llm_id}/llms", json=admins_only, headers=admin)
+    switched_off = {"llms": {LLM: {"in_use": False}}}
+    client.patch(f"/api/connections/{llm_id}/llms", json=switched_off, headers=admin)
     after = client.get(f"{graph}/assistant/llms", headers=analyst).json()
     started = client.post(f"{graph}/assistant/sessions", json={"connection_id": llm_id, "llm": LLM}, headers=analyst)
 
     assert [(c["connection"], c["llm"], c["tools"], c["default"]) for c in for_analyst] == [("ollama", LLM, True, True)]
     assert after == []
-    assert (started.status_code, started.json()["code"]) == (403, "permission_denied")
+    assert (started.status_code, started.json()["code"]) == (422, "assistant.no_llm")
 
 
 def test_an_llm_that_takes_no_tools_is_listed_but_starts_no_session(
@@ -480,7 +479,7 @@ async def _running_turn(client: TestClient, session_id: str, username: str) -> i
     async with state.database.session() as session:
         user = await session.scalar(select(User).where(User.username == username))
         graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
-    principal = Principal(user.id, user.username, user.role, "access_token")
+    principal = Principal(user.id, user.username, "access_token")
     ctx = Context(state.database, state.connector_pool, state.settings, principal, None, graph)
     return (await begin(ctx, uuid.UUID(session_id), "Which airports?", [], None)).n
 
@@ -495,15 +494,15 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     no_default = client.post(at, json={}, headers=analyst)
     off = client.post(at, json={"connection_id": llm_id, "llm": "nosuch:1b"}, headers=analyst)
     mine = client.post(at, json={"connection_id": llm_id, "llm": LLM}, headers=analyst).json()
-    by_admin = client.get(f"{at}/{mine['id']}", headers=admin)
+    by_other = client.get(f"{at}/{mine['id']}", headers=_bearer(client, add_user("bob")))
     turns = f"{at}/{mine['id']}/turns"
-    n = client.portal.call(_running_turn, client, mine["id"], "ada")
+    n = client.portal.call(_running_turn, client, mine["id"], "grace")
     busy = client.post(turns, json={"question": "And again?"}, headers=analyst)
     stopped = client.post(f"{turns}/{n}/stop", headers=analyst)
     after = client.get(f"{at}/{mine['id']}", headers=analyst).json()
 
     assert [(r.status_code, r.json()["code"]) for r in (no_default, off)] == [(422, "assistant.no_llm")] * 2
-    assert by_admin.status_code == 404
+    assert by_other.status_code == 404  # another person's session is not found
     assert (busy.status_code, busy.json()["code"]) == (409, "assistant.busy")
     assert stopped.status_code == 204
     assert [(t["n"], t["state"]) for t in after["turns"]] == [(1, "stopped")]
@@ -515,7 +514,7 @@ async def _propose(client: TestClient, username: str, session_id: str, steps: li
     async with state.database.session() as session:
         user = await session.scalar(select(User).where(User.username == username))
         graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
-    principal = Principal(user.id, user.username, user.role, "access_token")
+    principal = Principal(user.id, user.username, "access_token")
     ctx = Context(state.database, state.connector_pool, state.settings, principal, None, graph)
     begun = await begin(ctx, uuid.UUID(session_id), "Change the model", [], None)
     run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, graph.id)
@@ -535,7 +534,7 @@ def _types(client: TestClient, graph: str, headers: dict, number: int) -> dict[s
 def _decided(client: TestClient, admin: dict) -> list[tuple]:
     """The access record's decided steps, oldest first: action, status, who, step, and what it made or why stale."""
     params = {"action": ["proposal_accepted", "proposal_rejected"]}
-    events = client.get("/api/access/events", params=params, headers=admin).json()["events"]
+    events = client.get("/api/access/activity", params=params, headers=admin).json()["events"]
     return [
         (
             e["action"],
@@ -552,7 +551,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
     graph, admin, _ = _setup(client, add_user)
-    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
+    modeller = admin
     session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
     country = {
         "kind": "node_type.add",
@@ -560,7 +559,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
         "args": {"name": "country", "properties": [{"name": "code", "key": True}]},
     }
 
-    told, blocks = client.portal.call(_propose, client, "mona", session["id"], [IATA, country])
+    told, blocks = client.portal.call(_propose, client, "grace", session["id"], [IATA, country])
     accepted = client.post(f"{graph}/assistant/proposals/{told['proposal']}/accept", headers=modeller)
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         indexed = driver.execute_query("SHOW INDEXES YIELD properties WHERE 'iata' IN properties").records
@@ -575,7 +574,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     assert _types(client, graph, modeller, 2) == {"airport": ["code", "name", "iata"], "country": ["code"]}
     assert _types(client, graph, modeller, 1) == {"airport": ["code", "name"]}
     assert indexed == []
-    assert [d[:4] for d in _decided(client, admin)] == [("proposal_accepted", 200, "mona", n) for n in (1, 2)]
+    assert [d[:4] for d in _decided(client, admin)] == [("proposal_accepted", 200, "grace", n) for n in (1, 2)]
 
 
 KEY = [{"name": "code", "key": True}]
@@ -584,8 +583,8 @@ KEY = [{"name": "code", "key": True}]
 def test_a_step_that_reads_a_type_a_later_step_makes_moves_after_it(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, _, _ = _setup(client, add_user)
-    modeller = _bearer(client, add_user("mona", role=Role.MODELLER))
+    graph, admin, _ = _setup(client, add_user)
+    modeller = admin
     session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
     written = [
         {
@@ -600,7 +599,7 @@ def test_a_step_that_reads_a_type_a_later_step_makes_moves_after_it(
         {"kind": "property.add", "model": "Air", "type": "nowhere", "args": {"name": "x"}},
     ]
 
-    told, _ = client.portal.call(_propose, client, "mona", session["id"], written)
+    told, _ = client.portal.call(_propose, client, "grace", session["id"], written)
 
     assert [(s["kind"], s["target"]["type"], s["issues"]) for s in told["steps"]] == [
         ("node_type.add", "country", []),
@@ -632,21 +631,20 @@ def test_a_step_whose_draft_was_discarded_is_stale_and_changes_nothing(
     assert (action, status, n) == ("proposal_accepted", 409, 1) and "published or discarded" in why
 
 
-def test_an_analysts_accept_is_refused_and_their_proposal_is_not_another_persons(
+def test_a_proposal_is_its_persons_alone_and_another_person_cannot_decide_it(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, admin, analyst = _setup(client, add_user)
-    session = client.post(f"{graph}/assistant/sessions", json={}, headers=analyst).json()
+    graph, admin, _ = _setup(client, add_user)
+    other = _bearer(client, add_user("bob"))
+    session = client.post(f"{graph}/assistant/sessions", json={}, headers=admin).json()
 
-    told, _ = client.portal.call(_propose, client, "ada", session["id"], [IATA])
+    told, _ = client.portal.call(_propose, client, "grace", session["id"], [IATA])
     at = f"{graph}/assistant/proposals/{told['proposal']}"
-    refused = client.post(f"{at}/steps/1/accept", headers=analyst)
-    by_admin = client.post(f"{at}/steps/1/accept", headers=admin)
-    rejected = client.post(f"{at}/steps/1/reject", headers=analyst)
-    versions = client.get(f"{graph}/models/Air/versions", headers=analyst).json()
+    by_other = client.post(f"{at}/steps/1/accept", headers=other)
+    rejected = client.post(f"{at}/steps/1/reject", headers=admin)
+    versions = client.get(f"{graph}/models/Air/versions", headers=admin).json()
 
-    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
-    assert by_admin.status_code == 404
+    assert by_other.status_code == 404  # not their Graph
     assert rejected.json()["steps"][0]["state"] == "rejected"
     assert [v["number"] for v in versions] == [1]
-    assert _decided(client, admin) == [("proposal_rejected", 200, "ada", 1, None)]
+    assert _decided(client, admin) == [("proposal_rejected", 200, "grace", 1, None)]

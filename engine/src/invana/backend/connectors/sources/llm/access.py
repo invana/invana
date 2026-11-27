@@ -1,8 +1,8 @@
-"""Which LLMs are in use, for which roles, and the default LLM for each job.
+"""Which LLMs are in use, and the default LLM for each job.
 
 An LLM is called only once an admin switches it on; switched on, it starts
 allowed for every role. The switches live on the connection
-(``connections.llm_access``: LLM id → ``{in_use, roles}``), read by the guard on
+(``connections.llm_access``: LLM id → ``{in_use}``), read by the guard on
 every ``generate``. Each job (answering questions, drafting models, explaining
 queries) has at most one default per person, which must be an LLM in use::
 
@@ -18,7 +18,6 @@ from sqlalchemy import ForeignKey, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.connections import Connection, get_connection
 from invana.backend.core.db import Base, HasTimestamps
 from invana.backend.core.errors import ValidationFailed
@@ -44,10 +43,9 @@ class LlmDefault(HasTimestamps, Base):
 
 
 class LlmSwitch(BaseModel):
-    """Whether an LLM is in use, and the roles that may call it; switched on with no roles, every role."""
+    """Whether an LLM is in use."""
 
     in_use: bool
-    roles: list[Role] | None = None
 
 
 def in_use(connection: Connection, llm: str) -> bool:
@@ -56,17 +54,16 @@ def in_use(connection: Connection, llm: str) -> bool:
 
 
 async def set_llm_access(
-    session: AsyncSession, connection_id: uuid.UUID, changes: dict[str, LlmSwitch | None]
+    session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID, changes: dict[str, LlmSwitch | None]
 ) -> Connection:
-    """Switch LLMs on or off and set their roles; ``None`` forgets one, and a default it held goes with it."""
-    connection = await get_connection(session, connection_id)
+    """Switch LLMs on or off; ``None`` forgets one, and a default it held goes with it."""
+    connection = await get_connection(session, connection_id, owner_id)
     stored = dict(connection.llm_access or {})
     for llm, switch in changes.items():
         if switch is None:
             stored.pop(llm, None)
             continue
-        roles = switch.roles if switch.roles is not None else stored.get(llm, {}).get("roles", list(Role))
-        stored[llm] = {"in_use": switch.in_use, "roles": sorted({Role(r).value for r in roles})}
+        stored[llm] = {"in_use": switch.in_use}
     connection.llm_access = stored or None
     stale = [llm for llm in changes if not stored.get(llm, {}).get("in_use")]
     if stale:
@@ -83,7 +80,7 @@ async def list_defaults(session: AsyncSession, user_id: uuid.UUID) -> dict[Job, 
     found: dict[Job, tuple[Connection, str] | None] = {}
     for job in Job:
         row = rows.get(job.value)
-        found[job] = (await get_connection(session, row.connection_id), row.llm) if row else None
+        found[job] = (await get_connection(session, row.connection_id, user_id), row.llm) if row else None
     return found
 
 
@@ -96,7 +93,7 @@ async def set_default(
         if row is not None:
             await session.delete(row)
         return
-    connection = await get_connection(session, connection_id)
+    connection = await get_connection(session, connection_id, user_id)
     if not in_use(connection, llm):
         raise ValidationFailed(f"{llm} is not in use on {connection.name!r}; switch it on first.")
     row = row or LlmDefault(user_id=user_id, job=job.value)

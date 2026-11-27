@@ -126,4 +126,10 @@ class ApiKeyAuth(AuthBackend):
         if user is None or not user.is_active:
             return None
         api_key.last_used_at = now
-        return Principal(user_id=user.id, username=user.username, role=user.role, via="api_key")
+        return Principal(
+            user_id=user.id,
+            username=user.username,
+            via="api_key",
+            is_platform_admin=user.is_platform_admin,
+            must_change_password=user.must_change_password,
+        )

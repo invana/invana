@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal, ModellerPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import (
     AccessContextDep,
     DatabaseDep,
@@ -74,13 +74,6 @@ from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, 
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
 from invana.backend.ontology.queryplan.validator import validate
-from invana.backend.ontology.scope.access import (
-    WorldAccessIn,
-    WorldAccessOut,
-    set_world_access,
-    usable_world_ids,
-    world_access,
-)
 from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
@@ -96,7 +89,6 @@ from invana.backend.ontology.scope.guardrails import (
 from invana.backend.ontology.scope.reads import ExpandRow, ScopedRead, expand_counts, scoped_neighbours, scoped_nodes
 from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
-    DEFAULT_WORLD,
     LensCounts,
     WorldIn,
     WorldPatch,
@@ -301,21 +293,12 @@ class WorldOut(WorldSummary):
     counts: LensCounts
     filters: list[TypeFields]  # every type it sees, with the property each filter reads
     broken: list[str]  # Model.type.property fields whose property is gone; the World refuses reads until re-picked
-    access: WorldAccessOut | None  # who may use it; admins only
-
-
-class WorldListed(WorldSummary):
-    """A World as listed, with who may use it (admins only)."""
-
-    access: WorldAccessOut | None
 
 
 class WorldsOut(BaseModel):
-    """The Worlds the caller may use, and whether they may use the default World."""
+    """The Graph's stored Worlds, by name; the default World is not listed."""
 
-    worlds: list[WorldListed]
-    can_use_default: bool
-    default_access: WorldAccessOut | None  # admins only
+    worlds: list[WorldSummary]
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -410,19 +393,19 @@ async def _summary(session: AsyncSession, model: Model) -> ModelSummaryOut:
 
 
 @router.get("/models")
-async def models(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[ModelSummaryOut]:
+async def models(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[ModelSummaryOut]:
     """Every model in the Graph, by name."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return [await _summary(session, m) for m in await list_models(session, g)]
 
 
 @router.post("/models", status_code=status.HTTP_201_CREATED)
-async def create(graph: str, body: ModelIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def create(graph: str, body: ModelIn, principal: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
     """Create an empty model; its v1 is a draft."""
     async with database.session() as session:
         model = await create_model(
-            session, await get_graph(session, graph), name=body.name, description=body.description
+            session, await get_graph(session, graph, principal.user_id), name=body.name, description=body.description
         )
         await session.refresh(model)
         return await _model_out(session, model)
@@ -430,7 +413,7 @@ async def create(graph: str, body: ModelIn, _: ModellerPrincipal, database: Data
 
 @router.post("/models/import", status_code=status.HTTP_201_CREATED)
 async def import_model(
-    graph: str, body: ImportIn, response: Response, _: ModellerPrincipal, database: DatabaseDep
+    graph: str, body: ImportIn, response: Response, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ImportOut:
     """Create a model from a file; its v1 is a draft holding what the file declares. A dry run creates nothing."""
     draft, report = read(body.format, body.content, body.types)
@@ -441,34 +424,34 @@ async def import_model(
         response.status_code = status.HTTP_200_OK
         return ImportOut(model=None, draft=draft, report=report)
     async with database.session() as session:
-        model = await create_model_from_draft(session, await get_graph(session, graph), draft)
+        model = await create_model_from_draft(session, await get_graph(session, graph, principal.user_id), draft)
         await session.refresh(model)
         return ImportOut(model=await _model_out(session, model), draft=draft, report=report)
 
 
 @router.get("/starters")
-async def list_starters(graph: str, _: CurrentPrincipal) -> list[Starter]:
+async def list_starters(graph: str, principal: CurrentPrincipal) -> list[Starter]:
     """The models that ship with Invana."""
     return starters()
 
 
 @router.post("/models/from-starter/{name}", status_code=status.HTTP_201_CREATED)
-async def from_starter(graph: str, name: str, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def from_starter(graph: str, name: str, principal: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
     """Copy a starter into the Graph as a new model whose v1 is a draft."""
     draft = load_starter(name)
     async with database.session() as session:
-        model = await create_model_from_draft(session, await get_graph(session, graph), draft)
+        model = await create_model_from_draft(session, await get_graph(session, graph, principal.user_id), draft)
         await session.refresh(model)
         return await _model_out(session, model)
 
 
 @router.post("/models/draft-from-data", status_code=status.HTTP_201_CREATED)
 async def from_data(
-    graph: str, body: FromDataIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+    graph: str, body: FromDataIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> FromDataOut:
     """Draft a new model from the picked labels and the relationship types joining them; each choice says why."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         model, reasons = await draft_from_data(
             session,
             g,
@@ -481,28 +464,36 @@ async def from_data(
 
 
 @router.get("/models/{model}")
-async def model(graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
+async def model(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
     """A model with its active version and its draft."""
     async with database.session() as session:
-        return await _model_out(session, await get_model(session, await get_graph(session, graph), model))
+        return await _model_out(
+            session, await get_model(session, await get_graph(session, graph, principal.user_id), model)
+        )
 
 
 @router.patch("/models/{model}")
-async def update(graph: str, model: str, body: ModelPatch, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def update(
+    graph: str, model: str, body: ModelPatch, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Rename a model or change its description."""
     async with database.session() as session:
         changed = await update_model(
-            session, await get_graph(session, graph), model, new_name=body.name, description=body.description
+            session,
+            await get_graph(session, graph, principal.user_id),
+            model,
+            new_name=body.name,
+            description=body.description,
         )
         await session.refresh(changed)
         return await _model_out(session, changed)
 
 
 @router.delete("/models/{model}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete(graph: str, model: str, _: AdminPrincipal, database: DatabaseDep) -> None:
+async def delete(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
     """Delete a model with every version."""
     async with database.session() as session:
-        await delete_model(session, await get_graph(session, graph), model)
+        await delete_model(session, await get_graph(session, graph, principal.user_id), model)
 
 
 @router.get("/models/{model}/export")
@@ -510,14 +501,14 @@ async def export(
     graph: str,
     model: str,
     fmt: Annotated[Format, Query(alias="format")],
-    _: CurrentPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     version: int | None = None,
     syntax: Syntax = Syntax.TURTLE,
 ) -> Response:
     """A version as a file in ``format``: the one asked for, else the active one, else the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         chosen = (
             await get_version(session, m, version)
             if version is not None
@@ -539,28 +530,30 @@ async def export(
 
 
 @router.get("/models/{model}/versions")
-async def versions(graph: str, model: str, _: CurrentPrincipal, database: DatabaseDep) -> list[VersionOut]:
+async def versions(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[VersionOut]:
     """Every version, newest first."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         return [await _version_out(session, v) for v in await list_versions(session, m)]
 
 
 @router.get("/models/{model}/versions/{number}")
-async def version(graph: str, model: str, number: int, _: CurrentPrincipal, database: DatabaseDep) -> VersionContentOut:
+async def version(
+    graph: str, model: str, number: int, principal: CurrentPrincipal, database: DatabaseDep
+) -> VersionContentOut:
     """One version with its types."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         return await _version_content_out(session, await get_version(session, m, number))
 
 
 @router.get("/models/{model}/versions/{number}/diff")
 async def version_diff(
-    graph: str, model: str, number: int, _: CurrentPrincipal, database: DatabaseDep, against: int | None = None
+    graph: str, model: str, number: int, principal: CurrentPrincipal, database: DatabaseDep, against: int | None = None
 ) -> list[Change]:
     """What changed from ``against`` (default: the version before) to ``number``."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         newer = await version_content(session, await get_version(session, m, number))
         base = against if against is not None else number - 1
         older = await version_content(session, await get_version(session, m, base)) if base >= 1 else None
@@ -571,86 +564,96 @@ async def version_diff(
 
 
 @router.post("/models/{model}/draft", status_code=status.HTTP_201_CREATED)
-async def draft(graph: str, model: str, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def draft(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> ModelOut:
     """Start a draft as a copy of the active version."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await start_draft(session, m)
         return await _model_out(session, m)
 
 
 @router.delete("/models/{model}/draft", status_code=status.HTTP_204_NO_CONTENT)
-async def discard(graph: str, model: str, _: ModellerPrincipal, database: DatabaseDep) -> None:
+async def discard(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
     """Discard the draft and everything staged in it."""
     async with database.session() as session:
-        await discard_draft(session, await get_model(session, await get_graph(session, graph), model))
+        await discard_draft(
+            session, await get_model(session, await get_graph(session, graph, principal.user_id), model)
+        )
 
 
 @router.post("/models/{model}/draft/node-types", status_code=status.HTTP_201_CREATED)
-async def add_node(graph: str, model: str, body: NodeTypeIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def add_node(
+    graph: str, model: str, body: NodeTypeIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Add a node type to the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await add_node_type(session, m, body)
         return await _model_out(session, m)
 
 
 @router.patch("/models/{model}/draft/node-types/{key}")
 async def change_node(
-    graph: str, model: str, key: uuid.UUID, body: NodeTypePatch, _: ModellerPrincipal, database: DatabaseDep
+    graph: str, model: str, key: uuid.UUID, body: NodeTypePatch, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Change a node type in the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await update_node_type(session, m, key, body)
         return await _model_out(session, m)
 
 
 @router.delete("/models/{model}/draft/node-types/{key}")
-async def remove_node(graph: str, model: str, key: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def remove_node(
+    graph: str, model: str, key: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Remove a node type from the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await remove_node_type(session, m, key)
         return await _model_out(session, m)
 
 
 @router.post("/models/{model}/draft/edge-types", status_code=status.HTTP_201_CREATED)
-async def add_edge(graph: str, model: str, body: EdgeTypeIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def add_edge(
+    graph: str, model: str, body: EdgeTypeIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Add an edge type to the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await add_edge_type(session, m, body)
         return await _model_out(session, m)
 
 
 @router.patch("/models/{model}/draft/edge-types/{key}")
 async def change_edge(
-    graph: str, model: str, key: uuid.UUID, body: EdgeTypePatch, _: ModellerPrincipal, database: DatabaseDep
+    graph: str, model: str, key: uuid.UUID, body: EdgeTypePatch, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Change an edge type in the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await update_edge_type(session, m, key, body)
         return await _model_out(session, m)
 
 
 @router.delete("/models/{model}/draft/edge-types/{key}")
-async def remove_edge(graph: str, model: str, key: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def remove_edge(
+    graph: str, model: str, key: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Remove an edge type from the draft."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await remove_edge_type(session, m, key)
         return await _model_out(session, m)
 
 
 @router.post("/models/{model}/draft/edge-types/check")
 async def edge_type_check(
-    graph: str, model: str, body: EdgeTypeCheckIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+    graph: str, model: str, body: EdgeTypeCheckIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> EdgeTypeCheck:
     """Whether the data has an edge type between two of the model's node types, before it is added."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         m = await get_model(session, g, model)
         return await check_edge_type(session, m, await require_graph_connector(request, session, g, principal), body)
 
@@ -661,7 +664,7 @@ async def check(
 ) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await check_draft(
             session, await get_model(session, g, model), await graph_connector(request, session, g, principal)
         )
@@ -669,11 +672,11 @@ async def check(
 
 @router.post("/models/{model}/publish")
 async def publish_draft(
-    graph: str, model: str, body: PublishIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+    graph: str, model: str, body: PublishIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> ModelOut:
     """Publish the draft: create its indexes and constraints, then make it active."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         m = await get_model(session, g, model)
         connector = await graph_connector(request, session, g, principal)
         await publish(
@@ -705,7 +708,7 @@ async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded
 async def database_drift(graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> DriftOut:
     """Run drift: every mismatch between the active versions and the database. The counts are stored."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         findings = await drift(session, g, await require_graph_connector(request, session, g, principal))
         return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
 
@@ -715,14 +718,14 @@ async def repair_model(
     graph: str,
     model: str,
     request: Request,
-    principal: ModellerPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> RepairOut:
     """Create the indexes and constraints the active version declares and the database lacks; no new version."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         m = await get_model(session, g, model)
         connector = await require_graph_connector(request, session, g, principal)
         created = await repair(session, m, connector)
@@ -740,10 +743,12 @@ async def repair_model(
 
 
 @router.post("/models/{model}/draft/adopt")
-async def adopt_index(graph: str, model: str, body: AdoptIn, _: ModellerPrincipal, database: DatabaseDep) -> ModelOut:
+async def adopt_index(
+    graph: str, model: str, body: AdoptIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelOut:
     """Declare an index the database holds in the draft, started if there is none; the database does not change."""
     async with database.session() as session:
-        m = await get_model(session, await get_graph(session, graph), model)
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         await adopt(session, m, IndexInfo(label=body.label, keys=body.keys, kind=body.kind))
         return await _model_out(session, m)
 
@@ -752,10 +757,10 @@ async def adopt_index(graph: str, model: str, body: AdoptIn, _: ModellerPrincipa
 
 
 @router.get("/global-model")
-async def global_model(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> GlobalModelOut:
+async def global_model(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> GlobalModelOut:
     """Every model with its active version and draft, for the board."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return GlobalModelOut(
             models=[await _model_out(session, m) for m in await list_models(session, g)],
             stitches=[s for s in await list_stitches(session, g) if s.state is StitchState.ACTIVE],
@@ -766,19 +771,19 @@ async def global_model(graph: str, _: CurrentPrincipal, database: DatabaseDep) -
 
 
 @router.get("/stitches")
-async def stitches(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[StitchOut]:
+async def stitches(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[StitchOut]:
     """Every stitch in the Graph, active and removed."""
     async with database.session() as session:
-        return await list_stitches(session, await get_graph(session, graph))
+        return await list_stitches(session, await get_graph(session, graph, principal.user_id))
 
 
 @router.post("/stitches/check")
 async def stitch_check(
-    graph: str, body: StitchIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+    graph: str, body: StitchIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> StitchCheck:
     """What a stitch would join: matching values for an anchor, whether the data holds a relationship."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await check_stitch(session, g, await require_graph_connector(request, session, g, principal), body)
 
 
@@ -788,35 +793,35 @@ async def stitch_suggestions(
 ) -> list[Suggestion]:
     """Anchors the data suggests: key properties in two models whose sampled values overlap."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await suggest_anchors(session, g, await require_graph_connector(request, session, g, principal))
 
 
 @router.post("/stitches", status_code=status.HTTP_201_CREATED)
 async def declare(
-    graph: str, body: StitchIn, request: Request, principal: ModellerPrincipal, database: DatabaseDep
+    graph: str, body: StitchIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> StitchOut:
     """Declare a stitch; it is active at once."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await declare_stitch(session, g, connector, body, created_by=principal.user_id)
 
 
 @router.patch("/stitches/{stitch_id}")
 async def change_stitch(
-    graph: str, stitch_id: uuid.UUID, body: StitchPatch, _: ModellerPrincipal, database: DatabaseDep
+    graph: str, stitch_id: uuid.UUID, body: StitchPatch, principal: CurrentPrincipal, database: DatabaseDep
 ) -> StitchOut:
     """Rename a relationship stitch, or change whether queries may cross it."""
     async with database.session() as session:
-        return await update_stitch(session, await get_graph(session, graph), stitch_id, body)
+        return await update_stitch(session, await get_graph(session, graph, principal.user_id), stitch_id, body)
 
 
 @router.delete("/stitches/{stitch_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_stitch(graph: str, stitch_id: uuid.UUID, _: ModellerPrincipal, database: DatabaseDep) -> None:
+async def remove_stitch(graph: str, stitch_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> None:
     """Delete a stitch."""
     async with database.session() as session:
-        await delete_stitch(session, await get_graph(session, graph), stitch_id)
+        await delete_stitch(session, await get_graph(session, graph, principal.user_id), stitch_id)
 
 
 # ── worlds ──────────────────────────────────────────────────────────────────
@@ -850,7 +855,6 @@ async def _world_out(session: AsyncSession, graph: Graph, world_name: str, princ
         counts=ws.lens.counts,
         filters=ws.type_fields(),
         broken=ws.broken,
-        access=await world_access(session, graph, ws.world) if principal.is_admin else None,
     )
 
 
@@ -873,39 +877,25 @@ async def _record_change(
 
 
 def _dump(model: BaseModel | None) -> dict[str, Any] | None:
-    return model.model_dump(mode="json", exclude={"updated_at", "lens", "counts", "access"}) if model else None
+    return model.model_dump(mode="json", exclude={"updated_at", "lens", "counts"}) if model else None
 
 
 @router.get("/worlds")
 async def worlds(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> WorldsOut:
-    """The Worlds the caller may use, by name, and whether they may use the default World, which is not listed."""
+    """The Graph's Worlds, by name; the default World is not listed."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
-        usable = await usable_world_ids(session, g, principal)
-        admin = principal.is_admin
-        listed = [
-            WorldListed(
-                **(await world_summary(session, g, w)).model_dump(),
-                access=await world_access(session, g, w) if admin else None,
-            )
-            for w in await list_worlds(session, g)
-            if usable is None or w.id in usable
-        ]
-        return WorldsOut(
-            worlds=listed,
-            can_use_default=usable is None or None in usable,
-            default_access=await world_access(session, g, None) if admin else None,
-        )
+        g = await get_graph(session, graph, principal.user_id)
+        return WorldsOut(worlds=[await world_summary(session, g, w) for w in await list_worlds(session, g)])
 
 
 @router.get("/worlds/field-candidates")
 async def world_field_candidates(
-    graph: str, _: CurrentPrincipal, database: DatabaseDep, models: str = ""
+    graph: str, principal: CurrentPrincipal, database: DatabaseDep, models: str = ""
 ) -> list[Candidates]:
     """Per type of the named models (comma-separated): the properties each time and geo field may read."""
     names = {m for m in models.split(",") if m}
     async with database.session() as session:
-        found = await actives(session, await get_graph(session, graph))
+        found = await actives(session, await get_graph(session, graph, principal.user_id))
         return field_candidates([(m, c) for m, c in found if m.name in names])
 
 
@@ -913,14 +903,14 @@ async def world_field_candidates(
 async def create_a_world(
     graph: str,
     body: WorldIn,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> WorldOut:
     """Create a World: the models it sees, the types it hides, and the fields its filters read."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         world = await create_world(session, g, body)
         out = await _world_out(session, g, world.name, principal)
     await _record_change(
@@ -935,9 +925,9 @@ async def create_a_world(
 
 @router.get("/worlds/{world}")
 async def world(graph: str, world: str, principal: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
-    """A World with its Lens and the fields each type is filtered on; ``world.denied`` unless the caller may use it."""
+    """A World with its Lens and the fields each type is filtered on."""
     async with database.session() as session:
-        return await _world_out(session, await get_graph(session, graph), world, principal)
+        return await _world_out(session, await get_graph(session, graph, principal.user_id), world, principal)
 
 
 @router.patch("/worlds/{world}")
@@ -945,14 +935,14 @@ async def change_world(
     graph: str,
     world: str,
     body: WorldPatch,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> WorldOut:
     """Rename a World, or change what it sees, hides or filters."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         before = await world_summary(session, g, await get_world(session, g, world))
         changed = await update_world(session, g, world, body)
         out = await _world_out(session, g, changed.name, principal)
@@ -970,14 +960,14 @@ async def change_world(
 async def remove_world(
     graph: str,
     world: str,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> None:
     """Delete a World."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         before = await world_summary(session, g, await get_world(session, g, world))
         await delete_world(session, g, world)
     await _record_change(
@@ -989,37 +979,6 @@ async def remove_world(
     )
 
 
-@router.put("/worlds/{world}/access")
-async def change_world_access(
-    graph: str,
-    world: str,
-    body: WorldAccessIn,
-    principal: AdminPrincipal,
-    database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
-) -> WorldAccessOut:
-    """Replace who may use a World, ``default`` for the default World; admins always may."""
-    async with database.session() as session:
-        g = await get_graph(session, graph)
-        w = None if world == DEFAULT_WORLD else await get_world(session, g, world)
-        before = await world_access(session, g, w)
-        after = await set_world_access(session, g, w, body)
-    await _record_change(
-        recorder,
-        context,
-        principal,
-        AccessAction.WORLD_CHANGED,
-        {
-            "graph": graph,
-            "name": world,
-            "before": {"access": before.model_dump(mode="json")},
-            "after": {"access": after.model_dump(mode="json")},
-        },
-    )
-    return after
-
-
 # ── guardrails ──────────────────────────────────────────────────────────────
 
 
@@ -1028,31 +987,33 @@ async def _guardrail(session: AsyncSession, graph: Graph, rail_id: uuid.UUID) ->
 
 
 @router.get("/guardrails")
-async def guardrails(graph: str, _: CurrentPrincipal, database: DatabaseDep) -> list[GuardrailOut]:
+async def guardrails(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[GuardrailOut]:
     """Every guardrail of the Graph, with how many properties each matches."""
     async with database.session() as session:
-        return await list_guardrails(session, await get_graph(session, graph))
+        return await list_guardrails(session, await get_graph(session, graph, principal.user_id))
 
 
 @router.get("/guardrails/matches")
-async def guardrail_matches(graph: str, target: str, _: AdminPrincipal, database: DatabaseDep) -> TargetMatches:
+async def guardrail_matches(
+    graph: str, target: str, principal: CurrentPrincipal, database: DatabaseDep
+) -> TargetMatches:
     """What a target would match in the active versions, and why it cannot be saved, before it is."""
     async with database.session() as session:
-        return await target_matches(session, await get_graph(session, graph), target.strip())
+        return await target_matches(session, await get_graph(session, graph, principal.user_id), target.strip())
 
 
 @router.post("/guardrails", status_code=status.HTTP_201_CREATED)
 async def create_a_guardrail(
     graph: str,
     body: GuardrailIn,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> GuardrailOut:
     """Add a guardrail; it is in force at once, in every World."""
     async with database.session() as session:
-        out = await create_guardrail(session, await get_graph(session, graph), body)
+        out = await create_guardrail(session, await get_graph(session, graph, principal.user_id), body)
     await _record_change(
         recorder,
         context,
@@ -1068,14 +1029,14 @@ async def change_guardrail(
     graph: str,
     rail_id: uuid.UUID,
     body: GuardrailPatch,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> GuardrailOut:
     """Rename a guardrail, or change its rule or target."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         before = await _guardrail(session, g, rail_id)
         out = await update_guardrail(session, g, rail_id, body)
     await _record_change(
@@ -1092,14 +1053,14 @@ async def change_guardrail(
 async def remove_guardrail(
     graph: str,
     rail_id: uuid.UUID,
-    principal: AdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> None:
     """Delete a guardrail."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         before = await _guardrail(session, g, rail_id)
         await delete_guardrail(session, g, rail_id)
     await _record_change(
@@ -1126,7 +1087,7 @@ async def world_nodes(
 ) -> ScopedRead:
     """Up to ``limit`` nodes of a type (``Model.type``), inside the World."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await scoped_nodes(session, g, connector, principal, type_name=type, world=world, limit=limit)
 
@@ -1142,7 +1103,7 @@ async def world_expand(
 ) -> list[ExpandRow]:
     """What a node expands to inside the World, one row per edge type or stitch and direction, with its count."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await expand_counts(session, g, connector, principal, node_id=node_id, world=world)
 
@@ -1162,7 +1123,7 @@ async def world_neighbours(
 ) -> ScopedRead:
     """A node and its neighbours along ``via`` in ``direction``, a page at a time, inside the World; 404 outside it."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await scoped_neighbours(
             session,
@@ -1188,7 +1149,7 @@ async def query(
     """Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out."""
     caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await run_plan(session, g, connector, body, principal, caller=caller)
 
@@ -1199,7 +1160,7 @@ async def query_validate(
 ) -> list[PlanIssue]:
     """Every reason a QueryPlan cannot run; empty when it can. Nothing reaches the database."""
     async with database.session() as session:
-        _, issues = await validate(session, await get_graph(session, graph), body, principal)
+        _, issues = await validate(session, await get_graph(session, graph, principal.user_id), body, principal)
         return issues
 
 
@@ -1209,7 +1170,7 @@ async def query_parse(
 ) -> ParseResult:
     """Typed Cypher or Gremlin read into a QueryPlan in its World, every issue on its line; no database is read."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await parse_text(session, g, principal, language=body.language, text=body.text, world=body.world)
 
 
@@ -1219,7 +1180,7 @@ async def query_explain(
 ) -> Explained:
     """A QueryPlan's compiled query and the database's plan for it, normalised."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await explain_plan(
             session, g, await require_graph_connector(request, session, g, principal), body, principal
         )
@@ -1232,14 +1193,8 @@ async def query_runs(
     database: DatabaseDep,
     since: datetime | None = None,
     shape: str | None = None,
-    mine: bool = False,
 ) -> QueryLog:
-    """The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.
-
-    ``mine`` keeps the caller's own runs.
-    """
+    """The latest runs and the timings per shape; ``shape`` narrows to one hash."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
-        usable = await usable_world_ids(session, g, principal)
-        caller = principal.user_id if mine else None
-        return await query_log(session, g, since=since, shape=shape, worlds=usable, caller_id=caller)
+        g = await get_graph(session, graph, principal.user_id)
+        return await query_log(session, g, since=since, shape=shape)

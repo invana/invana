@@ -14,7 +14,6 @@ from typing import Any, TypeVar
 import pytest
 
 import invana.api
-from invana.backend.access.roles import Role
 from invana.backend.connectors import tools as tool_module
 from invana.backend.connectors.guard import LIFECYCLE, Access, Guarded, UndeclaredTool
 from invana.backend.connectors.manifest import Category
@@ -54,22 +53,22 @@ def declared() -> Iterator[None]:
     tool_module._features.update(before)
 
 
-def _as(connector: GraphConnector, role: Role, stored: dict[str, list[str]] | None = None) -> Guarded:
-    return Guarded(connector, Access("test", stored, role))
+def _as(connector: GraphConnector, stored: dict[str, bool] | None = None) -> Guarded:
+    return Guarded(connector, Access("test", stored))
 
 
-def test_a_role_calls_its_tools_an_override_keeps_its_label_and_a_raw_query_is_never_a_tool(
+def test_a_tool_is_called_when_it_is_on_an_override_keeps_its_label_and_a_raw_query_is_never_a_tool(
     neo4j: GraphConnector, run: Callable[[Awaitable[Any]], Any]
 ) -> None:
-    analyst, admin = _as(neo4j, Role.ANALYST), _as(neo4j, Role.ADMIN)
-    switched = _as(neo4j, Role.ANALYST, {PROFILE_DATA.name: ["analyst"]})
+    plain = _as(neo4j, {PROFILE_DATA.name: False})
+    switched = _as(neo4j)
 
-    schema = run(analyst.schema())
+    schema = run(plain.schema())
     with pytest.raises(PermissionDenied, match="Profile the data"):
-        run(analyst.profile("Nothing", ()))
+        run(plain.profile("Nothing", ()))
     profiled = run(switched.profile("Nothing", ()))
     with pytest.raises(PermissionDenied, match="not a tool"):
-        run(admin.run("MATCH (n) RETURN n"))
+        run(plain.run("MATCH (n) RETURN n"))
 
     assert isinstance(schema.node_labels, list) and profiled == []
     assert tool_of(type(neo4j), "schema") is READ_SCHEMA  # the vendor overrides it without a label
@@ -116,9 +115,9 @@ def test_a_feature_is_refused_before_it_starts_and_may_call_only_what_it_declare
         await graph.profile("Nothing", ())
 
     with pytest.raises(PermissionDenied, match="Reindex needs Change indexes"):
-        run(reindex(_as(neo4j, Role.ANALYST)))
+        run(reindex(_as(neo4j, {CHANGE_INDEXES.name: False})))
     with pytest.raises(UndeclaredTool):
-        run(peek(_as(neo4j, Role.ADMIN)))
+        run(peek(_as(neo4j)))
     with pytest.raises(TypeError):
         run(reindex(neo4j))
 
@@ -146,12 +145,13 @@ def test_a_per_run_tool_is_checked_when_the_run_asks_for_it_and_refused_before_t
     async def asks_for_more(graph: Guarded) -> None:
         graph.require(CHANGE_INDEXES)
 
-    run(asks_first(_as(neo4j, Role.MODELLER)))
+    on = None
+    run(asks_first(_as(neo4j, on)))
     with pytest.raises(PermissionDenied, match="Tidy needs Profile the data"):
-        run(asks_first(_as(neo4j, Role.ANALYST)))
+        run(asks_first(_as(neo4j, {PROFILE_DATA.name: False})))
     with pytest.raises(UndeclaredTool, match="without asking for it first"):
-        run(never_asks(_as(neo4j, Role.ADMIN)))
+        run(never_asks(_as(neo4j, on)))
     with pytest.raises(UndeclaredTool, match="without declaring it per run"):
-        run(asks_for_more(_as(neo4j, Role.ADMIN)))
+        run(asks_for_more(_as(neo4j, on)))
 
-    assert reached == ["asked"]  # the analyst was refused before the run went on
+    assert reached == ["asked"]  # the one with the tool off was refused before the run went on

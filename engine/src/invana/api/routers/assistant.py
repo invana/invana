@@ -100,7 +100,7 @@ class TurnIn(BaseModel):
 
 async def _context(request: Request, database: Database, graph: str, principal: Principal) -> Context:
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
     state = request.app.state
     return Context(database, state.connector_pool, state.settings, principal, call_record(request), g)
 
@@ -109,7 +109,7 @@ async def _context(request: Request, database: Database, graph: str, principal: 
 async def llms(graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> list[AssistantLlm]:
     """The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools."""
     async with database.session() as session:
-        await get_graph(session, graph)
+        await get_graph(session, graph, principal.user_id)
         return await list_assistant_llms(session, request.app.state.connector_pool, principal, call_record(request))
 
 
@@ -117,7 +117,7 @@ async def llms(graph: str, request: Request, principal: CurrentPrincipal, databa
 async def sessions(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[SessionOut]:
     """The caller's sessions in the Graph, newest first."""
     async with database.session() as session:
-        return await list_sessions(session, await get_graph(session, graph), principal)
+        return await list_sessions(session, await get_graph(session, graph, principal.user_id), principal)
 
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
@@ -130,7 +130,7 @@ async def start(
             session,
             request.app.state.connector_pool,
             principal,
-            await get_graph(session, graph),
+            await get_graph(session, graph, principal.user_id),
             body.connection_id,
             body.llm,
             call_record(request),
@@ -143,14 +143,14 @@ async def session_detail(
 ) -> SessionDetail:
     """One of the caller's sessions, with its turns."""
     async with database.session() as session:
-        return await get_session(session, await get_graph(session, graph), principal, session_id)
+        return await get_session(session, await get_graph(session, graph, principal.user_id), principal, session_id)
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove(graph: str, session_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> None:
     """Delete one of the caller's sessions with its turns and proposals."""
     async with database.session() as session:
-        await delete_session(session, await get_graph(session, graph), principal, session_id)
+        await delete_session(session, await get_graph(session, graph, principal.user_id), principal, session_id)
 
 
 def _sse(events: AsyncIterator[Event]) -> AsyncIterator[str]:

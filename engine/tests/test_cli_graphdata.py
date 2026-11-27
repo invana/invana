@@ -12,7 +12,6 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from invana.backend.access.roles import Role
 from invana.cli.main import app
 from tests.api.test_connections import _bearer
 from tests.api.test_storage import bucket  # noqa: F401 - the fixture
@@ -42,9 +41,8 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_a_signed_in_user_loads_a_folder_end_to_end_and_is_refused_once_logged_out(
     client: TestClient, add_user: Callable[..., Account], folder: Path
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    sam = add_user("sam", role=Role.MODELLER)
-    _model(client, admin)
+    sam = add_user("sam")
+    _model(client, _bearer(client, sam))
 
     first = runner.invoke(app, ["login", "--username", "sam"], input=f"{sam.password}\n")
     login = runner.invoke(app, ["login", "--username", "sam"], input=f"{sam.password}\n")
@@ -58,7 +56,7 @@ def test_a_signed_in_user_loads_a_folder_end_to_end_and_is_refused_once_logged_o
     wrong = runner.invoke(app, ["loads", "list", "air", "--token", "inv_not-a-key"])
 
     assert first.exit_code == 0 and login.exit_code == 0, login.output
-    assert who.exit_code == 0 and who.stdout.startswith("sam (modeller) · api_key inv_")
+    assert who.exit_code == 0 and who.stdout.startswith("sam · api_key inv_")
     assert loaded.exit_code == 0, loaded.output
     assert "skipped notes.csv" in loaded.output
     loads = json.loads(listed.stdout)

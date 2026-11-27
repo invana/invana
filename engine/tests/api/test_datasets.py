@@ -12,7 +12,6 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.registry import connector_registry
 from tests.api.test_connections import _bearer
 from tests.conftest import Account
@@ -60,9 +59,9 @@ def flights() -> Iterator[None]:
     _run("DROP TABLE IF EXISTS public.flights, public.readings CASCADE;")
 
 
-def _connect(client: TestClient, admin: dict[str, str], kind: str) -> str:
+def _connect(client: TestClient, owner: dict[str, str], kind: str) -> str:
     body = {"name": f"flights-{kind}", "kind": kind, "config": DATABASE}
-    return f"/api/connections/{client.post('/api/connections', json=body, headers=admin).json()['id']}"
+    return f"/api/connections/{client.post('/api/connections', json=body, headers=owner).json()['id']}"
 
 
 @pytest.mark.usefixtures("flights")
@@ -70,12 +69,11 @@ def _connect(client: TestClient, admin: dict[str, str], kind: str) -> str:
 def test_each_sql_kind_lists_its_datasets_with_fields_and_reads_their_rows(
     kind: str, client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
-    url = _connect(client, admin, kind)
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner, kind)
 
-    listed = {d["name"]: d for d in client.get(f"{url}/datasets", headers=analyst).json()}
-    read = client.get(f"{url}/rows", params={"dataset": "public.flights", "limit": 1}, headers=analyst).json()
+    listed = {d["name"]: d for d in client.get(f"{url}/datasets", headers=owner).json()}
+    read = client.get(f"{url}/rows", params={"dataset": "public.flights", "limit": 1}, headers=owner).json()
 
     assert listed["public.flights"]["kind"] == "table" and listed["public.flights"]["count"] == 2
     assert [(f["name"], f["type"]) for f in listed["public.flights"]["fields"]] == [
@@ -99,15 +97,15 @@ def test_each_sql_kind_lists_its_datasets_with_fields_and_reads_their_rows(
 def test_an_unknown_dataset_is_refused_and_a_name_cannot_inject(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    url = _connect(client, admin, "postgres")
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner, "postgres")
 
-    unknown = client.get(f"{url}/rows", params={"dataset": "public.nothing"}, headers=admin)
+    unknown = client.get(f"{url}/rows", params={"dataset": "public.nothing"}, headers=owner)
     injected = client.get(
-        f"{url}/rows", params={"dataset": 'public.flights"; DROP TABLE public.flights; --'}, headers=admin
+        f"{url}/rows", params={"dataset": 'public.flights"; DROP TABLE public.flights; --'}, headers=owner
     )
-    after = client.get(f"{url}/rows", params={"dataset": "public.flights"}, headers=admin)
-    not_sql = client.get("/api/connections/nope/datasets", headers=admin)
+    after = client.get(f"{url}/rows", params={"dataset": "public.flights"}, headers=owner)
+    not_sql = client.get("/api/connections/nope/datasets", headers=owner)
 
     assert (unknown.status_code, unknown.json()["code"]) == (404, "not_found")
     assert injected.status_code == 404
@@ -119,15 +117,15 @@ def test_an_unknown_dataset_is_refused_and_a_name_cannot_inject(
 def test_stats_count_the_datasets_and_usage_counts_each_dataset_read(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    url = _connect(client, admin, "timescaledb")
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner, "timescaledb")
 
-    stats = {f["key"]: f["value"] for f in client.get(f"{url}/stats", headers=admin).json()["figures"]}
+    stats = {f["key"]: f["value"] for f in client.get(f"{url}/stats", headers=owner).json()["figures"]}
     for dataset in ("public.flights", "public.flights", "public.readings"):
-        client.get(f"{url}/rows", params={"dataset": dataset}, headers=admin)
-    client.get(f"{url}/datasets", headers=admin)
-    usage = client.get(f"{url}/usage", headers=admin).json()
-    board = client.get(f"{url}/board", params={"tab": "usage"}, headers=admin).json()
+        client.get(f"{url}/rows", params={"dataset": dataset}, headers=owner)
+    client.get(f"{url}/datasets", headers=owner)
+    usage = client.get(f"{url}/usage", headers=owner).json()
+    board = client.get(f"{url}/board", params={"tab": "usage"}, headers=owner).json()
 
     assert stats["datasets"] == 3 and stats["size_bytes"] > 0
     assert "loaded" not in stats  # nothing produces it before Loads

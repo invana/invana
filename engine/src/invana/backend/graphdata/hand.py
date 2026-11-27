@@ -61,7 +61,7 @@ async def _typed(
     if unknown:
         raise MappingInvalid(f"{target.name} declares no property {', '.join(unknown)}.")
     mapping, _ = typed_rows(target, rows)
-    connection = await get_connection(session, graph.connection_id)
+    connection = await get_connection(session, graph.connection_id, graph.owner_id)
     check_mapping(target, mapping, list(mapping.columns), protocol_of(connection))
     records = f"{len(rows)} record{'s' if len(rows) != 1 else ''}"
     load = Load(

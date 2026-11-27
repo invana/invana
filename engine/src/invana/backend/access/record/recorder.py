@@ -357,6 +357,7 @@ async def list_events(
     outcome: Outcome | None = None,
     user_id: uuid.UUID | None = None,
     username: str | None = None,
+    connection_id: uuid.UUID | None = None,
     until: uuid.UUID | None = None,
     offset: int = 0,
     limit: int = 50,
@@ -380,6 +381,8 @@ async def list_events(
         where.append(AccessEvent.user_id == user_id)
     if username:
         where.append(AccessEvent.username.icontains(username, autoescape=True))
+    if connection_id is not None:
+        where.append(AccessEvent.connection_id == connection_id)
     total = await session.scalar(select(func.count()).select_from(AccessEvent).where(*where))
     rows = await session.scalars(
         select(AccessEvent).where(*where).order_by(AccessEvent.id.desc()).offset(offset).limit(limit)

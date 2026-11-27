@@ -102,11 +102,12 @@ def logout() -> None:
 
 
 def whoami(token: TokenOption = None) -> None:
-    """The user, role and credential the command line runs as."""
+    """The user, whether they are a platform admin, and the credential the command line runs as."""
 
     async def work(acting: Acting) -> str:
         principal = acting.principal
         shown = (token or (found.key if (found := saved()) else ""))[:8]
-        return f"{principal.username} ({principal.role}) · {principal.via} {shown}"
+        admin = " (platform admin)" if principal.is_platform_admin else ""
+        return f"{principal.username}{admin} · {principal.via} {shown}"
 
     typer.echo(signed_in(token, work, "invana whoami"))

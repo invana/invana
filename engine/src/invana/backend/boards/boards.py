@@ -28,7 +28,6 @@ from invana.backend.boards.spec import (
 from invana.backend.boards.story import Step, Story, check_story
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.scope.access import require_world
 from invana.backend.ontology.scope.world import DEFAULT_WORLD, World, get_world
 
 
@@ -109,7 +108,6 @@ async def create_board(
 ) -> BoardOut:
     """A new board of ``principal``'s in ``world``, its spec checked first."""
     w = await named_world(session, graph, world)
-    await require_world(session, graph, w, principal)
     issues = await check_spec(session, graph, principal, w, spec)
     if issues:
         raise board_invalid(issues)
@@ -141,7 +139,6 @@ async def patch_board(
     """Apply ``ops`` to the board, all or nothing; only the added and changed panels' plans are validated again."""
     board = await own_board(session, graph, principal, board_id)
     world = await board_world(session, board)
-    await require_world(session, graph, world, principal)
     patched = apply_patch(BoardSpec.model_validate(board.spec), ops)
     issues = patched.issues + await check_spec(session, graph, principal, world, patched.spec, plans=patched.touched)
     if board.story:  # a story is held to the board: a patch may not leave a step without its panel
@@ -177,7 +174,6 @@ async def tell_story(
 ) -> Story:
     """The board's story, replaced by ``steps``, checked first; a refused one leaves the story as it was."""
     board = await own_board(session, graph, principal, board_id)
-    await require_world(session, graph, await board_world(session, board), principal)
     story = Story(title=title.strip(), steps=steps)
     issues = check_story(story, BoardSpec.model_validate(board.spec))
     if issues:

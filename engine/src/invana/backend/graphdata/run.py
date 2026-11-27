@@ -346,7 +346,7 @@ async def guarded_graph(acting: Acting, graph_id: uuid.UUID) -> Guarded:
     """The Graph's connection, guarded for the person acting."""
     graph = await acting.session.get(Graph, graph_id)
     assert graph is not None
-    connection = await get_connection(acting.session, graph.connection_id)
+    connection = await get_connection(acting.session, graph.connection_id, graph.owner_id)
     return await acting.pool.guarded(connection, acting.principal, acting.record)
 
 
@@ -357,7 +357,7 @@ async def _rows_from(acting: Acting, load: Load) -> tuple[Guarded, str]:
         return await storage(acting.session, acting.pool, acting.principal, acting.record), load.file_path
     if load.connection_id is None:
         raise NotFound(f"The connection {load.source} was read from is gone.")
-    connection = await get_connection(acting.session, load.connection_id)
+    connection = await get_connection(acting.session, load.connection_id, acting.principal.user_id)
     assert load.dataset is not None
     return await acting.pool.guarded(connection, acting.principal, acting.record), load.dataset
 
@@ -484,7 +484,9 @@ async def create_load(
         load.source, load.file_bytes, load.file_format = name, stored.size, FileFormat(suffix)
     else:
         assert source is not None
-        connection = await session.scalar(select(Connection).where(Connection.name == source[0]))
+        connection = await session.scalar(
+            select(Connection).where(Connection.name == source[0], Connection.owner_id == acting.principal.user_id)
+        )
         if connection is None:
             raise NotFound(f"No connection is named {source[0]!r}.")
         load.connection_id, load.dataset, load.source = connection.id, source[1], f"{connection.name} · {source[1]}"
@@ -492,7 +494,7 @@ async def create_load(
         rows, dataset = await _rows_from(acting, load)
         load.columns = await _columns(rows, dataset, acting.settings.load_batch)
         add_step(load, "received", f"{load.source}, {len(load.columns)} columns")
-        graph_connection = await get_connection(session, graph.connection_id)
+        graph_connection = await get_connection(session, graph.connection_id, graph.owner_id)
         if mapping is not None:
             check_mapping(target, mapping, load.columns, protocol_of(graph_connection))
         load.mapping = (mapping or suggest_mapping(target, load.columns)).model_dump(mode="json")
@@ -530,7 +532,9 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     target = into(await version_view(session, active), load.type_key).target
     graph = await session.get(Graph, load.graph_id)
     assert graph is not None
-    check_mapping(target, mapping, load.columns, protocol_of(await get_connection(session, graph.connection_id)))
+    check_mapping(
+        target, mapping, load.columns, protocol_of(await get_connection(session, graph.connection_id, graph.owner_id))
+    )
     load.version_id, load.mapping, load.preview = active.id, mapping.model_dump(mode="json"), None
     add_step(load, "mapped", f"v{active.number}")
     await session.flush()

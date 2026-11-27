@@ -22,7 +22,6 @@ from invana.backend.boards.models import Board
 from invana.backend.graphs.graphs import Graph
 from invana.backend.home.places import UserPlace
 from invana.backend.ontology.models.base import Model, ModelVersion, NodeType
-from invana.backend.ontology.scope.access import usable_world_ids
 
 KEYS = ("connect", "model", "publish", "board")
 
@@ -75,7 +74,7 @@ async def setup_for(session: AsyncSession, graph: Graph) -> SetupOut:
 
 
 async def me_setup(session: AsyncSession, principal: Principal) -> SetupOut:
-    """The steps of the caller's Graph: where they were last, else the newest they may use, else none."""
+    """The steps of the caller's Graph: where they were last, else their newest, else none."""
     last: list[uuid.UUID] = list(
         await session.scalars(
             select(UserPlace.graph_id)
@@ -83,12 +82,14 @@ async def me_setup(session: AsyncSession, principal: Principal) -> SetupOut:
             .order_by(UserPlace.visited_at.desc())
         )
     )
-    newest = list(await session.scalars(select(Graph.id).order_by(Graph.created_at.desc())))
+    newest = list(
+        await session.scalars(
+            select(Graph.id).where(Graph.owner_id == principal.user_id).order_by(Graph.created_at.desc())
+        )
+    )
     for graph_id in [*last, *newest]:
         graph = await session.get(Graph, graph_id)
-        if graph is None:
+        if graph is None or graph.owner_id != principal.user_id:
             continue
-        usable = await usable_world_ids(session, graph, principal)
-        if usable is None or usable:
-            return await setup_for(session, graph)
+        return await setup_for(session, graph)
     return _out(None, {})

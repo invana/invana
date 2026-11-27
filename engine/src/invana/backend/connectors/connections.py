@@ -17,13 +17,12 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import ForeignKey, LargeBinary, func, select
+from sqlalchemy import ForeignKey, LargeBinary, UniqueConstraint, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.base import ConnectionCheck, Connector, split_config
 from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
@@ -39,24 +38,25 @@ class Connection(HasId, HasTimestamps, Base):
     """A saved instance of a connector kind."""
 
     __tablename__ = "connections"
+    __table_args__ = (UniqueConstraint("owner_id", "name"),)
 
-    name: Mapped[str] = mapped_column(unique=True)  # lowercase
+    name: Mapped[str]  # lowercase; unique per owner
     kind: Mapped[str]  # a registered connector kind
     config: Mapped[dict[str, Any]] = mapped_column(JSONB)  # settings, no secrets
     secrets: Mapped[bytes] = mapped_column(LargeBinary)  # Fernet-encrypted JSON
     oauth: Mapped[bytes | None] = mapped_column(
         LargeBinary
     )  # an OAuth sign-in's tokens, encrypted; null: not signed in
-    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))  # who may see and use it
     last_check_ok: Mapped[bool | None]  # null until checked
     last_check_version: Mapped[str | None]
     last_check_latency_ms: Mapped[float | None]
     last_check_error: Mapped[str | None]
     last_checked_at: Mapped[datetime | None]
-    tool_access: Mapped[dict[str, list[str]] | None] = mapped_column(JSONB)  # tool → roles; missing: its defaults
+    tool_access: Mapped[dict[str, bool] | None] = mapped_column(JSONB)  # tool → on or off; missing: its default
     tool_access_changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    tool_access_changed_at: Mapped[datetime | None]  # null until an admin changes a switch
-    llm_access: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(JSONB)  # LLM id → {in_use, roles}
+    tool_access_changed_at: Mapped[datetime | None]  # null until the owner changes a switch
+    llm_access: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(JSONB)  # LLM id → {in_use}
     last_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last Stats read; null until read
     stats_read_at: Mapped[datetime | None]
 
@@ -113,26 +113,28 @@ async def create_connection(
     name: str,
     kind: str,
     values: dict[str, Any],
-    created_by: uuid.UUID | None = None,
+    owner_id: uuid.UUID,
 ) -> Connection:
     """Save a connection; it is not contacted, so a source that is down can still be saved."""
     name = _check_name(name)
-    connection = Connection(name=name, kind=kind, created_by=created_by)
+    connection = Connection(name=name, kind=kind, owner_id=owner_id)
     _store(connection, validate_values(kind, values), box)
     session.add(connection)
     await _flush(session, name)
     return connection
 
 
-async def list_connections(session: AsyncSession) -> list[Connection]:
-    """Every connection, by name."""
-    return list(await session.scalars(select(Connection).order_by(Connection.name)))
+async def list_connections(session: AsyncSession, owner_id: uuid.UUID) -> list[Connection]:
+    """The owner's connections, by name."""
+    return list(
+        await session.scalars(select(Connection).where(Connection.owner_id == owner_id).order_by(Connection.name))
+    )
 
 
-async def get_connection(session: AsyncSession, connection_id: uuid.UUID) -> Connection:
-    """Return the connection, or raise ``NotFound``."""
+async def get_connection(session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID) -> Connection:
+    """Return the owner's connection, or raise ``NotFound``; another user's is as absent as a missing one."""
     connection = await session.get(Connection, connection_id)
-    if connection is None:
+    if connection is None or connection.owner_id != owner_id:
         raise NotFound("No such connection.")
     return connection
 
@@ -141,6 +143,7 @@ async def update_connection(
     session: AsyncSession,
     box: SecretBox,
     connection_id: uuid.UUID,
+    owner_id: uuid.UUID,
     *,
     name: str | None = None,
     values: dict[str, Any] | None = None,
@@ -149,7 +152,7 @@ async def update_connection(
 
     A new address deletes the connection's OAuth tokens, which were issued for the old one.
     """
-    connection = await get_connection(session, connection_id)
+    connection = await get_connection(session, connection_id, owner_id)
     if name is not None:
         connection.name = _check_name(name)
     current = {**connection.config, **box.decrypt(connection.secrets)}
@@ -162,16 +165,18 @@ async def update_connection(
     return connection
 
 
-async def delete_connection(session: AsyncSession, connection_id: uuid.UUID) -> Connection:
-    """Delete a connection and return it."""
-    connection = await get_connection(session, connection_id)
+async def delete_connection(session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID) -> Connection:
+    """Delete the owner's connection and return it."""
+    connection = await get_connection(session, connection_id, owner_id)
     await session.delete(connection)
     return connection
 
 
-async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: ConnectionCheck) -> Connection:
+async def record_check(
+    session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID, check: ConnectionCheck
+) -> Connection:
     """Store ``check`` as the connection's last check, stamped now, and return the connection."""
-    connection = await get_connection(session, connection_id)
+    connection = await get_connection(session, connection_id, owner_id)
     connection.last_check_ok = check.ok
     connection.last_check_version = check.version
     connection.last_check_latency_ms = check.latency_ms
@@ -180,37 +185,38 @@ async def record_check(session: AsyncSession, connection_id: uuid.UUID, check: C
     return connection
 
 
-async def record_stats(session: AsyncSession, connection_id: uuid.UUID, stats: Stats) -> Connection:
+async def record_stats(
+    session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID, stats: Stats
+) -> Connection:
     """Store ``stats`` as the connection's last figures and return the connection."""
-    connection = await get_connection(session, connection_id)
+    connection = await get_connection(session, connection_id, owner_id)
     connection.last_stats = stats.model_dump(mode="json")
     connection.stats_read_at = stats.read_at
     return connection
 
 
 async def set_tool_access(
-    session: AsyncSession,
-    connection_id: uuid.UUID,
-    access: dict[str, list[Role] | None] | None,
-    changed_by: uuid.UUID | None = None,
+    session: AsyncSession, connection_id: uuid.UUID, owner_id: uuid.UUID, access: dict[str, bool | None] | None
 ) -> Connection:
-    """Set the roles allowed per tool; a tool given ``None`` returns to its defaults, ``None`` resets every tool."""
-    connection = await get_connection(session, connection_id)
+    """Set the switch per tool; a tool given ``None`` returns to its default, ``None`` resets every tool."""
+    connection = await get_connection(session, connection_id, owner_id)
     stored = dict(connection.tool_access or {}) if access is not None else {}
-    for name, roles in (access or {}).items():
-        if roles is None:
+    for name, on in (access or {}).items():
+        if on is None:
             stored.pop(name, None)
         else:
-            stored[name] = sorted({Role(r).value for r in roles})
+            stored[name] = on
     connection.tool_access = stored or None
-    connection.tool_access_changed_by = changed_by
+    connection.tool_access_changed_by = owner_id
     connection.tool_access_changed_at = utcnow()
     return connection
 
 
-async def count_by_kind(session: AsyncSession) -> dict[str, int]:
-    """How many connections each kind has."""
-    rows = await session.execute(select(Connection.kind, func.count()).group_by(Connection.kind))
+async def count_by_kind(session: AsyncSession, owner_id: uuid.UUID) -> dict[str, int]:
+    """How many connections of each kind the owner has."""
+    rows = await session.execute(
+        select(Connection.kind, func.count()).where(Connection.owner_id == owner_id).group_by(Connection.kind)
+    )
     return {kind: count for kind, count in rows.all()}  # noqa: C416 - a Result has keys(), so dict() misreads it
 
 

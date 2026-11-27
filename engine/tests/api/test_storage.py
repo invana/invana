@@ -1,4 +1,4 @@
-"""Storage: an admin picks an ``s3`` connection, and files go in and out of it as the person acting.
+"""Storage: a person picks one of their ``s3`` connections, and files go in and out of it as the person acting.
 
 Runs against ``s3-test`` and ``postgres-test`` from the compose ``test`` profile; each test makes a bucket in s3-test
 and empties and deletes it afterwards. File calls run on the app's own loop (``client.portal``), through the guard.
@@ -15,7 +15,6 @@ from pydantic import SecretStr
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessContext
-from invana.backend.access.roles import Role
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.sources.datasets.builtin.s3 import connector as s3
 from invana.backend.connectors.storage import StorageNotSet, ensure_default_storage, storage
@@ -44,9 +43,9 @@ def bucket() -> Iterator[None]:
     client.delete_bucket(Bucket=BUCKET)
 
 
-def _principal(client: TestClient, account: Account, role: Role) -> Principal:
+def _principal(client: TestClient, account: Account) -> Principal:
     me = client.get("/api/auth/me", headers=_bearer(client, account)).json()
-    return Principal(user_id=uuid.UUID(me["id"]), username=account.username, role=role, via="access_token")
+    return Principal(user_id=uuid.UUID(me["id"]), username=account.username, via="access_token")
 
 
 async def _chunks(*parts: bytes) -> AsyncIterator[bytes]:
@@ -75,30 +74,25 @@ def _context() -> AccessContext:
 
 
 @pytest.mark.usefixtures("bucket")
-def test_an_admin_picks_storage_and_files_round_trip_as_the_person_acting(
+def test_a_person_picks_their_own_storage_and_files_round_trip_through_its_switches(
     client: TestClient, add_user: Callable[..., Account], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    admin_account, modeller_account, analyst_account = (
-        add_user("grace", role=Role.ADMIN),
-        add_user("sam", role=Role.MODELLER),
-        add_user("ada"),
-    )
-    admin = _bearer(client, admin_account)
-    files = {
-        "modeller": _files(client, _principal(client, modeller_account, Role.MODELLER)),
-        "analyst": _files(client, _principal(client, analyst_account, Role.ANALYST)),
-    }
+    owner_account, other_account = add_user("grace"), add_user("ada")
+    owner = _bearer(client, owner_account)
+    other = _bearer(client, other_account)
+    files = _files(client, _principal(client, owner_account))
+    theirs = _files(client, _principal(client, other_account))
     with pytest.raises(StorageNotSet):
-        files["modeller"](lambda f: f.check())
+        files(lambda f: f.check())
     body = {"name": "storage", "kind": "s3", "config": STORE | {"bucket": BUCKET, "prefix": "invana"}}
-    store = client.post("/api/connections", json=body, headers=admin).json()
+    store = client.post("/api/connections", json=body, headers=owner).json()
     graph = client.post(
-        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=admin
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner
     ).json()
 
-    wrong = client.put("/api/storage", json={"connection_id": graph["id"]}, headers=admin)
-    picked = client.put("/api/storage", json={"connection_id": store["id"]}, headers=admin).json()
-    by_analyst = client.put("/api/storage", json={"connection_id": None}, headers=_bearer(client, analyst_account))
+    wrong = client.put("/api/storage", json={"connection_id": graph["id"]}, headers=owner)
+    by_other = client.put("/api/storage", json={"connection_id": store["id"]}, headers=other)
+    picked = client.put("/api/storage", json={"connection_id": store["id"]}, headers=owner).json()
 
     monkeypatch.setattr(s3, "PART", 5 * 1024 * 1024)  # the smallest part S3 takes, so a 6 MB file goes in parts
     big = b"x" * (6 * 1024 * 1024)
@@ -110,35 +104,42 @@ def test_an_admin_picks_storage_and_files_round_trip_as_the_person_acting(
     async def rows(f: Guarded) -> list[list[dict[str, Any]]]:
         return [batch async for batch in f.iter_rows(path, batch=2)]
 
-    created = files["modeller"](lambda f: f.create_file(path, _chunks(*airports)))
+    client.patch(f"/api/connections/{store['id']}/tools", json={"access": {"create_files": False}}, headers=owner)
+    with pytest.raises(PermissionDenied):  # the owner switched writing off
+        files(lambda f: f.create_file("loads/0/x.csv", _chunks(b"a\n")))
+    client.patch(f"/api/connections/{store['id']}/tools", json={"access": {"create_files": True}}, headers=owner)
+    created = files(lambda f: f.create_file(path, _chunks(*airports)))
     with pytest.raises(Conflict):
-        files["modeller"](lambda f: f.create_file(path, _chunks(b"again")))
-    with pytest.raises(PermissionDenied):
-        files["analyst"](lambda f: f.create_file("loads/2/x.csv", _chunks(b"a\n")))
-    read_back = files["analyst"](read)
-    batches = files["analyst"](rows)
-    files["modeller"](lambda f: f.create_file("loads/1/big.bin", _chunks(big)))
-    big_back = files["modeller"](lambda f: read(f, "loads/1/big.bin"))
-    files["modeller"](lambda f: f.replace_file(path, _chunks(b"code\nAAL\n")))
-    replaced = files["analyst"](read)
-    files["modeller"](lambda f: f.delete_file(path))
+        files(lambda f: f.create_file(path, _chunks(b"again")))
+    read_back = files(read)
+    batches = files(rows)
+    files(lambda f: f.create_file("loads/1/big.bin", _chunks(big)))
+    big_back = files(lambda f: read(f, "loads/1/big.bin"))
+    files(lambda f: f.replace_file(path, _chunks(b"code\nAAL\n")))
+    replaced = files(read)
+    files(lambda f: f.delete_file(path))
+    with pytest.raises(StorageNotSet):  # another person's storage is theirs alone
+        theirs(lambda f: f.check())
 
-    events = client.get("/api/access/events", params={"action": "tool_called"}, headers=admin).json()["events"]
-    calls = {(e["tool"], e["outcome"]) for e in events}
+    found = client.get("/api/access/tool-calls", params={"limit": 200}, headers=owner).json()["calls"]
+    calls = {(c["tool"], c["outcome"]) for c in found}
 
-    assert wrong.status_code == 422 and by_analyst.status_code == 403
+    assert wrong.status_code == 422 and by_other.status_code == 404
     assert picked["connection"] == {"id": store["id"], "name": "storage"}
+    assert client.get("/api/storage", headers=other).json()["connection"] is None
     assert created.size == len(b"".join(airports)) and read_back == b"".join(airports)
     assert [len(b) for b in batches] == [2, 1] and batches[0][0] == {"code": "BER", "city": "Berlin"}
     assert big_back == big and replaced == b"code\nAAL\n"
-    assert {("create_files", "allowed"), ("create_files", "denied"), ("read_rows", "allowed")} <= calls
-    assert {("update_files", "allowed"), ("delete_files", "allowed")} <= calls
+    assert {("create_files", "ok"), ("create_files", "refused"), ("read_rows", "ok")} <= calls
+    assert {("update_files", "ok"), ("delete_files", "ok")} <= calls
 
 
-def test_a_deployment_starts_with_default_storage_and_an_admins_choice_of_none_is_kept(
+def test_each_person_starts_with_default_storage_and_a_choice_of_none_is_kept(
     client: TestClient, add_user: Callable[..., Account], settings: Settings
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
+    account = add_user("grace")
+    owner = _bearer(client, account)
+    user_id = uuid.UUID(client.get("/api/auth/me", headers=owner).json()["id"])
     state = client.app.state  # type: ignore[attr-defined]
     bundled = settings.model_copy(
         update={
@@ -151,16 +152,16 @@ def test_a_deployment_starts_with_default_storage_and_an_admins_choice_of_none_i
     def start() -> str | None:
         async def go() -> str | None:
             async with state.database.session() as session:
-                made = await ensure_default_storage(session, state.secret_box, bundled)
+                made = await ensure_default_storage(session, state.secret_box, bundled, user_id)
             return made.name if made else None
 
         return client.portal.call(go)  # type: ignore[union-attr]
 
     first, again = start(), start()
-    picked = client.get("/api/storage", headers=admin).json()
-    client.put("/api/storage", json={"connection_id": None}, headers=admin)
+    picked = client.get("/api/storage", headers=owner).json()
+    client.put("/api/storage", json={"connection_id": None}, headers=owner)
     after_none = start()
-    kept = client.get("/api/storage", headers=admin).json()
+    kept = client.get("/api/storage", headers=owner).json()
 
     assert (first, again, after_none) == ("invana-storage", None, None)
     assert picked["connection"]["name"] == "invana-storage" and kept["connection"] is None

@@ -104,7 +104,7 @@ async def begin(
             raise AssistantBusy(f"Turn {running} is still running; stop it or wait for its answer.")
         if row.connection_id is None:
             raise AssistantNoLlm("This session's LLM provider is gone; start a new session.")
-        connection = await get_connection(session, row.connection_id)
+        connection = await get_connection(session, row.connection_id, ctx.principal.user_id)
         provider = await ctx.pool.guarded(connection, ctx.principal, ctx.record)
         provider.access.require_llm(row.llm)
         before = [

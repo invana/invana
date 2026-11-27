@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
-from invana.backend.access.roles import Role
 from invana.backend.ai.runtime import Context, _open_board
 from invana.backend.ai.tools import ToolRun, run_tool
 from invana.backend.core.errors import InvanaError
@@ -35,7 +34,7 @@ SPEC = {
 
 @pytest.fixture
 def admin(client: TestClient, add_user: Callable[..., Account]) -> dict[str, str]:
-    return _bearer(client, add_user("grace", role=Role.ADMIN))
+    return _bearer(client, add_user("grace"))
 
 
 def _at(value: str) -> datetime:
@@ -66,7 +65,7 @@ def test_a_boards_sources_read_in_its_world_each_recorded_and_a_hidden_types_sou
         assert (_at(read["stale_at"]) - _at(read["read_at"])).total_seconds() == 15 * 60
         refused = in_ports["panels"][1]
         assert [p["status"] for p in in_ports["panels"]] == ["ok", "refused"]
-        assert refused["issue"]["code"] == "plan.out_of_world" and refused["issue"]["ask"] and refused["run_id"]
+        assert refused["issue"]["code"] == "plan.out_of_world" and refused["run_id"]
         assert in_ports["world"]["name"] == "ports" and refused["nodes"] == []
         assert [p["panel"] for p in one["panels"]] == ["hubs"]
         assert dropped.status_code == 204, dropped.text
@@ -141,7 +140,7 @@ def test_a_refused_spec_lists_every_issue_at_once_and_saves_nothing(client: Test
 def test_only_the_owner_reaches_a_board_and_its_last_panel_is_not_removed(
     client: TestClient, admin: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
-    other = _bearer(client, add_user("ada", role=Role.ADMIN))
+    other = _bearer(client, add_user("ada"))
     for graph in _stitched(client, admin, "neo4j"):
         board = client.post(f"{graph}/boards", json={"title": "Mine", "spec": SPEC}, headers=admin).json()["id"]
         theirs = [
@@ -156,8 +155,8 @@ def test_only_the_owner_reaches_a_board_and_its_last_panel_is_not_removed(
         listed = client.get(f"{graph}/boards", headers=admin).json()
         deleted = client.delete(f"{graph}/boards/{board}", headers=admin)
 
-        assert [(r.status_code, r.json()["code"]) for r in theirs] == [(404, "board.not_found")] * 4
-        assert client.get(f"{graph}/boards", headers=other).json() == []
+        assert [(r.status_code, r.json()["code"]) for r in theirs] == [(404, "not_found")] * 4  # not their Graph
+        assert client.get(f"{graph}/boards", headers=other).status_code == 404
         assert removed.status_code == 200, removed.text
         assert [[p["id"] for p in r["panels"]] for r in removed.json()["spec"]["rows"]] == [["ports"]]
         assert (last.status_code, last.json()["code"]) == (422, "board.empty")
@@ -178,7 +177,7 @@ def test_the_board_tools_answer_ids_never_values_and_a_patch_with_one_bad_op_cha
             async with state.database.session() as session:
                 user = await session.scalar(select(User).where(User.username == "grace"))
                 g = await session.scalar(select(Graph).where(Graph.name == "plan-neo4j"))
-            principal = Principal(user.id, user.username, user.role, "access_token")
+            principal = Principal(user.id, user.username, "access_token")
             run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, g.id)
             run.context = context
             if name == "open_board":  # the board chip, as the runtime turns it into text for the LLM

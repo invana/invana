@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
@@ -26,16 +27,20 @@ from invana.backend.access.identity.models import User
 from invana.backend.access.identity.users import (
     MAX_DISPLAY_NAME_LENGTH,
     authenticate,
-    change_display_name,
     change_own_password,
+    change_profile,
     deactivate_user,
     get_user,
     is_last_admin,
 )
 from invana.backend.access.record.recorder import AccessAction, Outcome, list_sign_ins
-from invana.backend.access.roles import Role
+from invana.backend.connectors.storage import ensure_default_storage
 from invana.backend.core.config import Environment, Settings
-from invana.backend.core.errors import NotAuthenticated, ValidationFailed
+from invana.backend.core.db import Database
+from invana.backend.core.errors import InvanaError, NotAuthenticated, ValidationFailed
+from invana.backend.core.logging import get_logger
+
+log = get_logger(__name__)
 
 REFRESH_COOKIE = "invana_refresh"
 REFRESH_PATH = "/api/auth"
@@ -59,11 +64,12 @@ class UserOut(BaseModel):
     username: str
     email: str
     display_name: str
-    role: Role
+    is_platform_admin: bool
+    must_change_password: bool
 
 
 class ProfileOut(UserOut):
-    """The signed-in user, and whether they are the only active admin, which stops them deactivating themselves."""
+    """The signed-in user, and whether they are the only active platform admin and so cannot deactivate themselves."""
 
     last_admin: bool
 
@@ -89,11 +95,14 @@ class SignInsOut(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    """What a user may change about themselves: only their display name."""
+    """What a user may change about themselves; a new username or email needs the current password."""
 
     model_config = ConfigDict(extra="forbid")
 
-    display_name: str = Field(min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    display_name: str | None = Field(default=None, min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    username: str | None = None
+    email: str | None = None
+    current_password: str | None = None
 
 
 class PasswordIn(BaseModel):
@@ -169,6 +178,19 @@ def _signed_in(response: Response, user: User, refresh_token: str, settings: Set
     return TokenOut(access_token=access.token, expires_in=access.expires_in, user=UserOut.model_validate(user))
 
 
+async def _default_storage(request: Request, database: Database, settings: Settings, user_id: uuid.UUID) -> None:
+    """Give a user their default storage on a sign-in, once; a store the engine cannot make only logs a warning."""
+    if settings.env is Environment.TEST:  # tests make it on purpose
+        return
+    try:
+        async with database.session() as session:
+            made = await ensure_default_storage(session, request.app.state.secret_box, settings, user_id)
+        if made is not None:
+            log.info("default_storage_picked", connection=made.name)
+    except (InvanaError, SQLAlchemyError) as error:
+        log.warning("default_storage_not_picked", error=str(error))
+
+
 @router.post("/login")
 async def login(
     body: SignIn,
@@ -193,6 +215,7 @@ async def login(
     await recorder.record(
         AccessAction.SIGN_IN, context, status=200, user_id=user.id, username=user.username, via="password"
     )
+    await _default_storage(request, database, settings, user.id)
     return _signed_in(response, user, refresh_token, settings)
 
 
@@ -264,7 +287,7 @@ async def sign_ins(
     return SignInsOut(sign_ins=[SignInEventOut.model_validate(e) for e in page.events], total=page.total)
 
 
-@router.patch("/me")
+@router.patch("/me", responses={403: {}, 409: {}, 429: {}})
 async def update_me(
     body: ProfileIn,
     principal: CurrentPrincipal,
@@ -272,18 +295,25 @@ async def update_me(
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> ProfileOut:
-    """Change the signed-in user's display name."""
+    """Change the signed-in user's display name, username or email."""
     async with database.session() as session:
-        user, before = await change_display_name(session, principal.user_id, body.display_name)
+        user, change = await change_profile(
+            session,
+            principal.user_id,
+            display_name=body.display_name,
+            username=body.username,
+            email=body.email,
+            current_password=body.current_password,
+        )
         out = await _profile(session, user)
     await recorder.record(
         AccessAction.USER_CHANGED,
         context,
         status=200,
         user_id=principal.user_id,
-        username=principal.username,
+        username=out.username,
         via=principal.via,
-        detail={"before": {"display_name": before}, "after": {"display_name": out.display_name}, "self": True},
+        detail={"before": change.before, "after": change.after, "self": True},
     )
     return out
 
@@ -318,7 +348,7 @@ async def deactivate(
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> Response:
-    """Deactivate the signed-in user's own account; an admin can bring them back."""
+    """Deactivate the signed-in user's own account; the last active platform admin is refused."""
     if body.username.strip().lower() != principal.username:
         raise ValidationFailed("Type your own username to confirm.")
     async with database.session() as session:

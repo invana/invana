@@ -21,6 +21,7 @@ from invana.backend.connectors.connections import Connection, connector_kind, op
 from invana.backend.connectors.guard import Access, CallRecord, Guarded
 from invana.backend.connectors.sources.tools.sign_in import TokenSource
 from invana.backend.core.db import Database
+from invana.backend.core.errors import NotFound
 from invana.backend.core.secrets import SecretBox
 
 
@@ -43,20 +44,23 @@ class ConnectorPool:
                 await held[1].close()
             connector = connector_kind(connection.kind).from_values(open_values(connection, self.box))
             if connector.oauth and connection.oauth:
-                connector.tokens = TokenSource(self.database, self.box, connection.id)
+                connector.tokens = TokenSource(self.database, self.box, connection.id, connection.owner_id)
             await connector.open()
             self._open[connection.id] = (connection.updated_at, connector)
             return connector
 
     async def guarded(self, connection: Connection, principal: Principal, record: CallRecord | None = None) -> Guarded:
-        """The open connector for ``connection``, checked against ``principal``'s role on every call.
+        """The open connector for ``connection``, checked against its switches on every call.
 
-        Given ``record``, every call is written to the access record as ``tool_called``.
+        A connection that is not ``principal``'s is ``NotFound``. Given ``record``, every call is written to the
+        access record as ``tool_called``.
         """
+        if connection.owner_id != principal.user_id:
+            raise NotFound("No such connection.")
         connector = await self.get(connection)
         return Guarded(
             connector,
-            Access(connection.name, connection.tool_access, principal.role, connection.llm_access),
+            Access(connection.name, connection.tool_access, connection.llm_access),
             connection_id=connection.id,
             principal=principal,
             record=record,

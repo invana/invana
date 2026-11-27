@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import NodeUpdate
 from invana.backend.core.errors import PermissionDenied
@@ -67,9 +66,9 @@ def _counts(preview: UndoPreview) -> tuple[int, int, int, int]:
 def test_undo_removes_what_a_load_created_restores_what_it_changed_and_keeps_what_changed_since(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    _model(client, _bearer(client, admin_account))
-    act = _acting(client, _principal(client, modeller, Role.MODELLER))
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
 
     first, _ = act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
     act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
@@ -98,32 +97,32 @@ def test_undo_removes_what_a_load_created_restores_what_it_changed_and_keeps_wha
 
 
 @pytest.mark.usefixtures("bucket", "air")
-def test_a_load_is_undone_once_a_draft_or_an_undo_never_and_a_role_without_delete_is_refused(
+def test_a_load_is_undone_once_a_draft_or_an_undo_never_and_a_tool_that_is_off_is_refused(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin_account, modeller = add_user("grace", role=Role.ADMIN), add_user("sam", role=Role.MODELLER)
-    admin = _bearer(client, admin_account)
+    owner_account = add_user("grace")
+    admin = _bearer(client, owner_account)
     db = _model(client, admin)
-    as_admin = _acting(client, _principal(client, admin_account, Role.ADMIN))
-    as_modeller = _acting(client, _principal(client, modeller, Role.MODELLER))
-    client.patch(f"/api/connections/{db}/tools", json={"access": {"delete_records": ["admin"]}}, headers=admin)
+    act = _acting(client, _principal(client, owner_account))
 
-    written, _ = as_admin(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
+    written, _ = act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
 
     async def draft(a: Acting) -> Load:
-        graph = await get_graph(a.session, "air")
+        graph = await get_graph(a.session, "air", a.principal.user_id)
         return await create_load(a, graph, model="Air", type="Country", **_file("c.csv", COUNTRIES))
 
-    drafted = as_admin(draft)
-    with pytest.raises(PermissionDenied, match="Delete records"):
-        as_modeller(lambda a: _undone(a, written.id))
-    still = as_admin(lambda a: a.session.get(Load, written.id))
-    _, undo, _ = as_admin(lambda a: _undone(a, written.id))
+    drafted = act(draft)
+    client.patch(f"/api/connections/{db}/tools", json={"access": {"delete_records": False}}, headers=admin)
+    with pytest.raises(PermissionDenied, match="Delete records"):  # off: the owner switched it off
+        act(lambda a: _undone(a, written.id))
+    client.patch(f"/api/connections/{db}/tools", json={"access": {"delete_records": True}}, headers=admin)
+    still = act(lambda a: a.session.get(Load, written.id))
+    _, undo, _ = act(lambda a: _undone(a, written.id))
     with pytest.raises(AlreadyUndone):
-        as_admin(lambda a: _undone(a, written.id))
+        act(lambda a: _undone(a, written.id))
     with pytest.raises(NotUndoable):
-        as_admin(lambda a: _undone(a, drafted.id))
+        act(lambda a: _undone(a, drafted.id))
     with pytest.raises(NotUndoable):
-        as_admin(lambda a: _undone(a, undo.id))
+        act(lambda a: _undone(a, undo.id))
 
     assert still.state is LoadState.WRITTEN and undo.removed == 2

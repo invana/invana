@@ -243,7 +243,7 @@ async def _provider(
 def _check(connection: Connection, guarded: Guarded, offered: list[Llm], llm: str) -> Llm:
     """``llm`` as its provider offers it, if a session may think with it: in use, the role's, and taking tools."""
     if not in_use(connection, llm):
-        raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; an admin switches it on.")
+        raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; switch it on first.")
     guarded.access.require_llm(llm)  # the role may use it
     found = next((o for o in offered if o.id == llm), None)
     if found is None:
@@ -264,7 +264,7 @@ async def list_assistant_llms(
     default = (await list_defaults(session, principal.user_id))[Job.ASSISTANT]
     picked = (default[0].id, default[1]) if default else None
     found: list[AssistantLlm] = []
-    for connection in await list_connections(session):
+    for connection in await list_connections(session, principal.user_id):
         switched_on = sorted(llm for llm in (connection.llm_access or {}) if in_use(connection, llm))
         if not switched_on:
             continue
@@ -308,9 +308,9 @@ async def assistant_llm(
             raise AssistantNoLlm("No LLM is picked and there is no assistant default; set one in Settings, Assistant.")
         connection, llm = default
     else:
-        connection = await get_connection(session, connection_id)
+        connection = await get_connection(session, connection_id, principal.user_id)
     if not in_use(connection, llm):
-        raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; an admin switches it on.")
+        raise AssistantNoLlm(f"{llm} is not in use on {connection.name!r}; switch it on first.")
     guarded = await _provider(pool, connection, principal, record)
     _check(connection, guarded, await guarded.llms(), llm)
     return connection, llm

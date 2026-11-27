@@ -42,6 +42,13 @@ class PermissionDenied(InvanaError):
     title = "Permission denied"
 
 
+class PasswordChangeRequired(PermissionDenied):
+    """The operator set this user's password; they change it before anything else."""
+
+    code = "password_change_required"
+    title = "Password change required"
+
+
 class NotFound(InvanaError):
     """The thing asked for does not exist, or the caller may not see it."""
 
@@ -59,7 +66,7 @@ class Conflict(InvanaError):
 
 
 class LastAdmin(Conflict):
-    """The change would leave the install with no active admin."""
+    """The change would leave the install with no active platform admin."""
 
     code = "last_admin"
     title = "Last admin"
@@ -95,3 +102,25 @@ class NotReady(InvanaError):
     status = 503
     code = "not_ready"
     title = "Not ready"
+
+
+class UsernameTaken(Conflict):
+    """The username is another user's, or one another user gave up and keeps reserved."""
+
+    code = "username_taken"
+    title = "Username taken"
+
+
+class EmailTaken(Conflict):
+    """The email is another user's."""
+
+    code = "email_taken"
+    title = "Email taken"
+
+
+class UsernameRenameLimit(InvanaError):
+    """A user renamed themselves less than 30 days ago."""
+
+    status = 429
+    code = "username_rename_limit"
+    title = "Renamed too recently"

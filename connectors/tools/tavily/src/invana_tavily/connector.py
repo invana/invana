@@ -2,14 +2,13 @@
 
 Tavily's server takes a key, not OAuth, so this preset sets ``oauth = False`` and
 sends its ``api_key`` as ``Authorization: Bearer``. Its search and extract tools
-read the web without changing anything, so they start allowed for every role
+read the web without changing anything, so they start on
 even when the server does not mark them read-only. Its package's manifest names
 it; the engine imports it on first use.
 """
 
 from typing import ClassVar
 
-from invana.backend.access.roles import EVERYONE, NOBODY, Role
 from invana.backend.connectors.sources.tools.mcp import McpConnector, McpSettings
 from invana.backend.connectors.tools import Tool
 from pydantic import Field, SecretStr
@@ -35,6 +34,6 @@ class TavilyConnector(McpConnector):
         """The API key, as ``Authorization: Bearer``."""
         return {"Authorization": f"Bearer {self.config.api_key.get_secret_value()}"}
 
-    def default_roles(self, tool: Tool) -> frozenset[Role]:
-        """Every role for search and extract, which only read the web; none for the rest."""
-        return EVERYONE if tool.name in READ_TOOLS else NOBODY
+    def default_on(self, tool: Tool) -> bool:
+        """On for search and extract, which only read the web; off for the rest."""
+        return tool.name in READ_TOOLS

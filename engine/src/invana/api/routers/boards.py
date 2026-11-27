@@ -37,14 +37,14 @@ async def boards(
 ) -> list[BoardSummary]:
     """The caller's boards on the Graph, latest first; ``world`` keeps one World's."""
     async with database.session() as session:
-        return await list_boards(session, await get_graph(session, graph), principal, world=world)
+        return await list_boards(session, await get_graph(session, graph, principal.user_id), principal, world=world)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def new_board(graph: str, body: BoardIn, principal: CurrentPrincipal, database: DatabaseDep) -> BoardOut:
     """A new board, its spec checked; a draw from the left is one."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await create_board(session, g, principal, title=body.title, world=body.world, spec=body.spec)
 
 
@@ -52,7 +52,7 @@ async def new_board(graph: str, body: BoardIn, principal: CurrentPrincipal, data
 async def board(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> BoardOut:
     """One of the caller's boards."""
     async with database.session() as session:
-        return await get_board(session, await get_graph(session, graph), principal, board)
+        return await get_board(session, await get_graph(session, graph, principal.user_id), principal, board)
 
 
 @router.post("/{board}/read")
@@ -67,7 +67,7 @@ async def read(
 ) -> BoardRead:
     """Read every source, each recorded; ``world`` reads in another World; a repeated ``panel`` reads only those."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
         return await read_board(session, g, connector, principal, board, world=world, panels=panel)
 
@@ -83,7 +83,7 @@ class StoryIn(BaseModel):
 async def story(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Story:
     """The board's story; ``story.not_found`` when none is told."""
     async with database.session() as session:
-        return await get_story(session, await get_graph(session, graph), principal, board)
+        return await get_story(session, await get_graph(session, graph, principal.user_id), principal, board)
 
 
 @router.put("/{board}/story")
@@ -92,7 +92,7 @@ async def put_story(
 ) -> Story:
     """Tell the board's story, replacing any; every issue refuses it whole."""
     async with database.session() as session:
-        g = await get_graph(session, graph)
+        g = await get_graph(session, graph, principal.user_id)
         return await tell_story(session, g, principal, board, title=body.title, steps=body.steps)
 
 
@@ -100,7 +100,7 @@ async def put_story(
 async def drop_story(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
     """Clear the board's story."""
     async with database.session() as session:
-        await clear_story(session, await get_graph(session, graph), principal, board)
+        await clear_story(session, await get_graph(session, graph, principal.user_id), principal, board)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -108,7 +108,7 @@ async def drop_story(graph: str, board: uuid.UUID, principal: CurrentPrincipal, 
 async def drop_board(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
     """Delete one of the caller's boards."""
     async with database.session() as session:
-        await delete_board(session, await get_graph(session, graph), principal, board)
+        await delete_board(session, await get_graph(session, graph, principal.user_id), principal, board)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -118,4 +118,4 @@ async def drop_panel(
 ) -> BoardOut:
     """The board without ``panel``; its last panel is refused as ``board.empty``."""
     async with database.session() as session:
-        return await remove_panel(session, await get_graph(session, graph), principal, board, panel)
+        return await remove_panel(session, await get_graph(session, graph, principal.user_id), principal, board, panel)

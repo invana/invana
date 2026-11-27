@@ -3,7 +3,7 @@
 Every operation on a connection is a tool. A built-in tool is a constant, written
 once beside its connector family, and labels the contract methods it covers::
 
-    READ_SCHEMA = Tool("read_schema", "Read the schema", "Node labels and ...", Kind.READ, EVERYONE)
+    READ_SCHEMA = Tool("read_schema", "Read the schema", "Node labels and ...", Kind.READ, True)
 
     class GraphConnector(Connector):
         @tool(READ_SCHEMA)
@@ -38,12 +38,11 @@ Enforcement is the guard's (``guard.py``); this module only declares.
 
 from collections.abc import Callable
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import wraps
 from typing import Any
 
-from invana.backend.access.roles import NOBODY, Role
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.manifest import Capability
 
@@ -62,13 +61,13 @@ class Kind(StrEnum):
 
 @dataclass(frozen=True, eq=False)
 class Tool:
-    """One unit of access: a named operation, what it does, and who may call it by default."""
+    """One unit of access: a named operation, what it does, and whether it starts on."""
 
-    name: str  # stable; role switches are stored under it
+    name: str  # stable; switches are stored under it
     title: str
     description: str
     kind: Kind
-    default_roles: frozenset[Role] = field(default=NOBODY)
+    default_on: bool = False  # the switch it starts with until the owner changes it
     destructive: bool = False  # says it cannot be put back: a warning, not a limit
     needs: Capability | None = None  # a connector without it does not offer the tool
     input_schema: dict[str, Any] | None = None  # for a tool called by name

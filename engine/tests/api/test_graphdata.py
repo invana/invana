@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from tests.api.test_connections import _bearer
 from tests.api.test_storage import bucket  # noqa: F401 - the fixture
 from tests.backend.graphdata.test_loads import AIRPORTS, _model, air  # noqa: F401 - the fixture
@@ -35,36 +34,33 @@ def _settled(client: TestClient, load_id: str, headers: dict[str, str]) -> dict[
 def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin, modeller = (
-        _bearer(client, add_user("grace", role=Role.ADMIN)),
-        _bearer(client, add_user("sam", role=Role.MODELLER)),
-    )
-    _model(client, admin)
+    owner = _bearer(client, add_user("grace"))
+    _model(client, owner)
 
-    made = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=modeller)
+    made = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner)
     load = made.json()
     mapping = load["mapping"] | {"columns": load["mapping"]["columns"] | {"name": None}}
-    remapped = client.patch(f"{GRAPH}/loads/{load['id']}", json={"mapping": mapping}, headers=modeller).json()
-    preview = client.post(f"{GRAPH}/loads/{load['id']}/preview", headers=modeller).json()
-    started = client.post(f"{GRAPH}/loads/{load['id']}/run", headers=modeller)
-    written = _settled(client, load["id"], modeller)
-    runways = client.get(f"{GRAPH}/loads/{load['id']}/changes", params={"property": "runways"}, headers=modeller).json()
-    refused = client.get(f"{GRAPH}/loads/{load['id']}/refusals", headers=modeller).json()
-    refused_csv = client.get(f"{GRAPH}/loads/{load['id']}/refusals.csv", headers=modeller)
-    the_file = client.get(f"{GRAPH}/loads/{load['id']}/file", headers=modeller)
-    records = client.get(f"{GRAPH}/models/Air/types/Airport/records", headers=modeller).json()
-    type_counts = client.get(f"{GRAPH}/records/counts", headers=modeller).json()
-    ber = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER", headers=modeller).json()
-    history = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER/history", headers=modeller).json()
-    undo_preview = client.get(f"{GRAPH}/loads/{load['id']}/undo/preview", headers=modeller).json()
-    undoing = client.post(f"{GRAPH}/loads/{load['id']}/undo", headers=modeller)
-    undone = _settled(client, undoing.json()["id"], modeller)
-    listed = client.get(f"{GRAPH}/loads", params={"model": "Air", "type": "Airport", "by": "sam"}, headers=modeller)
-    tiles = client.get(f"{GRAPH}/loads/summary", headers=modeller).json()
-    load_counts = client.get(f"{GRAPH}/loads/counts", headers=modeller).json()
-    after = client.get(f"{GRAPH}/loads/{load['id']}", headers=modeller).json()
+    remapped = client.patch(f"{GRAPH}/loads/{load['id']}", json={"mapping": mapping}, headers=owner).json()
+    preview = client.post(f"{GRAPH}/loads/{load['id']}/preview", headers=owner).json()
+    started = client.post(f"{GRAPH}/loads/{load['id']}/run", headers=owner)
+    written = _settled(client, load["id"], owner)
+    runways = client.get(f"{GRAPH}/loads/{load['id']}/changes", params={"property": "runways"}, headers=owner).json()
+    refused = client.get(f"{GRAPH}/loads/{load['id']}/refusals", headers=owner).json()
+    refused_csv = client.get(f"{GRAPH}/loads/{load['id']}/refusals.csv", headers=owner)
+    the_file = client.get(f"{GRAPH}/loads/{load['id']}/file", headers=owner)
+    records = client.get(f"{GRAPH}/models/Air/types/Airport/records", headers=owner).json()
+    type_counts = client.get(f"{GRAPH}/records/counts", headers=owner).json()
+    ber = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER", headers=owner).json()
+    history = client.get(f"{GRAPH}/models/Air/types/Airport/records/BER/history", headers=owner).json()
+    undo_preview = client.get(f"{GRAPH}/loads/{load['id']}/undo/preview", headers=owner).json()
+    undoing = client.post(f"{GRAPH}/loads/{load['id']}/undo", headers=owner)
+    undone = _settled(client, undoing.json()["id"], owner)
+    listed = client.get(f"{GRAPH}/loads", params={"model": "Air", "type": "Airport", "by": "grace"}, headers=owner)
+    tiles = client.get(f"{GRAPH}/loads/summary", headers=owner).json()
+    load_counts = client.get(f"{GRAPH}/loads/counts", headers=owner).json()
+    after = client.get(f"{GRAPH}/loads/{load['id']}", headers=owner).json()
 
-    assert made.status_code == 201 and load["state"] == "draft" and load["by"] == "sam"
+    assert made.status_code == 201 and load["state"] == "draft" and load["by"] == "grace"
     assert load["columns"] == ["code", "name", "runways", "lat", "lon"] and load["type"] == "Airport"
     assert remapped["mapping"]["columns"]["name"] is None and remapped["preview"] is None
     assert (preview["created"], preview["refused"]) == (2, 1)
@@ -91,29 +87,24 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
 
 
 @pytest.mark.usefixtures("bucket", "air")
-def test_an_analyst_a_large_file_a_written_load_and_a_missing_record_are_refused(
+def test_a_large_file_a_written_load_and_a_missing_record_are_refused(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
-    _model(client, admin)
+    owner = _bearer(client, add_user("grace"))
+    _model(client, owner)
     rail = {"name": "names", "rule": "masked", "target": "Air.Airport.name"}
-    client.post(f"{GRAPH}/guardrails", json=rail, headers=admin)
+    client.post(f"{GRAPH}/guardrails", json=rail, headers=owner)
 
-    by_analyst = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=analyst)
-    draft = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=admin).json()
-    run_by_analyst = client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=analyst)
-    client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=admin)
-    _settled(client, draft["id"], admin)
-    again = client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=admin)
-    masked_csv = client.get(f"{GRAPH}/loads/{draft['id']}/refusals.csv", headers=admin)
-    missing = client.get(f"{GRAPH}/models/Air/types/Airport/records/NOPE", headers=analyst)
+    draft = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner).json()
+    client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=owner)
+    _settled(client, draft["id"], owner)
+    again = client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=owner)
+    masked_csv = client.get(f"{GRAPH}/loads/{draft['id']}/refusals.csv", headers=owner)
+    missing = client.get(f"{GRAPH}/models/Air/types/Airport/records/NOPE", headers=owner)
     state = client.app.state  # type: ignore[attr-defined]
     state.settings = state.settings.model_copy(update={"load_max_bytes": 10})
-    too_large = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=admin)
+    too_large = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner)
 
-    assert by_analyst.status_code == 403 and "Create files" in by_analyst.json()["detail"]
-    assert run_by_analyst.status_code == 403 and "Create records" in run_by_analyst.json()["detail"]
     assert again.status_code == 409 and again.json()["code"] == "load.not_draft"
     assert masked_csv.text.splitlines()[1].startswith("XXX,•••,two")
     assert missing.status_code == 404 and missing.json()["code"] == "record.not_found"

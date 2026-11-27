@@ -19,7 +19,6 @@ from sqlalchemy import URL, make_url
 import invana.backend.models  # noqa: F401 — every table on Base.metadata
 from invana.api.app import create_app
 from invana.backend.access.identity.users import create_user
-from invana.backend.access.roles import Role
 from invana.backend.core.config import DEV_DATABASE_URL, Settings
 from invana.backend.core.db import Base, Database
 from invana.backend.core.migrations import upgrade_to_head
@@ -81,9 +80,9 @@ class Account:
 
 @pytest.fixture
 def add_user(settings: Settings):
-    """Create a user directly in the database: ``add_user("ada", role=Role.ADMIN)``."""
+    """Create a user directly in the database: ``add_user("ada")``, or a platform admin with ``admin=True``."""
 
-    def add(username: str, role: Role = Role.ANALYST) -> Account:
+    def add(username: str, admin: bool = False) -> Account:
         password = f"{username}-password-123"
 
         async def run() -> None:
@@ -91,7 +90,11 @@ def add_user(settings: Settings):
             try:
                 async with database.session() as session:
                     await create_user(
-                        session, username=username, email=f"{username}@example.com", password=password, role=role
+                        session,
+                        username=username,
+                        email=f"{username}@example.com",
+                        password=password,
+                        is_platform_admin=admin,
                     )
             finally:
                 await database.dispose()

@@ -9,10 +9,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import Enum
+from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.access.roles import Role
 from invana.backend.core.db import Base, HasId, HasTimestamps
 
 
@@ -25,12 +24,20 @@ class User(HasId, HasTimestamps, Base):
     email: Mapped[str] = mapped_column(unique=True)  # lowercase
     display_name: Mapped[str]
     password_hash: Mapped[str]  # argon2id
-    role: Mapped[Role] = mapped_column(
-        Enum(Role, name="user_role", values_callable=lambda roles: [r.value for r in roles]),
-        default=Role.ANALYST,
-    )
+    is_platform_admin: Mapped[bool] = mapped_column(default=False)  # the one privilege; not a role
     is_active: Mapped[bool] = mapped_column(default=True)
+    must_change_password: Mapped[bool] = mapped_column(default=False)  # set by the operator; cleared on change
     last_login_at: Mapped[datetime | None]
+
+
+class UsernameHistory(HasId, Base):
+    """A username a user gave up; reserved for them for good."""
+
+    __tablename__ = "username_history"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    username: Mapped[str] = mapped_column(unique=True)  # no other user may register or take it
+    changed_at: Mapped[datetime]  # when the user moved off it; the newest per user paces renames
 
 
 @dataclass(frozen=True)
@@ -39,15 +46,6 @@ class Principal:
 
     user_id: uuid.UUID
     username: str
-    role: Role
     via: Literal["access_token", "api_key"]
-
-    @property
-    def is_admin(self) -> bool:
-        """Whether the principal may manage the install."""
-        return self.role is Role.ADMIN
-
-    @property
-    def can_model(self) -> bool:
-        """Whether the principal may build and publish models: a modeller or an admin."""
-        return self.role in (Role.MODELLER, Role.ADMIN)
+    is_platform_admin: bool = False
+    must_change_password: bool = False

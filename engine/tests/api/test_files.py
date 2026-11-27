@@ -12,7 +12,6 @@ import boto3
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.access.roles import Role
 from tests.api.test_connections import _bearer
 from tests.conftest import Account
 
@@ -53,23 +52,22 @@ def bucket() -> Iterator[None]:
     s3.delete_bucket(Bucket=STORE["bucket"])
 
 
-def _connect(client: TestClient, admin: dict[str, str], name: str = "flight-logs", **config: str) -> str:
+def _connect(client: TestClient, owner: dict[str, str], name: str = "flight-logs", **config: str) -> str:
     body = {"name": name, "kind": "s3", "config": STORE | config}
-    return f"/api/connections/{client.post('/api/connections', json=body, headers=admin).json()['id']}"
+    return f"/api/connections/{client.post('/api/connections', json=body, headers=owner).json()['id']}"
 
 
 @pytest.mark.usefixtures("bucket")
 def test_s3_lists_its_files_with_fields_and_reads_their_rows(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    analyst = _bearer(client, add_user("ada"))
-    url = _connect(client, admin)
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner)
 
-    listed = {d["name"]: d for d in client.get(f"{url}/datasets", headers=analyst).json()}
+    listed = {d["name"]: d for d in client.get(f"{url}/datasets", headers=owner).json()}
 
     def rows(name: str) -> list[dict]:
-        return client.get(f"{url}/rows", params={"dataset": name, "limit": 1}, headers=analyst).json()["rows"]
+        return client.get(f"{url}/rows", params={"dataset": name, "limit": 1}, headers=owner).json()["rows"]
 
     assert set(listed) == {"flights.csv", "delays/nov.jsonl", "airports.json", "huge.json"}
     assert {d["kind"] for d in listed.values()} == {"file"} and {d["count"] for d in listed.values()} == {None}
@@ -89,14 +87,14 @@ def test_s3_lists_its_files_with_fields_and_reads_their_rows(
 def test_an_unknown_file_a_json_file_too_large_a_missing_bucket_and_a_stopped_store_are_refused(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    url = _connect(client, admin)
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner)
 
-    unknown = client.get(f"{url}/rows", params={"dataset": "notes.txt"}, headers=admin)
-    huge = client.get(f"{url}/rows", params={"dataset": "huge.json"}, headers=admin)
-    no_bucket = client.get(f"{_connect(client, admin, 'no-bucket', bucket='no-such-bucket')}/datasets", headers=admin)
+    unknown = client.get(f"{url}/rows", params={"dataset": "notes.txt"}, headers=owner)
+    huge = client.get(f"{url}/rows", params={"dataset": "huge.json"}, headers=owner)
+    no_bucket = client.get(f"{_connect(client, owner, 'no-bucket', bucket='no-such-bucket')}/datasets", headers=owner)
     stopped = client.get(
-        f"{_connect(client, admin, 'stopped', endpoint_url='http://localhost:1')}/datasets", headers=admin
+        f"{_connect(client, owner, 'stopped', endpoint_url='http://localhost:1')}/datasets", headers=owner
     )
 
     assert (unknown.status_code, unknown.json()["code"]) == (404, "not_found")
@@ -109,13 +107,13 @@ def test_an_unknown_file_a_json_file_too_large_a_missing_bucket_and_a_stopped_st
 def test_stats_count_the_files_and_usage_counts_each_file_read(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", role=Role.ADMIN))
-    url = _connect(client, admin)
+    owner = _bearer(client, add_user("grace"))
+    url = _connect(client, owner)
 
-    stats = {f["key"]: f["value"] for f in client.get(f"{url}/stats", headers=admin).json()["figures"]}
+    stats = {f["key"]: f["value"] for f in client.get(f"{url}/stats", headers=owner).json()["figures"]}
     for dataset in ("flights.csv", "flights.csv", "airports.json"):
-        client.get(f"{url}/rows", params={"dataset": dataset}, headers=admin)
-    usage = client.get(f"{url}/usage", headers=admin).json()
+        client.get(f"{url}/rows", params={"dataset": dataset}, headers=owner)
+    usage = client.get(f"{url}/usage", headers=owner).json()
 
     readable = ("2026/flights.csv", "2026/delays/nov.jsonl", "2026/airports.json", "2026/huge.json")
     assert stats == {"datasets": 4, "size_bytes": sum(len(FILES[k]) for k in readable)}

@@ -99,11 +99,10 @@ class BoardPatched(BaseModel):
 
 
 class PanelIssue(BaseModel):
-    """Why a panel did not fill, and whom to ask."""
+    """Why a panel did not fill."""
 
     code: str
     message: str
-    ask: list[str]  # the Graph's admins, by name
 
 
 class RefRead(BaseModel):
