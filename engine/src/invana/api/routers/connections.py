@@ -767,11 +767,13 @@ async def _read_stats(database: DatabaseDep, connection: Connection, guarded: Gu
 
 
 @router.get("/api/connections/usage")
-async def connections_usage(_: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None) -> UsageList:
-    """How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list."""
+async def connections_usage(
+    principal: CurrentPrincipal, database: DatabaseDep, start: From = None, end: To = None
+) -> UsageList:
+    """How the caller used each connection between ``from`` and ``to``, and the totals, for the Connections list."""
     start, end = window(start, end)
     async with database.session() as session:
-        return await usage_by_connection(session, start=start, end=end)
+        return await usage_by_connection(session, principal.user_id, start=start, end=end)
 
 
 @router.get("/api/connections/{connection_id}/stats")
@@ -783,23 +785,31 @@ async def stats(
     return await _read_stats(database, connection, guarded)
 
 
-async def _usage(database: DatabaseDep, connection: Connection, start: date | None, end: date | None) -> Usage:
+async def _usage(
+    database: DatabaseDep, principal: Principal, connection: Connection, start: date | None, end: date | None
+) -> Usage:
     start, end = window(start, end)
     family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
     async with database.session() as session:
         return await usage_summary(
-            session, connection.id, start=start, end=end, datasets=family is Family.DATASETS, llm=family is Family.LLM
+            session,
+            principal.user_id,
+            connection.id,
+            start=start,
+            end=end,
+            datasets=family is Family.DATASETS,
+            llm=family is Family.LLM,
         )
 
 
 @router.get("/api/connections/{connection_id}/usage")
 async def usage(
-    connection_id: uuid.UUID, _: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
+    connection_id: uuid.UUID, principal: AdminPrincipal, database: DatabaseDep, start: From = None, end: To = None
 ) -> Usage:
-    """How the connection was used between ``from`` and ``to``, counted from the access record."""
+    """How the caller used the connection between ``from`` and ``to``, counted from the access record."""
     async with database.session() as session:
         connection = await get_connection(session, connection_id)
-    return await _usage(database, connection, start, end)
+    return await _usage(database, principal, connection, start, end)
 
 
 @router.get("/api/connections/{connection_id}/board")
@@ -818,5 +828,5 @@ async def board(
         connection = await get_connection(session, connection_id)
     family = FAMILY_OF[installed_connector(connection.kind).manifest.category]
     stored = Stats.model_validate(connection.last_stats) if connection.last_stats else None
-    used = await _usage(database, connection, start, end) if principal.role is Role.ADMIN else None
+    used = await _usage(database, principal, connection, start, end) if principal.role is Role.ADMIN else None
     return fill_board(family, tab, stats=stored, usage=used)

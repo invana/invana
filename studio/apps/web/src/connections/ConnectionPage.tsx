@@ -148,7 +148,20 @@ export function ConnectionPage({
 			)}
 			{open === "llms" && <LlmsTab id={id} admin={admin} />}
 			{open === "tools" && <Tools id={id} admin={admin} />}
-			{open === "usage" && <ConnectionBoard id={id} tab="usage" />}
+			{open === "usage" && (
+				<>
+					<div className="flex justify-end">
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => go(`calls/${id}`)}
+						>
+							View calls
+						</Button>
+					</div>
+					<ConnectionBoard id={id} tab="usage" />
+				</>
+			)}
 			{open === "settings" && (
 				<ConnectionForm
 					kind={connection.kind}

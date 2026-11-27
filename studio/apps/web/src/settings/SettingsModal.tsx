@@ -15,8 +15,10 @@ import {
 	Palette,
 	Sparkles,
 	User,
+	Wrench,
 } from "lucide-react";
 import { ActivitySection } from "@/activity/ActivitySection";
+import { CallsSection } from "@/calls/CallsSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { ConversationsSection } from "@/conversations/ConversationsSection";
 import { AppearanceSection } from "./AppearanceSection";
@@ -38,6 +40,7 @@ export function SettingsModal() {
 				{ key: "connections", label: "Connections", icon: Database },
 				{ key: "assistant", label: "Assistant", icon: Sparkles },
 				{ key: "conversations", label: "Conversations", icon: MessageSquare },
+				{ key: "calls", label: "Tool calls", icon: Wrench },
 				{ key: "activity", label: "Activity", icon: Activity },
 				{ key: "storage", label: "Storage", icon: HardDrive },
 			],
@@ -75,6 +78,7 @@ export function SettingsModal() {
 			{section === "assistant" && <AssistantSection />}
 			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
+			{section === "calls" && <CallsSection />}
 			{section === "activity" && <ActivitySection />}
 		</NavDialog>
 	);

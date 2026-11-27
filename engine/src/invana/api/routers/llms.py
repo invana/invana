@@ -117,12 +117,14 @@ async def _provider(
     return connection, guarded
 
 
-async def _llms_out(database: DatabaseDep, connection: Connection, offered: list[Llm]) -> list[LlmOut]:
+async def _llms_out(
+    database: DatabaseDep, principal: Principal, connection: Connection, offered: list[Llm]
+) -> list[LlmOut]:
     stored = connection.llm_access or {}
     known = {llm.id for llm in offered}
     retired = [Llm(id=i, title=i, retired=True) for i in sorted(stored) if i not in known]
     async with database.session() as session:
-        used = await jobs_using(session, connection.id)
+        used = await jobs_using(session, principal.user_id, connection.id)
     out = []
     for llm in [*offered, *retired]:
         switch = stored.get(llm.id, {})
@@ -144,7 +146,7 @@ async def llms(
 ) -> list[LlmOut]:
     """The provider's LLMs, and those it no longer offers, each with its switches and the jobs using it."""
     connection, provider = await _provider(request, database, connection_id, principal)
-    return await _llms_out(database, connection, await provider.llms())
+    return await _llms_out(database, principal, connection, await provider.llms())
 
 
 @router.patch("/api/connections/{connection_id}/llms")
@@ -178,7 +180,7 @@ async def set_llms(
             "llm_access": {k: v.model_dump(mode="json") if v else None for k, v in body.llms.items()},
         },
     )
-    return await _llms_out(database, connection, offered)
+    return await _llms_out(database, principal, connection, offered)
 
 
 @router.post("/api/connections/{connection_id}/generate")
@@ -192,10 +194,10 @@ async def generate(
 
 
 @router.get("/api/llm-defaults")
-async def defaults(_: CurrentPrincipal, database: DatabaseDep) -> DefaultsOut:
-    """Every job and its default LLM, or null, and every LLM in use to pick from; no provider is called."""
+async def defaults(principal: CurrentPrincipal, database: DatabaseDep) -> DefaultsOut:
+    """The caller's default for every job, or null, and every LLM in use to pick from; no provider is called."""
     async with database.session() as session:
-        found = await list_defaults(session)
+        found = await list_defaults(session, principal.user_id)
         providers = await list_connections(session)
     return DefaultsOut(
         defaults={
@@ -214,21 +216,30 @@ async def defaults(_: CurrentPrincipal, database: DatabaseDep) -> DefaultsOut:
 @router.put("/api/llm-defaults")
 async def set_defaults(
     body: dict[Job, DefaultIn | None],
-    principal: AdminPrincipal,
+    request: Request,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> DefaultsOut:
-    """Set or clear the default LLM for each job given; each must be in use on its connection."""
+    """Set or clear the caller's default LLM per job given; each must be in use, the assistant's must take tools."""
     changed: dict[str, Any] = {}
+    picked_assistant = body.get(Job.ASSISTANT)
+    if picked_assistant:
+        _, provider = await _provider(request, database, picked_assistant.connection_id, principal)
+        offered = {llm.id: llm for llm in await provider.llms()}
+        if picked_assistant.llm in offered and not offered[picked_assistant.llm].tools:
+            raise ValidationFailed(
+                f"{picked_assistant.llm} takes no tools, so it cannot run the assistant; pick one that does."
+            )
     async with database.session() as session:
         for job, picked in body.items():
             await set_default(
                 session,
+                principal.user_id,
                 job,
                 picked.connection_id if picked else None,
                 picked.llm if picked else None,
-                principal.user_id,
             )
             if picked:
                 connection = await get_connection(session, picked.connection_id)

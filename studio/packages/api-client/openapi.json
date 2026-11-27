@@ -777,6 +777,302 @@
 				}
 			}
 		},
+		"/api/access/tool-calls": {
+			"get": {
+				"tags": ["access"],
+				"summary": "Tool Calls",
+				"description": "The caller's own tool calls, newest first, a page at a time; left out, the last 30 days.",
+				"operationId": "tool_calls_api_access_tool_calls_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "from",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "From"
+						}
+					},
+					{
+						"name": "to",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "To"
+						}
+					},
+					{
+						"name": "category",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Category"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Kind"
+						}
+					},
+					{
+						"name": "connection_id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "tool",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Tool"
+						}
+					},
+					{
+						"name": "outcome",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"enum": ["ok", "failed", "refused"],
+										"type": "string"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Outcome"
+						}
+					},
+					{
+						"name": "world_id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World Id"
+						}
+					},
+					{
+						"name": "min_ms",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer",
+									"minimum": 0
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Min Ms"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Q"
+						}
+					},
+					{
+						"name": "until",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Until"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 12,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ToolCallPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/access/tool-calls/{call_id}": {
+			"get": {
+				"tags": ["access"],
+				"summary": "Tool Call",
+				"description": "One of the caller's own tool calls in full; another person's is not found.",
+				"operationId": "tool_call_api_access_tool_calls__call_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "call_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Call Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ToolCallDetail"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/users": {
 			"get": {
 				"tags": ["users"],
@@ -1961,7 +2257,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Connections Usage",
-				"description": "How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list.",
+				"description": "How the caller used each connection between ``from`` and ``to``, and the totals, for the Connections list.",
 				"operationId": "connections_usage_api_connections_usage_get",
 				"security": [
 					{
@@ -2083,7 +2379,7 @@
 			"get": {
 				"tags": ["connections"],
 				"summary": "Usage",
-				"description": "How the connection was used between ``from`` and ``to``, counted from the access record.",
+				"description": "How the caller used the connection between ``from`` and ``to``, counted from the access record.",
 				"operationId": "usage_api_connections__connection_id__usage_get",
 				"security": [
 					{
@@ -2433,7 +2729,7 @@
 			"get": {
 				"tags": ["llms"],
 				"summary": "Defaults",
-				"description": "Every job and its default LLM, or null, and every LLM in use to pick from; no provider is called.",
+				"description": "The caller's default for every job, or null, and every LLM in use to pick from; no provider is called.",
 				"operationId": "defaults_api_llm_defaults_get",
 				"responses": {
 					"200": {
@@ -2456,7 +2752,7 @@
 			"put": {
 				"tags": ["llms"],
 				"summary": "Set Defaults",
-				"description": "Set or clear the default LLM for each job given; each must be in use on its connection.",
+				"description": "Set or clear the caller's default LLM per job given; each must be in use, the assistant's must take tools.",
 				"operationId": "set_defaults_api_llm_defaults_put",
 				"requestBody": {
 					"content": {
@@ -9980,7 +10276,7 @@
 						"title": "Title"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"spec": {
 						"$ref": "#/components/schemas/BoardSpec"
@@ -10021,7 +10317,7 @@
 						"title": "Board"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"read_at": {
 						"type": "string",
@@ -10100,7 +10396,7 @@
 						"title": "Title"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"panels": {
 						"type": "integer",
@@ -10626,6 +10922,59 @@
 				"type": "object",
 				"title": "ConnectionPatch",
 				"description": "What to change; a secret left out of ``config`` keeps its value; a finished sign-in replaces the tokens."
+			},
+			"ConnectionRef": {
+				"properties": {
+					"id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Id"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"kind": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Kind"
+					},
+					"category": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Category"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name", "kind", "category"],
+				"title": "ConnectionRef",
+				"description": "The connection a call reached; ``id`` is null once the connection is deleted."
 			},
 			"ConnectionReport": {
 				"properties": {
@@ -12461,7 +12810,7 @@
 						"title": "Graph"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"read_at": {
 						"type": "string",
@@ -14611,7 +14960,7 @@
 						"title": "Status"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"read_at": {
 						"type": "string",
@@ -15005,7 +15354,7 @@
 						"title": "Load"
 					},
 					"world": {
-						"$ref": "#/components/schemas/WorldRef"
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
 					},
 					"label": {
 						"type": "string",
@@ -15256,6 +15605,28 @@
 			},
 			"PreferencesIn": {
 				"properties": {
+					"max_tokens": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Max Tokens"
+					},
+					"max_steps": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Max Steps"
+					},
 					"keep_days": {
 						"anyOf": [
 							{
@@ -15274,12 +15645,18 @@
 			},
 			"PreferencesOut": {
 				"properties": {
+					"max_tokens": {
+						"$ref": "#/components/schemas/Preference"
+					},
+					"max_steps": {
+						"$ref": "#/components/schemas/Preference"
+					},
 					"keep_days": {
 						"$ref": "#/components/schemas/Preference"
 					}
 				},
 				"type": "object",
-				"required": ["keep_days"],
+				"required": ["max_tokens", "max_steps", "keep_days"],
 				"title": "PreferencesOut",
 				"description": "A person's preferences."
 			},
@@ -16205,6 +16582,29 @@
 				"required": ["dataset", "rows"],
 				"title": "RowsOut",
 				"description": "The first rows of one dataset, as plain JSON values."
+			},
+			"Rule": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["kind"],
+				"title": "Rule",
+				"description": "What refused a call: ``kind`` is ``tool_switch``, ``world`` or ``llm_access``, and the thing it names."
 			},
 			"RunReport": {
 				"properties": {
@@ -17892,6 +18292,316 @@
 				"title": "ToolAccessIn",
 				"description": "Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool."
 			},
+			"ToolCallDetail": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"occurred_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Occurred At"
+					},
+					"connection": {
+						"$ref": "#/components/schemas/ConnectionRef"
+					},
+					"tool": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tool"
+					},
+					"through": {
+						"anyOf": [
+							{
+								"type": "string",
+								"const": "assistant"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Through"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/invana__backend__access__record__tool_calls__WorldRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"duration_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Duration Ms"
+					},
+					"outcome": {
+						"type": "string",
+						"enum": ["ok", "failed", "refused"],
+						"title": "Outcome"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					},
+					"request_id": {
+						"type": "string",
+						"title": "Request Id"
+					},
+					"llm": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Llm"
+					},
+					"tokens_in": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tokens Out"
+					},
+					"argument_keys": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Argument Keys"
+					},
+					"rule": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Rule"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"session_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Session Id"
+					},
+					"turn_n": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Turn N"
+					},
+					"step_n": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Step N"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"occurred_at",
+					"connection",
+					"tool",
+					"through",
+					"world",
+					"duration_ms",
+					"outcome",
+					"error",
+					"request_id",
+					"llm",
+					"tokens_in",
+					"tokens_out",
+					"argument_keys",
+					"rule",
+					"session_id",
+					"turn_n",
+					"step_n"
+				],
+				"title": "ToolCallDetail",
+				"description": "One call in full; ``argument_keys`` are the names of the arguments, never their values."
+			},
+			"ToolCallOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"occurred_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Occurred At"
+					},
+					"connection": {
+						"$ref": "#/components/schemas/ConnectionRef"
+					},
+					"tool": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tool"
+					},
+					"through": {
+						"anyOf": [
+							{
+								"type": "string",
+								"const": "assistant"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Through"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/invana__backend__access__record__tool_calls__WorldRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"duration_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Duration Ms"
+					},
+					"outcome": {
+						"type": "string",
+						"enum": ["ok", "failed", "refused"],
+						"title": "Outcome"
+					},
+					"error": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Error"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"occurred_at",
+					"connection",
+					"tool",
+					"through",
+					"world",
+					"duration_ms",
+					"outcome",
+					"error"
+				],
+				"title": "ToolCallOut",
+				"description": "One call as a list row."
+			},
+			"ToolCallPage": {
+				"properties": {
+					"calls": {
+						"items": {
+							"$ref": "#/components/schemas/ToolCallOut"
+						},
+						"type": "array",
+						"title": "Calls"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"until": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Until"
+					}
+				},
+				"type": "object",
+				"required": ["calls", "total", "until"],
+				"title": "ToolCallPage",
+				"description": "One page of calls, newest first; pass ``until`` back to keep later pages where they were."
+			},
 			"ToolContent": {
 				"properties": {
 					"type": {
@@ -19311,30 +20021,6 @@
 				"title": "WorldPatch",
 				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window and box are replaced whole: send both window ends (or none) and the whole box (or none)."
 			},
-			"WorldRef": {
-				"properties": {
-					"id": {
-						"anyOf": [
-							{
-								"type": "string",
-								"format": "uuid"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Id"
-					},
-					"name": {
-						"type": "string",
-						"title": "Name"
-					}
-				},
-				"type": "object",
-				"required": ["id", "name"],
-				"title": "WorldRef",
-				"description": "A World by id and name; the default World has no id."
-			},
 			"WorldsOut": {
 				"properties": {
 					"worlds": {
@@ -19363,6 +20049,54 @@
 				"required": ["worlds", "can_use_default", "default_access"],
 				"title": "WorldsOut",
 				"description": "The Worlds the caller may use, and whether they may use the default World."
+			},
+			"invana__backend__access__record__tool_calls__WorldRef": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name"],
+				"title": "WorldRef",
+				"description": "The World a call ran in."
+			},
+			"invana__backend__boards__models__WorldRef": {
+				"properties": {
+					"id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name"],
+				"title": "WorldRef",
+				"description": "A World by id and name; the default World has no id."
 			},
 			"invana__backend__boards__story__Step": {
 				"properties": {

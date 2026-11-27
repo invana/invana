@@ -24,13 +24,18 @@ export function useAssistantPreferences() {
 	});
 }
 
-/** Set `keep_days`, or `null` for the install default. */
-export function useSetKeepDays() {
+export type PreferenceKey = "max_tokens" | "max_steps" | "keep_days";
+
+/** Set one preference, or `null` for the install default; a key left out stays. */
+export function useSetPreference() {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: async (keepDays: number | null) => {
+		mutationFn: async (change: {
+			key: PreferenceKey;
+			value: number | null;
+		}) => {
 			const { data, error } = await api.PUT("/api/assistant/preferences", {
-				body: { keep_days: keepDays },
+				body: { [change.key]: change.value },
 			});
 			if (error || !data) throw new Error(problemMessage(error));
 			return data;

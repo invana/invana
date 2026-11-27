@@ -261,7 +261,7 @@ async def list_assistant_llms(
     The same check as starting a session, so an LLM listed with ``tools`` starts one. A
     provider that cannot list its LLMs right now is left out.
     """
-    default = (await list_defaults(session))[Job.ASSISTANT]
+    default = (await list_defaults(session, principal.user_id))[Job.ASSISTANT]
     picked = (default[0].id, default[1]) if default else None
     found: list[AssistantLlm] = []
     for connection in await list_connections(session):
@@ -303,9 +303,9 @@ async def assistant_llm(
 ) -> tuple[Connection, str]:
     """The LLM a session thinks with: the one named, else the ``assistant`` default, checked for use and tools."""
     if connection_id is None or llm is None:
-        default = (await list_defaults(session))[Job.ASSISTANT]
+        default = (await list_defaults(session, principal.user_id))[Job.ASSISTANT]
         if default is None:
-            raise AssistantNoLlm("No LLM is picked and there is no assistant default; an admin sets one in Settings.")
+            raise AssistantNoLlm("No LLM is picked and there is no assistant default; set one in Settings, Assistant.")
         connection, llm = default
     else:
         connection = await get_connection(session, connection_id)

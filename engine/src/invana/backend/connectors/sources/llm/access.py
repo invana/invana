@@ -4,10 +4,10 @@ An LLM is called only once an admin switches it on; switched on, it starts
 allowed for every role. The switches live on the connection
 (``connections.llm_access``: LLM id → ``{in_use, roles}``), read by the guard on
 every ``generate``. Each job (answering questions, drafting models, explaining
-queries) has at most one install-wide default, which must be an LLM in use::
+queries) has at most one default per person, which must be an LLM in use::
 
     await set_llm_access(session, connection_id, {"qwen2.5:0.5b": LlmSwitch(in_use=True)})
-    await set_default(session, Job.ASSISTANT, connection_id, "qwen2.5:0.5b", changed_by=admin.id)
+    await set_default(session, person.id, Job.ASSISTANT, connection_id, "qwen2.5:0.5b")
 """
 
 import uuid
@@ -33,14 +33,14 @@ class Job(StrEnum):
 
 
 class LlmDefault(HasTimestamps, Base):
-    """The install-wide default LLM for one job."""
+    """One person's default LLM for one job."""
 
     __tablename__ = "llm_defaults"
 
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     job: Mapped[str] = mapped_column(primary_key=True)  # a Job
     connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"))
     llm: Mapped[str]  # an LLM in use on that connection
-    changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class LlmSwitch(BaseModel):
@@ -77,9 +77,9 @@ async def set_llm_access(
     return connection
 
 
-async def list_defaults(session: AsyncSession) -> dict[Job, tuple[Connection, str] | None]:
-    """Every job and its default: the connection and the LLM, or None."""
-    rows = {row.job: row for row in await session.scalars(select(LlmDefault))}
+async def list_defaults(session: AsyncSession, user_id: uuid.UUID) -> dict[Job, tuple[Connection, str] | None]:
+    """Every job and the person's default: the connection and the LLM, or None."""
+    rows = {row.job: row for row in await session.scalars(select(LlmDefault).where(LlmDefault.user_id == user_id))}
     found: dict[Job, tuple[Connection, str] | None] = {}
     for job in Job:
         row = rows.get(job.value)
@@ -88,10 +88,10 @@ async def list_defaults(session: AsyncSession) -> dict[Job, tuple[Connection, st
 
 
 async def set_default(
-    session: AsyncSession, job: Job, connection_id: uuid.UUID | None, llm: str | None, changed_by: uuid.UUID | None
+    session: AsyncSession, user_id: uuid.UUID, job: Job, connection_id: uuid.UUID | None, llm: str | None
 ) -> None:
-    """Make ``llm`` on ``connection_id`` the default for ``job``, or clear it with ``None``; it must be in use."""
-    row = await session.get(LlmDefault, job.value)
+    """Make ``llm`` on ``connection_id`` the person's default for ``job``, or clear it with ``None``; in use only."""
+    row = await session.get(LlmDefault, (user_id, job.value))
     if connection_id is None or llm is None:
         if row is not None:
             await session.delete(row)
@@ -99,14 +99,16 @@ async def set_default(
     connection = await get_connection(session, connection_id)
     if not in_use(connection, llm):
         raise ValidationFailed(f"{llm} is not in use on {connection.name!r}; switch it on first.")
-    row = row or LlmDefault(job=job.value)
-    row.connection_id, row.llm, row.changed_by = connection_id, llm, changed_by
+    row = row or LlmDefault(user_id=user_id, job=job.value)
+    row.connection_id, row.llm = connection_id, llm
     session.add(row)
 
 
-async def jobs_using(session: AsyncSession, connection_id: uuid.UUID) -> dict[str, list[Job]]:
-    """The jobs each LLM of ``connection_id`` is the default for."""
+async def jobs_using(session: AsyncSession, user_id: uuid.UUID, connection_id: uuid.UUID) -> dict[str, list[Job]]:
+    """The jobs each LLM of ``connection_id`` is the person's default for."""
     used: dict[str, list[Job]] = {}
-    for row in await session.scalars(select(LlmDefault).where(LlmDefault.connection_id == connection_id)):
+    for row in await session.scalars(
+        select(LlmDefault).where(LlmDefault.user_id == user_id, LlmDefault.connection_id == connection_id)
+    ):
         used.setdefault(row.llm, []).append(Job(row.job))
     return used

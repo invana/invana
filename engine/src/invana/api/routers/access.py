@@ -10,6 +10,14 @@ from pydantic import BaseModel, ConfigDict
 from invana.api.auth.deps import AdminPrincipal, CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.access.record.recorder import AccessAction, Outcome, list_events
+from invana.backend.access.record.tool_calls import (
+    CallOutcome,
+    ToolCallDetail,
+    ToolCallFilter,
+    ToolCallPage,
+    get_tool_call,
+    list_tool_calls,
+)
 
 router = APIRouter(prefix="/api/access", tags=["access"])
 
@@ -106,3 +114,45 @@ async def activity(
     return AccessEventsOut(
         events=[AccessEventOut.model_validate(e) for e in page.events], total=page.total, until=page.until
     )
+
+
+@router.get("/tool-calls")
+async def tool_calls(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+    category: str | None = None,
+    kind: str | None = None,
+    connection_id: Annotated[list[uuid.UUID] | None, Query()] = None,
+    tool: str | None = None,
+    outcome: Annotated[list[CallOutcome] | None, Query()] = None,
+    world_id: uuid.UUID | None = None,
+    min_ms: Annotated[int | None, Query(ge=0)] = None,
+    q: str | None = None,
+    until: uuid.UUID | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 12,
+) -> ToolCallPage:
+    """The caller's own tool calls, newest first, a page at a time; left out, the last 30 days."""
+    found = ToolCallFilter(
+        start=start,
+        end=end,
+        category=category,
+        kind=kind,
+        connection_ids=connection_id or [],
+        tool=tool,
+        outcomes=outcome or [],
+        world_id=world_id,
+        min_ms=min_ms,
+        q=q,
+    )
+    async with database.session() as session:
+        return await list_tool_calls(session, principal.user_id, found, until=until, offset=offset, limit=limit)
+
+
+@router.get("/tool-calls/{call_id}")
+async def tool_call(call_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> ToolCallDetail:
+    """One of the caller's own tool calls in full; another person's is not found."""
+    async with database.session() as session:
+        return await get_tool_call(session, principal.user_id, call_id)

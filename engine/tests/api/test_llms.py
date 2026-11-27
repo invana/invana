@@ -28,6 +28,7 @@ from tests.conftest import Account
 
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
 LLM = "qwen2.5:0.5b"
+NO_TOOLS = "all-minilm:latest"
 ASK = {"llm": LLM, "messages": [{"role": "user", "text": "Say hi."}], "max_tokens": 8}
 
 
@@ -49,10 +50,10 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
     connection = _add(client, admin, "ollama", OLLAMA)
 
     listed = client.get(f"{connection}/llms", headers=analyst).json()
-    off = client.post(f"{connection}/generate", json=ASK, headers=analyst)
+    off = client.post(f"{connection}/generate", json=ASK, headers=admin)
     switched = client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin).json()
     by_analyst = client.patch(f"{connection}/llms", json={"llms": {LLM: None}}, headers=analyst)
-    answered = client.post(f"{connection}/generate", json=ASK, headers=analyst)
+    answered = client.post(f"{connection}/generate", json=ASK, headers=admin)
     stats = client.get(f"{connection}/stats", headers=admin).json()
     usage = client.get(f"{connection}/usage", headers=admin).json()
 
@@ -98,14 +99,27 @@ def test_roles_per_llm_and_a_default_per_job_take_only_an_llm_in_use(
     picked = client.put("/api/llm-defaults", json=pick, headers=admin).json()["defaults"]
     choices = client.get("/api/llm-defaults", headers=analyst).json()["choices"]
     used_by = next(llm["used_by"] for llm in client.get(f"{connection}/llms", headers=admin).json() if llm["id"] == LLM)
+    theirs = client.get("/api/llm-defaults", headers=analyst).json()["defaults"]
+    ollama = _add(client, admin, "ollama", OLLAMA)
+    ollama_id = ollama.rsplit("/", 1)[1]
+    no_tools = client.patch(f"{ollama}/llms", json={"llms": {NO_TOOLS: {"in_use": True}}}, headers=admin)
+    refused = client.put(
+        "/api/llm-defaults", json={"assistant": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=analyst
+    )
+    for_drafts = client.put(
+        "/api/llm-defaults", json={"draft_models": {"connection_id": ollama_id, "llm": NO_TOOLS}}, headers=analyst
+    )
     client.patch(f"{connection}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=admin)
-    after_off = client.get("/api/llm-defaults", headers=analyst).json()["defaults"]
+    after_off = client.get("/api/llm-defaults", headers=admin).json()["defaults"]
 
     assert not_in_use.status_code == 422 and unknown.status_code == 422
     assert (by_analyst.status_code, by_admin.status_code) == (403, 200)
     assert picked["assistant"] == {"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}
     assert picked["draft_models"] is None
     assert choices == [{"connection_id": connection_id, "connection": "openai-compatible", "llm": LLM}]
+    assert theirs["assistant"] is None  # a default is the person's own
+    assert no_tools.status_code == 200 and refused.status_code == 422 and "no tools" in refused.json()["detail"]
+    assert for_drafts.status_code == 200 and for_drafts.json()["defaults"]["draft_models"]["llm"] == NO_TOOLS
     assert used_by == ["assistant"]
     assert after_off["assistant"] is None  # switching an LLM off clears the defaults it held
 

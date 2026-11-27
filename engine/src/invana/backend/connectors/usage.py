@@ -158,6 +158,7 @@ async def _tokens_by_llm(session: AsyncSession, where: list[ColumnElement[bool]]
 
 async def usage_summary(
     session: AsyncSession,
+    user_id: uuid.UUID,
     connection_id: uuid.UUID,
     *,
     start: date,
@@ -165,8 +166,13 @@ async def usage_summary(
     datasets: bool = False,
     llm: bool = False,
 ) -> Usage:
-    """``connection_id``'s use from ``start`` to ``end``; ``datasets`` adds By dataset, ``llm`` the tokens."""
-    where = [UsageDaily.connection_id == connection_id, UsageDaily.day >= start, UsageDaily.day <= end]
+    """The person's own use of ``connection_id``, ``start`` to ``end``; ``datasets`` adds By dataset, ``llm`` tokens."""
+    where = [
+        UsageDaily.connection_id == connection_id,
+        UsageDaily.user_id == user_id,
+        UsageDaily.day >= start,
+        UsageDaily.day <= end,
+    ]
     rows = (await session.scalars(select(UsageDaily).where(*where))).all()
     buckets: list[int] = []
     per_day: dict[date, int] = {}
@@ -179,6 +185,7 @@ async def usage_summary(
         select(AccessEvent.occurred_at, AccessEvent.username, AccessEvent.tool, AccessEvent.detail)
         .where(
             AccessEvent.connection_id == connection_id,
+            AccessEvent.user_id == user_id,
             AccessEvent.action == AccessAction.TOOL_CALLED,
             AccessEvent.outcome == Outcome.DENIED,
             func.date(func.timezone("utc", AccessEvent.occurred_at)).between(start, end),
@@ -213,9 +220,9 @@ async def usage_summary(
     )
 
 
-async def usage_by_connection(session: AsyncSession, *, start: date, end: date) -> UsageList:
-    """Every used connection's calls, refusals, failures, p95, calls a day, top person and last use, with totals."""
-    where = [UsageDaily.day >= start, UsageDaily.day <= end]
+async def usage_by_connection(session: AsyncSession, user_id: uuid.UUID, *, start: date, end: date) -> UsageList:
+    """The person's own calls on each connection they used: refusals, failures, p95, calls a day, last use, totals."""
+    where = [UsageDaily.user_id == user_id, UsageDaily.day >= start, UsageDaily.day <= end]
     rows = (await session.scalars(select(UsageDaily).where(*where))).all()
     person = func.coalesce(User.username, NO_PERSON)
     by_person = await session.execute(
@@ -233,7 +240,11 @@ async def usage_by_connection(session: AsyncSession, *, start: date, end: date) 
         (
             await session.execute(
                 select(AccessEvent.connection_id, func.max(AccessEvent.occurred_at))
-                .where(AccessEvent.connection_id.is_not(None), AccessEvent.action == AccessAction.TOOL_CALLED)
+                .where(
+                    AccessEvent.connection_id.is_not(None),
+                    AccessEvent.user_id == user_id,
+                    AccessEvent.action == AccessAction.TOOL_CALLED,
+                )
                 .group_by(AccessEvent.connection_id)
             )
         ).all()

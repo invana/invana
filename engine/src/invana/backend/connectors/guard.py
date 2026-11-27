@@ -39,6 +39,7 @@ import inspect
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,6 +61,23 @@ class CallRecord:
 
     recorder: AccessRecorder
     context: AccessContext
+
+
+@dataclass(frozen=True)
+class Conversation:
+    """The assistant conversation, turn and tool step a call is made in; ``step_n`` is null for an LLM's own step."""
+
+    session_id: uuid.UUID
+    turn_n: int
+    step_n: int | None = None
+
+
+in_conversation: ContextVar[Conversation | None] = ContextVar("in_conversation", default=None)
+
+
+def _why(error: BaseException) -> str:
+    """What a failed call says, for its record."""
+    return f"{error.code}: {error.detail}" if isinstance(error, InvanaError) else f"{type(error).__name__}: {error}"
 
 
 class UndeclaredTool(RuntimeError):
@@ -194,7 +212,15 @@ class Guarded:
                     raise
                 finally:
                     status = 200 if failed is None else failed.status if isinstance(failed, InvanaError) else 500
-                    await self._record(t, {"method": name}, found, status=status, started=started, ok=failed is None)
+                    await self._record(
+                        t,
+                        {"method": name},
+                        found,
+                        status=status,
+                        started=started,
+                        ok=failed is None,
+                        error=_why(failed) if failed else None,
+                    )
 
             return streamed
 
@@ -231,7 +257,7 @@ class Guarded:
             result = await member(*args, **kwargs)
         except Exception as error:
             status = error.status if isinstance(error, InvanaError) else 500
-            await self._record(t, detail, named, status=status, started=started, ok=False)
+            await self._record(t, detail, named, status=status, started=started, ok=False, error=_why(error))
             raise
         await self._record(
             t,
@@ -246,12 +272,21 @@ class Guarded:
 
     async def _check(self, t: Tool, detail: dict[str, Any], named: dict[str, str | None]) -> None:
         """Refuse ``t`` (or the LLM it names) when the caller may not call it, recording the refusal."""
+        rule = {"kind": "tool_switch", "name": t.name}
         try:
             self.access.require(t)
             if named.get("llm") is not None:
+                rule = {"kind": "llm_access", "name": str(named["llm"])}
                 self.access.require_llm(str(named["llm"]))
         except PermissionDenied as error:
-            await self._record(t, {**detail, "why": error.detail}, named, status=error.status, refused=True)
+            await self._record(
+                t,
+                {**detail, "why": error.detail, "rule": rule},
+                named,
+                status=error.status,
+                refused=True,
+                error=error.detail,
+            )
             error.recorded = True
             raise
 
@@ -266,10 +301,12 @@ class Guarded:
         started: float | None = None,
         ok: bool | None = None,
         tokens: tuple[int | None, int | None] = (None, None),
+        error: str | None = None,
     ) -> None:
         if self.record is None:
             return
         principal = self.principal
+        conversation = in_conversation.get()
         await self.record.recorder.record(
             AccessAction.TOOL_CALLED,
             self.record.context,
@@ -288,4 +325,8 @@ class Guarded:
             ok=ok,
             tokens_in=tokens[0],
             tokens_out=tokens[1],
+            error=error,
+            session_id=conversation.session_id if conversation else None,
+            turn_n=conversation.turn_n if conversation else None,
+            step_n=conversation.step_n if conversation else None,
         )

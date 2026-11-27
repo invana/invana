@@ -5,21 +5,11 @@
  * default for; Loaded when it is in memory now (Ollama, LM Studio); Retired when
  * the provider no longer offers it. **Try** asks an
  * LLM in use for the caller's role one question and shows the answer with the
- * tokens it took. Below, **Defaults**: the default LLM for each job, picked
- * from the LLMs in use on every provider. The engine records every call and
- * counts every token; Studio only formats them.
+ * tokens it took. The default LLM for each job is in Settings › Assistant.
+ * The engine records every call and counts every token; Studio only formats them.
  */
 
-import {
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-	Switch,
-	Textarea,
-} from "@invana/forms";
+import { Label, Switch, Textarea } from "@invana/forms";
 import {
 	Badge,
 	Button,
@@ -46,14 +36,11 @@ import { useAuth } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
-	type Job,
-	type LlmChoice,
+	JOBS,
 	type LlmInfo,
 	type Role,
 	useGenerate,
-	useLlmDefaults,
 	useLlms,
-	useSetLlmDefault,
 	useSetLlms,
 } from "./queries";
 
@@ -63,20 +50,12 @@ const ROLES: { role: Role; title: string }[] = [
 	{ role: "admin", title: "Admins" },
 ];
 
-const JOBS: Record<Job, string> = {
-	assistant: "Assistant",
-	draft_models: "Drafting models",
-	explain_queries: "Explaining queries",
-};
-
 const count = new Intl.NumberFormat();
-const NONE = "none";
 
 export function LlmsTab({ id, admin }: { id: string; admin: boolean }) {
 	return (
 		<div className="flex flex-col gap-4">
 			<Llms id={id} admin={admin} />
-			<Defaults admin={admin} />
 		</div>
 	);
 }
@@ -268,66 +247,5 @@ function Try({
 				</form>
 			</DialogContent>
 		</Dialog>
-	);
-}
-
-function key(choice: LlmChoice): string {
-	return `${choice.connection_id}/${choice.llm}`;
-}
-
-function Defaults({ admin }: { admin: boolean }) {
-	const defaults = useLlmDefaults();
-	const set = useSetLlmDefault();
-	const data = defaults.data;
-
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>Defaults</CardTitle>
-				<CardDescription>
-					The LLM each job uses unless a World or an agent picks its own; any
-					LLM in use on any provider.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-3">
-				{(defaults.error || set.error) && (
-					<ErrorAlert error={defaults.error ?? set.error} />
-				)}
-				{data &&
-					(Object.keys(JOBS) as Job[]).map((job) => {
-						const picked = data.defaults[job];
-						return (
-							<div key={job} className="flex items-center gap-3">
-								<Label htmlFor={`default-${job}`} className="w-48">
-									{JOBS[job]}
-								</Label>
-								<Select
-									value={picked ? key(picked) : NONE}
-									disabled={!admin || set.isPending}
-									onValueChange={(value) =>
-										set.mutate({
-											job,
-											choice:
-												data.choices.find((c) => key(c) === value) ?? null,
-										})
-									}
-								>
-									<SelectTrigger id={`default-${job}`} className="w-80">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value={NONE}>None</SelectItem>
-										{data.choices.map((c) => (
-											<SelectItem key={key(c)} value={key(c)}>
-												{c.llm} · {c.connection}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						);
-					})}
-			</CardContent>
-		</Card>
 	);
 }

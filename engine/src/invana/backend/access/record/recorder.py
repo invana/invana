@@ -46,6 +46,9 @@ from invana.backend.core.logging import get_logger
 log = get_logger(__name__)
 
 
+ERROR_CHARS = 500
+
+
 class AccessAction(StrEnum):
     """What happened."""
 
@@ -93,7 +96,12 @@ class AccessEvent(HasId, Base):
     """One security event; ids are UUIDv7, so newest first is ``id`` descending."""
 
     __tablename__ = "access_events"
-    __table_args__ = (Index("ix_access_events_connection_id_occurred_at", "connection_id", "occurred_at"),)
+    __table_args__ = (
+        Index("ix_access_events_connection_id_occurred_at", "connection_id", "occurred_at"),
+        Index("ix_access_events_action_occurred_at", "action", "occurred_at"),
+        Index("ix_access_events_connection_id_ok_occurred_at", "connection_id", "ok", "occurred_at"),
+        Index("ix_access_events_occurred_at", "occurred_at"),
+    )
 
     occurred_at: Mapped[datetime] = mapped_column(server_default=func.now())  # set by the database
     action: Mapped[AccessAction] = mapped_column(
@@ -122,6 +130,12 @@ class AccessEvent(HasId, Base):
     ok: Mapped[bool | None]  # false for a source error or an is_error result; null for a refusal
     tokens_in: Mapped[int | None]  # LLM provider calls only
     tokens_out: Mapped[int | None]
+    error: Mapped[str | None]  # a failed or refused call's error or reason, cut to 500 characters
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assistant_sessions.id", ondelete="SET NULL")
+    )  # the conversation a call was made through
+    turn_n: Mapped[int | None]  # its turn
+    step_n: Mapped[int | None]  # its tool step, from 1; null for an LLM's own step
 
 
 class UsageDaily(Base):
@@ -248,6 +262,10 @@ class AccessRecorder:
         ok: bool | None = None,
         tokens_in: int | None = None,
         tokens_out: int | None = None,
+        error: str | None = None,
+        session_id: uuid.UUID | None = None,
+        turn_n: int | None = None,
+        step_n: int | None = None,
     ) -> None:
         """Write one event, and a tool call's ``usage_daily`` row; on failure, log ``access_record_failed``.
 
@@ -276,6 +294,10 @@ class AccessRecorder:
             ok=ok,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
+            error=error[:ERROR_CHARS] if error else None,
+            session_id=session_id,
+            turn_n=turn_n,
+            step_n=step_n,
         )
         try:
             async with self.database.session() as session:
@@ -363,3 +385,24 @@ async def list_events(
         select(AccessEvent).where(*where).order_by(AccessEvent.id.desc()).offset(offset).limit(limit)
     )
     return EventPage(events=list(rows), total=total or 0, until=until)
+
+
+EXPIRE_BATCH = 5_000
+
+
+async def delete_expired_events(session: AsyncSession, keep_days: int) -> int:
+    """Delete access events older than ``keep_days``, a batch at a time, and say how many went.
+
+    ``usage_daily`` is left whole, so no figure changes; ``-1`` keeps every event. Running it twice at
+    once is safe.
+    """
+    if keep_days < 0:
+        return 0
+    cutoff = func.now() - func.make_interval(0, 0, 0, keep_days)
+    gone = 0
+    while True:
+        ids = select(AccessEvent.id).where(AccessEvent.occurred_at < cutoff).limit(EXPIRE_BATCH)
+        result = await session.execute(delete(AccessEvent).where(AccessEvent.id.in_(ids)))
+        gone += result.rowcount or 0
+        if (result.rowcount or 0) < EXPIRE_BATCH:
+            return gone

@@ -80,7 +80,8 @@ def _setup(client: TestClient, add_user: Callable[..., Account], *, default: boo
     client.patch(f"/api/connections/{llm['id']}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin)
     if default:
         pick = {"assistant": {"connection_id": llm["id"], "llm": LLM}}
-        assert client.put("/api/llm-defaults", json=pick, headers=admin).status_code == 200
+        for person in (admin, analyst):  # a default is each person's own
+            assert client.put("/api/llm-defaults", json=pick, headers=person).status_code == 200
     return graph, admin, analyst
 
 
@@ -165,6 +166,11 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
     assert report["calls"] == len(kept["turns"][0]["tools"]) and report["failed"] == 0 and report["approved"] == 0
     assert report["tokens"] == {"in": done["tokens_in"], "out": done["tokens_out"]}
     assert report["connections"][0]["name"] == "ollama"
+    made = client.get("/api/access/tool-calls", headers=analyst).json()["calls"]
+    through = [client.get(f"/api/access/tool-calls/{c['id']}", headers=analyst).json() for c in made]
+    thought = [c for c in through if c["llm"] == LLM]
+    assert thought and all(c["through"] == "assistant" for c in thought)
+    assert {(c["session_id"], c["turn_n"]) for c in thought} == {(session["id"], 1)}  # Open the run needs these
 
 
 def test_a_person_lists_their_sessions_in_every_graph_with_counters_and_never_another_persons(
@@ -312,6 +318,27 @@ def test_a_person_keeps_their_sessions_for_90_days_unless_they_say_otherwise(
     assert unchanged["value"] == -1  # a key left out stays
     assert (back["value"], back["overridden"]) == (90, False)  # null goes back to the install default
     assert theirs["overridden"] is False  # another person's preference is their own
+
+
+def test_a_person_sets_their_turn_limits_and_an_out_of_range_value_changes_nothing(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, analyst = _setup(client, add_user, default=False)
+    url = "/api/assistant/preferences"
+
+    first = client.get(url, headers=analyst).json()
+    set_ = client.put(url, json={"max_tokens": 1_000, "max_steps": 3}, headers=analyst).json()
+    refused = [
+        client.put(url, json=body, headers=analyst).status_code for body in ({"max_tokens": 100}, {"max_steps": 41})
+    ]
+    kept = client.get(url, headers=analyst).json()
+    back = client.put(url, json={"max_tokens": None, "max_steps": None}, headers=analyst).json()
+
+    assert first["max_tokens"] == {"value": 4096, "default": 4096, "min": 256, "max": 32000, "overridden": False}
+    assert first["max_steps"] == {"value": 12, "default": 12, "min": 1, "max": 40, "overridden": False}
+    assert (set_["max_tokens"]["value"], set_["max_steps"]["value"]) == (1_000, 3)
+    assert refused == [422, 422] and (kept["max_tokens"]["value"], kept["max_steps"]["value"]) == (1_000, 3)
+    assert (back["max_tokens"]["overridden"], back["max_steps"]["value"]) == (False, 12)
 
 
 def test_the_sweep_deletes_a_session_past_its_owners_keep_days_and_leaves_the_rest(

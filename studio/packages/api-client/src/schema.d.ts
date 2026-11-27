@@ -275,6 +275,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/access/tool-calls": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Tool Calls
+		 * @description The caller's own tool calls, newest first, a page at a time; left out, the last 30 days.
+		 */
+		get: operations["tool_calls_api_access_tool_calls_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/access/tool-calls/{call_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Tool Call
+		 * @description One of the caller's own tool calls in full; another person's is not found.
+		 */
+		get: operations["tool_call_api_access_tool_calls__call_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/users": {
 		parameters: {
 			query?: never;
@@ -656,7 +696,7 @@ export interface paths {
 		};
 		/**
 		 * Connections Usage
-		 * @description How each used connection was used between ``from`` and ``to``, and the totals, for the Connections list.
+		 * @description How the caller used each connection between ``from`` and ``to``, and the totals, for the Connections list.
 		 */
 		get: operations["connections_usage_api_connections_usage_get"];
 		put?: never;
@@ -696,7 +736,7 @@ export interface paths {
 		};
 		/**
 		 * Usage
-		 * @description How the connection was used between ``from`` and ``to``, counted from the access record.
+		 * @description How the caller used the connection between ``from`` and ``to``, counted from the access record.
 		 */
 		get: operations["usage_api_connections__connection_id__usage_get"];
 		put?: never;
@@ -780,12 +820,12 @@ export interface paths {
 		};
 		/**
 		 * Defaults
-		 * @description Every job and its default LLM, or null, and every LLM in use to pick from; no provider is called.
+		 * @description The caller's default for every job, or null, and every LLM in use to pick from; no provider is called.
 		 */
 		get: operations["defaults_api_llm_defaults_get"];
 		/**
 		 * Set Defaults
-		 * @description Set or clear the default LLM for each job given; each must be in use on its connection.
+		 * @description Set or clear the caller's default LLM per job given; each must be in use, the assistant's must take tools.
 		 */
 		put: operations["set_defaults_api_llm_defaults_put"];
 		post?: never;
@@ -2863,7 +2903,7 @@ export interface components {
 			id: string;
 			/** Title */
 			title: string;
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			spec: components["schemas"]["BoardSpec"];
 			/** Spec Version */
 			spec_version: number;
@@ -2888,7 +2928,7 @@ export interface components {
 			 * Format: uuid
 			 */
 			board: string;
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/**
 			 * Read At
 			 * Format: date-time
@@ -2934,7 +2974,7 @@ export interface components {
 			id: string;
 			/** Title */
 			title: string;
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/** Panels */
 			panels: number;
 			/**
@@ -3170,6 +3210,20 @@ export interface components {
 			} | null;
 			/** Oauth Pending Id */
 			oauth_pending_id?: string | null;
+		};
+		/**
+		 * ConnectionRef
+		 * @description The connection a call reached; ``id`` is null once the connection is deleted.
+		 */
+		ConnectionRef: {
+			/** Id */
+			id: string | null;
+			/** Name */
+			name: string | null;
+			/** Kind */
+			kind: string | null;
+			/** Category */
+			category: string | null;
 		};
 		/**
 		 * ConnectionReport
@@ -4055,7 +4109,7 @@ export interface components {
 			title: string;
 			/** Graph */
 			graph: string;
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/**
 			 * Read At
 			 * Format: date-time
@@ -5002,7 +5056,7 @@ export interface components {
 			 * @enum {string}
 			 */
 			status: "ok" | "refused" | "failed";
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/**
 			 * Read At
 			 * Format: date-time
@@ -5154,7 +5208,7 @@ export interface components {
 			record: string | null;
 			/** Load */
 			load: string | null;
-			world: components["schemas"]["WorldRef"];
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/** Label */
 			label: string;
 			/**
@@ -5288,6 +5342,10 @@ export interface components {
 		 * @description What a person changes: a number sets, null goes back to the install default, a key left out stays.
 		 */
 		PreferencesIn: {
+			/** Max Tokens */
+			max_tokens?: number | null;
+			/** Max Steps */
+			max_steps?: number | null;
 			/** Keep Days */
 			keep_days?: number | null;
 		};
@@ -5296,6 +5354,8 @@ export interface components {
 		 * @description A person's preferences.
 		 */
 		PreferencesOut: {
+			max_tokens: components["schemas"]["Preference"];
+			max_steps: components["schemas"]["Preference"];
 			keep_days: components["schemas"]["Preference"];
 		};
 		/**
@@ -5765,6 +5825,16 @@ export interface components {
 			rows: {
 				[key: string]: unknown;
 			}[];
+		};
+		/**
+		 * Rule
+		 * @description What refused a call: ``kind`` is ``tool_switch``, ``world`` or ``llm_access``, and the thing it names.
+		 */
+		Rule: {
+			/** Kind */
+			kind: string;
+			/** Name */
+			name?: string | null;
 		};
 		/**
 		 * RunReport
@@ -6527,6 +6597,101 @@ export interface components {
 			} | null;
 		};
 		/**
+		 * ToolCallDetail
+		 * @description One call in full; ``argument_keys`` are the names of the arguments, never their values.
+		 */
+		ToolCallDetail: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Occurred At
+			 * Format: date-time
+			 */
+			occurred_at: string;
+			connection: components["schemas"]["ConnectionRef"];
+			/** Tool */
+			tool: string | null;
+			/** Through */
+			through: "assistant" | null;
+			world:
+				| components["schemas"]["invana__backend__access__record__tool_calls__WorldRef"]
+				| null;
+			/** Duration Ms */
+			duration_ms: number | null;
+			/**
+			 * Outcome
+			 * @enum {string}
+			 */
+			outcome: "ok" | "failed" | "refused";
+			/** Error */
+			error: string | null;
+			/** Request Id */
+			request_id: string;
+			/** Llm */
+			llm: string | null;
+			/** Tokens In */
+			tokens_in: number | null;
+			/** Tokens Out */
+			tokens_out: number | null;
+			/** Argument Keys */
+			argument_keys: string[];
+			rule: components["schemas"]["Rule"] | null;
+			/** Session Id */
+			session_id: string | null;
+			/** Turn N */
+			turn_n: number | null;
+			/** Step N */
+			step_n: number | null;
+		};
+		/**
+		 * ToolCallOut
+		 * @description One call as a list row.
+		 */
+		ToolCallOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Occurred At
+			 * Format: date-time
+			 */
+			occurred_at: string;
+			connection: components["schemas"]["ConnectionRef"];
+			/** Tool */
+			tool: string | null;
+			/** Through */
+			through: "assistant" | null;
+			world:
+				| components["schemas"]["invana__backend__access__record__tool_calls__WorldRef"]
+				| null;
+			/** Duration Ms */
+			duration_ms: number | null;
+			/**
+			 * Outcome
+			 * @enum {string}
+			 */
+			outcome: "ok" | "failed" | "refused";
+			/** Error */
+			error: string | null;
+		};
+		/**
+		 * ToolCallPage
+		 * @description One page of calls, newest first; pass ``until`` back to keep later pages where they were.
+		 */
+		ToolCallPage: {
+			/** Calls */
+			calls: components["schemas"]["ToolCallOut"][];
+			/** Total */
+			total: number;
+			/** Until */
+			until: string | null;
+		};
+		/**
 		 * ToolContent
 		 * @description One part of a result: text, or JSON data.
 		 */
@@ -7121,16 +7286,6 @@ export interface components {
 			set_bbox: boolean;
 		};
 		/**
-		 * WorldRef
-		 * @description A World by id and name; the default World has no id.
-		 */
-		WorldRef: {
-			/** Id */
-			id: string | null;
-			/** Name */
-			name: string;
-		};
-		/**
 		 * WorldsOut
 		 * @description The Worlds the caller may use, and whether they may use the default World.
 		 */
@@ -7140,6 +7295,29 @@ export interface components {
 			/** Can Use Default */
 			can_use_default: boolean;
 			default_access: components["schemas"]["WorldAccessOut"] | null;
+		};
+		/**
+		 * WorldRef
+		 * @description The World a call ran in.
+		 */
+		invana__backend__access__record__tool_calls__WorldRef: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string | null;
+		};
+		/**
+		 * WorldRef
+		 * @description A World by id and name; the default World has no id.
+		 */
+		invana__backend__boards__models__WorldRef: {
+			/** Id */
+			id: string | null;
+			/** Name */
+			name: string;
 		};
 		/**
 		 * Step
@@ -7674,6 +7852,80 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["AccessEventsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	tool_calls_api_access_tool_calls_get: {
+		parameters: {
+			query?: {
+				from?: string | null;
+				to?: string | null;
+				category?: string | null;
+				kind?: string | null;
+				connection_id?: string[] | null;
+				tool?: string | null;
+				outcome?: ("ok" | "failed" | "refused")[] | null;
+				world_id?: string | null;
+				min_ms?: number | null;
+				q?: string | null;
+				until?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ToolCallPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	tool_call_api_access_tool_calls__call_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				call_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ToolCallDetail"];
 				};
 			};
 			/** @description Validation Error */

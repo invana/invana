@@ -1,7 +1,8 @@
 """A person's assistant preferences over the install's defaults, and the retention sweep that reads them.
 
 One row per person, made on their first save; a null column is the install default. ``keep_days`` is how long
-a session is kept after its last turn: ``-1`` for ever, else ``MIN_KEEP_DAYS`` to ``MAX_KEEP_DAYS``. The sweep
+a session is kept after its last turn: ``-1`` for ever, else ``MIN_KEEP_DAYS`` to ``MAX_KEEP_DAYS``.
+``max_tokens`` and ``max_steps`` bound each of the person's turns. The sweep
 deletes each person's sessions past it, with their turns and proposals (cascades), and leaves a session with a
 turn running or a step still open::
 
@@ -27,6 +28,8 @@ from invana.backend.core.errors import ValidationFailed
 FOREVER = -1
 MIN_KEEP_DAYS = 7
 MAX_KEEP_DAYS = 3_650
+TOKENS_RANGE = (256, 32_000)
+STEPS_RANGE = (1, 40)
 
 
 class AssistantPreferences(HasTimestamps, Base):
@@ -36,6 +39,8 @@ class AssistantPreferences(HasTimestamps, Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     keep_days: Mapped[int | None]  # days a session is kept after its last turn; -1 for ever
+    max_tokens: Mapped[int | None]  # the most one converse may write
+    max_steps: Mapped[int | None]  # the most tool calls in one turn
 
 
 class Preference(BaseModel):
@@ -51,45 +56,68 @@ class Preference(BaseModel):
 class PreferencesOut(BaseModel):
     """A person's preferences."""
 
+    max_tokens: Preference
+    max_steps: Preference
     keep_days: Preference
 
 
 class PreferencesIn(BaseModel):
     """What a person changes: a number sets, null goes back to the install default, a key left out stays."""
 
+    max_tokens: int | None = None
+    max_steps: int | None = None
     keep_days: int | None = None
 
 
-def _keep_days(row: AssistantPreferences | None, settings: Settings) -> Preference:
-    mine = row.keep_days if row else None
+def _preference(mine: int | None, default: int, low: int, high: int) -> Preference:
     return Preference(
-        value=settings.assistant_keep_days if mine is None else mine,
-        default=settings.assistant_keep_days,
-        min=MIN_KEEP_DAYS,
-        max=MAX_KEEP_DAYS,
-        overridden=mine is not None,
+        value=default if mine is None else mine, default=default, min=low, max=high, overridden=mine is not None
     )
+
+
+def _out(row: AssistantPreferences | None, settings: Settings) -> PreferencesOut:
+    return PreferencesOut(
+        max_tokens=_preference(row.max_tokens if row else None, settings.assistant_max_tokens, *TOKENS_RANGE),
+        max_steps=_preference(row.max_steps if row else None, settings.assistant_max_steps, *STEPS_RANGE),
+        keep_days=_preference(
+            row.keep_days if row else None, settings.assistant_keep_days, MIN_KEEP_DAYS, MAX_KEEP_DAYS
+        ),
+    )
+
+
+async def turn_limits(session: AsyncSession, user_id: uuid.UUID, settings: Settings) -> tuple[int, int]:
+    """``(max_tokens, max_steps)`` a person's turn uses: their own, else the install's."""
+    row = await session.get(AssistantPreferences, user_id)
+    out = _out(row, settings)
+    return out.max_tokens.value, out.max_steps.value
 
 
 async def get_preferences(session: AsyncSession, principal: Principal, settings: Settings) -> PreferencesOut:
     """The person's preferences; the install's defaults until they change one."""
-    return PreferencesOut(keep_days=_keep_days(await session.get(AssistantPreferences, principal.user_id), settings))
+    return _out(await session.get(AssistantPreferences, principal.user_id), settings)
 
 
 async def set_preferences(
     session: AsyncSession, principal: Principal, settings: Settings, change: PreferencesIn
 ) -> PreferencesOut:
-    """Save the person's preferences; ``keep_days`` is ``-1`` or 7 to 3,650 days, null for the install default."""
+    """Save the person's preferences; a number in its range sets, null goes back to the install default.
+
+    A value out of its range is ``ValidationFailed`` and nothing is saved. ``keep_days`` is also ``-1`` for ever.
+    """
+    values = {key: getattr(change, key) for key in change.model_fields_set}
+    for key, low, high in (("max_tokens", *TOKENS_RANGE), ("max_steps", *STEPS_RANGE)):
+        if values.get(key) is not None and not low <= values[key] <= high:
+            raise ValidationFailed(f"{key} is {low} to {high}.")
+    days = values.get("keep_days")
+    if days is not None and days != FOREVER and not MIN_KEEP_DAYS <= days <= MAX_KEEP_DAYS:
+        raise ValidationFailed(f"keep_days is {FOREVER} (for ever) or {MIN_KEEP_DAYS} to {MAX_KEEP_DAYS} days.")
     row = await session.get(AssistantPreferences, principal.user_id)
-    if "keep_days" in change.model_fields_set:
-        days = change.keep_days
-        if days is not None and days != FOREVER and not MIN_KEEP_DAYS <= days <= MAX_KEEP_DAYS:
-            raise ValidationFailed(f"keep_days is {FOREVER} (for ever) or {MIN_KEEP_DAYS} to {MAX_KEEP_DAYS} days.")
-        if row is None:
-            row = AssistantPreferences(user_id=principal.user_id)
-            session.add(row)
-        row.keep_days = days
-    return PreferencesOut(keep_days=_keep_days(row, settings))
+    if values and row is None:
+        row = AssistantPreferences(user_id=principal.user_id)
+        session.add(row)
+    for key, value in values.items():
+        setattr(row, key, value)
+    return _out(row, settings)
 
 
 async def delete_expired(session: AsyncSession, settings: Settings) -> int:

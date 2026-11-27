@@ -4,20 +4,44 @@
  * the install default, whether it is overridden, and a way back to the default.
  */
 
+import {
+	Input,
+	Label,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@invana/forms";
 import { Badge, Button, SectionHeader, SegmentedControl } from "@invana/ui";
+import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	FOREVER,
 	keepLabel,
+	type PreferenceKey,
 	useAssistantPreferences,
-	useSetKeepDays,
+	useSetPreference,
 } from "@/assistant/preferences";
+import {
+	JOBS,
+	type Job,
+	type LlmChoice,
+	useLlmDefaults,
+	useSetLlmDefault,
+} from "@/connections/queries";
+import { useSettingsRoute } from "./route";
 
 const PRESETS = [7, 30, 90, 365, FOREVER];
 
 export function AssistantSection() {
 	const prefs = useAssistantPreferences();
-	const save = useSetKeepDays();
+	const set = useSetPreference();
+	const settings = useSettingsRoute();
+	const save = {
+		...set,
+		mutate: (value: number | null) => set.mutate({ key: "keep_days", value }),
+	};
 	const keep = prefs.data?.keep_days;
 
 	const days = keep ? [...new Set([...PRESETS, keep.value])] : PRESETS;
@@ -29,10 +53,32 @@ export function AssistantSection() {
 			<p className="text-muted-foreground">
 				How the assistant works for you. Only you can read your conversations.
 			</p>
+			<Button variant="link" onClick={() => settings.go("conversations")}>
+				Open Conversations
+			</Button>
 			{prefs.isPending && <Loading />}
 			{prefs.isError && (
 				<ErrorAlert error={prefs.error} onRetry={() => void prefs.refetch()} />
 			)}
+			{prefs.data && (
+				<>
+					<NumberRow
+						name="max_tokens"
+						title="Longest answer"
+						unit="tokens"
+						about="The most the assistant writes in one step."
+						preference={prefs.data.max_tokens}
+					/>
+					<NumberRow
+						name="max_steps"
+						title="Most tool calls in a turn"
+						unit="calls"
+						about="After this many calls the assistant answers with what it has."
+						preference={prefs.data.max_steps}
+					/>
+				</>
+			)}
+			<DefaultLlms />
 			{keep && (
 				<section className="space-y-2 border border-border p-4">
 					<div className="flex items-center gap-2">
@@ -72,5 +118,147 @@ export function AssistantSection() {
 				</section>
 			)}
 		</div>
+	);
+}
+
+type Preference = {
+	value: number;
+	default: number;
+	min: number;
+	max: number;
+	overridden: boolean;
+};
+
+/** One number preference: the value, the install default and range beside it, Reset and Save. */
+function NumberRow({
+	name,
+	title,
+	unit,
+	about,
+	preference,
+}: {
+	name: PreferenceKey;
+	title: string;
+	unit: string;
+	about: string;
+	preference: Preference;
+}) {
+	const save = useSetPreference();
+	const [draft, setDraft] = useState(String(preference.value));
+	const number = Number(draft);
+	const valid =
+		draft.trim() !== "" &&
+		Number.isInteger(number) &&
+		number >= preference.min &&
+		number <= preference.max;
+
+	return (
+		<section className="space-y-2 border border-border p-4">
+			<div className="flex items-center gap-2">
+				<strong>{title}</strong>
+				<Badge variant="soft" tone={preference.overridden ? "info" : "muted"}>
+					{preference.overridden ? "Overridden" : "Default"}
+				</Badge>
+				<span className="flex-1" />
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={!preference.overridden || save.isPending}
+					onClick={() =>
+						save.mutate(
+							{ key: name, value: null },
+							{ onSuccess: (d) => setDraft(String(d[name].value)) },
+						)
+					}
+				>
+					Reset {title}
+				</Button>
+			</div>
+			<div className="flex items-center gap-2">
+				<Input
+					aria-label={title}
+					className="w-32"
+					inputMode="numeric"
+					value={draft}
+					onChange={(e) => setDraft(e.target.value)}
+				/>
+				<span className="text-muted-foreground">
+					{unit} · default {preference.default} · {preference.min} to{" "}
+					{preference.max}
+				</span>
+				<Button
+					size="sm"
+					disabled={!valid || number === preference.value || save.isPending}
+					onClick={() => save.mutate({ key: name, value: number })}
+				>
+					Save {title}
+				</Button>
+			</div>
+			<p className="text-muted-foreground">{about}</p>
+			{save.isError && (
+				<ErrorAlert error={save.error} title="That did not save" />
+			)}
+		</section>
+	);
+}
+
+const NONE = "none";
+
+function choiceKey(choice: LlmChoice): string {
+	return `${choice.connection_id}/${choice.llm}`;
+}
+
+/** The person's default LLM for each job, picked from the LLMs in use; the engine refuses one the assistant cannot use. */
+function DefaultLlms() {
+	const defaults = useLlmDefaults();
+	const set = useSetLlmDefault();
+	const data = defaults.data;
+	return (
+		<section className="space-y-2 border border-border p-4">
+			<strong>Default LLM</strong>
+			<p className="text-muted-foreground">
+				The LLM each job uses unless a World or an agent picks its own.
+			</p>
+			{(defaults.error || set.error) && (
+				<ErrorAlert
+					error={defaults.error ?? set.error}
+					title="That did not save"
+				/>
+			)}
+			{data &&
+				(Object.keys(JOBS) as Job[]).map((job) => {
+					const picked = data.defaults[job];
+					return (
+						<div key={job} className="flex items-center gap-3">
+							<Label htmlFor={`default-${job}`} className="w-48">
+								{JOBS[job]}
+							</Label>
+							<Select
+								value={picked ? choiceKey(picked) : NONE}
+								disabled={set.isPending}
+								onValueChange={(value) =>
+									set.mutate({
+										job,
+										choice:
+											data.choices.find((c) => choiceKey(c) === value) ?? null,
+									})
+								}
+							>
+								<SelectTrigger id={`default-${job}`} className="w-80">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={NONE}>None</SelectItem>
+									{data.choices.map((c) => (
+										<SelectItem key={choiceKey(c)} value={choiceKey(c)}>
+											{c.llm} · {c.connection}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+					);
+				})}
+		</section>
 	);
 }

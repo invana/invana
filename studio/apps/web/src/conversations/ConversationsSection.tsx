@@ -67,16 +67,20 @@ export function ConversationsSection() {
 		failed: false,
 		page: 0,
 	});
-	const [open, setOpen] = useState<Record<string, boolean>>({});
+	const settings = useSettingsRoute();
+	// `?settings=conversations/<id>/t<turn>.<step>`: a call opened from Tool calls.
+	const [run, call] = settings.path;
+	const [open, setOpen] = useState<Record<string, boolean>>(
+		run ? { [run]: true } : {},
+	);
 	const [mode, setMode] = useState<Mode>("all");
 	const [folds, setFolds] = useState<Record<string, ExpandedKeys>>({});
 	const [picked, setPicked] = useState<{ id: string; key: string } | null>(
-		null,
+		run && call ? { id: run, key: call } : null,
 	);
 	const [confirming, setConfirming] = useState<string | null>(null);
 	const list = useConversations(filters);
 	const prefs = useAssistantPreferences();
-	const settings = useSettingsRoute();
 	const remove = useDeleteConversation();
 	const set = (patch: Partial<ConversationFilters>) =>
 		setFilters((f) => ({ ...f, page: 0, ...patch }));

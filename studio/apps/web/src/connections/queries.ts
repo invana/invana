@@ -26,6 +26,13 @@ export type SignInStart = components["schemas"]["StartOut"];
 export type SignInState = components["schemas"]["PendingOut"];
 export type LlmInfo = components["schemas"]["LlmOut"];
 export type Job = components["schemas"]["Job"];
+
+/** The jobs an LLM can be the default for, by their label. */
+export const JOBS: Record<Job, string> = {
+	assistant: "Assistant",
+	draft_models: "Drafting models",
+	explain_queries: "Explaining queries",
+};
 export type LlmDefaults = components["schemas"]["DefaultsOut"];
 export type LlmChoice = components["schemas"]["DefaultOut"];
 export type Generated = components["schemas"]["Generated"];
@@ -451,7 +458,7 @@ export function useGenerate(id: string) {
 	});
 }
 
-/** The default LLM for each job, and every LLM in use to pick from. */
+/** The caller's default LLM for each job, and every LLM in use to pick from. */
 export function useLlmDefaults() {
 	return useQuery({
 		queryKey: ["llm-defaults"],
@@ -459,7 +466,7 @@ export function useLlmDefaults() {
 	});
 }
 
-/** Set or clear the default LLM for a job (admins only). */
+/** Set or clear the caller's default LLM for a job. */
 export function useSetLlmDefault() {
 	const queries = useQueryClient();
 	return useMutation({

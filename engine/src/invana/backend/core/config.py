@@ -42,6 +42,9 @@ class LogFormat(StrEnum):
     JSON = "json"
 
 
+MIN_ACCESS_EVENTS_KEEP_DAYS = 30
+
+
 class Settings(BaseSettings):
     """Every setting Invana reads, with its default.
 
@@ -83,9 +86,14 @@ class Settings(BaseSettings):
     assistant_keep_days: int = Field(
         default=90, ge=-1, le=3_650
     )  # days a session is kept after its last turn; -1 for ever
+    access_events_keep_days: int = Field(default=365, ge=-1, le=36_500)  # days an access event is kept; -1 for ever
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if 0 <= self.access_events_keep_days < MIN_ACCESS_EVENTS_KEEP_DAYS:
+            raise ValueError(
+                f"INVANA_ACCESS_EVENTS_KEEP_DAYS is -1 (for ever) or {MIN_ACCESS_EVENTS_KEEP_DAYS} or more"
+            )
         if not self.database_url.startswith("postgresql+asyncpg://"):
             raise ValueError("INVANA_DATABASE_URL must be a postgresql+asyncpg:// URL")
         if self.env is Environment.PRODUCTION and make_url(self.database_url).password == DEV_DATABASE_PASSWORD:

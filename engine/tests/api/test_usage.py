@@ -77,8 +77,8 @@ def test_every_call_is_counted_by_the_engine_and_only_admins_see_how_a_connectio
     by_analyst = [
         client.get(f"{url}/usage", headers=analyst),
         client.get(f"{url}/board", params={"tab": "usage"}, headers=analyst),
-        client.get("/api/connections/usage", headers=analyst),
     ]
+    own = client.get("/api/connections/usage", headers=analyst)
     client.get(f"{url}/stats", headers=analyst)
     overview = client.get(f"{url}/board", headers=analyst).json()
 
@@ -91,7 +91,8 @@ def test_every_call_is_counted_by_the_engine_and_only_admins_see_how_a_connectio
     assert (usage["tokens_in"], usage["by_dataset"], usage["by_llm"]) == (None, None, None)
     assert (listed["calls"], listed["refused"], listed["failed"]) == (3, 0, 0)
     assert [(c["calls"], c["top_person"]) for c in listed["connections"]] == [(3, "grace")]
-    assert [r.status_code for r in by_analyst] == [403, 403, 403]
+    assert [r.status_code for r in by_analyst] == [403, 403]
+    assert own.status_code == 200 and own.json()["calls"] == 0  # a person's figures count their own calls
     assert [p["title"] for row in overview["rows"] for p in row["panels"]] == ["What it holds"]  # no use for analysts
 
 
