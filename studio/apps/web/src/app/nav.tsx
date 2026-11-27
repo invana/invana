@@ -4,26 +4,16 @@
  * | Part | Shows |
  * |---|---|
  * | views | Home, the one view it has |
- * | foot | Settings; the account is added by the shell |
+ * | foot | the account, added by the shell; its menu holds Settings |
  *
- * It gives Home the same rail, fold (⌘B) and Settings as Explore and Model.
+ * It gives Home the same rail and fold (⌘B) as Explore and Model.
  */
 import type { NavVerticalProps } from "@invana/ui";
-import { House, Settings } from "lucide-react";
-import { useSettingsRoute } from "@/settings/route";
+import { House } from "lucide-react";
 
 export function useHomeNavVertical(): NavVerticalProps {
-	const settings = useSettingsRoute();
 	return {
 		activeKey: "home",
 		groups: [{ items: [{ key: "home", name: "Home", icon: House }] }],
-		bottomNavItems: [
-			{
-				key: "settings",
-				name: "Settings",
-				icon: Settings,
-				onClick: () => settings.go("appearance"),
-			},
-		],
 	};
 }

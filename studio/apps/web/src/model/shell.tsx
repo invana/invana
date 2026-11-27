@@ -4,7 +4,7 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) and Settings at its foot |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) at its foot |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds; each group's header counts the rows under it |
  * | `groupCounts` | a tree's `groupMeta` | the rows under each group, worded with `count` |
  *
@@ -39,7 +39,6 @@ import {
 	ListTree,
 	Lock,
 	Network,
-	Settings,
 	Share2,
 	ShieldCheck,
 	Table2,
@@ -51,7 +50,6 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { count } from "@/app/PageTitle";
 import { useLoadCounts } from "@/graphdata/queries";
-import { useSettingsRoute } from "@/settings/route";
 import { drawnVersion, hueOf } from "./board";
 import { KIND } from "./Drift";
 import { modelPaths } from "./paths";
@@ -100,7 +98,6 @@ export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
-	const settings = useSettingsRoute();
 	const info = useGraph(graph).data;
 	const go = (to: string) => () => navigate(to);
 	const later = { disabled: true, count: "Later" };
@@ -189,12 +186,6 @@ export function useModelNavVertical(): NavVerticalProps {
 		bottomNavItems: [
 			{ key: "agents", name: "Agents", icon: Bot, ...later },
 			{ key: "access", name: "Access", icon: Lock, ...later },
-			{
-				key: "settings",
-				name: "Settings",
-				icon: Settings,
-				onClick: () => settings.go("appearance"),
-			},
 		],
 	};
 }
