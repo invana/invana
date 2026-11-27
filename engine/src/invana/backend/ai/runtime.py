@@ -216,6 +216,12 @@ async def _stopped(ctx: Context, turn_id: uuid.UUID) -> bool:
         return await session.scalar(select(Turn.state).where(Turn.id == turn_id)) is TurnState.STOPPED
 
 
+async def _progress(ctx: Context, begun: Begun, calls: list[dict[str, Any]], rounds: list[dict[str, Any]]) -> None:
+    """Save the calls and rounds so far, so a trace opened while the turn runs shows what has happened."""
+    async with ctx.database.session() as session:
+        await session.execute(update(Turn).where(Turn.id == begun.turn_id).values(tools=calls, rounds=rounds))
+
+
 async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -> None:
     """Save what the turn did; its state only while it runs, so a stop is never overwritten."""
     async with ctx.database.session() as session:
@@ -258,6 +264,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
             thinking = time.perf_counter()
             answer = await _converse(begun.provider, begun.llm, messages, specs, max_tokens)
             rounds.append(_thought(begun, started, thinking, round_, answer))
+            await _progress(ctx, begun, calls, rounds)
             tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
             if not answer.tool_calls:
                 break
@@ -274,6 +281,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
                 since = begun.offset_ms + (began - started) * 1000
                 entry = _step(call, answer, outcome, text, began, since, round_, result, begun.database)
                 calls.append(entry)
+                await _progress(ctx, begun, calls, rounds)
                 yield Event(event="step", data=entry)
                 messages.append(Message(role="tool", tool_call_id=call.id, text=text))
             answer = None

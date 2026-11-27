@@ -43,6 +43,8 @@ export interface PlacedCall {
 	startMs: number;
 	/** 1-based position among every call of the conversation. */
 	position: number;
+	/** The blocks of its turn, for the proposals it made. */
+	blocks: Record<string, unknown>[];
 }
 
 export interface Trace {
@@ -129,6 +131,7 @@ export function traceOf(detail: SessionDetail): Trace {
 				index: i,
 				startMs,
 				position,
+				blocks: turn.blocks as Record<string, unknown>[],
 			});
 			order.push(key);
 			spanMs = Math.max(spanMs, startMs + call.took_ms);

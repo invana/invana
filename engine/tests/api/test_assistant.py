@@ -22,7 +22,7 @@ from invana.backend.access.roles import Role
 from invana.backend.ai.preferences import AssistantPreferences, delete_expired
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
-from invana.backend.ai.sessions import Session, Turn, TurnState
+from invana.backend.ai.sessions import Session, Turn, TurnState, fail_stale_turns
 from invana.backend.ai.tools import ToolRun, run_tool
 from invana.backend.graphs.graphs import Graph
 from tests.conftest import Account
@@ -363,6 +363,35 @@ def test_the_sweep_deletes_a_session_past_its_owners_keep_days_and_leaves_the_re
     result = client.portal.call(seed_and_sweep)
 
     assert result == {"gone": 1, "old": False, "recent": True, "running": True, "waiting": True, "graces": True}
+
+
+def test_a_turn_an_engine_left_running_is_failed_after_a_while_and_a_recent_one_is_left(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _setup(client, add_user, default=False)
+    state = client.app.state
+    now = datetime.now(UTC)
+
+    async def seed_and_sweep() -> tuple[int, dict[str, str]]:
+        async with state.database.session() as session:
+            ada = await session.scalar(select(User).where(User.username == "ada"))
+            graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            for title, age in (("stuck", timedelta(hours=2)), ("fresh", timedelta(minutes=1))):
+                row = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title=title)
+                session.add(row)
+                await session.flush()
+                session.add(Turn(session_id=row.id, n=1, question=title, state=TurnState.RUNNING, created_at=now - age))
+        async with state.database.session() as session:
+            failed = await fail_stale_turns(session)
+        async with state.database.session() as session:
+            rows = (
+                await session.execute(select(Session.title, Turn.state).join(Turn, Turn.session_id == Session.id))
+            ).all()
+        return failed, {title: turn_state.value for title, turn_state in rows}
+
+    failed, states = client.portal.call(seed_and_sweep)
+
+    assert failed >= 1 and states["stuck"] == "failed" and states["fresh"] == "running"
 
 
 def test_a_person_who_keeps_them_for_ever_loses_nothing_to_the_sweep(

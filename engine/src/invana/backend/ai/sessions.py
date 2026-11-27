@@ -28,7 +28,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, UniqueConstraint, func, select
+from sqlalchemy import Enum, ForeignKey, UniqueConstraint, func, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -40,7 +40,7 @@ from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.access import Job, in_use, list_defaults
 from invana.backend.connectors.sources.llm.base import Llm, LlmProvider
-from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps
+from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, ValidationFailed
 from invana.backend.graphs.graphs import Graph
 
@@ -447,6 +447,24 @@ async def own_session(session: AsyncSession, graph: Graph, principal: Principal,
     if row is None or row.graph_id != graph.id or row.user_id != principal.user_id:
         raise NotFound(f"No session {session_id} in {graph.name}.")
     return row
+
+
+STALE_TURN = timedelta(minutes=15)
+
+
+async def fail_stale_turns(session: AsyncSession) -> int:
+    """Mark every turn still ``running`` after ``STALE_TURN`` as ``failed``, and say how many.
+
+    A turn the engine was running when it stopped is never settled; without this its session says
+    ``running`` for ever and refuses a new question. A turn younger than ``STALE_TURN`` may belong to
+    another engine, so it is left.
+    """
+    result = await session.execute(
+        update(Turn)
+        .where(Turn.state == TurnState.RUNNING, Turn.created_at < utcnow() - STALE_TURN)
+        .values(state=TurnState.FAILED)
+    )
+    return int(result.rowcount or 0)
 
 
 def _ended(turn: Turn) -> datetime:

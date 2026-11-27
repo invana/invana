@@ -26,6 +26,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useSearchParams } from "react-router";
 import {
 	answer,
 	block,
@@ -186,6 +187,7 @@ export function AssistantProvider({
 	const [applied, setApplied] = useState<Set<string>>(new Set());
 	const abort = useRef<AbortController | null>(null);
 	const start = useStartSession(graph ?? "");
+	const [params, setParams] = useSearchParams();
 
 	const setOpen = useCallback((next: boolean) => {
 		setOpenState(next);
@@ -229,6 +231,17 @@ export function AssistantProvider({
 		setLive(null);
 		setApplied(new Set());
 	}, []);
+
+	// `?assistant=<session>` goes back into that conversation: Settings › Conversations links to it.
+	useEffect(() => {
+		const id = params.get("assistant");
+		if (!graph || !id) return;
+		openSession(id);
+		setOpen(true);
+		const rest = new URLSearchParams(params);
+		rest.delete("assistant");
+		setParams(rest, { replace: true });
+	}, [graph, params, setParams, openSession, setOpen]);
 
 	const showHistory = useCallback(() => setView("history"), []);
 

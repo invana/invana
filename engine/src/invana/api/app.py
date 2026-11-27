@@ -40,6 +40,7 @@ from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder
 from invana.backend.ai.preferences import delete_expired
+from invana.backend.ai.sessions import fail_stale_turns
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.storage import ensure_default_storage
 from invana.backend.core.config import Environment, Settings, get_settings
@@ -68,11 +69,14 @@ SWEEP_EVERY_SECONDS = 24 * 3600
 
 
 async def _sweep_sessions(database: Database, settings: Settings) -> None:
-    """Delete the assistant sessions past their person's ``keep_days``; once at start, then every day."""
+    """Settle turns an engine left running, then delete sessions past ``keep_days``; at start, then daily."""
     while True:
         try:
             async with database.session() as session:
+                failed = await fail_stale_turns(session)
                 gone = await delete_expired(session, settings)
+            if failed:
+                log.warning("turns_interrupted", turns=failed)
             if gone:
                 log.info("sessions_expired", sessions=gone)
         except (SQLAlchemyError, OSError) as error:

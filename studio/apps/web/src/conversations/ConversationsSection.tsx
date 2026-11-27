@@ -29,10 +29,12 @@ import {
 } from "@invana/ui";
 import { ChevronDown, ChevronRight, MessageSquare, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { ago } from "@/app/ago";
 import { ErrorAlert, Loading } from "@/app/states";
 import { keptLine, useAssistantPreferences } from "@/assistant/preferences";
-import { useAssistantSession } from "@/assistant/queries";
+import { stopTurn, useAssistantSession } from "@/assistant/queries";
+import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
 import { CallSheet } from "./CallSheet";
 import { count, tokens, took } from "./format";
@@ -406,7 +408,14 @@ function TracePanel({
 	picked,
 	pick,
 }: Parameters<typeof Row>[0]) {
-	const detail = useAssistantSession(s.graph, s.id);
+	const navigate = useNavigate();
+	const goOn = () =>
+		navigate(`${modelPaths.global(s.graph)}?assistant=${s.id}`);
+	const detail = useAssistantSession(
+		s.graph,
+		s.id,
+		s.state === "running" ? 2000 : false,
+	);
 	const trace = useMemo(
 		() => (detail.data ? traceOf(detail.data) : null),
 		[detail.data],
@@ -431,33 +440,61 @@ function TracePanel({
 				: true);
 	return (
 		<div className="ml-8 border-l border-border">
-			<Legend className="px-3 py-2">
-				<LegendItem
-					kind="box"
-					color="var(--color-info)"
-					label="Thinking: the LLM working out what to do"
-				/>
-				<LegendItem
-					kind="box"
-					color="var(--color-success)"
-					label="Tool call: a tool running"
-				/>
-				<LegendItem
-					kind="box"
-					color="var(--color-destructive)"
-					label="Failed or refused"
-				/>
-				<LegendItem
-					kind="outline"
-					color="var(--color-warning)"
-					label="Approval: you deciding on a step"
-				/>
-				<LegendItem
-					kind="box"
-					color="color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)"
-					label="Idle: nothing happening"
-				/>
-			</Legend>
+			{s.state === "running" && (
+				<div className="flex items-center gap-2 border-b border-border px-3 py-2">
+					<Badge variant="soft" tone="success">
+						Live
+					</Badge>
+					<span className="flex-1 text-muted-foreground">
+						Rows appear as the assistant thinks and its calls return.
+					</span>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={() => {
+							const last = detail.data?.turns.at(-1);
+							if (last)
+								void stopTurn(s.graph, s.id, last.n)
+									.catch(() => undefined)
+									.then(() => detail.refetch());
+						}}
+					>
+						Stop
+					</Button>
+				</div>
+			)}
+			<div className="flex items-start gap-2">
+				<Legend className="flex-1 px-3 py-2">
+					<LegendItem
+						kind="box"
+						color="var(--color-info)"
+						label="Thinking: the LLM working out what to do"
+					/>
+					<LegendItem
+						kind="box"
+						color="var(--color-success)"
+						label="Tool call: a tool running"
+					/>
+					<LegendItem
+						kind="box"
+						color="var(--color-destructive)"
+						label="Failed or refused"
+					/>
+					<LegendItem
+						kind="outline"
+						color="var(--color-warning)"
+						label="Approval: you deciding on a step"
+					/>
+					<LegendItem
+						kind="box"
+						color="color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)"
+						label="Idle: nothing happening"
+					/>
+				</Legend>
+				<Button size="sm" variant="outline" className="m-2" onClick={goOn}>
+					Continue in assistant
+				</Button>
+			</div>
 			<Gantt
 				rows={trace.rows}
 				spanMs={Math.max(trace.spanMs, 1)}
@@ -475,10 +512,12 @@ function TracePanel({
 			</span>
 			<CallSheet
 				trace={trace}
+				where={{ graph: s.graph, llm: s.llm, connection: s.connection }}
 				selected={picked}
 				title={s.title}
 				onSelect={pick}
 				onClose={() => pick(null)}
+				onContinue={goOn}
 			/>
 		</div>
 	);

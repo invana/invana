@@ -145,10 +145,16 @@ export function useAssistantSessions(graph: string, enabled = true) {
 }
 
 /** One of the person's sessions, with its turns. */
-export function useAssistantSession(graph: string, id: string | null) {
+export function useAssistantSession(
+	graph: string,
+	id: string | null,
+	/** Read it again this often (ms) while a turn runs. */
+	refetchMs: number | false = false,
+) {
 	return useQuery({
 		queryKey: assistantKeys.session(graph, id ?? ""),
 		enabled: id !== null,
+		refetchInterval: refetchMs,
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/assistant/sessions/{session_id}", {

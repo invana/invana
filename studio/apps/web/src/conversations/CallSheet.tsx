@@ -17,7 +17,7 @@ import {
 } from "@invana/ui";
 import { ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import { useState } from "react";
-import type { ToolCall } from "@/assistant/queries";
+import { type ToolCall, useProposals } from "@/assistant/queries";
 import { count, took } from "./format";
 import { callStatus, type PlacedCall, type Trace } from "./trace";
 
@@ -46,8 +46,35 @@ function what(call: ToolCall) {
 	};
 }
 
-function groupsOf(placed: PlacedCall, total: number): ToolCallGroup[] {
+interface Where {
+	graph: string;
+	llm: string;
+	connection: string | null;
+}
+
+/** What the person decided on a proposal so far: `2 open · 1 accepted`. */
+function stepsLine(states: string[]): string {
+	const counts = new Map<string, number>();
+	for (const s of states) counts.set(s, (counts.get(s) ?? 0) + 1);
+	return [...counts].map(([s, n]) => `${n} ${s}`).join(" · ");
+}
+
+function groupsOf(
+	placed: PlacedCall,
+	trace: Trace,
+	where: Where,
+	proposals: { summary: string; states: string[] }[],
+): ToolCallGroup[] {
 	const { call } = placed;
+	const total = trace.order.length;
+	const at = trace.order.indexOf(`t${placed.turn}.${placed.index + 1}`);
+	const near = (d: number) => {
+		const key = trace.order[at + d];
+		const c = key ? trace.calls.get(key) : undefined;
+		return c ? `${c.call.name} · ${c.call.summary ?? ""}`.trim() : undefined;
+	};
+	const before = near(-1);
+	const after = near(1);
 	return [
 		{
 			title: "In the conversation",
@@ -57,8 +84,17 @@ function groupsOf(placed: PlacedCall, total: number): ToolCallGroup[] {
 					label: "Position",
 					value: `Call ${placed.position} of ${total} · starts +${took(placed.startMs)} into the conversation`,
 				},
+				...(before ? [{ label: "Before", value: before }] : []),
+				...(after ? [{ label: "After", value: after }] : []),
 			],
 		},
+		...proposals.map((p) => ({
+			title: "The proposal",
+			facts: [
+				{ label: "Proposal", value: p.summary },
+				{ label: "Steps", value: stepsLine(p.states) },
+			],
+		})),
 		{
 			title: "The call",
 			facts: [
@@ -68,6 +104,12 @@ function groupsOf(placed: PlacedCall, total: number): ToolCallGroup[] {
 				{
 					label: "Tool",
 					value: `${call.name} · ${call.writes ? "proposes" : "reads"}`,
+				},
+				{
+					label: "LLM",
+					value: where.connection
+						? `${where.connection} · ${where.llm}`
+						: where.llm,
 				},
 				...(call.tokens_in !== undefined
 					? [
@@ -133,21 +175,41 @@ function recordsOf(call: ToolCall, showAll: boolean, more: () => void) {
 
 export function CallSheet({
 	trace,
+	where,
 	selected,
 	title,
 	onSelect,
 	onClose,
+	onContinue,
 }: {
 	trace: Trace;
+	/** The conversation's Graph and LLM. */
+	where: Where;
 	selected: string | null;
 	/** The conversation's title, for the sheet's screen-reader name. */
 	title: string;
 	onSelect: (key: string) => void;
 	onClose: () => void;
+	/** Back into the conversation, in the assistant. */
+	onContinue: () => void;
 }) {
 	const placed = selected ? trace.calls.get(selected) : undefined;
 	const [all, setAll] = useState<string | null>(null);
+	const ids = (placed?.call.writes ? placed.blocks : [])
+		.filter((b) => b.kind === "proposal")
+		.map((b) => String(b.id));
+	const found = useProposals(where.graph, ids);
 	if (!selected || !placed) return null;
+	const proposals = found.flatMap((q, i) =>
+		q.data
+			? [{ summary: q.data.summary, states: q.data.steps.map((s) => s.state) }]
+			: [
+					{
+						summary: `Proposal ${ids[i]?.slice(0, 8)}`,
+						states: [] as string[],
+					},
+				],
+	);
 	const at = trace.order.indexOf(selected);
 	const step = (d: number) => {
 		const next = trace.order[at + d];
@@ -172,9 +234,19 @@ export function CallSheet({
 					}
 					subtitle={`${title} · turn ${placed.turn}`}
 					what={what(call)}
-					groups={groupsOf(placed, trace.order.length)}
+					groups={groupsOf(placed, trace, where, proposals)}
 					records={recordsOf(call, all === selected, () => setAll(selected))}
 					notice={NOTICE}
+					footer={
+						<>
+							<Button variant="outline" size="sm" onClick={onContinue}>
+								Continue in assistant
+							</Button>
+							<Button variant="ghost" size="sm" onClick={onClose}>
+								Show in trace
+							</Button>
+						</>
+					}
 					actions={
 						<>
 							<Button

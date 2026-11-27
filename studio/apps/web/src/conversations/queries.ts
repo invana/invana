@@ -3,7 +3,7 @@
  * deleting one. A conversation's trace is read with `useAssistantSession`.
  */
 
-import { problemMessage } from "@invana-studio/api-client";
+import { type components, problemMessage } from "@invana-studio/api-client";
 import {
 	keepPreviousData,
 	useMutation,
@@ -30,9 +30,14 @@ export const conversationKeys = {
 
 /** One page of the person's conversations, filtered and counted by the engine. */
 export function useConversations(f: ConversationFilters) {
-	return useQuery({
+	return useQuery<components["schemas"]["SessionPage"]>({
 		queryKey: conversationKeys.list(f),
 		placeholderData: keepPreviousData,
+		// A running turn changes what the list says: read it again while one runs.
+		refetchInterval: (query) =>
+			query.state.data?.sessions.some((s) => s.state === "running")
+				? 3000
+				: false,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/assistant/sessions", {
 				params: {
