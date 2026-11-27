@@ -25,7 +25,7 @@ export function PageTitle({
 	return (
 		<div className="flex items-start justify-between gap-3">
 			<div className="min-w-0">
-				<h1 className="text-heading truncate">{title}</h1>
+				<h1 className="truncate text-[22px] font-semibold">{title}</h1>
 				{lead != null && lead !== "" && (
 					<p className="text-muted-foreground">{lead}</p>
 				)}
