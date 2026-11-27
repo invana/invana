@@ -146,8 +146,16 @@ function useProduct() {
 			? "explore"
 			: "";
 	const options = [
-		{ value: "explore", label: "Explore" },
-		{ value: "model", label: "Model" },
+		{
+			value: "explore",
+			label: "Explore",
+			description: "Query and see the graph on boards",
+		},
+		{
+			value: "model",
+			label: "Model",
+			description: "Shape the ontology: models, links, rules",
+		},
 	];
 	return {
 		current,
