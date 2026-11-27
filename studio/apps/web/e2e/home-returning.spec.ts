@@ -1,7 +1,7 @@
 /**
  * Home for a returning user and the places behind it: the Studio puts the page's
  * place 2 s after a move, Home's Continue card names it and goes back to it, a
- * bare `/g/:graph` opens it, a board that was opened is under Recent boards,
+ * bare `/g/:graph` opens it, a board that was opened is under Recent boards, Your Graphs has Recent and All tabs,
  * Home shows only what `GET /api/me/home` returns, and a user with no place sees
  * the first-login layout. The board the spec makes is removed afterwards and the
  * admin's place is put back in Explore.
@@ -160,7 +160,7 @@ test("an opened board is under Recent boards and Home shows only what the engine
 		await expect(boards.getByRole("link")).toHaveCount(home.boards.length);
 		expect(home.boards.map((b) => b.id)).toContain(board.id);
 
-		const graphs = section(page, "Recent Graphs");
+		const graphs = section(page, "Your Graphs");
 		await expect(graphs.getByRole("link")).toHaveCount(home.graphs.length);
 		for (const g of home.graphs)
 			await expect(graphs.getByText(g.name, { exact: true })).toBeVisible();
@@ -182,13 +182,38 @@ test("a user with no place sees the first-login Home, not the returning one", as
 	await page.goto("/");
 	await expect(page.getByRole("heading", { name: /^Welcome, / })).toBeVisible();
 	await expect(page.getByText("Continue where you left off")).toHaveCount(0);
-	await expect(
-		page.getByRole("heading", { name: "Recent boards" }),
-	).toHaveCount(0);
 	await expect(page.getByRole("heading", { name: "Open drafts" })).toHaveCount(
 		0,
 	);
 	await expect(
-		page.getByRole("heading", { name: "Recent", exact: true }),
+		page.getByRole("heading", { name: "Your Graphs" }),
 	).toBeVisible();
+	await expect(
+		page.getByText("The boards you open will be here."),
+	).toBeVisible();
+});
+
+test("Your Graphs: Recent is the default, All lists every Graph, the filter reads All by name", async ({
+	page,
+}) => {
+	const all: { name: string }[] = await (await admin.get("/api/graphs")).json();
+	await signIn(page, E2E_ADMIN);
+	await page.goto("/");
+	const graphs = section(page, "Your Graphs");
+	await expect(graphs.getByRole("tab", { name: "Recent" })).toHaveAttribute(
+		"data-state",
+		"active",
+	);
+	await graphs.getByRole("tab", { name: "All" }).click();
+	for (const g of all)
+		await expect(graphs.getByText(g.name, { exact: true })).toBeVisible();
+
+	// Negative: a name nothing has shows the message, not an empty list.
+	await graphs.getByRole("tab", { name: "Recent" }).click();
+	await graphs.getByLabel("Find a Graph").fill("no-such-graph-zz");
+	await expect(graphs.getByText(/No Graph is named like/)).toBeVisible();
+	await expect(graphs.getByRole("tab", { name: "All" })).toHaveAttribute(
+		"data-state",
+		"active",
+	);
 });

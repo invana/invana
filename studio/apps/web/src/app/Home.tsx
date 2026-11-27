@@ -1,27 +1,21 @@
 /**
  * Home: where a signed-in user starts. Everything on it is `GET /api/me/home`
- * or the Graphs list; Studio formats it and counts nothing.
+ * or the Graphs list; Studio formats it and counts nothing. The design and its
+ * rules are in `docs/docs/architecture/studio.md` › Home.
  *
- * | Who | Left | Right |
- * |---|---|---|
- * | first login (`returning` false) | the start rows, then every Graph under Recent | the Setup card |
- * | a returning user | Continue (the one primary action), the start rows, Recent Graphs (each opening in its place, with its reachability), Recent boards | Open drafts, What changed since you left, the Setup card |
+ * | Column | Shows |
+ * |---|---|
+ * | left | Your Graphs: New Graph, a filter box, the Recent and All tabs |
+ * | centre | the welcome, Continue (the one primary action), the Setup card, Activity |
+ * | right | Recent boards, Open drafts |
  *
- * | Start row | Who sees it | Does |
- * |---|---|---|
- * | Connect a database | admins, on first login | opens Settings › Add a connection, graph databases only; saving returns to New Graph with it chosen |
- * | New Graph | modellers and admins; disabled with its reason for an analyst | opens the New Graph modal (`?new-graph`) |
- * | Open a Graph | everyone; disabled with no Graphs | picks a Graph, opens it where the reader last was, or in Explore |
- * | Import a model | modellers and admins, on first login; disabled with "Create a Graph first" when there are none | opens New model on a file, in the Graph picked (asked only when there are several) |
- *
- * The Setup card is the engine's four steps ([Setup](./Setup.tsx)).
+ * Activity is `changed` as one list with a kind filter and a Graph filter.
  */
 import {
 	Badge,
 	Button,
 	Card,
 	CardContent,
-	CardDescription,
 	CardHeader,
 	CardTitle,
 	DropdownMenu,
@@ -36,25 +30,28 @@ import {
 	ItemGroup,
 	ItemMedia,
 	ItemTitle,
+	SearchInput,
 	StatusDot,
+	Tabs,
+	TabsList,
+	TabsTrigger,
 } from "@invana/ui";
 import { useAuth, useRole } from "@invana-studio/auth";
 import {
 	ArrowRight,
 	Check,
+	ChevronDown,
 	Compass,
 	Database,
 	FileDiff,
-	Folder,
-	Layers,
 	LayoutDashboard,
 	type LucideIcon,
-	Plug,
 	Plus,
 	RefreshCw,
+	TriangleAlert,
 	Upload,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
 import { counted } from "@/graphdata/format";
@@ -62,9 +59,9 @@ import {
 	NEW_GRAPH_DISABLED_REASON,
 	useNewGraphRoute,
 } from "@/model/NewGraphDialog";
-import { NewModelDialog } from "@/model/NewModelDialog";
 import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
+import { useSettingsRoute } from "@/settings/route";
 import { ago } from "./ago";
 import { PageTitle } from "./PageTitle";
 import { placePath } from "./place";
@@ -72,7 +69,11 @@ import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
 import { SetupCard } from "./Setup";
 import { askA, ErrorAlert, Loading } from "./states";
 
-type GraphChoice = { name: string; connection_kind: string };
+type HomeGraph = HomeInfo["graphs"][number];
+type Change = HomeInfo["changed"][number];
+
+const worldName = (w: { id: string | null; name: string }) =>
+	w.id === null ? "Default" : w.name;
 
 function SectionTitle({
 	children,
@@ -89,143 +90,6 @@ function SectionTitle({
 	);
 }
 
-/** One start row: an icon, what it does and a muted line under it. A button, so a menu can open from it. */
-function StartRow({
-	icon: Icon,
-	label,
-	hint,
-	...button
-}: ComponentProps<"button"> & {
-	icon: LucideIcon;
-	label: string;
-	hint: string;
-}) {
-	return (
-		<Item asChild size="sm" className="px-2">
-			<button type="button" {...button}>
-				<ItemMedia variant="icon">
-					<Icon />
-				</ItemMedia>
-				<ItemContent className="gap-0">
-					<ItemTitle className="font-semibold">{label}</ItemTitle>
-					<ItemDescription className="text-sm">{hint}</ItemDescription>
-				</ItemContent>
-			</button>
-		</Item>
-	);
-}
-
-/** The Graphs to choose from, opened from a start row. */
-function GraphMenu({
-	graphs,
-	onPick,
-	children,
-}: {
-	graphs: GraphChoice[];
-	onPick: (graph: string) => void;
-	children: ReactNode;
-}) {
-	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
-				{graphs.map((g) => (
-					<DropdownMenuItem key={g.name} onSelect={() => onPick(g.name)}>
-						<span className="flex-1">{g.name}</span>
-						<span className="text-muted-foreground text-xs">
-							{g.connection_kind}
-						</span>
-					</DropdownMenuItem>
-				))}
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
-}
-
-/** The start rows; a returning user sees New Graph and Open a Graph only. */
-function Start({ returning = false }: { returning?: boolean }) {
-	const { isAdmin, canModel } = useRole();
-	const openGraph = useOpenGraph();
-	const newGraph = useNewGraphRoute();
-	const graphs = useGraphs();
-	const list = graphs.data ?? [];
-	const none = graphs.isSuccess && list.length === 0;
-	const [importInto, setImportInto] = useState<string | null>(null);
-
-	const open = (
-		<StartRow
-			icon={Folder}
-			label="Open a Graph"
-			hint={
-				none ? "Create a Graph first" : "Everything you may use in this install"
-			}
-			disabled={list.length === 0}
-		/>
-	);
-	const importRow = (
-		<StartRow
-			icon={Layers}
-			label="Import a model"
-			hint={none ? "Create a Graph first" : "From OWL, RDFS or LinkML"}
-			disabled={list.length === 0}
-			onClick={
-				list.length === 1 ? () => setImportInto(list[0].name) : undefined
-			}
-		/>
-	);
-
-	return (
-		<section>
-			<SectionTitle>Start</SectionTitle>
-			<ItemGroup>
-				{isAdmin && !returning && (
-					<StartRow
-						icon={Plug}
-						label="Connect a database"
-						hint="Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph"
-						onClick={() => newGraph.addDatabase()}
-					/>
-				)}
-				<StartRow
-					icon={Plus}
-					label="New Graph"
-					hint={
-						canModel
-							? "Name a Graph over a graph database"
-							: NEW_GRAPH_DISABLED_REASON
-					}
-					disabled={!canModel}
-					onClick={newGraph.go}
-				/>
-				{list.length > 0 ? (
-					<GraphMenu graphs={list} onPick={(g) => void openGraph(g)}>
-						{open}
-					</GraphMenu>
-				) : (
-					open
-				)}
-				{canModel &&
-					!returning &&
-					(list.length > 1 ? (
-						<GraphMenu graphs={list} onPick={setImportInto}>
-							{importRow}
-						</GraphMenu>
-					) : (
-						importRow
-					))}
-			</ItemGroup>
-			{importInto && (
-				<NewModelDialog
-					graph={importInto}
-					open
-					start="file"
-					onOpenChange={(next) => !next && setImportInto(null)}
-				/>
-			)}
-		</section>
-	);
-}
-
 /** The one empty state for "no Graph to open", wherever Home has none. */
 function NoGraphs() {
 	const { canModel } = useRole();
@@ -235,7 +99,7 @@ function NoGraphs() {
 			title="No Graphs yet"
 			description={
 				canModel
-					? "A Graph is a graph database with a model over it. The ones you open, and their boards, will be here."
+					? "A Graph is a name over a graph database. The ones you create, and their boards, will be here."
 					: askA("modeller or an admin", "create a Graph")
 			}
 			actions={
@@ -247,75 +111,6 @@ function NoGraphs() {
 				) : undefined
 			}
 		/>
-	);
-}
-
-function Recent() {
-	const graphs = useGraphs();
-	return (
-		<section>
-			<SectionTitle>Recent</SectionTitle>
-			{graphs.isPending && <Loading />}
-			{graphs.isError && (
-				<ErrorAlert error={graphs.error} title="Graphs didn't load" />
-			)}
-			{graphs.isSuccess && graphs.data.length === 0 && <NoGraphs />}
-			{graphs.isSuccess && graphs.data.length > 0 && (
-				<ItemGroup>
-					{graphs.data.map((g) => (
-						<Item key={g.id} asChild size="sm" className="px-2">
-							<Link to={explorePaths.home(g.name)}>
-								<ItemMedia variant="icon">
-									<Database />
-								</ItemMedia>
-								<ItemContent className="flex-row items-baseline gap-2">
-									<ItemTitle className="font-semibold">{g.name}</ItemTitle>
-									<ItemDescription className="text-sm">
-										{g.connection_kind}
-									</ItemDescription>
-								</ItemContent>
-							</Link>
-						</Item>
-					))}
-				</ItemGroup>
-			)}
-		</section>
-	);
-}
-
-type HomeGraph = HomeInfo["graphs"][number];
-
-const worldName = (w: { id: string | null; name: string }) =>
-	w.id === null ? "Default" : w.name;
-
-/** Where the reader was last: the one primary action. */
-function Continue({ at }: { at: NonNullable<HomeInfo["continue"]> }) {
-	const navigate = useNavigate();
-	const { graph, place } = at;
-	return (
-		<Card className="border-primary">
-			<CardContent className="flex items-center gap-4">
-				<span
-					aria-hidden="true"
-					className="flex size-11 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"
-				>
-					<Compass className="size-5" />
-				</span>
-				<span className="flex min-w-0 grow flex-col gap-0.5">
-					<Eyebrow>Continue where you left off</Eyebrow>
-					<span className="truncate font-semibold text-base">
-						{place.label}
-					</span>
-					<span className="text-muted-foreground text-sm">
-						{graph} · World {worldName(place.world)} · {ago(place.visited_at)}
-					</span>
-				</span>
-				<Button onClick={() => navigate(placePath(graph, place))}>
-					Continue
-					<ArrowRight />
-				</Button>
-			</CardContent>
-		</Card>
 	);
 }
 
@@ -332,51 +127,175 @@ function Reach({ reachable }: { reachable: boolean | null }) {
 	);
 }
 
-function RecentGraph({ g }: { g: HomeGraph }) {
-	return (
-		<Item asChild size="sm" className="px-2">
-			<Link to={placePath(g.name, g.place)}>
-				<ItemMedia variant="icon">
-					<Database />
-				</ItemMedia>
-				<ItemContent className="min-w-0 gap-0">
-					<span className="flex items-center gap-2">
-						<ItemTitle className="font-semibold">{g.name}</ItemTitle>
-						<span className="text-muted-foreground text-sm">
-							{g.connection_kind}
-						</span>
-						<Reach reachable={g.reachable} />
-					</span>
-					<ItemDescription className="truncate text-sm">
-						Opens in {g.place.label}
-					</ItemDescription>
-					{g.reachable === false && (
-						<span className="text-sm text-warning">
-							{g.last_read_at ? `Last read ${ago(g.last_read_at)}. ` : ""}
-							Check the connection in Settings › Connections.
-						</span>
-					)}
-				</ItemContent>
-				<span className="whitespace-nowrap text-muted-foreground text-sm">
-					{ago(g.place.visited_at)}
+/** One Graph in the left column: opens in its place, or in Explore when it has none. */
+function GraphRow({
+	name,
+	kind,
+	home,
+	tab,
+}: {
+	name: string;
+	kind: string;
+	home: HomeGraph | undefined;
+	tab: "recent" | "all";
+}) {
+	const openGraph = useOpenGraph();
+	const where = home ? `Opens in ${home.place.label}` : "Opens in Explore";
+	const row = (
+		<>
+			<ItemMedia variant="icon">
+				<Database />
+			</ItemMedia>
+			<ItemContent className="min-w-0 gap-0">
+				<span className="flex items-center gap-2">
+					<ItemTitle className="font-semibold">{name}</ItemTitle>
+					{home && <Reach reachable={home.reachable} />}
 				</span>
-			</Link>
+				<ItemDescription className="truncate text-sm">
+					{kind}
+					{tab === "recent" && home
+						? ` · opened ${ago(home.place.visited_at)}`
+						: ` · ${where}`}
+				</ItemDescription>
+			</ItemContent>
+		</>
+	);
+	return home ? (
+		<Item asChild size="sm" className="px-2">
+			<Link to={placePath(name, home.place)}>{row}</Link>
+		</Item>
+	) : (
+		<Item asChild size="sm" className="px-2">
+			<button type="button" onClick={() => void openGraph(name)}>
+				{row}
+			</button>
 		</Item>
 	);
 }
 
-function RecentGraphs({ graphs }: { graphs: HomeGraph[] }) {
+/** Your Graphs: New Graph, a filter box over every Graph, and the Recent and All tabs. */
+function YourGraphs({ recent }: { recent: HomeGraph[] }) {
+	const { canModel } = useRole();
+	const newGraph = useNewGraphRoute();
+	const graphs = useGraphs();
+	const [tab, setTab] = useState<"recent" | "all">("recent");
+	const [query, setQuery] = useState("");
+	const known = new Map(recent.map((g) => [g.name, g]));
+	const all = graphs.data ?? [];
+	const needle = query.trim().toLowerCase();
+	const shown = needle ? "all" : tab;
+	const rows =
+		shown === "recent"
+			? recent.map((g) => ({ name: g.name, kind: g.connection_kind }))
+			: all
+					.filter((g) => g.name.toLowerCase().includes(needle))
+					.map((g) => ({ name: g.name, kind: g.connection_kind }));
 	return (
-		<section>
-			<SectionTitle aside="opens in the place you last used">
-				Recent Graphs
-			</SectionTitle>
+		<section className="flex flex-col gap-3">
+			<div className="flex items-center gap-2">
+				<h2 className="grow font-semibold text-base">Your Graphs</h2>
+				<Button
+					size="sm"
+					disabled={!canModel}
+					title={canModel ? undefined : NEW_GRAPH_DISABLED_REASON}
+					onClick={newGraph.go}
+				>
+					<Plus />
+					New Graph
+				</Button>
+			</div>
+			<SearchInput
+				value={query}
+				onChange={setQuery}
+				placeholder="Find a Graph"
+				aria-label="Find a Graph"
+				inputSize="sm"
+			/>
+			<Tabs value={shown} onValueChange={(t) => setTab(t as "recent" | "all")}>
+				<TabsList className="w-full justify-start">
+					<TabsTrigger value="recent">Recent</TabsTrigger>
+					<TabsTrigger value="all">All</TabsTrigger>
+				</TabsList>
+			</Tabs>
+			{graphs.isError && (
+				<ErrorAlert error={graphs.error} title="Graphs didn't load" />
+			)}
+			{graphs.isSuccess && all.length === 0 && <NoGraphs />}
+			{all.length > 0 && rows.length === 0 && (
+				<p className="px-2 text-muted-foreground">
+					{needle
+						? `No Graph is named like “${query.trim()}”.`
+						: "You haven’t opened a Graph yet. Open one from All."}
+				</p>
+			)}
 			<ItemGroup>
-				{graphs.map((g) => (
-					<RecentGraph key={g.name} g={g} />
+				{rows.map((r) => (
+					<GraphRow
+						key={r.name}
+						name={r.name}
+						kind={r.kind}
+						home={known.get(r.name)}
+						tab={shown}
+					/>
 				))}
 			</ItemGroup>
 		</section>
+	);
+}
+
+/** Where the reader was last: the one primary action; when its database is down, the way to fix that. */
+function Continue({
+	at,
+	reachable,
+}: {
+	at: NonNullable<HomeInfo["continue"]>;
+	reachable: boolean | null;
+}) {
+	const navigate = useNavigate();
+	const settings = useSettingsRoute();
+	const { graph, place } = at;
+	const down = reachable === false;
+	return (
+		<Card className={down ? "border-warning" : "border-primary"}>
+			<CardContent className="flex items-center gap-4">
+				<span
+					aria-hidden="true"
+					className={`flex size-11 shrink-0 items-center justify-center rounded-md ${down ? "bg-warning/15 text-warning" : "bg-primary/15 text-primary"}`}
+				>
+					{down ? (
+						<TriangleAlert className="size-5" />
+					) : (
+						<Compass className="size-5" />
+					)}
+				</span>
+				<span className="flex min-w-0 grow flex-col gap-0.5">
+					<Eyebrow>Continue where you left off</Eyebrow>
+					<span className="truncate font-semibold text-base">
+						{place.label}
+					</span>
+					{down ? (
+						<span className="text-sm text-warning">
+							{graph} can’t reach its database. Nothing can be read until it is
+							back.
+						</span>
+					) : (
+						<span className="text-muted-foreground text-sm">
+							{graph} · World {worldName(place.world)} · {ago(place.visited_at)}
+						</span>
+					)}
+				</span>
+				{down ? (
+					<Button variant="outline" onClick={() => settings.go("connections")}>
+						Check the connection
+					</Button>
+				) : (
+					<Button onClick={() => navigate(placePath(graph, place))}>
+						Continue
+						<ArrowRight />
+					</Button>
+				)}
+			</CardContent>
+		</Card>
 	);
 }
 
@@ -459,78 +378,139 @@ function Drafts({ drafts }: { drafts: HomeInfo["drafts"] }) {
 	);
 }
 
-const CHANGE: Record<
-	HomeInfo["changed"][number]["kind"],
-	{ icon: LucideIcon; className: string }
-> = {
-	load: { icon: Check, className: "text-primary" },
-	stale_boards: { icon: RefreshCw, className: "text-warning" },
-	published: { icon: Upload, className: "text-info" },
-};
+const CHANGE: Record<Change["kind"], { icon: LucideIcon; className: string }> =
+	{
+		load: { icon: Check, className: "text-primary" },
+		stale_boards: { icon: RefreshCw, className: "text-warning" },
+		published: { icon: Upload, className: "text-info" },
+	};
 
-function Changed({ changed }: { changed: HomeInfo["changed"] }) {
+const KINDS: { label: string; kind: Change["kind"] | null }[] = [
+	{ label: "All", kind: null },
+	{ label: "Loads", kind: "load" },
+	{ label: "Models", kind: "published" },
+	{ label: "Boards", kind: "stale_boards" },
+];
+
+function ChangeRow({ c }: { c: Change }) {
+	const { icon: Icon, className } = CHANGE[c.kind];
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>What changed since you left</CardTitle>
-				<CardDescription>from the engine</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<ul className="flex flex-col divide-y">
-					{changed.map((c) => {
-						const { icon: Icon, className } = CHANGE[c.kind];
-						return (
-							<li
-								key={`${c.kind}/${c.graph}/${c.title}/${c.at}`}
-								className="flex items-start gap-2.5 py-1.5"
-							>
-								<Icon
-									aria-hidden="true"
-									className={`mt-0.5 size-4 shrink-0 ${className}`}
-								/>
-								<span className="flex min-w-0 flex-col">
-									<span>{c.title}</span>
-									<span className="text-muted-foreground text-sm">
-										{[c.graph, c.detail, ago(c.at)].filter(Boolean).join(" · ")}
-									</span>
-								</span>
-							</li>
-						);
-					})}
-				</ul>
-			</CardContent>
-		</Card>
+		<li className="flex items-start gap-3 px-3.5 py-3">
+			<span
+				aria-hidden="true"
+				className={`flex size-7 shrink-0 items-center justify-center rounded-full bg-muted ${className}`}
+			>
+				<Icon className="size-4" />
+			</span>
+			<span className="flex min-w-0 grow flex-col gap-0.5">
+				<span className="font-semibold">{c.title}</span>
+				<span className="text-muted-foreground text-sm">
+					{[c.graph, c.detail, ago(c.at)].filter(Boolean).join(" · ")}
+				</span>
+			</span>
+			{c.kind === "stale_boards" && (
+				<Button variant="outline" size="sm" asChild>
+					<Link to={explorePaths.home(c.graph)}>
+						<RefreshCw />
+						Refresh them
+					</Link>
+				</Button>
+			)}
+		</li>
 	);
 }
 
-function Page({
-	title,
-	lead,
-	left,
-	right,
-}: {
-	title: string;
-	lead: string;
-	left: ReactNode;
-	right: ReactNode;
-}) {
+/** What changed in each Graph since the reader's visit before the last one there: the engine's `changed`, one list. */
+function Activity({ changed, down }: { changed: Change[]; down: string[] }) {
+	const [kind, setKind] = useState<Change["kind"] | null>(null);
+	const [graph, setGraph] = useState<string | null>(null);
+	const names = [...new Set(changed.map((c) => c.graph))];
+	const shown = changed.filter(
+		(c) =>
+			(kind === null || c.kind === kind) &&
+			(graph === null || c.graph === graph),
+	);
 	return (
-		<div className="flex h-full justify-center overflow-auto px-4 pt-14 pb-8 md:px-10">
-			<div className="flex w-full max-w-6xl flex-col gap-7">
-				<PageTitle title={title} lead={lead} />
-				<div className="grid items-start gap-7 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
-					<div className="flex flex-col gap-7">{left}</div>
-					<div className="flex flex-col gap-5">{right}</div>
-				</div>
+		<section className="flex flex-col gap-3">
+			<div className="flex flex-wrap items-center gap-1">
+				<h2 className="mr-3 font-semibold text-base">Activity</h2>
+				{KINDS.map((k) => (
+					<Button
+						key={k.label}
+						size="sm"
+						variant={kind === k.kind ? "secondary" : "ghost"}
+						aria-pressed={kind === k.kind}
+						onClick={() => setKind(k.kind)}
+					>
+						{k.label}
+					</Button>
+				))}
+				<span className="grow" />
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button size="sm" variant="outline">
+							<Database />
+							{graph ?? "All Graphs"}
+							<ChevronDown />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end">
+						<DropdownMenuItem onSelect={() => setGraph(null)}>
+							All Graphs
+						</DropdownMenuItem>
+						{names.map((n) => (
+							<DropdownMenuItem key={n} onSelect={() => setGraph(n)}>
+								{n}
+							</DropdownMenuItem>
+						))}
+					</DropdownMenuContent>
+				</DropdownMenu>
 			</div>
-		</div>
+			<p className="-mt-1.5 text-muted-foreground text-sm">
+				What changed in each Graph since your last visit to it, newest first.
+			</p>
+			{down.length > 0 && (
+				<p className="flex items-center gap-2 text-sm text-warning">
+					<TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+					{down.join(", ")} can’t reach {down.length === 1 ? "its" : "their"}{" "}
+					database. Check the connection in Settings › Connections.
+				</p>
+			)}
+			{changed.length === 0 ? (
+				<EmptyState
+					title="Nothing has changed since your last visits"
+					description="Loads finished and models published in your Graphs will show here, with the boards they left stale."
+				/>
+			) : shown.length === 0 ? (
+				<EmptyState
+					title={`No ${kind === "load" ? "loads" : kind === "published" ? "models published" : "stale boards"} since your last visits`}
+					description="Clear the filter to see the rest."
+					actions={
+						<Button
+							variant="outline"
+							onClick={() => {
+								setKind(null);
+								setGraph(null);
+							}}
+						>
+							Show all
+						</Button>
+					}
+				/>
+			) : (
+				<ul className="flex flex-col divide-y overflow-hidden rounded-md border bg-card">
+					{shown.map((c) => (
+						<ChangeRow key={`${c.kind}/${c.graph}/${c.title}/${c.at}`} c={c} />
+					))}
+				</ul>
+			)}
+		</section>
 	);
 }
 
 export function Home() {
 	const { user } = useAuth();
 	const home = useHome();
-	const graphs = useGraphs();
 	if (home.isPending) return <Loading />;
 	if (home.isError)
 		return (
@@ -543,40 +523,51 @@ export function Home() {
 			</div>
 		);
 	const data = home.data;
-	if (data?.returning)
-		return (
-			<Page
-				title={`Welcome back, ${user?.display_name}`}
-				lead="Pick up where you were. A Graph opens in the place you last used in it."
-				left={
-					<>
-						{data.continue && <Continue at={data.continue} />}
-						<Start returning />
-						{graphs.isSuccess && graphs.data.length === 0 && <NoGraphs />}
-						{data.graphs.length > 0 && <RecentGraphs graphs={data.graphs} />}
-					</>
-				}
-				right={
-					<>
-						{data.boards.length > 0 && <RecentBoards boards={data.boards} />}
-						{data.drafts.length > 0 && <Drafts drafts={data.drafts} />}
-						{data.changed.length > 0 && <Changed changed={data.changed} />}
-						<SetupCard />
-					</>
-				}
-			/>
-		);
+	const returning = data.returning;
+	const down = data.graphs.filter((g) => g.reachable === false);
+	const reach = data.continue
+		? (data.graphs.find((g) => g.name === data.continue?.graph)?.reachable ??
+			null)
+		: null;
 	return (
-		<Page
-			title={`Welcome, ${user?.display_name}`}
-			lead="Invana turns a graph database into a model that people and AI agents can ask, and answers only from what the model allows."
-			left={
-				<>
-					<Start />
-					<Recent />
-				</>
-			}
-			right={<SetupCard />}
-		/>
+		<div className="flex h-full justify-center overflow-auto px-4 pt-10 pb-8 md:px-10">
+			<div className="grid h-fit w-full max-w-[1560px] items-start gap-10 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
+				<div className="order-2 lg:order-1">
+					<YourGraphs recent={data.graphs} />
+				</div>
+				<div className="order-1 flex flex-col gap-5 lg:order-2">
+					<PageTitle
+						title={
+							returning
+								? `Welcome back, ${user?.display_name}`
+								: `Welcome, ${user?.display_name}`
+						}
+						lead={
+							returning
+								? "Pick up where you were. A Graph opens in the place you last used in it."
+								: "Invana turns a graph database into a model that people and AI agents can ask, and answers only from what the model allows."
+						}
+					/>
+					{returning && data.continue && (
+						<Continue at={data.continue} reachable={reach} />
+					)}
+					<SetupCard />
+					<Activity changed={data.changed} down={down.map((g) => g.name)} />
+				</div>
+				<div className="order-3 flex flex-col gap-5">
+					{data.boards.length > 0 ? (
+						<RecentBoards boards={data.boards} />
+					) : (
+						<section>
+							<SectionTitle>Recent boards</SectionTitle>
+							<p className="text-muted-foreground">
+								The boards you open will be here.
+							</p>
+						</section>
+					)}
+					{data.drafts.length > 0 && <Drafts drafts={data.drafts} />}
+				</div>
+			</div>
+		</div>
 	);
 }

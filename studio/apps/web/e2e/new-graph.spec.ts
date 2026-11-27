@@ -131,14 +131,18 @@ test("an analyst sees New Graph disabled with its reason and gets 403 from the e
 
 	await signIn(page, E2E_USER);
 	await page.goto("/");
-	const row = page.getByRole("button", { name: /^New Graph/ });
-	await expect(row).toBeDisabled();
-	await expect(row).toContainText(
+	const button = page
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { name: "Your Graphs" }) })
+		.getByRole("button", { name: "New Graph" });
+	await expect(button).toBeDisabled();
+	await expect(button).toHaveAttribute(
+		"title",
 		"Ask a modeller or an admin to create a Graph",
 	);
 });
 
-test("a new admin connects a database from Home and returns to New Graph with it chosen", async ({
+test("a new admin adds a database for New Graph and returns to New Graph with it chosen", async ({
 	page,
 }) => {
 	const name = `e2e-ng-admin-${stamp}`;
@@ -146,8 +150,8 @@ test("a new admin connects a database from Home and returns to New Graph with it
 	graphs.push(name);
 
 	await signIn(page, NEW_ADMIN);
-	await page.goto("/");
-	await page.getByRole("button", { name: /^Connect a database/ }).click();
+	// What New Graph's "Add a database" opens: Settings › Add a connection, for New Graph.
+	await page.goto("/?for=new-graph&settings=connections/new");
 
 	const settings = page.getByRole("dialog", { name: "Settings" });
 	await expect(settings.getByText("Graph databases").first()).toBeVisible();
