@@ -8419,6 +8419,74 @@
 				}
 			}
 		},
+		"/api/assistant/preferences": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "My Preferences",
+				"description": "The caller's assistant preferences over the install's defaults.",
+				"operationId": "my_preferences_api_assistant_preferences_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreferencesOut"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"put": {
+				"tags": ["assistant"],
+				"summary": "Change Preferences",
+				"description": "Change the caller's preferences: a number sets, null goes back to the default, a key left out stays.",
+				"operationId": "change_preferences_api_assistant_preferences_put",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PreferencesIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreferencesOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/assistant/sessions": {
 			"get": {
 				"tags": ["assistant"],
@@ -15157,6 +15225,63 @@
 				"required": ["where", "rule", "count", "refuses", "message"],
 				"title": "Precheck",
 				"description": "What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses."
+			},
+			"Preference": {
+				"properties": {
+					"value": {
+						"type": "integer",
+						"title": "Value"
+					},
+					"default": {
+						"type": "integer",
+						"title": "Default"
+					},
+					"min": {
+						"type": "integer",
+						"title": "Min"
+					},
+					"max": {
+						"type": "integer",
+						"title": "Max"
+					},
+					"overridden": {
+						"type": "boolean",
+						"title": "Overridden"
+					}
+				},
+				"type": "object",
+				"required": ["value", "default", "min", "max", "overridden"],
+				"title": "Preference",
+				"description": "One preference as a turn or the sweep reads it, with what Studio needs to draw it."
+			},
+			"PreferencesIn": {
+				"properties": {
+					"keep_days": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Keep Days"
+					}
+				},
+				"type": "object",
+				"title": "PreferencesIn",
+				"description": "What a person changes: a number sets, null goes back to the install default, a key left out stays."
+			},
+			"PreferencesOut": {
+				"properties": {
+					"keep_days": {
+						"$ref": "#/components/schemas/Preference"
+					}
+				},
+				"type": "object",
+				"required": ["keep_days"],
+				"title": "PreferencesOut",
+				"description": "A person's preferences."
 			},
 			"ProfileIn": {
 				"properties": {

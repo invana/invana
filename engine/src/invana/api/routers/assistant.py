@@ -21,6 +21,12 @@ from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.accept import accept_all, accept_step, reject_step
+from invana.backend.ai.preferences import (
+    PreferencesIn,
+    PreferencesOut,
+    get_preferences,
+    set_preferences,
+)
 from invana.backend.ai.proposals import ProposalOut, get_proposal
 from invana.backend.ai.runtime import Context, Event, begin, run, stop
 from invana.backend.ai.sessions import (
@@ -40,6 +46,22 @@ from invana.backend.graphs.graphs import get_graph
 
 router = APIRouter(prefix="/api/graphs/{graph}/assistant", tags=["assistant"])
 everywhere = APIRouter(prefix="/api/assistant", tags=["assistant"])
+
+
+@everywhere.get("/preferences")
+async def my_preferences(request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> PreferencesOut:
+    """The caller's assistant preferences over the install's defaults."""
+    async with database.session() as session:
+        return await get_preferences(session, principal, request.app.state.settings)
+
+
+@everywhere.put("/preferences")
+async def change_preferences(
+    body: PreferencesIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> PreferencesOut:
+    """Change the caller's preferences: a number sets, null goes back to the default, a key left out stays."""
+    async with database.session() as session:
+        return await set_preferences(session, principal, request.app.state.settings, body)
 
 
 @everywhere.get("/sessions")

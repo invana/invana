@@ -2348,6 +2348,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/assistant/preferences": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * My Preferences
+		 * @description The caller's assistant preferences over the install's defaults.
+		 */
+		get: operations["my_preferences_api_assistant_preferences_get"];
+		/**
+		 * Change Preferences
+		 * @description Change the caller's preferences: a number sets, null goes back to the default, a key left out stays.
+		 */
+		put: operations["change_preferences_api_assistant_preferences_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/assistant/sessions": {
 		parameters: {
 			query?: never;
@@ -5242,6 +5266,37 @@ export interface components {
 			refuses: boolean;
 			/** Message */
 			message: string;
+		};
+		/**
+		 * Preference
+		 * @description One preference as a turn or the sweep reads it, with what Studio needs to draw it.
+		 */
+		Preference: {
+			/** Value */
+			value: number;
+			/** Default */
+			default: number;
+			/** Min */
+			min: number;
+			/** Max */
+			max: number;
+			/** Overridden */
+			overridden: boolean;
+		};
+		/**
+		 * PreferencesIn
+		 * @description What a person changes: a number sets, null goes back to the install default, a key left out stays.
+		 */
+		PreferencesIn: {
+			/** Keep Days */
+			keep_days?: number | null;
+		};
+		/**
+		 * PreferencesOut
+		 * @description A person's preferences.
+		 */
+		PreferencesOut: {
+			keep_days: components["schemas"]["Preference"];
 		};
 		/**
 		 * ProfileIn
@@ -11767,6 +11822,59 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	my_preferences_api_assistant_preferences_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PreferencesOut"];
+				};
+			};
+		};
+	};
+	change_preferences_api_assistant_preferences_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PreferencesIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PreferencesOut"];
 				};
 			};
 			/** @description Validation Error */

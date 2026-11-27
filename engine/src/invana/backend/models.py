@@ -7,6 +7,7 @@ from invana.backend.access.auth.api_key import ApiKey
 from invana.backend.access.auth.tokens import RefreshToken
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import AccessEvent
+from invana.backend.ai.preferences import AssistantPreferences
 from invana.backend.ai.proposals import Proposal, ProposalStep
 from invana.backend.ai.sessions import Session, Turn
 from invana.backend.boards.models import Board, BoardLastRead
@@ -28,6 +29,7 @@ from invana.backend.ontology.stitches import Stitch
 __all__ = [
     "AccessEvent",
     "ApiKey",
+    "AssistantPreferences",
     "Board",
     "BoardLastRead",
     "Connection",

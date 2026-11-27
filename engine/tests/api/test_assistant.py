@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.roles import Role
+from invana.backend.ai.preferences import AssistantPreferences, delete_expired
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
 from invana.backend.ai.sessions import Session, Turn, TurnState
@@ -289,6 +290,99 @@ def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
     assert (third["approval_ms"], third["idle_ms"]) == (0, 13_000)  # an answer with no steps has no approval
     assert got["approving_ms"] is None
     assert still["approving_ms"] and still["approving_ms"] > 0  # a step is still open
+
+
+def test_a_person_keeps_their_sessions_for_90_days_unless_they_say_otherwise(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, admin, analyst = _setup(client, add_user, default=False)
+    url = "/api/assistant/preferences"
+
+    first = client.get(url, headers=analyst).json()["keep_days"]
+    thirty = client.put(url, json={"keep_days": 30}, headers=analyst).json()["keep_days"]
+    forever = client.put(url, json={"keep_days": -1}, headers=analyst).json()["keep_days"]
+    too_short = client.put(url, json={"keep_days": 3}, headers=analyst)
+    unchanged = client.put(url, json={}, headers=analyst).json()["keep_days"]
+    back = client.put(url, json={"keep_days": None}, headers=analyst).json()["keep_days"]
+    theirs = client.get(url, headers=admin).json()["keep_days"]
+
+    assert first == {"value": 90, "default": 90, "min": 7, "max": 3650, "overridden": False}
+    assert (thirty["value"], thirty["overridden"]) == (30, True) and forever["value"] == -1
+    assert too_short.status_code == 422
+    assert unchanged["value"] == -1  # a key left out stays
+    assert (back["value"], back["overridden"]) == (90, False)  # null goes back to the install default
+    assert theirs["overridden"] is False  # another person's preference is their own
+
+
+def test_the_sweep_deletes_a_session_past_its_owners_keep_days_and_leaves_the_rest(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _setup(client, add_user, default=False)
+    state = client.app.state
+    now = datetime.now(UTC)
+
+    async def seed_and_sweep() -> dict[str, bool]:
+        async with state.database.session() as session:
+            ada = await session.scalar(select(User).where(User.username == "ada"))
+            grace = await session.scalar(select(User).where(User.username == "grace"))
+            graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            made: dict[str, Session] = {}
+            for title, owner, days, turn_state in (
+                ("old", ada, 100, TurnState.ANSWERED),
+                ("recent", ada, 10, TurnState.ANSWERED),
+                ("running", ada, 100, TurnState.RUNNING),
+                ("waiting", ada, 100, TurnState.ANSWERED),
+                ("graces", grace, 100, TurnState.ANSWERED),
+            ):
+                row = Session(user_id=owner.id, graph_id=graph.id, llm=LLM, title=title)
+                session.add(row)
+                await session.flush()
+                session.add(
+                    Turn(
+                        session_id=row.id, n=1, question=title, state=turn_state, created_at=now - timedelta(days=days)
+                    )
+                )
+                made[title] = row
+            await session.flush()
+            proposal = Proposal(
+                session_id=made["waiting"].id,
+                turn_id=(await session.scalar(select(Turn.id).where(Turn.session_id == made["waiting"].id))),
+                graph_id=graph.id,
+                summary="s",
+            )
+            session.add(proposal)
+            await session.flush()
+            session.add(ProposalStep(proposal_id=proposal.id, n=1, kind="property.add", target={}))
+            session.add(AssistantPreferences(user_id=grace.id, keep_days=365))  # grace keeps theirs longer
+        async with state.database.session() as session:
+            gone = await delete_expired(session, state.settings)
+        async with state.database.session() as session:
+            left = set(await session.scalars(select(Session.title)))
+        return {"gone": gone, **{t: t in left for t in ("old", "recent", "running", "waiting", "graces")}}
+
+    result = client.portal.call(seed_and_sweep)
+
+    assert result == {"gone": 1, "old": False, "recent": True, "running": True, "waiting": True, "graces": True}
+
+
+def test_a_person_who_keeps_them_for_ever_loses_nothing_to_the_sweep(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _setup(client, add_user, default=False)
+    state = client.app.state
+
+    async def seed_and_sweep() -> int:
+        async with state.database.session() as session:
+            ada = await session.scalar(select(User).where(User.username == "ada"))
+            graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            row = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="ancient")
+            session.add_all([row, AssistantPreferences(user_id=ada.id, keep_days=-1)])
+            await session.flush()
+            session.add(Turn(session_id=row.id, n=1, question="q", created_at=datetime.now(UTC) - timedelta(days=4000)))
+        async with state.database.session() as session:
+            return await delete_expired(session, state.settings)
+
+    assert client.portal.call(seed_and_sweep) == 0
 
 
 def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(

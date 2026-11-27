@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     load_max_bytes: int = Field(default=500_000_000, ge=1)  # the largest upload a load accepts
     assistant_max_steps: int = Field(default=12, ge=1, le=40)  # tool calls the LLM may make in one turn
     assistant_max_tokens: int = Field(default=4_096, ge=256, le=32_000)  # the most each LLM step may write
+    assistant_keep_days: int = Field(
+        default=90, ge=-1, le=3_650
+    )  # days a session is kept after its last turn; -1 for ever
 
     @model_validator(mode="after")
     def _check(self) -> Self:

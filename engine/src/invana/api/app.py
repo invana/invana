@@ -8,6 +8,7 @@ factory (``invana serve``); tests call it with their own ``Settings``::
     app = create_app(Settings(database_url=...))
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -38,6 +39,7 @@ from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder
+from invana.backend.ai.preferences import delete_expired
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.storage import ensure_default_storage
 from invana.backend.core.config import Environment, Settings, get_settings
@@ -62,7 +64,23 @@ async def _sweep_loads(database: Database) -> None:
         log.warning("loads_not_swept", error=str(error))
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+SWEEP_EVERY_SECONDS = 24 * 3600
+
+
+async def _sweep_sessions(database: Database, settings: Settings) -> None:
+    """Delete the assistant sessions past their person's ``keep_days``; once at start, then every day."""
+    while True:
+        try:
+            async with database.session() as session:
+                gone = await delete_expired(session, settings)
+            if gone:
+                log.info("sessions_expired", sessions=gone)
+        except (SQLAlchemyError, OSError) as error:
+            log.warning("sessions_not_swept", error=str(error))
+        await asyncio.sleep(SWEEP_EVERY_SECONDS)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915 - the app's wiring, in one place
     """Build the app for ``settings``, or for the process settings when None."""
     settings = settings or get_settings()
     configure_logging(settings)
@@ -82,7 +100,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     log.info("default_storage_picked", connection=made.name)
             except (InvanaError, SQLAlchemyError) as error:
                 log.warning("default_storage_not_picked", error=str(error))
+        sweeping = (
+            None if settings.env is Environment.TEST else asyncio.create_task(_sweep_sessions(database, settings))
+        )
         yield
+        if sweeping is not None:
+            sweeping.cancel()
         await stop_loads()
         await connector_pool.close_all()
         await database.dispose()
