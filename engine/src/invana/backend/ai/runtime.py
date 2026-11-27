@@ -89,6 +89,7 @@ class Begun:
     messages: list[Message]
     context: list[dict[str, Any]]
     database: str | None = None  # the Graph's connection, as the steps that reach it name it
+    offset_ms: float = 0.0  # how long after the conversation's first turn began this turn began
 
 
 async def begin(
@@ -112,6 +113,9 @@ async def begin(
             )
         ]
         n = (await session.scalar(select(func.max(Turn.n)).where(Turn.session_id == row.id)) or 0) + 1
+        since_first = await session.scalar(
+            select(func.extract("epoch", func.now() - func.min(Turn.created_at))).where(Turn.session_id == row.id)
+        )
         turn = Turn(session_id=row.id, n=n, question=question, context=context)
         session.add(turn)
         if not row.title:
@@ -127,7 +131,8 @@ async def begin(
         *history(before),
         Message(role="user", text=asked),
     ]
-    return Begun(session_id, turn_id, n, llm, provider, messages, context, reached.name if reached else None)
+    offset_ms = float(since_first or 0) * 1000
+    return Begun(session_id, turn_id, n, llm, provider, messages, context, reached.name if reached else None, offset_ms)
 
 
 async def _open_board(session: AsyncSession, ctx: Context, context: list[dict[str, Any]]) -> str:
@@ -164,6 +169,7 @@ def _step(
     outcome: str,
     text: str,
     began: float,
+    started_ms: float,
     round_: int,
     result: ToolResult | None,
     database: str | None,
@@ -176,6 +182,7 @@ def _step(
         "arguments": call.arguments,
         "outcome": outcome,
         "took_ms": round((time.perf_counter() - began) * 1000, 1),
+        "started_ms": round(started_ms, 1),  # since the conversation's first turn began
         "round": round_,
         "summary": _line(call.arguments),
         "result": (result.result if result else "") or (f"{len(text):,} characters" if outcome == "ok" else ""),
@@ -189,6 +196,18 @@ def _step(
         "llm_chars": len(text),
         "tokens_in": answer.tokens_in,
         "tokens_out": answer.tokens_out,
+    }
+
+
+def _thought(begun: Begun, started: float, began: float, n: int, answer: Conversed) -> dict[str, Any]:
+    """One converse as the turn keeps it: when the LLM began thinking, for how long, and what it asked for next."""
+    return {
+        "round": n,
+        "started_ms": round(begun.offset_ms + (began - started) * 1000, 1),
+        "took_ms": round((time.perf_counter() - began) * 1000, 1),
+        "tokens_in": answer.tokens_in,
+        "tokens_out": answer.tokens_out,
+        "tool_calls": len(answer.tool_calls),
     }
 
 
@@ -207,20 +226,28 @@ async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -
         await session.execute(update(Session).where(Session.id == begun.session_id).values(updated_at=func.now()))
 
 
-async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
+async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0915 - one loop, one place for its state
     """The turn's loop, as events; the turn is saved as answered, stopped or failed when it ends."""
     started = time.perf_counter()
     specs = [t.spec for t in TOOLS.values()]
     messages = list(begun.messages)
     blocks: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
+    rounds: list[dict[str, Any]] = []
     tokens_in = tokens_out = 0
     max_tokens = ctx.settings.assistant_max_tokens
     state = TurnState.FAILED
 
     def totals() -> dict[str, Any]:
         took = (time.perf_counter() - started) * 1000
-        return {"blocks": blocks, "tools": calls, "tokens_in": tokens_in, "tokens_out": tokens_out, "took_ms": took}
+        return {
+            "blocks": blocks,
+            "tools": calls,
+            "rounds": rounds,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "took_ms": took,
+        }
 
     try:
         answer: Conversed | None = None
@@ -228,7 +255,9 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
             if await _stopped(ctx, begun.turn_id):
                 state = TurnState.STOPPED
                 break
+            thinking = time.perf_counter()
             answer = await _converse(begun.provider, begun.llm, messages, specs, max_tokens)
+            rounds.append(_thought(begun, started, thinking, round_, answer))
             tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
             if not answer.tool_calls:
                 break
@@ -242,14 +271,17 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:
                     blocks.extend(result.blocks)
                 except InvanaError as error:
                     outcome, text = error.code, f"{error.code}: {error.detail}"
-                entry = _step(call, answer, outcome, text, began, round_, result, begun.database)
+                since = begun.offset_ms + (began - started) * 1000
+                entry = _step(call, answer, outcome, text, began, since, round_, result, begun.database)
                 calls.append(entry)
                 yield Event(event="step", data=entry)
                 messages.append(Message(role="tool", tool_call_id=call.id, text=text))
             answer = None
         if state is not TurnState.STOPPED:
             if answer is None:  # the steps ran out on tool calls: answer with what was read
+                thinking = time.perf_counter()
                 answer = await _converse(begun.provider, begun.llm, messages, [], max_tokens)
+                rounds.append(_thought(begun, started, thinking, len(rounds), answer))
                 tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
             blocks.append({"kind": "text", "text": answer.text})
             state = TurnState.ANSWERED

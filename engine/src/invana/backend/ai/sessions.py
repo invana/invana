@@ -23,7 +23,7 @@ A session is its person's: another person's reads as not found. Asking is ``runt
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -85,7 +85,10 @@ class Turn(HasId, HasCreatedAt, Base):
     blocks: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # the answer
     tools: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list
-    )  # each call: name, arguments, outcome, took_ms
+    )  # each call: name, arguments, outcome, took_ms, started_ms (since the conversation's first turn began)
+    rounds: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list
+    )  # each LLM converse: round, started_ms, took_ms, tokens_in, tokens_out, tool_calls
     state: Mapped[TurnState] = mapped_column(_enum(TurnState, "assistant_turn_state"), default=TurnState.RUNNING)
     tokens_in: Mapped[int] = mapped_column(default=0)
     tokens_out: Mapped[int] = mapped_column(default=0)
@@ -170,12 +173,17 @@ class TurnOut(BaseModel):
     context: list[dict[str, Any]]
     blocks: list[dict[str, Any]]
     tools: list[dict[str, Any]]
+    rounds: list[dict[str, Any]] = []
     state: TurnState
     tokens_in: int
     tokens_out: int
     took_ms: float
     created_at: datetime
     report: RunReport | None = None  # the turn in counters; none while it runs
+    approval_ms: float = (
+        0.0  # of the gap before this turn: how long the person took to decide on the last answer's steps
+    )
+    idle_ms: float = 0.0  # of the gap before this turn: the rest, when nothing was happening
 
 
 class SessionOut(BaseModel):
@@ -194,6 +202,9 @@ class SessionDetail(SessionOut):
     """A session with its turns, oldest first."""
 
     turns: list[TurnOut]
+    approving_ms: float | None = (
+        None  # how long the last answer's open steps have waited for a decision; null when none are open
+    )
 
 
 async def _out(session: AsyncSession, row: Session) -> SessionOut:
@@ -333,12 +344,131 @@ async def list_sessions(session: AsyncSession, graph: Graph, principal: Principa
     return [await _out(session, r) for r in rows]
 
 
+class SessionSummary(SessionOut):
+    """A session in a list across Graphs, with the engine's counters; Studio only formats them."""
+
+    graph: str
+    state: str  # ``running`` while a turn runs, ``stopped`` when the last was stopped, else ``answered``
+    turns: int
+    calls: int
+    failed: int  # calls that did not end ``ok``
+    tokens_in: int
+    tokens_out: int
+    took_ms: float  # from the first turn's start to the last turn's end
+    last_turn_at: datetime | None
+
+
+class SessionPage(BaseModel):
+    """One page of the person's sessions in every Graph, with how many match."""
+
+    sessions: list[SessionSummary]
+    total: int
+    graphs: list[str]  # every Graph the person has a session in, for the filter
+    llms: list[str]  # every LLM they have used, for the filter
+
+
+def _summary(out: SessionOut, graph: str, turns: list[Turn]) -> SessionSummary:
+    """``out`` with the counters of ``turns`` (oldest first)."""
+    calls = [c for t in turns for c in t.tools]
+    last = turns[-1] if turns else None
+    took = (last.created_at - turns[0].created_at).total_seconds() * 1000 + last.took_ms if last else 0.0
+    state = (
+        "running"
+        if any(t.state is TurnState.RUNNING for t in turns)
+        else "stopped"
+        if last and last.state is TurnState.STOPPED
+        else "answered"
+    )
+    return SessionSummary(
+        **out.model_dump(),
+        graph=graph,
+        state=state,
+        turns=len(turns),
+        calls=len(calls),
+        failed=sum(c.get("outcome") != "ok" for c in calls),
+        tokens_in=sum(t.tokens_in for t in turns),
+        tokens_out=sum(t.tokens_out for t in turns),
+        took_ms=round(took, 1),
+        last_turn_at=last.created_at if last else None,
+    )
+
+
+async def list_all_sessions(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    graph: str | None = None,
+    llm: str | None = None,
+    state: str | None = None,
+    failed: bool = False,
+    q: str | None = None,
+    offset: int = 0,
+    limit: int = 12,
+) -> SessionPage:
+    """The person's sessions in every Graph, the latest turn first, filtered and paged; never another person's."""
+    query = (
+        select(Session, Graph.name)
+        .join(Graph, Graph.id == Session.graph_id)
+        .where(Session.user_id == principal.user_id)
+        .order_by(Session.updated_at.desc())
+    )
+    if graph:
+        query = query.where(Graph.name == graph)
+    if llm:
+        query = query.where(Session.llm == llm)
+    if q:
+        query = query.where(Session.title.ilike(f"%{q}%"))
+    found: list[SessionSummary] = []
+    for row, graph_name in (await session.execute(query)).all():
+        turns = list(await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n)))
+        summary = _summary(await _out(session, row), graph_name, turns)
+        if (state and summary.state != state) or (failed and not summary.failed):
+            continue
+        found.append(summary)
+    kept = (
+        await session.execute(
+            select(Graph.name, Session.llm)
+            .join(Graph, Graph.id == Session.graph_id)
+            .where(Session.user_id == principal.user_id)
+            .distinct()
+        )
+    ).all()
+    return SessionPage(
+        sessions=found[offset : offset + limit],
+        total=len(found),
+        graphs=sorted({g for g, _ in kept}),
+        llms=sorted({m for _, m in kept}),
+    )
+
+
 async def own_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> Session:
     """The person's session ``session_id`` in ``graph``; another person's is not found."""
     row = await session.get(Session, session_id)
     if row is None or row.graph_id != graph.id or row.user_id != principal.user_id:
         raise NotFound(f"No session {session_id} in {graph.name}.")
     return row
+
+
+def _ended(turn: Turn) -> datetime:
+    """When ``turn`` finished: it began at ``created_at`` and took ``took_ms``."""
+    return turn.created_at + timedelta(milliseconds=turn.took_ms)
+
+
+def _gap(previous: Turn, began: datetime, steps: list[Any]) -> tuple[float, float]:
+    """The gap between ``previous`` ending and the next turn beginning, as (approval, idle) in ms.
+
+    The *approval* is how long the person took to decide: from the answer's end until its last step was decided,
+    or until the next turn began when a step was still open. The rest of the gap is *idle*: nothing was
+    happening. An answer with no steps has no approval.
+    """
+    gap = max(0.0, (began - _ended(previous)).total_seconds() * 1000)
+    if not steps:
+        return 0.0, gap
+    decided = [s.decided_at for s in steps if s.decided_at is not None]
+    still_open = len(decided) < len(steps)
+    until = began if still_open or not decided else min(max(decided), began)
+    approval = min(gap, max(0.0, (until - _ended(previous)).total_seconds() * 1000))
+    return approval, gap - approval
 
 
 async def get_session(
@@ -364,13 +494,28 @@ async def get_session(
             )
         ).all()
     )
+    decisions: dict[uuid.UUID, list[ProposalStep]] = {}
+    for step in await session.scalars(
+        select(ProposalStep)
+        .join(Proposal, ProposalStep.proposal_id == Proposal.id)
+        .where(Proposal.session_id == row.id)
+    ):
+        proposal = await session.get(Proposal, step.proposal_id)
+        decisions.setdefault(proposal.turn_id, []).append(step)
     shown = []
+    previous: Turn | None = None
     for t in turns:
         turn = TurnOut.model_validate(t, from_attributes=True)
         if t.state is not TurnState.RUNNING:
             turn.report = run_report(t, accepted.get(t.id, 0), out.connection)
+        if previous is not None:
+            turn.approval_ms, turn.idle_ms = _gap(previous, t.created_at, decisions.get(previous.id, []))
         shown.append(turn)
-    return SessionDetail(**out.model_dump(), turns=shown)
+        previous = t
+    waiting = None
+    if previous is not None and any(s.state is StepState.OPEN for s in decisions.get(previous.id, [])):
+        waiting = max(0.0, (datetime.now(previous.created_at.tzinfo) - _ended(previous)).total_seconds() * 1000)
+    return SessionDetail(**out.model_dump(), turns=shown, approving_ms=waiting)
 
 
 async def delete_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> None:

@@ -2328,6 +2328,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/assistant/sessions": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * All Sessions
+		 * @description The caller's sessions in every Graph, with counters, filtered and paged.
+		 */
+		get: operations["all_sessions_api_assistant_sessions_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/boards": {
 		parameters: {
 			query?: never;
@@ -5779,6 +5799,8 @@ export interface components {
 			updated_at: string;
 			/** Turns */
 			turns: components["schemas"]["TurnOut"][];
+			/** Approving Ms */
+			approving_ms?: number | null;
 		};
 		/**
 		 * SessionIn
@@ -5818,6 +5840,67 @@ export interface components {
 			 * Format: date-time
 			 */
 			updated_at: string;
+		};
+		/**
+		 * SessionPage
+		 * @description One page of the person's sessions in every Graph, with how many match.
+		 */
+		SessionPage: {
+			/** Sessions */
+			sessions: components["schemas"]["SessionSummary"][];
+			/** Total */
+			total: number;
+			/** Graphs */
+			graphs: string[];
+			/** Llms */
+			llms: string[];
+		};
+		/**
+		 * SessionSummary
+		 * @description A session in a list across Graphs, with the engine's counters; Studio only formats them.
+		 */
+		SessionSummary: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Connection Id */
+			connection_id: string | null;
+			/** Connection */
+			connection: string | null;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			/** Graph */
+			graph: string;
+			/** State */
+			state: string;
+			/** Turns */
+			turns: number;
+			/** Calls */
+			calls: number;
+			/** Failed */
+			failed: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/** Took Ms */
+			took_ms: number;
+			/** Last Turn At */
+			last_turn_at: string | null;
 		};
 		/**
 		 * SetupOut
@@ -6518,6 +6601,13 @@ export interface components {
 			tools: {
 				[key: string]: unknown;
 			}[];
+			/**
+			 * Rounds
+			 * @default []
+			 */
+			rounds: {
+				[key: string]: unknown;
+			}[];
 			state: components["schemas"]["TurnState"];
 			/** Tokens In */
 			tokens_in: number;
@@ -6531,6 +6621,16 @@ export interface components {
 			 */
 			created_at: string;
 			report?: components["schemas"]["RunReport"] | null;
+			/**
+			 * Approval Ms
+			 * @default 0
+			 */
+			approval_ms: number;
+			/**
+			 * Idle Ms
+			 * @default 0
+			 */
+			idle_ms: number;
 		};
 		/**
 		 * TurnState
@@ -11612,6 +11712,43 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	all_sessions_api_assistant_sessions_get: {
+		parameters: {
+			query?: {
+				graph?: string | null;
+				llm?: string | null;
+				state?: ("running" | "answered" | "stopped") | null;
+				failed?: boolean;
+				q?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionPage"];
 				};
 			};
 			/** @description Validation Error */

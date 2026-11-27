@@ -127,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ontology.router)
     app.include_router(graphdata.router)
     app.include_router(assistant.router)
+    app.include_router(assistant.everywhere)
     app.include_router(boards.router)
     app.include_router(home.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)

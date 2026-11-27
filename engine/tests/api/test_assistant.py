@@ -10,6 +10,7 @@ import json
 import os
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +19,9 @@ from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.roles import Role
+from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
+from invana.backend.ai.sessions import Session, Turn, TurnState
 from invana.backend.ai.tools import ToolRun, run_tool
 from invana.backend.graphs.graphs import Graph
 from tests.conftest import Account
@@ -152,10 +155,140 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
     assert listed[0]["id"] == session["id"]
     step = events[0][1]
     assert step["writes"] is False and step["llm_chars"] > 0 and step["result"] and step["llm_saw"]
+    assert step["started_ms"] >= 0 and kept["turns"][0]["tools"][0]["started_ms"] == step["started_ms"]
+    rounds = kept["turns"][0]["rounds"]
+    assert len(rounds) >= 2 and rounds[0]["tool_calls"] >= 1 and rounds[-1]["tool_calls"] == 0
+    assert all(r["took_ms"] > 0 for r in rounds) and rounds[0]["started_ms"] < step["started_ms"]
+    assert step["round"] == rounds[0]["round"]  # the call belongs to the converse that asked for it
     report = kept["turns"][0]["report"]
     assert report["calls"] == len(kept["turns"][0]["tools"]) and report["failed"] == 0 and report["approved"] == 0
     assert report["tokens"] == {"in": done["tokens_in"], "out": done["tokens_out"]}
     assert report["connections"][0]["name"] == "ollama"
+
+
+def test_a_person_lists_their_sessions_in_every_graph_with_counters_and_never_another_persons(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, admin, analyst = _setup(client, add_user, default=False)
+    state = client.app.state
+
+    async def seed() -> None:
+        async with state.database.session() as session:
+            ada = await session.scalar(select(User).where(User.username == "ada"))
+            grace = await session.scalar(select(User).where(User.username == "grace"))
+            graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            ok, bad = {"outcome": "ok", "took_ms": 10.0}, {"outcome": "denied_by_world", "took_ms": 2.0}
+            mine = Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="Heathrow")
+            theirs = Session(user_id=grace.id, graph_id=graph.id, llm=LLM, title="Secret")
+            session.add_all([mine, theirs])
+            await session.flush()
+            session.add_all(
+                [
+                    Turn(
+                        session_id=mine.id,
+                        n=1,
+                        question="a",
+                        state=TurnState.ANSWERED,
+                        tools=[ok, bad],
+                        tokens_in=100,
+                        tokens_out=10,
+                        took_ms=900.0,
+                    ),
+                    Turn(
+                        session_id=mine.id,
+                        n=2,
+                        question="b",
+                        state=TurnState.STOPPED,
+                        tools=[ok],
+                        tokens_in=50,
+                        tokens_out=5,
+                        took_ms=400.0,
+                    ),
+                    Turn(session_id=theirs.id, n=1, question="c", state=TurnState.ANSWERED, tools=[ok]),
+                ]
+            )
+
+    client.portal.call(seed)
+    page = client.get("/api/assistant/sessions", headers=analyst).json()
+    failing = client.get("/api/assistant/sessions", params={"failed": True, "graph": "airways"}, headers=analyst).json()
+    answered = client.get("/api/assistant/sessions", params={"state": "answered"}, headers=analyst).json()
+    elsewhere = client.get("/api/assistant/sessions", params={"graph": "nowhere"}, headers=analyst).json()
+    paged = client.get("/api/assistant/sessions", params={"offset": 1}, headers=analyst).json()
+    everyone = client.get("/api/assistant/sessions", headers=admin).json()
+
+    row = page["sessions"][0]
+    assert page["total"] == 1 and row["title"] == "Heathrow" and row["graph"] == "airways"
+    assert (row["turns"], row["calls"], row["failed"], row["tokens_in"], row["tokens_out"]) == (2, 3, 1, 150, 15)
+    assert row["state"] == "stopped" and row["took_ms"] >= 400 and row["last_turn_at"]
+    assert failing["total"] == 1 and answered["total"] == 0 and elsewhere["total"] == 0
+    assert (page["graphs"], page["llms"]) == (["airways"], [LLM]) and elsewhere["graphs"] == ["airways"]
+    assert paged["sessions"] == [] and paged["total"] == 1
+    assert [s["title"] for s in everyone["sessions"]] == ["Secret"]  # an admin lists their own, never ada's
+
+
+def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, analyst = _setup(client, add_user, default=False)
+    state = client.app.state
+    at = datetime.now(UTC) - timedelta(hours=1)
+
+    async def seed() -> tuple[str, str]:
+        async with state.database.session() as session:
+            ada = await session.scalar(select(User).where(User.username == "ada"))
+            graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            decided, pending = (
+                Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="decided"),
+                Session(user_id=ada.id, graph_id=graph.id, llm=LLM, title="pending"),
+            )
+            session.add_all([decided, pending])
+            await session.flush()
+            turns = [
+                Turn(session_id=decided.id, n=1, question="a", state=TurnState.ANSWERED, took_ms=5000.0, created_at=at),
+                Turn(
+                    session_id=decided.id,
+                    n=2,
+                    question="b",
+                    state=TurnState.ANSWERED,
+                    took_ms=2000.0,
+                    created_at=at + timedelta(seconds=45),
+                ),
+                Turn(
+                    session_id=decided.id,
+                    n=3,
+                    question="c",
+                    state=TurnState.ANSWERED,
+                    took_ms=1000.0,
+                    created_at=at + timedelta(seconds=60),
+                ),
+                Turn(session_id=pending.id, n=1, question="d", state=TurnState.ANSWERED, took_ms=1000.0, created_at=at),
+            ]
+            session.add_all(turns)
+            await session.flush()
+            for turn, state_, when in (
+                (turns[0], StepState.ACCEPTED, at + timedelta(seconds=15)),
+                (turns[3], StepState.OPEN, None),
+            ):
+                proposal = Proposal(session_id=turn.session_id, turn_id=turn.id, graph_id=graph.id, summary="s")
+                session.add(proposal)
+                await session.flush()
+                session.add(
+                    ProposalStep(
+                        proposal_id=proposal.id, n=1, kind="property.add", target={}, state=state_, decided_at=when
+                    )
+                )
+            return str(decided.id), str(pending.id)
+
+    decided_id, pending_id = client.portal.call(seed)
+    got = client.get(f"/api/graphs/airways/assistant/sessions/{decided_id}", headers=analyst).json()
+    still = client.get(f"/api/graphs/airways/assistant/sessions/{pending_id}", headers=analyst).json()
+
+    first, second, third = got["turns"]
+    assert (first["approval_ms"], first["idle_ms"]) == (0, 0)
+    assert (second["approval_ms"], second["idle_ms"]) == (10_000, 30_000)  # the step was decided 10 s after the answer
+    assert (third["approval_ms"], third["idle_ms"]) == (0, 13_000)  # an answer with no steps has no approval
+    assert got["approving_ms"] is None
+    assert still["approving_ms"] and still["approving_ms"] > 0  # a step is still open
 
 
 def test_the_llms_a_session_may_pick_are_those_in_use_for_the_role(

@@ -8307,6 +8307,141 @@
 				}
 			}
 		},
+		"/api/assistant/sessions": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "All Sessions",
+				"description": "The caller's sessions in every Graph, with counters, filtered and paged.",
+				"operationId": "all_sessions_api_assistant_sessions_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "llm",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Llm"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"enum": ["running", "answered", "stopped"],
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "State"
+						}
+					},
+					{
+						"name": "failed",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false,
+							"title": "Failed"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Q"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 12,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/boards": {
 			"get": {
 				"tags": ["boards"],
@@ -16031,6 +16166,17 @@
 						},
 						"type": "array",
 						"title": "Turns"
+					},
+					"approving_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Approving Ms"
 					}
 				},
 				"type": "object",
@@ -16138,6 +16284,154 @@
 				],
 				"title": "SessionOut",
 				"description": "A session, as its person lists it."
+			},
+			"SessionPage": {
+				"properties": {
+					"sessions": {
+						"items": {
+							"$ref": "#/components/schemas/SessionSummary"
+						},
+						"type": "array",
+						"title": "Sessions"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"graphs": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Graphs"
+					},
+					"llms": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Llms"
+					}
+				},
+				"type": "object",
+				"required": ["sessions", "total", "graphs", "llms"],
+				"title": "SessionPage",
+				"description": "One page of the person's sessions in every Graph, with how many match."
+			},
+			"SessionSummary": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"state": {
+						"type": "string",
+						"title": "State"
+					},
+					"turns": {
+						"type": "integer",
+						"title": "Turns"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"tokens_in": {
+						"type": "integer",
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"type": "integer",
+						"title": "Tokens Out"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"last_turn_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Turn At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"connection_id",
+					"connection",
+					"llm",
+					"title",
+					"created_at",
+					"updated_at",
+					"graph",
+					"state",
+					"turns",
+					"calls",
+					"failed",
+					"tokens_in",
+					"tokens_out",
+					"took_ms",
+					"last_turn_at"
+				],
+				"title": "SessionSummary",
+				"description": "A session in a list across Graphs, with the engine's counters; Studio only formats them."
 			},
 			"SetupOut": {
 				"properties": {
@@ -17661,6 +17955,15 @@
 						"type": "array",
 						"title": "Tools"
 					},
+					"rounds": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Rounds",
+						"default": []
+					},
 					"state": {
 						"$ref": "#/components/schemas/TurnState"
 					},
@@ -17690,6 +17993,16 @@
 								"type": "null"
 							}
 						]
+					},
+					"approval_ms": {
+						"type": "number",
+						"title": "Approval Ms",
+						"default": 0.0
+					},
+					"idle_ms": {
+						"type": "number",
+						"title": "Idle Ms",
+						"default": 0.0
 					}
 				},
 				"type": "object",

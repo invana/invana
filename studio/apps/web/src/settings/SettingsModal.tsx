@@ -10,12 +10,14 @@ import {
 	Database,
 	HardDrive,
 	LogOut,
+	MessageSquare,
 	Palette,
 	ShieldCheck,
 	User,
 } from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
+import { ConversationsSection } from "@/conversations/ConversationsSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
@@ -33,6 +35,7 @@ export function SettingsModal() {
 				{ key: "profile", label: "Profile", icon: User },
 				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
+				{ key: "conversations", label: "Conversations", icon: MessageSquare },
 				{ key: "storage", label: "Storage", icon: HardDrive },
 			],
 		},
@@ -72,6 +75,7 @@ export function SettingsModal() {
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />
 			)}
+			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
 			{section === "access" && <AccessRecordSection />}
 		</NavDialog>

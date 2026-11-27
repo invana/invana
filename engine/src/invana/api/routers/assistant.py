@@ -11,9 +11,9 @@ steps are accepted or rejected here; accepting needs a modeller.
 import json
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -27,8 +27,10 @@ from invana.backend.ai.sessions import (
     AssistantLlm,
     SessionDetail,
     SessionOut,
+    SessionPage,
     delete_session,
     get_session,
+    list_all_sessions,
     list_assistant_llms,
     list_sessions,
     start_session,
@@ -37,6 +39,26 @@ from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
 
 router = APIRouter(prefix="/api/graphs/{graph}/assistant", tags=["assistant"])
+everywhere = APIRouter(prefix="/api/assistant", tags=["assistant"])
+
+
+@everywhere.get("/sessions")
+async def all_sessions(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    graph: str | None = None,
+    llm: str | None = None,
+    state: Annotated[Literal["running", "answered", "stopped"] | None, Query()] = None,
+    failed: bool = False,
+    q: str | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 12,
+) -> SessionPage:
+    """The caller's sessions in every Graph, with counters, filtered and paged."""
+    async with database.session() as session:
+        return await list_all_sessions(
+            session, principal, graph=graph, llm=llm, state=state, failed=failed, q=q, offset=offset, limit=limit
+        )
 
 
 class SessionIn(BaseModel):

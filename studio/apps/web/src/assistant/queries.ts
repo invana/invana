@@ -27,6 +27,15 @@ export type AssistantLlm = S["AssistantLlm"];
 export type SessionOut = S["SessionOut"];
 export type SessionDetail = S["SessionDetail"];
 export type TurnOut = S["TurnOut"];
+/** One converse of a turn: the LLM thinking, from `started_ms` for `took_ms`, before it asked for `tool_calls` calls. */
+export interface Round {
+	round: number;
+	started_ms: number;
+	took_ms: number;
+	tokens_in: number;
+	tokens_out: number;
+	tool_calls: number;
+}
 export type TurnIn = S["TurnIn"];
 export type ProposalOut = S["ProposalOut"];
 
@@ -49,6 +58,10 @@ export interface ToolCall {
 	arguments: Record<string, unknown>;
 	outcome: string;
 	took_ms: number;
+	/** Since the conversation's first turn began; turns saved before it was kept lack it. */
+	started_ms?: number;
+	/** The LLM converse that asked for it; the turn's `rounds` has that converse's time. */
+	round?: number;
 	summary?: string;
 	result?: string;
 	writes?: boolean;
