@@ -73,6 +73,32 @@ def test_pages_hold_still_while_new_events_arrive(client: TestClient, add_user: 
     assert _page(client, token, **filters)["total"] == 5
 
 
+def _activity(client: TestClient, token: str, **params: object) -> dict:
+    response = client.get("/api/access/activity", params=params, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_person_reads_only_their_own_activity(client: TestClient, add_user: Callable[..., Account]) -> None:
+    ada, bob = add_user("ada"), add_user("bob")
+    ada_token = _token(client, ada)
+    _token(client, bob)
+
+    page = _activity(client, ada_token)
+
+    assert page["total"] >= 1
+    assert {e["username"] for e in page["events"]} == {"ada"}
+    assert "sign_in" in {e["action"] for e in page["events"]}
+
+
+def test_activity_never_lists_tool_calls(client: TestClient, add_user: Callable[..., Account]) -> None:
+    token = _token(client, add_user("ada"))
+
+    page = _activity(client, token, action="tool_called")
+
+    assert page["events"] == [] and page["total"] == 0
+
+
 def test_a_negative_offset_is_refused(client: TestClient, add_user: Callable[..., Account]) -> None:
     token = _token(client, add_user("grace", role=Role.ADMIN))
 

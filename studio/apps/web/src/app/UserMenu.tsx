@@ -1,5 +1,5 @@
 /**
- * The signed-in person's menu: who they are, Settings, the access record for admins, and sign out.
+ * The signed-in person's menu: who they are, Settings, and sign out.
  *
  * | Part | Where |
  * |---|---|
@@ -7,15 +7,14 @@
  */
 
 import type { NavItemConfig, NavMenuItem } from "@invana/ui";
-import { useAuth, useRole } from "@invana-studio/auth";
-import { LogOut, Settings, ShieldCheck } from "lucide-react";
+import { useAuth } from "@invana-studio/auth";
+import { LogOut, Settings } from "lucide-react";
 import { useMemo } from "react";
 import { useSettingsRoute } from "@/settings/route";
 
 /** The menu's entries, for the views column. */
 function useAccountMenu(): NavMenuItem[] {
 	const { signOut } = useAuth();
-	const { isAdmin } = useRole();
 	const settings = useSettingsRoute();
 	return [
 		{
@@ -24,16 +23,6 @@ function useAccountMenu(): NavMenuItem[] {
 			icon: Settings,
 			onSelect: () => settings.go("profile"),
 		},
-		...(isAdmin
-			? [
-					{
-						id: "access",
-						label: "Access record",
-						icon: ShieldCheck,
-						onSelect: () => settings.go("access"),
-					},
-				]
-			: []),
 		{
 			id: "sign-out",
 			label: "Sign out",

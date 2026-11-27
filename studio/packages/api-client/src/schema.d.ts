@@ -255,6 +255,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/access/activity": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Activity
+		 * @description The caller's own events, newest first, a page at a time; tool calls are read in Tool calls.
+		 */
+		get: operations["activity_api_access_activity_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/users": {
 		parameters: {
 			query?: never;
@@ -7547,6 +7567,41 @@ export interface operations {
 				outcome?: components["schemas"]["Outcome"] | null;
 				user_id?: string | null;
 				username?: string | null;
+				until?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AccessEventsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	activity_api_access_activity_get: {
+		parameters: {
+			query?: {
+				action?: components["schemas"]["AccessAction"][] | null;
+				outcome?: components["schemas"]["Outcome"] | null;
 				until?: string | null;
 				offset?: number;
 				limit?: number;

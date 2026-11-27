@@ -1,13 +1,12 @@
 /**
- * Settings › Access record: every security event, newest first, a page at a
- * time from the engine, for admins.
+ * Settings › Activity: the person's own events, newest first, a page at a time
+ * from the engine: sign-ins, key and connection changes, and what they accepted.
+ * It is the access record filtered to them, never the platform's, and it holds no
+ * tool calls: those are in Tool calls.
  *
  * The first page pins the paging to the newest event (`until`); later pages
  * send it back, so events that arrive meanwhile do not shift them. Going back
- * to the first page — a new filter, search or page size — reads afresh.
- *
- * A member who reaches it by URL sees the engine's refusal; Settings only
- * lists it for admins.
+ * to the first page — a new filter or page size — reads afresh.
  */
 
 import {
@@ -25,20 +24,20 @@ type Event = components["schemas"]["AccessEventOut"];
 type Action = components["schemas"]["AccessAction"];
 type Outcome = components["schemas"]["Outcome"];
 
-const ACTIONS: Record<Action, string> = {
+/** What an event reads as; `tool_called` is left out, since Tool calls lists those. */
+const ACTIONS: Partial<Record<Action, string>> = {
 	sign_in: "Signed in",
 	sign_in_failed: "Sign-in failed",
 	sign_out: "Signed out",
 	refresh_reused: "Session token reused",
 	api_key_created: "API key created",
 	api_key_revoked: "API key revoked",
-	user_changed: "User changed",
+	user_changed: "Profile changed",
 	password_changed: "Password changed",
 	access_denied: "Access denied",
 	connection_created: "Connection added",
 	connection_updated: "Connection changed",
 	connection_deleted: "Connection deleted",
-	tool_called: "Tool called",
 	model_repaired: "Model repaired",
 	world_changed: "World changed",
 	guardrail_changed: "Guardrail changed",
@@ -59,7 +58,7 @@ const FILTERS: TableFilter<Event>[] = [
 		label: "Action",
 		options: Object.entries(ACTIONS).map(([value, label]) => ({
 			value,
-			label,
+			label: label as string,
 		})),
 	},
 	{
@@ -90,7 +89,7 @@ const COLUMNS: ColumnDef<Event>[] = [
 	{
 		id: "action",
 		header: "Action",
-		cell: ({ row }) => ACTIONS[row.original.action],
+		cell: ({ row }) => ACTIONS[row.original.action] ?? row.original.action,
 	},
 	{
 		id: "outcome",
@@ -103,11 +102,6 @@ const COLUMNS: ColumnDef<Event>[] = [
 				{row.original.outcome}
 			</Badge>
 		),
-	},
-	{
-		id: "user",
-		header: "User",
-		cell: ({ row }) => row.original.username ?? "—",
 	},
 	{ id: "via", header: "Via", cell: ({ row }) => muted(row.original.via) },
 	{
@@ -129,22 +123,20 @@ const COLUMNS: ColumnDef<Event>[] = [
 	},
 ];
 
-export function AccessRecordSection() {
+export function ActivitySection() {
 	const until = useRef<string | null>(null);
 
 	const fetchPage = async ({
 		pageIndex,
 		pageSize,
-		search,
 		filters,
 		signal,
 	}: RemotePageQuery) => {
-		const { data, error } = await api.GET("/api/access/events", {
+		const { data, error } = await api.GET("/api/access/activity", {
 			params: {
 				query: {
 					action: filters.action as Action[] | undefined,
 					outcome: filters.outcome?.[0] as Outcome | undefined,
-					username: search || undefined,
 					until: pageIndex === 0 ? undefined : (until.current ?? undefined),
 					offset: pageIndex * pageSize,
 					limit: pageSize,
@@ -159,10 +151,10 @@ export function AccessRecordSection() {
 
 	return (
 		<div className="space-y-4">
-			<SectionHeader title="Access record" />
+			<SectionHeader title="Activity" />
 			<p className="text-muted-foreground">
-				Every sign-in, sign-out, key and connection change, data read and
-				refusal, newest first.
+				Your sign-ins, key and connection changes, and what you accepted, newest
+				first. The calls you made are in Tool calls.
 			</p>
 			<RemotePaginatedTable<Event>
 				columns={COLUMNS}
@@ -170,7 +162,7 @@ export function AccessRecordSection() {
 				getRowId={(event) => event.id}
 				filters={FILTERS}
 				noun="events"
-				searchPlaceholder="Search by user"
+				searchable={false}
 				enableSorting={false}
 				pageSize={50}
 				pageSizeOptions={[25, 50, 100, 200]}

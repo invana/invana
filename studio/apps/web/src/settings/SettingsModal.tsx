@@ -5,17 +5,17 @@
  */
 
 import { Button, NavDialog, type NavDialogGroup } from "@invana/ui";
-import { useAuth, useRole } from "@invana-studio/auth";
+import { useAuth } from "@invana-studio/auth";
 import {
+	Activity,
 	Database,
 	HardDrive,
 	LogOut,
 	MessageSquare,
 	Palette,
-	ShieldCheck,
 	User,
 } from "lucide-react";
-import { AccessRecordSection } from "@/access/AccessRecordSection";
+import { ActivitySection } from "@/activity/ActivitySection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { ConversationsSection } from "@/conversations/ConversationsSection";
 import { AppearanceSection } from "./AppearanceSection";
@@ -25,7 +25,6 @@ import { StorageSection } from "./StorageSection";
 
 export function SettingsModal() {
 	const { user, signOut } = useAuth();
-	const { isAdmin } = useRole();
 	const settings = useSettingsRoute();
 	if (!user) return null;
 
@@ -36,16 +35,11 @@ export function SettingsModal() {
 				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
 				{ key: "conversations", label: "Conversations", icon: MessageSquare },
+				{ key: "activity", label: "Activity", icon: Activity },
 				{ key: "storage", label: "Storage", icon: HardDrive },
 			],
 		},
 	];
-	if (isAdmin) {
-		groups.push({
-			label: "Admin",
-			items: [{ key: "access", label: "Access record", icon: ShieldCheck }],
-		});
-	}
 	const keys = groups.flatMap((g) => g.items.map((i) => i.key));
 	const section = keys.includes(settings.section) ? settings.section : keys[0];
 
@@ -77,7 +71,7 @@ export function SettingsModal() {
 			)}
 			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
-			{section === "access" && <AccessRecordSection />}
+			{section === "activity" && <ActivitySection />}
 		</NavDialog>
 	);
 }
