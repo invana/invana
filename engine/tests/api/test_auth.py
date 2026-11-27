@@ -84,3 +84,72 @@ def test_an_analyst_is_refused_an_admin_route(app: FastAPI, add_user: Callable[.
     assert refused.status_code == 403
     assert refused.json()["code"] == "permission_denied"
     assert allowed.json() == "grace"
+
+
+def test_a_user_renames_themselves_but_cannot_change_email_or_role(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    headers = _bearer(_sign_in(client, add_user("ada")))
+
+    renamed = client.patch("/api/auth/me", json={"display_name": "  Ada L.  "}, headers=headers)
+    refused = client.patch("/api/auth/me", json={"display_name": "Ada", "role": "admin"}, headers=headers)
+
+    assert renamed.status_code == 200
+    assert client.get("/api/auth/me", headers=headers).json()["display_name"] == "Ada L."
+    assert refused.status_code == 422
+
+
+def test_changing_a_password_needs_the_current_one_and_ends_other_sign_ins(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    account = add_user("ada")
+    headers = _bearer(_sign_in(client, account))
+    here = client.cookies[REFRESH_COOKIE]
+
+    wrong = client.post(
+        "/api/auth/password",
+        json={"current_password": "nope-nope-nope", "new_password": "a-new-password-1"},
+        headers=headers,
+    )
+    changed = client.post(
+        "/api/auth/password",
+        json={"current_password": account.password, "new_password": "a-new-password-1"},
+        headers=headers,
+    )
+
+    assert wrong.status_code == 403
+    assert changed.status_code == 204
+    assert client.cookies[REFRESH_COOKIE] == here
+    assert client.post("/api/auth/refresh").status_code == 200  # this sign-in stays
+    login = client.post("/api/auth/login", json={"username": "ada", "password": "a-new-password-1"})
+    assert login.status_code == 200
+
+
+def test_a_user_deactivates_themselves_and_their_key_stops_working(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    headers = _bearer(_sign_in(client, add_user("ada")))
+    key = client.post("/api/auth/api-keys", json={"name": "notebook"}, headers=headers).json()["key"]
+
+    wrong = client.post("/api/auth/deactivate", json={"username": "someone-else"}, headers=headers)
+    done = client.post("/api/auth/deactivate", json={"username": "ada"}, headers=headers)
+
+    assert wrong.status_code == 422
+    assert done.status_code == 204
+    assert client.get("/api/auth/me", headers=_bearer(key)).status_code == 401
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_the_last_active_admin_cannot_deactivate_themselves(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    headers = _bearer(_sign_in(client, add_user("grace", role=Role.ADMIN)))
+
+    refused = client.post("/api/auth/deactivate", json={"username": "grace"}, headers=headers)
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "last_admin"
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+
+    add_user("lin", role=Role.ADMIN)
+    assert client.post("/api/auth/deactivate", json={"username": "grace"}, headers=headers).status_code == 204

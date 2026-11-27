@@ -124,6 +124,50 @@ export interface paths {
 		delete?: never;
 		options?: never;
 		head?: never;
+		/**
+		 * Update Me
+		 * @description Change the signed-in user's display name.
+		 */
+		patch: operations["update_me_api_auth_me_patch"];
+		trace?: never;
+	};
+	"/api/auth/password": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Change Password
+		 * @description Change the signed-in user's password; their other sign-ins end, their API keys stay.
+		 */
+		post: operations["change_password_api_auth_password_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/auth/deactivate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Deactivate
+		 * @description Deactivate the signed-in user's own account; an admin can bring them back.
+		 */
+		post: operations["deactivate_api_auth_deactivate_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
 		patch?: never;
 		trace?: never;
 	};
@@ -2480,6 +2524,8 @@ export interface components {
 			| "refresh_reused"
 			| "api_key_created"
 			| "api_key_revoked"
+			| "user_changed"
+			| "password_changed"
 			| "access_denied"
 			| "connection_created"
 			| "connection_updated"
@@ -3204,6 +3250,14 @@ export interface components {
 			name: string;
 			/** Type */
 			type: string;
+		};
+		/**
+		 * DeactivateIn
+		 * @description The caller's own username, typed to confirm.
+		 */
+		DeactivateIn: {
+			/** Username */
+			username: string;
 		};
 		/**
 		 * DefaultIn
@@ -4943,6 +4997,16 @@ export interface components {
 			issues: components["schemas"]["PlanIssue"][];
 		};
 		/**
+		 * PasswordIn
+		 * @description The current password and the one to replace it.
+		 */
+		PasswordIn: {
+			/** Current Password */
+			current_password: string;
+			/** New Password */
+			new_password: string;
+		};
+		/**
 		 * PendingOut
 		 * @description Where a sign-in stands while the form waits.
 		 */
@@ -5118,6 +5182,14 @@ export interface components {
 			refuses: boolean;
 			/** Message */
 			message: string;
+		};
+		/**
+		 * ProfileIn
+		 * @description What a user may change about themselves: only their display name.
+		 */
+		ProfileIn: {
+			/** Display Name */
+			display_name: string;
 		};
 		/**
 		 * Property
@@ -7059,6 +7131,117 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["UserOut"];
+				};
+			};
+		};
+	};
+	update_me_api_auth_me_patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ProfileIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["UserOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_password_api_auth_password_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: {
+				invana_refresh?: string | null;
+			};
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PasswordIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	deactivate_api_auth_deactivate_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["DeactivateIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};

@@ -29,12 +29,18 @@ export function AuthProvider({
 	return <AuthContext value={auth}>{children}</AuthContext>;
 }
 
-export function useAuth(): SessionState & Pick<Auth, "signIn" | "signOut"> {
+export function useAuth(): SessionState &
+	Pick<Auth, "signIn" | "signOut" | "setUser"> {
 	const auth = useContext(AuthContext);
 	if (!auth) throw new Error("useAuth needs an <AuthProvider> above it");
 	const state = useStore(auth.store);
 	return useMemo(
-		() => ({ ...state, signIn: auth.signIn, signOut: auth.signOut }),
+		() => ({
+			...state,
+			signIn: auth.signIn,
+			signOut: auth.signOut,
+			setUser: auth.setUser,
+		}),
 		[state, auth],
 	);
 }

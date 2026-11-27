@@ -42,6 +42,8 @@ class AccessAction(StrEnum):
     REFRESH_REUSED = "refresh_reused"
     API_KEY_CREATED = "api_key_created"
     API_KEY_REVOKED = "api_key_revoked"
+    USER_CHANGED = "user_changed"
+    PASSWORD_CHANGED = "password_changed"
     ACCESS_DENIED = "access_denied"
     CONNECTION_CREATED = "connection_created"
     CONNECTION_UPDATED = "connection_updated"

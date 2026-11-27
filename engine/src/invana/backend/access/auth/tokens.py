@@ -116,6 +116,18 @@ async def revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
     )
 
 
+async def revoke_user_refresh_tokens(session: AsyncSession, user_id: uuid.UUID, keep: str | None = None) -> None:
+    """Revoke every refresh token of ``user_id``, except the sign-in ``keep`` belongs to when it is given."""
+    keep_family = None
+    if keep is not None:
+        row = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(keep)))
+        keep_family = row.family_id if row is not None and row.user_id == user_id else None
+    conditions = [RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)]
+    if keep_family is not None:
+        conditions.append(RefreshToken.family_id != keep_family)
+    await session.execute(update(RefreshToken).where(*conditions).values(revoked_at=utcnow()))
+
+
 async def rotate_refresh_token(
     session: AsyncSession, token: str, settings: Settings
 ) -> tuple[User, str] | RefreshRefused:

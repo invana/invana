@@ -200,6 +200,149 @@
 						"HTTPBearer": []
 					}
 				]
+			},
+			"patch": {
+				"tags": ["auth"],
+				"summary": "Update Me",
+				"description": "Change the signed-in user's display name.",
+				"operationId": "update_me_api_auth_me_patch",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProfileIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UserOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/auth/password": {
+			"post": {
+				"tags": ["auth"],
+				"summary": "Change Password",
+				"description": "Change the signed-in user's password; their other sign-ins end, their API keys stay.",
+				"operationId": "change_password_api_auth_password_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "invana_refresh",
+						"in": "cookie",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Invana Refresh"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PasswordIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"403": {
+						"description": "Forbidden"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/auth/deactivate": {
+			"post": {
+				"tags": ["auth"],
+				"summary": "Deactivate",
+				"description": "Deactivate the signed-in user's own account; an admin can bring them back.",
+				"operationId": "deactivate_api_auth_deactivate_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeactivateIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"409": {
+						"description": "Conflict"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
 			}
 		},
 		"/api/auth/api-keys": {
@@ -8859,6 +9002,8 @@
 					"refresh_reused",
 					"api_key_created",
 					"api_key_revoked",
+					"user_changed",
+					"password_changed",
 					"access_denied",
 					"connection_created",
 					"connection_updated",
@@ -10561,6 +10706,18 @@
 				"required": ["name", "type"],
 				"title": "DatasetField",
 				"description": "A column or field, with the source's own name for its type."
+			},
+			"DeactivateIn": {
+				"properties": {
+					"username": {
+						"type": "string",
+						"title": "Username"
+					}
+				},
+				"type": "object",
+				"required": ["username"],
+				"title": "DeactivateIn",
+				"description": "The caller's own username, typed to confirm."
 			},
 			"DefaultIn": {
 				"properties": {
@@ -14258,6 +14415,22 @@
 				"title": "ParseResult",
 				"description": "The plan when the text reads and validates, else ``None``; and every issue, each on its line."
 			},
+			"PasswordIn": {
+				"properties": {
+					"current_password": {
+						"type": "string",
+						"title": "Current Password"
+					},
+					"new_password": {
+						"type": "string",
+						"title": "New Password"
+					}
+				},
+				"type": "object",
+				"required": ["current_password", "new_password"],
+				"title": "PasswordIn",
+				"description": "The current password and the one to replace it."
+			},
 			"PendingOut": {
 				"properties": {
 					"status": {
@@ -14677,6 +14850,21 @@
 				"required": ["where", "rule", "count", "refuses", "message"],
 				"title": "Precheck",
 				"description": "What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses."
+			},
+			"ProfileIn": {
+				"properties": {
+					"display_name": {
+						"type": "string",
+						"maxLength": 80,
+						"minLength": 1,
+						"title": "Display Name"
+					}
+				},
+				"additionalProperties": false,
+				"type": "object",
+				"required": ["display_name"],
+				"title": "ProfileIn",
+				"description": "What a user may change about themselves: only their display name."
 			},
 			"Property": {
 				"properties": {

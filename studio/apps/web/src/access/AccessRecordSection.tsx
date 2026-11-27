@@ -32,6 +32,8 @@ const ACTIONS: Record<Action, string> = {
 	refresh_reused: "Session token reused",
 	api_key_created: "API key created",
 	api_key_revoked: "API key revoked",
+	user_changed: "User changed",
+	password_changed: "Password changed",
 	access_denied: "Access denied",
 	connection_created: "Connection added",
 	connection_updated: "Connection changed",

@@ -13,6 +13,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.auth.api_key import revoke_user_api_keys
+from invana.backend.access.auth.tokens import revoke_user_refresh_tokens
 from invana.backend.access.identity.models import User
 from invana.backend.access.identity.passwords import (
     MIN_PASSWORD_LENGTH,
@@ -23,10 +25,18 @@ from invana.backend.access.identity.passwords import (
 )
 from invana.backend.access.roles import Role
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import Conflict, NotAuthenticated, NotFound, ValidationFailed
+from invana.backend.core.errors import (
+    Conflict,
+    LastAdmin,
+    NotAuthenticated,
+    NotFound,
+    PermissionDenied,
+    ValidationFailed,
+)
 
 USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,63}$")
 INVALID_CREDENTIALS = "Invalid username or password."
+MAX_DISPLAY_NAME_LENGTH = 80
 
 
 def _check_password(password: str) -> None:
@@ -135,4 +145,55 @@ async def set_role(session: AsyncSession, username: str, role: Role) -> User:
     if user is None:
         raise NotFound(f"No user named {username!r}.")
     user.role = role
+    return user
+
+
+async def change_display_name(session: AsyncSession, user_id: uuid.UUID, display_name: str) -> tuple[User, str]:
+    """Rename ``user_id`` as they are shown; returns the user and the name they had."""
+    display_name = display_name.strip()
+    if not display_name or len(display_name) > MAX_DISPLAY_NAME_LENGTH:
+        raise ValidationFailed(f"A display name is 1 to {MAX_DISPLAY_NAME_LENGTH} characters.")
+    user = await _get(session, user_id)
+    before, user.display_name = user.display_name, display_name
+    return user, before
+
+
+async def change_own_password(
+    session: AsyncSession, user_id: uuid.UUID, current_password: str, new_password: str, keep_token: str | None = None
+) -> None:
+    """Replace ``user_id``'s password after checking the current one.
+
+    Every refresh token ends except the sign-in ``keep_token`` belongs to; API keys keep working.
+    """
+    user = await _get(session, user_id)
+    if not verify_password(user.password_hash, current_password):
+        raise PermissionDenied("The current password is wrong.")
+    _check_password(new_password)
+    user.password_hash = hash_password(new_password)
+    await revoke_user_refresh_tokens(session, user_id, keep=keep_token)
+
+
+async def deactivate_user(session: AsyncSession, user_id: uuid.UUID) -> User:
+    """Turn ``user_id`` off and end every sign-in and API key they have.
+
+    The last active admin is refused: the check locks the active admins' rows, so two admins deactivating each other
+    at once cannot both succeed.
+    """
+    user = await _get(session, user_id)
+    if user.role is Role.ADMIN and user.is_active:
+        admins = await session.scalars(
+            select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True)).with_for_update()
+        )
+        if len(list(admins)) <= 1:
+            raise LastAdmin("You are the last active admin. Make another person an admin first.")
+    user.is_active = False
+    await revoke_user_refresh_tokens(session, user_id)
+    await revoke_user_api_keys(session, user_id)
+    return user
+
+
+async def _get(session: AsyncSession, user_id: uuid.UUID) -> User:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise NotAuthenticated("Sign in to continue.")
     return user

@@ -58,6 +58,13 @@ class Conflict(InvanaError):
     title = "Conflict"
 
 
+class LastAdmin(Conflict):
+    """The change would leave the install with no active admin."""
+
+    code = "last_admin"
+    title = "Last admin"
+
+
 class ValidationFailed(InvanaError):
     """The input is well-formed but not acceptable."""
 

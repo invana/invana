@@ -12,10 +12,12 @@ import {
 	LogOut,
 	Palette,
 	ShieldCheck,
+	User,
 } from "lucide-react";
 import { AccessRecordSection } from "@/access/AccessRecordSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { AppearanceSection } from "./AppearanceSection";
+import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
 import { StorageSection } from "./StorageSection";
 
@@ -28,6 +30,7 @@ export function SettingsModal() {
 	const groups: NavDialogGroup[] = [
 		{
 			items: [
+				{ key: "profile", label: "Profile", icon: User },
 				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
 				{ key: "storage", label: "Storage", icon: HardDrive },
@@ -64,6 +67,7 @@ export function SettingsModal() {
 				</Button>
 			}
 		>
+			{section === "profile" && <ProfileSection />}
 			{section === "appearance" && <AppearanceSection />}
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />

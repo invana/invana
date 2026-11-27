@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import ForeignKey, Index, select
+from sqlalchemy import ForeignKey, Index, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -100,6 +100,13 @@ async def revoke_api_key(session: AsyncSession, user_id: uuid.UUID, key_id: uuid
         raise NotFound("No such API key.")
     api_key.revoked_at = utcnow()
     return api_key
+
+
+async def revoke_user_api_keys(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Revoke every live key of ``user_id``."""
+    await session.execute(
+        update(ApiKey).where(ApiKey.user_id == user_id, ApiKey.revoked_at.is_(None)).values(revoked_at=utcnow())
+    )
 
 
 class ApiKeyAuth(AuthBackend):

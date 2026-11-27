@@ -37,6 +37,8 @@ export interface Auth {
 	signIn: (username: string, password: string) => Promise<string | null>;
 	/** End the session here and on the engine. */
 	signOut: () => Promise<void>;
+	/** Show a changed user, such as a new display name, without signing in again. */
+	setUser: (user: User) => void;
 }
 
 export function createAuth(api: ApiClient): Auth {
@@ -81,6 +83,7 @@ export function createAuth(api: ApiClient): Auth {
 			}
 			return problemMessage(error);
 		},
+		setUser: (user) => store.setState({ user }),
 		async signOut() {
 			await api.POST("/api/auth/logout");
 			signedOut();

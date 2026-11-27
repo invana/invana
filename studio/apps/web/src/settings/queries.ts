@@ -1,0 +1,84 @@
+/**
+ * Settings › Profile through the engine: the signed-in user's own display name,
+ * password, API keys and account. Every call throws the engine's problem body on
+ * failure; show it with `problemMessage`.
+ */
+import type { components } from "@invana-studio/api-client";
+import { useAuth } from "@invana-studio/auth";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/app/session";
+
+export type ApiKeyRow = components["schemas"]["ApiKeyOut"];
+export type NewApiKey = components["schemas"]["NewApiKeyOut"];
+
+const KEYS = ["auth", "api-keys"] as const;
+
+async function unwrap<T>(
+	call: Promise<{ data?: T; error?: unknown }>,
+): Promise<T> {
+	const { data, error } = await call;
+	if (error !== undefined) throw error;
+	return data as T;
+}
+
+export function useApiKeys() {
+	return useQuery({
+		queryKey: KEYS,
+		queryFn: () => unwrap(api.GET("/api/auth/api-keys")),
+	});
+}
+
+export function useCreateApiKey() {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (name: string) =>
+			unwrap(api.POST("/api/auth/api-keys", { body: { name } })),
+		onSuccess: () => client.invalidateQueries({ queryKey: KEYS }),
+	});
+}
+
+export function useRevokeApiKey() {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: async (id: string) => {
+			const { error } = await api.DELETE("/api/auth/api-keys/{key_id}", {
+				params: { path: { key_id: id } },
+			});
+			if (error !== undefined) throw error;
+		},
+		onSuccess: () => client.invalidateQueries({ queryKey: KEYS }),
+	});
+}
+
+export function useRename() {
+	const { setUser } = useAuth();
+	return useMutation({
+		mutationFn: (display_name: string) =>
+			unwrap(api.PATCH("/api/auth/me", { body: { display_name } })),
+		onSuccess: setUser,
+	});
+}
+
+export function useChangePassword() {
+	return useMutation({
+		mutationFn: async (body: {
+			current_password: string;
+			new_password: string;
+		}) => {
+			const { error } = await api.POST("/api/auth/password", { body });
+			if (error !== undefined) throw error;
+		},
+	});
+}
+
+/** Deactivate the signed-in account; the caller signs out once it is done. */
+export function useDeactivate() {
+	return useMutation({
+		mutationFn: async (username: string) => {
+			const { error } = await api.POST("/api/auth/deactivate", {
+				body: { username },
+			});
+			if (error !== undefined) throw error;
+		},
+	});
+}

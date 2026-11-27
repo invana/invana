@@ -22,11 +22,18 @@ from invana.backend.access.auth.tokens import (
     rotate_refresh_token,
 )
 from invana.backend.access.identity.models import User
-from invana.backend.access.identity.users import authenticate, get_user
+from invana.backend.access.identity.users import (
+    MAX_DISPLAY_NAME_LENGTH,
+    authenticate,
+    change_display_name,
+    change_own_password,
+    deactivate_user,
+    get_user,
+)
 from invana.backend.access.record.recorder import AccessAction
 from invana.backend.access.roles import Role
 from invana.backend.core.config import Environment, Settings
-from invana.backend.core.errors import NotAuthenticated
+from invana.backend.core.errors import NotAuthenticated, ValidationFailed
 
 REFRESH_COOKIE = "invana_refresh"
 REFRESH_PATH = "/api/auth"
@@ -51,6 +58,27 @@ class UserOut(BaseModel):
     email: str
     display_name: str
     role: Role
+
+
+class ProfileIn(BaseModel):
+    """What a user may change about themselves: only their display name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+
+
+class PasswordIn(BaseModel):
+    """The current password and the one to replace it."""
+
+    current_password: str
+    new_password: str
+
+
+class DeactivateIn(BaseModel):
+    """The caller's own username, typed to confirm."""
+
+    username: str
 
 
 class TokenOut(BaseModel):
@@ -189,6 +217,79 @@ async def me(principal: CurrentPrincipal, database: DatabaseDep) -> UserOut:
         if user is None:
             raise NotAuthenticated("Sign in to continue.")
         return UserOut.model_validate(user)
+
+
+@router.patch("/me")
+async def update_me(
+    body: ProfileIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> UserOut:
+    """Change the signed-in user's display name."""
+    async with database.session() as session:
+        user, before = await change_display_name(session, principal.user_id, body.display_name)
+        out = UserOut.model_validate(user)
+    await recorder.record(
+        AccessAction.USER_CHANGED,
+        context,
+        status=200,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"before": {"display_name": before}, "after": {"display_name": out.display_name}, "self": True},
+    )
+    return out
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT, responses={403: {}})
+async def change_password(
+    body: PasswordIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+    refresh_token: RefreshCookie = None,
+) -> None:
+    """Change the signed-in user's password; their other sign-ins end, their API keys stay."""
+    async with database.session() as session:
+        await change_own_password(session, principal.user_id, body.current_password, body.new_password, refresh_token)
+    await recorder.record(
+        AccessAction.PASSWORD_CHANGED,
+        context,
+        status=204,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+    )
+
+
+@router.post("/deactivate", status_code=status.HTTP_204_NO_CONTENT, responses={409: {}})
+async def deactivate(
+    body: DeactivateIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> Response:
+    """Deactivate the signed-in user's own account; an admin can bring them back."""
+    if body.username.strip().lower() != principal.username:
+        raise ValidationFailed("Type your own username to confirm.")
+    async with database.session() as session:
+        await deactivate_user(session, principal.user_id)
+    await recorder.record(
+        AccessAction.USER_CHANGED,
+        context,
+        status=204,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"before": {"is_active": True}, "after": {"is_active": False}, "self": True},
+    )
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH)
+    return response
 
 
 @router.post("/api-keys", status_code=status.HTTP_201_CREATED)

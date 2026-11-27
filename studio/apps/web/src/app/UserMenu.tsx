@@ -22,7 +22,7 @@ function useAccountMenu(): NavMenuItem[] {
 			id: "settings",
 			label: "Settings",
 			icon: Settings,
-			onSelect: () => settings.go("appearance"),
+			onSelect: () => settings.go("profile"),
 		},
 		...(isAdmin
 			? [
