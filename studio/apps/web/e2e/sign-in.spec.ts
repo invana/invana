@@ -14,7 +14,7 @@ test("sign in, see your name, sign out", async ({ page }) => {
 	await expect(page.getByText(`Welcome, ${E2E_USER}`)).toBeVisible();
 
 	await page.getByRole("button", { name: E2E_USER }).click();
-	await page.getByRole("menuitem", { name: "Sign out" }).click();
+	await page.getByRole("button", { name: "Sign out" }).click();
 
 	await expect(page).toHaveURL(/\/sign-in$/);
 });
