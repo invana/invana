@@ -22,6 +22,7 @@ import { useModelNavVertical, useModelTreeView } from "@/model/shell";
 import { TypePage } from "@/model/TypePage";
 import { WorldPage } from "@/model/WorldPage";
 import { Home } from "./Home";
+import { useHomeNavVertical } from "./nav";
 import { useGraphEntry } from "./placeQueries";
 import { Shell, type ShellHandle } from "./Shell";
 
@@ -60,7 +61,11 @@ export const router = createBrowserRouter([
 			{
 				element: <Shell />,
 				children: [
-					{ index: true, element: <Home /> },
+					{
+						index: true,
+						element: <Home />,
+						handle: { navVertical: useHomeNavVertical } satisfies ShellHandle,
+					},
 					{ path: "model", element: <Navigate to="/" replace /> },
 					{ path: "g/:graph", element: <GraphIndex /> },
 					{

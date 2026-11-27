@@ -5,7 +5,7 @@
  * |---|---|
  * | header | Invana, the product dropdown, the Graph and World pickers and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
- * | leftNav · leftSection | the views column and the tree column, when the open route names them; the account at the column's foot |
+ * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
  *
  * Inside a Graph it puts the reader's place as they move (`PlaceReporter`).
@@ -63,7 +63,7 @@ import { GraphSwitcher } from "./GraphSwitcher";
 import { PlaceReporter } from "./placeQueries";
 import { SetupChip } from "./Setup";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
-import { UserMenu, useAccountNavItem } from "./UserMenu";
+import { useAccountNavItem } from "./UserMenu";
 
 /** What a route may put in the shell. */
 export interface ShellHandle {
@@ -301,7 +301,6 @@ function Frame({
 						{graph && <RunningButton graph={graph} />}
 						<SetupChip />
 						<AssistantButton />
-						{!nav && <UserMenu />}
 						<FullscreenToggle />
 					</div>
 				),
