@@ -1,6 +1,6 @@
 /**
  * Model › Graph Data on a throwaway Graph over the test Neo4j
- * (`docker compose --profile test up -d`): an admin uploads a CSV into a type
+ * (`docker compose --profile test up -d`): a person uploads a CSV into a type
  * from its records, sees the preview with the refused row, writes it, opens
  * the load, and undoes it; then adds two records by hand, fixes one from its
  * page and sees the fix in its history, and fixes both from the picked rows;
@@ -18,7 +18,7 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const RUN = Date.now();
@@ -40,16 +40,16 @@ async function ok(response: Promise<import("@playwright/test").APIResponse>) {
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
 test.beforeAll(async () => {
 	const anon = await request.newContext({ baseURL: ENGINE });
 	const login = await anon.post("/api/auth/login", {
-		data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+		data: { username: E2E_USER, password: E2E_PASSWORD },
 	});
 	const { access_token } = await login.json();
 	await anon.dispose();
@@ -115,7 +115,7 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-test("an admin uploads a CSV into a type, previews, writes, opens the load and undoes it", async ({
+test("a person uploads a CSV into a type, previews, writes, opens the load and undoes it", async ({
 	page,
 }) => {
 	test.skip(
@@ -156,7 +156,7 @@ test("an admin uploads a CSV into a type, previews, writes, opens the load and u
 	await expect(page.getByText(`No ${TYPE} records yet`)).toBeVisible();
 });
 
-test("an admin adds records by hand, fixes one from its page and both from the picked rows", async ({
+test("a person adds records by hand, fixes one from its page and both from the picked rows", async ({
 	page,
 }) => {
 	await signIn(page);
@@ -203,7 +203,7 @@ test("an admin adds records by hand, fixes one from its page and both from the p
 	await expect(page.getByRole("cell", { name: "B747" })).toHaveCount(2);
 });
 
-test("an admin merges two picked records, keeping a value of the one removed", async ({
+test("a person merges two picked records, keeping a value of the one removed", async ({
 	page,
 }) => {
 	const records = `/api/graphs/${GRAPH}/models/${MODEL}/types/${TYPE}/records`;

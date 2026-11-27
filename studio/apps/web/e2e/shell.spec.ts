@@ -4,23 +4,23 @@
  * views column. Reads only; nothing is changed.
  */
 import { expect, type Page, request, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
 async function graphInfo() {
 	const anon = await request.newContext({ baseURL: ENGINE });
 	const login = await anon.post("/api/auth/login", {
-		data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+		data: { username: E2E_USER, password: E2E_PASSWORD },
 	});
 	const { access_token } = await login.json();
 	const info = await anon.get(`/api/graphs/${GRAPH}`, {

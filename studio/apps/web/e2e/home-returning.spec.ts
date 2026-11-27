@@ -4,7 +4,7 @@
  * bare `/g/:graph` opens it, a board that was opened is under Recent boards, Your Graphs has Recent and All tabs,
  * Home shows only what `GET /api/me/home` returns, and a user with no place sees
  * the first-login layout. The board the spec makes is removed afterwards and the
- * admin's place is put back in Explore.
+ * owner's place is put back in Explore.
  */
 import {
 	type APIRequestContext,
@@ -13,8 +13,8 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_FRESH, E2E_PASSWORD } from "./account";
-import { ensureFreshUser, signIn } from "./users";
+import { E2E_FRESH, E2E_PASSWORD, E2E_USER } from "./account";
+import { ensureUser, signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const GRAPH = process.env.E2E_GRAPH ?? "airways";
@@ -63,23 +63,23 @@ const section = (page: Page, title: string) =>
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: title }) });
 
-let admin: APIRequestContext;
+let owner: APIRequestContext;
 let boardId: string | undefined;
 
 test.beforeAll(async () => {
-	admin = await login(E2E_ADMIN);
-	ensureFreshUser();
+	owner = await login(E2E_USER);
+	await ensureUser(E2E_FRESH);
 });
 
 test.afterAll(async () => {
-	if (boardId) await admin.delete(`/api/graphs/${GRAPH}/boards/${boardId}`);
-	await admin.dispose();
+	if (boardId) await owner.delete(`/api/graphs/${GRAPH}/boards/${boardId}`);
+	await owner.dispose();
 });
 
 test("Continue names the last place and goes back to it; a bare Graph opens there", async ({
 	page,
 }) => {
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	try {
 		await moveTo(page, `/g/${GRAPH}/model/guardrails`);
 
@@ -87,7 +87,7 @@ test("Continue names the last place and goes back to it; a bare Graph opens ther
 		await expect(
 			page.getByRole("heading", { name: /^Welcome back, / }),
 		).toBeVisible();
-		const home = await homeOf(admin);
+		const home = await homeOf(owner);
 		expect(home.continue?.graph).toBe(GRAPH);
 		expect(home.continue?.place.label).toMatch(/Guardrails/);
 		await expect(
@@ -107,10 +107,10 @@ test("an opened board is under Recent boards and Home shows only what the engine
 	page,
 }) => {
 	const counts = await (
-		await admin.get(`/api/graphs/${GRAPH}/records/counts`)
+		await owner.get(`/api/graphs/${GRAPH}/records/counts`)
 	).json();
 	const type = `${counts[0].model}.${counts[0].type}`;
-	const made = await admin.post(`/api/graphs/${GRAPH}/boards`, {
+	const made = await owner.post(`/api/graphs/${GRAPH}/boards`, {
 		data: {
 			title: `e2e-home-${Date.now()}`,
 			world: "default",
@@ -139,7 +139,7 @@ test("an opened board is under Recent boards and Home shows only what the engine
 	const board = await made.json();
 	boardId = board.id;
 
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	try {
 		const read = page.waitForResponse(
 			(r) =>
@@ -196,8 +196,8 @@ test("a user with no place sees the first-login Home, not the returning one", as
 test("Your Graphs: Recent is the default, All lists every Graph, the filter reads All by name", async ({
 	page,
 }) => {
-	const all: { name: string }[] = await (await admin.get("/api/graphs")).json();
-	await signIn(page, E2E_ADMIN);
+	const all: { name: string }[] = await (await owner.get("/api/graphs")).json();
+	await signIn(page, E2E_USER);
 	await page.goto("/");
 	const graphs = section(page, "Your Graphs");
 	await expect(graphs.getByRole("tab", { name: "Recent" })).toHaveAttribute(

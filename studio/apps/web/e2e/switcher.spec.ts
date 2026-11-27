@@ -4,16 +4,16 @@
  * the header (never the tree column) in every product. Reads only.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
 const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
 const graphTrigger = (page: Page) =>

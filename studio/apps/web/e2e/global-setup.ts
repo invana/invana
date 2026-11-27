@@ -1,6 +1,5 @@
 /**
- * Make sure the `e2e` analyst and the `e2e-admin` admin exist with their role
- * and a known password, through the engine's own CLI; with `e2e-fresh` (a placeless admin the Home specs create themselves) they are the only users the specs add
+ * Make sure the `e2e` user and a second person, `e2e-other`, exist with a known password, through the engine's own CLI; with `e2e-fresh` (a placeless user the Home specs create themselves) they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
  * (`docker compose --profile test up -d`) for the connections spec, a table
  * into the throwaway test Postgres for the datasets spec, and start
@@ -8,43 +7,11 @@
  * allow loopback (`INVANA_EGRESS_ALLOW=127.0.0.1`) to reach it.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_ADMIN, E2E_OTHER, E2E_USER } from "./account";
+import { ensureUser } from "./users";
 
 const engine = new URL("../../../../engine", import.meta.url).pathname;
 const repo = new URL("../../../../", import.meta.url).pathname;
-
-const invana = (...args: string[]) =>
-	execFileSync("uv", ["run", "invana", ...args], {
-		cwd: engine,
-		stdio: "pipe",
-	});
-
-function ensureUser(username: string, role: "analyst" | "admin") {
-	try {
-		invana(
-			"users",
-			"create",
-			"--username",
-			username,
-			"--email",
-			`${username}@example.com`,
-			"--password",
-			E2E_PASSWORD,
-			"--role",
-			role,
-		);
-	} catch {
-		invana(
-			"users",
-			"set-password",
-			"--username",
-			username,
-			"--password",
-			E2E_PASSWORD,
-		);
-		invana("users", "set-role", "--username", username, "--role", role);
-	}
-}
 
 function seedTestGraph() {
 	execFileSync(
@@ -121,9 +88,10 @@ function startMcpServer(): () => void {
 	return () => server.kill();
 }
 
-export default function globalSetup() {
-	ensureUser(E2E_USER, "analyst");
-	ensureUser(E2E_ADMIN, "admin");
+export default async function globalSetup() {
+	await ensureUser(E2E_USER);
+	await ensureUser(E2E_OTHER);
+	await ensureUser(E2E_ADMIN, { admin: true });
 	seedTestGraph();
 	seedTestDatabase();
 	seedTestStore();

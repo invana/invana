@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
-test("an admin adds S3 from the catalog, checks it, saves it, opens Files and reads rows", async ({
+test("a person adds S3 from the catalog, checks it, saves it, opens Files and reads rows", async ({
 	page,
 }) => {
 	const name = `e2e-s3-${Date.now()}`;
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
 
 	await page.goto("/?settings=connections/new");
 	const settings = page.getByRole("dialog", { name: "Settings" });

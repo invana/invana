@@ -1,8 +1,8 @@
 /**
  * The Model product on a throwaway Graph over the test Neo4j
- * (`docker compose --profile test up -d`): an admin edits a property into the
- * draft and publishes it, which creates its index and constraint in Neo4j; a
- * analyst can read the model but not change it; a constraint dropped by hand
+ * (`docker compose --profile test up -d`): its owner edits a property into the
+ * draft and publishes it, which creates its index and constraint in Neo4j; another
+ * person cannot see it; a constraint dropped by hand
  * shows on the Database page and Repair brings it back. The Graph, its
  * connection and the database indexes are removed afterwards.
  */
@@ -14,7 +14,7 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_OTHER, E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const RUN = Date.now();
@@ -25,10 +25,10 @@ const LABEL = "E2EAircraft";
 let api: APIRequestContext;
 let connectionId = "";
 
-async function asAdmin(): Promise<APIRequestContext> {
+async function asOwner(): Promise<APIRequestContext> {
 	const anon = await request.newContext({ baseURL: ENGINE });
 	const login = await anon.post("/api/auth/login", {
-		data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+		data: { username: E2E_USER, password: E2E_PASSWORD },
 	});
 	expect(login.ok()).toBe(true);
 	const { access_token } = await login.json();
@@ -54,7 +54,7 @@ async function signIn(page: Page, username: string) {
 }
 
 test.beforeAll(async () => {
-	api = await asAdmin();
+	api = await asOwner();
 	const connection = await ok(
 		api.post("/api/connections", {
 			data: {
@@ -102,10 +102,10 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-test("an admin edits a property into the draft and publishes it", async ({
+test("its owner edits a property into the draft and publishes it", async ({
 	page,
 }) => {
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model`);
 
 	await page.getByText(/^Detail:/).click();
@@ -157,7 +157,7 @@ const AVIATION = `@prefix : <https://example.org/aviation#> .
 test("a model comes in from an OWL file, its subtype inherits, and it goes out as OWL", async ({
 	page,
 }) => {
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model`);
 	await page.getByRole("button", { name: "New model" }).first().click();
 	const dialog = page.getByRole("dialog");
@@ -194,16 +194,23 @@ test("a model comes in from an OWL file, its subtype inherits, and it goes out a
 	).toBeVisible();
 });
 
-test("an analyst reads the model but cannot change it", async ({ page }) => {
-	await signIn(page, E2E_USER);
-	await page.goto(`/g/${GRAPH}/model`);
-	await page.getByRole("link", { name: MODEL }).click();
-
-	await expect(page.getByRole("tab", { name: "Types" })).toBeVisible();
-	await expect(page.getByRole("button", { name: /publish/i })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "Add node type" })).toHaveCount(
-		0,
-	);
+test("another person cannot see the Graph or its model", async () => {
+	const anon = await request.newContext({ baseURL: ENGINE });
+	const login = await anon.post("/api/auth/login", {
+		data: { username: E2E_OTHER, password: E2E_PASSWORD },
+	});
+	const { access_token } = await login.json();
+	const other = await request.newContext({
+		baseURL: ENGINE,
+		extraHTTPHeaders: { authorization: `Bearer ${access_token}` },
+	});
+	expect((await other.get(`/api/graphs/${GRAPH}`)).status()).toBe(404);
+	expect(
+		(await other.get(`/api/graphs/${GRAPH}/models/${MODEL}`)).status(),
+	).toBe(404);
+	const listed = await (await other.get("/api/graphs")).json();
+	expect(listed.map((g: { name: string }) => g.name)).not.toContain(GRAPH);
+	await Promise.all([anon.dispose(), other.dispose()]);
 });
 
 test("a constraint dropped by hand shows as drift and Repair brings it back", async ({
@@ -229,7 +236,7 @@ test("a constraint dropped by hand shows as drift and Repair brings it back", as
 		{ cwd: new URL("../../../../", import.meta.url).pathname, stdio: "pipe" },
 	);
 
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model/database`);
 	const missing = page.getByRole("row", { name: /index missing/ });
 	await expect(missing).toContainText("Aircraft.tail");

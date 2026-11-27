@@ -18,6 +18,7 @@ test("a person reads their own tool calls, filters them and opens one in the she
 	await settings.getByPlaceholder("Search by tool").fill("zzz-no-such-tool");
 	await expect(settings.getByText("0 calls match")).toBeVisible();
 	await settings.getByPlaceholder("Search by tool").fill("");
+	await expect(settings.getByText(/^[1-9][\d,]* calls match/)).toBeVisible();
 
 	await settings.getByRole("row").nth(1).click();
 	const sheet = page.getByRole("dialog").last();

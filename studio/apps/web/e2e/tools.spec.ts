@@ -1,19 +1,18 @@
 import { expect, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
 const MCP_URL = "http://127.0.0.1:8199/mcp";
 
-test("an admin connects an MCP server, signs in with OAuth, switches a tool on per role, tries it and returns to the defaults", async ({
+test("a person connects an MCP server, signs in with OAuth, switches a tool on, tries it and returns to the defaults", async ({
 	page,
 }) => {
 	const name = `e2e-tools-${Date.now()}`;
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
 
-	await page.getByRole("button", { name: E2E_ADMIN }).click();
-	await page.getByRole("menuitem", { name: "Settings" }).click();
+	await page.getByRole("button", { name: E2E_USER }).click();
 	const settings = page.getByRole("dialog", { name: "Settings" });
 	await settings.getByRole("button", { name: "Connections" }).click();
 	await settings.getByRole("button", { name: "Add a connection" }).click();
@@ -34,21 +33,19 @@ test("an admin connects an MCP server, signs in with OAuth, switches a tool on p
 	await settings.getByRole("button", { name: "Save" }).click();
 	await settings.getByRole("tab", { name: "Tools" }).click();
 
-	const forAnalysts = settings.getByLabel("find_flight for Analysts");
-	await expect(forAnalysts).not.toBeChecked(); // an arbitrary server's tools start off
-	// a destructive tool is a warning, not an Admin-only cap: switchable, off by default
-	const cancelForAnalysts = settings.getByLabel("cancel_flight for Analysts");
-	await expect(cancelForAnalysts).toBeEnabled();
-	await expect(cancelForAnalysts).not.toBeChecked();
+	const findFlight = settings.getByLabel("find_flight on");
+	await expect(findFlight).not.toBeChecked(); // an arbitrary server's tools start off
+	// a destructive tool is a warning, not a cap: switchable, off by default
+	const cancelFlight = settings.getByLabel("cancel_flight on");
+	await expect(cancelFlight).toBeEnabled();
+	await expect(cancelFlight).not.toBeChecked();
 	await expect(
 		settings
 			.getByRole("row", { name: /^cancel_flight /u })
 			.getByText("Destructive", { exact: true }),
 	).toBeVisible();
-	await settings.getByLabel("find_flight for Admins").click();
-	await expect(settings.getByLabel("find_flight for Admins")).toBeChecked();
-	await forAnalysts.click();
-	await expect(forAnalysts).toBeChecked();
+	await findFlight.click();
+	await expect(findFlight).toBeChecked();
 
 	await settings.getByRole("button", { name: "Try find_flight" }).click();
 	const trying = page.getByRole("dialog", { name: "Try find_flight" });
@@ -60,7 +57,7 @@ test("an admin connects an MCP server, signs in with OAuth, switches a tool on p
 	await trying.getByRole("button", { name: "Close" }).first().click();
 
 	await settings.getByRole("button", { name: "Back to the defaults" }).click();
-	await expect(forAnalysts).not.toBeChecked();
+	await expect(findFlight).not.toBeChecked();
 
 	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();

@@ -1,8 +1,8 @@
 /**
  * Setup: the engine's four steps (`GET /api/me/setup`) drawn as the Home card and the
  * header chip. The contract holds on any install; a throwaway Graph over the test
- * Neo4j (never read or written) walks the steps forward through the API; an analyst is
- * told whom to ask. Each caller's place pins which Graph the steps read. Every
+ * Neo4j (never read or written) walks the steps forward through the API; each
+ * caller's place pins which Graph the steps read. Every
  * Graph and connection the specs make is deleted afterwards.
  */
 import {
@@ -12,12 +12,10 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
-import { ensureUser, signIn } from "./users";
+import { E2E_PASSWORD, E2E_USER } from "./account";
+import { signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const OWNER = "e2e-setup";
-const ANALYST = "e2e-setup-analyst";
 const NEO4J = { uri: "bolt://localhost:7688", password: "testpassword" };
 const stamp = Date.now();
 const GRAPH = `e2e-setup-${stamp}`;
@@ -37,9 +35,7 @@ async function login(username: string): Promise<APIRequestContext> {
 	});
 }
 
-let admin: APIRequestContext;
 let owner: APIRequestContext;
-let analyst: APIRequestContext;
 let connectionId: string | undefined;
 let graphMade = false;
 
@@ -60,17 +56,13 @@ async function readGraph(api: APIRequestContext) {
 }
 
 test.beforeAll(async () => {
-	ensureUser(OWNER, "admin");
-	ensureUser(ANALYST, "analyst");
-	admin = await login(E2E_ADMIN);
-	owner = await login(OWNER);
-	analyst = await login(ANALYST);
+	owner = await login(E2E_USER);
 });
 
 test.afterAll(async () => {
-	if (graphMade) await admin.delete(`/api/graphs/${GRAPH}`);
-	if (connectionId) await admin.delete(`/api/connections/${connectionId}`);
-	await Promise.all([admin.dispose(), owner.dispose(), analyst.dispose()]);
+	if (graphMade) await owner.delete(`/api/graphs/${GRAPH}`);
+	if (connectionId) await owner.delete(`/api/connections/${connectionId}`);
+	await owner.dispose();
 });
 
 const title = (page: Page, n: number) =>
@@ -81,7 +73,7 @@ const chip = (page: Page) =>
 	page.getByRole("button", { name: "Setup", exact: true });
 
 test("the setup contract is four steps in order for any caller", async () => {
-	for (const api of [admin, owner, analyst]) {
+	for (const api of [owner]) {
 		const res = await api.get("/api/me/setup");
 		expect(res.status()).toBe(200);
 		const body = await res.json();
@@ -103,7 +95,7 @@ test.describe
 		test.beforeAll(async () => {
 			const connection = await (
 				await ok(
-					await admin.post("/api/connections", {
+					await owner.post("/api/connections", {
 						data: {
 							name: `e2e-setup-db-${stamp}`,
 							kind: "neo4j",
@@ -114,19 +106,18 @@ test.describe
 			).json();
 			connectionId = (connection as { id: string }).id;
 			await ok(
-				await admin.post("/api/graphs", {
+				await owner.post("/api/graphs", {
 					data: { name: GRAPH, connection_id: connectionId },
 				}),
 			);
 			graphMade = true;
 			await readGraph(owner);
-			await readGraph(analyst);
 		});
 
 		test("one of four: the model step is next, with its reason and one button", async ({
 			page,
 		}) => {
-			await signIn(page, OWNER);
+			await signIn(page, E2E_USER);
 			await page.goto("/");
 			await expect(title(page, 1)).toBeVisible();
 			const next = page.locator('li[aria-current="step"]');
@@ -144,7 +135,7 @@ test.describe
 		test("the header chip reads Setup 1/4 and opens the four steps", async ({
 			page,
 		}) => {
-			await signIn(page, OWNER);
+			await signIn(page, E2E_USER);
 			await page.goto(`/g/${GRAPH}/model`);
 			await expect(chip(page)).toHaveText(/Setup 1\/4/);
 			await chip(page).click();
@@ -161,27 +152,13 @@ test.describe
 			);
 		});
 
-		test("an analyst is told whom to ask and gets no button", async ({
-			page,
-		}) => {
-			await signIn(page, ANALYST);
-			await page.goto("/");
-			await expect(title(page, 1)).toBeVisible();
-			await expect(
-				page.getByText("Ask a modeller to draft a model"),
-			).toBeVisible();
-			await expect(
-				page.getByRole("button", { name: "Draft from the data" }),
-			).toHaveCount(0);
-		});
-
 		test("a published type moves the steps on, and a board clears the card and the chip", async ({
 			page,
 		}) => {
 			const models = `/api/graphs/${GRAPH}/models`;
-			await ok(await admin.post(models, { data: { name: MODEL } }));
+			await ok(await owner.post(models, { data: { name: MODEL } }));
 			await ok(
-				await admin.post(`${models}/${MODEL}/draft/node-types`, {
+				await owner.post(`${models}/${MODEL}/draft/node-types`, {
 					data: {
 						name: "Port",
 						label: "E2eSetupPort",
@@ -189,7 +166,7 @@ test.describe
 					},
 				}),
 			);
-			await signIn(page, OWNER);
+			await signIn(page, E2E_USER);
 			await page.goto("/");
 			await expect(title(page, 2)).toBeVisible();
 			await expect(
@@ -198,7 +175,7 @@ test.describe
 					.getByRole("button", { name: "Open the model" }),
 			).toBeVisible();
 
-			await ok(await admin.post(`${models}/${MODEL}/publish`, { data: {} }));
+			await ok(await owner.post(`${models}/${MODEL}/publish`, { data: {} }));
 			await page.reload();
 			await expect(title(page, 3)).toBeVisible();
 			await expect(
@@ -209,7 +186,7 @@ test.describe
 			await expect(chip(page)).toHaveText(/Setup 3\/4/);
 
 			await ok(
-				await admin.post(`/api/graphs/${GRAPH}/boards`, {
+				await owner.post(`/api/graphs/${GRAPH}/boards`, {
 					data: {
 						title: "Ports",
 						spec: {

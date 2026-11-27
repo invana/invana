@@ -1,8 +1,8 @@
 /**
  * New Graph over a graph database: the engine refuses a Graph over any other
- * kind of connection, the modal offers free graph databases only, a modeller
- * creates a Graph and lands on its Global model, an analyst cannot, and a new
- * admin connects a database from Home and returns to the modal with it chosen.
+ * kind of connection, the modal offers free graph databases only, a person
+ * creates a Graph and lands on its Global model, and connects a database from
+ * Home and returns to the modal with it chosen.
  * Every connection and Graph the specs make is deleted afterwards; the
  * connections point at the throwaway test Neo4j and are never read or written.
  */
@@ -13,12 +13,10 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD, E2E_USER } from "./account";
-import { ensureUser, signIn } from "./users";
+import { E2E_PASSWORD, E2E_USER } from "./account";
+import { signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const MODELLER = "e2e-modeller";
-const NEW_ADMIN = "e2e-newgraph";
 const NEO4J = { uri: "bolt://localhost:7688", password: "testpassword" };
 
 async function login(username: string): Promise<APIRequestContext> {
@@ -35,7 +33,7 @@ async function login(username: string): Promise<APIRequestContext> {
 	});
 }
 
-let admin: APIRequestContext;
+let owner: APIRequestContext;
 const connections: string[] = [];
 const graphs: string[] = [];
 const stamp = Date.now();
@@ -45,7 +43,7 @@ async function connect(
 	kind: string,
 	config: Record<string, unknown>,
 ): Promise<string> {
-	const res = await admin.post("/api/connections", {
+	const res = await owner.post("/api/connections", {
 		data: { name, kind, config },
 	});
 	expect(res.status(), await res.text()).toBe(201);
@@ -55,15 +53,13 @@ async function connect(
 }
 
 test.beforeAll(async () => {
-	ensureUser(MODELLER, "modeller");
-	ensureUser(NEW_ADMIN, "admin");
-	admin = await login(E2E_ADMIN);
+	owner = await login(E2E_USER);
 });
 
 test.afterAll(async () => {
-	for (const name of graphs) await admin.delete(`/api/graphs/${name}`);
-	for (const id of connections) await admin.delete(`/api/connections/${id}`);
-	await admin.dispose();
+	for (const name of graphs) await owner.delete(`/api/graphs/${name}`);
+	for (const id of connections) await owner.delete(`/api/connections/${id}`);
+	await owner.dispose();
 });
 
 const newGraphDialog = (page: Page) =>
@@ -75,20 +71,20 @@ test("a connection that is not a graph database is refused and not listed", asyn
 	const other = await connect(`e2e-ollama-${stamp}`, "ollama", {
 		url: "http://localhost:11434",
 	});
-	const refused = await admin.post("/api/graphs", {
+	const refused = await owner.post("/api/graphs", {
 		data: { name: `e2e-refused-${stamp}`, connection_id: other },
 	});
 	expect(refused.status()).toBe(422);
 	expect((await refused.json()).code).toBe("graph.not_graph_database");
 
-	const listed = await admin.get("/api/connections?category=graph-database");
+	const listed = await owner.get("/api/connections?category=graph-database");
 	expect(listed.ok()).toBe(true);
 	expect((await listed.json()).map((c: { id: string }) => c.id)).not.toContain(
 		other,
 	);
 
 	// and the modal does not offer it
-	await signIn(page, MODELLER);
+	await signIn(page, E2E_USER);
 	await page.goto("/?new-graph");
 	const dialog = newGraphDialog(page);
 	await expect(
@@ -97,7 +93,7 @@ test("a connection that is not a graph database is refused and not listed", asyn
 	await expect(dialog.getByText(`e2e-ollama-${stamp}`)).toHaveCount(0);
 });
 
-test("a modeller creates a Graph over a free graph database and lands on its Global model", async ({
+test("a person creates a Graph over a free graph database and lands on its Global model", async ({
 	page,
 }) => {
 	const name = `e2e-ng-${stamp}`;
@@ -105,7 +101,7 @@ test("a modeller creates a Graph over a free graph database and lands on its Glo
 	await connect(db, "neo4j", NEO4J);
 	graphs.push(name);
 
-	await signIn(page, MODELLER);
+	await signIn(page, E2E_USER);
 	await page.goto("/");
 	await page.getByRole("button", { name: /^New Graph/ }).click();
 	const dialog = newGraphDialog(page);
@@ -116,40 +112,14 @@ test("a modeller creates a Graph over a free graph database and lands on its Glo
 	await expect(newGraphDialog(page)).toHaveCount(0);
 });
 
-test("an analyst sees New Graph disabled with its reason and gets 403 from the engine", async ({
+test("a person adds a database for New Graph and returns to New Graph with it chosen", async ({
 	page,
 }) => {
-	const analyst = await login(E2E_USER);
-	const connection = {
-		id: await connect(`e2e-neo4j-analyst-${stamp}`, "neo4j", NEO4J),
-	};
-	const res = await analyst.post("/api/graphs", {
-		data: { name: `e2e-denied-${stamp}`, connection_id: connection.id },
-	});
-	expect(res.status()).toBe(403);
-	await analyst.dispose();
-
-	await signIn(page, E2E_USER);
-	await page.goto("/");
-	const button = page
-		.locator("section")
-		.filter({ has: page.getByRole("heading", { name: "Your Graphs" }) })
-		.getByRole("button", { name: "New Graph" });
-	await expect(button).toBeDisabled();
-	await expect(button).toHaveAttribute(
-		"title",
-		"Ask a modeller or an admin to create a Graph",
-	);
-});
-
-test("a new admin adds a database for New Graph and returns to New Graph with it chosen", async ({
-	page,
-}) => {
-	const name = `e2e-ng-admin-${stamp}`;
+	const name = `e2e-ng-added-${stamp}`;
 	const db = `e2e-neo4j-ui-${stamp}`;
 	graphs.push(name);
 
-	await signIn(page, NEW_ADMIN);
+	await signIn(page, E2E_USER);
 	// What New Graph's "Add a database" opens: Settings › Add a connection, for New Graph.
 	await page.goto("/?for=new-graph&settings=connections/new");
 
@@ -179,7 +149,7 @@ test("a new admin adds a database for New Graph and returns to New Graph with it
 	await expect(page).toHaveURL(new RegExp(`/g/${name}/model`));
 
 	// remove the connection the form made
-	const made = await (await admin.get("/api/connections")).json();
+	const made = await (await owner.get("/api/connections")).json();
 	const mine = made.find((c: { name: string }) => c.name === db);
 	if (mine) connections.push(mine.id);
 });

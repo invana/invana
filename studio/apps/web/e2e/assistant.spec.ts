@@ -2,7 +2,7 @@
  * The assistant on a throwaway Graph over the test Neo4j
  * (`docker compose --profile test up -d`), thinking with an LLM in use that
  * takes tools — LM Studio's `qwen/qwen3.6-35b-a3b` unless `E2E_ASSISTANT_LLM`
- * names another. An admin adds airport as context, asks for a property and
+ * names another. A person adds airport as context, asks for a property and
  * accepts it into the draft; asks for the Irish airports and applies the
  * filters to Records. A small LLM samples, so each question is asked up to
  * three times. The Graph, its connection, its nodes and its indexes are
@@ -16,7 +16,7 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_ADMIN, E2E_PASSWORD } from "./account";
+import { E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
@@ -58,7 +58,7 @@ test.beforeAll(async () => {
 	const anon = await request.newContext({ baseURL: ENGINE });
 	const login = await ok(
 		anon.post("/api/auth/login", {
-			data: { username: E2E_ADMIN, password: E2E_PASSWORD },
+			data: { username: E2E_USER, password: E2E_PASSWORD },
 		}),
 	);
 	await anon.dispose();
@@ -119,10 +119,10 @@ test.afterAll(async () => {
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
-	await page.getByLabel("Username").fill(E2E_ADMIN);
+	await page.getByLabel("Username").fill(E2E_USER);
 	await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await page.getByRole("button", { name: E2E_ADMIN }).waitFor();
+	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
 /** Open the assistant on a new conversation with the LLM under test. */
@@ -147,7 +147,7 @@ async function ask(page: Page, question: string) {
 	).toBeHidden({ timeout: 120_000 });
 }
 
-test("an admin adds airport as context, asks for a property and accepts it into the draft", async ({
+test("a person adds airport as context, asks for a property and accepts it into the draft", async ({
 	page,
 }) => {
 	test.setTimeout(8 * 60_000);
@@ -184,7 +184,7 @@ test("an admin adds airport as context, asks for a property and accepts it into 
 	await expect(iata).toContainText("added");
 });
 
-test("an admin asks for the Irish airports and applies the filters to Records", async ({
+test("a person asks for the Irish airports and applies the filters to Records", async ({
 	page,
 }) => {
 	test.setTimeout(8 * 60_000);

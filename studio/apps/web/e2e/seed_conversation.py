@@ -57,7 +57,7 @@ async def main() -> None:
     base = datetime.now(UTC) - timedelta(minutes=10)
     async with database.session() as session:
         user = await session.scalar(select(User).where(User.username == "e2e"))
-        graph = await session.scalar(select(Graph).limit(1))
+        graph = await session.scalar(select(Graph).where(Graph.owner_id == user.id).limit(1))
         await session.execute(delete(Session).where(Session.user_id == user.id, Session.title.in_([TITLE, RUNNING])))
         row = Session(user_id=user.id, graph_id=graph.id, llm="e2e-llm", title=TITLE)
         session.add(row)

@@ -1,15 +1,15 @@
 /**
  * Home and its redirects: `/model` lands on the first-login Home for a user with
- * no place, a bare `/g/:graph` opens the user's last place, and the `e2e` analyst
- * sees New Graph disabled and no start rows. The only write is the admin's place.
+ * no place, a bare `/g/:graph` opens the user's last place, and Home offers New
+ * Graph and the two tabs, with no start rows. The only write is the user's place.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { E2E_ADMIN, E2E_FRESH, E2E_USER } from "./account";
-import { ensureFreshUser, signIn } from "./users";
+import { E2E_FRESH, E2E_USER } from "./account";
+import { ensureUser, signIn } from "./users";
 
 const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
-test.beforeAll(ensureFreshUser);
+test.beforeAll(() => ensureUser(E2E_FRESH));
 
 const yourGraphs = (page: Page) =>
 	page
@@ -22,13 +22,11 @@ test("/model lands on Home", async ({ page }) => {
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByRole("heading", { name: /^Welcome, / })).toBeVisible();
 	await expect(page.getByText(/^Get started/)).toBeVisible();
-	await expect(
-		yourGraphs(page).getByText(/You haven.t opened a Graph yet/),
-	).toBeVisible();
+	await expect(yourGraphs(page).getByText("No Graphs yet")).toBeVisible();
 });
 
 test("a bare Graph address opens it in Explore", async ({ page }) => {
-	await signIn(page, E2E_ADMIN);
+	await signIn(page, E2E_USER);
 	// Make the place itself: the Studio puts it 2 s after the page opens.
 	const put = page.waitForResponse(
 		(r) =>
@@ -42,15 +40,13 @@ test("a bare Graph address opens it in Explore", async ({ page }) => {
 	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore$`));
 });
 
-test("an analyst sees New Graph disabled, the two tabs and no start rows", async ({
+test("Home offers New Graph and the two tabs, with no start rows", async ({
 	page,
 }) => {
 	await signIn(page, E2E_USER);
 	await page.goto("/");
 	const graphs = yourGraphs(page);
-	await expect(
-		graphs.getByRole("button", { name: "New Graph" }),
-	).toBeDisabled();
+	await expect(graphs.getByRole("button", { name: "New Graph" })).toBeEnabled();
 	await expect(graphs.getByRole("tab", { name: "Recent" })).toBeVisible();
 	await expect(graphs.getByRole("tab", { name: "All" })).toBeVisible();
 	await expect(page.getByText("Open a Graph")).toHaveCount(0);
