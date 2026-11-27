@@ -21,6 +21,7 @@
  */
 import { Input, Label } from "@invana/forms";
 import {
+	BrandMark,
 	Button,
 	Dialog,
 	DialogContent,
@@ -33,7 +34,11 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useRole } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useConnections, useFreeGraphDatabases } from "@/connections/queries";
+import {
+	useConnections,
+	useConnectors,
+	useFreeGraphDatabases,
+} from "@/connections/queries";
 import { FOR_PARAM, GRAPH_NAME_PARAM, SETTINGS_PARAM } from "@/settings/route";
 import { modelPaths } from "./paths";
 import { useCreateGraph } from "./queries";
@@ -107,6 +112,7 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 	const { isAdmin } = useRole();
 	const free = useFreeGraphDatabases();
 	const connections = useConnections();
+	const connectors = useConnectors();
 	const create = useCreateGraph();
 	const [name, setName] = useState(params.get(NAME_PARAM) ?? "");
 	const [chosen, setChosen] = useState(params.get(CONNECTION_PARAM) ?? "");
@@ -184,6 +190,11 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 									checked={connection === c.id}
 									onChange={() => setChosen(c.id)}
 									className="accent-primary"
+								/>
+								<BrandMark
+									name={c.kind}
+									src={connectors.data?.find((k) => k.kind === c.kind)?.icon}
+									size="sm"
 								/>
 								<span className="flex-1 font-semibold">{c.name}</span>
 								<span className="text-muted-foreground text-sm">

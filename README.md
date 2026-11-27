@@ -128,6 +128,13 @@ Built into the engine; each is a connection under Settings › Connections.
 | JSON-LD, Turtle, RDF/XML | Read those ontology files |
 | OpenTelemetry | Traces, logs and metrics, for example into HyperDX |
 
+### Trademarks
+
+Neo4j, Memgraph, ArcadeDB, JanusGraph, Apache TinkerPop, TinkerGraph, PostgreSQL, TimescaleDB, Tavily, Anthropic,
+Claude, Ollama, LM Studio, Amazon Neptune and every other product named here are trademarks of their respective
+owners. Invana shows their names and logos only to identify what a connector connects to; it does not imply
+endorsement.
+
 ## Plugins
 
 Everything a run does is a task from a plugin. An install Admin enables tool and MCP plugins; core

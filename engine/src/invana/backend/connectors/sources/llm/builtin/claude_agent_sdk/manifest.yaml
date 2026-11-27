@@ -6,6 +6,7 @@ category: llm-provider
 protocol: claude-agent
 publisher: Invana
 released: 2026-11-24
+icon: icon.svg
 links:
   docs: https://code.claude.com/docs/en/agent-sdk
   quick:

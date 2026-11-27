@@ -6,6 +6,7 @@ category: tools
 protocol: http
 publisher: Invana
 released: 2026-11-23
+icon: icon.svg
 address: url
 capabilities: [check, tools, call]
 connector: invana.backend.connectors.sources.tools.builtin.webhook.connector:WebhookConnector

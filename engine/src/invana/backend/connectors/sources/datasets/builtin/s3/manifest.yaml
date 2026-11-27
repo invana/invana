@@ -6,6 +6,7 @@ category: files
 protocol: s3
 publisher: Invana
 released: 2026-11-23
+icon: icon.svg
 links:
   docs: https://docs.aws.amazon.com/s3/
   quick:

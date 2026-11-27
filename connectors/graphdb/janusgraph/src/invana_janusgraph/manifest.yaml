@@ -6,6 +6,7 @@ category: graph-database
 protocol: gremlin
 publisher: Invana
 released: 2026-11-23
+icon: icon.svg
 links:
   docs: https://docs.janusgraph.org/
   quick:

@@ -6,6 +6,7 @@ category: tools
 protocol: mcp
 publisher: Invana
 released: 2026-11-23
+icon: icon.svg
 links:
   docs: https://modelcontextprotocol.io/
   quick:

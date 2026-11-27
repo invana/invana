@@ -8,6 +8,7 @@
 
 import { Sparkline } from "@invana/charts";
 import {
+	BrandMark,
 	Button,
 	EmptyState,
 	MetricGrid,
@@ -172,6 +173,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 										key={c.id}
 										connection={c}
 										kind={title(c.kind)}
+										icon={connector(c.kind)?.icon}
 										usage={admin ? (used(c.id) ?? null) : undefined}
 										onOpen={() => go(`connections/${c.id}`)}
 									/>
@@ -199,11 +201,13 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 function Row({
 	connection,
 	kind,
+	icon,
 	usage,
 	onOpen,
 }: {
 	connection: Connection;
 	kind: string;
+	icon?: string | null;
 	usage?: ConnectionUsage | null;
 	onOpen: () => void;
 }) {
@@ -222,7 +226,12 @@ function Row({
 					</button>
 				</span>
 			</TableCell>
-			<TableCell>{kind}</TableCell>
+			<TableCell>
+				<span className="flex items-center gap-2">
+					<BrandMark name={kind} src={icon} size="sm" />
+					{kind}
+				</span>
+			</TableCell>
 			<TableCell className="text-muted-foreground">
 				{holds(connection.stats)}
 			</TableCell>

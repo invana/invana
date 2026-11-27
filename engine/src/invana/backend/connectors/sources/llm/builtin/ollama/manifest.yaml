@@ -6,6 +6,7 @@ category: llm-provider
 protocol: ollama
 publisher: Invana
 released: 2026-11-24
+icon: icon.svg
 links:
   docs: https://docs.ollama.com/api
   quick:
