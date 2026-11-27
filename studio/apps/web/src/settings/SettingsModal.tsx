@@ -13,12 +13,14 @@ import {
 	LogOut,
 	MessageSquare,
 	Palette,
+	Sparkles,
 	User,
 } from "lucide-react";
 import { ActivitySection } from "@/activity/ActivitySection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { ConversationsSection } from "@/conversations/ConversationsSection";
 import { AppearanceSection } from "./AppearanceSection";
+import { AssistantSection } from "./AssistantSection";
 import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
 import { StorageSection } from "./StorageSection";
@@ -34,6 +36,7 @@ export function SettingsModal() {
 				{ key: "profile", label: "Profile", icon: User },
 				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
+				{ key: "assistant", label: "Assistant", icon: Sparkles },
 				{ key: "conversations", label: "Conversations", icon: MessageSquare },
 				{ key: "activity", label: "Activity", icon: Activity },
 				{ key: "storage", label: "Storage", icon: HardDrive },
@@ -69,6 +72,7 @@ export function SettingsModal() {
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />
 			)}
+			{section === "assistant" && <AssistantSection />}
 			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
 			{section === "activity" && <ActivitySection />}

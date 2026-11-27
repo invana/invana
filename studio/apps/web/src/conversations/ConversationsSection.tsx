@@ -31,7 +31,9 @@ import { ChevronDown, ChevronRight, MessageSquare, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ago } from "@/app/ago";
 import { ErrorAlert, Loading } from "@/app/states";
+import { keptLine, useAssistantPreferences } from "@/assistant/preferences";
 import { useAssistantSession } from "@/assistant/queries";
+import { useSettingsRoute } from "@/settings/route";
 import { CallSheet } from "./CallSheet";
 import { count, tokens, took } from "./format";
 import {
@@ -71,6 +73,8 @@ export function ConversationsSection() {
 	);
 	const [confirming, setConfirming] = useState<string | null>(null);
 	const list = useConversations(filters);
+	const prefs = useAssistantPreferences();
+	const settings = useSettingsRoute();
 	const remove = useDeleteConversation();
 	const set = (patch: Partial<ConversationFilters>) =>
 		setFilters((f) => ({ ...f, page: 0, ...patch }));
@@ -96,7 +100,20 @@ export function ConversationsSection() {
 			<SectionHeader title="Conversations" />
 			<p className="text-muted-foreground">
 				Your conversations with the assistant, in every Graph. Open one to see
-				its tool calls on a timeline. Only you can read them, an admin included.
+				its tool calls on a timeline. Only you can read them.
+				{prefs.data && (
+					<>
+						{" "}
+						{keptLine(prefs.data.keep_days.value)}{" "}
+						<Button
+							variant="link"
+							size="xs"
+							onClick={() => settings.go("assistant")}
+						>
+							Change in Settings › Assistant
+						</Button>
+					</>
+				)}
 			</p>
 
 			<div className="flex flex-wrap items-center gap-2">
