@@ -7,6 +7,7 @@
  *     holds(connection.stats)                    // "3 nodes · 2 relationships"
  */
 import type { Connector, Stats } from "./queries";
+import { short } from "./status";
 
 export const CATEGORIES: Record<Connector["category"], string> = {
 	"graph-database": "Graph databases",
@@ -73,14 +74,17 @@ export function tabsFor(
 
 const count = new Intl.NumberFormat();
 
-/** The first two figures a connection holds, as one line: "3 nodes · 2 relationships". */
-export function holds(stats: Stats | null | undefined): string {
+/**
+ * The first two figures a connection holds, as one line: "3 nodes · 2 relationships".
+ * `exact` keeps every digit; otherwise a large figure is short ("54.1K").
+ */
+export function holds(stats: Stats | null | undefined, exact = false): string {
 	if (!stats) return "—";
 	return stats.figures
 		.slice(0, 2)
 		.map(
 			(f) =>
-				`${typeof f.value === "number" ? count.format(f.value) : (f.value ?? "—")} ${f.label.toLowerCase()}`,
+				`${typeof f.value === "number" ? (exact ? count.format(f.value) : short(f.value)) : (f.value ?? "—")} ${f.label.toLowerCase()}`,
 		)
 		.join(" · ");
 }

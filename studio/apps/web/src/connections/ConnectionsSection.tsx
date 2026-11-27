@@ -1,13 +1,15 @@
 /**
  * Settings › Connections: every saved connection, grouped by category. Admins
  * see tiles for the last 30 days (connections, calls, refused, failed) and, on
- * each row, calls with a sparkline, refused, failed, p95, who used it most and
+ * each row, calls with a sparkline, failed, p95, who used it most and
  * when it was last used; everyone sees its state, its connector and what it
  * holds. Every number comes from the engine. A connection's name opens it.
  */
 
 import { Sparkline } from "@invana/charts";
 import {
+	Avatar,
+	AvatarFallback,
 	BrandMark,
 	Button,
 	EmptyState,
@@ -22,6 +24,10 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
 } from "@invana/ui";
 import { useRole } from "@invana-studio/auth";
 import { Fragment, useState } from "react";
@@ -34,9 +40,12 @@ import {
 	useConnectionsUsage,
 	useConnectors,
 } from "./queries";
-import { ago, checkLabel, checkTone, ms } from "./status";
+import { agoShort, checkLabel, checkTone, ms, short, shortMs } from "./status";
 
 const count = new Intl.NumberFormat();
+
+/** A cell never wraps, so every row keeps one height. */
+const ONE_LINE = "whitespace-nowrap";
 
 export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 	const { isAdmin: admin } = useRole();
@@ -89,7 +98,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 		category,
 		rows: shown.filter((c) => connector(c.kind)?.category === category),
 	})).filter((g) => g.rows.length > 0);
-	const columns = admin ? 9 : 4;
+	const columns = admin ? 8 : 4;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -137,63 +146,88 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 				/>
 			</div>
 
-			<div className="border border-border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Connection</TableHead>
-							<TableHead>Kind</TableHead>
-							<TableHead>Holds</TableHead>
-							{admin ? (
-								<>
-									<TableHead>Calls</TableHead>
-									<TableHead className="text-right">Refused</TableHead>
-									<TableHead className="text-right">Failed</TableHead>
-									<TableHead className="text-right">p95</TableHead>
-									<TableHead>Most used by</TableHead>
-									<TableHead>Last used</TableHead>
-								</>
-							) : (
-								<TableHead>Last check</TableHead>
-							)}
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{groups.map(({ category, rows }) => (
-							<Fragment key={category}>
-								<TableRow className="bg-secondary hover:bg-secondary">
-									<TableCell colSpan={columns}>
-										<span className="font-semibold text-xs uppercase tracking-wider">
-											{CATEGORIES[category]}
-										</span>
+			<TooltipProvider>
+				<div className="border border-border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead className={ONE_LINE}>Connection</TableHead>
+								<TableHead className={ONE_LINE}>Kind</TableHead>
+								<TableHead className={ONE_LINE}>Holds</TableHead>
+								{admin ? (
+									<>
+										<TableHead className={`${ONE_LINE} text-right`}>
+											Calls
+										</TableHead>
+										<TableHead className={`${ONE_LINE} text-right`}>
+											Failed
+										</TableHead>
+										<TableHead className={`${ONE_LINE} text-right`}>
+											p95
+										</TableHead>
+										<TableHead className={`${ONE_LINE} text-center`}>
+											Most used by
+										</TableHead>
+										<TableHead className={ONE_LINE}>Last used</TableHead>
+									</>
+								) : (
+									<TableHead className={ONE_LINE}>Last check</TableHead>
+								)}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{groups.map(({ category, rows }) => (
+								<Fragment key={category}>
+									<TableRow className="bg-secondary hover:bg-secondary">
+										<TableCell colSpan={columns}>
+											<span className="font-semibold text-xs uppercase tracking-wider">
+												{CATEGORIES[category]}
+											</span>
+										</TableCell>
+									</TableRow>
+									{rows.map((c) => (
+										<Row
+											key={c.id}
+											connection={c}
+											kind={title(c.kind)}
+											icon={connector(c.kind)?.icon}
+											usage={admin ? (used(c.id) ?? null) : undefined}
+											onOpen={() => go(`connections/${c.id}`)}
+										/>
+									))}
+								</Fragment>
+							))}
+							{shown.length === 0 && (
+								<TableRow>
+									<TableCell
+										colSpan={columns}
+										className="text-center text-muted-foreground"
+									>
+										No connection matches “{filter}”.
 									</TableCell>
 								</TableRow>
-								{rows.map((c) => (
-									<Row
-										key={c.id}
-										connection={c}
-										kind={title(c.kind)}
-										icon={connector(c.kind)?.icon}
-										usage={admin ? (used(c.id) ?? null) : undefined}
-										onOpen={() => go(`connections/${c.id}`)}
-									/>
-								))}
-							</Fragment>
-						))}
-						{shown.length === 0 && (
-							<TableRow>
-								<TableCell
-									colSpan={columns}
-									className="text-center text-muted-foreground"
-								>
-									No connection matches “{filter}”.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
-			</div>
+							)}
+						</TableBody>
+					</Table>
+				</div>
+			</TooltipProvider>
 		</div>
+	);
+}
+
+/** A short figure; hovering it shows every digit. A screen reader hears the exact one. */
+function Figure({ text, exact }: { text: string; exact: string }) {
+	if (text === exact) return <>{text}</>;
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<span className="cursor-default">
+					<span aria-hidden>{text}</span>
+					<span className="sr-only">{exact}</span>
+				</span>
+			</TooltipTrigger>
+			<TooltipContent>{exact}</TooltipContent>
+		</Tooltip>
 	);
 }
 
@@ -214,64 +248,90 @@ function Row({
 	const last = connection.last_check;
 	return (
 		<TableRow>
-			<TableCell>
+			<TableCell className={ONE_LINE}>
 				<span className="flex items-center gap-2">
 					<StatusDot tone={checkTone(last)} label={checkLabel(last)} />
 					<button
 						type="button"
-						className="font-semibold hover:underline"
+						title={connection.name}
+						className="max-w-36 truncate text-left font-semibold hover:underline"
 						onClick={onOpen}
 					>
 						{connection.name}
 					</button>
 				</span>
 			</TableCell>
-			<TableCell>
+			<TableCell className={ONE_LINE}>
 				<span className="flex items-center gap-2">
 					<BrandMark name={kind} src={icon} size="sm" />
 					{kind}
 				</span>
 			</TableCell>
-			<TableCell className="text-muted-foreground">
-				{holds(connection.stats)}
+			<TableCell className={`${ONE_LINE} text-muted-foreground`}>
+				<Figure
+					text={holds(connection.stats)}
+					exact={holds(connection.stats, true)}
+				/>
 			</TableCell>
 			{usage === undefined ? (
-				<TableCell className="text-muted-foreground">
-					{last ? ago(last.checked_at) : "Not checked yet"}
+				<TableCell className={`${ONE_LINE} text-muted-foreground`}>
+					{last ? agoShort(last.checked_at) : "Not checked yet"}
 				</TableCell>
 			) : (
 				<>
-					<TableCell>
-						<span className="flex items-center gap-2.5 tabular-nums">
-							{usage && (
-								<Sparkline
-									values={usage.per_day.map((d) => d.calls)}
-									width={96}
-									height={22}
-									label={`${connection.name}, calls a day`}
+					<TableCell className={ONE_LINE}>
+						<span className="flex items-center justify-end gap-2.5 tabular-nums">
+							<span className="flex h-[22px] w-12 shrink-0 items-center">
+								{usage && (
+									<Sparkline
+										values={usage.per_day.map((d) => d.calls)}
+										width={48}
+										height={22}
+										label={`${connection.name}, calls a day`}
+									/>
+								)}
+							</span>
+							<span className="min-w-12 shrink-0 text-right">
+								<Figure
+									text={short(usage?.calls ?? 0)}
+									exact={count.format(usage?.calls ?? 0)}
 								/>
-							)}
-							{count.format(usage?.calls ?? 0)}
+							</span>
 						</span>
 					</TableCell>
+					<TableCell className={`${ONE_LINE} text-right tabular-nums`}>
+						<Figure
+							text={short(usage?.failed ?? 0)}
+							exact={count.format(usage?.failed ?? 0)}
+						/>
+					</TableCell>
 					<TableCell
-						className={
-							usage?.refused
-								? "text-right text-warning tabular-nums"
-								: "text-right text-muted-foreground tabular-nums"
-						}
+						className={`${ONE_LINE} text-right text-muted-foreground tabular-nums`}
 					>
-						{count.format(usage?.refused ?? 0)}
+						{usage?.p95_ms != null ? (
+							<Figure text={shortMs(usage.p95_ms)} exact={ms(usage.p95_ms)} />
+						) : (
+							"—"
+						)}
 					</TableCell>
-					<TableCell className="text-right tabular-nums">
-						{count.format(usage?.failed ?? 0)}
+					<TableCell className={`${ONE_LINE} text-center`}>
+						{usage?.top_person ? (
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<Avatar size="xs" className="inline-flex">
+										<AvatarFallback className="font-semibold">
+											{usage.top_person.trim().charAt(0).toUpperCase() || "?"}
+										</AvatarFallback>
+									</Avatar>
+								</TooltipTrigger>
+								<TooltipContent>{usage.top_person}</TooltipContent>
+							</Tooltip>
+						) : (
+							<span className="text-muted-foreground">—</span>
+						)}
 					</TableCell>
-					<TableCell className="text-right text-muted-foreground tabular-nums">
-						{usage?.p95_ms != null ? ms(usage.p95_ms) : "—"}
-					</TableCell>
-					<TableCell>{usage?.top_person ?? "—"}</TableCell>
-					<TableCell className="text-muted-foreground">
-						{usage?.last_used_at ? ago(usage.last_used_at) : "Never"}
+					<TableCell className={`${ONE_LINE} text-muted-foreground`}>
+						{usage?.last_used_at ? agoShort(usage.last_used_at) : "Never"}
 					</TableCell>
 				</>
 			)}
