@@ -6,7 +6,9 @@ Runs against the compose ``arcadedb-test`` service (``docker compose --profile t
 import asyncio
 import os
 
+import pytest
 from invana.backend.connectors.registry import connector_registry
+from invana.backend.core.errors import SourceRefused
 
 URL = os.environ.get("INVANA_TEST_ARCADEDB_URL", "ws://localhost:8184/gremlin")
 
@@ -29,3 +31,36 @@ def test_the_server_answers() -> None:
             await connector.close()
 
     assert asyncio.run(run())
+
+
+HTTP_URL = os.environ.get("INVANA_TEST_ARCADEDB_HTTP_URL", "http://localhost:2481")
+
+
+def _connector(**overrides: str):
+    values = {"url": URL, "http_url": HTTP_URL, "username": "root", "password": "testpassword", **overrides}
+    return ArcadeDBConnector.from_values(values)
+
+
+def test_sql_returns_result_rows() -> None:
+    async def run() -> list:
+        connector = _connector()
+        await connector.open()
+        try:
+            return await connector.sql("SELECT name FROM schema:types")
+        finally:
+            await connector.close()
+
+    assert isinstance(asyncio.run(run()), list)
+
+
+def test_sql_refuses_a_bad_command() -> None:
+    async def run() -> None:
+        connector = _connector()
+        await connector.open()
+        try:
+            await connector.sql("SELEC nope")
+        finally:
+            await connector.close()
+
+    with pytest.raises(SourceRefused):
+        asyncio.run(run())

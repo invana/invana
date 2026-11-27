@@ -12,16 +12,12 @@ repeats, so ``duplicates()`` is asked first and a repeat refuses the index inste
 Its package's manifest names it; the engine imports it on first use.
 """
 
-import asyncio
-import base64
-import json
 import re
-import urllib.error
-import urllib.request
 from typing import Any
 from urllib.parse import quote as urlquote
 from urllib.parse import urlsplit
 
+import httpx2
 from invana.backend.connectors.sources.graph.base import AppliedChanges, IndexChange, IndexInfo, IndexKind
 from invana.backend.connectors.sources.graph.gremlin import GremlinConnectionSettings, GremlinConnector
 from invana.backend.core.errors import SourceRefused, SourceUnavailable, ValidationFailed
@@ -65,31 +61,27 @@ class ArcadeDBConnector(GremlinConnector):
         scheme = "https" if parts.scheme == "wss" else "http"
         return f"{scheme}://{parts.hostname}:{HTTP_PORT}"
 
-    def _sql_sync(self, command: str) -> list[dict[str, Any]]:
-        url = f"{self.http_base}/api/v1/command/{urlquote(self.config.database)}"
-        password = self.config.password.get_secret_value() if self.config.password else ""
-        token = base64.b64encode(f"{self.config.username or ''}:{password}".encode()).decode()
-        request = urllib.request.Request(
-            url,
-            data=json.dumps({"language": "sql", "command": command}).encode(),
-            headers={"Authorization": f"Basic {token}", "Content-Type": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
-                return json.loads(response.read() or b"{}").get("result", [])
-        except urllib.error.HTTPError as error:
-            body = error.read().decode(errors="replace")
-            try:
-                message = json.loads(body).get("detail") or json.loads(body).get("error") or body
-            except ValueError:
-                message = body
-            raise SourceRefused(f"{self.manifest.title} refused the request: {message}") from error
-        except (urllib.error.URLError, OSError) as error:
-            raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
-
     async def sql(self, command: str) -> list[dict[str, Any]]:
         """Run one SQL command through the HTTP API and return its result rows."""
-        return await asyncio.to_thread(self._sql_sync, command)
+        url = f"{self.http_base}/api/v1/command/{urlquote(self.config.database)}"
+        password = self.config.password.get_secret_value() if self.config.password else ""
+        try:
+            async with httpx2.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as client:
+                response = await client.post(
+                    url,
+                    json={"language": "sql", "command": command},
+                    auth=(self.config.username or "", password),
+                )
+        except httpx2.TransportError as error:
+            raise SourceUnavailable(f"{self.manifest.title} did not answer: {error}") from error
+        if response.is_error:
+            try:
+                body = response.json()
+                message = body.get("detail") or body.get("error") or response.text
+            except ValueError:
+                message = response.text
+            raise SourceRefused(f"{self.manifest.title} refused the request: {message}")
+        return (response.json() if response.content else {}).get("result", [])
 
     async def indexes(self) -> list[IndexInfo]:
         types = await self.sql("SELECT name, type FROM schema:types")
