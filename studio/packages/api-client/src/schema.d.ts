@@ -131,6 +131,26 @@ export interface paths {
 		patch: operations["update_me_api_auth_me_patch"];
 		trace?: never;
 	};
+	"/api/auth/sign-ins": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Sign Ins
+		 * @description The signed-in user's own sign-ins and the failed attempts that named them, newest first.
+		 */
+		get: operations["sign_ins_api_auth_sign_ins_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/auth/password": {
 		parameters: {
 			query?: never;
@@ -5192,6 +5212,26 @@ export interface components {
 			display_name: string;
 		};
 		/**
+		 * ProfileOut
+		 * @description The signed-in user, and whether they are the only active admin, which stops them deactivating themselves.
+		 */
+		ProfileOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Username */
+			username: string;
+			/** Email */
+			email: string;
+			/** Display Name */
+			display_name: string;
+			role: components["schemas"]["Role"];
+			/** Last Admin */
+			last_admin: boolean;
+		};
+		/**
 		 * Property
 		 * @description A typed field of a node or edge type, and the key it maps to in the database.
 		 */
@@ -5844,6 +5884,29 @@ export interface components {
 			password: string;
 		};
 		/**
+		 * SignInEventOut
+		 * @description One sign-in, or a failed attempt that named the user.
+		 */
+		SignInEventOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Occurred At
+			 * Format: date-time
+			 */
+			occurred_at: string;
+			outcome: components["schemas"]["Outcome"];
+			/** Via */
+			via: string | null;
+			/** Ip */
+			ip: string | null;
+			/** User Agent */
+			user_agent: string | null;
+		};
+		/**
 		 * SignInOut
 		 * @description Who a connection is signed in as; never its tokens.
 		 */
@@ -5862,6 +5925,16 @@ export interface components {
 			 * @enum {string}
 			 */
 			status: "signed_in" | "sign_in_again";
+		};
+		/**
+		 * SignInsOut
+		 * @description One page of the user's sign-ins, newest first.
+		 */
+		SignInsOut: {
+			/** Sign Ins */
+			sign_ins: components["schemas"]["SignInEventOut"][];
+			/** Total */
+			total: number;
 		};
 		/**
 		 * SignOutOut
@@ -7130,7 +7203,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["UserOut"];
+					"application/json": components["schemas"]["ProfileOut"];
 				};
 			};
 		};
@@ -7154,7 +7227,39 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["UserOut"];
+					"application/json": components["schemas"]["ProfileOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	sign_ins_api_auth_sign_ins_get: {
+		parameters: {
+			query?: {
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SignInsOut"];
 				};
 			};
 			/** @description Validation Error */

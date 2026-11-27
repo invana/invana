@@ -8,8 +8,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Cookie, Request, Response, status
+from fastapi import APIRouter, Cookie, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, SettingsDep, mark_recorded
@@ -29,8 +30,9 @@ from invana.backend.access.identity.users import (
     change_own_password,
     deactivate_user,
     get_user,
+    is_last_admin,
 )
-from invana.backend.access.record.recorder import AccessAction
+from invana.backend.access.record.recorder import AccessAction, Outcome, list_sign_ins
 from invana.backend.access.roles import Role
 from invana.backend.core.config import Environment, Settings
 from invana.backend.core.errors import NotAuthenticated, ValidationFailed
@@ -58,6 +60,32 @@ class UserOut(BaseModel):
     email: str
     display_name: str
     role: Role
+
+
+class ProfileOut(UserOut):
+    """The signed-in user, and whether they are the only active admin, which stops them deactivating themselves."""
+
+    last_admin: bool
+
+
+class SignInEventOut(BaseModel):
+    """One sign-in, or a failed attempt that named the user."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    occurred_at: datetime
+    outcome: Outcome
+    via: str | None
+    ip: str | None
+    user_agent: str | None
+
+
+class SignInsOut(BaseModel):
+    """One page of the user's sign-ins, newest first."""
+
+    sign_ins: list[SignInEventOut]
+    total: int
 
 
 class ProfileIn(BaseModel):
@@ -121,6 +149,10 @@ class NewApiKeyOut(BaseModel):
 
 
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
+
+
+async def _profile(session: AsyncSession, user: User) -> ProfileOut:
+    return ProfileOut(**UserOut.model_validate(user).model_dump(), last_admin=await is_last_admin(session, user))
 
 
 def _signed_in(response: Response, user: User, refresh_token: str, settings: Settings) -> TokenOut:
@@ -210,13 +242,26 @@ async def logout(
 
 
 @router.get("/me")
-async def me(principal: CurrentPrincipal, database: DatabaseDep) -> UserOut:
+async def me(principal: CurrentPrincipal, database: DatabaseDep) -> ProfileOut:
     """Return the signed-in user."""
     async with database.session() as session:
         user = await get_user(session, principal.user_id)
         if user is None:
             raise NotAuthenticated("Sign in to continue.")
-        return UserOut.model_validate(user)
+        return await _profile(session, user)
+
+
+@router.get("/sign-ins")
+async def sign_ins(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> SignInsOut:
+    """The signed-in user's own sign-ins and the failed attempts that named them, newest first."""
+    async with database.session() as session:
+        page = await list_sign_ins(session, principal.user_id, principal.username, offset=offset, limit=limit)
+    return SignInsOut(sign_ins=[SignInEventOut.model_validate(e) for e in page.events], total=page.total)
 
 
 @router.patch("/me")
@@ -226,11 +271,11 @@ async def update_me(
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
-) -> UserOut:
+) -> ProfileOut:
     """Change the signed-in user's display name."""
     async with database.session() as session:
         user, before = await change_display_name(session, principal.user_id, body.display_name)
-        out = UserOut.model_validate(user)
+        out = await _profile(session, user)
     await recorder.record(
         AccessAction.USER_CHANGED,
         context,

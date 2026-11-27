@@ -5,11 +5,17 @@
  */
 import type { components } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "@/app/session";
 
 export type ApiKeyRow = components["schemas"]["ApiKeyOut"];
 export type NewApiKey = components["schemas"]["NewApiKeyOut"];
+export type SignInRow = components["schemas"]["SignInEventOut"];
 
 const KEYS = ["auth", "api-keys"] as const;
 
@@ -19,6 +25,24 @@ async function unwrap<T>(
 	const { data, error } = await call;
 	if (error !== undefined) throw error;
 	return data as T;
+}
+
+/** The signed-in user with `last_admin`, which the engine works out. */
+export function useProfile() {
+	return useQuery({
+		queryKey: ["auth", "me"] as const,
+		queryFn: () => unwrap(api.GET("/api/auth/me")),
+	});
+}
+
+/** The user's own sign-ins and failed attempts naming them, the newest `limit`. */
+export function useSignIns(limit: number) {
+	return useQuery({
+		queryKey: ["auth", "sign-ins", limit] as const,
+		queryFn: () =>
+			unwrap(api.GET("/api/auth/sign-ins", { params: { query: { limit } } })),
+		placeholderData: keepPreviousData,
+	});
 }
 
 export function useApiKeys() {

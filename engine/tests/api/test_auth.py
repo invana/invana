@@ -153,3 +153,28 @@ def test_the_last_active_admin_cannot_deactivate_themselves(
 
     add_user("lin", role=Role.ADMIN)
     assert client.post("/api/auth/deactivate", json={"username": "grace"}, headers=headers).status_code == 204
+
+
+def test_a_user_reads_their_own_sign_ins_and_failed_attempts_never_another_users(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    add_user("lin")
+    client.post("/api/auth/login", json={"username": "lin", "password": "not-the-password"})
+    account = add_user("ada")
+    client.post("/api/auth/login", json={"username": "ada", "password": "not-the-password"})
+    headers = _bearer(_sign_in(client, account))
+
+    listed = client.get("/api/auth/sign-ins", headers=headers).json()
+
+    assert [s["outcome"] for s in listed["sign_ins"]] == ["allowed", "denied"]
+    assert listed["total"] == 2
+
+
+def test_me_says_whether_the_user_is_the_last_active_admin(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    headers = _bearer(_sign_in(client, add_user("grace", role=Role.ADMIN)))
+    assert client.get("/api/auth/me", headers=headers).json()["last_admin"] is True
+
+    add_user("lin", role=Role.ADMIN)
+    assert client.get("/api/auth/me", headers=headers).json()["last_admin"] is False

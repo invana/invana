@@ -180,16 +180,21 @@ async def deactivate_user(session: AsyncSession, user_id: uuid.UUID) -> User:
     at once cannot both succeed.
     """
     user = await _get(session, user_id)
-    if user.role is Role.ADMIN and user.is_active:
-        admins = await session.scalars(
-            select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True)).with_for_update()
-        )
-        if len(list(admins)) <= 1:
-            raise LastAdmin("You are the last active admin. Make another person an admin first.")
+    if await is_last_admin(session, user, lock=True):
+        raise LastAdmin("You are the last active admin. Make another person an admin first.")
     user.is_active = False
     await revoke_user_refresh_tokens(session, user_id)
     await revoke_user_api_keys(session, user_id)
     return user
+
+
+async def is_last_admin(session: AsyncSession, user: User, *, lock: bool = False) -> bool:
+    """Whether ``user`` is the only active admin; ``lock`` holds the admins' rows until the transaction ends."""
+    if user.role is not Role.ADMIN or not user.is_active:
+        return False
+    query = select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True))
+    admins = await session.scalars(query.with_for_update() if lock else query)
+    return len(list(admins)) <= 1
 
 
 async def _get(session: AsyncSession, user_id: uuid.UUID) -> User:

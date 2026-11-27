@@ -189,7 +189,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/UserOut"
+									"$ref": "#/components/schemas/ProfileOut"
 								}
 							}
 						}
@@ -222,7 +222,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/UserOut"
+									"$ref": "#/components/schemas/ProfileOut"
 								}
 							}
 						}
@@ -243,6 +243,66 @@
 						"HTTPBearer": []
 					}
 				]
+			}
+		},
+		"/api/auth/sign-ins": {
+			"get": {
+				"tags": ["auth"],
+				"summary": "Sign Ins",
+				"description": "The signed-in user's own sign-ins and the failed attempts that named them, newest first.",
+				"operationId": "sign_ins_api_auth_sign_ins_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 50,
+							"minimum": 1,
+							"default": 10,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/api/auth/password": {
@@ -14866,6 +14926,45 @@
 				"title": "ProfileIn",
 				"description": "What a user may change about themselves: only their display name."
 			},
+			"ProfileOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"username": {
+						"type": "string",
+						"title": "Username"
+					},
+					"email": {
+						"type": "string",
+						"title": "Email"
+					},
+					"display_name": {
+						"type": "string",
+						"title": "Display Name"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					},
+					"last_admin": {
+						"type": "boolean",
+						"title": "Last Admin"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"username",
+					"email",
+					"display_name",
+					"role",
+					"last_admin"
+				],
+				"title": "ProfileOut",
+				"description": "The signed-in user, and whether they are the only active admin, which stops them deactivating themselves."
+			},
 			"Property": {
 				"properties": {
 					"name": {
@@ -16165,6 +16264,60 @@
 				"title": "SignIn",
 				"description": "A username and password."
 			},
+			"SignInEventOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"occurred_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Occurred At"
+					},
+					"outcome": {
+						"$ref": "#/components/schemas/Outcome"
+					},
+					"via": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Via"
+					},
+					"ip": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Ip"
+					},
+					"user_agent": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "User Agent"
+					}
+				},
+				"type": "object",
+				"required": ["id", "occurred_at", "outcome", "via", "ip", "user_agent"],
+				"title": "SignInEventOut",
+				"description": "One sign-in, or a failed attempt that named the user."
+			},
 			"SignInOut": {
 				"properties": {
 					"account": {
@@ -16193,6 +16346,25 @@
 				"required": ["account", "scopes", "signed_in_at", "status"],
 				"title": "SignInOut",
 				"description": "Who a connection is signed in as; never its tokens."
+			},
+			"SignInsOut": {
+				"properties": {
+					"sign_ins": {
+						"items": {
+							"$ref": "#/components/schemas/SignInEventOut"
+						},
+						"type": "array",
+						"title": "Sign Ins"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					}
+				},
+				"type": "object",
+				"required": ["sign_ins", "total"],
+				"title": "SignInsOut",
+				"description": "One page of the user's sign-ins, newest first."
 			},
 			"SignOutOut": {
 				"properties": {

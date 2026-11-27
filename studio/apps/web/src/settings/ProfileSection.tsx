@@ -1,12 +1,13 @@
 /**
- * Settings › Profile: what a signed-in user changes about themselves.
+ * Settings › Profile: what a signed-in user changes about themselves, and their sign-in activity.
  *
  * | Part | Rule |
  * |---|---|
  * | Display name | editable; username, email and role are read-only, an admin changes the email |
  * | Password | the current one, a new one and a confirmation; other sign-ins end, API keys keep working |
  * | API keys | the user's own: create (the key shows once) and revoke |
- * | Danger zone | Deactivate my account asks in place, for the username; the engine refuses the last admin |
+ * | Sign-in activity | the user's own sign-ins and failed attempts, from the access record, newest first |
+ * | Danger zone | Deactivate my account asks in place, for the username; disabled for the last admin, as the engine says |
  */
 
 import {
@@ -36,8 +37,10 @@ import {
 	useChangePassword,
 	useCreateApiKey,
 	useDeactivate,
+	useProfile,
 	useRename,
 	useRevokeApiKey,
+	useSignIns,
 } from "./queries";
 
 const MIN_PASSWORD = 12;
@@ -292,9 +295,76 @@ function ApiKeys() {
 	);
 }
 
+const SIGN_INS_PAGE = 10;
+
+function SignInActivity() {
+	const [limit, setLimit] = useState(SIGN_INS_PAGE);
+	const found = useSignIns(limit);
+	return (
+		<Block
+			title="Sign-in activity"
+			description="Your sign-ins and the failed attempts that used your username. If one isn't you, change your password."
+		>
+			{found.isPending && <Loading />}
+			{found.error && (
+				<ErrorAlert error={found.error} title="Sign-ins didn't load" />
+			)}
+			{found.data && (
+				<>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>When</TableHead>
+								<TableHead>Result</TableHead>
+								<TableHead>Address</TableHead>
+								<TableHead>Client</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{found.data.sign_ins.map((s) => (
+								<TableRow key={s.id}>
+									<TableCell>{ago(s.occurred_at)}</TableCell>
+									<TableCell>
+										<Badge
+											variant="soft"
+											tone={s.outcome === "allowed" ? "success" : "warning"}
+										>
+											{s.outcome === "allowed" ? "Signed in" : "Failed"}
+										</Badge>
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{s.ip ?? "–"}
+									</TableCell>
+									<TableCell
+										className="max-w-64 truncate text-muted-foreground"
+										title={s.user_agent ?? undefined}
+									>
+										{s.user_agent ?? "–"}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+					{found.data.total > limit && (
+						<Button
+							variant="ghost"
+							size="sm"
+							className="self-start"
+							onClick={() => setLimit(limit + SIGN_INS_PAGE)}
+						>
+							Show more ({found.data.total - limit} older)
+						</Button>
+					)}
+				</>
+			)}
+		</Block>
+	);
+}
+
 function DangerZone() {
 	const { user, signOut } = useAuth();
 	const deactivate = useDeactivate();
+	const lastAdmin = useProfile().data?.last_admin ?? false;
 	const [asking, setAsking] = useState(false);
 	const [typed, setTyped] = useState("");
 	if (!user) return null;
@@ -313,10 +383,17 @@ function DangerZone() {
 								You are signed out and your API keys stop working. Your history
 								stays in the access record, and an admin can bring you back.
 							</span>
+							{lastAdmin && (
+								<span className="text-destructive">
+									You are the last active admin. Make another person an admin
+									first.
+								</span>
+							)}
 						</div>
 						<Button
 							variant="outline"
 							className="text-destructive"
+							disabled={lastAdmin}
 							onClick={() => setAsking(true)}
 						>
 							Deactivate my account
@@ -388,6 +465,7 @@ export function ProfileSection() {
 			<Identity />
 			<Password />
 			<ApiKeys />
+			<SignInActivity />
 			<DangerZone />
 		</div>
 	);

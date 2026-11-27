@@ -22,7 +22,20 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, UniqueConstraint, delete, func, select, text
+from sqlalchemy import (
+    BigInteger,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    UniqueConstraint,
+    and_,
+    delete,
+    func,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -298,6 +311,21 @@ class EventPage:
     events: list[AccessEvent]
     total: int
     until: uuid.UUID | None
+
+
+async def list_sign_ins(
+    session: AsyncSession, user_id: uuid.UUID, username: str, *, offset: int = 0, limit: int = 10
+) -> EventPage:
+    """One user's sign-ins and the failed attempts that named them, newest first."""
+    where = or_(
+        and_(AccessEvent.action == AccessAction.SIGN_IN, AccessEvent.user_id == user_id),
+        and_(AccessEvent.action == AccessAction.SIGN_IN_FAILED, AccessEvent.username == username),
+    )
+    total = await session.scalar(select(func.count()).select_from(AccessEvent).where(where))
+    rows = await session.scalars(
+        select(AccessEvent).where(where).order_by(AccessEvent.id.desc()).offset(offset).limit(limit)
+    )
+    return EventPage(events=list(rows), total=total or 0, until=None)
 
 
 async def list_events(
