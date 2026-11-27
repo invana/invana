@@ -28,7 +28,11 @@ const USER_FACING = new Set([
 	"publish.precheck_failed",
 	"world.invalid",
 	"guardrail.invalid",
-	"world.denied",
+	"password_change_required",
+	"last_admin",
+	"username_taken",
+	"email_taken",
+	"username_rename_limit",
 ]);
 
 /** Families whose every code is worded for the user: a board's spec check and a plan's issues. */

@@ -1,10 +1,9 @@
 /**
  * Settings › Storage: the `s3` connection Invana keeps its own files in, such as
- * uploads. Admins pick one, or none; everyone sees which it is. Who may upload,
+ * uploads. You pick one, or none. Who may upload,
  * download or discard is that connection's own file tools, on its Tools tab.
  */
 import { RichSelect, SectionHeader } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { HardDrive } from "lucide-react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useSetStorage, useStorage } from "@/graphdata/queries";
@@ -12,7 +11,6 @@ import { useSetStorage, useStorage } from "@/graphdata/queries";
 const NONE = "";
 
 export function StorageSection() {
-	const { isAdmin } = useRole();
 	const storage = useStorage();
 	const pick = useSetStorage();
 	const found = storage.data;
@@ -22,7 +20,7 @@ export function StorageSection() {
 			<SectionHeader title="Storage" />
 			<p className="text-muted-foreground">
 				Where Invana keeps its own files: every upload a load reads. Its file
-				tools decide who may upload, download or discard.
+				tools are yours to switch on or off.
 			</p>
 			{storage.isPending && <Loading />}
 			{found && (
@@ -39,8 +37,7 @@ export function StorageSection() {
 							description: "s3",
 						})),
 					]}
-					onChange={(v) => isAdmin && pick.mutate((v as string) || null)}
-					tooltip={isAdmin ? undefined : "Admins pick the storage connection"}
+					onChange={(v) => pick.mutate((v as string) || null)}
 				/>
 			)}
 			{found && !found.connection && (

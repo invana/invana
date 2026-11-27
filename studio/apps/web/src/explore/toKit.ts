@@ -332,15 +332,15 @@ function kitPanel(
 			: {}),
 	};
 	if (r && r.status !== "ok") {
-		const ask = r.issue?.ask.length
-			? `Ask ${r.issue.ask.join(", ")} for access.`
-			: "Ask an admin of this Graph for access.";
 		return {
 			...base,
 			kind: "cannot",
 			options: {
 				reason: r.issue?.message ?? "This source was not read.",
-				remedy: r.status === "refused" ? ask : "Refresh to read it again.",
+				remedy:
+					r.status === "refused"
+						? "Check the source's tool switch."
+						: "Refresh to read it again.",
 			},
 		} as PanelSpec<Kinds>;
 	}

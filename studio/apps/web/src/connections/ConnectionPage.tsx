@@ -4,9 +4,8 @@
  * `?settings=connections/<id>/<tab>`. Overview shows the last check, what the
  * connection holds and its use (a board the engine fills), and the Graphs over
  * it; the category's tabs come from its connector's capabilities; Tools has a
- * switch per role; Usage (admins) is the engine's Usage board; Settings
- * (admins) changes it; Advanced (admins) deletes it. A tab the user may not
- * see opens Overview.
+ * switch per tool; Usage is the engine's Usage board; Settings
+ * changes it; Advanced deletes it.
  */
 
 import type { AnyBoardSpec } from "@invana/boards";
@@ -23,7 +22,6 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -55,7 +53,6 @@ export function ConnectionPage({
 	tab?: string;
 	go: (path: string) => void;
 }) {
-	const { isAdmin: admin } = useRole();
 	const connections = useConnections();
 	const connection = connections.data?.find((c) => c.id === id);
 	const connector = useConnectors().data?.find(
@@ -82,7 +79,7 @@ export function ConnectionPage({
 		);
 	}
 	const title = connector?.title ?? connection.kind;
-	const tabs = tabsFor(connector, admin);
+	const tabs = tabsFor(connector);
 	const open: Tab = tabs.find((t) => t.key === tab)?.key ?? "overview";
 	const list = () => go("connections");
 	const last = connection.last_check;
@@ -146,8 +143,8 @@ export function ConnectionPage({
 			{open === "datasets" && (
 				<DatasetsTab id={id} label={datasetsLabel(connector)} />
 			)}
-			{open === "llms" && <LlmsTab id={id} admin={admin} />}
-			{open === "tools" && <Tools id={id} admin={admin} />}
+			{open === "llms" && <LlmsTab id={id} />}
+			{open === "tools" && <Tools id={id} />}
 			{open === "usage" && (
 				<>
 					<div className="flex justify-end">

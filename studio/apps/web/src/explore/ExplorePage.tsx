@@ -145,7 +145,6 @@ export function ExplorePage() {
 	const assistant = useAssistant();
 	const {
 		world,
-		none,
 		loading,
 		error: worldsError,
 		missing,
@@ -440,13 +439,6 @@ export function ExplorePage() {
 			<NotFound thing="Graph" backTo="/" backLabel="Back to Home" />
 		) : (
 			<ErrorAlert error={worldsError} title="Explore didn't load" />
-		);
-	if (none)
-		return (
-			<EmptyState
-				title={`No World is open to you in ${graph}`}
-				description="Explore reads in a World. Ask an admin of this Graph to grant you one."
-			/>
 		);
 	if (missing)
 		return (

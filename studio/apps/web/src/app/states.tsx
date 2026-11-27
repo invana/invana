@@ -6,7 +6,7 @@
  * | loading | `Loading`: a centred spinner and a visible "Loading…" |
  * | error | `ErrorAlert`: the engine's `detail` and its reference, never read as empty |
  * | not found | `NotFound`: "{Thing} isn't here. It may have been deleted." and a link back |
- * | empty | the kit's `EmptyState` (title, one sentence, the action; `askA` words the role that cannot) |
+ * | empty | the kit's `EmptyState` (title, one sentence, the action) |
  * | refused | a disabled control carries its reason, in a tooltip or a sentence beside it |
  */
 
@@ -19,7 +19,6 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { CircleAlert } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
@@ -83,9 +82,4 @@ export function NotFound({
 			</Button>
 		</div>
 	);
-}
-
-/** "Ask a modeller to create a Graph": the line for a role that cannot do what fixes the state. */
-export function askA(role: string, to: string): ReactNode {
-	return `Ask a ${role} to ${to}.`;
 }

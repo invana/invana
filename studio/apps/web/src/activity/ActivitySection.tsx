@@ -1,7 +1,7 @@
 /**
  * Settings › Activity: the person's own events, newest first, a page at a time
  * from the engine: sign-ins, key and connection changes, and what they accepted.
- * It is the access record filtered to them, never the platform's, and it holds no
+ * It is the access record filtered to them, never the install's, and it holds no
  * tool calls: those are in Tool calls.
  *
  * The first page pins the paging to the newest event (`until`); later pages
@@ -25,7 +25,7 @@ type Action = components["schemas"]["AccessAction"];
 type Outcome = components["schemas"]["Outcome"];
 
 /** What an event reads as; `tool_called` is left out, since Tool calls lists those. */
-const ACTIONS: Partial<Record<Action, string>> = {
+export const ACTIONS: Partial<Record<Action, string>> = {
 	sign_in: "Signed in",
 	sign_in_failed: "Sign-in failed",
 	sign_out: "Signed out",
@@ -47,7 +47,7 @@ const ACTIONS: Partial<Record<Action, string>> = {
 	proposal_rejected: "Proposal step rejected",
 };
 
-const time = new Intl.DateTimeFormat(undefined, {
+export const time = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
 	timeStyle: "medium",
 });
@@ -72,7 +72,7 @@ const FILTERS: TableFilter<Event>[] = [
 	},
 ];
 
-const muted = (value: string | null) => (
+export const muted = (value: string | null) => (
 	<span className="text-muted-foreground">{value ?? "—"}</span>
 );
 

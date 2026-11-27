@@ -36,7 +36,7 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { useAuth, useRole } from "@invana-studio/auth";
+import { useAuth } from "@invana-studio/auth";
 import {
 	ArrowRight,
 	Check,
@@ -55,10 +55,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
 import { counted } from "@/graphdata/format";
-import {
-	NEW_GRAPH_DISABLED_REASON,
-	useNewGraphRoute,
-} from "@/model/NewGraphDialog";
+import { useNewGraphRoute } from "@/model/NewGraphDialog";
 import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
 import { useSettingsRoute } from "@/settings/route";
@@ -67,7 +64,7 @@ import { PageTitle } from "./PageTitle";
 import { placePath } from "./place";
 import { type HomeInfo, useHome, useOpenGraph } from "./placeQueries";
 import { SetupCard } from "./Setup";
-import { askA, ErrorAlert, Loading } from "./states";
+import { ErrorAlert, Loading } from "./states";
 
 type HomeGraph = HomeInfo["graphs"][number];
 type Change = HomeInfo["changed"][number];
@@ -92,23 +89,16 @@ function SectionTitle({
 
 /** The one empty state for "no Graph to open", wherever Home has none. */
 function NoGraphs() {
-	const { canModel } = useRole();
 	const newGraph = useNewGraphRoute();
 	return (
 		<EmptyState
 			title="No Graphs yet"
-			description={
-				canModel
-					? "A Graph is a name over a graph database. The ones you create, and their boards, will be here."
-					: askA("modeller or an admin", "create a Graph")
-			}
+			description="A Graph is a name over a graph database. The ones you create, and their boards, will be here."
 			actions={
-				canModel ? (
-					<Button onClick={newGraph.go}>
-						<Plus />
-						New Graph
-					</Button>
-				) : undefined
+				<Button onClick={newGraph.go}>
+					<Plus />
+					New Graph
+				</Button>
 			}
 		/>
 	);
@@ -174,7 +164,6 @@ function GraphRow({
 
 /** Your Graphs: New Graph, a filter box over every Graph, and the Recent and All tabs. */
 function YourGraphs({ recent }: { recent: HomeGraph[] }) {
-	const { canModel } = useRole();
 	const newGraph = useNewGraphRoute();
 	const graphs = useGraphs();
 	const [tab, setTab] = useState<"recent" | "all">("recent");
@@ -193,12 +182,7 @@ function YourGraphs({ recent }: { recent: HomeGraph[] }) {
 		<section className="flex flex-col gap-3">
 			<div className="flex items-center gap-2">
 				<h2 className="grow font-semibold text-base">Your Graphs</h2>
-				<Button
-					size="sm"
-					disabled={!canModel}
-					title={canModel ? undefined : NEW_GRAPH_DISABLED_REASON}
-					onClick={newGraph.go}
-				>
+				<Button size="sm" onClick={newGraph.go}>
 					<Plus />
 					New Graph
 				</Button>

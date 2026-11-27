@@ -1,6 +1,6 @@
 /**
  * Settings › Profile through the engine: the signed-in user's own display name,
- * password, API keys and account. Every call throws the engine's problem body on
+ * username, email, password, API keys and account. Every call throws the engine's problem body on
  * failure; show it with `problemMessage`.
  */
 import type { components } from "@invana-studio/api-client";
@@ -25,14 +25,6 @@ async function unwrap<T>(
 	const { data, error } = await call;
 	if (error !== undefined) throw error;
 	return data as T;
-}
-
-/** The signed-in user with `last_admin`, which the engine works out. */
-export function useProfile() {
-	return useQuery({
-		queryKey: ["auth", "me"] as const,
-		queryFn: () => unwrap(api.GET("/api/auth/me")),
-	});
 }
 
 /** The user's own sign-ins and failed attempts naming them, the newest `limit`. */
@@ -74,16 +66,33 @@ export function useRevokeApiKey() {
 	});
 }
 
-export function useRename() {
+/** What a person changes about themselves; a username or email change carries the current password. */
+export type ProfileChange = {
+	display_name?: string;
+	username?: string;
+	email?: string;
+	current_password?: string;
+};
+
+export function useUpdateProfile() {
 	const { setUser } = useAuth();
 	return useMutation({
-		mutationFn: (display_name: string) =>
-			unwrap(api.PATCH("/api/auth/me", { body: { display_name } })),
+		mutationFn: (body: ProfileChange) =>
+			unwrap(api.PATCH("/api/auth/me", { body })),
 		onSuccess: setUser,
 	});
 }
 
+/** The signed-in user with `last_admin`, which the engine works out. */
+export function useProfile() {
+	return useQuery({
+		queryKey: ["auth", "me"] as const,
+		queryFn: () => unwrap(api.GET("/api/auth/me")),
+	});
+}
+
 export function useChangePassword() {
+	const { user, setUser } = useAuth();
 	return useMutation({
 		mutationFn: async (body: {
 			current_password: string;
@@ -91,6 +100,9 @@ export function useChangePassword() {
 		}) => {
 			const { error } = await api.POST("/api/auth/password", { body });
 			if (error !== undefined) throw error;
+		},
+		onSuccess: () => {
+			if (user) setUser({ ...user, must_change_password: false });
 		},
 	});
 }

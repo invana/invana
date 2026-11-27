@@ -2,45 +2,30 @@
  * A World with its Lens: the global model board drawn with only what the
  * World sees (its models' active versions less the types it hides, and the
  * stitches between what is left), and a card of what it shows and hides.
- * Admins edit the World in a modal, set who may use it in another, or
- * delete it. `default` is the default World: it sees every model and filters
- * nothing, so its page holds who may use it alone.
+ * The owner edits the World in a modal, or deletes it. `default` is the
+ * default World: it sees every model and filters nothing.
  */
 
 import { SchemaBoard } from "@invana/canvas-ui";
 import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card, EmptyState, Eyebrow } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
-import { Pencil, Trash2, Users } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard, hueOf } from "./board";
 import { isNotFound } from "./isNotFound";
 import { modelPaths } from "./paths";
-import {
-	useWorld,
-	useWorldEdit,
-	useWorlds,
-	type WorldAccess,
-	type WorldInfo,
-} from "./queries";
-import { accessLine, WhoMayUseDialog } from "./WhoMayUseDialog";
+import { useWorld, useWorldEdit, useWorlds, type WorldInfo } from "./queries";
 import { WorldDialog } from "./WorldDialog";
 
-/** New World: admins create one; anyone else sees it disabled with who to ask. */
+/** New World. */
 function NewWorldButton({ graph }: { graph: string }) {
-	const { isAdmin } = useRole();
 	const [open, setOpen] = useState(false);
 	return (
 		<>
-			<Button
-				size="sm"
-				disabled={!isAdmin}
-				title={isAdmin ? undefined : String(askA("admin", "create a World"))}
-				onClick={() => setOpen(true)}
-			>
+			<Button size="sm" onClick={() => setOpen(true)}>
 				New World
 			</Button>
 			{open && <WorldDialog graph={graph} open={open} onOpenChange={setOpen} />}
@@ -52,14 +37,11 @@ function WorldCard({
 	graph,
 	world,
 	onEdit,
-	onAccess,
 }: {
 	graph: string;
 	world: WorldInfo;
 	onEdit: () => void;
-	onAccess: () => void;
 }) {
-	const { isAdmin } = useRole();
 	const navigate = useNavigate();
 	const edit = useWorldEdit(graph);
 	const c = world.counts;
@@ -72,40 +54,29 @@ function WorldCard({
 			<div className="flex h-control-lg items-center gap-2 border-b px-3">
 				<span className="flex-1 truncate font-semibold">{world.name}</span>
 				<span className="text-muted-foreground text-sm">World</span>
-				{isAdmin && (
-					<>
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							aria-label="Edit World"
-							onClick={onEdit}
-						>
-							<Pencil />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							aria-label="Who may use it"
-							onClick={onAccess}
-						>
-							<Users />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							aria-label="Delete World"
-							disabled={edit.isPending}
-							onClick={() =>
-								edit.mutate(
-									{ op: "delete", world: world.name },
-									{ onSuccess: () => navigate(modelPaths.global(graph)) },
-								)
-							}
-						>
-							<Trash2 />
-						</Button>
-					</>
-				)}
+
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					aria-label="Edit World"
+					onClick={onEdit}
+				>
+					<Pencil />
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					aria-label="Delete World"
+					disabled={edit.isPending}
+					onClick={() =>
+						edit.mutate(
+							{ op: "delete", world: world.name },
+							{ onSuccess: () => navigate(modelPaths.global(graph)) },
+						)
+					}
+				>
+					<Trash2 />
+				</Button>
 			</div>
 			<div className="flex flex-col gap-3 p-3 text-sm">
 				{world.description && (
@@ -160,12 +131,6 @@ function WorldCard({
 						<>
 							<dt className="text-muted-foreground">Regions</dt>
 							<dd>{world.regions.join(", ")}</dd>
-						</>
-					)}
-					{world.access && (
-						<>
-							<dt className="text-muted-foreground">Who may use it</dt>
-							<dd>{accessLine(world.access)}</dd>
 						</>
 					)}
 				</dl>
@@ -231,37 +196,7 @@ function WorldCard({
 	);
 }
 
-/** Who may use a World: a line, and for admins the button that opens the modal. */
-function AccessRow({
-	graph,
-	world,
-	access,
-}: {
-	graph: string;
-	world: string;
-	access: WorldAccess;
-}) {
-	const [open, setOpen] = useState(false);
-	return (
-		<div className="flex items-center gap-2">
-			<span className="flex-1">{accessLine(access)}</span>
-			<Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-				<Users /> Who may use it
-			</Button>
-			{open && (
-				<WhoMayUseDialog
-					graph={graph}
-					world={world}
-					access={access}
-					open={open}
-					onOpenChange={setOpen}
-				/>
-			)}
-		</div>
-	);
-}
-
-/** The default World: what it is, and who may use it (admins). The tree column lists the Worlds. */
+/** The default World: what it is. The tree column lists the Worlds. */
 function DefaultWorldPage({ graph }: { graph: string }) {
 	const worlds = useWorlds(graph);
 	const title = (
@@ -292,7 +227,6 @@ function DefaultWorldPage({ graph }: { graph: string }) {
 				</div>
 			</div>
 		);
-	const { default_access, can_use_default } = worlds.data;
 	return (
 		<div className="flex h-full flex-col overflow-auto">
 			{title}
@@ -306,19 +240,8 @@ function DefaultWorldPage({ graph }: { graph: string }) {
 						<span className="font-semibold">Default</span>
 						<p className="text-muted-foreground">
 							Sees every model and filters nothing; the guardrails still apply.
-							{can_use_default ? "" : " You may not use it."}
 						</p>
 					</div>
-					{default_access && (
-						<div className="flex flex-col gap-1.5">
-							<Eyebrow>Who may use it</Eyebrow>
-							<AccessRow
-								graph={graph}
-								world="default"
-								access={default_access}
-							/>
-						</div>
-					)}
 				</Card>
 			</div>
 		</div>
@@ -337,7 +260,6 @@ export function WorldPage() {
 function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 	const world = useWorld(graph, name);
 	const [editing, setEditing] = useState(false);
-	const [granting, setGranting] = useState(false);
 	const lens = world.data?.lens;
 	const data = useMemo(
 		() => globalBoard(lens?.models ?? [], lens?.stitches ?? []),
@@ -392,17 +314,7 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 				graph={graph}
 				world={world.data}
 				onEdit={() => setEditing(true)}
-				onAccess={() => setGranting(true)}
 			/>
-			{granting && world.data.access && (
-				<WhoMayUseDialog
-					graph={graph}
-					world={world.data.name}
-					access={world.data.access}
-					open={granting}
-					onOpenChange={setGranting}
-				/>
-			)}
 			{editing && (
 				<WorldDialog
 					graph={graph}

@@ -5,7 +5,7 @@
  * selected type, edge type or stitch opens a floating card (`?stitch=` opens one from a
  * link); a model with a draft shows a bar to review it.
  *
- * Connect (modellers and admins): drag a type onto a type and the dock opens
+ * Connect: drag a type onto a type and the dock opens
  * the form, an edge type inside one model, a stitch across two. A pair
  * already stitched is refused and its stitch opened; a type onto itself is
  * refused while self-loops are an open canvas decision.
@@ -13,11 +13,10 @@
 import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
 import { Button, Card, EmptyState, StatusDot } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard } from "./board";
 import { ConnectPanel, type End } from "./ConnectPanel";
 import { EdgeTypeCard } from "./EdgeTypeCard";
@@ -44,7 +43,6 @@ function exposeForSpecs(canvas: GraphCanvas | null) {
 
 export function GlobalModelPage() {
 	const { graph = "" } = useParams();
-	const { canModel } = useRole();
 	const board = useGlobalModel(graph);
 	const info = useGraph(graph).data;
 	const [params, setParams] = useSearchParams();
@@ -77,14 +75,7 @@ export function GlobalModelPage() {
 			title="Global model"
 			lead={lead}
 			actions={
-				<Button
-					size="sm"
-					disabled={!canModel}
-					title={
-						canModel ? undefined : String(askA("modeller", "start a model"))
-					}
-					onClick={() => setAdding(true)}
-				>
+				<Button size="sm" onClick={() => setAdding(true)}>
 					New model
 				</Button>
 			}
@@ -119,16 +110,8 @@ export function GlobalModelPage() {
 			<div className="flex h-full items-center justify-center p-6">
 				<EmptyState
 					title="No models yet"
-					description={`The global model draws every model in this Graph. ${
-						canModel
-							? "Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology."
-							: askA("modeller", "start one")
-					}`}
-					actions={
-						canModel && (
-							<Button onClick={() => setAdding(true)}>New model</Button>
-						)
-					}
+					description={`The global model draws every model in this Graph. Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology.`}
+					actions={<Button onClick={() => setAdding(true)}>New model</Button>}
 				/>
 			</div>,
 		);
@@ -181,25 +164,21 @@ export function GlobalModelPage() {
 				onSelect={select}
 				theme="tokens"
 				onReady={exposeForSpecs}
-				connect={
-					canModel
-						? {
-								label: "Connect two types",
-								onConnect,
-								panel: linking && (
-									<ConnectPanel
-										graph={graph}
-										models={models}
-										from={linking.from}
-										to={linking.to}
-										onDone={() => setLinking(null)}
-									/>
-								),
-								panelLabel: "Connect",
-								onClosePanel: () => setLinking(null),
-							}
-						: undefined
-				}
+				connect={{
+					label: "Connect two types",
+					onConnect,
+					panel: linking && (
+						<ConnectPanel
+							graph={graph}
+							models={models}
+							from={linking.from}
+							to={linking.to}
+							onDone={() => setLinking(null)}
+						/>
+					),
+					panelLabel: "Connect",
+					onClosePanel: () => setLinking(null),
+				}}
 			/>
 			{model && selectedType && (
 				<TypeCard
@@ -215,7 +194,6 @@ export function GlobalModelPage() {
 					graph={graph}
 					model={edgeModel}
 					edge={edge.type}
-					canModel={canModel}
 					onClose={() => select(null)}
 				/>
 			)}

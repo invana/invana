@@ -1,8 +1,8 @@
 /**
- * Settings › Connections: every saved connection, grouped by category. Admins
- * see tiles for the last 30 days (connections, calls, refused, failed) and, on
+ * Settings › Connections: every saved connection, grouped by category. The
+ * page shows tiles for the last 30 days (connections, calls, refused, failed) and, on
  * each row, calls with a sparkline, failed, p95, who used it most and
- * when it was last used; everyone sees its state, its connector and what it
+ * when it was last used; each row also shows its state, its connector and what it
  * holds. Every number comes from the engine. A connection's name opens it.
  */
 
@@ -29,9 +29,8 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { Fragment, useState } from "react";
-import { askA, ErrorAlert, Loading } from "@/app/states";
+import { ErrorAlert, Loading } from "@/app/states";
 import { CATEGORIES, CATEGORY_ORDER, holds } from "./categories";
 import {
 	type Connection,
@@ -48,10 +47,9 @@ const count = new Intl.NumberFormat();
 const ONE_LINE = "whitespace-nowrap";
 
 export function ConnectionsSection({ go }: { go: (path: string) => void }) {
-	const { isAdmin: admin } = useRole();
 	const connections = useConnections();
 	const connectors = useConnectors();
-	const usage = useConnectionsUsage(admin);
+	const usage = useConnectionsUsage();
 	const [filter, setFilter] = useState("");
 
 	const connector = (kind: string) =>
@@ -59,7 +57,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 	const title = (kind: string) => connector(kind)?.title ?? kind;
 	const used = (id: string) =>
 		usage.data?.connections.find((u) => u.connection_id === id);
-	const add = admin && (
+	const add = (
 		<Button size="sm" onClick={() => go("connections/new")}>
 			Add a connection
 		</Button>
@@ -78,11 +76,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 		return (
 			<EmptyState
 				title="No connections yet"
-				description={
-					admin
-						? "Add a graph database or a tool to start."
-						: askA("admin", "add one")
-				}
+				description="Add a graph database or a tool to start."
 				actions={add}
 			/>
 		);
@@ -98,7 +92,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 		category,
 		rows: shown.filter((c) => connector(c.kind)?.category === category),
 	})).filter((g) => g.rows.length > 0);
-	const columns = admin ? 8 : 4;
+	const columns = 8;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -110,32 +104,30 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 				actions={add}
 			/>
 			<p className="text-muted-foreground">
-				Every source and tool Invana reaches
-				{admin && ", and how each was used in the last 30 days"}
+				Every source and tool Invana reaches , and how each was used in the last
+				30 days
 			</p>
 
-			{admin && (
-				<MetricGrid columns={4}>
-					<MetricTile label="Connections" value={connections.data.length} />
-					<MetricTile
-						label="Calls"
-						value={usage.data ? count.format(usage.data.calls) : "—"}
-						caption="last 30 days"
-					/>
-					<MetricTile
-						label="Refused"
-						value={usage.data ? count.format(usage.data.refused) : "—"}
-						caption="by a role switch or a World"
-						tone={usage.data?.refused ? "warning" : undefined}
-						flagged={Boolean(usage.data?.refused)}
-					/>
-					<MetricTile
-						label="Failed"
-						value={usage.data ? count.format(usage.data.failed) : "—"}
-						caption="the source answered with an error"
-					/>
-				</MetricGrid>
-			)}
+			<MetricGrid columns={4}>
+				<MetricTile label="Connections" value={connections.data.length} />
+				<MetricTile
+					label="Calls"
+					value={usage.data ? count.format(usage.data.calls) : "—"}
+					caption="last 30 days"
+				/>
+				<MetricTile
+					label="Refused"
+					value={usage.data ? count.format(usage.data.refused) : "—"}
+					caption="by a tool switch"
+					tone={usage.data?.refused ? "warning" : undefined}
+					flagged={Boolean(usage.data?.refused)}
+				/>
+				<MetricTile
+					label="Failed"
+					value={usage.data ? count.format(usage.data.failed) : "—"}
+					caption="the source answered with an error"
+				/>
+			</MetricGrid>
 
 			<div className="w-72">
 				<SearchInput
@@ -154,25 +146,21 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 								<TableHead className={ONE_LINE}>Connection</TableHead>
 								<TableHead className={ONE_LINE}>Kind</TableHead>
 								<TableHead className={ONE_LINE}>Holds</TableHead>
-								{admin ? (
-									<>
-										<TableHead className={`${ONE_LINE} text-right`}>
-											Calls
-										</TableHead>
-										<TableHead className={`${ONE_LINE} text-right`}>
-											Failed
-										</TableHead>
-										<TableHead className={`${ONE_LINE} text-right`}>
-											p95
-										</TableHead>
-										<TableHead className={`${ONE_LINE} text-center`}>
-											Most used by
-										</TableHead>
-										<TableHead className={ONE_LINE}>Last used</TableHead>
-									</>
-								) : (
-									<TableHead className={ONE_LINE}>Last check</TableHead>
-								)}
+								<>
+									<TableHead className={`${ONE_LINE} text-right`}>
+										Calls
+									</TableHead>
+									<TableHead className={`${ONE_LINE} text-right`}>
+										Failed
+									</TableHead>
+									<TableHead className={`${ONE_LINE} text-right`}>
+										p95
+									</TableHead>
+									<TableHead className={`${ONE_LINE} text-center`}>
+										Most used by
+									</TableHead>
+									<TableHead className={ONE_LINE}>Last used</TableHead>
+								</>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -191,7 +179,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 											connection={c}
 											kind={title(c.kind)}
 											icon={connector(c.kind)?.icon}
-											usage={admin ? (used(c.id) ?? null) : undefined}
+											usage={used(c.id) ?? null}
 											onOpen={() => go(`connections/${c.id}`)}
 										/>
 									))}

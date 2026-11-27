@@ -7,15 +7,12 @@ import { useWorlds } from "@/model/queries";
 
 export const DEFAULT_WORLD = "default";
 
-/** The World Explore reads in, and the ones the caller may pick; `world` is undefined while loading or when none is theirs. */
+/** The World Explore reads in, and the ones the caller may pick; `world` is undefined while loading. */
 export function useExploreWorld(graph: string) {
 	const [search] = useSearchParams();
 	const worlds = useWorlds(graph);
 	const usable = worlds.data
-		? [
-				...(worlds.data.can_use_default ? [DEFAULT_WORLD] : []),
-				...worlds.data.worlds.map((w) => w.name),
-			]
+		? [DEFAULT_WORLD, ...worlds.data.worlds.map((w) => w.name)]
 		: [];
 	const asked = search.get("world");
 	const world = asked && usable.includes(asked) ? asked : usable[0];
@@ -29,8 +26,6 @@ export function useExploreWorld(graph: string) {
 		/** The World the address names when it is not the caller's; Explore says so, never swaps it silently. */
 		missing:
 			worlds.isSuccess && asked && !usable.includes(asked) ? asked : undefined,
-		/** Loaded, and no World is the caller's here. */
-		none: worlds.isSuccess && usable.length === 0,
 	};
 }
 

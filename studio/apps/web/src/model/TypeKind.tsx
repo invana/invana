@@ -1,6 +1,6 @@
 /**
  * What kind of node type this is: its parent (`extends`) and whether it is
- * abstract. In a draft, modellers and admins change the parent and the
+ * abstract. In a draft, you change the parent and the
  * Abstract switch; each saves to the draft at once. `InheritedProperties`
  * lists what the type inherits, read only, each leading to the type it comes
  * from. `TypeGeo` picks the two numbers that place its nodes on a map (`geo`),

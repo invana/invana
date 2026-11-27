@@ -3,11 +3,10 @@
  *
  * | Picker | Shows | Choosing |
  * |---|---|---|
- * | Graph | every Graph the caller may use, with its database and the place last used in it (Home's `graphs`); "No Graph" on Home; All Graphs · New Graph… (admins; the `?new-graph` modal) below | opens that Graph where the reader last was, or in Explore |
+ * | Graph | every Graph the caller may use, with its database and the place last used in it (Home's `graphs`); "No Graph" on Home; All Graphs · New Graph… (the `?new-graph` modal) below | opens that Graph where the reader last was, or in Explore |
  * | World | the Worlds the caller may use in the open Graph; hidden outside a Graph | sets the page's `?world=` |
  */
 import { RichSelect } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { Compass, Database, House, Plus } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { DEFAULT_WORLD, useExploreWorld } from "@/explore/world";
@@ -48,7 +47,6 @@ export function GraphSwitcher() {
 	const navigate = useNavigate();
 	const graphs = useGraphs().data ?? [];
 	const been = new Map((useHome().data?.graphs ?? []).map((g) => [g.name, g]));
-	const { canModel } = useRole();
 	const newGraph = useNewGraphRoute();
 	const open = useOpenGraph();
 	const kinds = new Map(graphs.map((g) => [g.name, g.connection_kind]));
@@ -101,16 +99,12 @@ export function GraphSwitcher() {
 						icon: House,
 						onSelect: () => navigate("/"),
 					},
-					...(canModel
-						? [
-								{
-									id: "new",
-									label: "New Graph…",
-									icon: Plus,
-									onSelect: newGraph.go,
-								},
-							]
-						: []),
+					{
+						id: "new",
+						label: "New Graph…",
+						icon: Plus,
+						onSelect: newGraph.go,
+					},
 				]}
 			/>
 			{graph && <WorldPicker graph={graph} />}

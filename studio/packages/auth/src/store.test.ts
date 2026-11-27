@@ -7,7 +7,7 @@ const user = {
 	username: "ada",
 	email: "ada@example.com",
 	display_name: "Ada",
-	role: "analyst",
+	must_change_password: false,
 };
 
 /** A stand-in for the engine's /api/auth: one valid password, no refresh cookie. */

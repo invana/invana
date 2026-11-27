@@ -92,7 +92,7 @@ function llmControl(
 		align: "start",
 		value: value ? pickKey(value) : undefined,
 		placeholder: loading ? "" : "No LLM in use",
-		note: "LLMs in use that your role may use. One that takes no tools cannot run the assistant.",
+		note: "LLMs in use. One that takes no tools cannot run the assistant.",
 		options: [
 			...(value && !listed
 				? [{ value: pickKey(value), label: value.llm }]
@@ -376,7 +376,7 @@ function AssistantChat() {
 					<EmptyState
 						icon={<Sparkles className="size-6" />}
 						title="No LLM can answer yet"
-						description="No LLM is in use on any LLM provider. An admin switches one on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default."
+						description="No LLM is in use on any LLM provider. Switch one on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default."
 						actions={
 							<Button variant="link" onClick={() => settings.go("connections")}>
 								Open Settings › Connections

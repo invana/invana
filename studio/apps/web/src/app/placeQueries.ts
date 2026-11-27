@@ -92,9 +92,8 @@ export function useOpenGraph() {
 export function PlaceReporter({ graph }: { graph: string }) {
 	const { pathname } = useLocation();
 	const queries = useQueryClient();
-	const { world, none } = useExploreWorld(graph);
-	const next =
-		world !== undefined || none ? placeFromPath(pathname, world) : null;
+	const { world } = useExploreWorld(graph);
+	const next = world !== undefined ? placeFromPath(pathname, world) : null;
 	const key = next ? JSON.stringify(next) : "";
 	const last = useRef("");
 

@@ -9,8 +9,6 @@
  * | `SetupChip` | the header | "Setup n/4", opening the same steps; nothing at 4 of 4 |
  *
  * The first step not done is the next one: lit, with its reason and one button.
- * What the button does depends on the role; someone who may not do the step is
- * told whom to ask.
  */
 import {
 	Button,
@@ -23,16 +21,12 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ListChecks } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
-import {
-	NEW_GRAPH_DISABLED_REASON,
-	useNewGraphRoute,
-} from "@/model/NewGraphDialog";
+import { useNewGraphRoute } from "@/model/NewGraphDialog";
 import { NewModelDialog } from "@/model/NewModelDialog";
 import { modelPaths } from "@/model/paths";
 import { useGraphs } from "@/model/queries";
@@ -41,37 +35,30 @@ import { homeKeys, type SetupInfo, useSetup } from "./placeQueries";
 
 type Key = SetupInfo["steps"][number]["key"];
 
-const COPY: Record<
-	Key,
-	{ title: string; reason: string; button: string; ask: string }
-> = {
+const COPY: Record<Key, { title: string; reason: string; button: string }> = {
 	connect: {
 		title: "Connect a database",
 		reason:
 			"A Graph lives in a graph database. Connect Neo4j, Memgraph, ArcadeDB, JanusGraph or TinkerGraph, and name the Graph.",
 		button: "New Graph",
-		ask: NEW_GRAPH_DISABLED_REASON,
 	},
 	model: {
 		title: "Draft a model",
 		reason:
 			"A model names the node and edge types in the data. Draft one from what the database holds, or start blank, from a starter or from a file.",
 		button: "Draft from the data",
-		ask: "Ask a modeller to draft a model",
 	},
 	publish: {
 		title: "Publish it",
 		reason:
 			"Publishing makes the model the Graph’s. Explore and the assistant read only published models.",
 		button: "Open the model",
-		ask: "Ask a modeller to publish it",
 	},
 	board: {
 		title: "Ask a question",
 		reason:
 			"Ask in plain words. The assistant lays out a board: a map, a table, figures.",
 		button: "Open Explore",
-		ask: "",
 	},
 };
 
@@ -87,7 +74,6 @@ function useFreshSetup() {
 }
 
 function Steps({ setup, onGo }: { setup: SetupInfo; onGo?: () => void }) {
-	const { canModel } = useRole();
 	const navigate = useNavigate();
 	const newGraph = useNewGraphRoute();
 	const [draftFor, setDraftFor] = useState<string | null>(null);
@@ -108,7 +94,6 @@ function Steps({ setup, onGo }: { setup: SetupInfo; onGo?: () => void }) {
 				{setup.steps.map((s, i) => {
 					const copy = COPY[s.key];
 					const lit = i === next;
-					const allowed = s.key === "board" || canModel;
 					return (
 						<li
 							key={s.key}
@@ -141,17 +126,13 @@ function Steps({ setup, onGo }: { setup: SetupInfo; onGo?: () => void }) {
 										<span className="text-muted-foreground text-sm">
 											{copy.reason}
 										</span>
-										{allowed ? (
-											<Button
-												size="sm"
-												className="mt-1 self-start"
-												onClick={() => act(s.key)}
-											>
-												{copy.button}
-											</Button>
-										) : (
-											<span className="text-sm">{copy.ask}</span>
-										)}
+										<Button
+											size="sm"
+											className="mt-1 self-start"
+											onClick={() => act(s.key)}
+										>
+											{copy.button}
+										</Button>
 									</>
 								)}
 							</span>

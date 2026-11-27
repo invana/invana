@@ -126,7 +126,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Update Me
-		 * @description Change the signed-in user's display name.
+		 * @description Change the signed-in user's display name, username or email.
 		 */
 		patch: operations["update_me_api_auth_me_patch"];
 		trace?: never;
@@ -182,7 +182,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Deactivate
-		 * @description Deactivate the signed-in user's own account; an admin can bring them back.
+		 * @description Deactivate the signed-in user's own account; the last active platform admin is refused.
 		 */
 		post: operations["deactivate_api_auth_deactivate_post"];
 		delete?: never;
@@ -244,7 +244,7 @@ export interface paths {
 		};
 		/**
 		 * Events
-		 * @description List access events, newest first, a page at a time.
+		 * @description List every access event, newest first, a page at a time.
 		 */
 		get: operations["events_api_access_events_get"];
 		put?: never;
@@ -307,26 +307,6 @@ export interface paths {
 		 * @description One of the caller's own tool calls in full; another person's is not found.
 		 */
 		get: operations["tool_call_api_access_tool_calls__call_id__get"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/users": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Users
-		 * @description Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
-		 */
-		get: operations["users_api_users_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -532,7 +512,7 @@ export interface paths {
 		};
 		/**
 		 * Schema
-		 * @description Every node label and relationship type, outside any World: an admin's diagnostic.
+		 * @description Every node label and relationship type, outside any World: a diagnostic.
 		 */
 		get: operations["schema_api_connections__connection_id__schema_get"];
 		put?: never;
@@ -552,7 +532,7 @@ export interface paths {
 		};
 		/**
 		 * Nodes
-		 * @description Sample nodes with ``label``, outside any World: an admin's diagnostic; data is read through a World.
+		 * @description Sample nodes with ``label``, outside any World: a diagnostic; data is read through a World.
 		 */
 		get: operations["nodes_api_connections__connection_id__nodes_get"];
 		put?: never;
@@ -592,7 +572,7 @@ export interface paths {
 		};
 		/**
 		 * Indexes
-		 * @description Every index and uniqueness constraint on the graph's node labels: an admin's diagnostic.
+		 * @description Every index and uniqueness constraint on the graph's node labels: a diagnostic.
 		 */
 		get: operations["indexes_api_connections__connection_id__indexes_get"];
 		put?: never;
@@ -652,7 +632,7 @@ export interface paths {
 		};
 		/**
 		 * Tools
-		 * @description Every tool the connection offers, with the roles allowed, what it covers and the features using it.
+		 * @description Every tool the connection offers, with its switch, what it covers and the features using it.
 		 */
 		get: operations["tools_api_connections__connection_id__tools_get"];
 		put?: never;
@@ -662,7 +642,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Set Tools
-		 * @description Set which roles may call each tool, or return tools to their defaults.
+		 * @description Switch tools on or off, or return tools to their defaults.
 		 */
 		patch: operations["set_tools_api_connections__connection_id__tools_patch"];
 		trace?: never;
@@ -678,7 +658,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Call Tool
-		 * @description Call a tool by name with JSON arguments, if the caller's role may; a service's refusal has ``is_error``.
+		 * @description Call a tool by name with JSON arguments, if it is on; a service's refusal has ``is_error``.
 		 */
 		post: operations["call_tool_api_connections__connection_id__tools__name__call_post"];
 		delete?: never;
@@ -756,7 +736,7 @@ export interface paths {
 		};
 		/**
 		 * Board
-		 * @description The connection's Overview or Usage board as a ``BoardSpec``; use is shown to admins only.
+		 * @description The connection's Overview or Usage board as a ``BoardSpec``.
 		 */
 		get: operations["board_api_connections__connection_id__board_get"];
 		put?: never;
@@ -786,7 +766,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Set Llms
-		 * @description Switch LLMs on or off and set their roles; an LLM the provider does not offer is refused unless forgotten.
+		 * @description Switch LLMs on or off; an LLM the provider does not offer is refused unless forgotten.
 		 */
 		patch: operations["set_llms_api_connections__connection_id__llms_patch"];
 		trace?: never;
@@ -802,7 +782,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Generate
-		 * @description One answer from an LLM in use for the caller's role; recorded with its tokens.
+		 * @description One answer from an LLM in use; recorded with its tokens.
 		 */
 		post: operations["generate_api_connections__connection_id__generate_post"];
 		delete?: never;
@@ -844,7 +824,7 @@ export interface paths {
 		};
 		/**
 		 * Get Storage
-		 * @description Which connection is storage, and every ``s3`` connection that could be.
+		 * @description Which connection is the caller's storage, and every ``s3`` connection of theirs that could be.
 		 */
 		get: operations["get_storage_api_storage_get"];
 		/**
@@ -868,7 +848,7 @@ export interface paths {
 		};
 		/**
 		 * Graphs
-		 * @description Every Graph, by name.
+		 * @description The caller's Graphs, by name.
 		 */
 		get: operations["graphs_api_graphs_get"];
 		put?: never;
@@ -876,8 +856,7 @@ export interface paths {
 		 * Create
 		 * @description Create a Graph over a saved graph-database connection, which serves one Graph.
 		 *
-		 *     Another kind of connection is refused with 422 ``graph.not_graph_database``. Analysts and modellers
-		 *     use the Graph's default World.
+		 *     Another kind of connection is refused with 422 ``graph.not_graph_database``.
 		 */
 		post: operations["create_api_graphs_post"];
 		delete?: never;
@@ -1475,7 +1454,7 @@ export interface paths {
 		};
 		/**
 		 * Worlds
-		 * @description The Worlds the caller may use, by name, and whether they may use the default World, which is not listed.
+		 * @description The Graph's Worlds, by name; the default World is not listed.
 		 */
 		get: operations["worlds_api_graphs__graph__worlds_get"];
 		put?: never;
@@ -1519,7 +1498,7 @@ export interface paths {
 		};
 		/**
 		 * World
-		 * @description A World with its Lens and the fields each type is filtered on; ``world.denied`` unless the caller may use it.
+		 * @description A World with its Lens and the fields each type is filtered on.
 		 */
 		get: operations["world_api_graphs__graph__worlds__world__get"];
 		put?: never;
@@ -1536,26 +1515,6 @@ export interface paths {
 		 * @description Rename a World, or change what it sees, hides or filters.
 		 */
 		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
-		trace?: never;
-	};
-	"/api/graphs/{graph}/worlds/{world}/access": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		/**
-		 * Change World Access
-		 * @description Replace who may use a World, ``default`` for the default World; admins always may.
-		 */
-		put: operations["change_world_access_api_graphs__graph__worlds__world__access_put"];
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/guardrails": {
@@ -1775,7 +1734,7 @@ export interface paths {
 		};
 		/**
 		 * Query Runs
-		 * @description The latest runs and the timings per shape, in the Worlds the caller may use; ``shape`` narrows to one hash.
+		 * @description The latest runs and the timings per shape; ``shape`` narrows to one hash.
 		 *
 		 *     ``mine`` keeps the caller's own runs.
 		 */
@@ -2632,6 +2591,50 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/users": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Users
+		 * @description Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
+		 */
+		get: operations["users_api_users_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Add a user, who changes the starting password at their first sign-in.
+		 */
+		post: operations["create_api_users_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/users/{user_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/**
+		 * Change
+		 * @description Change a user's email, display name, platform-admin flag, active flag or password.
+		 */
+		patch: operations["change_api_users__user_id__patch"];
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2730,7 +2733,7 @@ export interface components {
 		};
 		/**
 		 * AdminUserOut
-		 * @description A user as an admin sees them.
+		 * @description A user as a platform admin sees them.
 		 */
 		AdminUserOut: {
 			/**
@@ -2744,7 +2747,10 @@ export interface components {
 			email: string;
 			/** Display Name */
 			display_name: string;
-			role: components["schemas"]["Role"];
+			/** Is Platform Admin */
+			is_platform_admin: boolean;
+			/** Must Change Password */
+			must_change_password: boolean;
 			/** Is Active */
 			is_active: boolean;
 			/** Last Login At */
@@ -3850,17 +3856,6 @@ export interface components {
 			stitches: components["schemas"]["StitchOut"][];
 		};
 		/**
-		 * GrantedUser
-		 * @description A person a World is granted to.
-		 */
-		GrantedUser: {
-			/** Username */
-			username: string;
-			/** Display Name */
-			display_name: string;
-			role: components["schemas"]["Role"];
-		};
-		/**
 		 * GraphIn
 		 * @description A new Graph over a saved connection.
 		 */
@@ -4366,7 +4361,7 @@ export interface components {
 		};
 		/**
 		 * LlmAccessIn
-		 * @description LLMs to switch on or off, with their roles; null forgets one.
+		 * @description LLMs to switch on or off; null forgets one.
 		 */
 		LlmAccessIn: {
 			/** Llms */
@@ -4376,7 +4371,7 @@ export interface components {
 		};
 		/**
 		 * LlmOut
-		 * @description An LLM, whether it is in use and for whom, and the jobs it is the default for.
+		 * @description An LLM, whether it is in use, and the jobs it is the default for.
 		 */
 		LlmOut: {
 			/** Id */
@@ -4399,31 +4394,16 @@ export interface components {
 			retired: boolean;
 			/** In Use */
 			in_use: boolean;
-			roles: components["schemas"]["LlmRoles"];
 			/** Used By */
 			used_by: components["schemas"]["Job"][];
 		};
 		/**
-		 * LlmRoles
-		 * @description Whether each role may call an LLM.
-		 */
-		LlmRoles: {
-			/** Analyst */
-			analyst: boolean;
-			/** Modeller */
-			modeller: boolean;
-			/** Admin */
-			admin: boolean;
-		};
-		/**
 		 * LlmSwitch
-		 * @description Whether an LLM is in use, and the roles that may call it; switched on with no roles, every role.
+		 * @description Whether an LLM is in use.
 		 */
 		LlmSwitch: {
 			/** In Use */
 			in_use: boolean;
-			/** Roles */
-			roles?: components["schemas"]["Role"][] | null;
 		};
 		/**
 		 * LoadIn
@@ -4859,6 +4839,25 @@ export interface components {
 			expires_at: string | null;
 		};
 		/**
+		 * NewUserIn
+		 * @description A new user and the password they start with; they change it at their first sign-in.
+		 */
+		NewUserIn: {
+			/** Username */
+			username: string;
+			/** Email */
+			email: string;
+			/** Display Name */
+			display_name?: string | null;
+			/**
+			 * Is Platform Admin
+			 * @default false
+			 */
+			is_platform_admin: boolean;
+			/** Password */
+			password: string;
+		};
+		/**
 		 * Node
 		 * @description A vertex: its id as a string, its labels and its properties.
 		 */
@@ -5034,15 +5033,13 @@ export interface components {
 		};
 		/**
 		 * PanelIssue
-		 * @description Why a panel did not fill, and whom to ask.
+		 * @description Why a panel did not fill.
 		 */
 		PanelIssue: {
 			/** Code */
 			code: string;
 			/** Message */
 			message: string;
-			/** Ask */
-			ask: string[];
 		};
 		/**
 		 * PanelRead
@@ -5360,15 +5357,21 @@ export interface components {
 		};
 		/**
 		 * ProfileIn
-		 * @description What a user may change about themselves: only their display name.
+		 * @description What a user may change about themselves; a new username or email needs the current password.
 		 */
 		ProfileIn: {
 			/** Display Name */
-			display_name: string;
+			display_name?: string | null;
+			/** Username */
+			username?: string | null;
+			/** Email */
+			email?: string | null;
+			/** Current Password */
+			current_password?: string | null;
 		};
 		/**
 		 * ProfileOut
-		 * @description The signed-in user, and whether they are the only active admin, which stops them deactivating themselves.
+		 * @description The signed-in user, and whether they are the only active platform admin and so cannot deactivate themselves.
 		 */
 		ProfileOut: {
 			/**
@@ -5382,7 +5385,10 @@ export interface components {
 			email: string;
 			/** Display Name */
 			display_name: string;
-			role: components["schemas"]["Role"];
+			/** Is Platform Admin */
+			is_platform_admin: boolean;
+			/** Must Change Password */
+			must_change_password: boolean;
 			/** Last Admin */
 			last_admin: boolean;
 		};
@@ -5793,12 +5799,6 @@ export interface components {
 			/** Created */
 			created: components["schemas"]["IndexInfo"][];
 		};
-		/**
-		 * Role
-		 * @description What a user is for: analysts read and ask, modellers shape the models, admins run the install.
-		 * @enum {string}
-		 */
-		Role: "analyst" | "modeller" | "admin";
 		/**
 		 * Row
 		 * @description A row of panels: it takes the height left (``fill``), or ``height`` px.
@@ -6436,7 +6436,7 @@ export interface components {
 		};
 		/**
 		 * StorageOut
-		 * @description The storage connection, or null, and the connections an admin may pick.
+		 * @description The storage connection, or null, and the connections they may pick.
 		 */
 		StorageOut: {
 			connection: components["schemas"]["StorageConnection"] | null;
@@ -6588,12 +6588,12 @@ export interface components {
 		};
 		/**
 		 * ToolAccessIn
-		 * @description Roles per tool; a tool given null returns to its defaults, and ``access: null`` resets every tool.
+		 * @description On or off per tool; a tool given null returns to its default, and ``access: null`` resets every tool.
 		 */
 		ToolAccessIn: {
 			/** Access */
 			access: {
-				[key: string]: components["schemas"]["Role"][] | null;
+				[key: string]: boolean | null;
 			} | null;
 		};
 		/**
@@ -6718,7 +6718,7 @@ export interface components {
 		};
 		/**
 		 * ToolOut
-		 * @description A tool, who may call it on this connection, what it covers and what uses it.
+		 * @description A tool, whether it is on for this connection, what it covers and what uses it.
 		 */
 		ToolOut: {
 			/** Name */
@@ -6730,7 +6730,8 @@ export interface components {
 			kind: components["schemas"]["Kind"];
 			/** Destructive */
 			destructive: boolean;
-			roles: components["schemas"]["ToolRoles"];
+			/** On */
+			on: boolean;
 			/** Defaults */
 			defaults: boolean;
 			/** By Name */
@@ -6756,18 +6757,6 @@ export interface components {
 			 * @default false
 			 */
 			is_error: boolean;
-		};
-		/**
-		 * ToolRoles
-		 * @description Whether each role may call a tool on this connection.
-		 */
-		ToolRoles: {
-			/** Analyst */
-			analyst: boolean;
-			/** Modeller */
-			modeller: boolean;
-			/** Admin */
-			admin: boolean;
 		};
 		/**
 		 * ToolUsedBy
@@ -7026,7 +7015,26 @@ export interface components {
 			email: string;
 			/** Display Name */
 			display_name: string;
-			role: components["schemas"]["Role"];
+			/** Is Platform Admin */
+			is_platform_admin: boolean;
+			/** Must Change Password */
+			must_change_password: boolean;
+		};
+		/**
+		 * UserPatch
+		 * @description What a platform admin may change; a field left out stays.
+		 */
+		UserPatch: {
+			/** Email */
+			email?: string | null;
+			/** Display Name */
+			display_name?: string | null;
+			/** Is Platform Admin */
+			is_platform_admin?: boolean | null;
+			/** Is Active */
+			is_active?: boolean | null;
+			/** Password */
+			password?: string | null;
 		};
 		/**
 		 * UsersOut
@@ -7098,32 +7106,6 @@ export interface components {
 			created_at: string;
 		};
 		/**
-		 * WorldAccessIn
-		 * @description Who may use a World: roles and people by username. Admins always may.
-		 */
-		WorldAccessIn: {
-			/**
-			 * Roles
-			 * @default []
-			 */
-			roles: components["schemas"]["Role"][];
-			/**
-			 * Users
-			 * @default []
-			 */
-			users: string[];
-		};
-		/**
-		 * WorldAccessOut
-		 * @description Who may use a World, besides admins.
-		 */
-		WorldAccessOut: {
-			/** Roles */
-			roles: components["schemas"]["Role"][];
-			/** Users */
-			users: components["schemas"]["GrantedUser"][];
-		};
-		/**
 		 * WorldIn
 		 * @description A new World.
 		 */
@@ -7168,43 +7150,6 @@ export interface components {
 			include_missing: boolean;
 		};
 		/**
-		 * WorldListed
-		 * @description A World as listed, with who may use it (admins only).
-		 */
-		WorldListed: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
-			/** Description */
-			description: string;
-			/** Models */
-			models: string[];
-			/** Hidden */
-			hidden: components["schemas"]["HiddenOut"][];
-			/** Fields */
-			fields: components["schemas"]["FieldOut"][];
-			/** Window From */
-			window_from: string | null;
-			/** Window To */
-			window_to: string | null;
-			/** Bbox */
-			bbox: number[] | null;
-			/** Regions */
-			regions: string[];
-			/** Include Missing */
-			include_missing: boolean;
-			/**
-			 * Updated At
-			 * Format: date-time
-			 */
-			updated_at: string;
-			access: components["schemas"]["WorldAccessOut"] | null;
-		};
-		/**
 		 * WorldOut
 		 * @description A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.
 		 */
@@ -7245,7 +7190,6 @@ export interface components {
 			filters: components["schemas"]["TypeFields"][];
 			/** Broken */
 			broken: string[];
-			access: components["schemas"]["WorldAccessOut"] | null;
 		};
 		/**
 		 * WorldPatch
@@ -7286,15 +7230,48 @@ export interface components {
 			set_bbox: boolean;
 		};
 		/**
+		 * WorldSummary
+		 * @description A World as listed.
+		 */
+		WorldSummary: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Description */
+			description: string;
+			/** Models */
+			models: string[];
+			/** Hidden */
+			hidden: components["schemas"]["HiddenOut"][];
+			/** Fields */
+			fields: components["schemas"]["FieldOut"][];
+			/** Window From */
+			window_from: string | null;
+			/** Window To */
+			window_to: string | null;
+			/** Bbox */
+			bbox: number[] | null;
+			/** Regions */
+			regions: string[];
+			/** Include Missing */
+			include_missing: boolean;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
 		 * WorldsOut
-		 * @description The Worlds the caller may use, and whether they may use the default World.
+		 * @description The Graph's stored Worlds, by name; the default World is not listed.
 		 */
 		WorldsOut: {
 			/** Worlds */
-			worlds: components["schemas"]["WorldListed"][];
-			/** Can Use Default */
-			can_use_default: boolean;
-			default_access: components["schemas"]["WorldAccessOut"] | null;
+			worlds: components["schemas"]["WorldSummary"][];
 		};
 		/**
 		 * WorldRef
@@ -7583,6 +7560,20 @@ export interface operations {
 					"application/json": components["schemas"]["ProfileOut"];
 				};
 			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
 			/** @description Validation Error */
 			422: {
 				headers: {
@@ -7591,6 +7582,13 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["HTTPValidationError"];
 				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 		};
 	};
@@ -7800,6 +7798,7 @@ export interface operations {
 				outcome?: components["schemas"]["Outcome"] | null;
 				user_id?: string | null;
 				username?: string | null;
+				connection_id?: string | null;
 				until?: string | null;
 				offset?: number;
 				limit?: number;
@@ -7926,41 +7925,6 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ToolCallDetail"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	users_api_users_get: {
-		parameters: {
-			query?: {
-				search?: string | null;
-				role?: components["schemas"]["Role"] | null;
-				active?: boolean | null;
-				offset?: number;
-				limit?: number;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["UsersOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -10453,42 +10417,6 @@ export interface operations {
 			};
 		};
 	};
-	change_world_access_api_graphs__graph__worlds__world__access_put: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				world: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["WorldAccessIn"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["WorldAccessOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
 	guardrails_api_graphs__graph__guardrails_get: {
 		parameters: {
 			query?: never;
@@ -12596,6 +12524,130 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["SetupOut"];
 				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	users_api_users_get: {
+		parameters: {
+			query?: {
+				search?: string | null;
+				admin?: boolean | null;
+				active?: boolean | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["UsersOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_api_users_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["NewUserIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AdminUserOut"];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_api_users__user_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				user_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["UserPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AdminUserOut"];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Validation Error */
 			422: {

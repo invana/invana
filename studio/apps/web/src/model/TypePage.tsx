@@ -1,7 +1,7 @@
 /**
  * A node type: what it maps to, the ontology class it came from, its parent
  * and whether it is abstract (`TypeKind`), its own properties, then what it
- * inherits. In a draft, modellers and admins add a property or open one in a
+ * inherits. In a draft, you add a property or open one in a
  * modal to edit it; the draft banner says what is staged and leads to
  * publishing.
  */
@@ -25,7 +25,6 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -110,14 +109,9 @@ function RenameDialog({
 
 export function TypePage() {
 	const { graph = "", model: modelName = "", type: key = "" } = useParams();
-	const { canModel } = useRole();
 	const model = useModel(graph, modelName);
 	const draft = useDraft(graph, modelName);
-	const check = useDraftCheck(
-		graph,
-		modelName,
-		canModel && Boolean(model.data?.draft),
-	);
+	const check = useDraftCheck(graph, modelName, Boolean(model.data?.draft));
 	const [editing, setEditing] = useState<Property | null | undefined>(
 		undefined,
 	);
@@ -147,7 +141,7 @@ export function TypePage() {
 				backLabel={`${modelName}'s types`}
 			/>
 		);
-	const editable = canModel && m.draft !== null;
+	const editable = m.draft !== null;
 	const staged = check.data?.staged ?? [];
 	const stagedOn = (property: string) =>
 		staged.find((c) => c.where === `${node.name}.${property}`);
@@ -188,11 +182,10 @@ export function TypePage() {
 							? `${check.data.issues.length} to fix`
 							: "valid"}
 					</span>
-					{canModel && (
-						<Button size="xs" onClick={() => setPublishing(true)}>
-							Review and publish
-						</Button>
-					)}
+
+					<Button size="xs" onClick={() => setPublishing(true)}>
+						Review and publish
+					</Button>
 				</div>
 			)}
 			<div className="flex flex-col gap-4 p-6">

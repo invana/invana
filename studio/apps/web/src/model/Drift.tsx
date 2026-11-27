@@ -1,7 +1,7 @@
 /**
  * Drift: where the models and the database disagree, from the engine's
  * `drift()`. Opening it runs a check (and refreshes the badges); Check again
- * runs another. A modeller or an admin repairs a model's missing indexes and
+ * runs another. The Graph's owner repairs a model's missing indexes and
  * constraints, or adopts one the database holds into the model's draft. Given a model, only
  * its findings are listed (the model page's Database tab); without one, every
  * finding in the Graph (the Database page).
@@ -17,7 +17,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { RefreshCw } from "lucide-react";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -39,17 +38,9 @@ export const KIND: Record<
 };
 
 export function Drift({ graph, model }: { graph: string; model?: string }) {
-	const { canModel } = useRole();
-	const drift = useDrift(graph, canModel);
+	const drift = useDrift(graph);
 	const repair = useRepair(graph);
 	const adopt = useAdopt(graph);
-
-	if (!canModel)
-		return (
-			<p className="text-muted-foreground text-sm">
-				Modellers and Admins check the database against the models.
-			</p>
-		);
 
 	if (drift.isPending) return <Loading />;
 	if (drift.isError)
@@ -73,17 +64,16 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					{count(findings.length, "finding")} · checked{" "}
 					{new Date(drift.data.checked_at).toLocaleString()}
 				</span>
-				{canModel &&
-					[...missing].map(([name, n]) => (
-						<Button
-							key={name}
-							size="sm"
-							onClick={() => repair.mutate(name)}
-							disabled={repair.isPending}
-						>
-							Repair {name} · {n}
-						</Button>
-					))}
+				{[...missing].map(([name, n]) => (
+					<Button
+						key={name}
+						size="sm"
+						onClick={() => repair.mutate(name)}
+						disabled={repair.isPending}
+					>
+						Repair {name} · {n}
+					</Button>
+				))}
 				<Button
 					variant="outline"
 					size="sm"
@@ -125,24 +115,21 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 									<TableCell className="font-semibold">{f.where}</TableCell>
 									<TableCell>{f.message}</TableCell>
 									<TableCell className="text-right">
-										{canModel &&
-											f.kind === "index.undeclared" &&
-											f.model &&
-											f.index && (
-												<Button
-													variant="outline"
-													size="xs"
-													disabled={adopt.isPending}
-													onClick={() =>
-														adopt.mutate({
-															model: f.model as string,
-															index: f.index as NonNullable<Finding["index"]>,
-														})
-													}
-												>
-													Adopt
-												</Button>
-											)}
+										{f.kind === "index.undeclared" && f.model && f.index && (
+											<Button
+												variant="outline"
+												size="xs"
+												disabled={adopt.isPending}
+												onClick={() =>
+													adopt.mutate({
+														model: f.model as string,
+														index: f.index as NonNullable<Finding["index"]>,
+													})
+												}
+											>
+												Adopt
+											</Button>
+										)}
 									</TableCell>
 								</TableRow>
 							))}

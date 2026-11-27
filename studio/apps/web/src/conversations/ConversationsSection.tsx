@@ -2,7 +2,7 @@
  * Settings › Conversations: the person's own conversations with the assistant,
  * in every Graph, as the engine counts them. A row opens into its trace (the
  * kit's Gantt, on the conversation's clock); a tool call opens in the right
- * sheet. Only the person reads them, an admin included.
+ * sheet. Only the person reads them.
  *
  * **Open failures**, **Open all** and **Collapse all** act on every open row; a
  * Turn folds from its own chevron.

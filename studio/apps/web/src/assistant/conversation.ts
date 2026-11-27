@@ -60,7 +60,7 @@ export function fromSaved(t: TurnOut): PanelTurn {
 	};
 }
 
-/** Refusals an admin fixes in Settings › Connections; the answer links there. */
+/** Refusals fixed in Settings › Connections; the answer links there. */
 export const FIXED_IN_SETTINGS = new Set([
 	"assistant.no_llm",
 	"assistant.llm_no_tools",
@@ -71,11 +71,11 @@ export const OPEN_SETTINGS = "open-settings";
 
 const REMEDY: Record<string, string> = {
 	"assistant.no_llm":
-		"An admin switches an LLM on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default.",
+		"Switch an LLM on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default.",
 	"assistant.llm_no_tools":
 		"The assistant reads the Graph through tools, so it needs an LLM that takes them. Pick another above.",
 	permission_denied:
-		"Your role may not use this LLM. Pick another above, or ask an admin in Settings › Connections.",
+		"This LLM is not switched on. Pick another above, or switch it on in Settings › Connections.",
 	"assistant.busy": "Wait for its answer, or stop it.",
 };
 

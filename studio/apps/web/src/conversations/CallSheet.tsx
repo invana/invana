@@ -46,7 +46,7 @@ function what(call: ToolCall) {
 			call.came_back && call.came_back !== call.outcome
 				? call.came_back
 				: undefined,
-		note: "The assistant acts as the person it works for, with their role and World, and no more.",
+		note: "The assistant acts as the person it works for, with their World, and no more.",
 	};
 }
 

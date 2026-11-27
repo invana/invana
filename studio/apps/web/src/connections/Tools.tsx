@@ -1,9 +1,9 @@
 /**
  * A connection's tools: each with its verb (Read, Create, Update, Delete) and a
- * switch per role (Analyst, Modeller, Admin), which admins change; a tool that
+ * switch, on or off; a tool that
  * says it cannot be undone carries a Destructive warning.
  * A row opens to what the tool covers on the connector and the features that
- * use it. A tool called by name has Try, for a role it allows, which calls it
+ * use it. A tool called by name has Try, when it is on, which calls it
  * from a form built from its input schema and shows the result. The engine
  * records every call.
  */
@@ -32,24 +32,11 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
-import {
-	type Role,
-	type ToolInfo,
-	useCallTool,
-	useToolAccess,
-	useTools,
-} from "./queries";
+import { type ToolInfo, useCallTool, useToolAccess, useTools } from "./queries";
 import { ago } from "./status";
-
-const ROLES: { role: Role; title: string }[] = [
-	{ role: "analyst", title: "Analysts" },
-	{ role: "modeller", title: "Modellers" },
-	{ role: "admin", title: "Admins" },
-];
 
 const KINDS: Record<
 	ToolInfo["kind"],
@@ -278,8 +265,7 @@ function Opened({ tool }: { tool: ToolInfo }) {
 	);
 }
 
-export function Tools({ id, admin }: { id: string; admin: boolean }) {
-	const { user } = useAuth();
+export function Tools({ id }: { id: string }) {
 	const tools = useTools(id);
 	const access = useToolAccess(id);
 	const [open, setOpen] = useState<string | null>(null);
@@ -291,12 +277,6 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 			<ErrorAlert error={tools.error} onRetry={() => void tools.refetch()} />
 		);
 	}
-	const toggle = (tool: ToolInfo, role: Role, on: boolean) => {
-		const roles = ROLES.map((r) => r.role).filter((r) =>
-			r === role ? on : tool.roles[r],
-		);
-		access.mutate({ [tool.name]: roles });
-	};
 	const changed = tools.data.tools.some((t) => !t.defaults);
 	const opens = (tool: ToolInfo) =>
 		tool.covers.length > 0 || tool.used_by.length > 0;
@@ -307,13 +287,13 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 				<div className="flex flex-1 flex-col gap-1.5">
 					<CardTitle>Tools</CardTitle>
 					<CardDescription>
-						Which roles may call each tool. Open a tool to see what it covers
-						and which features need it.
+						Which tools are on. Open a tool to see what it covers and which
+						features need it.
 						{tools.data.changed &&
 							` Changed by ${tools.data.changed.by ?? "a deleted user"}, ${ago(tools.data.changed.at)}.`}
 					</CardDescription>
 				</div>
-				{admin && changed && (
+				{changed && (
 					<Button
 						size="sm"
 						variant="ghost"
@@ -338,16 +318,13 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 							<TableRow>
 								<TableHead>Tool</TableHead>
 								<TableHead>Kind</TableHead>
-								{ROLES.map((r) => (
-									<TableHead key={r.role}>{r.title.slice(0, -1)}</TableHead>
-								))}
+								<TableHead>On</TableHead>
 								<TableHead className="text-right" />
 							</TableRow>
 						</TableHeader>
 						<TableBody>
 							{tools.data.tools.map((tool) => {
 								const opened = open === tool.name;
-								const mine = user ? tool.roles[user.role] : false;
 								return (
 									<Fragment key={tool.name}>
 										<TableRow>
@@ -390,22 +367,22 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 													)}
 												</div>
 											</TableCell>
-											{ROLES.map((r) => (
-												<TableCell key={r.role}>
-													<Switch
-														aria-label={`${tool.title} for ${r.title}`}
-														checked={tool.roles[r.role]}
-														disabled={!admin || access.isPending}
-														onCheckedChange={(on) => toggle(tool, r.role, on)}
-													/>
-												</TableCell>
-											))}
+											<TableCell>
+												<Switch
+													aria-label={`${tool.title} on`}
+													checked={tool.on}
+													disabled={access.isPending}
+													onCheckedChange={(on) =>
+														access.mutate({ [tool.name]: on })
+													}
+												/>
+											</TableCell>
 											<TableCell className="text-right">
 												{tool.by_name && (
 													<Button
 														size="sm"
 														variant="outline"
-														disabled={!mine}
+														disabled={!tool.on}
 														aria-label={`Try ${tool.title}`}
 														onClick={() => setTrying(tool)}
 													>
@@ -416,7 +393,7 @@ export function Tools({ id, admin }: { id: string; admin: boolean }) {
 										</TableRow>
 										{opened && (
 											<TableRow>
-												<TableCell colSpan={ROLES.length + 3}>
+												<TableCell colSpan={4}>
 													<Opened tool={tool} />
 												</TableCell>
 											</TableRow>

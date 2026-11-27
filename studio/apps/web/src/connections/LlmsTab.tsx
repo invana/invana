@@ -1,10 +1,10 @@
 /**
  * An LLM provider's LLMs: each with its exact version, context, **Tools** (whether
  * it takes tools, so it can run the assistant), **In use** and,
- * once in use, a switch per role, which admins change; the jobs it is the
+ * once in use, the jobs it is the
  * default for; Loaded when it is in memory now (Ollama, LM Studio); Retired when
  * the provider no longer offers it. **Try** asks an
- * LLM in use for the caller's role one question and shows the answer with the
+ * LLM in use one question and shows the answer with the
  * tokens it took. The default LLM for each job is in Settings › Assistant.
  * The engine records every call and counts every token; Studio only formats them.
  */
@@ -32,54 +32,38 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useAuth } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	JOBS,
 	type LlmInfo,
-	type Role,
 	useGenerate,
 	useLlms,
 	useSetLlms,
 } from "./queries";
 
-const ROLES: { role: Role; title: string }[] = [
-	{ role: "analyst", title: "Analysts" },
-	{ role: "modeller", title: "Modellers" },
-	{ role: "admin", title: "Admins" },
-];
-
 const count = new Intl.NumberFormat();
 
-export function LlmsTab({ id, admin }: { id: string; admin: boolean }) {
+export function LlmsTab({ id }: { id: string }) {
 	return (
 		<div className="flex flex-col gap-4">
-			<Llms id={id} admin={admin} />
+			<Llms id={id} />
 		</div>
 	);
 }
 
-function Llms({ id, admin }: { id: string; admin: boolean }) {
+function Llms({ id }: { id: string }) {
 	const llms = useLlms(id);
 	const set = useSetLlms(id);
-	const { user } = useAuth();
 	const [trying, setTrying] = useState<LlmInfo | null>(null);
-
-	const toggleRole = (llm: LlmInfo, role: Role, on: boolean) => {
-		const roles = ROLES.map((r) => r.role).filter((r) =>
-			r === role ? on : llm.roles[r],
-		);
-		set.mutate({ [llm.id]: { in_use: true, roles } });
-	};
 
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>LLMs</CardTitle>
 				<CardDescription>
-					An LLM is called only once it is in use; switched on, every role may
-					call it until a switch is turned off.
+					An LLM is called only once it is in use. Switch it on to let the
+					assistant and Try call it.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
@@ -98,9 +82,6 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 								<TableHead>Context</TableHead>
 								<TableHead>Tools</TableHead>
 								<TableHead>In use</TableHead>
-								{ROLES.map((r) => (
-									<TableHead key={r.role}>{r.title.slice(0, -1)}</TableHead>
-								))}
 								<TableHead>Used by</TableHead>
 								<TableHead className="text-right" />
 							</TableRow>
@@ -136,22 +117,12 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 										<Switch
 											aria-label={`${llm.id} in use`}
 											checked={llm.in_use}
-											disabled={!admin || set.isPending || llm.retired}
+											disabled={set.isPending || llm.retired}
 											onCheckedChange={(on) =>
 												set.mutate({ [llm.id]: { in_use: on } })
 											}
 										/>
 									</TableCell>
-									{ROLES.map((r) => (
-										<TableCell key={r.role}>
-											<Switch
-												aria-label={`${llm.id} for ${r.title}`}
-												checked={llm.roles[r.role]}
-												disabled={!admin || set.isPending || !llm.in_use}
-												onCheckedChange={(on) => toggleRole(llm, r.role, on)}
-											/>
-										</TableCell>
-									))}
 									<TableCell className="text-muted-foreground">
 										{llm.used_by.length
 											? llm.used_by.map((job) => JOBS[job]).join(", ")
@@ -161,7 +132,7 @@ function Llms({ id, admin }: { id: string; admin: boolean }) {
 										<Button
 											size="sm"
 											variant="outline"
-											disabled={!(user && llm.in_use && llm.roles[user.role])}
+											disabled={!llm.in_use}
 											aria-label={`Try ${llm.id}`}
 											onClick={() => setTrying(llm)}
 										>

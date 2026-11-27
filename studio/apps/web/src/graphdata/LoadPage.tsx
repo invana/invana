@@ -31,12 +31,11 @@ import {
 	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useRole } from "@invana-studio/auth";
 import { ChevronRight, Download } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { shown, when } from "./format";
@@ -341,14 +340,13 @@ function Columns({ load }: { load: LoadView }) {
 export function LoadPage() {
 	const { graph = "", id = "" } = useParams();
 	const navigate = useNavigate();
-	const { canModel } = useRole();
 	const query = useLoad(graph, id);
 	const load = query.data;
 	const undoable =
 		!!load &&
 		load.how !== "undo" &&
 		["written", "partly", "failed"].includes(load.state);
-	const would = useUndoPreview(graph, id, undoable && canModel);
+	const would = useUndoPreview(graph, id, undoable);
 	const undo = useUndo(graph);
 	const [asking, setAsking] = useState(false);
 
@@ -428,10 +426,6 @@ export function LoadPage() {
 								size="sm"
 								variant="outline"
 								className="text-destructive"
-								disabled={!canModel}
-								title={
-									canModel ? undefined : String(askA("modeller", "undo it"))
-								}
 								onClick={() => setAsking(true)}
 							>
 								Undo load

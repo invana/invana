@@ -119,7 +119,7 @@ const llmsQuery = (graph: string) => ({
 		),
 });
 
-/** The LLMs the person may pick: in use and allowed for their role, each saying whether it takes tools. */
+/** The LLMs the person may pick: in use, each saying whether it takes tools. */
 export function useAssistantLlms(graph: string, enabled = true) {
 	return useQuery({ ...llmsQuery(graph), enabled });
 }

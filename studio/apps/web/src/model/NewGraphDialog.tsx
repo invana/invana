@@ -1,19 +1,16 @@
 /**
- * New Graph: a modal over whatever page is open, for modellers and admins. It
+ * New Graph: a modal over whatever page is open, It
  * names a Graph over a graph database no Graph uses yet, then opens the Graph's
  * global model. Whether it is open lives in the URL (`?new-graph`), so Home's
  * start row and the header's "New Graph…" open the same modal:
  *
  *     const newGraph = useNewGraphRoute();
  *     newGraph.go();                 // open it over the current page
- *     newGraph.addDatabase(name);    // admins: Settings › Add a connection, graph databases only
+ *     newGraph.addDatabase(name);    // Settings › Add a connection, graph databases only
  *     newGraph.close();
  *
- * | Who | With no free graph database |
- * |---|---|
- * | admin | **Add a database** goes to Settings and comes back with the new connection chosen and the typed name kept |
- * | modeller | **Add a database** is disabled: "Ask an admin to add a database" |
- * | analyst | New Graph is disabled where it is offered; the modal does not open |
+ * With no free graph database, **Add a database** goes to Settings and comes back with the new connection chosen and the
+ * typed name kept.
  *
  * The way back is in the URL: `?settings=connections/new&for=new-graph&graph-name=…`
  * goes out, `?new-graph&graph-name=…&connection=<id>` comes back, so Back and a
@@ -31,7 +28,6 @@ import {
 	DialogTitle,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useRole } from "@invana-studio/auth";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
@@ -46,9 +42,6 @@ import { useCreateGraph } from "./queries";
 export const NEW_GRAPH_PARAM = "new-graph";
 const NAME_PARAM = GRAPH_NAME_PARAM;
 const CONNECTION_PARAM = "connection";
-
-export const NEW_GRAPH_DISABLED_REASON =
-	"Ask a modeller or an admin to create a Graph";
 
 export function useNewGraphRoute() {
 	const [params] = useSearchParams();
@@ -99,9 +92,8 @@ export function useReturnToNewGraph() {
 }
 
 export function NewGraphDialog() {
-	const { canModel } = useRole();
 	const route = useNewGraphRoute();
-	if (!canModel || !route.open) return null;
+	if (!route.open) return null;
 	return <NewGraphForm onClose={route.close} />;
 }
 
@@ -109,7 +101,6 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 	const navigate = useNavigate();
 	const [params] = useSearchParams();
 	const route = useNewGraphRoute();
-	const { isAdmin } = useRole();
 	const free = useFreeGraphDatabases();
 	const connections = useConnections();
 	const connectors = useConnectors();
@@ -166,16 +157,10 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 										type="button"
 										variant="outline"
 										size="sm"
-										disabled={!isAdmin}
 										onClick={() => route.addDatabase(name.trim())}
 									>
 										Add a database
 									</Button>
-									{!isAdmin && (
-										<span className="text-muted-foreground text-sm">
-											Ask an admin to add a database
-										</span>
-									)}
 								</div>
 							</div>
 						)}

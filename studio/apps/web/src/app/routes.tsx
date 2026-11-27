@@ -5,6 +5,7 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { AdminPage } from "@/admin/AdminPage";
 import { ExplorePage } from "@/explore/ExplorePage";
 import { useExploreNavVertical } from "@/explore/nav";
 import { explorePaths } from "@/explore/paths";
@@ -23,6 +24,7 @@ import { TypePage } from "@/model/TypePage";
 import { WorldPage } from "@/model/WorldPage";
 import { Home } from "./Home";
 import { useHomeNavVertical } from "./nav";
+import { PasswordGate } from "./PasswordGate";
 import { useGraphEntry } from "./placeQueries";
 import { Shell, type ShellHandle } from "./Shell";
 
@@ -59,115 +61,141 @@ export const router = createBrowserRouter([
 		element: <RequireAuth />,
 		children: [
 			{
-				element: <Shell />,
+				element: <PasswordGate />,
 				children: [
 					{
-						index: true,
-						element: <Home />,
-						handle: { navVertical: useHomeNavVertical } satisfies ShellHandle,
-					},
-					{ path: "model", element: <Navigate to="/" replace /> },
-					{ path: "g/:graph", element: <GraphIndex /> },
-					{
-						// One page for both: the boards stay mounted as tabs while the address names the open one.
-						path: "g/:graph/explore",
-						handle: explore,
-						element: <ExplorePage />,
-						children: [
-							{ index: true, handle: crumb("Explore") },
-							{
-								path: "boards/:board",
-								handle: crumb("Explore", "A board"),
-							},
-						],
-					},
-					{
-						path: "g/:graph/model",
-						handle: model,
+						element: <Shell />,
 						children: [
 							{
 								index: true,
-								handle: crumb("Global model"),
-								element: <GlobalModelPage />,
-							},
-							{
-								path: "database",
-								handle: crumb("Database"),
-								element: <DatabasePage />,
-							},
-							{
-								path: "guardrails",
-								handle: crumb("Guardrails"),
-								element: <GuardrailsPage />,
-							},
-							{
-								path: "models/:model",
+								element: <Home />,
 								handle: {
-									crumb: (p) => ["Models", p.model ?? ""],
+									navVertical: useHomeNavVertical,
 								} satisfies ShellHandle,
-								element: <ModelPage />,
 							},
+							{ path: "model", element: <Navigate to="/" replace /> },
 							{
-								path: "models/:model/types/:type",
+								path: "admin",
 								handle: {
-									crumb: (p) => ["Models", p.model ?? "", p.type ?? ""],
+									navVertical: useHomeNavVertical,
+									crumb: () => ["Admin"],
 								} satisfies ShellHandle,
-								element: <TypePage />,
-							},
-							{
-								path: "records",
-								handle: records,
 								children: [
+									{ index: true, element: <AdminPage tab="users" /> },
 									{
-										index: true,
-										handle: crumb("Records"),
-										element: <RecordsIndex />,
+										path: "access",
+										handle: crumb("Access record"),
+										element: <AdminPage tab="access" />,
 									},
+								],
+							},
+							{ path: "g/:graph", element: <GraphIndex /> },
+							{
+								// One page for both: the boards stay mounted as tabs while the address names the open one.
+								path: "g/:graph/explore",
+								handle: explore,
+								element: <ExplorePage />,
+								children: [
+									{ index: true, handle: crumb("Explore") },
 									{
-										path: ":model/:type",
-										handle: {
-											crumb: (p) => ["Records", p.model ?? "", p.type ?? ""],
-										} satisfies ShellHandle,
-										element: <RecordsPage />,
-									},
-									{
-										path: ":model/:type/:key",
-										handle: {
-											crumb: (p) => [
-												"Records",
-												p.model ?? "",
-												p.type ?? "",
-												p.key ?? "",
-											],
-										} satisfies ShellHandle,
-										element: <RecordPage />,
+										path: "boards/:board",
+										handle: crumb("Explore", "A board"),
 									},
 								],
 							},
 							{
-								path: "loads",
-								handle: loads,
+								path: "g/:graph/model",
+								handle: model,
 								children: [
 									{
 										index: true,
-										handle: crumb("Loads"),
-										element: <LoadsPage />,
+										handle: crumb("Global model"),
+										element: <GlobalModelPage />,
 									},
 									{
-										path: ":id",
+										path: "database",
+										handle: crumb("Database"),
+										element: <DatabasePage />,
+									},
+									{
+										path: "guardrails",
+										handle: crumb("Guardrails"),
+										element: <GuardrailsPage />,
+									},
+									{
+										path: "models/:model",
 										handle: {
-											crumb: () => ["Loads", "A load"],
+											crumb: (p) => ["Models", p.model ?? ""],
 										} satisfies ShellHandle,
-										element: <LoadPage />,
+										element: <ModelPage />,
+									},
+									{
+										path: "models/:model/types/:type",
+										handle: {
+											crumb: (p) => ["Models", p.model ?? "", p.type ?? ""],
+										} satisfies ShellHandle,
+										element: <TypePage />,
+									},
+									{
+										path: "records",
+										handle: records,
+										children: [
+											{
+												index: true,
+												handle: crumb("Records"),
+												element: <RecordsIndex />,
+											},
+											{
+												path: ":model/:type",
+												handle: {
+													crumb: (p) => [
+														"Records",
+														p.model ?? "",
+														p.type ?? "",
+													],
+												} satisfies ShellHandle,
+												element: <RecordsPage />,
+											},
+											{
+												path: ":model/:type/:key",
+												handle: {
+													crumb: (p) => [
+														"Records",
+														p.model ?? "",
+														p.type ?? "",
+														p.key ?? "",
+													],
+												} satisfies ShellHandle,
+												element: <RecordPage />,
+											},
+										],
+									},
+									{
+										path: "loads",
+										handle: loads,
+										children: [
+											{
+												index: true,
+												handle: crumb("Loads"),
+												element: <LoadsPage />,
+											},
+											{
+												path: ":id",
+												handle: {
+													crumb: () => ["Loads", "A load"],
+												} satisfies ShellHandle,
+												element: <LoadPage />,
+											},
+										],
+									},
+									{
+										path: "worlds/:world",
+										handle: {
+											crumb: (p) => ["Worlds", p.world ?? ""],
+										} satisfies ShellHandle,
+										element: <WorldPage />,
 									},
 								],
-							},
-							{
-								path: "worlds/:world",
-								handle: {
-									crumb: (p) => ["Worlds", p.world ?? ""],
-								} satisfies ShellHandle,
-								element: <WorldPage />,
 							},
 						],
 					},

@@ -1,5 +1,5 @@
 /**
- * A graph connection's own tabs, for admins, as its connector's capabilities
+ * A graph connection's own tabs, as its connector's capabilities
  * allow: Schema (node labels and relationship types with counts and property
  * keys), Sample (nodes of a label picked from the schema) and Indexes (indexes
  * and uniqueness constraints). Each is a diagnostic outside any World; everyone

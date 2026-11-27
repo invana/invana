@@ -3,11 +3,11 @@
  *
  * | Part | Rule |
  * |---|---|
- * | Display name | editable; username, email and role are read-only, an admin changes the email |
+ * | Identity | display name, username and email, all editable; a username or email change asks for the current password, and a new username shows what it keeps (the old name stays reserved and still signs in) before it saves |
  * | Password | the current one, a new one and a confirmation; other sign-ins end, API keys keep working |
  * | API keys | the user's own: create (the key shows once) and revoke |
  * | Sign-in activity | the user's own sign-ins and failed attempts, from the access record, newest first |
- * | Danger zone | Deactivate my account asks in place, for the username; disabled for the last admin, as the engine says |
+ * | Danger zone | Deactivate my account asks in place, for the username; disabled for the last active platform admin, as the engine says |
  */
 
 import {
@@ -38,9 +38,9 @@ import {
 	useCreateApiKey,
 	useDeactivate,
 	useProfile,
-	useRename,
 	useRevokeApiKey,
 	useSignIns,
+	useUpdateProfile,
 } from "./queries";
 
 const MIN_PASSWORD = 12;
@@ -67,13 +67,43 @@ function Block({
 
 function Identity() {
 	const { user } = useAuth();
-	const rename = useRename();
+	const update = useUpdateProfile();
 	const [name, setName] = useState(user?.display_name ?? "");
+	const [username, setUsername] = useState(user?.username ?? "");
+	const [email, setEmail] = useState(user?.email ?? "");
+	const [password, setPassword] = useState("");
+	const [asking, setAsking] = useState(false);
 	if (!user) return null;
-	const changed = name.trim() !== user.display_name;
+	const nextUsername = username.trim().toLowerCase();
+	const nextEmail = email.trim().toLowerCase();
+	const nameChanged = name.trim() !== user.display_name;
+	const usernameChanged = nextUsername !== user.username;
+	const emailChanged = nextEmail !== user.email;
+	const needsPassword = usernameChanged || emailChanged;
+	const ready =
+		name.trim() !== "" &&
+		nextUsername !== "" &&
+		nextEmail !== "" &&
+		(nameChanged || needsPassword) &&
+		(!needsPassword || password !== "");
+	const send = () =>
+		update.mutate(
+			{
+				...(nameChanged && { display_name: name.trim() }),
+				...(usernameChanged && { username: nextUsername }),
+				...(emailChanged && { email: nextEmail }),
+				...(needsPassword && { current_password: password }),
+			},
+			{
+				onSuccess: () => setPassword(""),
+				onSettled: () => setAsking(false),
+			},
+		);
 	const save = (event: FormEvent) => {
 		event.preventDefault();
-		if (changed) rename.mutate(name.trim());
+		if (!ready) return;
+		if (usernameChanged && !asking) setAsking(true);
+		else send();
 	};
 	return (
 		<Block title="Identity">
@@ -86,46 +116,102 @@ function Identity() {
 				</span>
 				<div className="flex grow flex-col">
 					<strong>{user.display_name}</strong>
-					<span className="text-muted-foreground">{user.email}</span>
+					<span className="text-muted-foreground">
+						@{user.username} · {user.email}
+					</span>
 				</div>
-				<Badge variant="soft" tone="info">
-					{user.role}
-				</Badge>
 			</div>
-			<form onSubmit={save} className="flex items-end gap-2">
-				<Field className="grow">
-					<FieldLabel htmlFor="display-name">Display name</FieldLabel>
-					<Input
-						id="display-name"
-						value={name}
-						maxLength={80}
-						onChange={(e) => setName(e.target.value)}
-					/>
-					<FieldDescription>
-						Shown to others and in the access record.
-					</FieldDescription>
-				</Field>
-				<Button
-					type="submit"
-					disabled={!changed || !name.trim() || rename.isPending}
-				>
-					Save
-				</Button>
+			<form onSubmit={save} className="flex flex-col gap-3">
+				<div className="grid grid-cols-3 gap-3">
+					<Field>
+						<FieldLabel htmlFor="display-name">Display name</FieldLabel>
+						<Input
+							id="display-name"
+							value={name}
+							maxLength={80}
+							onChange={(e) => setName(e.target.value)}
+						/>
+						<FieldDescription>
+							Shown to others and in the access record.
+						</FieldDescription>
+					</Field>
+					<Field>
+						<FieldLabel htmlFor="username">Username</FieldLabel>
+						<Input
+							id="username"
+							value={username}
+							autoComplete="username"
+							onChange={(e) => {
+								setUsername(e.target.value);
+								setAsking(false);
+							}}
+						/>
+						<FieldDescription>
+							You sign in with it. One change every 30 days.
+						</FieldDescription>
+					</Field>
+					<Field>
+						<FieldLabel htmlFor="email">Email</FieldLabel>
+						<Input
+							id="email"
+							type="email"
+							value={email}
+							autoComplete="email"
+							onChange={(e) => setEmail(e.target.value)}
+						/>
+						<FieldDescription>Invana sends no mail to it.</FieldDescription>
+					</Field>
+				</div>
+				{needsPassword && (
+					<Field className="max-w-xs">
+						<FieldLabel htmlFor="identity-password">
+							Current password
+						</FieldLabel>
+						<PasswordInput
+							id="identity-password"
+							autoComplete="current-password"
+							value={password}
+							onChange={(e) => setPassword(e.target.value)}
+						/>
+						<FieldDescription>
+							Needed to change your username or email.
+						</FieldDescription>
+					</Field>
+				)}
+				{asking && (
+					<div role="status" className="flex flex-col gap-1 border p-3">
+						<strong>Change your username to {nextUsername}?</strong>
+						<span className="text-muted-foreground">
+							{user.username} stays reserved for you: nobody else can take it,
+							and it still signs you in. Past entries in the access record keep
+							the name they were written with. You can change it again after 30
+							days.
+						</span>
+					</div>
+				)}
+				<div className="flex items-center justify-end gap-2">
+					{asking && (
+						<Button
+							type="button"
+							variant="ghost"
+							onClick={() => setAsking(false)}
+						>
+							Cancel
+						</Button>
+					)}
+					<Button type="submit" disabled={!ready || update.isPending}>
+						{asking ? "Change username" : "Save"}
+					</Button>
+				</div>
+				{update.error && (
+					<ErrorAlert error={update.error} title="Your profile didn't save" />
+				)}
 			</form>
-			<dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-muted-foreground">
-				<dt>Username</dt>
-				<dd>{user.username}</dd>
-				<dt>Email</dt>
-				<dd>{user.email} · ask an admin to change it</dd>
-			</dl>
-			{rename.error && (
-				<ErrorAlert error={rename.error} title="Display name didn't save" />
-			)}
 		</Block>
 	);
 }
 
-function Password() {
+export function Password() {
 	const change = useChangePassword();
 	const [current, setCurrent] = useState("");
 	const [next, setNext] = useState("");
@@ -219,7 +305,7 @@ function ApiKeys() {
 	return (
 		<Block
 			title="API keys"
-			description="Your keys call Invana as you, with your role. A key shows once, when you create it."
+			description="Your keys call Invana as you. A key shows once, when you create it."
 		>
 			<form onSubmit={submit} className="flex items-end gap-2">
 				<Field className="grow">
@@ -381,12 +467,13 @@ function DangerZone() {
 							<strong>Deactivate my account</strong>
 							<span className="text-muted-foreground">
 								You are signed out and your API keys stop working. Your history
-								stays in the access record, and an admin can bring you back.
+								stays in the access record, and a platform admin or whoever runs
+								this install can bring you back.
 							</span>
 							{lastAdmin && (
 								<span className="text-destructive">
-									You are the last active admin. Make another person an admin
-									first.
+									You are the last active platform admin. Make another person a
+									platform admin first.
 								</span>
 							)}
 						</div>
@@ -409,7 +496,10 @@ function DangerZone() {
 								Your history and the access record keep your name; nothing is
 								erased.
 							</li>
-							<li>Only an admin can reactivate you.</li>
+							<li>
+								Only a platform admin or whoever runs this install can
+								reactivate you.
+							</li>
 						</ul>
 						<Field>
 							<FieldLabel htmlFor="confirm-username">
@@ -460,7 +550,7 @@ export function ProfileSection() {
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
 			<SectionHeader title="Profile" />
 			<p className="text-muted-foreground">
-				How you appear in Invana. Your email and role are set by an admin.
+				How you appear in Invana, and how you sign in.
 			</p>
 			<Identity />
 			<Password />

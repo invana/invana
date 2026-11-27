@@ -1,13 +1,12 @@
 /**
  * The floating card a selected stitch opens on the global board: its kind,
- * its ends, what it joins on, and whether queries may cross it. Modellers and
- * admins switch crossing and remove it; Remove asks once before it goes. A
+ * its ends, what it joins on, and whether queries may cross it. The owner
+ * switches crossing and removes it; Remove asks once before it goes. A
  * removed stitch stays listed in the tree, for history.
  */
 import { Switch } from "@invana/forms";
 import { Badge, Button, Card } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useRole } from "@invana-studio/auth";
 import { Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
@@ -29,7 +28,6 @@ export function StitchCard({
 	stitch: StitchInfo;
 	onClose: () => void;
 }) {
-	const { canModel } = useRole();
 	const edit = useStitch(graph);
 	const [removing, setRemoving] = useState(false);
 	const removed = stitch.state === "removed";
@@ -80,7 +78,7 @@ export function StitchCard({
 					<Switch
 						id="stitch-crossable"
 						checked={stitch.crossable}
-						disabled={!canModel || removed || edit.isPending}
+						disabled={removed || edit.isPending}
 						onCheckedChange={(on) =>
 							edit.mutate({
 								op: "change",
@@ -96,7 +94,7 @@ export function StitchCard({
 						{problemMessage(edit.error)}
 					</p>
 				)}
-				{canModel && !removed && (
+				{!removed && (
 					<div className="flex items-center gap-2">
 						{removing ? (
 							<>

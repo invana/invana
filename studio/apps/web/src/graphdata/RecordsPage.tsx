@@ -14,7 +14,6 @@ import { Checkbox, Input } from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { type ColumnDef, DataTable } from "@invana/tables";
 import { Badge, Button, EmptyState, RichSelect, SearchInput } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -27,7 +26,7 @@ import {
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { hueOf } from "@/model/board";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
@@ -108,7 +107,6 @@ export function RecordsIndex() {
 
 export function RecordsPage() {
 	const { graph = "", model = "", type = "" } = useParams();
-	const { canModel } = useRole();
 	const modelQuery = useModel(graph, model);
 	const info = modelQuery.data;
 	const shape = info?.active_version?.node_types.find((t) => t.name === type);
@@ -155,21 +153,17 @@ export function RecordsPage() {
 		);
 	const numeric = (range: string) => range === "int" || range === "float";
 	const columns: ColumnDef<Row>[] = [
-		...(canModel
-			? [
-					{
-						id: "pick",
-						header: "",
-						cell: ({ row }: { row: { original: Row } }) => (
-							<Checkbox
-								aria-label={`Pick ${String(row.original.key)}`}
-								checked={picked.includes(String(row.original.key))}
-								onCheckedChange={() => toggle(String(row.original.key))}
-							/>
-						),
-					},
-				]
-			: []),
+		{
+			id: "pick",
+			header: "",
+			cell: ({ row }: { row: { original: Row } }) => (
+				<Checkbox
+					aria-label={`Pick ${String(row.original.key)}`}
+					checked={picked.includes(String(row.original.key))}
+					onCheckedChange={() => toggle(String(row.original.key))}
+				/>
+			),
+		},
 		...properties.map(
 			(p): ColumnDef<Row> => ({
 				id: p.name,
@@ -248,9 +242,6 @@ export function RecordsPage() {
 				backLabel="Records"
 			/>
 		);
-	const mayLoad = canModel;
-	const askModeller = (to: string) =>
-		mayLoad ? undefined : String(askA("modeller", to));
 
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-auto p-6">
@@ -283,8 +274,6 @@ export function RecordsPage() {
 						<Button
 							size="sm"
 							variant="outline"
-							disabled={!mayLoad}
-							title={askModeller("add records")}
 							onClick={() => setAddingRecords(true)}
 						>
 							<Pencil /> Add by hand
@@ -292,8 +281,6 @@ export function RecordsPage() {
 						<Button
 							size="sm"
 							variant="outline"
-							disabled={!mayLoad}
-							title={askModeller("load a file")}
 							onClick={() => setUploading(true)}
 						>
 							<Upload /> Load into {type}
@@ -392,9 +379,7 @@ export function RecordsPage() {
 					description={
 						q || where.length
 							? "Clear the search or a filter."
-							: canModel
-								? `Load a file into ${type} and they show here.`
-								: askA("modeller", `load a file into ${type}`)
+							: `Load a file into ${type} and they show here.`
 					}
 				/>
 			)}

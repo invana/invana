@@ -3,7 +3,7 @@
  * heading, the tabs its connection page has, and how Holds reads. The engine
  * sends every figure; Studio only words and formats them.
  *
- *     tabsFor(connector, isAdmin)   // [{ key: "overview", label: "Overview" }, …]
+ *     tabsFor(connector)   // [{ key: "overview", label: "Overview" }, …]
  *     holds(connection.stats)                    // "3 nodes · 2 relationships"
  */
 import type { Connector, Stats } from "./queries";
@@ -39,18 +39,17 @@ const TABS: {
 	key: Tab;
 	label: string;
 	needs?: Connector["capabilities"][number];
-	admin?: boolean;
 }[] = [
 	{ key: "overview", label: "Overview" },
-	{ key: "schema", label: "Schema", needs: "schema", admin: true },
-	{ key: "sample", label: "Sample", needs: "sample", admin: true },
-	{ key: "indexes", label: "Indexes", needs: "indexes", admin: true },
+	{ key: "schema", label: "Schema", needs: "schema" },
+	{ key: "sample", label: "Sample", needs: "sample" },
+	{ key: "indexes", label: "Indexes", needs: "indexes" },
 	{ key: "datasets", label: "Datasets", needs: "datasets" },
 	{ key: "llms", label: "LLMs", needs: "llms" },
 	{ key: "tools", label: "Tools" },
-	{ key: "usage", label: "Usage", admin: true },
-	{ key: "settings", label: "Settings", admin: true },
-	{ key: "advanced", label: "Advanced", admin: true },
+	{ key: "usage", label: "Usage" },
+	{ key: "settings", label: "Settings" },
+	{ key: "advanced", label: "Advanced" },
 ];
 
 /** What a dataset source calls its datasets, by protocol: "Files" for a store of files, else "Datasets". */
@@ -61,15 +60,14 @@ export function datasetsLabel(connector: Connector | undefined): string {
 /** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage, Settings and Advanced. */
 export function tabsFor(
 	connector: Connector | undefined,
-	admin: boolean,
 ): { key: Tab; label: string }[] {
 	const capabilities = connector?.capabilities ?? [];
-	return TABS.filter(
-		(t) => (!t.needs || capabilities.includes(t.needs)) && (!t.admin || admin),
-	).map(({ key, label }) => ({
-		key,
-		label: key === "datasets" ? datasetsLabel(connector) : label,
-	}));
+	return TABS.filter((t) => !t.needs || capabilities.includes(t.needs)).map(
+		({ key, label }) => ({
+			key,
+			label: key === "datasets" ? datasetsLabel(connector) : label,
+		}),
+	);
 }
 
 const count = new Intl.NumberFormat();

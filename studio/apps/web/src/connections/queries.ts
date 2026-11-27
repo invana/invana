@@ -13,7 +13,6 @@ export type ConnectorDetail = components["schemas"]["ConnectorDetailOut"];
 export type Connection = components["schemas"]["ConnectionOut"];
 export type ConnectionCheck = components["schemas"]["ConnectionCheck"];
 export type ToolInfo = components["schemas"]["ToolOut"];
-export type Role = components["schemas"]["Role"];
 export type ToolResult = components["schemas"]["ToolResult"];
 export type Values = Record<string, string | null>;
 export type Stats = components["schemas"]["Stats"];
@@ -179,11 +178,10 @@ export function useStats(id: string) {
 	});
 }
 
-/** How every connection was used in the last 30 days, with the totals (admins only). */
-export function useConnectionsUsage(enabled: boolean) {
+/** How each of the caller's connections was used in the last 30 days, with the totals. */
+export function useConnectionsUsage() {
 	return useQuery({
 		queryKey: [...keys.connections, "usage"],
-		enabled,
 		queryFn: () => unwrap(api.GET("/api/connections/usage")),
 	});
 }
@@ -223,11 +221,11 @@ export function useTools(id: string, enabled = true) {
 	});
 }
 
-/** Set the roles per tool (`null` for a tool returns it to its defaults); `null` resets every tool (admins only). */
+/** Switch tools on or off (`null` for a tool returns it to its default); `null` resets every tool. */
 export function useToolAccess(id: string) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: (access: Record<string, Role[] | null> | null) =>
+		mutationFn: (access: Record<string, boolean | null> | null) =>
 			unwrap(
 				api.PATCH("/api/connections/{connection_id}/tools", {
 					params: { path: { connection_id: id } },
@@ -239,7 +237,7 @@ export function useToolAccess(id: string) {
 	});
 }
 
-/** Call a tool by name with JSON arguments, when the user's role may. */
+/** Call a tool by name with JSON arguments, when it is on. */
 export function useCallTool(id: string) {
 	return useMutation({
 		mutationFn: (input: { name: string; arguments: Record<string, unknown> }) =>
@@ -407,7 +405,7 @@ export function useSignOut() {
 	});
 }
 
-/** A provider's LLMs, each with whether it is in use, for which roles, and the jobs it is the default for. */
+/** A provider's LLMs, each with whether it is in use and the jobs it is the default for. */
 export function useLlms(id: string) {
 	return useQuery({
 		queryKey: [...keys.connection(id), "llms"],
@@ -420,13 +418,11 @@ export function useLlms(id: string) {
 	});
 }
 
-/** Switch LLMs on or off and set their roles (admins only). */
+/** Switch LLMs on or off. */
 export function useSetLlms(id: string) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: (
-			llms: Record<string, { in_use: boolean; roles?: Role[] } | null>,
-		) =>
+		mutationFn: (llms: Record<string, { in_use: boolean } | null>) =>
 			unwrap(
 				api.PATCH("/api/connections/{connection_id}/llms", {
 					params: { path: { connection_id: id } },

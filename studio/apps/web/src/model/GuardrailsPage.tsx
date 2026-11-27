@@ -2,9 +2,9 @@
  * The Graph's guardrails: what may never leave it, or leaves it masked. Each is
  * in force in every World. The table shows each one's target, rule, how many
  * properties it matches in the active versions (one that matches nothing after
- * a rename is flagged) and when it changed. Admins add and edit one in a
+ * a rename is flagged) and when it changed. The owner adds and edits one in a
  * modal, which shows what the target matches as it is typed and refuses one
- * that matches nothing; they delete one from its row.
+ * that matches nothing; it is deleted from its row.
  */
 import { Input, Label } from "@invana/forms";
 import {
@@ -28,12 +28,11 @@ import {
 	ToggleGroupItem,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useRole } from "@invana-studio/auth";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading } from "@/app/states";
+import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type GuardrailInfo,
 	type GuardrailInput,
@@ -176,7 +175,6 @@ export function GuardrailDialog({
 
 export function GuardrailsPage() {
 	const { graph = "" } = useParams();
-	const { isAdmin: admin } = useRole();
 	const rails = useGuardrails(graph);
 	const edit = useGuardrailEdit(graph);
 	const [open, setOpen] = useState<GuardrailInfo | "new" | null>(null);
@@ -192,12 +190,7 @@ export function GuardrailsPage() {
 					.filter(Boolean)
 					.join(" · ")}
 				actions={
-					<Button
-						size="sm"
-						disabled={!admin}
-						title={admin ? undefined : String(askA("admin", "add a guardrail"))}
-						onClick={() => setOpen("new")}
-					>
+					<Button size="sm" onClick={() => setOpen("new")}>
 						<Plus /> New guardrail
 					</Button>
 				}
@@ -212,17 +205,11 @@ export function GuardrailsPage() {
 			{rails.data?.length === 0 && (
 				<EmptyState
 					title="No guardrails"
-					description={`Every property may leave the Graph in any World. ${
-						admin
-							? "Add one to keep a property in, or to show it masked."
-							: askA("admin", "add one")
-					}`}
+					description="Every property may leave the Graph in any World. Add one to keep a property in, or to show it masked."
 					actions={
-						admin && (
-							<Button size="sm" onClick={() => setOpen("new")}>
-								New guardrail
-							</Button>
-						)
+						<Button size="sm" onClick={() => setOpen("new")}>
+							New guardrail
+						</Button>
 					}
 				/>
 			)}
@@ -235,7 +222,7 @@ export function GuardrailsPage() {
 							<TableHead>Rule</TableHead>
 							<TableHead>Matches</TableHead>
 							<TableHead>Changed</TableHead>
-							{admin && <TableHead className="w-20" />}
+							{<TableHead className="w-20" />}
 						</TableRow>
 					</TableHeader>
 					<TableBody>
@@ -263,27 +250,26 @@ export function GuardrailsPage() {
 										month: "short",
 									})}
 								</TableCell>
-								{admin && (
-									<TableCell className="flex gap-1">
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											aria-label={`Edit ${r.name}`}
-											onClick={() => setOpen(r)}
-										>
-											<Pencil />
-										</Button>
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											aria-label={`Delete ${r.name}`}
-											disabled={edit.isPending}
-											onClick={() => edit.mutate({ op: "delete", id: r.id })}
-										>
-											<Trash2 />
-										</Button>
-									</TableCell>
-								)}
+
+								<TableCell className="flex gap-1">
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										aria-label={`Edit ${r.name}`}
+										onClick={() => setOpen(r)}
+									>
+										<Pencil />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										aria-label={`Delete ${r.name}`}
+										disabled={edit.isPending}
+										onClick={() => edit.mutate({ op: "delete", id: r.id })}
+									>
+										<Trash2 />
+									</Button>
+								</TableCell>
 							</TableRow>
 						))}
 					</TableBody>

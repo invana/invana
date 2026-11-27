@@ -20,7 +20,6 @@ import {
 	CommandList,
 	Kbd,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -41,7 +40,6 @@ function useEntries(): [string, Entry[]][] {
 	const { graph = "" } = useParams();
 	const navigate = useNavigate();
 	const settings = useSettingsRoute();
-	const { isAdmin } = useRole();
 	const graphs = useGraphs().data ?? [];
 	const global = useGlobalModel(graph);
 	const models = graph ? (global.data?.models ?? []) : [];
@@ -69,7 +67,6 @@ function useEntries(): [string, Entry[]][] {
 		["appearance", "Appearance"],
 		["connections", "Connections"],
 		["storage", "Storage"],
-		...(isAdmin ? ([["access", "Access record"]] as [string, string][]) : []),
 	];
 	return [
 		["Views", views],

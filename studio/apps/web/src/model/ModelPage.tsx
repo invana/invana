@@ -20,7 +20,6 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -50,15 +49,7 @@ const TONE = {
 } as const;
 type Tab = "board" | "types" | "versions";
 
-function Header({
-	graph,
-	model,
-	canModel,
-}: {
-	graph: string;
-	model: ModelInfo;
-	canModel: boolean;
-}) {
+function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 	const draft = useDraft(graph, model.name);
 	const [publishing, setPublishing] = useState(false);
 	return (
@@ -90,7 +81,7 @@ function Header({
 				actions={
 					<>
 						<ExportMenu graph={graph} model={model.name} />
-						{canModel && !model.draft && (
+						{!model.draft && (
 							<Button
 								variant="outline"
 								size="sm"
@@ -100,7 +91,7 @@ function Header({
 								Start a draft
 							</Button>
 						)}
-						{canModel && model.draft && model.active && (
+						{model.draft && model.active && (
 							<Button
 								variant="outline"
 								size="sm"
@@ -110,7 +101,7 @@ function Header({
 								Discard draft
 							</Button>
 						)}
-						{canModel && model.draft && (
+						{model.draft && (
 							<Button size="sm" onClick={() => setPublishing(true)}>
 								Review and publish v{model.draft}
 							</Button>
@@ -133,15 +124,7 @@ function Header({
 	);
 }
 
-function BoardTab({
-	graph,
-	model,
-	canModel,
-}: {
-	graph: string;
-	model: ModelInfo;
-	canModel: boolean;
-}) {
+function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
 	const data = useMemo(() => modelBoard(model), [model]);
 	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
 	const type = selected?.kind === "node" ? selected.id.split(".")[1] : null;
@@ -176,7 +159,6 @@ function BoardTab({
 					graph={graph}
 					model={model}
 					edge={edge}
-					canModel={canModel}
 					onClose={() => setSelected(null)}
 				/>
 			)}
@@ -184,22 +166,10 @@ function BoardTab({
 	);
 }
 
-function TypesTab({
-	graph,
-	model,
-	canModel,
-}: {
-	graph: string;
-	model: ModelInfo;
-	canModel: boolean;
-}) {
+function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 	const version = drawnVersion(model);
-	const editable = canModel && model.draft !== null;
-	const check = useDraftCheck(
-		graph,
-		model.name,
-		canModel && model.draft !== null,
-	);
+	const editable = model.draft !== null;
+	const check = useDraftCheck(graph, model.name, model.draft !== null);
 	const draft = useDraft(graph, model.name);
 	const [adding, setAdding] = useState<"node" | "edge" | null>(null);
 	const staged = (name: string) =>
@@ -464,7 +434,6 @@ function VersionsTab({ graph, model }: { graph: string; model: ModelInfo }) {
 export function ModelPage() {
 	const { graph = "", model: name = "" } = useParams();
 	const [params, setParams] = useSearchParams();
-	const { canModel } = useRole();
 	const model = useModel(graph, name);
 	const tab = (params.get("tab") as Tab | null) ?? "board";
 
@@ -485,7 +454,7 @@ export function ModelPage() {
 	return (
 		<div className="flex h-full flex-col">
 			<div className="flex flex-col gap-3 border-b px-6 pt-5">
-				<Header graph={graph} model={model.data} canModel={canModel} />
+				<Header graph={graph} model={model.data} />
 				<Tabs value={tab} onValueChange={(v) => setParams({ tab: v })}>
 					<TabsList>
 						<TabsTrigger value="board">Board</TabsTrigger>
@@ -501,12 +470,8 @@ export function ModelPage() {
 						: "min-h-0 flex-1 overflow-auto p-6"
 				}
 			>
-				{tab === "board" && (
-					<BoardTab graph={graph} model={model.data} canModel={canModel} />
-				)}
-				{tab === "types" && (
-					<TypesTab graph={graph} model={model.data} canModel={canModel} />
-				)}
+				{tab === "board" && <BoardTab graph={graph} model={model.data} />}
+				{tab === "types" && <TypesTab graph={graph} model={model.data} />}
 				{tab === "versions" && <VersionsTab graph={graph} model={model.data} />}
 			</div>
 		</div>

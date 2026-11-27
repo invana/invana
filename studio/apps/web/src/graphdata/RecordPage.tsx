@@ -20,12 +20,11 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading, NotFound } from "@/app/states";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { hueOf } from "@/model/board";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
@@ -48,7 +47,6 @@ export function RecordPage() {
 	const { graph = "", model = "", type = "", key = "" } = useParams();
 	const record = useRecord(graph, model, type, key);
 	const history = useRecordHistory(graph, model, type, key);
-	const { canModel } = useRole();
 	const [fixing, setFixing] = useState(false);
 	const info = useModel(graph, model).data;
 	const data = record.data;
@@ -80,14 +78,7 @@ export function RecordPage() {
 							All {type} records
 						</Link>
 						{data && (
-							<Button
-								size="sm"
-								disabled={!canModel}
-								title={
-									canModel ? undefined : String(askA("modeller", "fix values"))
-								}
-								onClick={() => setFixing(true)}
-							>
+							<Button size="sm" onClick={() => setFixing(true)}>
 								<Pencil /> Fix values
 							</Button>
 						)}

@@ -1,8 +1,8 @@
 /**
  * The floating card a selected edge type opens on a board: its name, the
- * relationship type in the database, its two ends and its properties. Modellers
- * and admins edit it into the draft (the first save starts one, as a node type's
- * first edit does) or delete it from the draft; everyone else reads it. A
+ * relationship type in the database, its two ends and its properties. You
+ * edit it into the draft (the first save starts one, as a node type's
+ * first edit does) or delete it from the draft. A
  * property opens in the same modal as a node type's.
  */
 
@@ -30,14 +30,12 @@ export function EdgeTypeCard({
 	graph,
 	model,
 	edge,
-	canModel,
 	onClose,
 }: {
 	graph: string;
 	model: ModelInfo;
 	/** The edge type's name. */
 	edge: string;
-	canModel: boolean;
 	onClose: () => void;
 }) {
 	const version = drawnVersion(model);
@@ -112,7 +110,7 @@ export function EdgeTypeCard({
 	) => (
 		<div className="grid gap-1.5">
 			<Label htmlFor={id}>{label}</Label>
-			<Select value={value} onValueChange={onChange} disabled={!canModel}>
+			<Select value={value} onValueChange={onChange}>
 				<SelectTrigger id={id}>
 					<SelectValue />
 				</SelectTrigger>
@@ -168,9 +166,7 @@ export function EdgeTypeCard({
 				<p className="text-muted-foreground">
 					{model.draft
 						? `In the ${model.name} v${model.draft} draft. Nothing changes until it is published.`
-						: canModel
-							? `v${model.active} is active; saving starts a draft.`
-							: `In ${model.name} v${model.active}.`}
+						: `v${model.active} is active; saving starts a draft.`}
 				</p>
 				<div className="grid grid-cols-2 gap-2.5">
 					<div className="grid gap-1.5">
@@ -178,7 +174,6 @@ export function EdgeTypeCard({
 						<Input
 							id="edge-card-name"
 							value={name}
-							readOnly={!canModel}
 							onChange={(e) => setName(e.target.value)}
 						/>
 					</div>
@@ -188,7 +183,6 @@ export function EdgeTypeCard({
 							id="edge-card-type"
 							className="font-mono"
 							value={type}
-							readOnly={!canModel}
 							onChange={(e) => setType(e.target.value)}
 						/>
 					</div>
@@ -200,16 +194,15 @@ export function EdgeTypeCard({
 						<h3 className="flex-1 font-semibold text-muted-foreground text-xs tracking-wide">
 							PROPERTIES · {found.properties.length}
 						</h3>
-						{canModel && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="xs"
-								onClick={() => setEditing(null)}
-							>
-								<Plus /> Add property
-							</Button>
-						)}
+
+						<Button
+							type="button"
+							variant="ghost"
+							size="xs"
+							onClick={() => setEditing(null)}
+						>
+							<Plus /> Add property
+						</Button>
 					</div>
 					{found.properties.length === 0 && (
 						<p className="text-muted-foreground">None yet.</p>
@@ -225,34 +218,31 @@ export function EdgeTypeCard({
 								<span className="flex-1 truncate text-muted-foreground">
 									{describe.flags(p)}
 								</span>
-								{canModel && (
-									<>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											aria-label={`Edit ${p.name}`}
-											onClick={() => setEditing(p)}
-										>
-											<Pencil />
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											aria-label={`Remove ${p.name}`}
-											onClick={() =>
-												void change({
-													properties: found.properties.filter(
-														(x) => x.name !== p.name,
-													),
-												}).catch(() => undefined)
-											}
-										>
-											<Trash2 />
-										</Button>
-									</>
-								)}
+
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-xs"
+									aria-label={`Edit ${p.name}`}
+									onClick={() => setEditing(p)}
+								>
+									<Pencil />
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-xs"
+									aria-label={`Remove ${p.name}`}
+									onClick={() =>
+										void change({
+											properties: found.properties.filter(
+												(x) => x.name !== p.name,
+											),
+										}).catch(() => undefined)
+									}
+								>
+									<Trash2 />
+								</Button>
 							</li>
 						))}
 					</ul>
@@ -262,28 +252,27 @@ export function EdgeTypeCard({
 						{problemMessage(draft.error)}
 					</p>
 				)}
-				{canModel && (
-					<div className="flex gap-2">
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							className="text-destructive"
-							disabled={draft.isPending}
-							onClick={() => void remove().catch(() => undefined)}
-						>
-							<Trash2 /> Delete from the draft
-						</Button>
-						<span className="flex-1" />
-						<Button
-							type="submit"
-							size="sm"
-							disabled={!changed || !name.trim() || draft.isPending}
-						>
-							Save to draft
-						</Button>
-					</div>
-				)}
+
+				<div className="flex gap-2">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						className="text-destructive"
+						disabled={draft.isPending}
+						onClick={() => void remove().catch(() => undefined)}
+					>
+						<Trash2 /> Delete from the draft
+					</Button>
+					<span className="flex-1" />
+					<Button
+						type="submit"
+						size="sm"
+						disabled={!changed || !name.trim() || draft.isPending}
+					>
+						Save to draft
+					</Button>
+				</div>
 			</form>
 			<PropertyDialog
 				owner={found.name}

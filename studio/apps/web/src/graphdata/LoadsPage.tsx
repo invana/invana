@@ -19,12 +19,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { useRole } from "@invana-studio/auth";
 import { ChevronRight, Download, Pencil, Upload } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
-import { askA, ErrorAlert, Loading } from "@/app/states";
+import { ErrorAlert, Loading } from "@/app/states";
 import { modelPaths } from "@/model/paths";
 import { AddDialog } from "./AddDialog";
 import { when } from "./format";
@@ -70,7 +69,6 @@ export function LoadStateText({ load }: { load: LoadView }) {
 export function LoadsPage() {
 	const { graph = "" } = useParams();
 	const [search] = useSearchParams();
-	const { canModel } = useRole();
 	const model = search.get("model") ?? undefined;
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
@@ -98,25 +96,10 @@ export function LoadsPage() {
 					.join(" · ")}
 				actions={
 					<>
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={!canModel}
-							title={
-								canModel ? undefined : String(askA("modeller", "add data"))
-							}
-							onClick={() => setAdding(true)}
-						>
+						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
 							<Pencil /> Add by hand
 						</Button>
-						<Button
-							size="sm"
-							disabled={!canModel}
-							title={
-								canModel ? undefined : String(askA("modeller", "load a file"))
-							}
-							onClick={() => setUploading(true)}
-						>
+						<Button size="sm" onClick={() => setUploading(true)}>
 							<Upload /> Upload a file
 						</Button>
 					</>
@@ -165,16 +148,12 @@ export function LoadsPage() {
 				<EmptyState
 					title="No loads yet"
 					description={
-						canModel
-							? "Upload a CSV, JSON or JSON Lines file into a type, and it shows here."
-							: askA("modeller", "upload a file")
+						"Upload a CSV, JSON or JSON Lines file into a type, and it shows here."
 					}
 					actions={
-						canModel && (
-							<Button size="sm" onClick={() => setUploading(true)}>
-								<Upload /> Upload a file
-							</Button>
-						)
+						<Button size="sm" onClick={() => setUploading(true)}>
+							<Upload /> Upload a file
+						</Button>
 					}
 				/>
 			)}
