@@ -80,7 +80,7 @@ test("a conversation opens into its trace, a call opens in the sheet, and deleti
 
 	await settings.getByRole("button", { name: "Delete E2E trace seed" }).click();
 	await expect(
-		settings.getByText(/Its turns and tool calls go for good/),
+		settings.getByText(/Its turns and tool calls go with it/),
 	).toBeVisible();
 	await settings.getByRole("button", { name: "Delete conversation" }).click();
 	await expect(

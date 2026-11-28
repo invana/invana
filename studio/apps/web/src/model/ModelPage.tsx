@@ -9,6 +9,7 @@ import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
 	Button,
+	ConfirmDelete,
 	EmptyState,
 	Table,
 	TableBody,
@@ -20,6 +21,7 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -54,6 +56,7 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 	const draft = useDraft(graph, model.name);
 	const navigate = useNavigate();
 	const [publishing, setPublishing] = useState(false);
+	const [discarding, setDiscarding] = useState(false);
 	return (
 		<div className="flex flex-col gap-2">
 			<PageTitle
@@ -97,7 +100,7 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 							<Button
 								variant="outline"
 								size="sm"
-								onClick={() => draft.mutate({ op: "discard" })}
+								onClick={() => setDiscarding(true)}
 								disabled={draft.isPending}
 							>
 								Discard draft
@@ -119,6 +122,24 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 			{draft.isError && (
 				<ErrorAlert error={draft.error} title="That didn't work" />
 			)}
+			<ConfirmDelete
+				open={discarding}
+				onOpenChange={(open) => {
+					setDiscarding(open);
+					if (!open) draft.reset();
+				}}
+				title={`Discard ${model.name}'s draft v${model.draft ?? ""}?`}
+				description={`Its ${model.staged} staged ${model.staged === 1 ? "change goes" : "changes go"}; v${model.active ?? ""} stays active.`}
+				label="Discard draft"
+				pending={draft.isPending}
+				error={draft.error ? problemMessage(draft.error) : undefined}
+				onConfirm={() =>
+					draft.mutate(
+						{ op: "discard" },
+						{ onSuccess: () => setDiscarding(false) },
+					)
+				}
+			/>
 			{model.draft && (
 				<PublishDialog
 					graph={graph}

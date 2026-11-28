@@ -5,7 +5,7 @@
  * removed stitch stays listed in the tree, for history.
  */
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
-import { Badge, Button, Card } from "@invana/ui";
+import { Badge, Button, Card, ConfirmDelete } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -111,44 +111,38 @@ export function StitchCard({
 					</p>
 				)}
 				{!removed && (
-					<div className="flex items-center gap-2">
-						{removing ? (
-							<>
-								<span className="flex-1 text-muted-foreground">
-									Plans that cross it stop working.
-								</span>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => setRemoving(false)}
-								>
-									Keep
-								</Button>
-								<Button
-									variant="destructive"
-									size="sm"
-									disabled={edit.isPending}
-									onClick={() =>
-										edit.mutate(
-											{ op: "delete", id: stitch.id },
-											{ onSuccess: onClose },
-										)
-									}
-								>
-									Remove
-								</Button>
-							</>
-						) : (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => setRemoving(true)}
-							>
-								<Trash2 /> Remove the stitch
-							</Button>
-						)}
-					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						className="self-start"
+						onClick={() => setRemoving(true)}
+					>
+						<Trash2 /> Remove the stitch
+					</Button>
 				)}
+				<ConfirmDelete
+					open={removing}
+					onOpenChange={(open) => {
+						setRemoving(open);
+						if (!open) edit.reset();
+					}}
+					title="Remove the stitch?"
+					description="Plans that cross it stop working. It stays listed as removed."
+					label="Remove"
+					pending={edit.isPending}
+					error={edit.error ? problemMessage(edit.error) : undefined}
+					onConfirm={() =>
+						edit.mutate(
+							{ op: "delete", id: stitch.id },
+							{
+								onSuccess: () => {
+									setRemoving(false);
+									onClose();
+								},
+							},
+						)
+					}
+				/>
 			</div>
 		</Card>
 	);

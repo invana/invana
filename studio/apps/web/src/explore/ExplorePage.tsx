@@ -23,18 +23,7 @@ import {
 } from "@invana/canvas-ui/boards";
 import { type GraphCanvas, readCssColor } from "@invana/graph";
 import { dataVar } from "@invana/styling/color";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	Button,
-	EmptyState,
-} from "@invana/ui";
+import { Button, ConfirmDelete, EmptyState } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
@@ -534,53 +523,40 @@ export function ExplorePage() {
 				}}
 			/>
 
-			<AlertDialog
+			<ConfirmDelete
 				open={deleting !== null}
-				onOpenChange={(o) => !o && setDeleting(null)}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete “{deleting?.title}”?</AlertDialogTitle>
-						<AlertDialogDescription>
-							The board's layout goes; nothing in the Graph changes.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					{drop.error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(drop.error)}
-						</p>
-					)}
-					<AlertDialogFooter>
-						<AlertDialogCancel>Keep it</AlertDialogCancel>
-						<AlertDialogAction
-							disabled={drop.isPending}
-							onClick={(event) => {
-								event.preventDefault();
-								if (!deleting) return;
-								const id = deleting.id;
-								drop.mutate(id, {
-									onSuccess: () => {
-										setDeleting(null);
-										const rest = open.filter((b) => b !== id);
-										setOpen(rest);
-										navigate(
-											rest.length
-												? explorePaths.board(
-														graph,
-														rest[rest.length - 1] as string,
-														world,
-													)
-												: explorePaths.home(graph, world),
-										);
-									},
-								});
-							}}
-						>
-							Delete board
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				onOpenChange={(o) => {
+					if (!o) {
+						setDeleting(null);
+						drop.reset();
+					}
+				}}
+				title={`Delete board “${deleting?.title ?? ""}”?`}
+				description="Its panels and story go with it; nothing in the Graph changes."
+				label="Delete board"
+				pending={drop.isPending}
+				error={drop.error ? problemMessage(drop.error) : undefined}
+				onConfirm={() => {
+					if (!deleting) return;
+					const id = deleting.id;
+					drop.mutate(id, {
+						onSuccess: () => {
+							setDeleting(null);
+							const rest = open.filter((b) => b !== id);
+							setOpen(rest);
+							navigate(
+								rest.length
+									? explorePaths.board(
+											graph,
+											rest[rest.length - 1] as string,
+											world,
+										)
+									: explorePaths.home(graph, world),
+							);
+						},
+					});
+				}}
+			/>
 		</div>
 	);
 }

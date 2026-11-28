@@ -11,6 +11,7 @@
 import {
 	Badge,
 	Button,
+	ConfirmDeleteInline,
 	EmptyState,
 	type ExpandedKeys,
 	Gantt,
@@ -27,6 +28,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
 import { ChevronDown, ChevronRight, MessageSquare, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -245,14 +247,22 @@ export function ConversationsSection() {
 										picked={picked?.id === s.id ? picked.key : null}
 										pick={(key) => setPicked(key ? { id: s.id, key } : null)}
 										confirming={confirming === s.id}
-										ask={(yes) => setConfirming(yes ? s.id : null)}
+										ask={(yes) => {
+											remove.reset();
+											setConfirming(yes ? s.id : null);
+										}}
 										onDelete={() =>
 											remove.mutate(
 												{ graph: s.graph, id: s.id },
-												{ onSettled: () => setConfirming(null) },
+												{ onSuccess: () => setConfirming(null) },
 											)
 										}
 										deleting={remove.isPending && confirming === s.id}
+										error={
+											remove.error && confirming === s.id
+												? problemMessage(remove.error)
+												: undefined
+										}
 									/>
 								))}
 							</TableBody>
@@ -300,6 +310,7 @@ function Row(props: {
 	ask: (yes: boolean) => void;
 	onDelete: () => void;
 	deleting: boolean;
+	error?: string;
 }) {
 	const { s, isOpen } = props;
 	return (
@@ -366,30 +377,15 @@ function Row(props: {
 			{props.confirming && (
 				<TableRow>
 					<TableCell colSpan={10}>
-						<div
-							role="alert"
-							className="flex items-center gap-3 border border-destructive p-3"
-						>
-							<span className="flex-1">
-								Delete “{s.title}”? Its turns and tool calls go for good. Steps
-								you accepted stay in the access record.
-							</span>
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => props.ask(false)}
-							>
-								Cancel
-							</Button>
-							<Button
-								size="sm"
-								variant="destructive"
-								disabled={props.deleting}
-								onClick={props.onDelete}
-							>
-								Delete conversation
-							</Button>
-						</div>
+						<ConfirmDeleteInline
+							title={`Delete “${s.title}”?`}
+							description="Its turns and tool calls go with it. Steps you accepted stay in the access record."
+							label="Delete conversation"
+							pending={props.deleting}
+							error={props.error}
+							onCancel={() => props.ask(false)}
+							onConfirm={props.onDelete}
+						/>
 					</TableCell>
 				</TableRow>
 			)}

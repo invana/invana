@@ -21,6 +21,7 @@ import {
 import {
 	Badge,
 	Button,
+	ConfirmDeleteInline,
 	SectionHeader,
 	Table,
 	TableBody,
@@ -299,6 +300,9 @@ function ApiKeys() {
 	const keys = useApiKeys();
 	const create = useCreateApiKey();
 	const revoke = useRevokeApiKey();
+	const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(
+		null,
+	);
 	const form = useForm<FieldValues>({
 		defaultValues: { key: { name: "" } },
 	});
@@ -373,7 +377,10 @@ function ApiKeys() {
 										variant="ghost"
 										size="sm"
 										aria-label={`Revoke ${k.name}`}
-										onClick={() => revoke.mutate(k.id)}
+										onClick={() => {
+											revoke.reset();
+											setRevoking(k);
+										}}
 									>
 										Revoke
 									</Button>
@@ -382,6 +389,20 @@ function ApiKeys() {
 						))}
 					</TableBody>
 				</Table>
+			)}
+			{revoking && (
+				<ConfirmDeleteInline
+					title={`Revoke ${revoking.name}?`}
+					description="Anything that signs in with this key stops working at once."
+					label="Revoke"
+					pending={revoke.isPending}
+					onCancel={() => setRevoking(null)}
+					onConfirm={() =>
+						revoke.mutate(revoking.id, {
+							onSuccess: () => setRevoking(null),
+						})
+					}
+				/>
 			)}
 			{keys.data?.length === 0 && (
 				<p className="text-muted-foreground">You have no API keys.</p>

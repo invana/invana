@@ -17,12 +17,18 @@ import {
 import {
 	Badge,
 	Button,
+	ConfirmDelete,
 	Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
 	EmptyState,
 	StatusDot,
 	Table,
@@ -33,7 +39,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
@@ -196,6 +202,7 @@ export function GuardrailsPage() {
 	const rails = useGuardrails(graph);
 	const edit = useGuardrailEdit(graph);
 	const [open, setOpen] = useState<GuardrailInfo | "new" | null>(null);
+	const [deleting, setDeleting] = useState<GuardrailInfo | null>(null);
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
@@ -269,24 +276,30 @@ export function GuardrailsPage() {
 									})}
 								</TableCell>
 
-								<TableCell className="flex gap-1">
-									<Button
-										variant="ghost"
-										size="icon-xs"
-										aria-label={`Edit ${r.name}`}
-										onClick={() => setOpen(r)}
-									>
-										<Pencil />
-									</Button>
-									<Button
-										variant="ghost"
-										size="icon-xs"
-										aria-label={`Delete ${r.name}`}
-										disabled={edit.isPending}
-										onClick={() => edit.mutate({ op: "delete", id: r.id })}
-									>
-										<Trash2 />
-									</Button>
+								<TableCell className="text-right">
+									<DropdownMenu>
+										<DropdownMenuTrigger asChild>
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												aria-label={`Actions for ${r.name}`}
+											>
+												<MoreHorizontal />
+											</Button>
+										</DropdownMenuTrigger>
+										<DropdownMenuContent align="end">
+											<DropdownMenuItem onSelect={() => setOpen(r)}>
+												<Pencil /> Edit
+											</DropdownMenuItem>
+											<DropdownMenuSeparator />
+											<DropdownMenuItem
+												className="text-destructive focus:text-destructive"
+												onSelect={() => setDeleting(r)}
+											>
+												<Trash2 /> Delete
+											</DropdownMenuItem>
+										</DropdownMenuContent>
+									</DropdownMenu>
 								</TableCell>
 							</TableRow>
 						))}
@@ -300,6 +313,30 @@ export function GuardrailsPage() {
 					onClose={() => setOpen(null)}
 				/>
 			)}
+			<ConfirmDelete
+				open={deleting !== null}
+				onOpenChange={(o) => {
+					if (!o) {
+						setDeleting(null);
+						edit.reset();
+					}
+				}}
+				title={`Delete guardrail ${deleting?.name ?? ""}?`}
+				description={
+					deleting
+						? `${deleting.target} stops being ${deleting.rule === "never_leaves" ? "kept in the Graph" : "masked"} in every World.`
+						: undefined
+				}
+				pending={edit.isPending}
+				error={edit.error ? problemMessage(edit.error) : undefined}
+				onConfirm={() => {
+					if (deleting)
+						edit.mutate(
+							{ op: "delete", id: deleting.id },
+							{ onSuccess: () => setDeleting(null) },
+						);
+				}}
+			/>
 		</div>
 	);
 }

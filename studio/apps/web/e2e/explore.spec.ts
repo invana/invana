@@ -152,7 +152,7 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 
 	await page.getByRole("button", { name: "Delete board" }).click();
 	const dialog = page.getByRole("alertdialog");
-	await expect(dialog).toContainText(`Delete “${drawn?.type}”?`);
+	await expect(dialog).toContainText(`Delete board “${drawn?.type}”?`);
 	await dialog.getByRole("button", { name: "Delete board" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore(\\?|$)`));

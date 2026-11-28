@@ -37,6 +37,10 @@ test("a user renames themselves and creates then revokes an API key from Profile
 	await settings.getByRole("button", { name: "Create a key" }).click();
 	await expect(settings.getByText("won't be shown again")).toBeVisible();
 	await settings.getByRole("button", { name: "Revoke profile-spec" }).click();
+	await settings
+		.getByRole("region", { name: "Revoke profile-spec?" })
+		.getByRole("button", { name: "Revoke", exact: true })
+		.click();
 	await expect(
 		settings.getByRole("button", { name: "Revoke profile-spec" }),
 	).toBeHidden();
