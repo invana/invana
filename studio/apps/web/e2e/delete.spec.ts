@@ -9,7 +9,9 @@ import { signIn } from "./users";
 
 const RUN = Date.now();
 const MODEL = `zzdel${RUN}`;
-const WORLD = `e2e-del-world-${RUN}`;
+const WORLD = "e2e-delete";
+const AIR = "AirRoutes";
+const worldUrl = `/g/${E2E_GRAPH}/model/worlds/${WORLD}`;
 test.use({ actionTimeout: 10_000 });
 
 const OWL = `@prefix : <https://example.org/zzdel#> .
@@ -21,11 +23,29 @@ const OWL = `@prefix : <https://example.org/zzdel#> .
 :serial a owl:DatatypeProperty ; rdfs:domain :Widget ; rdfs:range xsd:string .
 `;
 
-test("a model blocked by a World is let go and then deleted", async ({
+test("a model blocked by a World is let go and then deleted, and the World stays", async ({
 	page,
 }) => {
 	test.setTimeout(120_000);
 	await signIn(page, E2E_USER);
+
+	// The kept World, made once and used as it is after.
+	await page.goto(worldUrl);
+	const editor = page.getByRole("button", { name: "Edit World" });
+	if (
+		!(await editor.waitFor({ timeout: 10_000 }).then(
+			() => true,
+			() => false,
+		))
+	) {
+		await page.goto(`/g/${E2E_GRAPH}/model/worlds/default`);
+		await page.getByRole("button", { name: "New World" }).click();
+		const made = page.getByRole("dialog");
+		await made.getByLabel("Name").fill(WORLD);
+		await made.getByLabel(AIR, { exact: true }).check();
+		await made.getByRole("button", { name: "Create World" }).click();
+		await expect(page).toHaveURL(new RegExp(`/model/worlds/${WORLD}$`));
+	}
 
 	// A throwaway model with a published version.
 	await page.goto(`/g/${E2E_GRAPH}/model`);
@@ -48,14 +68,16 @@ test("a model blocked by a World is let go and then deleted", async ({
 	await expect(publish).toHaveCount(0);
 	const modelUrl = page.url();
 
-	// A World that sees only it.
-	await page.goto(`/g/${E2E_GRAPH}/model/worlds/default`);
-	await page.getByRole("button", { name: "New World" }).click();
-	const world = page.getByRole("dialog");
-	await world.getByLabel("Name").fill(WORLD);
-	await world.getByLabel(MODEL, { exact: true }).check();
-	await world.getByRole("button", { name: "Create World" }).click();
-	await expect(page).toHaveURL(new RegExp(`/model/worlds/${WORLD}$`));
+	// Add the model to the kept World.
+	await page.goto(worldUrl);
+	await page.getByRole("button", { name: "Edit World" }).click();
+	const add = page.getByRole("dialog");
+	await add.getByLabel(MODEL, { exact: true }).check();
+	await add.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(
+		page.getByRole("region", { name: `World ${WORLD}` }),
+	).toContainText(MODEL);
 
 	// The World blocks the delete.
 	await page.goto(modelUrl);
@@ -69,13 +91,16 @@ test("a model blocked by a World is let go and then deleted", async ({
 		blocked.getByRole("button", { name: "Delete", exact: true }),
 	).toBeDisabled();
 
-	// Let it go: the link lands on the World, which is then deleted.
+	// Let it go: the link lands on the World, which then stops seeing the model.
 	await blocked
 		.getByRole("button", { name: `Remove ${MODEL} from it` })
 		.click();
 	await expect(page).toHaveURL(new RegExp(`/model/worlds/${WORLD}$`));
-	await page.getByRole("button", { name: "Delete World" }).click();
-	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
+	await page.getByRole("button", { name: "Edit World" }).click();
+	const drop = page.getByRole("dialog");
+	await drop.getByLabel(MODEL, { exact: true }).uncheck();
+	await drop.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 
 	// Nothing blocks it now; the name confirms it.
 	await page.goto(modelUrl);
@@ -90,4 +115,11 @@ test("a model blocked by a World is let go and then deleted", async ({
 	await remove.click();
 	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
 	await expect(page.getByRole("link", { name: MODEL })).toHaveCount(0);
+
+	// The kept World is untouched: it still sees AirRoutes.
+	await page.goto(worldUrl);
+	await page.getByRole("button", { name: "Edit World" }).click();
+	const kept = page.getByRole("dialog");
+	await expect(kept.getByLabel(AIR, { exact: true })).toBeChecked();
+	await kept.getByRole("button", { name: "Cancel" }).click();
 });
