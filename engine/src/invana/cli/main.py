@@ -8,6 +8,7 @@ them together.
 import typer
 
 from invana import __version__
+from invana.backend import models  # noqa: F401 - the whole schema, so a foreign key finds its table
 from invana.cli.commands.loads import loads
 from invana.cli.commands.migrate import migrate
 from invana.cli.commands.records import records
