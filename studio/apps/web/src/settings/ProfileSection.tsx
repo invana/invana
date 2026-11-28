@@ -11,11 +11,12 @@
  */
 
 import {
-	Field,
-	FieldDescription,
-	FieldLabel,
-	Input,
-	PasswordInput,
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
 } from "@invana/forms";
 import {
 	Badge,
@@ -29,7 +30,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { type FormEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { ago } from "@/app/ago";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
@@ -68,43 +69,89 @@ function Block({
 function Identity() {
 	const { user } = useAuth();
 	const update = useUpdateProfile();
-	const [name, setName] = useState(user?.display_name ?? "");
-	const [username, setUsername] = useState(user?.username ?? "");
-	const [email, setEmail] = useState(user?.email ?? "");
-	const [password, setPassword] = useState("");
 	const [asking, setAsking] = useState(false);
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			identity: {
+				displayName: user?.display_name ?? "",
+				username: user?.username ?? "",
+				email: user?.email ?? "",
+				password: "",
+			},
+		},
+	});
+	const { displayName, username, email, password } = form.watch(
+		"identity",
+	) as Record<"displayName" | "username" | "email" | "password", string>;
+	// A new username is asked about again: the confirmation belongs to the name it was shown for.
+	useEffect(() => {
+		if (username !== undefined) setAsking(false);
+	}, [username]);
 	if (!user) return null;
 	const nextUsername = username.trim().toLowerCase();
 	const nextEmail = email.trim().toLowerCase();
-	const nameChanged = name.trim() !== user.display_name;
+	const nameChanged = displayName.trim() !== user.display_name;
 	const usernameChanged = nextUsername !== user.username;
 	const emailChanged = nextEmail !== user.email;
 	const needsPassword = usernameChanged || emailChanged;
 	const ready =
-		name.trim() !== "" &&
+		displayName.trim() !== "" &&
 		nextUsername !== "" &&
 		nextEmail !== "" &&
 		(nameChanged || needsPassword) &&
 		(!needsPassword || password !== "");
+	const fields: FieldConfig[] = [
+		{
+			name: "displayName",
+			type: "text",
+			label: "Display name",
+			description: "Shown to others and in the access record.",
+			rules: { maxLength: { value: 80, message: "At most 80 characters." } },
+		},
+		{
+			name: "username",
+			type: "text",
+			label: "Username",
+			description: "You sign in with it. One change every 30 days.",
+			autoComplete: "username",
+		},
+		{
+			name: "email",
+			type: "text",
+			label: "Email",
+			description: "Invana sends no mail to it.",
+			autoComplete: "email",
+		},
+		...(needsPassword
+			? ([
+					{
+						name: "password",
+						type: "password",
+						label: "Current password",
+						description: "Needed to change your username or email.",
+						autoComplete: "current-password",
+					},
+				] satisfies FieldConfig[])
+			: []),
+	];
 	const send = () =>
 		update.mutate(
 			{
-				...(nameChanged && { display_name: name.trim() }),
+				...(nameChanged && { display_name: displayName.trim() }),
 				...(usernameChanged && { username: nextUsername }),
 				...(emailChanged && { email: nextEmail }),
 				...(needsPassword && { current_password: password }),
 			},
 			{
-				onSuccess: () => setPassword(""),
+				onSuccess: () => form.setValue("identity.password", ""),
 				onSettled: () => setAsking(false),
 			},
 		);
-	const save = (event: FormEvent) => {
-		event.preventDefault();
+	const save = form.handleSubmit(() => {
 		if (!ready) return;
 		if (usernameChanged && !asking) setAsking(true);
 		else send();
-	};
+	});
 	return (
 		<Block title="Identity">
 			<div className="flex items-center gap-4 border p-4">
@@ -121,174 +168,129 @@ function Identity() {
 					</span>
 				</div>
 			</div>
-			<form onSubmit={save} className="flex flex-col gap-3">
-				<div className="grid grid-cols-3 gap-3">
-					<Field>
-						<FieldLabel htmlFor="display-name">Display name</FieldLabel>
-						<Input
-							id="display-name"
-							value={name}
-							maxLength={80}
-							onChange={(e) => setName(e.target.value)}
+			<Form {...form}>
+				<form onSubmit={save}>
+					<FieldGroup>
+						<FormField.ObjectField
+							control={form.control}
+							name="identity"
+							fields={fields}
+							labelPosition="top"
+							columns={3}
 						/>
-						<FieldDescription>
-							Shown to others and in the access record.
-						</FieldDescription>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="username">Username</FieldLabel>
-						<Input
-							id="username"
-							value={username}
-							autoComplete="username"
-							onChange={(e) => {
-								setUsername(e.target.value);
-								setAsking(false);
-							}}
-						/>
-						<FieldDescription>
-							You sign in with it. One change every 30 days.
-						</FieldDescription>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="email">Email</FieldLabel>
-						<Input
-							id="email"
-							type="email"
-							value={email}
-							autoComplete="email"
-							onChange={(e) => setEmail(e.target.value)}
-						/>
-						<FieldDescription>Invana sends no mail to it.</FieldDescription>
-					</Field>
-				</div>
-				{needsPassword && (
-					<Field className="max-w-xs">
-						<FieldLabel htmlFor="identity-password">
-							Current password
-						</FieldLabel>
-						<PasswordInput
-							id="identity-password"
-							autoComplete="current-password"
-							value={password}
-							onChange={(e) => setPassword(e.target.value)}
-						/>
-						<FieldDescription>
-							Needed to change your username or email.
-						</FieldDescription>
-					</Field>
-				)}
-				{asking && (
-					<div role="status" className="flex flex-col gap-1 border p-3">
-						<strong>Change your username to {nextUsername}?</strong>
-						<span className="text-muted-foreground">
-							{user.username} stays reserved for you: nobody else can take it,
-							and it still signs you in. Past entries in the access record keep
-							the name they were written with. You can change it again after 30
-							days.
-						</span>
-					</div>
-				)}
-				<div className="flex items-center justify-end gap-2">
-					{asking && (
-						<Button
-							type="button"
-							variant="ghost"
-							onClick={() => setAsking(false)}
-						>
-							Cancel
-						</Button>
-					)}
-					<Button type="submit" disabled={!ready || update.isPending}>
-						{asking ? "Change username" : "Save"}
-					</Button>
-				</div>
-				{update.error && (
-					<ErrorAlert error={update.error} title="Your profile didn't save" />
-				)}
-			</form>
+						{asking && (
+							<div role="status" className="flex flex-col gap-1 border p-3">
+								<strong>Change your username to {nextUsername}?</strong>
+								<span className="text-muted-foreground">
+									{user.username} stays reserved for you: nobody else can take
+									it, and it still signs you in. Past entries in the access
+									record keep the name they were written with. You can change it
+									again after 30 days.
+								</span>
+							</div>
+						)}
+						<div className="flex items-center justify-end gap-2">
+							{asking && (
+								<Button
+									type="button"
+									variant="ghost"
+									onClick={() => setAsking(false)}
+								>
+									Cancel
+								</Button>
+							)}
+							<Button type="submit" disabled={!ready || update.isPending}>
+								{asking ? "Change username" : "Save"}
+							</Button>
+						</div>
+						{update.error && (
+							<ErrorAlert
+								error={update.error}
+								title="Your profile didn't save"
+							/>
+						)}
+					</FieldGroup>
+				</form>
+			</Form>
 		</Block>
 	);
 }
 
 export function Password() {
 	const change = useChangePassword();
-	const [current, setCurrent] = useState("");
-	const [next, setNext] = useState("");
-	const [confirm, setConfirm] = useState("");
-	const mismatch = confirm !== "" && confirm !== next;
+	const form = useForm<FieldValues>({
+		mode: "onChange",
+		defaultValues: { password: { current: "", next: "", confirm: "" } },
+	});
+	const { current, next, confirm } = form.watch("password") as Record<
+		"current" | "next" | "confirm",
+		string
+	>;
 	const ready =
 		current !== "" && next.length >= MIN_PASSWORD && next === confirm;
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
+	const fields: FieldConfig[] = [
+		{
+			name: "current",
+			type: "password",
+			label: "Current password",
+			autoComplete: "current-password",
+		},
+		{
+			name: "next",
+			type: "password",
+			label: "New password",
+			placeholder: `At least ${MIN_PASSWORD} characters`,
+			autoComplete: "new-password",
+		},
+		{
+			name: "confirm",
+			type: "password",
+			label: "Confirm",
+			autoComplete: "new-password",
+			rules: { validate: (v) => v === next || "The two don't match." },
+		},
+	];
+	const submit = form.handleSubmit(() =>
 		change.mutate(
 			{ current_password: current, new_password: next },
-			{
-				onSuccess: () => {
-					setCurrent("");
-					setNext("");
-					setConfirm("");
-				},
-			},
-		);
-	};
+			{ onSuccess: () => form.reset() },
+		),
+	);
 	return (
 		<Block
 			title="Password"
 			description="Changing it signs you out of every other session. Your API keys keep working."
 		>
-			<form onSubmit={submit} className="flex flex-col gap-3">
-				<div className="grid grid-cols-3 gap-3">
-					<Field>
-						<FieldLabel htmlFor="current-password">Current password</FieldLabel>
-						<PasswordInput
-							id="current-password"
-							autoComplete="current-password"
-							value={current}
-							onChange={(e) => setCurrent(e.target.value)}
+			<Form {...form}>
+				<form onSubmit={submit}>
+					<FieldGroup>
+						<FormField.ObjectField
+							control={form.control}
+							name="password"
+							fields={fields}
+							labelPosition="top"
+							columns={3}
 						/>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="new-password">New password</FieldLabel>
-						<PasswordInput
-							id="new-password"
-							autoComplete="new-password"
-							placeholder={`At least ${MIN_PASSWORD} characters`}
-							value={next}
-							onChange={(e) => setNext(e.target.value)}
-						/>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="confirm-password">Confirm</FieldLabel>
-						<PasswordInput
-							id="confirm-password"
-							autoComplete="new-password"
-							value={confirm}
-							onChange={(e) => setConfirm(e.target.value)}
-						/>
-						{mismatch && (
-							<FieldDescription>The two don't match.</FieldDescription>
+						<div className="flex items-center justify-end gap-3">
+							{change.isSuccess && (
+								<span role="status" className="text-muted-foreground">
+									Password changed.
+								</span>
+							)}
+							<Button
+								type="submit"
+								variant="outline"
+								disabled={!ready || change.isPending}
+							>
+								Change password
+							</Button>
+						</div>
+						{change.error && (
+							<ErrorAlert error={change.error} title="Password didn't change" />
 						)}
-					</Field>
-				</div>
-				<div className="flex items-center justify-end gap-3">
-					{change.isSuccess && (
-						<span role="status" className="text-muted-foreground">
-							Password changed.
-						</span>
-					)}
-					<Button
-						type="submit"
-						variant="outline"
-						disabled={!ready || change.isPending}
-					>
-						Change password
-					</Button>
-				</div>
-				{change.error && (
-					<ErrorAlert error={change.error} title="Password didn't change" />
-				)}
-			</form>
+					</FieldGroup>
+				</form>
+			</Form>
 		</Block>
 	);
 }
@@ -297,35 +299,48 @@ function ApiKeys() {
 	const keys = useApiKeys();
 	const create = useCreateApiKey();
 	const revoke = useRevokeApiKey();
-	const [name, setName] = useState("");
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		create.mutate(name.trim(), { onSuccess: () => setName("") });
-	};
+	const form = useForm<FieldValues>({
+		defaultValues: { key: { name: "" } },
+	});
+	const name = (form.watch("key.name") as string) ?? "";
+	const submit = form.handleSubmit(() =>
+		create.mutate(name.trim(), { onSuccess: () => form.reset() }),
+	);
 	return (
 		<Block
 			title="API keys"
 			description="Your keys call Invana as you. A key shows once, when you create it."
 		>
-			<form onSubmit={submit} className="flex items-end gap-2">
-				<Field className="grow">
-					<FieldLabel htmlFor="key-name">Key name</FieldLabel>
-					<Input
-						id="key-name"
-						value={name}
-						maxLength={64}
-						placeholder="notebook"
-						onChange={(e) => setName(e.target.value)}
-					/>
-				</Field>
-				<Button
-					type="submit"
-					variant="outline"
-					disabled={!name.trim() || create.isPending}
-				>
-					Create a key
-				</Button>
-			</form>
+			<Form {...form}>
+				<form onSubmit={submit}>
+					<FieldGroup>
+						<FormField.ObjectField
+							control={form.control}
+							name="key"
+							fields={[
+								{
+									name: "name",
+									type: "text",
+									label: "Key name",
+									placeholder: "notebook",
+									rules: {
+										maxLength: { value: 64, message: "At most 64 characters." },
+									},
+								},
+							]}
+							labelPosition="top"
+							columns={1}
+						/>
+						<Button
+							type="submit"
+							variant="outline"
+							disabled={!name.trim() || create.isPending}
+						>
+							Create a key
+						</Button>
+					</FieldGroup>
+				</form>
+			</Form>
 			{create.data && (
 				<div role="status" className="flex flex-col gap-1 border p-3">
 					<span>Copy {create.data.name} now. It won't be shown again.</span>
@@ -452,7 +467,10 @@ function DangerZone() {
 	const deactivate = useDeactivate();
 	const lastAdmin = useProfile().data?.last_admin ?? false;
 	const [asking, setAsking] = useState(false);
-	const [typed, setTyped] = useState("");
+	const form = useForm<FieldValues>({
+		defaultValues: { deactivate: { confirm: "" } },
+	});
+	const typed = (form.watch("deactivate.confirm") as string) ?? "";
 	if (!user) return null;
 	const confirm = () =>
 		deactivate.mutate(user.username, { onSuccess: () => void signOut() });
@@ -501,17 +519,22 @@ function DangerZone() {
 								reactivate you.
 							</li>
 						</ul>
-						<Field>
-							<FieldLabel htmlFor="confirm-username">
-								Type {user.username} to confirm
-							</FieldLabel>
-							<Input
-								id="confirm-username"
-								value={typed}
-								autoComplete="off"
-								onChange={(e) => setTyped(e.target.value)}
+						<Form {...form}>
+							<FormField.ObjectField
+								control={form.control}
+								name="deactivate"
+								fields={[
+									{
+										name: "confirm",
+										type: "text",
+										label: `Type ${user.username} to confirm`,
+										autoComplete: "off",
+									},
+								]}
+								labelPosition="top"
+								columns={1}
 							/>
-						</Field>
+						</Form>
 						{deactivate.error && (
 							<ErrorAlert
 								error={deactivate.error}
@@ -523,7 +546,7 @@ function DangerZone() {
 								variant="ghost"
 								onClick={() => {
 									setAsking(false);
-									setTyped("");
+									form.reset();
 									deactivate.reset();
 								}}
 							>

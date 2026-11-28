@@ -1,6 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
 import { ensureUser, signIn } from "./users";
+
+/** The Current password a username or email change asks for; the Password section has its own, with no help text. */
+const identityPassword = (settings: Locator) =>
+	settings.getByRole("textbox", {
+		name: "Current password",
+		description: "Needed to change your username or email.",
+	});
 
 test("a user renames themselves and creates then revokes an API key from Profile", async ({
 	page,
@@ -50,13 +57,13 @@ test("a user changes their email with the current password, and a wrong one is r
 
 	const email = settings.getByLabel("Email", { exact: true });
 	await email.fill(`${username}-new@example.com`);
-	await settings.locator("#identity-password").fill("not-the-password");
+	await identityPassword(settings).fill("not-the-password");
 	await settings.getByRole("button", { name: "Save" }).click();
 	await expect(
 		settings.getByText("The current password is wrong."),
 	).toBeVisible();
 
-	await settings.locator("#identity-password").fill(E2E_PASSWORD);
+	await identityPassword(settings).fill(E2E_PASSWORD);
 	await settings.getByRole("button", { name: "Save" }).click();
 	await expect(
 		settings.getByText(`@${username} · ${username}-new@example.com`),
@@ -64,7 +71,7 @@ test("a user changes their email with the current password, and a wrong one is r
 
 	// put it back, so the next run starts the same
 	await email.fill(`${username}@example.com`);
-	await settings.locator("#identity-password").fill(E2E_PASSWORD);
+	await identityPassword(settings).fill(E2E_PASSWORD);
 	await settings.getByRole("button", { name: "Save" }).click();
 	await expect(
 		settings.getByText(`@${username} · ${username}@example.com`),
@@ -81,7 +88,7 @@ test("a new username is shown before it is saved, and can be cancelled", async (
 	const settings = page.getByRole("dialog", { name: "Settings" });
 
 	await settings.getByLabel("Username").fill(`${username}-renamed`);
-	await settings.locator("#identity-password").fill(E2E_PASSWORD);
+	await identityPassword(settings).fill(E2E_PASSWORD);
 	await settings.getByRole("button", { name: "Save" }).click();
 	await expect(
 		settings.getByText(`Change your username to ${username}-renamed?`),

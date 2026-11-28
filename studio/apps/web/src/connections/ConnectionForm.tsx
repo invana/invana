@@ -17,18 +17,11 @@
  */
 
 import {
-	Field,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-	Input,
-	PasswordInput,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-	Switch,
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
 } from "@invana/forms";
 import {
 	BrandMark,
@@ -42,7 +35,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { ExternalLink } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { fieldsOf } from "./fields";
 import {
 	type Connection,
@@ -181,15 +174,68 @@ function Fields({
 	onCancel: () => void;
 }) {
 	const fields = fieldsOf(connector);
-	const [name, setName] = useState(connection?.name ?? "");
-	const [values, setValues] = useState<Record<string, string>>(() =>
-		Object.fromEntries(
-			fields.map((f) => [
-				f.name,
-				f.secret ? "" : String(connection?.config[f.name] ?? f.initial),
-			]),
-		),
+	const initial = (f: (typeof fields)[number]) => {
+		const raw = f.secret ? "" : String(connection?.config[f.name] ?? f.initial);
+		if (f.control === "switch") return raw === "true";
+		if (f.control === "number") return raw === "" ? "" : Number(raw);
+		return raw;
+	};
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			connection: {
+				name: connection?.name ?? "",
+				...Object.fromEntries(fields.map((f) => [f.name, initial(f)])),
+			},
+		},
+	});
+	const held = form.watch("connection") as Record<string, unknown>;
+	const name = String(held.name ?? "");
+	// Every setting is held as text, whatever its control, as the engine's settings model expects.
+	const values: Record<string, string> = Object.fromEntries(
+		fields.map((f) => [f.name, String(held[f.name] ?? "")]),
 	);
+	const fieldConfigs: FieldConfig[] = [
+		{
+			name: "name",
+			type: "text",
+			label: "Name",
+			placeholder: "airways",
+			description: "What this connection is called in Invana.",
+			rules: { required: "A connection needs a name." },
+			colSpan: 2,
+		},
+		...fields.map((f): FieldConfig => {
+			const base = {
+				name: f.name,
+				label: f.title,
+				description: f.description,
+				colSpan: f.name === connector.address_field ? 2 : 1,
+				rules:
+					f.required && !(f.secret && connection)
+						? { required: `${f.title} is required.` }
+						: undefined,
+			};
+			if (f.secret)
+				return {
+					...base,
+					type: "password",
+					placeholder:
+						connection?.has_secrets && f.secret
+							? "Leave empty to keep the saved one"
+							: undefined,
+				};
+			if (f.control === "choice")
+				return {
+					...base,
+					type: "select",
+					options: f.options.map((o) => ({ label: o, value: o })),
+				};
+			if (f.control === "switch")
+				return { ...base, type: "boolean", control: "switch" };
+			if (f.control === "number") return { ...base, type: "number" };
+			return { ...base, type: "text" };
+		}),
+	];
 	const save = useSaveConnection();
 	const check = useCheck();
 	const [pendingId, setPendingId] = useState<string | null>(null);
@@ -203,8 +249,7 @@ function Fields({
 	const blankSecrets = fields.some((f) => f.secret && values[f.name] === "");
 	const oauth = connector.oauth && values.auth !== "key";
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
+	const submit = form.handleSubmit(() => {
 		save.mutate(
 			{
 				id: connection?.id,
@@ -215,7 +260,7 @@ function Fields({
 			},
 			{ onSuccess: (saved) => onSaved(saved.id) },
 		);
-	};
+	});
 	const test = () =>
 		check.mutate(
 			connection && (blankSecrets || oauth)
@@ -223,131 +268,70 @@ function Fields({
 				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
 	const failed = check.data?.ok === false;
-	const span = "@md/field-group:col-span-2"; // Name and the address field
 
 	return (
-		<form className="flex min-w-0 flex-col gap-5" onSubmit={submit}>
-			<p className="text-muted-foreground">
-				Secrets are stored encrypted and never shown again.
-			</p>
-			<FieldGroup className="grid gap-5 @md/field-group:grid-cols-2">
-				<Field className={span}>
-					<FieldLabel htmlFor="connection-name">Name</FieldLabel>
-					<Input
-						id="connection-name"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						placeholder="airways"
-						required
-					/>
-					<FieldDescription>
-						What this connection is called in Invana.
-					</FieldDescription>
-				</Field>
-				{fields.map((field) => {
-					const id = `connection-${field.name}`;
-					const set = (value: string) =>
-						setValues((v) => ({ ...v, [field.name]: value }));
-					const props = {
-						id,
-						value: values[field.name],
-						onChange: (e: { target: { value: string } }) => set(e.target.value),
-						required: field.required && !(field.secret && connection),
-						placeholder:
-							field.secret && connection?.has_secrets
-								? "Leave empty to keep the saved one"
-								: undefined,
-					};
-					return (
-						<Field
-							key={field.name}
-							className={
-								field.name === connector.address_field ? span : undefined
-							}
-						>
-							<FieldLabel htmlFor={id}>{field.title}</FieldLabel>
-							{field.secret ? (
-								<PasswordInput {...props} />
-							) : field.control === "choice" ? (
-								<Select value={values[field.name]} onValueChange={set}>
-									<SelectTrigger id={id}>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{field.options.map((option) => (
-											<SelectItem key={option} value={option}>
-												{option}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							) : field.control === "switch" ? (
-								<Switch
-									id={id}
-									checked={values[field.name] === "true"}
-									onCheckedChange={(on) => set(String(on))}
-								/>
-							) : (
-								<Input
-									{...props}
-									type={field.control === "number" ? "number" : undefined}
-								/>
-							)}
-							{field.description && (
-								<FieldDescription>{field.description}</FieldDescription>
-							)}
-						</Field>
-					);
-				})}
-			</FieldGroup>
-
-			{oauth && (
-				<SignInPanel
-					kind={connector.kind}
-					url={values.url ?? ""}
-					connection={connection}
-					onSignedIn={setPendingId}
-				/>
-			)}
-
-			{(check.isPending || check.data) && (
-				<CheckResult
-					status={
-						check.isPending ? "checking" : check.data?.ok ? "ok" : "failed"
-					}
-					details={
-						check.data?.ok
-							? [
-									check.data.version,
-									check.data.latency_ms != null && ms(check.data.latency_ms),
-								]
-							: undefined
-					}
-					error={check.data?.error}
-				/>
-			)}
-			{(save.error || check.error) && (
-				<p role="alert" className="text-destructive">
-					{problemMessage(save.error ?? check.error)}
+		<Form {...form}>
+			<form className="flex min-w-0 flex-col gap-5" onSubmit={submit}>
+				<p className="text-muted-foreground">
+					Secrets are stored encrypted and never shown again.
 				</p>
-			)}
+				<FormField.ObjectField
+					control={form.control}
+					name="connection"
+					fields={fieldConfigs}
+					labelPosition="top"
+					columns={2}
+					fit="container"
+				/>
 
-			<div className="flex justify-end gap-2">
-				<Button type="button" variant="outline" onClick={onCancel}>
-					Cancel
-				</Button>
-				<Button
-					type="button"
-					variant="secondary"
-					onClick={test}
-					disabled={check.isPending}
-				>
-					{check.isPending ? "Checking…" : "Check"}
-				</Button>
-				<Button type="submit" disabled={save.isPending}>
-					{save.isPending ? "Saving…" : failed ? "Save anyway" : "Save"}
-				</Button>
-			</div>
-		</form>
+				{oauth && (
+					<SignInPanel
+						kind={connector.kind}
+						url={values.url ?? ""}
+						connection={connection}
+						onSignedIn={setPendingId}
+					/>
+				)}
+
+				{(check.isPending || check.data) && (
+					<CheckResult
+						status={
+							check.isPending ? "checking" : check.data?.ok ? "ok" : "failed"
+						}
+						details={
+							check.data?.ok
+								? [
+										check.data.version,
+										check.data.latency_ms != null && ms(check.data.latency_ms),
+									]
+								: undefined
+						}
+						error={check.data?.error}
+					/>
+				)}
+				{(save.error || check.error) && (
+					<p role="alert" className="text-destructive">
+						{problemMessage(save.error ?? check.error)}
+					</p>
+				)}
+
+				<div className="flex justify-end gap-2">
+					<Button type="button" variant="outline" onClick={onCancel}>
+						Cancel
+					</Button>
+					<Button
+						type="button"
+						variant="secondary"
+						onClick={test}
+						disabled={check.isPending}
+					>
+						{check.isPending ? "Checking…" : "Check"}
+					</Button>
+					<Button type="submit" disabled={save.isPending}>
+						{save.isPending ? "Saving…" : failed ? "Save anyway" : "Save"}
+					</Button>
+				</div>
+			</form>
+		</Form>
 	);
 }
