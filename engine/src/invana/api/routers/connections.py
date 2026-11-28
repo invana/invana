@@ -75,8 +75,10 @@ from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of, used_by
 from invana.backend.connectors.usage import Usage, UsageList, usage_by_connection, usage_summary, window
 from invana.backend.core.db import utcnow
+from invana.backend.core.deleting import DeleteImpact, refuse_blocked
 from invana.backend.core.errors import InvanaError, NotFound, SourceUnavailable, ValidationFailed
 from invana.backend.core.secrets import SecretBox
+from invana.backend.graphs.deleting import connection_impact
 from invana.backend.graphs.graphs import Graph, connection_category
 from invana.backend.ontology.models.store import labels_in_a_model
 
@@ -429,6 +431,13 @@ async def update(
     return _out(connection, _box(request))
 
 
+@router.get("/api/connections/{connection_id}/delete-impact")
+async def delete_impact(connection_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> DeleteImpact:
+    """The Graphs and LLM defaults that stop the connection's delete, and what goes with it; nothing changes."""
+    async with database.session() as session:
+        return await connection_impact(session, await get_connection(session, connection_id, principal.user_id))
+
+
 @router.delete("/api/connections/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(
     connection_id: uuid.UUID,
@@ -438,8 +447,10 @@ async def delete(
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> None:
-    """Delete a connection and close its driver."""
+    """Delete a connection and close its driver; refused while a Graph or an LLM default uses it."""
     async with database.session() as session:
+        found = await get_connection(session, connection_id, principal.user_id)
+        refuse_blocked(await connection_impact(session, found), f"The connection {found.name}")
         connection = await delete_connection(session, connection_id, principal.user_id)
     await _pool(request).drop(connection_id)
     await _record(

@@ -29,8 +29,10 @@ from invana.backend.access.record.recorder import AccessAction, AccessContext, A
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.core.db import utcnow
+from invana.backend.core.deleting import DeleteImpact, refuse_blocked
 from invana.backend.core.errors import InvanaError, NotFound
 from invana.backend.core.logging import get_logger
+from invana.backend.graphs.deleting import model_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
@@ -496,11 +498,23 @@ async def update(
         return await _model_out(session, changed)
 
 
+@router.get("/models/{model}/delete-impact")
+async def model_delete_impact(
+    graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep
+) -> DeleteImpact:
+    """What deleting the model would take and the Worlds that stop it; nothing changes."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await model_impact(session, g, await get_model(session, g, model))
+
+
 @router.delete("/models/{model}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
-    """Delete a model with every version."""
+    """Delete a model with every version, its stitches and loads; refused while a World sees it."""
     async with database.session() as session:
-        await delete_model(session, await get_graph(session, graph, principal.user_id), model)
+        g = await get_graph(session, graph, principal.user_id)
+        refuse_blocked(await model_impact(session, g, await get_model(session, g, model)), f"The model {model}")
+        await delete_model(session, g, model)
 
 
 @router.get("/models/{model}/export")
@@ -963,6 +977,16 @@ async def change_world(
     return out
 
 
+@router.get("/worlds/{world}/delete-impact")
+async def world_delete_impact(
+    graph: str, world: str, principal: CurrentPrincipal, database: DatabaseDep
+) -> DeleteImpact:
+    """The boards that stop the World's delete; nothing changes."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await world_impact(session, await get_world(session, g, world))
+
+
 @router.delete("/worlds/{world}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_world(
     graph: str,
@@ -972,10 +996,12 @@ async def remove_world(
     recorder: RecorderDep,
     context: AccessContextDep,
 ) -> None:
-    """Delete a World."""
+    """Delete a World; refused while a board reads it."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        before = await world_summary(session, g, await get_world(session, g, world))
+        found = await get_world(session, g, world)
+        refuse_blocked(await world_impact(session, found), f"The World {world}")
+        before = await world_summary(session, g, found)
         await delete_world(session, g, world)
     await _record_change(
         recorder,

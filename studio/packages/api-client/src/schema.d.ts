@@ -471,7 +471,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete
-		 * @description Delete a connection and close its driver.
+		 * @description Delete a connection and close its driver; refused while a Graph or an LLM default uses it.
 		 */
 		delete: operations["delete_api_connections__connection_id__delete"];
 		options?: never;
@@ -481,6 +481,26 @@ export interface paths {
 		 * @description Rename a connection or change its settings.
 		 */
 		patch: operations["update_api_connections__connection_id__patch"];
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/delete-impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Delete Impact
+		 * @description The Graphs and LLM defaults that stop the connection's delete, and what goes with it; nothing changes.
+		 */
+		get: operations["delete_impact_api_connections__connection_id__delete_impact_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/connections/{connection_id}/check": {
@@ -881,7 +901,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete
-		 * @description Delete a Graph and its models; the connection stays.
+		 * @description Delete a Graph and everything in it; the connection and the database's own data stay.
 		 */
 		delete: operations["delete_api_graphs__graph__delete"];
 		options?: never;
@@ -891,6 +911,26 @@ export interface paths {
 		 * @description Rename a Graph or change its description.
 		 */
 		patch: operations["update_api_graphs__graph__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/delete-impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Delete Impact
+		 * @description What deleting the Graph would take; nothing changes.
+		 */
+		get: operations["delete_impact_api_graphs__graph__delete_impact_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/models": {
@@ -1013,7 +1053,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete
-		 * @description Delete a model with every version.
+		 * @description Delete a model with every version, its stitches and loads; refused while a World sees it.
 		 */
 		delete: operations["delete_api_graphs__graph__models__model__delete"];
 		options?: never;
@@ -1023,6 +1063,26 @@ export interface paths {
 		 * @description Rename a model or change its description.
 		 */
 		patch: operations["update_api_graphs__graph__models__model__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/delete-impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Model Delete Impact
+		 * @description What deleting the model would take and the Worlds that stop it; nothing changes.
+		 */
+		get: operations["model_delete_impact_api_graphs__graph__models__model__delete_impact_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/models/{model}/export": {
@@ -1505,7 +1565,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Remove World
-		 * @description Delete a World.
+		 * @description Delete a World; refused while a board reads it.
 		 */
 		delete: operations["remove_world_api_graphs__graph__worlds__world__delete"];
 		options?: never;
@@ -1515,6 +1575,26 @@ export interface paths {
 		 * @description Rename a World, or change what it sees, hides or filters.
 		 */
 		patch: operations["change_world_api_graphs__graph__worlds__world__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/worlds/{world}/delete-impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * World Delete Impact
+		 * @description The boards that stop the World's delete; nothing changes.
+		 */
+		get: operations["world_delete_impact_api_graphs__graph__worlds__world__delete_impact_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/api/graphs/{graph}/guardrails": {
@@ -2928,6 +3008,18 @@ export interface components {
 			default: boolean;
 		};
 		/**
+		 * Blocker
+		 * @description A separate thing that uses the one being deleted; it is let go of where it lives.
+		 */
+		Blocker: {
+			/** Kind */
+			kind: string;
+			/** Id */
+			id: string;
+			/** Name */
+			name: string;
+		};
+		/**
 		 * BoardIn
 		 * @description A new board: its title, the World it reads in (the default World when none), and its spec.
 		 */
@@ -3498,6 +3590,32 @@ export interface components {
 			choices: components["schemas"]["DefaultOut"][];
 		};
 		/**
+		 * DeleteImpact
+		 * @description What deleting a thing would take and what stops it; a delete is never undone.
+		 */
+		DeleteImpact: {
+			/**
+			 * Blocked By
+			 * @default []
+			 */
+			blocked_by: components["schemas"]["Blocker"][];
+			/**
+			 * Goes With
+			 * @default []
+			 */
+			goes_with: components["schemas"]["GoesWith"][];
+			/**
+			 * Undoable
+			 * @default false
+			 */
+			undoable: boolean;
+			/**
+			 * Can Delete
+			 * @description Whether nothing blocks the delete.
+			 */
+			readonly can_delete: boolean;
+		};
+		/**
 		 * DraftCheck
 		 * @description Everything a person sees before publishing a draft.
 		 */
@@ -3918,6 +4036,21 @@ export interface components {
 			models: components["schemas"]["ModelOut"][];
 			/** Stitches */
 			stitches: components["schemas"]["StitchOut"][];
+		};
+		/**
+		 * GoesWith
+		 * @description One kind the deleted thing owns, which goes with it.
+		 */
+		GoesWith: {
+			/** Kind */
+			kind: string;
+			/** Count */
+			count: number;
+			/**
+			 * Names
+			 * @default []
+			 */
+			names: string[];
 		};
 		/**
 		 * GraphIn
@@ -8519,6 +8652,37 @@ export interface operations {
 			};
 		};
 	};
+	delete_impact_api_connections__connection_id__delete_impact_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DeleteImpact"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	check_api_connections__connection_id__check_post: {
 		parameters: {
 			query?: never;
@@ -9346,6 +9510,37 @@ export interface operations {
 			};
 		};
 	};
+	delete_impact_api_graphs__graph__delete_impact_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DeleteImpact"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	models_api_graphs__graph__models_get: {
 		parameters: {
 			query?: never;
@@ -9630,6 +9825,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	model_delete_impact_api_graphs__graph__models__model__delete_impact_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DeleteImpact"];
 				};
 			};
 			/** @description Validation Error */
@@ -10669,6 +10896,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["WorldOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	world_delete_impact_api_graphs__graph__worlds__world__delete_impact_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				world: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DeleteImpact"];
 				};
 			};
 			/** @description Validation Error */

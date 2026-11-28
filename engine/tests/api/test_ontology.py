@@ -429,7 +429,7 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
     )
     world = client.get(f"{graph}/worlds/ports-only", headers=owner).json()
     listed = client.get(f"{graph}/worlds", headers=owner).json()
-    client.delete(f"{graph}/models/Hubs", headers=owner)
+    refused = client.delete(f"{graph}/models/Hubs", headers=owner)  # the World still sees it
     after = client.get(f"{graph}/worlds/ports-only", headers=owner).json()
 
     assert created.status_code == 201
@@ -449,7 +449,8 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
         "hidden_stitches": 1,
     }
     assert [w["name"] for w in listed["worlds"]] == ["ports-only"]
-    assert (after["models"], after["hidden"]) == (["Ports"], [])
+    assert (refused.status_code, refused.json()["blocked_by"][0]["name"]) == (409, "ports-only")
+    assert (after["models"], after["hidden"]) == (world["models"], world["hidden"])
 
 
 def test_a_world_that_hides_outside_its_models_or_repeats_a_name_is_refused(

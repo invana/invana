@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.connectors.connections import get_connection
+from invana.backend.core.deleting import DeleteImpact, refuse_blocked
 from invana.backend.graphdata.loads import Load
+from invana.backend.graphs.deleting import graph_impact
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
 from invana.backend.ontology.models.base import Model, ModelVersion, VersionState
 from invana.backend.ontology.models.store import actives, list_models
@@ -141,8 +143,16 @@ async def update(graph: str, body: GraphPatch, principal: CurrentPrincipal, data
         return await graph_out(session, changed)
 
 
+@router.get("/api/graphs/{graph}/delete-impact")
+async def delete_impact(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> DeleteImpact:
+    """What deleting the Graph would take; nothing changes."""
+    async with database.session() as session:
+        return await graph_impact(session, await get_graph(session, graph, principal.user_id))
+
+
 @router.delete("/api/graphs/{graph}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
-    """Delete a Graph and its models; the connection stays."""
+    """Delete a Graph and everything in it; the connection and the database's own data stay."""
     async with database.session() as session:
+        refuse_blocked(await graph_impact(session, await get_graph(session, graph, principal.user_id)), graph)
         await delete_graph(session, graph, principal.user_id)

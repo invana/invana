@@ -1561,7 +1561,7 @@
 			"delete": {
 				"tags": ["connections"],
 				"summary": "Delete",
-				"description": "Delete a connection and close its driver.",
+				"description": "Delete a connection and close its driver; refused while a Graph or an LLM default uses it.",
 				"operationId": "delete_api_connections__connection_id__delete",
 				"security": [
 					{
@@ -1583,6 +1583,53 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/delete-impact": {
+			"get": {
+				"tags": ["connections"],
+				"summary": "Delete Impact",
+				"description": "The Graphs and LLM defaults that stop the connection's delete, and what goes with it; nothing changes.",
+				"operationId": "delete_impact_api_connections__connection_id__delete_impact_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeleteImpact"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -2967,7 +3014,7 @@
 			"delete": {
 				"tags": ["graphs"],
 				"summary": "Delete",
-				"description": "Delete a Graph and its models; the connection stays.",
+				"description": "Delete a Graph and everything in it; the connection and the database's own data stay.",
 				"operationId": "delete_api_graphs__graph__delete",
 				"security": [
 					{
@@ -2988,6 +3035,52 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/delete-impact": {
+			"get": {
+				"tags": ["graphs"],
+				"summary": "Delete Impact",
+				"description": "What deleting the Graph would take; nothing changes.",
+				"operationId": "delete_impact_api_graphs__graph__delete_impact_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeleteImpact"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -3443,7 +3536,7 @@
 			"delete": {
 				"tags": ["ontology"],
 				"summary": "Delete",
-				"description": "Delete a model with every version.",
+				"description": "Delete a model with every version, its stitches and loads; refused while a World sees it.",
 				"operationId": "delete_api_graphs__graph__models__model__delete",
 				"security": [
 					{
@@ -3473,6 +3566,61 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/delete-impact": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Model Delete Impact",
+				"description": "What deleting the model would take and the Worlds that stop it; nothing changes.",
+				"operationId": "model_delete_impact_api_graphs__graph__models__model__delete_impact_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeleteImpact"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -5287,7 +5435,7 @@
 			"delete": {
 				"tags": ["ontology"],
 				"summary": "Remove World",
-				"description": "Delete a World.",
+				"description": "Delete a World; refused while a board reads it.",
 				"operationId": "remove_world_api_graphs__graph__worlds__world__delete",
 				"security": [
 					{
@@ -5317,6 +5465,61 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/worlds/{world}/delete-impact": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "World Delete Impact",
+				"description": "The boards that stop the World's delete; nothing changes.",
+				"operationId": "world_delete_impact_api_graphs__graph__worlds__world__delete_impact_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeleteImpact"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -10460,6 +10663,34 @@
 				"title": "AssistantLlm",
 				"description": "An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run."
 			},
+			"Blocker": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "string"
+							}
+						],
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "id", "name"],
+				"title": "Blocker",
+				"description": "A separate thing that uses the one being deleted; it is let go of where it lives."
+			},
 			"BoardIn": {
 				"properties": {
 					"title": {
@@ -11766,6 +11997,41 @@
 				"title": "DefaultsOut",
 				"description": "Every job's default LLM, and the LLMs in use on every provider to pick from."
 			},
+			"DeleteImpact": {
+				"properties": {
+					"blocked_by": {
+						"items": {
+							"$ref": "#/components/schemas/Blocker"
+						},
+						"type": "array",
+						"title": "Blocked By",
+						"default": []
+					},
+					"goes_with": {
+						"items": {
+							"$ref": "#/components/schemas/GoesWith"
+						},
+						"type": "array",
+						"title": "Goes With",
+						"default": []
+					},
+					"undoable": {
+						"type": "boolean",
+						"title": "Undoable",
+						"default": false
+					},
+					"can_delete": {
+						"type": "boolean",
+						"title": "Can Delete",
+						"description": "Whether nothing blocks the delete.",
+						"readOnly": true
+					}
+				},
+				"type": "object",
+				"required": ["can_delete"],
+				"title": "DeleteImpact",
+				"description": "What deleting a thing would take and what stops it; a delete is never undone."
+			},
 			"DraftCheck": {
 				"properties": {
 					"number": {
@@ -12609,6 +12875,30 @@
 				"required": ["models", "stitches"],
 				"title": "GlobalModelOut",
 				"description": "Every model's active version and the active stitches, for the global model board."
+			},
+			"GoesWith": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"title": "Kind"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					},
+					"names": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Names",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["kind", "count"],
+				"title": "GoesWith",
+				"description": "One kind the deleted thing owns, which goes with it."
 			},
 			"GraphIn": {
 				"properties": {
