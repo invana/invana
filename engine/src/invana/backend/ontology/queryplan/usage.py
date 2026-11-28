@@ -325,6 +325,31 @@ async def model_usage(session: AsyncSession, graph: Graph, model: Model, *, days
     )
 
 
+class ModelRuns(BaseModel):
+    """One model's ``ok`` runs in the window."""
+
+    model: str
+    runs: int
+
+
+class GraphUsage(BaseModel):
+    """Each model's ``ok`` runs over the last ``days``: the Health tree's counts."""
+
+    days: int
+    models: list[ModelRuns]
+
+
+async def graph_usage(session: AsyncSession, graph: Graph, *, days: int = 30) -> GraphUsage:
+    """Each model of the Graph with its ``ok`` runs in the window, a model with none counted as 0."""
+    days, since = window(days)
+    runs = _runs(graph, since, [RunStatus.OK]).subquery()
+    mid = func.unnest(runs.c.model_ids).label("mid")
+    per_model = select(mid).subquery()
+    counted = dict((await session.execute(select(per_model.c.mid, func.count()).group_by(per_model.c.mid))).all())
+    models = await session.scalars(select(Model).where(Model.graph_id == graph.id).order_by(Model.name))
+    return GraphUsage(days=days, models=[ModelRuns(model=m.name, runs=counted.get(m.id, 0)) for m in models])
+
+
 def advice_for(plan: QueryPlan, contents: dict[str, Content], used: Iterable[str] = ()) -> list[Advice]:
     """For each property ``plan`` filters on whose node type declares no key, unique or index on it, and that no
     index in ``used`` (an explain's) already serves: a ``range`` index, or ``text`` when filtered with ``contains``;

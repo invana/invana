@@ -54,6 +54,8 @@ class Section(StrEnum):
     BOARD = "board"
     GLOBAL_MODEL = "global_model"  # Model's index
     DATABASE = "database"
+    USAGE = "usage"  # Health › Usage
+    PERFORMANCE = "performance"  # Health › Performance
     GUARDRAILS = "guardrails"
     MODEL = "model"
     TYPE = "type"

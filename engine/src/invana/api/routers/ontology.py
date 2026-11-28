@@ -77,8 +77,10 @@ from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain
 from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
 from invana.backend.ontology.queryplan.usage import (
     MAX_DAYS,
+    GraphUsage,
     ModelPerformance,
     ModelUsage,
+    graph_usage,
     model_performance,
     model_usage,
 )
@@ -1231,6 +1233,18 @@ async def query_runs(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await query_log(session, g, since=since, shape=shape)
+
+
+@router.get("/usage")
+async def usage_by_model(
+    graph: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = 30,
+) -> GraphUsage:
+    """Each model's queries in the last ``days``: the counts the Health tree shows."""
+    async with database.session() as session:
+        return await graph_usage(session, await get_graph(session, graph, principal.user_id), days=days)
 
 
 @router.get("/models/{model}/usage")
