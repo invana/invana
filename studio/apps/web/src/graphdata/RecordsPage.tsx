@@ -10,10 +10,17 @@
  * `/g/:graph/model/records` with no type opens the first one there is.
  */
 
-import { Checkbox, Input } from "@invana/forms";
+import {
+	Checkbox,
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
+} from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { type ColumnDef, DataTable } from "@invana/tables";
-import { Badge, Button, EmptyState, RichSelect, SearchInput } from "@invana/ui";
+import { Badge, Button, EmptyState, SearchInput } from "@invana/ui";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -129,10 +136,10 @@ export function RecordsPage() {
 	const setQ = (next: string) => setFilters({ q: next });
 	const setWhere = (next: string[]) => setFilters({ where: next });
 	const [page, setPage] = useState<Pick<RecordQuery, "after" | "before">>({});
-	const [adding, setAdding] = useState<{ property: string; value: string }>({
-		property: "",
-		value: "",
+	const form = useForm<FieldValues>({
+		defaultValues: { filter: { property: "", value: "" } },
 	});
+	const adding = form.watch("filter") as { property: string; value: string };
 	const [uploading, setUploading] = useState(false);
 	const [addingRecords, setAddingRecords] = useState(false);
 	const [picked, setPicked] = useState<string[]>([]);
@@ -144,6 +151,27 @@ export function RecordsPage() {
 		...page,
 	});
 	const properties = shape?.properties ?? [];
+	const filterFields: FieldConfig[] = [
+		{
+			name: "property",
+			type: "select",
+			label: "Filter by a property",
+			placeholder: "Filter by a property",
+			hideLabel: true,
+			options: properties.map((p) => ({ label: p.name, value: p.name })),
+		},
+		...(adding.property
+			? ([
+					{
+						name: "value",
+						type: "text",
+						label: `${adding.property} equals`,
+						hideLabel: true,
+						autoFocus: true,
+					},
+				] satisfies FieldConfig[])
+			: []),
+	];
 	const key = properties.find((p) => p.key);
 	const data = records.data;
 	const restart = () => setPage({});
@@ -323,41 +351,32 @@ export function RecordsPage() {
 						</button>
 					</Badge>
 				))}
-				<form
-					className="flex items-center gap-1"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (!adding.property) return;
-						setWhere([...where, `${adding.property}:${adding.value}`]);
-						setAdding({ property: "", value: "" });
-						restart();
-					}}
-				>
-					<RichSelect
-						label="Property"
-						triggerAriaLabel="Filter by a property"
-						placeholder="Filter by a property"
-						value={adding.property}
-						options={properties.map((p) => ({ value: p.name, label: p.name }))}
-						onChange={(v) => setAdding({ ...adding, property: v as string })}
-					/>
-					{adding.property && (
-						<>
-							<Input
-								aria-label={`${adding.property} equals`}
-								className="h-8 w-40"
-								value={adding.value}
-								onChange={(e) =>
-									setAdding({ ...adding, value: e.target.value })
-								}
-								autoFocus
+				<Form {...form}>
+					<form
+						className="flex items-start gap-1"
+						onSubmit={form.handleSubmit(() => {
+							if (!adding.property) return;
+							setWhere([...where, `${adding.property}:${adding.value}`]);
+							form.reset();
+							restart();
+						})}
+					>
+						<div className="w-[26rem]">
+							<FormField.ObjectField
+								control={form.control}
+								name="filter"
+								fields={filterFields}
+								labelPosition="top"
+								columns={2}
 							/>
+						</div>
+						{adding.property && (
 							<Button size="sm" type="submit" variant="ghost">
 								Add
 							</Button>
-						</>
-					)}
-				</form>
+						)}
+					</form>
+				</Form>
 				<span className="grow" />
 				{data && (
 					<span className="text-muted-foreground text-sm">
