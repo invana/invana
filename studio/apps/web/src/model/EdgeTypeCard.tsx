@@ -7,19 +7,17 @@
  */
 
 import {
-	Input,
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
 } from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
@@ -41,19 +39,26 @@ export function EdgeTypeCard({
 	const version = drawnVersion(model);
 	const found = version?.edge_types.find((e) => e.name === edge);
 	const draft = useDraft(graph, model.name);
-	const [name, setName] = useState("");
-	const [type, setType] = useState("");
-	const [source, setSource] = useState("");
-	const [target, setTarget] = useState("");
+	const form = useForm<FieldValues>({
+		defaultValues: { edge: { name: "", type: "", source: "", target: "" } },
+	});
+	const { name, type, source, target } = form.watch("edge") as Record<
+		"name" | "type" | "source" | "target",
+		string
+	>;
 	const [editing, setEditing] = useState<Property | null | undefined>();
 
 	useEffect(() => {
 		if (!found) return;
-		setName(found.name);
-		setType(found.type);
-		setSource(found.source);
-		setTarget(found.target);
-	}, [found]);
+		form.reset({
+			edge: {
+				name: found.name,
+				type: found.type,
+				source: found.source,
+				target: found.target,
+			},
+		});
+	}, [found, form]);
 
 	if (!version || !found) return null;
 	const nodeTypes = version.node_types.map((t) => t.name);
@@ -74,15 +79,14 @@ export function EdgeTypeCard({
 		if (!model.draft) await draft.mutateAsync({ op: "start" });
 		await draft.mutateAsync({ op: "change-edge", key: found.key, body });
 	};
-	const save = (event: FormEvent) => {
-		event.preventDefault();
+	const save = form.handleSubmit(() => {
 		void change({
 			name: name.trim(),
 			type: type.trim() || name.trim(),
 			source,
 			target,
 		}).catch(() => undefined);
-	};
+	});
 	const remove = async () => {
 		if (!model.draft) await draft.mutateAsync({ op: "start" });
 		await draft.mutateAsync({ op: "remove-edge", key: found.key });
@@ -102,28 +106,13 @@ export function EdgeTypeCard({
 			.catch(() => undefined);
 	};
 
-	const end = (
-		id: string,
-		label: string,
-		value: string,
-		onChange: (v: string) => void,
-	) => (
-		<div className="grid gap-1.5">
-			<Label htmlFor={id}>{label}</Label>
-			<Select value={value} onValueChange={onChange}>
-				<SelectTrigger id={id}>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					{nodeTypes.map((t) => (
-						<SelectItem key={t} value={t}>
-							{t}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-		</div>
-	);
+	const ends = nodeTypes.map((t) => ({ label: t, value: t }));
+	const fields: FieldConfig[] = [
+		{ name: "name", type: "text", label: "Name" },
+		{ name: "type", type: "text", label: "Type in DB" },
+		{ name: "source", type: "select", label: "From", options: ends },
+		{ name: "target", type: "select", label: "To", options: ends },
+	];
 
 	return (
 		<Card
@@ -158,122 +147,111 @@ export function EdgeTypeCard({
 					<X />
 				</Button>
 			</div>
-			<form
-				onSubmit={save}
-				aria-label={`Edit edge type ${found.name}`}
-				className="flex flex-col gap-3 p-3 text-sm"
-			>
-				<p className="text-muted-foreground">
-					{model.draft
-						? `In the ${model.name} v${model.draft} draft. Nothing changes until it is published.`
-						: `v${model.active} is active; saving starts a draft.`}
-				</p>
-				<div className="grid grid-cols-2 gap-2.5">
-					<div className="grid gap-1.5">
-						<Label htmlFor="edge-card-name">Name</Label>
-						<Input
-							id="edge-card-name"
-							value={name}
-							onChange={(e) => setName(e.target.value)}
-						/>
-					</div>
-					<div className="grid gap-1.5">
-						<Label htmlFor="edge-card-type">Type in DB</Label>
-						<Input
-							id="edge-card-type"
-							className="font-mono"
-							value={type}
-							onChange={(e) => setType(e.target.value)}
-						/>
-					</div>
-					{end("edge-card-source", "From", source, setSource)}
-					{end("edge-card-target", "To", target, setTarget)}
-				</div>
-				<section className="flex flex-col gap-1.5">
-					<div className="flex items-center">
-						<h3 className="flex-1 font-semibold text-muted-foreground text-xs tracking-wide">
-							PROPERTIES · {found.properties.length}
-						</h3>
+			<Form {...form}>
+				<form
+					onSubmit={save}
+					aria-label={`Edit edge type ${found.name}`}
+					className="flex flex-col gap-3 p-3 text-sm"
+				>
+					<p className="text-muted-foreground">
+						{model.draft
+							? `In the ${model.name} v${model.draft} draft. Nothing changes until it is published.`
+							: `v${model.active} is active; saving starts a draft.`}
+					</p>
+					<FormField.ObjectField
+						control={form.control}
+						name="edge"
+						fields={fields}
+						labelPosition="top"
+						size="sm"
+						columns={2}
+					/>
+					<section className="flex flex-col gap-1.5">
+						<div className="flex items-center">
+							<h3 className="flex-1 font-semibold text-muted-foreground text-xs tracking-wide">
+								PROPERTIES · {found.properties.length}
+							</h3>
 
+							<Button
+								type="button"
+								variant="ghost"
+								size="xs"
+								onClick={() => setEditing(null)}
+							>
+								<Plus /> Add property
+							</Button>
+						</div>
+						{found.properties.length === 0 && (
+							<p className="text-muted-foreground">None yet.</p>
+						)}
+						<ul className="flex flex-col">
+							{found.properties.map((p) => (
+								<li
+									key={p.name}
+									className="flex h-control items-center gap-2 border-b last:border-b-0"
+								>
+									<span className="font-semibold">{p.name}</span>
+									<Badge variant="outline">{p.range ?? "string"}</Badge>
+									<span className="flex-1 truncate text-muted-foreground">
+										{describe.flags(p)}
+									</span>
+
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										aria-label={`Edit ${p.name}`}
+										onClick={() => setEditing(p)}
+									>
+										<Pencil />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										aria-label={`Remove ${p.name}`}
+										onClick={() =>
+											void change({
+												properties: found.properties.filter(
+													(x) => x.name !== p.name,
+												),
+											}).catch(() => undefined)
+										}
+									>
+										<Trash2 />
+									</Button>
+								</li>
+							))}
+						</ul>
+					</section>
+					{draft.isError && editing === undefined && (
+						<p role="alert" className="text-destructive">
+							{problemMessage(draft.error)}
+						</p>
+					)}
+
+					<div className="flex gap-2">
 						<Button
 							type="button"
 							variant="ghost"
-							size="xs"
-							onClick={() => setEditing(null)}
+							size="sm"
+							className="text-destructive"
+							disabled={draft.isPending}
+							onClick={() => void remove().catch(() => undefined)}
 						>
-							<Plus /> Add property
+							<Trash2 /> Delete from the draft
+						</Button>
+						<span className="flex-1" />
+						<Button
+							type="submit"
+							size="sm"
+							disabled={!changed || !name.trim() || draft.isPending}
+						>
+							Save to draft
 						</Button>
 					</div>
-					{found.properties.length === 0 && (
-						<p className="text-muted-foreground">None yet.</p>
-					)}
-					<ul className="flex flex-col">
-						{found.properties.map((p) => (
-							<li
-								key={p.name}
-								className="flex h-control items-center gap-2 border-b last:border-b-0"
-							>
-								<span className="font-semibold">{p.name}</span>
-								<Badge variant="outline">{p.range ?? "string"}</Badge>
-								<span className="flex-1 truncate text-muted-foreground">
-									{describe.flags(p)}
-								</span>
-
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-xs"
-									aria-label={`Edit ${p.name}`}
-									onClick={() => setEditing(p)}
-								>
-									<Pencil />
-								</Button>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-xs"
-									aria-label={`Remove ${p.name}`}
-									onClick={() =>
-										void change({
-											properties: found.properties.filter(
-												(x) => x.name !== p.name,
-											),
-										}).catch(() => undefined)
-									}
-								>
-									<Trash2 />
-								</Button>
-							</li>
-						))}
-					</ul>
-				</section>
-				{draft.isError && editing === undefined && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(draft.error)}
-					</p>
-				)}
-
-				<div className="flex gap-2">
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						className="text-destructive"
-						disabled={draft.isPending}
-						onClick={() => void remove().catch(() => undefined)}
-					>
-						<Trash2 /> Delete from the draft
-					</Button>
-					<span className="flex-1" />
-					<Button
-						type="submit"
-						size="sm"
-						disabled={!changed || !name.trim() || draft.isPending}
-					>
-						Save to draft
-					</Button>
-				</div>
-			</form>
+				</form>
+			</Form>
 			<PropertyDialog
 				owner={found.name}
 				initial={editing ?? null}

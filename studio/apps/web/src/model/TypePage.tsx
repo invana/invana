@@ -6,7 +6,13 @@
  * publishing.
  */
 
-import { Input, Label } from "@invana/forms";
+import {
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
+} from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
@@ -26,7 +32,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -53,55 +59,62 @@ function RenameDialog({
 	label: string;
 	onSave: (name: string, label: string) => void;
 }) {
-	const [n, setN] = useState(name);
-	const [l, setL] = useState(label);
+	const form = useForm<FieldValues>({
+		defaultValues: { rename: { name, label } },
+	});
+	const n = (form.watch("rename.name") as string) ?? "";
+	// Each opening starts from the type's current name and label.
 	useEffect(() => {
-		if (open) {
-			setN(name);
-			setL(label);
-		}
-	}, [open, name, label]);
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		onSave(n.trim(), l.trim());
-	};
+		if (open) form.reset({ rename: { name, label } });
+	}, [open, name, label, form]);
+	const submit = form.handleSubmit((values) =>
+		onSave(values.rename.name.trim(), values.rename.label.trim()),
+	);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent>
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>Rename {name}</DialogTitle>
-					</DialogHeader>
-					<div className="grid gap-1.5">
-						<Label htmlFor="type-name">Name</Label>
-						<Input
-							id="type-name"
-							value={n}
-							onChange={(e) => setN(e.target.value)}
-							autoFocus
-						/>
-					</div>
-					<div className="grid gap-1.5">
-						<Label htmlFor="type-label">Label in DB</Label>
-						<Input
-							id="type-label"
-							value={l}
-							onChange={(e) => setL(e.target.value)}
-						/>
-					</div>
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" disabled={!n.trim()}>
-							Save to draft
-						</Button>
-					</DialogFooter>
-				</form>
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>Rename {name}</DialogTitle>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="rename"
+								fields={[
+									{
+										name: "name",
+										type: "text",
+										label: "Name",
+										autoFocus: true,
+										colSpan: 2,
+									},
+									{
+										name: "label",
+										type: "text",
+										label: "Label in DB",
+										colSpan: 2,
+									},
+								]}
+								labelPosition="top"
+								columns={2}
+							/>
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onOpenChange(false)}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={!n.trim()}>
+									Save to draft
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);

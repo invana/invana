@@ -4,14 +4,12 @@
  * property a World's window or box reads is the World's choice, not the model's.
  */
 import {
-	Input,
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-	Switch,
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
 } from "@invana/forms";
 import {
 	Button,
@@ -22,7 +20,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@invana/ui";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { newProperty, type Property } from "./queries";
 
 const RANGES = [
@@ -44,6 +42,32 @@ const FLAGS = [
 	["multivalued", "Many values"],
 ] as const;
 
+/** What the form holds for a property: its editable parts, the enum's values as one line of text. */
+interface PropertyForm {
+	name: string;
+	property: string;
+	range: string;
+	index: string;
+	values: string;
+	key: boolean;
+	required: boolean;
+	unique: boolean;
+	multivalued: boolean;
+}
+
+const toForm = (p: Property): PropertyForm => ({
+	name: p.name,
+	property: p.property ?? "",
+	range: p.range ?? "string",
+	index: p.index ?? "none",
+	values: (p.values ?? []).join(", "),
+	key: Boolean(p.key),
+	required: Boolean(p.required),
+	unique: Boolean(p.unique),
+	multivalued: Boolean(p.multivalued),
+});
+const blank = () => toForm(newProperty({ name: "" }));
+
 export function PropertyDialog({
 	owner,
 	initial,
@@ -62,151 +86,121 @@ export function PropertyDialog({
 	pending: boolean;
 	error: string | null;
 }) {
-	const [p, setP] = useState<Property>(newProperty({ name: "" }));
-	const [values, setValues] = useState("");
+	const form = useForm<FieldValues>({
+		defaultValues: { property: blank() },
+	});
+	const p = form.watch("property") as PropertyForm;
 
+	// Each opening starts from the property being edited, or a blank one.
 	useEffect(() => {
-		if (!open) return;
-		setP(initial ?? newProperty({ name: "" }));
-		setValues((initial?.values ?? []).join(", "));
-	}, [open, initial]);
+		if (open) form.reset({ property: initial ? toForm(initial) : blank() });
+	}, [open, initial, form]);
 
-	const set = (patch: Partial<Property>) =>
-		setP((now: Property) => ({ ...now, ...patch }));
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		const enumValues = values
+	const options = (values: readonly string[]) =>
+		values.map((v) => ({ label: v, value: v }));
+	const fields: FieldConfig[] = [
+		{ name: "name", type: "text", label: "Name", autoFocus: true },
+		{
+			name: "property",
+			type: "text",
+			label: "Property in DB",
+			placeholder: p.name || "same as name",
+		},
+		{ name: "range", type: "select", label: "Range", options: options(RANGES) },
+		{
+			name: "index",
+			type: "select",
+			label: "Index",
+			options: options(INDEXES),
+		},
+		...(p.range === "enum"
+			? ([
+					{
+						name: "values",
+						type: "text",
+						label: "Values, comma separated",
+						colSpan: 2,
+					},
+				] satisfies FieldConfig[])
+			: []),
+		...FLAGS.map(
+			([flag, label]): FieldConfig => ({
+				name: flag,
+				type: "boolean",
+				control: "switch",
+				label,
+			}),
+		),
+	];
+
+	const submit = form.handleSubmit(() => {
+		const enumValues = p.values
 			.split(",")
 			.map((v) => v.trim())
 			.filter(Boolean);
 		onSave({
-			...p,
+			...(initial ?? newProperty({ name: "" })),
 			name: p.name.trim(),
-			property: p.property?.trim() || null,
+			property: p.property.trim() || null,
+			range: p.range as Property["range"],
+			index: p.index as Property["index"],
+			key: p.key,
+			required: p.required,
+			unique: p.unique,
+			multivalued: p.multivalued,
 			values: p.range === "enum" ? enumValues : [],
 		});
-	};
+	});
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-lg">
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>
-							{initial
-								? `Edit property · ${owner}.${initial.name}`
-								: `New property on ${owner}`}
-						</DialogTitle>
-						<DialogDescription>
-							Saved to the draft; nothing changes until it is published.
-						</DialogDescription>
-					</DialogHeader>
-
-					<div className="grid grid-cols-2 gap-3">
-						<div className="grid gap-1.5">
-							<Label htmlFor="prop-name">Name</Label>
-							<Input
-								id="prop-name"
-								value={p.name}
-								onChange={(e) => set({ name: e.target.value })}
-								autoFocus
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>
+									{initial
+										? `Edit property · ${owner}.${initial.name}`
+										: `New property on ${owner}`}
+								</DialogTitle>
+								<DialogDescription>
+									Saved to the draft; nothing changes until it is published.
+								</DialogDescription>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="property"
+								fields={fields}
+								labelPosition="top"
+								columns={2}
 							/>
-						</div>
-						<div className="grid gap-1.5">
-							<Label htmlFor="prop-db">Property in DB</Label>
-							<Input
-								id="prop-db"
-								value={p.property ?? ""}
-								placeholder={p.name || "same as name"}
-								onChange={(e) => set({ property: e.target.value })}
-							/>
-						</div>
-						<div className="grid gap-1.5">
-							<Label htmlFor="prop-range">Range</Label>
-							<Select
-								value={p.range ?? "string"}
-								onValueChange={(v) => set({ range: v as Property["range"] })}
-							>
-								<SelectTrigger id="prop-range">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{RANGES.map((r) => (
-										<SelectItem key={r} value={r}>
-											{r}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="grid gap-1.5">
-							<Label htmlFor="prop-index">Index</Label>
-							<Select
-								value={p.index ?? "none"}
-								onValueChange={(v) => set({ index: v as Property["index"] })}
-							>
-								<SelectTrigger id="prop-index">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{INDEXES.map((i) => (
-										<SelectItem key={i} value={i}>
-											{i}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-					</div>
-					{(p.key || p.unique) && (
-						<p className="text-muted-foreground text-sm">
-							A key or unique property gets a uniqueness constraint, which
-							serves as its range index.
-						</p>
-					)}
-
-					{p.range === "enum" && (
-						<div className="grid gap-1.5">
-							<Label htmlFor="prop-values">Values, comma separated</Label>
-							<Input
-								id="prop-values"
-								value={values}
-								onChange={(e) => setValues(e.target.value)}
-							/>
-						</div>
-					)}
-
-					<div className="grid grid-cols-2 gap-2">
-						{FLAGS.map(([flag, label]) => (
-							<div key={flag} className="flex items-center gap-2">
-								<Switch
-									id={`prop-${flag}`}
-									checked={Boolean(p[flag])}
-									onCheckedChange={(on) => set({ [flag]: on })}
-								/>
-								<Label htmlFor={`prop-${flag}`}>{label}</Label>
-							</div>
-						))}
-					</div>
-
-					{error && (
-						<p role="alert" className="text-destructive text-sm">
-							{error}
-						</p>
-					)}
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" disabled={!p.name.trim() || pending}>
-							Save to draft
-						</Button>
-					</DialogFooter>
-				</form>
+							{(p.key || p.unique) && (
+								<p className="text-muted-foreground text-xs">
+									A key or unique property gets a uniqueness constraint, which
+									serves as its range index.
+								</p>
+							)}
+							{error && (
+								<p role="alert" className="text-destructive text-sm">
+									{error}
+								</p>
+							)}
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onOpenChange(false)}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={!p.name.trim() || pending}>
+									Save to draft
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);

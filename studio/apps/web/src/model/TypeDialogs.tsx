@@ -1,12 +1,12 @@
 /** Add a node type or an edge type to a model's draft. */
 import {
-	Input,
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	type UseFormReturn,
+	useForm,
 } from "@invana/forms";
 import {
 	Button,
@@ -18,7 +18,7 @@ import {
 	DialogTitle,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { type ModelInfo, newProperty, useDraft } from "./queries";
 
 interface Props {
@@ -32,6 +32,8 @@ function Shell({
 	title,
 	open,
 	onOpenChange,
+	form,
+	fields,
 	onSubmit,
 	ready,
 	pending,
@@ -41,45 +43,58 @@ function Shell({
 	title: string;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	form: UseFormReturn<FieldValues>;
+	fields: FieldConfig[];
 	onSubmit: () => void;
 	ready: boolean;
 	pending: boolean;
 	error: unknown;
-	children: React.ReactNode;
+	children?: React.ReactNode;
 }) {
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		onSubmit();
-	};
+	// Each opening starts from a blank form, so a cancelled one never leaks into the next.
+	useEffect(() => {
+		if (open) form.reset();
+	}, [open, form]);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent>
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>{title}</DialogTitle>
-						<DialogDescription>
-							Added to the draft; nothing changes until it is published.
-						</DialogDescription>
-					</DialogHeader>
-					{children}
-					{error ? (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(error)}
-						</p>
-					) : null}
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" disabled={!ready || pending}>
-							Add to draft
-						</Button>
-					</DialogFooter>
-				</form>
+				<Form {...form}>
+					<form onSubmit={form.handleSubmit(onSubmit)}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>{title}</DialogTitle>
+								<DialogDescription>
+									Added to the draft; nothing changes until it is published.
+								</DialogDescription>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="type"
+								fields={fields}
+								labelPosition="top"
+								columns={2}
+							/>
+							{children}
+							{error ? (
+								<p role="alert" className="text-destructive text-sm">
+									{problemMessage(error)}
+								</p>
+							) : null}
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onOpenChange(false)}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={!ready || pending}>
+									Add to draft
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);
@@ -87,19 +102,30 @@ function Shell({
 
 export function NodeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 	const draft = useDraft(graph, model.name);
-	const [name, setName] = useState("");
-	const [label, setLabel] = useState("");
-	useEffect(() => {
-		if (open) {
-			setName("");
-			setLabel("");
-		}
-	}, [open]);
+	const form = useForm<FieldValues>({
+		defaultValues: { type: { name: "", label: "" } },
+	});
+	const { name, label } = form.watch("type") as {
+		name: string;
+		label: string;
+	};
+	const fields: FieldConfig[] = [
+		{ name: "name", type: "text", label: "Name", autoFocus: true, colSpan: 2 },
+		{
+			name: "label",
+			type: "text",
+			label: "Label in DB",
+			placeholder: name || "same as name",
+			colSpan: 2,
+		},
+	];
 	return (
 		<Shell
 			title={`New node type in ${model.name}`}
 			open={open}
 			onOpenChange={onOpenChange}
+			form={form}
+			fields={fields}
 			ready={name.trim() !== ""}
 			pending={draft.isPending}
 			error={draft.error}
@@ -121,25 +147,7 @@ export function NodeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 				)
 			}
 		>
-			<div className="grid gap-1.5">
-				<Label htmlFor="node-name">Name</Label>
-				<Input
-					id="node-name"
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					autoFocus
-				/>
-			</div>
-			<div className="grid gap-1.5">
-				<Label htmlFor="node-label">Label in DB</Label>
-				<Input
-					id="node-label"
-					value={label}
-					placeholder={name || "same as name"}
-					onChange={(e) => setLabel(e.target.value)}
-				/>
-			</div>
-			<p className="text-muted-foreground text-sm">
+			<p className="text-muted-foreground text-xs">
 				It starts with an <code>id</code> key; change it on the type's page.
 			</p>
 		</Shell>
@@ -149,47 +157,45 @@ export function NodeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 export function EdgeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 	const draft = useDraft(graph, model.name);
 	const nodes = model.draft_version?.node_types ?? [];
-	const [name, setName] = useState("");
-	const [type, setType] = useState("");
-	const [source, setSource] = useState("");
-	const [target, setTarget] = useState("");
-	useEffect(() => {
-		if (open) {
-			setName("");
-			setType("");
-			setSource("");
-			setTarget("");
-		}
-	}, [open]);
-
-	const end = (
-		id: string,
-		label: string,
-		value: string,
-		set: (v: string) => void,
-	) => (
-		<div className="grid gap-1.5">
-			<Label htmlFor={id}>{label}</Label>
-			<Select value={value} onValueChange={set}>
-				<SelectTrigger id={id}>
-					<SelectValue placeholder="Pick a node type" />
-				</SelectTrigger>
-				<SelectContent>
-					{nodes.map((n) => (
-						<SelectItem key={n.key} value={n.name}>
-							{n.name}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-		</div>
-	);
+	const form = useForm<FieldValues>({
+		defaultValues: { type: { name: "", type: "", source: "", target: "" } },
+	});
+	const { name, type, source, target } = form.watch("type") as Record<
+		"name" | "type" | "source" | "target",
+		string
+	>;
+	const ends = nodes.map((n) => ({ label: n.name, value: n.name }));
+	const fields: FieldConfig[] = [
+		{ name: "name", type: "text", label: "Name", autoFocus: true },
+		{
+			name: "type",
+			type: "text",
+			label: "Type in DB",
+			placeholder: name || "same as name",
+		},
+		{
+			name: "source",
+			type: "select",
+			label: "From",
+			placeholder: "Pick a node type",
+			options: ends,
+		},
+		{
+			name: "target",
+			type: "select",
+			label: "To",
+			placeholder: "Pick a node type",
+			options: ends,
+		},
+	];
 
 	return (
 		<Shell
 			title={`New edge type in ${model.name}`}
 			open={open}
 			onOpenChange={onOpenChange}
+			form={form}
+			fields={fields}
 			ready={name.trim() !== "" && source !== "" && target !== ""}
 			pending={draft.isPending}
 			error={draft.error}
@@ -209,29 +215,6 @@ export function EdgeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 					{ onSuccess: () => onOpenChange(false) },
 				)
 			}
-		>
-			<div className="grid grid-cols-2 gap-3">
-				<div className="grid gap-1.5">
-					<Label htmlFor="edge-name">Name</Label>
-					<Input
-						id="edge-name"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						autoFocus
-					/>
-				</div>
-				<div className="grid gap-1.5">
-					<Label htmlFor="edge-type">Type in DB</Label>
-					<Input
-						id="edge-type"
-						value={type}
-						placeholder={name || "same as name"}
-						onChange={(e) => setType(e.target.value)}
-					/>
-				</div>
-				{end("edge-source", "From", source, setSource)}
-				{end("edge-target", "To", target, setTarget)}
-			</div>
-		</Shell>
+		/>
 	);
 }
