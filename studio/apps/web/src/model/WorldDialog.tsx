@@ -14,7 +14,6 @@ import {
 	type FieldValues,
 	Form,
 	FormField,
-	Input,
 	Label,
 	Select,
 	SelectContent,
@@ -161,6 +160,10 @@ export function WorldDialog({
 				name: world?.name ?? "",
 				description: world?.description ?? "",
 			},
+			window: {
+				from: day(world?.window_from),
+				to: day(world?.window_to),
+			},
 			area: {
 				south: box?.[0] ?? "",
 				west: box?.[1] ?? "",
@@ -174,6 +177,10 @@ export function WorldDialog({
 	const { name, description } = form.watch("world") as {
 		name: string;
 		description: string;
+	};
+	const { from: windowFrom, to: windowTo } = form.watch("window") as {
+		from: string;
+		to: string;
 	};
 	const area = form.watch("area") as Record<
 		"south" | "west" | "north" | "east",
@@ -193,8 +200,6 @@ export function WorldDialog({
 				property,
 			})) ?? [],
 	);
-	const [windowFrom, setWindowFrom] = useState(day(world?.window_from));
-	const [windowTo, setWindowTo] = useState(day(world?.window_to));
 	const candidates = useFieldCandidates(graph, models);
 	const published = (global.data?.models ?? []).filter((m) => m.active_version);
 	const has = (...kinds: WorldField["field"][]) =>
@@ -258,6 +263,98 @@ export function WorldDialog({
 			colSpan: 4,
 		},
 	];
+
+	const windowFields: FieldConfig[] = [
+		{ name: "from", type: "date", label: "Window from" },
+		{ name: "to", type: "date", label: "Window to" },
+	];
+	// The tree of models, and under each the types to hide and filter on, is its own widget: the
+	// choices it makes live in this dialog's state, so the field holds no value of its own.
+	const modelsField: FieldConfig = {
+		name: "models",
+		type: "custom",
+		label: "Models it sees",
+		render: () => (
+			<div className="flex max-h-[42vh] flex-col gap-3 overflow-auto">
+				{global.isPending && <Spinner />}
+				{published.length === 0 && !global.isPending && (
+					<p className="text-muted-foreground text-sm">
+						No published models yet.
+					</p>
+				)}
+				{published.map((m) => {
+					const seen = models.includes(m.name);
+					const types = [
+						...(m.active_version?.node_types ?? []).map((t) => ({
+							name: t.name,
+							kind: "node type",
+						})),
+						...(m.active_version?.edge_types ?? []).map((e) => ({
+							name: e.name,
+							kind: "edge type",
+						})),
+					];
+					const filterable = (candidates.data ?? []).filter(
+						(c) =>
+							c.model === m.name &&
+							!hidden.some(same({ model: c.model, type: c.type })),
+					);
+					return (
+						<div key={m.id} className="flex flex-col gap-1.5">
+							<div className="flex items-center gap-2 text-sm">
+								<Checkbox
+									id={`see-${m.name}`}
+									checked={seen}
+									onCheckedChange={(on) => see(m.name, on === true)}
+								/>
+								<Label htmlFor={`see-${m.name}`} className="flex-1">
+									{m.name}
+								</Label>
+								<span className="text-muted-foreground">
+									v{m.active} · {types.length} types
+								</span>
+							</div>
+							{seen && types.length > 0 && (
+								<div className="ml-6 flex flex-col gap-1">
+									<Eyebrow>Hide</Eyebrow>
+									{types.map((t) => {
+										const h = { model: m.name, type: t.name };
+										const id = `hide-${m.name}-${t.name}`;
+										return (
+											<div key={id} className="flex items-center gap-2 text-sm">
+												<Checkbox
+													id={id}
+													checked={hidden.some(same(h))}
+													onCheckedChange={(on) => hide(h, on === true)}
+												/>
+												<Label htmlFor={id} className="flex-1">
+													{t.name}
+												</Label>
+												<span className="text-muted-foreground">{t.kind}</span>
+											</div>
+										);
+									})}
+								</div>
+							)}
+							{seen && filterable.length > 0 && (
+								<div className="ml-6 flex flex-col gap-1.5 pt-1">
+									<Eyebrow>Filter on</Eyebrow>
+									{filterable.map((c) => (
+										<FieldRow
+											key={`${c.model}.${c.type}`}
+											c={c}
+											fields={fields}
+											onChange={setFields}
+										/>
+									))}
+								</div>
+							)}
+						</div>
+					);
+				})}
+			</div>
+		),
+	};
 
 	const submit = form.handleSubmit(() => {
 		const edges = [area.south, area.west, area.north, area.east];
@@ -323,112 +420,22 @@ export function WorldDialog({
 								columns={2}
 							/>
 
-							<fieldset className="flex max-h-[42vh] flex-col gap-3 overflow-auto">
-								<legend className="pb-1.5 text-sm">Models it sees</legend>
-								{global.isPending && <Spinner />}
-								{published.length === 0 && !global.isPending && (
-									<p className="text-muted-foreground text-sm">
-										No published models yet.
-									</p>
-								)}
-								{published.map((m) => {
-									const seen = models.includes(m.name);
-									const types = [
-										...(m.active_version?.node_types ?? []).map((t) => ({
-											name: t.name,
-											kind: "node type",
-										})),
-										...(m.active_version?.edge_types ?? []).map((e) => ({
-											name: e.name,
-											kind: "edge type",
-										})),
-									];
-									const filterable = (candidates.data ?? []).filter(
-										(c) =>
-											c.model === m.name &&
-											!hidden.some(same({ model: c.model, type: c.type })),
-									);
-									return (
-										<div key={m.id} className="flex flex-col gap-1.5">
-											<div className="flex items-center gap-2 text-sm">
-												<Checkbox
-													id={`see-${m.name}`}
-													checked={seen}
-													onCheckedChange={(on) => see(m.name, on === true)}
-												/>
-												<Label htmlFor={`see-${m.name}`} className="flex-1">
-													{m.name}
-												</Label>
-												<span className="text-muted-foreground">
-													v{m.active} · {types.length} types
-												</span>
-											</div>
-											{seen && types.length > 0 && (
-												<div className="ml-6 flex flex-col gap-1">
-													<Eyebrow>Hide</Eyebrow>
-													{types.map((t) => {
-														const h = { model: m.name, type: t.name };
-														const id = `hide-${m.name}-${t.name}`;
-														return (
-															<div
-																key={id}
-																className="flex items-center gap-2 text-sm"
-															>
-																<Checkbox
-																	id={id}
-																	checked={hidden.some(same(h))}
-																	onCheckedChange={(on) => hide(h, on === true)}
-																/>
-																<Label htmlFor={id} className="flex-1">
-																	{t.name}
-																</Label>
-																<span className="text-muted-foreground">
-																	{t.kind}
-																</span>
-															</div>
-														);
-													})}
-												</div>
-											)}
-											{seen && filterable.length > 0 && (
-												<div className="ml-6 flex flex-col gap-1.5 pt-1">
-													<Eyebrow>Filter on</Eyebrow>
-													{filterable.map((c) => (
-														<FieldRow
-															key={`${c.model}.${c.type}`}
-															c={c}
-															fields={fields}
-															onChange={setFields}
-														/>
-													))}
-												</div>
-											)}
-										</div>
-									);
-								})}
-							</fieldset>
+							<FormField.ObjectField
+								control={form.control}
+								name="tree"
+								fields={[modelsField]}
+								labelPosition="top"
+								columns={1}
+							/>
 
 							{has("time", "time_start") && (
-								<div className="grid grid-cols-2 gap-3">
-									<div className="grid gap-1.5">
-										<Label htmlFor="world-from">Window from</Label>
-										<Input
-											id="world-from"
-											type="date"
-											value={windowFrom}
-											onChange={(e) => setWindowFrom(e.target.value)}
-										/>
-									</div>
-									<div className="grid gap-1.5">
-										<Label htmlFor="world-to">Window to</Label>
-										<Input
-											id="world-to"
-											type="date"
-											value={windowTo}
-											onChange={(e) => setWindowTo(e.target.value)}
-										/>
-									</div>
-								</div>
+								<FormField.ObjectField
+									control={form.control}
+									name="window"
+									fields={windowFields}
+									labelPosition="top"
+									columns={2}
+								/>
 							)}
 
 							<FormField.ObjectField

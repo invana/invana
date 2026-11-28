@@ -12,8 +12,6 @@ import {
 	type FieldValues,
 	Form,
 	FormField,
-	Input,
-	Label,
 	useForm,
 } from "@invana/forms";
 import {
@@ -29,7 +27,7 @@ import {
 	ToggleGroupItem,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useSchema } from "@/connections/queries";
 import { MAX_UNPICKED, OntologyPicker } from "./OntologyPicker";
@@ -70,14 +68,23 @@ export function NewModelDialog({
 	const [from, setFrom] = useState<From>(start);
 	const form = useForm<FieldValues>({
 		defaultValues: {
-			model: { name: "", description: "", starter: "", labels: [] },
+			model: {
+				name: "",
+				description: "",
+				starter: "",
+				labels: [],
+				upload: [],
+			},
 		},
 	});
-	const { name, description, starter, labels } = form.watch("model") as {
+	const { name, description, starter, labels, upload } = form.watch(
+		"model",
+	) as {
 		name: string;
 		description: string;
 		starter: string;
 		labels: string[];
+		upload: File[];
 	};
 	const [file, setFile] = useState<{
 		content: string;
@@ -87,6 +94,25 @@ export function NewModelDialog({
 	const [classCount, setClassCount] = useState<number | null>(null);
 	const [drafted, setDrafted] = useState<FromData | null>(null);
 	const schema = useSchema(connection, open && from === "data" && !!connection);
+
+	// A picked file is read whole; its format comes from its extension, and what was picked from the
+	// last file no longer applies.
+	const chosen = upload?.[0];
+	useEffect(() => {
+		setPicked([]);
+		setClassCount(null);
+		if (!chosen) {
+			setFile(null);
+			return;
+		}
+		let current = true;
+		chosen.text().then((content) => {
+			if (current) setFile({ content, format: formatOf(chosen.name) });
+		});
+		return () => {
+			current = false;
+		};
+	}, [chosen]);
 
 	const ready =
 		(from === "blank" && name.trim() !== "") ||
@@ -161,7 +187,18 @@ export function NewModelDialog({
 								})),
 							},
 						]
-					: [nameField];
+					: [
+							{
+								name: "upload",
+								type: "file",
+								label: "File",
+								accept: ACCEPT,
+								description:
+									"LinkML (.yaml) or an OWL / RDFS ontology such as schema.org (.ttl, .owl, .rdf, .jsonld, .nt). Classes become node types, subclasses extend their parent.",
+								colSpan: 2,
+							},
+							nameField,
+						];
 
 	const submit = form.handleSubmit(() => {
 		if (from === "data") {
@@ -245,39 +282,6 @@ export function NewModelDialog({
 								<ToggleGroupItem value="file">A file</ToggleGroupItem>
 								<ToggleGroupItem value="data">From the data</ToggleGroupItem>
 							</ToggleGroup>
-
-							{from === "file" && (
-								<div className="grid gap-1.5">
-									<Label htmlFor="model-file">File</Label>
-									<Input
-										id="model-file"
-										type="file"
-										accept={ACCEPT}
-										aria-describedby="model-file-hint"
-										onChange={async (e) => {
-											const chosen = e.target.files?.[0];
-											setPicked([]);
-											setClassCount(null);
-											setFile(
-												chosen
-													? {
-															content: await chosen.text(),
-															format: formatOf(chosen.name),
-														}
-													: null,
-											);
-										}}
-									/>
-									<p
-										id="model-file-hint"
-										className="text-muted-foreground text-xs"
-									>
-										LinkML (.yaml) or an OWL / RDFS ontology such as schema.org
-										(.ttl, .owl, .rdf, .jsonld, .nt). Classes become node types,
-										subclasses extend their parent.
-									</p>
-								</div>
-							)}
 
 							{from === "data" && schema.isPending && <Spinner />}
 							{from === "data" && schema.isError && (
