@@ -6,9 +6,7 @@
  * h1 and no tree has an "All" row. Reads only; nothing is created.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { E2E_PASSWORD, E2E_USER } from "./account";
-
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
+import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
@@ -28,7 +26,7 @@ test("Invana links to Home; the product dropdown is only in a Graph", async ({
 	await page.goto("/");
 	await expect(product(page)).toHaveCount(0);
 
-	await page.goto(`/g/${GRAPH}/explore`);
+	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	await expect(product(page)).toBeVisible();
 	await page.getByRole("link", { name: "Invana, Home" }).click();
 	await expect(page).toHaveURL(/\/$/);
@@ -39,7 +37,7 @@ test("Setup sits left of the Assistant and Full screen is last", async ({
 	page,
 }) => {
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore`);
+	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	const header = page.getByRole("navigation").first();
 	await expect(header.getByRole("button").last()).toHaveAccessibleName(
 		/full screen/i,
@@ -71,7 +69,7 @@ test("a bad ?world= says World isn't here and keeps the URL", async ({
 	page,
 }) => {
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore?world=no-such-world-e2e`);
+	await page.goto(`/g/${E2E_GRAPH}/explore?world=no-such-world-e2e`);
 	await expect(page.getByText("World isn't here.")).toBeVisible();
 	await expect(page).toHaveURL(/world=no-such-world-e2e/);
 	await expect(
@@ -97,25 +95,25 @@ test("every page has one h1, and no tree has an All row", async ({ page }) => {
 	await signIn(page);
 	const pages = [
 		"/",
-		`/g/${GRAPH}/explore`,
-		`/g/${GRAPH}/model`,
-		`/g/${GRAPH}/model/loads`,
+		`/g/${E2E_GRAPH}/explore`,
+		`/g/${E2E_GRAPH}/model`,
+		`/g/${E2E_GRAPH}/model/loads`,
 	];
 	for (const path of pages) {
 		await page.goto(path);
 		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
 		await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 	}
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 	await expect(page.getByRole("button", { name: /^All\b/ })).toHaveCount(0);
 	await expect(page.getByRole("link", { name: /^All\b/ })).toHaveCount(0);
 });
 
 test("the Loads lead names its Graph", async ({ page }) => {
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model/loads`);
+	await page.goto(`/g/${E2E_GRAPH}/model/loads`);
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Loads");
 	await expect(
-		page.getByText(new RegExp(`\\d+ loads? in ${GRAPH}`)),
+		page.getByText(new RegExp(`\\d+ loads? in ${E2E_GRAPH}`)),
 	).toBeVisible();
 });

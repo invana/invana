@@ -7,3 +7,5 @@ export const E2E_ADMIN = "e2e-admin";
 export const E2E_OTHER = "e2e-other";
 /** A user who never opens a Graph, so Home shows the first-login layout. */
 export const E2E_FRESH = "e2e-fresh";
+/** The Graph the shared specs read: owned by E2E_USER, over the dev airways data; global setup provisions it. */
+export const E2E_GRAPH = process.env.E2E_GRAPH ?? "e2e-airways";

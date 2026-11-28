@@ -4,9 +4,7 @@
  * the header (never the tree column) in every product. Reads only.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { E2E_PASSWORD, E2E_USER } from "./account";
-
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
+import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
@@ -31,9 +29,9 @@ test("the pickers sit in the header and a Graph opens in the product", async ({
 
 	await graphTrigger(page).click();
 	await page
-		.getByRole("menuitemradio", { name: new RegExp(`^${GRAPH}`) })
+		.getByRole("menuitemradio", { name: new RegExp(`^${E2E_GRAPH}`) })
 		.click();
-	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore`));
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore`));
 	await expect(worldTrigger(page)).toBeVisible();
 
 	const header = page.getByRole("navigation").first();
@@ -43,7 +41,7 @@ test("the pickers sit in the header and a Graph opens in the product", async ({
 	await expect(graphTrigger(page)).toHaveCount(1);
 	await expect(worldTrigger(page)).toHaveCount(1);
 
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 	await expect(header.getByRole("button", { name: "Graph" })).toBeVisible();
 	await expect(header.getByRole("button", { name: "World" })).toBeVisible();
 	await expect(graphTrigger(page)).toHaveCount(1);
@@ -62,7 +60,7 @@ test("All Graphs on Home leaves the Graph and hides the World", async ({
 	page,
 }) => {
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore`);
+	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	await graphTrigger(page).click();
 	await page.getByText("All Graphs on Home").click();
 	await expect(page).toHaveURL(/\/$/);

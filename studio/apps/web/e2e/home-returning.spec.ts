@@ -13,11 +13,10 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_FRESH, E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_FRESH, E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 import { ensureUser, signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
 type Home = {
 	returning: boolean;
@@ -51,7 +50,7 @@ async function moveTo(page: Page, path: string) {
 	const put = page.waitForResponse(
 		(r) =>
 			r.request().method() === "PUT" &&
-			r.url().endsWith(`/api/graphs/${GRAPH}/place`),
+			r.url().endsWith(`/api/graphs/${E2E_GRAPH}/place`),
 		{ timeout: 10_000 },
 	);
 	await page.goto(path);
@@ -72,7 +71,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-	if (boardId) await owner.delete(`/api/graphs/${GRAPH}/boards/${boardId}`);
+	if (boardId) await owner.delete(`/api/graphs/${E2E_GRAPH}/boards/${boardId}`);
 	await owner.dispose();
 });
 
@@ -81,25 +80,29 @@ test("Continue names the last place and goes back to it; a bare Graph opens ther
 }) => {
 	await signIn(page, E2E_USER);
 	try {
-		await moveTo(page, `/g/${GRAPH}/model/guardrails`);
+		await moveTo(page, `/g/${E2E_GRAPH}/model/guardrails`);
 
 		await page.goto("/");
 		await expect(
 			page.getByRole("heading", { name: /^Welcome back, / }),
 		).toBeVisible();
 		const home = await homeOf(owner);
-		expect(home.continue?.graph).toBe(GRAPH);
+		expect(home.continue?.graph).toBe(E2E_GRAPH);
 		expect(home.continue?.place.label).toMatch(/Guardrails/);
 		await expect(
 			page.getByText(home.continue?.place.label ?? "", { exact: true }).first(),
 		).toBeVisible();
 		await page.getByRole("button", { name: /^Continue/ }).click();
-		await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/model/guardrails`));
+		await expect(page).toHaveURL(
+			new RegExp(`/g/${E2E_GRAPH}/model/guardrails`),
+		);
 
-		await page.goto(`/g/${GRAPH}`);
-		await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/model/guardrails`));
+		await page.goto(`/g/${E2E_GRAPH}`);
+		await expect(page).toHaveURL(
+			new RegExp(`/g/${E2E_GRAPH}/model/guardrails`),
+		);
 	} finally {
-		await moveTo(page, `/g/${GRAPH}/explore`);
+		await moveTo(page, `/g/${E2E_GRAPH}/explore`);
 	}
 });
 
@@ -107,10 +110,10 @@ test("an opened board is under Recent boards and Home shows only what the engine
 	page,
 }) => {
 	const counts = await (
-		await owner.get(`/api/graphs/${GRAPH}/records/counts`)
+		await owner.get(`/api/graphs/${E2E_GRAPH}/records/counts`)
 	).json();
 	const type = `${counts[0].model}.${counts[0].type}`;
-	const made = await owner.post(`/api/graphs/${GRAPH}/boards`, {
+	const made = await owner.post(`/api/graphs/${E2E_GRAPH}/boards`, {
 		data: {
 			title: `e2e-home-${Date.now()}`,
 			world: "default",
@@ -146,7 +149,7 @@ test("an opened board is under Recent boards and Home shows only what the engine
 				r.request().method() === "POST" &&
 				r.url().includes(`/boards/${board.id}/read`),
 		);
-		await moveTo(page, `/g/${GRAPH}/explore/boards/${board.id}`);
+		await moveTo(page, `/g/${E2E_GRAPH}/explore/boards/${board.id}`);
 		await read;
 
 		const homeResponse = page.waitForResponse(
@@ -165,7 +168,7 @@ test("an opened board is under Recent boards and Home shows only what the engine
 		for (const g of home.graphs)
 			await expect(graphs.getByText(g.name, { exact: true })).toBeVisible();
 	} finally {
-		await moveTo(page, `/g/${GRAPH}/explore`);
+		await moveTo(page, `/g/${E2E_GRAPH}/explore`);
 	}
 });
 

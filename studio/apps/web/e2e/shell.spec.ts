@@ -1,13 +1,12 @@
 /**
- * The shell on the dev Graph (`E2E_GRAPH`, `airways` by default): the status
+ * The shell on the dev Graph (`E2E_GRAPH`, `e2e-airways` by default): the status
  * bar shows the engine's counts, ⌘K opens a model by name, and ⌘B folds the
  * views column. Reads only; nothing is changed.
  */
 import { expect, type Page, request, test } from "@playwright/test";
-import { E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
 async function signIn(page: Page) {
 	await page.goto("/sign-in");
@@ -23,12 +22,12 @@ async function graphInfo() {
 		data: { username: E2E_USER, password: E2E_PASSWORD },
 	});
 	const { access_token } = await login.json();
-	const info = await anon.get(`/api/graphs/${GRAPH}`, {
+	const info = await anon.get(`/api/graphs/${E2E_GRAPH}`, {
 		headers: { authorization: `Bearer ${access_token}` },
 	});
 	expect(info.ok()).toBe(true);
 	const body = await info.json();
-	const models = await anon.get(`/api/graphs/${GRAPH}/global-model`, {
+	const models = await anon.get(`/api/graphs/${E2E_GRAPH}/global-model`, {
 		headers: { authorization: `Bearer ${access_token}` },
 	});
 	const first = (await models.json()).models[0]?.name as string;
@@ -39,7 +38,7 @@ async function graphInfo() {
 test("the status bar, ⌘K and ⌘B", async ({ page }) => {
 	const info = await graphInfo();
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 
 	const status = page.getByLabel("Status");
 	await expect(status).toContainText(`${info.name} · ${info.connection_kind}`);
@@ -67,7 +66,7 @@ test("the lit rail item is the current page, and the tree column's put-away stat
 	page,
 }) => {
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 
 	const rail = page
 		.getByRole("navigation")
@@ -98,6 +97,6 @@ test("outside a Graph the status bar says so and shows no Graph or loads", async
 
 	const status = page.getByLabel("Status");
 	await expect(status).toHaveText(/No Graph open/);
-	await expect(status).not.toContainText(GRAPH);
+	await expect(status).not.toContainText(E2E_GRAPH);
 	await expect(status).not.toContainText(/running/i);
 });

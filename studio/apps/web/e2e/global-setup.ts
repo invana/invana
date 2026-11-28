@@ -8,6 +8,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { E2E_ADMIN, E2E_OTHER, E2E_USER } from "./account";
+import { ensureAirways } from "./airways";
 import { ensureUser } from "./users";
 
 const engine = new URL("../../../../engine", import.meta.url).pathname;
@@ -92,6 +93,7 @@ export default async function globalSetup() {
 	await ensureUser(E2E_USER);
 	await ensureUser(E2E_OTHER);
 	await ensureUser(E2E_ADMIN, { admin: true });
+	await ensureAirways();
 	seedTestGraph();
 	seedTestDatabase();
 	seedTestStore();

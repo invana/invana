@@ -1,5 +1,5 @@
 /**
- * Explore on the dev Graph (`E2E_GRAPH`, `airways` by default): drawing a node
+ * Explore on the dev Graph (`E2E_GRAPH`, `e2e-airways` by default): drawing a node
  * type opens a board with one canvas panel read in the default World, Refresh
  * reads again and Delete removes it; a two-panel board drops a panel; a World
  * that lists only another model refuses the panel on the hidden model while
@@ -14,10 +14,9 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
 const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
 const WORLD = `e2e-explore-${Date.now()}`;
 const SHOTS =
@@ -52,7 +51,7 @@ async function makeBoard(
 	panels: ReturnType<typeof panel>[],
 ): Promise<string> {
 	const board = await ok(
-		api.post(`/api/graphs/${GRAPH}/boards`, {
+		api.post(`/api/graphs/${E2E_GRAPH}/boards`, {
 			data: {
 				title,
 				world: "default",
@@ -65,7 +64,9 @@ async function makeBoard(
 }
 
 async function boardIds(): Promise<string[]> {
-	const list = await ok(api.get(`/api/graphs/${GRAPH}/boards?world=default`));
+	const list = await ok(
+		api.get(`/api/graphs/${E2E_GRAPH}/boards?world=default`),
+	);
 	return list.map((b: { id: string }) => b.id);
 }
 
@@ -81,7 +82,7 @@ test.beforeAll(async () => {
 		baseURL: ENGINE,
 		extraHTTPHeaders: { authorization: `Bearer ${login.access_token}` },
 	});
-	counts = await ok(api.get(`/api/graphs/${GRAPH}/records/counts`));
+	counts = await ok(api.get(`/api/graphs/${E2E_GRAPH}/records/counts`));
 	before = await boardIds();
 });
 
@@ -90,8 +91,9 @@ test.afterAll(async () => {
 	for (const id of await boardIds())
 		if (!before.includes(id) && !boards.includes(id)) boards.push(id);
 	for (const id of boards)
-		await ok(api.delete(`/api/graphs/${GRAPH}/boards/${id}`));
-	if (worldMade) await ok(api.delete(`/api/graphs/${GRAPH}/worlds/${WORLD}`));
+		await ok(api.delete(`/api/graphs/${E2E_GRAPH}/boards/${id}`));
+	if (worldMade)
+		await ok(api.delete(`/api/graphs/${E2E_GRAPH}/worlds/${WORLD}`));
 	await api.dispose();
 });
 
@@ -111,10 +113,10 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 	);
 	expect(drawn, "the Graph lists node types").toBeTruthy();
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 	await page.getByRole("button", { name: "Product", exact: true }).click();
 	await page.getByRole("menuitemradio", { name: /^Explore/ }).click();
-	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore`));
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore`));
 	await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "World" })).toBeVisible();
 
@@ -136,7 +138,7 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 		.poll(async () => (await canvas.boundingBox())?.height)
 		.toBeGreaterThan(300);
 	const id = page.url().match(/\/boards\/([^/?]+)/)?.[1];
-	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${id}/read`));
+	const read = await ok(api.post(`/api/graphs/${E2E_GRAPH}/boards/${id}/read`));
 	expect(read.panels[0].status).toBe("ok");
 	expect(read.panels[0].nodes).toHaveLength(25);
 	await page.waitForTimeout(1500);
@@ -152,8 +154,10 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 	await expect(dialog).toContainText(`Delete “${drawn?.type}”?`);
 	await dialog.getByRole("button", { name: "Delete board" }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore(\\?|$)`));
-	const left = await ok(api.get(`/api/graphs/${GRAPH}/boards?world=default`));
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore(\\?|$)`));
+	const left = await ok(
+		api.get(`/api/graphs/${E2E_GRAPH}/boards?world=default`),
+	);
 	expect(
 		left.filter((b: { title: string }) => b.title === drawn?.type),
 	).toEqual([]);
@@ -168,7 +172,7 @@ test("a board of a canvas and a table drops the table and keeps the canvas", asy
 		panel("table", "table", type),
 	]);
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore/boards/${id}`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}`);
 	await expect(
 		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
 	).toHaveCount(2);
@@ -176,7 +180,7 @@ test("a board of a canvas and a table drops the table and keeps the canvas", asy
 	await expect(
 		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
 	).toHaveCount(1);
-	const saved = await ok(api.get(`/api/graphs/${GRAPH}/boards/${id}`));
+	const saved = await ok(api.get(`/api/graphs/${E2E_GRAPH}/boards/${id}`));
 	expect(
 		saved.spec.rows.flatMap((r: { panels: { id: string }[] }) =>
 			r.panels.map((p) => p.id),
@@ -193,7 +197,7 @@ test("a World that lists another model refuses the panel on the hidden one", asy
 	const hiddenType = counts.find((c) => c.model === hidden);
 	const shownType = counts.find((c) => c.model === shown);
 	await ok(
-		api.post(`/api/graphs/${GRAPH}/worlds`, {
+		api.post(`/api/graphs/${E2E_GRAPH}/worlds`, {
 			data: { name: WORLD, models: [shown] },
 		}),
 	);
@@ -203,7 +207,7 @@ test("a World that lists another model refuses the panel on the hidden one", asy
 		panel("shown", "table", `${shown}.${shownType?.type}`),
 	]);
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore/boards/${id}?world=${WORLD}`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}?world=${WORLD}`);
 	await expect(page.getByText(/is outside this World/)).toBeVisible();
 	await expect(
 		page.getByText(/Check the source.s tool switch\./),
@@ -283,7 +287,7 @@ test("aggregate panels draw the engine's numbers, an empty one says so and a lit
 		story,
 	];
 	const id = await makeBoard("e2e aggregates", panels as never);
-	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${id}/read`));
+	const read = await ok(api.post(`/api/graphs/${E2E_GRAPH}/boards/${id}/read`));
 	type Row = { group?: unknown; measures: Record<string, number> };
 	const byId = (p: string) =>
 		read.panels.find((x: { panel: string }) => x.panel === p);
@@ -297,7 +301,7 @@ test("aggregate panels draw the engine's numbers, an empty one says so and a lit
 	expect(total).toBeGreaterThan(1000);
 
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore/boards/${id}`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}`);
 	await expect(page.getByText(total.toLocaleString("en-US"))).toBeVisible();
 	await expect(
 		page.getByText("No groups matched this plan in this World."),
@@ -323,7 +327,7 @@ test("aggregate panels draw the engine's numbers, an empty one says so and a lit
 
 	// A written number is refused whole: the engine names the rule and keeps no board.
 	const listed = await boardIds();
-	const refused = await api.post(`/api/graphs/${GRAPH}/boards`, {
+	const refused = await api.post(`/api/graphs/${E2E_GRAPH}/boards`, {
 		data: spec([
 			panels[0],
 			{
@@ -379,7 +383,7 @@ test("a Story walks a board step by step, lights its panel and closes clean", as
 		panel("list", "table", airport),
 	]);
 	await ok(
-		api.put(`/api/graphs/${GRAPH}/boards/${made}/story`, {
+		api.put(`/api/graphs/${E2E_GRAPH}/boards/${made}/story`, {
 			data: {
 				title: "e2e tour",
 				steps: [
@@ -405,7 +409,9 @@ test("a Story walks a board step by step, lights its panel and closes clean", as
 			},
 		}),
 	);
-	const read = await ok(api.post(`/api/graphs/${GRAPH}/boards/${made}/read`));
+	const read = await ok(
+		api.post(`/api/graphs/${E2E_GRAPH}/boards/${made}/read`),
+	);
 	for (const s of read.story.steps)
 		expect(s.status, JSON.stringify(s)).toBe("ok");
 	const total = read.panels.find(
@@ -414,13 +420,13 @@ test("a Story walks a board step by step, lights its panel and closes clean", as
 
 	await signIn(page);
 	// No story, no button.
-	await page.goto(`/g/${GRAPH}/explore/boards/${plain}?world=default`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${plain}?world=default`);
 	await expect(page.getByRole("table")).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Story", exact: true }),
 	).toHaveCount(0);
 
-	await page.goto(`/g/${GRAPH}/explore/boards/${made}?world=default`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${made}?world=default`);
 	const presenter = page.getByRole("group", { name: "e2e tour" });
 	const focused = page.locator("[data-focused]");
 	await expect(
@@ -460,7 +466,9 @@ test("a Story walks a board step by step, lights its panel and closes clean", as
 	await expect(focused).toHaveCount(0);
 
 	// The URL asks for the Story too.
-	await page.goto(`/g/${GRAPH}/explore/boards/${made}?story=1&world=default`);
+	await page.goto(
+		`/g/${E2E_GRAPH}/explore/boards/${made}?story=1&world=default`,
+	);
 	await expect(presenter).toBeVisible();
 	await expect(presenter).toContainText("Step 1 / 3");
 	await expect(focused).toHaveCount(1);
@@ -472,7 +480,7 @@ test.describe("the assistant", () => {
 	test("lays out a board and adds a panel to it", async ({ page }) => {
 		test.setTimeout(8 * 60_000);
 		await signIn(page);
-		await page.goto(`/g/${GRAPH}/explore`);
+		await page.goto(`/g/${E2E_GRAPH}/explore`);
 		await page.getByRole("button", { name: "Assistant" }).click();
 		const fresh = async () => {
 			await page.getByRole("button", { name: "New conversation" }).click();
@@ -498,7 +506,7 @@ test.describe("the assistant", () => {
 		await expect(canvas).toBeVisible();
 		// The LLM lays the board out: a lone canvas row without a height fills the board; a spec of several rows or its own height is the LLM's call.
 		const id = page.url().match(/\/boards\/([^/?]+)/)?.[1];
-		const made = await ok(api.get(`/api/graphs/${GRAPH}/boards/${id}`));
+		const made = await ok(api.get(`/api/graphs/${E2E_GRAPH}/boards/${id}`));
 		const rows: { height?: number | null }[] = made.spec.rows;
 		if (rows.length === 1 && !rows[0]?.height)
 			await expect
@@ -530,13 +538,13 @@ test("a map panel draws the airports on a basemap and refuses a type with no pos
 	});
 
 	const made = await ok(
-		api.post(`/api/graphs/${GRAPH}/boards`, {
+		api.post(`/api/graphs/${E2E_GRAPH}/boards`, {
 			data: spec("e2e map", airport),
 		}),
 	);
 	boards.push(made.id);
 	const read = await ok(
-		api.post(`/api/graphs/${GRAPH}/boards/${made.id}/read`),
+		api.post(`/api/graphs/${E2E_GRAPH}/boards/${made.id}/read`),
 	);
 	const read0 = read.panels[0];
 	expect(read0.status, JSON.stringify(read0).slice(0, 400)).toBe("ok");
@@ -552,7 +560,7 @@ test("a map panel draws the airports on a basemap and refuses a type with no pos
 	);
 	expect(bare, "a node type with no position").toBeTruthy();
 	const listed = await boardIds();
-	const refused = await api.post(`/api/graphs/${GRAPH}/boards`, {
+	const refused = await api.post(`/api/graphs/${E2E_GRAPH}/boards`, {
 		data: spec("e2e no geo", `AirRoutes.${bare?.type}`),
 	});
 	expect(refused.status()).toBe(422);
@@ -566,7 +574,7 @@ test("a map panel draws the airports on a basemap and refuses a type with no pos
 	page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/explore/boards/${made.id}?world=default`);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${made.id}?world=default`);
 	const title = page.getByText("airports map", { exact: true }).first();
 	await expect(title).toBeVisible();
 	const card = page

@@ -4,10 +4,8 @@
  * Graph and the two tabs, with no start rows. The only write is the user's place.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { E2E_FRESH, E2E_USER } from "./account";
+import { E2E_FRESH, E2E_GRAPH, E2E_USER } from "./account";
 import { ensureUser, signIn } from "./users";
-
-const GRAPH = process.env.E2E_GRAPH ?? "airways";
 
 test.beforeAll(() => ensureUser(E2E_FRESH));
 
@@ -31,13 +29,13 @@ test("a bare Graph address opens it in Explore", async ({ page }) => {
 	const put = page.waitForResponse(
 		(r) =>
 			r.request().method() === "PUT" &&
-			r.url().endsWith(`/api/graphs/${GRAPH}/place`),
+			r.url().endsWith(`/api/graphs/${E2E_GRAPH}/place`),
 		{ timeout: 10_000 },
 	);
-	await page.goto(`/g/${GRAPH}/explore`);
+	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	expect((await put).status()).toBe(204);
-	await page.goto(`/g/${GRAPH}`);
-	await expect(page).toHaveURL(new RegExp(`/g/${GRAPH}/explore$`));
+	await page.goto(`/g/${E2E_GRAPH}`);
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore$`));
 });
 
 test("Home offers New Graph and the two tabs, with no start rows", async ({

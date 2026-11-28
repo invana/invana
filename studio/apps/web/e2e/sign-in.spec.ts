@@ -11,7 +11,9 @@ async function signIn(page: import("@playwright/test").Page, password: string) {
 
 test("sign in, see your name, sign out", async ({ page }) => {
 	await signIn(page, E2E_PASSWORD);
-	await expect(page.getByText(`Welcome, ${E2E_USER}`)).toBeVisible();
+	await expect(
+		page.getByText(new RegExp(`Welcome( back)?, ${E2E_USER}`)),
+	).toBeVisible();
 
 	await page.getByRole("button", { name: E2E_USER }).click();
 	await page.getByRole("button", { name: "Sign out" }).click();
