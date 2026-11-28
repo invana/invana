@@ -9,6 +9,11 @@
  */
 import {
 	Checkbox,
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
 	Input,
 	Label,
 	Select,
@@ -16,8 +21,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-	Switch,
-	Textarea,
+	useForm,
 } from "@invana/forms";
 import {
 	Button,
@@ -31,7 +35,7 @@ import {
 	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { modelPaths } from "./paths";
 import {
@@ -150,8 +154,31 @@ export function WorldDialog({
 	const navigate = useNavigate();
 	const edit = useWorldEdit(graph);
 	const global = useGlobalModel(graph);
-	const [name, setName] = useState(world?.name ?? "");
-	const [description, setDescription] = useState(world?.description ?? "");
+	const box = world?.bbox;
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			world: {
+				name: world?.name ?? "",
+				description: world?.description ?? "",
+			},
+			area: {
+				south: box?.[0] ?? "",
+				west: box?.[1] ?? "",
+				north: box?.[2] ?? "",
+				east: box?.[3] ?? "",
+				regions: world?.regions.join(", ") ?? "",
+				includeMissing: world?.include_missing ?? false,
+			},
+		},
+	});
+	const { name, description } = form.watch("world") as {
+		name: string;
+		description: string;
+	};
+	const area = form.watch("area") as Record<
+		"south" | "west" | "north" | "east",
+		number | ""
+	> & { regions: string; includeMissing: boolean };
 	const [models, setModels] = useState<string[]>(world?.models ?? []);
 	const [hidden, setHidden] = useState<Hidden[]>(
 		world?.hidden.map(({ model, type }) => ({ model, type })) ?? [],
@@ -168,13 +195,6 @@ export function WorldDialog({
 	);
 	const [windowFrom, setWindowFrom] = useState(day(world?.window_from));
 	const [windowTo, setWindowTo] = useState(day(world?.window_to));
-	const [bbox, setBbox] = useState<string[]>(
-		world?.bbox?.map(String) ?? ["", "", "", ""],
-	);
-	const [regions, setRegions] = useState(world?.regions.join(", ") ?? "");
-	const [includeMissing, setIncludeMissing] = useState(
-		world?.include_missing ?? false,
-	);
 	const candidates = useFieldCandidates(graph, models);
 	const published = (global.data?.models ?? []).filter((m) => m.active_version);
 	const has = (...kinds: WorldField["field"][]) =>
@@ -192,9 +212,55 @@ export function WorldDialog({
 		if (on) setFields((now) => now.filter((f) => !same(h)(f)));
 	};
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		const box = bbox.map(Number);
+	const worldFields: FieldConfig[] = [
+		{
+			name: "name",
+			type: "text",
+			label: "Name",
+			placeholder: "operations",
+			description: "Lowercase letters, digits, _ and -.",
+			autoFocus: true,
+			colSpan: 2,
+		},
+		{
+			name: "description",
+			type: "textarea",
+			label: "Description",
+			placeholder: "Who works in this World, and on what",
+			colSpan: 2,
+		},
+	];
+	const areaFields: FieldConfig[] = [
+		...(["south", "west", "north", "east"] as const).map(
+			(edge): FieldConfig => ({
+				name: edge,
+				type: "number",
+				label: edge[0].toUpperCase() + edge.slice(1),
+				step: 0.000001,
+			}),
+		),
+		...(has("region")
+			? ([
+					{
+						name: "regions",
+						type: "text",
+						label: "Regions",
+						placeholder: "GB, IE",
+						colSpan: 4,
+					},
+				] satisfies FieldConfig[])
+			: []),
+		{
+			name: "includeMissing",
+			type: "boolean",
+			control: "switch",
+			label: "Keep items with no value in a filtered field",
+			colSpan: 4,
+		},
+	];
+
+	const submit = form.handleSubmit(() => {
+		const edges = [area.south, area.west, area.north, area.east];
 		const body = {
 			name: name.trim(),
 			description,
@@ -207,14 +273,14 @@ export function WorldDialog({
 					: null,
 			window_to:
 				has("time", "time_start") && windowTo ? `${windowTo}T23:59:59Z` : null,
-			bbox: bbox.every((v) => v.trim() !== "") ? box : null,
+			bbox: edges.every((v) => v !== "") ? edges.map(Number) : null,
 			regions: has("region")
-				? regions
+				? area.regions
 						.split(",")
 						.map((r) => r.trim())
 						.filter(Boolean)
 				: [],
-			include_missing: includeMissing,
+			include_missing: area.includeMissing,
 		};
 		edit.mutate(
 			world
@@ -231,222 +297,173 @@ export function WorldDialog({
 				},
 			},
 		);
-	};
+	});
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-2xl">
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>
-							{world ? `Edit ${world.name}` : `New World in ${graph}`}
-						</DialogTitle>
-						<DialogDescription>
-							A World sees the models you tick and nothing else, less the types
-							you hide. Every read of {graph}'s data runs in a World.
-						</DialogDescription>
-					</DialogHeader>
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>
+									{world ? `Edit ${world.name}` : `New World in ${graph}`}
+								</DialogTitle>
+								<DialogDescription>
+									A World sees the models you tick and nothing else, less the
+									types you hide. Every read of {graph}'s data runs in a World.
+								</DialogDescription>
+							</DialogHeader>
 
-					<div className="grid gap-3">
-						<div className="grid gap-1.5">
-							<Label htmlFor="world-name">Name</Label>
-							<Input
-								id="world-name"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder="operations"
-								aria-describedby="world-name-hint"
-								autoFocus
+							<FormField.ObjectField
+								control={form.control}
+								name="world"
+								fields={worldFields}
+								labelPosition="top"
+								columns={2}
 							/>
-							<p id="world-name-hint" className="text-muted-foreground text-sm">
-								Lowercase letters, digits, _ and -.
-							</p>
-						</div>
-						<div className="grid gap-1.5">
-							<Label htmlFor="world-description">Description</Label>
-							<Textarea
-								id="world-description"
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								placeholder="Who works in this World, and on what"
-							/>
-						</div>
-					</div>
 
-					<fieldset className="flex max-h-[42vh] flex-col gap-3 overflow-auto">
-						<legend className="pb-1.5 text-sm">Models it sees</legend>
-						{global.isPending && <Spinner />}
-						{published.length === 0 && !global.isPending && (
-							<p className="text-muted-foreground text-sm">
-								No published models yet.
-							</p>
-						)}
-						{published.map((m) => {
-							const seen = models.includes(m.name);
-							const types = [
-								...(m.active_version?.node_types ?? []).map((t) => ({
-									name: t.name,
-									kind: "node type",
-								})),
-								...(m.active_version?.edge_types ?? []).map((e) => ({
-									name: e.name,
-									kind: "edge type",
-								})),
-							];
-							const filterable = (candidates.data ?? []).filter(
-								(c) =>
-									c.model === m.name &&
-									!hidden.some(same({ model: c.model, type: c.type })),
-							);
-							return (
-								<div key={m.id} className="flex flex-col gap-1.5">
-									<div className="flex items-center gap-2 text-sm">
-										<Checkbox
-											id={`see-${m.name}`}
-											checked={seen}
-											onCheckedChange={(on) => see(m.name, on === true)}
-										/>
-										<Label htmlFor={`see-${m.name}`} className="flex-1">
-											{m.name}
-										</Label>
-										<span className="text-muted-foreground">
-											v{m.active} · {types.length} types
-										</span>
-									</div>
-									{seen && types.length > 0 && (
-										<div className="ml-6 flex flex-col gap-1">
-											<Eyebrow>Hide</Eyebrow>
-											{types.map((t) => {
-												const h = { model: m.name, type: t.name };
-												const id = `hide-${m.name}-${t.name}`;
-												return (
-													<div
-														key={id}
-														className="flex items-center gap-2 text-sm"
-													>
-														<Checkbox
-															id={id}
-															checked={hidden.some(same(h))}
-															onCheckedChange={(on) => hide(h, on === true)}
-														/>
-														<Label htmlFor={id} className="flex-1">
-															{t.name}
-														</Label>
-														<span className="text-muted-foreground">
-															{t.kind}
-														</span>
-													</div>
-												);
-											})}
-										</div>
-									)}
-									{seen && filterable.length > 0 && (
-										<div className="ml-6 flex flex-col gap-1.5 pt-1">
-											<Eyebrow>Filter on</Eyebrow>
-											{filterable.map((c) => (
-												<FieldRow
-													key={`${c.model}.${c.type}`}
-													c={c}
-													fields={fields}
-													onChange={setFields}
+							<fieldset className="flex max-h-[42vh] flex-col gap-3 overflow-auto">
+								<legend className="pb-1.5 text-sm">Models it sees</legend>
+								{global.isPending && <Spinner />}
+								{published.length === 0 && !global.isPending && (
+									<p className="text-muted-foreground text-sm">
+										No published models yet.
+									</p>
+								)}
+								{published.map((m) => {
+									const seen = models.includes(m.name);
+									const types = [
+										...(m.active_version?.node_types ?? []).map((t) => ({
+											name: t.name,
+											kind: "node type",
+										})),
+										...(m.active_version?.edge_types ?? []).map((e) => ({
+											name: e.name,
+											kind: "edge type",
+										})),
+									];
+									const filterable = (candidates.data ?? []).filter(
+										(c) =>
+											c.model === m.name &&
+											!hidden.some(same({ model: c.model, type: c.type })),
+									);
+									return (
+										<div key={m.id} className="flex flex-col gap-1.5">
+											<div className="flex items-center gap-2 text-sm">
+												<Checkbox
+													id={`see-${m.name}`}
+													checked={seen}
+													onCheckedChange={(on) => see(m.name, on === true)}
 												/>
-											))}
+												<Label htmlFor={`see-${m.name}`} className="flex-1">
+													{m.name}
+												</Label>
+												<span className="text-muted-foreground">
+													v{m.active} · {types.length} types
+												</span>
+											</div>
+											{seen && types.length > 0 && (
+												<div className="ml-6 flex flex-col gap-1">
+													<Eyebrow>Hide</Eyebrow>
+													{types.map((t) => {
+														const h = { model: m.name, type: t.name };
+														const id = `hide-${m.name}-${t.name}`;
+														return (
+															<div
+																key={id}
+																className="flex items-center gap-2 text-sm"
+															>
+																<Checkbox
+																	id={id}
+																	checked={hidden.some(same(h))}
+																	onCheckedChange={(on) => hide(h, on === true)}
+																/>
+																<Label htmlFor={id} className="flex-1">
+																	{t.name}
+																</Label>
+																<span className="text-muted-foreground">
+																	{t.kind}
+																</span>
+															</div>
+														);
+													})}
+												</div>
+											)}
+											{seen && filterable.length > 0 && (
+												<div className="ml-6 flex flex-col gap-1.5 pt-1">
+													<Eyebrow>Filter on</Eyebrow>
+													{filterable.map((c) => (
+														<FieldRow
+															key={`${c.model}.${c.type}`}
+															c={c}
+															fields={fields}
+															onChange={setFields}
+														/>
+													))}
+												</div>
+											)}
 										</div>
-									)}
-								</div>
-							);
-						})}
-					</fieldset>
+									);
+								})}
+							</fieldset>
 
-					<div className="grid gap-3 rounded-control border p-3">
-						{has("time", "time_start") && (
-							<div className="grid grid-cols-2 gap-3">
-								<div className="grid gap-1.5">
-									<Label htmlFor="world-from">Window from</Label>
-									<Input
-										id="world-from"
-										type="date"
-										value={windowFrom}
-										onChange={(e) => setWindowFrom(e.target.value)}
-									/>
+							{has("time", "time_start") && (
+								<div className="grid grid-cols-2 gap-3">
+									<div className="grid gap-1.5">
+										<Label htmlFor="world-from">Window from</Label>
+										<Input
+											id="world-from"
+											type="date"
+											value={windowFrom}
+											onChange={(e) => setWindowFrom(e.target.value)}
+										/>
+									</div>
+									<div className="grid gap-1.5">
+										<Label htmlFor="world-to">Window to</Label>
+										<Input
+											id="world-to"
+											type="date"
+											value={windowTo}
+											onChange={(e) => setWindowTo(e.target.value)}
+										/>
+									</div>
 								</div>
-								<div className="grid gap-1.5">
-									<Label htmlFor="world-to">Window to</Label>
-									<Input
-										id="world-to"
-										type="date"
-										value={windowTo}
-										onChange={(e) => setWindowTo(e.target.value)}
-									/>
-								</div>
-							</div>
-						)}
+							)}
 
-						<div className="grid grid-cols-4 gap-2">
-							{["South", "West", "North", "East"].map((edge, i) => (
-								<div key={edge} className="grid gap-1.5">
-									<Label htmlFor={`world-${edge}`}>{edge}</Label>
-									<Input
-										id={`world-${edge}`}
-										type="number"
-										step="any"
-										value={bbox[i]}
-										onChange={(e) =>
-											setBbox((now) =>
-												now.map((v, j) => (j === i ? e.target.value : v)),
-											)
-										}
-									/>
-								</div>
-							))}
-						</div>
-
-						{has("region") && (
-							<div className="grid gap-1.5">
-								<Label htmlFor="world-regions">Regions</Label>
-								<Input
-									id="world-regions"
-									value={regions}
-									onChange={(e) => setRegions(e.target.value)}
-									placeholder="GB, IE"
-								/>
-							</div>
-						)}
-						<div className="flex items-center gap-2 text-sm">
-							<Switch
-								id="world-missing"
-								checked={includeMissing}
-								onCheckedChange={setIncludeMissing}
+							<FormField.ObjectField
+								control={form.control}
+								name="area"
+								fields={areaFields}
+								labelPosition="top"
+								columns={4}
 							/>
-							<Label htmlFor="world-missing">
-								Keep items with no value in a filtered field
-							</Label>
-						</div>
-						<p className="text-muted-foreground text-sm">
-							The window is in UTC and covers whole days. A type with no field
-							is not filtered. The box reads each node type's geo, set on the
-							type; a type without one is not filtered by it.
-						</p>
-					</div>
+							<p className="text-muted-foreground text-xs">
+								The window is in UTC and covers whole days. A type with no field
+								is not filtered. The box reads each node type's geo, set on the
+								type; a type without one is not filtered by it.
+							</p>
 
-					{edit.error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(edit.error)}
-						</p>
-					)}
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" disabled={!name.trim() || edit.isPending}>
-							{world ? "Save" : "Create World"}
-						</Button>
-					</DialogFooter>
-				</form>
+							{edit.error && (
+								<p role="alert" className="text-destructive text-sm">
+									{problemMessage(edit.error)}
+								</p>
+							)}
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onOpenChange(false)}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={!name.trim() || edit.isPending}>
+									{world ? "Save" : "Create World"}
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);

@@ -4,7 +4,14 @@
  * A signed-in visitor is sent on to where they were going, or `/`. The left
  * panel hides on narrow screens so the form always fits.
  */
-import { Input, Label, PasswordInput } from "@invana/forms";
+import {
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
+} from "@invana/forms";
 import { ThemeSelector } from "@invana/themes";
 import { Button } from "@invana/ui";
 import {
@@ -17,10 +24,30 @@ import {
 	Sun,
 	Waypoints,
 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { type Location, Navigate, useLocation } from "react-router";
 import { useAuth } from "./AuthProvider";
 import { type HelpTopic, SignInHelp } from "./SignInHelp";
+
+const FIELDS: FieldConfig[] = [
+	{
+		name: "username",
+		type: "text",
+		label: "Username",
+		placeholder: "your-username",
+		autoComplete: "username",
+		autoFocus: true,
+		rules: { required: "Enter your username." },
+	},
+	{
+		name: "password",
+		type: "password",
+		label: "Password",
+		placeholder: "••••••••••••",
+		autoComplete: "current-password",
+		rules: { required: "Enter your password." },
+	},
+];
 
 const PILLARS = [
 	{
@@ -118,20 +145,19 @@ export function SignInPage() {
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 	const [help, setHelp] = useState<HelpTopic | null>(null);
+	const form = useForm<FieldValues>({
+		defaultValues: { login: { username: "", password: "" } },
+	});
 
 	if (status === "signed-in") {
 		return <Navigate to={from?.pathname ?? "/"} replace />;
 	}
 
-	const submit = async (event: FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		const form = new FormData(event.currentTarget);
+	const submit = form.handleSubmit(async ({ login }: FieldValues) => {
 		setPending(true);
-		setError(
-			await signIn(String(form.get("username")), String(form.get("password"))),
-		);
+		setError(await signIn(login.username, login.password));
 		setPending(false);
-	};
+	});
 
 	return (
 		<div className="relative min-h-screen overflow-hidden bg-background text-foreground">
@@ -154,37 +180,27 @@ export function SignInPage() {
 							Welcome back. Enter your username and password.
 						</p>
 
-						<form className="mt-7 space-y-5" onSubmit={submit}>
-							<div className="space-y-2">
-								<Label htmlFor="username">Username</Label>
-								<Input
-									id="username"
-									name="username"
-									autoComplete="username"
-									autoFocus
-									required
-									placeholder="your-username"
-								/>
-							</div>
-							<div className="space-y-2">
-								<Label htmlFor="password">Password</Label>
-								<PasswordInput
-									id="password"
-									name="password"
-									autoComplete="current-password"
-									required
-									placeholder="••••••••••••"
-								/>
-							</div>
-							{error && (
-								<p role="alert" className="text-destructive">
-									{error}
-								</p>
-							)}
-							<Button type="submit" className="w-full" disabled={pending}>
-								{pending ? "Signing in…" : "Sign in"}
-							</Button>
-						</form>
+						<Form {...form}>
+							<form className="mt-7" onSubmit={submit}>
+								<FieldGroup>
+									<FormField.ObjectField
+										control={form.control}
+										name="login"
+										fields={FIELDS}
+										labelPosition="top"
+										columns={1}
+									/>
+									{error && (
+										<p role="alert" className="text-destructive">
+											{error}
+										</p>
+									)}
+									<Button type="submit" className="w-full" disabled={pending}>
+										{pending ? "Signing in…" : "Sign in"}
+									</Button>
+								</FieldGroup>
+							</form>
+						</Form>
 
 						<div className="mt-6 flex items-center justify-center gap-3 text-muted-foreground">
 							<Button

@@ -16,9 +16,15 @@
  * goes out, `?new-graph&graph-name=…&connection=<id>` comes back, so Back and a
  * reload keep it. `Shell` mounts `<NewGraphDialog />` once, beside Settings.
  */
-import { Input, Label } from "@invana/forms";
 import {
-	BrandMark,
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
+} from "@invana/forms";
+import {
 	Button,
 	Dialog,
 	DialogContent,
@@ -28,13 +34,8 @@ import {
 	DialogTitle,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import {
-	useConnections,
-	useConnectors,
-	useFreeGraphDatabases,
-} from "@/connections/queries";
+import { useConnections, useFreeGraphDatabases } from "@/connections/queries";
 import { FOR_PARAM, GRAPH_NAME_PARAM, SETTINGS_PARAM } from "@/settings/route";
 import { modelPaths } from "./paths";
 import { useCreateGraph } from "./queries";
@@ -103,108 +104,115 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 	const route = useNewGraphRoute();
 	const free = useFreeGraphDatabases();
 	const connections = useConnections();
-	const connectors = useConnectors();
 	const create = useCreateGraph();
-	const [name, setName] = useState(params.get(NAME_PARAM) ?? "");
-	const [chosen, setChosen] = useState(params.get(CONNECTION_PARAM) ?? "");
 	const options = free.data ?? [];
+	const initial = params.get(CONNECTION_PARAM) ?? "";
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			graph: { name: params.get(NAME_PARAM) ?? "", connection: initial },
+		},
+	});
+	const { name, connection: chosen } = form.watch("graph") as {
+		name: string;
+		connection: string;
+	};
 	const connection = options.some((c) => c.id === chosen) ? chosen : "";
 	const hasSql =
 		(connections.data ?? []).length > 0 &&
 		!(connections.data ?? []).some((c) => c.category === "graph-database");
 	const none = free.isSuccess && options.length === 0;
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
+	const fields: FieldConfig[] = [
+		{
+			name: "name",
+			type: "text",
+			label: "Name",
+			placeholder: "airways",
+			autoFocus: true,
+			colSpan: 2,
+		},
+		...(options.length > 0
+			? ([
+					{
+						name: "connection",
+						type: "radio",
+						label: "Graph database",
+						colSpan: 2,
+						options: options.map((c) => ({
+							label: c.name,
+							value: c.id,
+							description: `${c.kind} · ${c.address}`,
+						})),
+					},
+				] satisfies FieldConfig[])
+			: []),
+	];
+
+	const submit = form.handleSubmit(() =>
 		create.mutate(
 			{ name: name.trim(), connection_id: connection },
 			{ onSuccess: (graph) => navigate(modelPaths.global(graph.name)) },
-		);
-	};
+		),
+	);
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
 			<DialogContent>
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>New Graph</DialogTitle>
-						<DialogDescription>
-							A Graph is the scope its models describe: one graph database,
-							named.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="grid gap-1.5">
-						<Label htmlFor="graph-name">Name</Label>
-						<Input
-							id="graph-name"
-							value={name}
-							onChange={(e) => setName(e.target.value)}
-							placeholder="airways"
-							autoFocus
-						/>
-					</div>
-					<fieldset className="grid gap-2">
-						<legend className="pb-1.5 text-sm">Graph database</legend>
-						{none && (
-							<div className="grid gap-2 rounded-control border border-dashed p-3">
-								<p className="text-muted-foreground text-sm">
-									{hasSql
-										? "A Graph is held by a graph database. Add one, or load this SQL data into one."
-										: "No graph database is free. A Graph is held by a graph database no other Graph uses."}
-								</p>
-								<div className="flex items-center gap-2">
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onClick={() => route.addDatabase(name.trim())}
-									>
-										Add a database
-									</Button>
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>New Graph</DialogTitle>
+								<DialogDescription>
+									A Graph is the scope its models describe: one graph database,
+									named.
+								</DialogDescription>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="graph"
+								fields={fields}
+								labelPosition="top"
+								columns={2}
+							/>
+							{none && (
+								<div className="grid gap-2 rounded-control border border-dashed p-3">
+									<p className="text-muted-foreground text-sm">
+										{hasSql
+											? "A Graph is held by a graph database. Add one, or load this SQL data into one."
+											: "No graph database is free. A Graph is held by a graph database no other Graph uses."}
+									</p>
+									<div className="flex items-center gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => route.addDatabase(name.trim())}
+										>
+											Add a database
+										</Button>
+									</div>
 								</div>
-							</div>
-						)}
-						{options.map((c) => (
-							<label
-								key={c.id}
-								className="flex cursor-pointer items-center gap-3 rounded-control border p-2.5 has-[:checked]:border-primary has-[:checked]:bg-secondary"
-							>
-								<input
-									type="radio"
-									name="connection"
-									checked={connection === c.id}
-									onChange={() => setChosen(c.id)}
-									className="accent-primary"
-								/>
-								<BrandMark
-									name={c.kind}
-									src={connectors.data?.find((k) => k.kind === c.kind)?.icon}
-									size="sm"
-								/>
-								<span className="flex-1 font-semibold">{c.name}</span>
-								<span className="text-muted-foreground text-sm">
-									{c.kind} · {c.address}
-								</span>
-							</label>
-						))}
-					</fieldset>
-					{create.isError && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(create.error)}
-						</p>
-					)}
-					<DialogFooter>
-						<Button type="button" variant="outline" onClick={onClose}>
-							Cancel
-						</Button>
-						<Button
-							type="submit"
-							disabled={!name.trim() || !connection || create.isPending}
-						>
-							Create Graph
-						</Button>
-					</DialogFooter>
-				</form>
+							)}
+							{create.isError && (
+								<p role="alert" className="text-destructive text-sm">
+									{problemMessage(create.error)}
+								</p>
+							)}
+							<DialogFooter>
+								<Button type="button" variant="outline" onClick={onClose}>
+									Cancel
+								</Button>
+								<Button
+									type="submit"
+									disabled={!name.trim() || !connection || create.isPending}
+								>
+									Create Graph
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);
