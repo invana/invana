@@ -493,9 +493,10 @@ test.describe("the assistant", () => {
 		const ask = async (q: string) => {
 			await page.getByRole("textbox", { name: "Ask the assistant" }).fill(q);
 			await page.keyboard.press("Enter");
-			await expect(
-				page.getByRole("button", { name: "Stop", exact: true }),
-			).toBeHidden({ timeout: 120_000 });
+			// Stop appears a moment after Enter: wait for it, or the next check passes before the turn starts.
+			const stop = page.getByRole("button", { name: "Stop", exact: true });
+			await stop.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+			await expect(stop).toBeHidden({ timeout: 120_000 });
 		};
 		// A small LLM samples: ask up to twice for the board.
 		for (let i = 0; i < 2 && !/\/boards\//.test(page.url()); i++) {

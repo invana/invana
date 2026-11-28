@@ -88,6 +88,40 @@ export async function ensureAirways() {
 	if (!model.active || !airport.geo)
 		await call("POST", `${at}/${MODEL}/publish`, {});
 
+	// Setup's fourth step is "a board exists": specs make and delete their own boards, so keep one that stays.
+	const boards = (await call(
+		"GET",
+		`/api/graphs/${E2E_GRAPH}/boards`,
+	)) as unknown[];
+	if (boards.length === 0)
+		await call("POST", `/api/graphs/${E2E_GRAPH}/boards`, {
+			title: "e2e board",
+			world: "default",
+			spec: {
+				version: 1,
+				rows: [
+					{
+						panels: [
+							{
+								id: "airports",
+								kind: "table",
+								title: "Airports",
+								source: {
+									kind: "plan",
+									plan: {
+										start: { type: `${MODEL}.airport`, where: [] },
+										steps: [],
+										limit: 10,
+									},
+								},
+								options: {},
+							},
+						],
+					},
+				],
+			},
+		});
+
 	// The assistant specs think with an LLM the e2e user owns: its own connection to LM Studio, with the LLM switched on.
 	const connections = (await call("GET", "/api/connections")) as {
 		id: string;
