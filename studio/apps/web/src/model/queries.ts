@@ -495,6 +495,68 @@ export function useAdopt(graph: string) {
 	});
 }
 
+// ── deleting ────────────────────────────────────────────────────────────────
+
+export type DeleteImpact = components["schemas"]["DeleteImpact"];
+
+/** What deleting the Graph, or one of its models, would take and what blocks it; read while the dialog is open. */
+export function useDeleteImpact(
+	graph: string,
+	model: string | null,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.graph(graph), "delete-impact", model ?? ""],
+		enabled,
+		staleTime: 0,
+		queryFn: () =>
+			model
+				? unwrap(
+						api.GET(
+							"/api/graphs/{graph}/models/{model}/delete-impact",
+							path(graph, model),
+						),
+					)
+				: unwrap(
+						api.GET("/api/graphs/{graph}/delete-impact", {
+							params: { path: { graph } },
+						}),
+					),
+	});
+}
+
+/** Delete the Graph and everything in it; the database's own data stays. */
+export function useDeleteGraph(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: () =>
+			unwrap(
+				api.DELETE("/api/graphs/{graph}", { params: { path: { graph } } }),
+			),
+		onSuccess: () => {
+			queries.removeQueries({ queryKey: modelKeys.graph(graph) });
+			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
+		},
+	});
+}
+
+/** Delete a model with its versions, stitches and loads; refused while a World sees it. */
+export function useDeleteModel(graph: string, model: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: () =>
+			unwrap(
+				api.DELETE("/api/graphs/{graph}/models/{model}", path(graph, model)),
+			),
+		onSuccess: () => {
+			queries.removeQueries({ queryKey: modelKeys.model(graph, model) });
+			void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
+			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
+			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
+		},
+	});
+}
+
 // ── health ──────────────────────────────────────────────────────────────────
 
 /** A model's Usage over the last ``days``, counted by the engine from the query log. */

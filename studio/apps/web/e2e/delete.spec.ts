@@ -1,0 +1,93 @@
+/**
+ * Deleting a model on the shared airways Graph: a World that sees it blocks the delete
+ * and links to where it is let go; once the World is gone the delete asks for the name
+ * and removes the model. Everything is driven through the UI; the model is throwaway.
+ */
+import { expect, test } from "@playwright/test";
+import { E2E_GRAPH, E2E_USER } from "./account";
+import { signIn } from "./users";
+
+const RUN = Date.now();
+const MODEL = `zzdel${RUN}`;
+const WORLD = `e2e-del-world-${RUN}`;
+test.use({ actionTimeout: 10_000 });
+
+const OWL = `@prefix : <https://example.org/zzdel#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+<https://example.org/zzdel> a owl:Ontology .
+:Widget a owl:Class ; owl:hasKey ( :serial ) .
+:serial a owl:DatatypeProperty ; rdfs:domain :Widget ; rdfs:range xsd:string .
+`;
+
+test("a model blocked by a World is let go and then deleted", async ({
+	page,
+}) => {
+	test.setTimeout(120_000);
+	await signIn(page, E2E_USER);
+
+	// A throwaway model with a published version.
+	await page.goto(`/g/${E2E_GRAPH}/model`);
+	await page.getByRole("button", { name: "New model" }).first().click();
+	const create = page.getByRole("dialog");
+	await create.getByRole("radio", { name: "A file" }).click();
+	await create.getByLabel("File").setInputFiles({
+		name: "zzdel.ttl",
+		mimeType: "text/turtle",
+		buffer: Buffer.from(OWL),
+	});
+	await create.getByLabel("Widget").check();
+	await create.getByLabel("Name").fill(MODEL);
+	await create.getByRole("button", { name: "Preview the draft" }).click();
+	await create.getByRole("button", { name: "Create draft" }).click();
+	await expect(page).toHaveURL(new RegExp(`/models/${MODEL}`));
+	await page.getByRole("button", { name: /^Review and publish/ }).click();
+	const publish = page.getByRole("dialog");
+	await publish.getByRole("button", { name: /^Publish v1/ }).click();
+	await expect(publish).toHaveCount(0);
+	const modelUrl = page.url();
+
+	// A World that sees only it.
+	await page.goto(`/g/${E2E_GRAPH}/model/worlds/default`);
+	await page.getByRole("button", { name: "New World" }).click();
+	const world = page.getByRole("dialog");
+	await world.getByLabel("Name").fill(WORLD);
+	await world.getByLabel(MODEL, { exact: true }).check();
+	await world.getByRole("button", { name: "Create World" }).click();
+	await expect(page).toHaveURL(new RegExp(`/model/worlds/${WORLD}$`));
+
+	// The World blocks the delete.
+	await page.goto(modelUrl);
+	await page.getByRole("button", { name: `Actions for ${MODEL}` }).click();
+	await page.getByRole("menuitem", { name: "Delete model" }).click();
+	const blocked = page.getByRole("alertdialog");
+	await expect(blocked.getByText(`Delete model ${MODEL}?`)).toBeVisible();
+	await expect(blocked.getByText("Blocked by 1")).toBeVisible();
+	await expect(blocked.getByRole("cell", { name: WORLD })).toBeVisible();
+	await expect(
+		blocked.getByRole("button", { name: "Delete", exact: true }),
+	).toBeDisabled();
+
+	// Let it go: the link lands on the World, which is then deleted.
+	await blocked
+		.getByRole("button", { name: `Remove ${MODEL} from it` })
+		.click();
+	await expect(page).toHaveURL(new RegExp(`/model/worlds/${WORLD}$`));
+	await page.getByRole("button", { name: "Delete World" }).click();
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
+
+	// Nothing blocks it now; the name confirms it.
+	await page.goto(modelUrl);
+	await page.getByRole("button", { name: `Actions for ${MODEL}` }).click();
+	await page.getByRole("menuitem", { name: "Delete model" }).click();
+	const confirm = page.getByRole("alertdialog");
+	await expect(confirm.getByText("Goes with it")).toBeVisible();
+	await expect(confirm.getByText(/Blocked by/)).toHaveCount(0);
+	const remove = confirm.getByRole("button", { name: "Delete", exact: true });
+	await expect(remove).toBeDisabled();
+	await confirm.getByLabel("Type the name to confirm").fill(MODEL);
+	await remove.click();
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
+	await expect(page.getByRole("link", { name: MODEL })).toHaveCount(0);
+});

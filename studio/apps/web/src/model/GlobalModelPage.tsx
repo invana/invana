@@ -14,11 +14,12 @@ import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
 import { Button, Card, EmptyState, StatusDot } from "@invana/ui";
 import { type ReactNode, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard } from "./board";
 import { ConnectPanel, type End } from "./ConnectPanel";
+import { DeleteMenu } from "./DeleteMenu";
 import { EdgeTypeCard } from "./EdgeTypeCard";
 import { isNotFound } from "./isNotFound";
 import { NewModelDialog } from "./NewModelDialog";
@@ -45,6 +46,7 @@ export function GlobalModelPage() {
 	const { graph = "" } = useParams();
 	const board = useGlobalModel(graph);
 	const info = useGraph(graph).data;
+	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const linked = params.get("stitch");
 	const [picked, setPicked] = useState<SchemaBoardSelection>(null);
@@ -75,9 +77,12 @@ export function GlobalModelPage() {
 			title="Global model"
 			lead={lead}
 			actions={
-				<Button size="sm" onClick={() => setAdding(true)}>
-					New model
-				</Button>
+				<>
+					<Button size="sm" onClick={() => setAdding(true)}>
+						New model
+					</Button>
+					<DeleteMenu graph={graph} onDeleted={() => navigate("/")} />
+				</>
 			}
 		/>
 	);

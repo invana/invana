@@ -22,10 +22,11 @@ import {
 } from "@invana/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { drawnVersion, hueOf, modelBoard } from "./board";
+import { DeleteMenu } from "./DeleteMenu";
 import { EdgeTypeCard } from "./EdgeTypeCard";
 import { ExportMenu } from "./ExportMenu";
 import { isNotFound } from "./isNotFound";
@@ -51,6 +52,7 @@ type Tab = "board" | "types" | "versions";
 
 function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 	const draft = useDraft(graph, model.name);
+	const navigate = useNavigate();
 	const [publishing, setPublishing] = useState(false);
 	return (
 		<div className="flex flex-col gap-2">
@@ -106,6 +108,11 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 								Review and publish v{model.draft}
 							</Button>
 						)}
+						<DeleteMenu
+							graph={graph}
+							model={model.name}
+							onDeleted={() => navigate(modelPaths.global(graph))}
+						/>
 					</>
 				}
 			/>
