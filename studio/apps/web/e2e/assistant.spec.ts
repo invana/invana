@@ -17,9 +17,10 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_ASSISTANT_LLM } from "./airways";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
+const LLM = E2E_ASSISTANT_LLM;
 const RUN = Date.now();
 const GRAPH = `e2e-assistant-${RUN}`;
 const MODEL = "Air";
@@ -132,16 +133,20 @@ async function fresh(page: Page) {
 		await page.getByRole("button", { name: "Assistant" }).click();
 	await panel.click();
 	await page.getByRole("button", { name: "LLM" }).click();
-	await page.getByRole("option", { name: new RegExp(`^${LLM}`) }).click();
+	await page
+		.getByRole("option", { name: new RegExp(`^(✓\\s*)?${LLM}`) })
+		.click();
 }
 
 /** Ask, and wait for the answer to settle. */
 async function ask(page: Page, question: string) {
 	await page.getByRole("textbox", { name: "Ask the assistant" }).fill(question);
 	await page.keyboard.press("Enter");
-	await expect(
-		page.getByRole("button", { name: "Stop", exact: true }),
-	).toBeVisible();
+	// A fast turn may settle before Stop is seen; the settled thread is what counts.
+	await page
+		.getByRole("button", { name: "Stop", exact: true })
+		.waitFor({ timeout: 5_000 })
+		.catch(() => undefined);
 	await expect(
 		page.getByRole("button", { name: "Stop", exact: true }),
 	).toBeHidden({ timeout: 120_000 });

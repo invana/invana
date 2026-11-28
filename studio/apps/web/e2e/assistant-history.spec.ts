@@ -17,9 +17,10 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_ASSISTANT_LLM } from "./airways";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
+const LLM = E2E_ASSISTANT_LLM;
 const RUN = Date.now();
 const GRAPH = `e2e-assistant-history-${RUN}`;
 const MODEL = "Air";
@@ -132,7 +133,9 @@ async function fresh(page: Page) {
 		await page.getByRole("button", { name: "Assistant" }).click();
 	await panel.click();
 	await page.getByRole("button", { name: "LLM" }).click();
-	await page.getByRole("option", { name: new RegExp(`^${LLM}`) }).click();
+	await page
+		.getByRole("option", { name: new RegExp(`^(✓\\s*)?${LLM}`) })
+		.click();
 }
 
 test("History is empty in a Graph with no conversations, and New starts a blank one", async ({
@@ -160,7 +163,7 @@ test("a conversation is listed in History and opens again with its question and 
 	await page.getByRole("button", { name: "Assistant" }).click();
 
 	const question = `Which airports in the ${MODEL} model have country equal to IE? Call find_records with where country = IE.`;
-	const steps = page.getByRole("button", { name: "Steps" }).first();
+	const steps = page.getByRole("region", { name: "Steps" }).first();
 	for (let i = 0; i < TRIES && !(await steps.isVisible()); i++) {
 		await fresh(page);
 		await page
@@ -188,7 +191,9 @@ test("a conversation is listed in History and opens again with its question and 
 		.click();
 
 	await expect(page.getByText(question).first()).toBeVisible();
-	await page.getByRole("button", { name: "Steps" }).first().click();
+	await expect(
+		page.getByRole("region", { name: "Steps" }).first(),
+	).toBeVisible();
 	await page
 		.getByRole("button", { name: /find_records/ })
 		.first()

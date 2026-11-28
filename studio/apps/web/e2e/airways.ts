@@ -9,6 +9,14 @@ const API = "http://localhost:8200";
 const GREMLIN_URL = "ws://localhost:8183/gremlin";
 const MODEL = "AirRoutes";
 const LABELS = ["airport", "country", "continent"];
+/** A second, tiny model, so a World can list one model and hide the other. Its type reuses a label AirRoutes covers; counts are read per model, so AirRoutes' do not change. */
+const SECOND_MODEL = "Continents";
+const SECOND_LABELS = ["continent"];
+/** The developer's local LM Studio, and the model that takes tools; the assistant specs pick it by id. */
+const LM_STUDIO_URL = process.env.E2E_LMSTUDIO_URL ?? "http://localhost:1234";
+export const E2E_LLM_CONNECTION = "e2e-lm-studio";
+export const E2E_ASSISTANT_LLM =
+	process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
 
 /** Creates whatever of the connection, Graph and published AirRoutes model is missing, as `e2e`. */
 export async function ensureAirways() {
@@ -58,6 +66,13 @@ export async function ensureAirways() {
 			labels: LABELS,
 		});
 	}
+	if (!models.some((m) => m.name === SECOND_MODEL)) {
+		await call("POST", `${at}/draft-from-data`, {
+			name: SECOND_MODEL,
+			labels: SECOND_LABELS,
+		});
+		await call("POST", `${at}/${SECOND_MODEL}/publish`, {});
+	}
 	// The map panel needs a position: airport carries lat and lon.
 	const model = await call("GET", `${at}/${MODEL}`);
 	const version = model.draft_version ?? model.active_version;
@@ -72,4 +87,20 @@ export async function ensureAirways() {
 	}
 	if (!model.active || !airport.geo)
 		await call("POST", `${at}/${MODEL}/publish`, {});
+
+	// The assistant specs think with an LLM the e2e user owns: its own connection to LM Studio, with the LLM switched on.
+	const connections = (await call("GET", "/api/connections")) as {
+		id: string;
+		name: string;
+	}[];
+	const lm =
+		connections.find((c) => c.name === E2E_LLM_CONNECTION) ??
+		(await call("POST", "/api/connections", {
+			name: E2E_LLM_CONNECTION,
+			kind: "lmstudio",
+			config: { url: LM_STUDIO_URL },
+		}));
+	await call("PATCH", `/api/connections/${lm.id}/llms`, {
+		llms: { [E2E_ASSISTANT_LLM]: { in_use: true } },
+	});
 }

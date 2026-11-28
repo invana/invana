@@ -15,9 +15,10 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
+import { E2E_ASSISTANT_LLM } from "./airways";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const LLM = process.env.E2E_ASSISTANT_LLM ?? "qwen/qwen3.6-35b-a3b";
+const LLM = E2E_ASSISTANT_LLM;
 const WORLD = `e2e-explore-${Date.now()}`;
 const SHOTS =
 	"/private/tmp/claude-501/-Users-ravi-merugu-Projects-invana-invana/3d8d7ccc-6d00-45be-b798-6e9a580ebc82/scratchpad/explore-shots";
@@ -484,8 +485,10 @@ test.describe("the assistant", () => {
 		await page.getByRole("button", { name: "Assistant" }).click();
 		const fresh = async () => {
 			await page.getByRole("button", { name: "New conversation" }).click();
-			await page.getByRole("combobox", { name: "LLM" }).click();
-			await page.getByRole("option", { name: new RegExp(`^${LLM}`) }).click();
+			await page.getByRole("button", { name: "LLM" }).click();
+			await page
+				.getByRole("option", { name: new RegExp(`^(✓\\s*)?${LLM}`) })
+				.click();
 		};
 		const ask = async (q: string) => {
 			await page.getByRole("textbox", { name: "Ask the assistant" }).fill(q);
