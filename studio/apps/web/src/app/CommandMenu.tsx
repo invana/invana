@@ -64,7 +64,6 @@ function useEntries(): [string, Entry[]][] {
 		})),
 	);
 	const sections: [string, string][] = [
-		["appearance", "Appearance"],
 		["connections", "Connections"],
 		["storage", "Storage"],
 	];

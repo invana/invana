@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | Invana, the product dropdown, the Graph and World pickers and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the account |
+ * | header | Invana, the product dropdown, the Graph and World pickers and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -25,7 +25,7 @@
  * assistant's state sits above the frame (`AssistantProvider`), so the panel
  * keeps its session and a streaming turn when the page, and the frame, change.
  */
-import { AppLayoutV2 } from "@invana/themes";
+import { AppLayoutV2, ThemeMenu } from "@invana/themes";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -42,7 +42,16 @@ import {
 	TreeView,
 	type TreeViewProps,
 } from "@invana/ui";
-import { Bot, Hexagon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import {
+	Bot,
+	Hexagon,
+	Monitor,
+	Moon,
+	Palette,
+	PanelLeftClose,
+	PanelLeftOpen,
+	Sun,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
 	Link,
@@ -64,6 +73,9 @@ import { PlaceReporter } from "./placeQueries";
 import { SetupChip } from "./Setup";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
 import { useAccountNavItem } from "./UserMenu";
+
+/** The theme picker's light / dark / system icons. */
+const MODE_ICONS = { light: Sun, dark: Moon, system: Monitor };
 
 /** What a route may put in the shell. */
 export interface ShellHandle {
@@ -301,6 +313,7 @@ function Frame({
 						{graph && <RunningButton graph={graph} />}
 						<SetupChip />
 						<AssistantButton />
+						<ThemeMenu icon={Palette} modeIcons={MODE_ICONS} />
 						<FullscreenToggle />
 					</div>
 				),

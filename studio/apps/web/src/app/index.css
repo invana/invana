@@ -1,11 +1,14 @@
 /* Tailwind first, then the design kit: its @theme (the type ladder and tokens),
-   its base styles, and the default theme. */
+   its base styles, and every theme the header's picker offers. */
 @import "tailwindcss";
 @import "@invana/styling";
 @import "@invana/ui/styles.css";
 @import "@invana/themes/styles.css";
 @import "@invana/styling/themes/default.css";
 @import "@invana/styling/themes/tailwind.css";
+@import "@invana/styling/themes/vite.css";
+@import "@invana/styling/themes/presets-base.css";
+@import "@invana/styling/themes/presets.css";
 @import "@invana/styling/themes/data-palette.css";
 
 /* Studio's own packages live outside this app, so Tailwind is told to scan them.

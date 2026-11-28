@@ -12,7 +12,6 @@ import {
 	HardDrive,
 	LogOut,
 	MessageSquare,
-	Palette,
 	Sparkles,
 	User,
 	Wrench,
@@ -21,7 +20,6 @@ import { ActivitySection } from "@/activity/ActivitySection";
 import { CallsSection } from "@/calls/CallsSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { ConversationsSection } from "@/conversations/ConversationsSection";
-import { AppearanceSection } from "./AppearanceSection";
 import { AssistantSection } from "./AssistantSection";
 import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
@@ -36,7 +34,6 @@ export function SettingsModal() {
 		{
 			items: [
 				{ key: "profile", label: "Profile", icon: User },
-				{ key: "appearance", label: "Appearance", icon: Palette },
 				{ key: "connections", label: "Connections", icon: Database },
 				{ key: "assistant", label: "Assistant", icon: Sparkles },
 				{ key: "conversations", label: "Conversations", icon: MessageSquare },
@@ -71,7 +68,6 @@ export function SettingsModal() {
 			}
 		>
 			{section === "profile" && <ProfileSection />}
-			{section === "appearance" && <AppearanceSection />}
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />
 			)}
