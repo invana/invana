@@ -14,7 +14,6 @@ import {
 	type FieldValues,
 	Form,
 	FormField,
-	Switch,
 	useForm,
 } from "@invana/forms";
 import {
@@ -48,6 +47,7 @@ import {
 	useLlms,
 	useSetLlms,
 } from "./queries";
+import { RowSwitch } from "./RowSwitch";
 
 const count = new Intl.NumberFormat();
 
@@ -121,11 +121,11 @@ function Llms({ id }: { id: string }) {
 										{llm.tools ? "Yes" : "No"}
 									</TableCell>
 									<TableCell>
-										<Switch
-											aria-label={`${llm.id} in use`}
+										<RowSwitch
+											label={`${llm.id} in use`}
 											checked={llm.in_use}
 											disabled={set.isPending || llm.retired}
-											onCheckedChange={(on) =>
+											onChange={(on) =>
 												set.mutate({ [llm.id]: { in_use: on } })
 											}
 										/>

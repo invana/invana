@@ -14,7 +14,6 @@ import {
 	type FieldValues,
 	Form,
 	FormField,
-	Switch,
 	useForm,
 } from "@invana/forms";
 import {
@@ -44,6 +43,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type ToolInfo, useCallTool, useToolAccess, useTools } from "./queries";
+import { RowSwitch } from "./RowSwitch";
 import { ago } from "./status";
 
 const KINDS: Record<
@@ -352,13 +352,11 @@ export function Tools({ id }: { id: string }) {
 												</div>
 											</TableCell>
 											<TableCell>
-												<Switch
-													aria-label={`${tool.title} on`}
+												<RowSwitch
+													label={`${tool.title} on`}
 													checked={tool.on}
 													disabled={access.isPending}
-													onCheckedChange={(on) =>
-														access.mutate({ [tool.name]: on })
-													}
+													onChange={(on) => access.mutate({ [tool.name]: on })}
 												/>
 											</TableCell>
 											<TableCell className="text-right">

@@ -82,7 +82,9 @@ export function MergeDialog({
 	const records = reads.flatMap((r) => (r.data ? [r.data] : []));
 	const [survivor, setSurvivor] = useState(keys[0]);
 	const [keep, setKeep] = useState<Record<string, string>>({});
-	const form = useForm<FieldValues>({ defaultValues: { hand: { note: "" } } });
+	const form = useForm<FieldValues>({
+		defaultValues: { hand: { note: "" }, merge: { survivor: keys[0] } },
+	});
 	const note = (form.watch("hand.note") as string) ?? "";
 	const [draft, setDraft] = useState<LoadView | null>(null);
 	const [preview, setPreview] = useState<MergePreview | null>(null);
@@ -175,29 +177,25 @@ export function MergeDialog({
 						)}
 						{!preview && shape && records.length === keys.length && (
 							<>
-								<RadioGroup
-									aria-label="Keeps its key"
-									value={survivor}
-									onValueChange={(next) => {
-										setSurvivor(next);
+								<FormField.ObjectField
+									control={form.control}
+									name="merge"
+									fields={[
+										{
+											name: "survivor",
+											type: "radio",
+											label: "Keeps its key",
+											orientation: "horizontal",
+											options: keys.map((k) => ({ label: k, value: k })),
+										},
+									]}
+									labelPosition="top"
+									columns={1}
+									onFieldChange={(_name, next) => {
+										setSurvivor(String(next));
 										setKeep({});
 									}}
-									className="flex flex-wrap items-center gap-3"
-								>
-									<span className="font-semibold text-muted-foreground text-xs tracking-wider">
-										KEEPS ITS KEY
-									</span>
-									{keys.map((k) => (
-										<label
-											key={k}
-											htmlFor={`${id}-survivor-${k}`}
-											className="flex items-center gap-2 border px-3 py-1.5"
-										>
-											<RadioGroupItem value={k} id={`${id}-survivor-${k}`} />
-											<span className="font-mono font-semibold">{k}</span>
-										</label>
-									))}
-								</RadioGroup>
+								/>
 
 								<div className="border">
 									<Table>

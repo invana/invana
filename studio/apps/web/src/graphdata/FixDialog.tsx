@@ -7,13 +7,7 @@
  * values as shown are sent as `seen`, so a value changed since is refused and
  * Read again starts over from the stored values. The key is never fixed.
  */
-import {
-	type FieldValues,
-	Form,
-	FormField,
-	Input,
-	useForm,
-} from "@invana/forms";
+import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
 	Button,
 	Dialog,
@@ -75,7 +69,9 @@ export function FixDialog({
 	const reads = useRecordsByKey(graph, model, type, keys);
 	const records = reads.flatMap((r) => (r.data ? [r.data] : []));
 	const [edits, setEdits] = useState<Record<string, string | null>>({});
-	const form = useForm<FieldValues>({ defaultValues: { hand: { note: "" } } });
+	const form = useForm<FieldValues>({
+		defaultValues: { hand: { note: "" }, fix: {} },
+	});
 	const note = (form.watch("hand.note") as string) ?? "";
 	const steps = useHandSteps(graph, "fix");
 	const many = keys.length > 1;
@@ -206,15 +202,26 @@ export function FixDialog({
 																	merge
 																</span>
 															) : (
-																<Input
-																	className="h-8 w-72"
-																	aria-label={`New ${p.name}`}
-																	placeholder={
-																		cleared ? "Cleared" : "Leave as it is"
+																<FormField.ObjectField
+																	control={form.control}
+																	name="fix"
+																	fields={[
+																		{
+																			name: p.name,
+																			type: "text",
+																			label: `New ${p.name}`,
+																			hideLabel: true,
+																			placeholder: cleared
+																				? "Cleared"
+																				: "Leave as it is",
+																			disabled: cleared,
+																		},
+																	]}
+																	labelPosition="top"
+																	columns={1}
+																	onFieldChange={(name, v) =>
+																		set(name, String(v))
 																	}
-																	disabled={cleared}
-																	value={value ?? ""}
-																	onChange={(e) => set(p.name, e.target.value)}
 																/>
 															)}
 														</TableCell>
@@ -233,7 +240,10 @@ export function FixDialog({
 																		size="xs"
 																		variant="ghost"
 																		aria-label={`Clear ${p.name}`}
-																		onClick={() => set(p.name, CLEARED)}
+																		onClick={() => {
+																			set(p.name, CLEARED);
+																			form.setValue(`fix.${p.name}`, "");
+																		}}
 																	>
 																		Clear
 																	</Button>

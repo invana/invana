@@ -19,7 +19,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	RichSelect,
 	StageTrail,
 	type StageTrailStep,
 } from "@invana/ui";
@@ -63,7 +62,11 @@ export function AddDialog({
 	const [target, setTarget] = useState(into ?? { model: "", type: "" });
 	const [step, setStep] = useState<Step>(into ? "records" : "into");
 	const form = useForm<FieldValues>({
-		defaultValues: { records: [{}], hand: { note: "" } },
+		defaultValues: {
+			records: [{}],
+			hand: { note: "" },
+			into: { model: into?.model ?? "", type: into?.type ?? "" },
+		},
 	});
 	const records = form.watch("records") as Typed[];
 	const note = (form.watch("hand.note") as string) ?? "";
@@ -131,29 +134,39 @@ export function AddDialog({
 
 					<div className="flex min-h-0 flex-col gap-4 overflow-auto">
 						{step === "into" && (
-							<div className="flex flex-wrap items-center gap-3">
-								<RichSelect
-									label="Model"
-									triggerAriaLabel="Model"
-									placeholder="Pick a model"
-									value={target.model}
-									options={models
-										.filter((m) => m.active)
-										.map((m) => ({ value: m.name, label: m.name }))}
-									onChange={(v) => setTarget({ model: v as string, type: "" })}
-								/>
-								<RichSelect
-									label="Type"
-									triggerAriaLabel="Type"
-									placeholder="Pick a node type"
-									value={target.type}
-									options={(version?.node_types ?? []).map((t) => ({
-										value: t.name,
-										label: t.name,
-									}))}
-									onChange={(v) => setTarget({ ...target, type: v as string })}
-								/>
-							</div>
+							<FormField.ObjectField
+								control={form.control}
+								name="into"
+								fields={[
+									{
+										name: "model",
+										type: "select",
+										label: "Model",
+										placeholder: "Pick a model",
+										options: models
+											.filter((m) => m.active)
+											.map((m) => ({ label: m.name, value: m.name })),
+									},
+									{
+										name: "type",
+										type: "select",
+										label: "Type",
+										placeholder: "Pick a node type",
+										options: (version?.node_types ?? []).map((t) => ({
+											label: t.name,
+											value: t.name,
+										})),
+									},
+								]}
+								labelPosition="top"
+								columns={2}
+								onFieldChange={(name, v) => {
+									if (name === "model") {
+										setTarget({ model: String(v), type: "" });
+										form.setValue("into.type", "");
+									} else setTarget({ ...target, type: String(v) });
+								}}
+							/>
 						)}
 
 						{step === "records" && (

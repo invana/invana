@@ -7,7 +7,7 @@
  *
  * Opened from a type's records, the type is already picked.
  */
-import { FileDrop } from "@invana/forms";
+import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
 	Button,
 	Dialog,
@@ -18,7 +18,6 @@ import {
 	DialogTitle,
 	MetricGrid,
 	MetricTile,
-	RichSelect,
 	StageTrail,
 	type StageTrailStep,
 	StatusDot,
@@ -30,7 +29,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { modelPaths } from "@/model/paths";
 import { useModel, useModels } from "@/model/queries";
@@ -53,7 +52,7 @@ const STEPS: { id: Step; label: string }[] = [
 	{ id: "columns", label: "3 · Columns" },
 	{ id: "preview", label: "4 · Preview" },
 ];
-const NOT_LOADED = "";
+const NOT_LOADED = "__none__";
 const MAX_BYTES = 500_000_000;
 
 function trail(at: Step): StageTrailStep[] {
@@ -138,288 +137,373 @@ export function UploadDialog({
 		...columns.map((c) => ({ value: c, label: c })),
 	];
 
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			upload: { file: [] },
+			into: { model: target.model, type: target.type },
+			ends: { source: NOT_LOADED, target: NOT_LOADED },
+			cols: {},
+		},
+	});
+	// What the engine holds for the load is what the selects show; a reset in code does not save.
+	useEffect(() => {
+		form.reset({
+			upload: { file: [] },
+			into: { model: target.model, type: target.type },
+			ends: {
+				source: load?.mapping.source ?? NOT_LOADED,
+				target: load?.mapping.target ?? NOT_LOADED,
+			},
+			cols: Object.fromEntries(
+				(load?.columns ?? []).map((c, i) => [
+					`c${i}`,
+					load?.mapping.columns[c] ?? NOT_LOADED,
+				]),
+			),
+		});
+	}, [load, target.model, target.type, form]);
+	const pick = (v: unknown) => (v === NOT_LOADED ? "" : String(v));
+	const choices = (
+		rows: { value: string; label: string; description?: string }[],
+	) =>
+		rows.map((r) => ({
+			label: r.label,
+			value: r.value,
+			description: r.description,
+		}));
+
 	return (
 		<Dialog open onOpenChange={(open) => !open && close()}>
 			<DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-4xl">
-				<DialogHeader>
-					<DialogTitle>
-						Upload
-						{target.type ? ` into ${target.model} › ${target.type}` : ""}
-					</DialogTitle>
-					<DialogDescription>
-						{file
-							? `${file.name} · ${(file.size / 1024).toFixed(0)} KB${load ? ` · ${load.columns.length} columns` : ""}`
-							: "A CSV, JSON or JSON Lines file; every row is checked against the model before anything is written."}
-					</DialogDescription>
-				</DialogHeader>
-				<StageTrail steps={trail(step)} aria-label="Steps" />
+				<Form {...form}>
+					<DialogHeader>
+						<DialogTitle>
+							Upload
+							{target.type ? ` into ${target.model} › ${target.type}` : ""}
+						</DialogTitle>
+						<DialogDescription>
+							{file
+								? `${file.name} · ${(file.size / 1024).toFixed(0)} KB${load ? ` · ${load.columns.length} columns` : ""}`
+								: "A CSV, JSON or JSON Lines file; every row is checked against the model before anything is written."}
+						</DialogDescription>
+					</DialogHeader>
+					<StageTrail steps={trail(step)} aria-label="Steps" />
 
-				<div className="min-h-0 overflow-auto">
-					{step === "file" && (
-						<FileDrop
-							accept=".csv,.json,.jsonl"
-							maxBytes={MAX_BYTES}
-							onFiles={([picked]) => {
-								if (!picked) return;
-								setFile(picked);
-								if (into) send(picked, into);
-								else setStep("into");
-							}}
-						>
-							Drop a CSV, JSON or JSON Lines file here, or click to pick one
-						</FileDrop>
-					)}
-
-					{step === "into" && (
-						<div className="flex flex-wrap items-center gap-3">
-							<RichSelect
-								label="Model"
-								triggerAriaLabel="Model"
-								placeholder="Pick a model"
-								value={target.model}
-								options={models
-									.filter((m) => m.active)
-									.map((m) => ({ value: m.name, label: m.name }))}
-								onChange={(v) => setTarget({ model: v as string, type: "" })}
+					<div className="min-h-0 overflow-auto">
+						{step === "file" && (
+							<FormField.ObjectField
+								control={form.control}
+								name="upload"
+								fields={[
+									{
+										name: "file",
+										type: "file",
+										label: "File",
+										accept: ".csv,.json,.jsonl",
+										maxBytes: MAX_BYTES,
+										description:
+											"Drop a CSV, JSON or JSON Lines file here, or click to pick one",
+										colSpan: 2,
+									},
+								]}
+								labelPosition="top"
+								columns={2}
+								onFieldChange={(_name, files) => {
+									const [picked] = files as File[];
+									if (!picked) return;
+									setFile(picked);
+									if (into) send(picked, into);
+									else setStep("into");
+								}}
 							/>
-							<RichSelect
-								label="Type"
-								triggerAriaLabel="Type"
-								placeholder="Pick a type"
-								value={target.type}
-								options={types.map((t) => ({ value: t.name, label: t.name }))}
-								onChange={(v) => setTarget({ ...target, type: v as string })}
+						)}
+
+						{step === "into" && (
+							<FormField.ObjectField
+								control={form.control}
+								name="into"
+								fields={[
+									{
+										name: "model",
+										type: "select",
+										label: "Model",
+										placeholder: "Pick a model",
+										options: models
+											.filter((m) => m.active)
+											.map((m) => ({ label: m.name, value: m.name })),
+									},
+									{
+										name: "type",
+										type: "select",
+										label: "Type",
+										placeholder: "Pick a type",
+										options: types.map((t) => ({
+											label: t.name,
+											value: t.name,
+										})),
+									},
+								]}
+								labelPosition="top"
+								columns={2}
+								onFieldChange={(name, v) => {
+									if (name === "model") {
+										setTarget({ model: String(v), type: "" });
+										form.setValue("into.type", "");
+									} else setTarget({ ...target, type: String(v) });
+								}}
 							/>
-						</div>
-					)}
+						)}
 
-					{step === "columns" && load && (
-						<div className="flex flex-col gap-3">
-							{isEdge && (
-								<div className="flex flex-wrap items-center gap-3">
-									<span className="text-sm">
-										Each row joins the record whose key is in
-									</span>
-									<RichSelect
-										label="From"
-										triggerAriaLabel="The source's key column"
-										value={load.mapping.source ?? NOT_LOADED}
-										options={endColumns}
-										onChange={(v) => setEnd("source", v as string)}
-									/>
-									<span className="text-sm">to the one in</span>
-									<RichSelect
-										label="To"
-										triggerAriaLabel="The target's key column"
-										value={load.mapping.target ?? NOT_LOADED}
-										options={endColumns}
-										onChange={(v) => setEnd("target", v as string)}
-									/>
-								</div>
-							)}
-							<div className="border">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Column in the file</TableHead>
-											<TableHead>Property</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{columns.map((c) => {
-											const point = Object.entries(load.mapping.points).find(
-												([, pair]) => pair.includes(c),
-											);
-											const end =
-												c === load.mapping.source || c === load.mapping.target;
-											return (
-												<TableRow key={c}>
-													<TableCell className="font-mono">{c}</TableCell>
-													<TableCell>
-														{point || end ? (
-															<span className="text-muted-foreground">
-																{point
-																	? `${point[0]} (${point[1][0] === c ? "lat" : "lon"})`
-																	: c === load.mapping.source
-																		? "the source's key"
-																		: "the target's key"}
-															</span>
-														) : (
-															<RichSelect
-																triggerAriaLabel={`Property for ${c}`}
-																value={load.mapping.columns[c] ?? NOT_LOADED}
-																options={properties}
-																onChange={(v) => setColumn(c, v as string)}
-															/>
-														)}
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							</div>
-						</div>
-					)}
-
-					{step === "preview" && preview && (
-						<div className="flex flex-col gap-3">
-							<MetricGrid columns={4}>
-								<MetricTile
-									label="To create"
-									value={preview.created.toLocaleString()}
-								/>
-								<MetricTile
-									label="To update"
-									value={preview.updated.toLocaleString()}
-									caption={`${preview.values_changed.toLocaleString()} values`}
-								/>
-								<MetricTile
-									label="Unchanged"
-									value={preview.unchanged.toLocaleString()}
-								/>
-								<MetricTile
-									label="Refused"
-									value={preview.refused.toLocaleString()}
-									tone={preview.refused ? "warning" : undefined}
-									flagged={preview.refused > 0}
-								/>
-							</MetricGrid>
-							<div className="border">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Column</TableHead>
-											<TableHead>Property</TableHead>
-											<TableHead>First value</TableHead>
-											<TableHead>Fits</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{preview.columns.map((c) => {
-											const refused = Object.keys(c.refused).length > 0;
-											return (
-												<TableRow key={c.column}>
-													<TableCell className="font-mono">
-														{c.column}
-													</TableCell>
-													<TableCell
-														className={
-															c.property ? "" : "text-muted-foreground"
-														}
-													>
-														{c.property ?? "Not loaded"}
-														{c.range ? ` · ${c.range}` : ""}
-													</TableCell>
-													<TableCell className="font-mono">
-														{shown(c.sample[0])}
-													</TableCell>
-													<TableCell>
-														<span className="inline-flex items-center gap-1.5">
-															<StatusDot
-																tone={refused ? "warning" : "success"}
-																size="xs"
-															/>
-															{refused
-																? Object.entries(c.refused)
-																		.map(([code, n]) => `${n} ${code}`)
-																		.join(", ")
-																: `${c.fits.toLocaleString()} rows`}
-														</span>
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							</div>
-							{preview.refusals.length > 0 && (
+						{step === "columns" && load && (
+							<div className="flex flex-col gap-3">
+								{isEdge && (
+									<>
+										<p className="text-sm">
+											Each row joins the record whose key is in the source
+											column, to the one in the target column.
+										</p>
+										<FormField.ObjectField
+											control={form.control}
+											name="ends"
+											fields={[
+												{
+													name: "source",
+													type: "select",
+													label: "The source's key column",
+													options: choices(endColumns),
+												},
+												{
+													name: "target",
+													type: "select",
+													label: "The target's key column",
+													options: choices(endColumns),
+												},
+											]}
+											labelPosition="top"
+											columns={2}
+											onFieldChange={(name, v) =>
+												setEnd(name as "source" | "target", pick(v))
+											}
+										/>
+									</>
+								)}
 								<div className="border">
 									<Table>
 										<TableHeader>
 											<TableRow>
-												<TableHead>Row</TableHead>
-												<TableHead>Key</TableHead>
-												<TableHead>Why it is refused</TableHead>
+												<TableHead>Column in the file</TableHead>
+												<TableHead>Property</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
-											{preview.refusals.slice(0, 20).map((r) => (
-												<TableRow
-													key={`${r.row}:${r.code}:${r.property ?? ""}`}
-												>
-													<TableCell className="font-mono">
-														{r.row.toLocaleString()}
-													</TableCell>
-													<TableCell className="font-mono">
-														{r.record_key ?? "—"}
-													</TableCell>
-													<TableCell>{r.message}</TableCell>
-												</TableRow>
-											))}
+											{columns.map((c) => {
+												const point = Object.entries(load.mapping.points).find(
+													([, pair]) => pair.includes(c),
+												);
+												const end =
+													c === load.mapping.source ||
+													c === load.mapping.target;
+												return (
+													<TableRow key={c}>
+														<TableCell className="font-mono">{c}</TableCell>
+														<TableCell>
+															{point || end ? (
+																<span className="text-muted-foreground">
+																	{point
+																		? `${point[0]} (${point[1][0] === c ? "lat" : "lon"})`
+																		: c === load.mapping.source
+																			? "the source's key"
+																			: "the target's key"}
+																</span>
+															) : (
+																<FormField.ObjectField
+																	control={form.control}
+																	name="cols"
+																	fields={[
+																		{
+																			name: `c${columns.indexOf(c)}`,
+																			type: "select",
+																			label: `Property for ${c}`,
+																			hideLabel: true,
+																			options: choices(properties),
+																		},
+																	]}
+																	labelPosition="top"
+																	columns={1}
+																	onFieldChange={(_name, v) =>
+																		setColumn(c, pick(v))
+																	}
+																/>
+															)}
+														</TableCell>
+													</TableRow>
+												);
+											})}
 										</TableBody>
 									</Table>
 								</div>
-							)}
-						</div>
-					)}
-				</div>
+							</div>
+						)}
 
-				{error && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(error)}
-					</p>
-				)}
-				<DialogFooter className="items-center">
-					<span className="mr-auto text-muted-foreground text-sm">
-						Runs as you, through the connection's record tools; Undo load
-						reverses it.
-					</span>
-					{step === "into" && (
-						<Button
-							disabled={!file || !target.type || upload.isPending}
-							onClick={() => file && send(file)}
-						>
-							Next
-						</Button>
+						{step === "preview" && preview && (
+							<div className="flex flex-col gap-3">
+								<MetricGrid columns={4}>
+									<MetricTile
+										label="To create"
+										value={preview.created.toLocaleString()}
+									/>
+									<MetricTile
+										label="To update"
+										value={preview.updated.toLocaleString()}
+										caption={`${preview.values_changed.toLocaleString()} values`}
+									/>
+									<MetricTile
+										label="Unchanged"
+										value={preview.unchanged.toLocaleString()}
+									/>
+									<MetricTile
+										label="Refused"
+										value={preview.refused.toLocaleString()}
+										tone={preview.refused ? "warning" : undefined}
+										flagged={preview.refused > 0}
+									/>
+								</MetricGrid>
+								<div className="border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Column</TableHead>
+												<TableHead>Property</TableHead>
+												<TableHead>First value</TableHead>
+												<TableHead>Fits</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{preview.columns.map((c) => {
+												const refused = Object.keys(c.refused).length > 0;
+												return (
+													<TableRow key={c.column}>
+														<TableCell className="font-mono">
+															{c.column}
+														</TableCell>
+														<TableCell
+															className={
+																c.property ? "" : "text-muted-foreground"
+															}
+														>
+															{c.property ?? "Not loaded"}
+															{c.range ? ` · ${c.range}` : ""}
+														</TableCell>
+														<TableCell className="font-mono">
+															{shown(c.sample[0])}
+														</TableCell>
+														<TableCell>
+															<span className="inline-flex items-center gap-1.5">
+																<StatusDot
+																	tone={refused ? "warning" : "success"}
+																	size="xs"
+																/>
+																{refused
+																	? Object.entries(c.refused)
+																			.map(([code, n]) => `${n} ${code}`)
+																			.join(", ")
+																	: `${c.fits.toLocaleString()} rows`}
+															</span>
+														</TableCell>
+													</TableRow>
+												);
+											})}
+										</TableBody>
+									</Table>
+								</div>
+								{preview.refusals.length > 0 && (
+									<div className="border">
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead>Row</TableHead>
+													<TableHead>Key</TableHead>
+													<TableHead>Why it is refused</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{preview.refusals.slice(0, 20).map((r) => (
+													<TableRow
+														key={`${r.row}:${r.code}:${r.property ?? ""}`}
+													>
+														<TableCell className="font-mono">
+															{r.row.toLocaleString()}
+														</TableCell>
+														<TableCell className="font-mono">
+															{r.record_key ?? "—"}
+														</TableCell>
+														<TableCell>{r.message}</TableCell>
+													</TableRow>
+												))}
+											</TableBody>
+										</Table>
+									</div>
+								)}
+							</div>
+						)}
+					</div>
+
+					{error && (
+						<p role="alert" className="text-destructive text-sm">
+							{problemMessage(error)}
+						</p>
 					)}
-					{step === "columns" && (
-						<Button
-							disabled={!load || remap.isPending || check.isPending}
-							onClick={() =>
-								load &&
-								check.mutate(load.id, {
-									onSuccess: (found) => {
-										setPreview(found);
-										setStep("preview");
-									},
-								})
-							}
-						>
-							Preview
-						</Button>
-					)}
-					{step === "preview" && preview && load && (
-						<>
-							<Button variant="outline" onClick={() => setStep("columns")}>
-								Back
-							</Button>
+					<DialogFooter className="items-center">
+						<span className="mr-auto text-muted-foreground text-sm">
+							Runs as you, through the connection's record tools; Undo load
+							reverses it.
+						</span>
+						{step === "into" && (
 							<Button
-								disabled={run.isPending || preview.written === 0}
+								disabled={!file || !target.type || upload.isPending}
+								onClick={() => file && send(file)}
+							>
+								Next
+							</Button>
+						)}
+						{step === "columns" && (
+							<Button
+								disabled={!load || remap.isPending || check.isPending}
 								onClick={() =>
-									run.mutate(load.id, {
-										onSuccess: (running) => {
-											onClose();
-											navigate(modelPaths.load(graph, running.id));
+									load &&
+									check.mutate(load.id, {
+										onSuccess: (found) => {
+											setPreview(found);
+											setStep("preview");
 										},
 									})
 								}
 							>
-								Write {preview.written.toLocaleString()} records
+								Preview
 							</Button>
-						</>
-					)}
-				</DialogFooter>
+						)}
+						{step === "preview" && preview && load && (
+							<>
+								<Button variant="outline" onClick={() => setStep("columns")}>
+									Back
+								</Button>
+								<Button
+									disabled={run.isPending || preview.written === 0}
+									onClick={() =>
+										run.mutate(load.id, {
+											onSuccess: (running) => {
+												onClose();
+												navigate(modelPaths.load(graph, running.id));
+											},
+										})
+									}
+								>
+									Write {preview.written.toLocaleString()} records
+								</Button>
+							</>
+						)}
+					</DialogFooter>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);
