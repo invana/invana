@@ -9642,7 +9642,7 @@
 			"get": {
 				"tags": ["users"],
 				"summary": "Users",
-				"description": "Users by username; ``search`` matches any part of the username, email or display name, ignoring case.",
+				"description": "Users by username; ``search`` matches any part of the username, email or display name, ignoring case.\n\nEach carries ``usage``: their calls over the last ``days`` days.",
 				"operationId": "users_api_users_get",
 				"security": [
 					{
@@ -9696,6 +9696,18 @@
 								}
 							],
 							"title": "Active"
+						}
+					},
+					{
+						"name": "days",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 90,
+							"minimum": 1,
+							"default": 30,
+							"title": "Days"
 						}
 					},
 					{
@@ -10165,6 +10177,16 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"usage": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/UsageOut"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
@@ -19977,6 +19999,45 @@
 				"required": ["from", "to", "calls", "refused", "failed", "connections"],
 				"title": "UsageList",
 				"description": "Every used connection's use, and the totals across them."
+			},
+			"UsageOut": {
+				"properties": {
+					"days": {
+						"type": "integer",
+						"title": "Days"
+					},
+					"calls": {
+						"type": "integer",
+						"title": "Calls"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"tokens_in": {
+						"type": "integer",
+						"title": "Tokens In"
+					},
+					"tokens_out": {
+						"type": "integer",
+						"title": "Tokens Out"
+					}
+				},
+				"type": "object",
+				"required": [
+					"days",
+					"calls",
+					"refused",
+					"failed",
+					"tokens_in",
+					"tokens_out"
+				],
+				"title": "UsageOut",
+				"description": "A person's calls over the last ``days`` days; counts only, never what was called."
 			},
 			"UserOut": {
 				"properties": {

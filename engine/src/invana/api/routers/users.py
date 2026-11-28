@@ -16,8 +16,20 @@ from invana.api.auth.deps import PlatformAdminPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
 from invana.backend.access.identity.users import MAX_DISPLAY_NAME_LENGTH, change_user, create_user, list_users
 from invana.backend.access.record.recorder import AccessAction
+from invana.backend.access.record.usage import usage_by_user
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+class UsageOut(BaseModel):
+    """A person's calls over the last ``days`` days; counts only, never what was called."""
+
+    days: int
+    calls: int
+    refused: int  # among calls
+    failed: int  # among calls
+    tokens_in: int
+    tokens_out: int
 
 
 class AdminUserOut(BaseModel):
@@ -34,6 +46,7 @@ class AdminUserOut(BaseModel):
     is_active: bool
     last_login_at: datetime | None
     created_at: datetime
+    usage: UsageOut | None = None  # on the list only
 
 
 class UsersOut(BaseModel):
@@ -74,13 +87,21 @@ async def users(
     search: str | None = None,
     admin: bool | None = None,
     active: bool | None = None,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> UsersOut:
-    """Users by username; ``search`` matches any part of the username, email or display name, ignoring case."""
+    """Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
+
+    Each carries ``usage``: their calls over the last ``days`` days.
+    """
     async with database.session() as session:
         found, total = await list_users(session, search=search, admin=admin, active=active, offset=offset, limit=limit)
-        return UsersOut(users=[AdminUserOut.model_validate(u) for u in found], total=total)
+        used = await usage_by_user(session, [u.id for u in found], days=days)
+        listed = [
+            AdminUserOut.model_validate(u).model_copy(update={"usage": UsageOut(**vars(used[u.id]))}) for u in found
+        ]
+        return UsersOut(users=listed, total=total)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses={409: {}})

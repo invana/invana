@@ -2639,6 +2639,8 @@ export interface paths {
 		/**
 		 * Users
 		 * @description Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
+		 *
+		 *     Each carries ``usage``: their calls over the last ``days`` days.
 		 */
 		get: operations["users_api_users_get"];
 		put?: never;
@@ -2798,6 +2800,7 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			usage?: components["schemas"]["UsageOut"] | null;
 		};
 		/**
 		 * AdoptIn
@@ -7242,6 +7245,24 @@ export interface components {
 			failed: number;
 			/** Connections */
 			connections: components["schemas"]["ConnectionUsage"][];
+		};
+		/**
+		 * UsageOut
+		 * @description A person's calls over the last ``days`` days; counts only, never what was called.
+		 */
+		UsageOut: {
+			/** Days */
+			days: number;
+			/** Calls */
+			calls: number;
+			/** Refused */
+			refused: number;
+			/** Failed */
+			failed: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
 		};
 		/**
 		 * UserOut
@@ -12853,6 +12874,7 @@ export interface operations {
 				search?: string | null;
 				admin?: boolean | null;
 				active?: boolean | null;
+				days?: number;
 				offset?: number;
 				limit?: number;
 			};

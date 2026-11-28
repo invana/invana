@@ -28,7 +28,11 @@ export async function ensureAirways() {
 	});
 	const { access_token } = (await login.json()) as { access_token: string };
 	const headers = { ...json, authorization: `Bearer ${access_token}` };
-	const call = async (method: string, path: string, body?: unknown) => {
+	const call = async (
+		method: string,
+		path: string,
+		body?: unknown,
+	): Promise<any> => {
 		const r = await fetch(`${API}${path}`, {
 			method,
 			headers,

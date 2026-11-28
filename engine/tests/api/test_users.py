@@ -1,9 +1,13 @@
 """A platform admin manages people, never what they own; the last one cannot be removed."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from invana.backend.access.identity.models import User
+from invana.backend.access.record.recorder import UsageDaily
 from tests.api.test_auth import _bearer, _sign_in
 from tests.conftest import Account
 
@@ -136,3 +140,63 @@ def test_a_platform_admin_neither_sees_nor_changes_what_another_user_owns(
     assert seen == [[], []]
     assert [r.status_code for r in reads] == [404, 404, 404, 404]
     assert client.get("/api/graphs/people", headers=ada).status_code == 200
+
+
+def test_the_list_carries_each_persons_calls_over_the_window_and_only_theirs(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    grace = _headers(client, add_user("grace", admin=True))
+    ada = _headers(client, add_user("ada"))
+    add_user("bob")
+    made = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=ada)
+    today = datetime.now(UTC).date()
+
+    async def seed() -> None:
+        state = client.app.state
+        async with state.database.session() as session:
+            ids = {u.username: u.id for u in await session.scalars(select(User))}
+            rows = (  # (person, days ago, tool, calls, refused, failed, tokens in, tokens out)
+                ("ada", 0, "read_schema", 5, 1, 2, 10, 20),
+                ("ada", 3, "generate", 4, 0, 1, 100, 200),
+                ("ada", 40, "read_schema", 99, 9, 9, 999, 999),  # past the window
+                ("grace", 0, "read_schema", 7, 0, 0, 0, 0),
+            )
+            for who, ago, tool, calls, refused, failed, tokens_in, tokens_out in rows:
+                session.add(
+                    UsageDaily(
+                        day=today - timedelta(days=ago),
+                        connection_id=made.json()["id"],
+                        tool=tool,
+                        user_id=ids[who],
+                        calls=calls,
+                        refused=refused,
+                        failed=failed,
+                        duration_buckets=[0] * 15,
+                        tokens_in=tokens_in,
+                        tokens_out=tokens_out,
+                    )
+                )
+
+    client.portal.call(seed)
+
+    listed = client.get("/api/users", headers=grace).json()["users"]
+    by_name = {u["username"]: u["usage"] for u in listed}
+    short = client.get("/api/users", params={"days": 2}, headers=grace).json()["users"]
+
+    assert by_name["ada"] == {"days": 30, "calls": 9, "refused": 1, "failed": 3, "tokens_in": 110, "tokens_out": 220}
+    assert by_name["grace"]["calls"] == 7
+    assert by_name["bob"] == {"days": 30, "calls": 0, "refused": 0, "failed": 0, "tokens_in": 0, "tokens_out": 0}
+    assert {u["username"]: u["usage"]["calls"] for u in short}["ada"] == 5  # 3 days ago is outside 2 days
+
+
+def test_usage_days_must_be_between_1_and_90_and_is_refused_to_a_user_who_is_not_a_platform_admin(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    grace = _headers(client, add_user("grace", admin=True))
+    ada = _headers(client, add_user("ada"))
+
+    zero = client.get("/api/users", params={"days": 0}, headers=grace)
+    over = client.get("/api/users", params={"days": 91}, headers=grace)
+    refused = client.get("/api/users", params={"days": 30}, headers=ada)
+
+    assert (zero.status_code, over.status_code, refused.status_code) == (422, 422, 403)

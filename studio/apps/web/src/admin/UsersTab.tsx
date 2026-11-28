@@ -2,6 +2,7 @@
  * Admin › Users: every user, by username, a page at a time from the engine, with a search box and Active and Admin
  * filters. **New user** opens a modal; a row's menu sets a password, makes or removes a platform admin, and
  * deactivates or reactivates. The last active platform admin's Remove and Deactivate are disabled with the reason.
+ * Each row shows the engine's count of that person's calls, failures and tokens over the last days (`usage`).
  * It shows who people are, never what they own.
  */
 import {
@@ -20,7 +21,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { MoreHorizontal, Plus } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ago } from "@/app/ago";
 import { api } from "@/app/session";
 import { ErrorAlert } from "@/app/states";
@@ -75,14 +76,28 @@ async function fetchUsers({
 		signal,
 	});
 	if (error || !data) throw new Error(problemMessage(error));
-	return { rows: data.users, total: data.total };
+	return {
+		rows: data.users,
+		total: data.total,
+		days: data.users[0]?.usage?.days ?? null,
+	};
 }
+
+const count = (n: number) => n.toLocaleString();
+const compact = (n: number) =>
+	new Intl.NumberFormat(undefined, { notation: "compact" }).format(n);
 
 export function UsersTab() {
 	const [version, setVersion] = useState(0);
 	const [creating, setCreating] = useState(false);
 	const [password, setPassword] = useState<AdminUser | null>(null);
 	const [failed, setFailed] = useState<unknown>(null);
+	const [days, setDays] = useState<number | null>(null);
+	const fetchPage = useCallback(async (query: RemotePageQuery) => {
+		const page = await fetchUsers(query);
+		setDays(page.days);
+		return { rows: page.rows, total: page.total };
+	}, []);
 	const last = useLastAdmin(version).data;
 	const refresh = () => setVersion((v) => v + 1);
 
@@ -149,6 +164,30 @@ export function UsersTab() {
 			),
 		},
 		{
+			id: "calls",
+			header: "Calls",
+			cell: ({ row }) => count(row.original.usage?.calls ?? 0),
+		},
+		{
+			id: "failed",
+			header: "Failed",
+			cell: ({ row }) => (
+				<span title={`${count(row.original.usage?.refused ?? 0)} refused`}>
+					{count(row.original.usage?.failed ?? 0)}
+				</span>
+			),
+		},
+		{
+			id: "tokens",
+			header: "Tokens in · out",
+			cell: ({ row }) => (
+				<span className="text-muted-foreground">
+					{compact(row.original.usage?.tokens_in ?? 0)} ·{" "}
+					{compact(row.original.usage?.tokens_out ?? 0)}
+				</span>
+			),
+		},
+		{
 			id: "actions",
 			header: "",
 			cell: ({ row }) => {
@@ -207,9 +246,15 @@ export function UsersTab() {
 			{failed !== null && (
 				<ErrorAlert error={failed} title="That didn't work" />
 			)}
+			{days !== null && (
+				<p className="text-muted-foreground">
+					Calls, failed (refused in the tooltip) and tokens are the last {days}{" "}
+					days.
+				</p>
+			)}
 			<RemotePaginatedTable<AdminUser>
 				columns={columns}
-				fetchPage={fetchUsers}
+				fetchPage={fetchPage}
 				refreshKey={version}
 				getRowId={(user) => user.id}
 				filters={FILTERS}
