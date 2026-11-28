@@ -13,13 +13,11 @@
  * ```
  */
 import {
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-	Switch,
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	FormField,
+	useForm,
 } from "@invana/forms";
 import {
 	Button,
@@ -30,7 +28,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { drawnVersion } from "./board";
 import { describe } from "./describe";
@@ -66,48 +64,59 @@ export function TypeKind({
 	editable: boolean;
 	onChange: (body: { extends?: string | null; abstract?: boolean }) => void;
 }) {
+	const form = useForm<FieldValues>({
+		defaultValues: {
+			kind: { extends: node.extends ?? NONE, abstract: node.abstract },
+		},
+	});
+	// What was saved is what the form shows; a reset in code does not call onFieldChange.
+	useEffect(() => {
+		form.reset({
+			kind: { extends: node.extends ?? NONE, abstract: node.abstract },
+		});
+	}, [node.extends, node.abstract, form]);
+	const fields: FieldConfig[] = [
+		{
+			name: "extends",
+			type: "select",
+			label: "Extends",
+			description: `A node type of ${model.name}. Reads of the parent include this type.`,
+			disabled: !editable,
+			options: [
+				{ label: "No parent", value: NONE },
+				...parentsFor(model, node).map((t) => ({
+					label: t.name,
+					value: t.name,
+				})),
+			],
+		},
+		{
+			name: "abstract",
+			type: "boolean",
+			control: "switch",
+			label: "Abstract",
+			description: "No records of its own, only its subtypes'.",
+			disabled: !editable,
+		},
+	];
 	return (
-		<section
-			aria-label="Kind of type"
-			className="grid gap-x-6 gap-y-3 rounded-control border p-3 sm:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]"
-		>
-			<div className="grid gap-1.5">
-				<Label htmlFor="type-extends">Extends</Label>
-				<Select
-					value={node.extends ?? NONE}
-					disabled={!editable}
-					onValueChange={(v) => onChange({ extends: v === NONE ? null : v })}
-				>
-					<SelectTrigger id="type-extends">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={NONE}>No parent</SelectItem>
-						{parentsFor(model, node).map((t) => (
-							<SelectItem key={t.key} value={t.name}>
-								{t.name}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				<p className="text-muted-foreground text-sm">
-					A node type of {model.name}. Reads of the parent include this type.
-				</p>
-			</div>
-			<div className="grid content-start gap-1.5">
-				<div className="flex items-center gap-2">
-					<Switch
-						id="type-abstract"
-						checked={node.abstract}
-						disabled={!editable}
-						onCheckedChange={(on) => onChange({ abstract: on })}
-					/>
-					<Label htmlFor="type-abstract">Abstract</Label>
-				</div>
-				<p className="text-muted-foreground text-sm">
-					No records of its own, only its subtypes'.
-				</p>
-			</div>
+		<section aria-label="Kind of type" className="rounded-control border p-3">
+			<Form {...form}>
+				<FormField.ObjectField
+					control={form.control}
+					name="kind"
+					fields={fields}
+					labelPosition="top"
+					columns={2}
+					onFieldChange={(name, value) =>
+						onChange(
+							name === "extends"
+								? { extends: value === NONE ? null : String(value) }
+								: { abstract: value === true },
+						)
+					}
+				/>
+			</Form>
 		</section>
 	);
 }
@@ -217,35 +226,44 @@ export function TypeGeo({
 		} else setHalf(next);
 	};
 	const suggested = node.geo_suggested;
+	const form = useForm<FieldValues>({
+		defaultValues: { geo: { lat: NONE, lon: NONE } },
+	});
+	// The form shows what is saved, or the half a person has picked so far.
+	useEffect(() => {
+		form.reset({
+			geo: { lat: shown.lat || NONE, lon: shown.lon || NONE },
+		});
+	}, [shown.lat, shown.lon, form]);
+	const fields: FieldConfig[] = (["lat", "lon"] as const).map(
+		(side): FieldConfig => ({
+			name: side,
+			type: "select",
+			label: side === "lat" ? "Latitude" : "Longitude",
+			disabled: !editable || numbers.length === 0,
+			options: [
+				{ label: "None", value: NONE },
+				...numbers.map((p) => ({ label: p.name, value: p.name })),
+			],
+		}),
+	);
 	return (
 		<section
 			aria-label="Geo"
-			className="grid gap-x-6 gap-y-3 rounded-control border p-3 sm:grid-cols-[repeat(2,minmax(0,12rem))_minmax(0,1fr)]"
+			className="grid gap-y-3 rounded-control border p-3"
 		>
-			{(["lat", "lon"] as const).map((side) => (
-				<div key={side} className="grid gap-1.5">
-					<Label htmlFor={`type-geo-${side}`}>
-						{side === "lat" ? "Latitude" : "Longitude"}
-					</Label>
-					<Select
-						value={shown[side] || NONE}
-						disabled={!editable || numbers.length === 0}
-						onValueChange={(v) => pick(side, v)}
-					>
-						<SelectTrigger id={`type-geo-${side}`}>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value={NONE}>None</SelectItem>
-							{numbers.map((p) => (
-								<SelectItem key={p.name} value={p.name}>
-									{p.name}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			))}
+			<Form {...form}>
+				<FormField.ObjectField
+					control={form.control}
+					name="geo"
+					fields={fields}
+					labelPosition="top"
+					columns={2}
+					onFieldChange={(name, value) =>
+						pick(name as keyof Geo, String(value))
+					}
+				/>
+			</Form>
 			<div className="grid content-start gap-1.5 text-sm">
 				<p className="text-muted-foreground">
 					{node.geo_from

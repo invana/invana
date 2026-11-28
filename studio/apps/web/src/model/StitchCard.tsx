@@ -4,11 +4,11 @@
  * switches crossing and removes it; Remove asks once before it goes. A
  * removed stitch stays listed in the tree, for history.
  */
-import { Switch } from "@invana/forms";
+import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import { Badge, Button, Card } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { type StitchInfo, useStitch } from "./queries";
 
@@ -31,6 +31,13 @@ export function StitchCard({
 	const edit = useStitch(graph);
 	const [removing, setRemoving] = useState(false);
 	const removed = stitch.state === "removed";
+	const form = useForm<FieldValues>({
+		defaultValues: { stitch: { crossable: stitch.crossable } },
+	});
+	// What was saved is what the switch shows; a reset in code does not save again.
+	useEffect(() => {
+		form.reset({ stitch: { crossable: stitch.crossable } });
+	}, [stitch.crossable, form]);
 	return (
 		<Card
 			role="region"
@@ -74,21 +81,30 @@ export function StitchCard({
 					<dt className="text-muted-foreground">Joins on</dt>
 					<dd className="font-mono">{joinsOn(stitch)}</dd>
 				</dl>
-				<div className="flex items-center gap-2">
-					<Switch
-						id="stitch-crossable"
-						checked={stitch.crossable}
-						disabled={removed || edit.isPending}
-						onCheckedChange={(on) =>
+				<Form {...form}>
+					<FormField.ObjectField
+						control={form.control}
+						name="stitch"
+						fields={[
+							{
+								name: "crossable",
+								type: "boolean",
+								control: "switch",
+								label: "Queries may cross it",
+								disabled: removed || edit.isPending,
+							},
+						]}
+						labelPosition="top"
+						columns={1}
+						onFieldChange={(_name, on) =>
 							edit.mutate({
 								op: "change",
 								id: stitch.id,
-								body: { crossable: on },
+								body: { crossable: on === true },
 							})
 						}
 					/>
-					<label htmlFor="stitch-crossable">Queries may cross it</label>
-				</div>
+				</Form>
 				{edit.error && (
 					<p role="alert" className="text-destructive">
 						{problemMessage(edit.error)}

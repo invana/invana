@@ -5,18 +5,14 @@
  */
 
 import {
+	type FieldConfig,
 	type FieldValues,
 	Form,
 	FormField,
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
 	useForm,
 } from "@invana/forms";
 import { Badge, Button, SectionHeader, SegmentedControl } from "@invana/ui";
+import { useEffect } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	FOREVER,
@@ -225,6 +221,34 @@ function DefaultLlms() {
 	const defaults = useLlmDefaults();
 	const set = useSetLlmDefault();
 	const data = defaults.data;
+	const form = useForm<FieldValues>({ defaultValues: { llm: {} } });
+	// What the engine holds is what the selects show; a reset in code does not save again.
+	useEffect(() => {
+		if (!data) return;
+		form.reset({
+			llm: Object.fromEntries(
+				(Object.keys(JOBS) as Job[]).map((job) => {
+					const choice = data.defaults[job];
+					return [job, choice ? choiceKey(choice) : NONE];
+				}),
+			),
+		});
+	}, [data, form]);
+	const fields: FieldConfig[] = (Object.keys(JOBS) as Job[]).map(
+		(job): FieldConfig => ({
+			name: job,
+			type: "select",
+			label: JOBS[job],
+			disabled: set.isPending,
+			options: [
+				{ label: "None", value: NONE },
+				...(data?.choices ?? []).map((c) => ({
+					label: `${c.llm} · ${c.connection}`,
+					value: choiceKey(c),
+				})),
+			],
+		}),
+	);
 	return (
 		<section className="space-y-2 border border-border p-4">
 			<strong>Default LLM</strong>
@@ -237,40 +261,24 @@ function DefaultLlms() {
 					title="That did not save"
 				/>
 			)}
-			{data &&
-				(Object.keys(JOBS) as Job[]).map((job) => {
-					const picked = data.defaults[job];
-					return (
-						<div key={job} className="flex items-center gap-3">
-							<Label htmlFor={`default-${job}`} className="w-48">
-								{JOBS[job]}
-							</Label>
-							<Select
-								value={picked ? choiceKey(picked) : NONE}
-								disabled={set.isPending}
-								onValueChange={(value) =>
-									set.mutate({
-										job,
-										choice:
-											data.choices.find((c) => choiceKey(c) === value) ?? null,
-									})
-								}
-							>
-								<SelectTrigger id={`default-${job}`} className="w-80">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value={NONE}>None</SelectItem>
-									{data.choices.map((c) => (
-										<SelectItem key={choiceKey(c)} value={choiceKey(c)}>
-											{c.llm} · {c.connection}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-					);
-				})}
+			{data && (
+				<Form {...form}>
+					<FormField.ObjectField
+						control={form.control}
+						name="llm"
+						fields={fields}
+						labelPosition="top"
+						columns={2}
+						onFieldChange={(job, value) =>
+							set.mutate({
+								job: job as Job,
+								choice:
+									data.choices.find((c) => choiceKey(c) === value) ?? null,
+							})
+						}
+					/>
+				</Form>
+			)}
 		</section>
 	);
 }
