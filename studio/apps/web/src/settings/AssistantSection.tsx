@@ -155,12 +155,35 @@ function NumberRow({
 
 	return (
 		<section className="space-y-2 border border-border p-4">
+			<Form {...form}>
+				<FormField.ObjectField
+					control={form.control}
+					name="preference"
+					fields={[
+						{
+							name: "value",
+							type: "number",
+							label: title,
+							badge: {
+								label: preference.overridden ? "Overridden" : "Default",
+								variant: preference.overridden ? "default" : "secondary",
+							},
+							step: 1,
+							description: `${unit} · default ${preference.default} · ${preference.min} to ${preference.max}`,
+						},
+					]}
+					labelPosition="top"
+					columns={1}
+				/>
+			</Form>
 			<div className="flex items-center gap-2">
-				<strong>{title}</strong>
-				<Badge variant="soft" tone={preference.overridden ? "info" : "muted"}>
-					{preference.overridden ? "Overridden" : "Default"}
-				</Badge>
-				<span className="flex-1" />
+				<Button
+					size="sm"
+					disabled={!valid || number === preference.value || save.isPending}
+					onClick={() => save.mutate({ key: name, value: number })}
+				>
+					Save {title}
+				</Button>
 				<Button
 					size="sm"
 					variant="ghost"
@@ -178,30 +201,6 @@ function NumberRow({
 					Reset {title}
 				</Button>
 			</div>
-			<Form {...form}>
-				<FormField.ObjectField
-					control={form.control}
-					name="preference"
-					fields={[
-						{
-							name: "value",
-							type: "number",
-							label: title,
-							step: 1,
-							description: `${unit} · default ${preference.default} · ${preference.min} to ${preference.max}`,
-						},
-					]}
-					labelPosition="top"
-					columns={1}
-				/>
-			</Form>
-			<Button
-				size="sm"
-				disabled={!valid || number === preference.value || save.isPending}
-				onClick={() => save.mutate({ key: name, value: number })}
-			>
-				Save {title}
-			</Button>
 			<p className="text-muted-foreground">{about}</p>
 			{save.isError && (
 				<ErrorAlert error={save.error} title="That did not save" />
