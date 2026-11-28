@@ -587,6 +587,20 @@ export function useDeleteTarget(graph: string, target: DeleteTarget) {
 
 // ── health ──────────────────────────────────────────────────────────────────
 
+/** Each model's queries over the last ``days``: the Health tree's counts. */
+export function useGraphUsage(graph: string, days = 30, enabled = true) {
+	return useQuery({
+		queryKey: [...modelKeys.graph(graph), "usage", days],
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/usage", {
+					params: { path: { graph }, query: { days } },
+				}),
+			),
+	});
+}
+
 /** A model's Usage over the last ``days``, counted by the engine from the query log. */
 export function useModelUsage(graph: string, model: string, days: number) {
 	return useQuery({

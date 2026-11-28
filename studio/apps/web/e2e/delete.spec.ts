@@ -123,3 +123,59 @@ test("a model blocked by a World is let go and then deleted, and the World stays
 	await expect(kept.getByLabel(AIR, { exact: true })).toBeChecked();
 	await kept.getByRole("button", { name: "Cancel" }).click();
 });
+
+test("a World is blocked by a board that reads it, then deleted", async ({
+	page,
+}) => {
+	test.setTimeout(120_000);
+	const name = `e2e-del-w${Date.now()}`;
+	const worldPage = `/g/${E2E_GRAPH}/model/worlds/${name}`;
+	await signIn(page, E2E_USER);
+
+	// A throwaway World that sees AirRoutes.
+	await page.goto(`/g/${E2E_GRAPH}/model/worlds/default`);
+	await page.getByRole("button", { name: "New World" }).click();
+	const made = page.getByRole("dialog");
+	await made.getByLabel("Name").fill(name);
+	await made.getByLabel(AIR, { exact: true }).check();
+	await made.getByRole("button", { name: "Create World" }).click();
+	await expect(page).toHaveURL(new RegExp(`/model/worlds/${name}$`));
+
+	// A board in that World: pick it in Explore and draw a type.
+	await page.goto(`/g/${E2E_GRAPH}/explore`);
+	await page.getByRole("button", { name: "World" }).click();
+	await page.getByRole("menuitemradio", { name }).click();
+	await page.getByRole("button", { name: /^airport / }).click();
+	await expect(page).toHaveURL(/\/explore\/boards\//);
+
+	// The board blocks the World's delete.
+	await page.goto(worldPage);
+	await page.getByRole("button", { name: `Actions for ${name}` }).click();
+	await page.getByRole("menuitem", { name: "Delete World" }).click();
+	const blocked = page.getByRole("alertdialog");
+	await expect(blocked.getByText(`Delete World ${name}?`)).toBeVisible();
+	await expect(blocked.getByText("Blocked by 1")).toBeVisible();
+	await expect(blocked.getByRole("cell", { name: "airport" })).toBeVisible();
+	await expect(
+		blocked.getByRole("button", { name: "Delete", exact: true }),
+	).toBeDisabled();
+
+	// Let it go: open the board and delete it.
+	await blocked.getByRole("button", { name: "Open the board" }).click();
+	await expect(page).toHaveURL(/\/explore\/boards\//);
+	await page.getByRole("button", { name: "Delete board" }).click();
+	const confirmBoard = page.getByRole("alertdialog");
+	await confirmBoard.getByRole("button", { name: "Delete board" }).click();
+	await expect(confirmBoard).toBeHidden();
+
+	// Nothing blocks the World now.
+	await page.goto(worldPage);
+	await page.getByRole("button", { name: `Actions for ${name}` }).click();
+	await page.getByRole("menuitem", { name: "Delete World" }).click();
+	const confirm = page.getByRole("alertdialog");
+	await expect(confirm.getByText(/Blocked by/)).toHaveCount(0);
+	const remove = confirm.getByRole("button", { name: "Delete", exact: true });
+	await expect(remove).toBeEnabled();
+	await remove.click();
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
+});

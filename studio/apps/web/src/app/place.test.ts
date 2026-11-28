@@ -46,6 +46,16 @@ const CASES: [Place, string, PlaceIn][] = [
 		{ area: "model", section: "database" },
 	],
 	[
+		place({ section: "usage" }),
+		"/g/airways/model/usage",
+		{ area: "model", section: "usage" },
+	],
+	[
+		place({ section: "performance" }),
+		"/g/airways/model/performance",
+		{ area: "model", section: "performance" },
+	],
+	[
 		place({ section: "guardrails" }),
 		"/g/airways/model/guardrails",
 		{ area: "model", section: "guardrails" },

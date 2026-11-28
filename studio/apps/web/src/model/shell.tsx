@@ -15,7 +15,7 @@
  * | Worlds | Default, then the Worlds the reader may use |
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | Database | the drift findings by where they are |
- * | Usage · Performance | each model, opening that view on it; the picked one active |
+ * | Usage · Performance | each model with its queries in 30 days, opening that view on it; the picked one active |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
  * components. Every number shown is one the engine returns; a row whose
@@ -66,6 +66,7 @@ import {
 	useDrift,
 	useGlobalModel,
 	useGraph,
+	useGraphUsage,
 	useGuardrails,
 	useModels,
 	useWorlds,
@@ -487,17 +488,24 @@ function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	}));
 }
 
-/** Each model, opening Usage or Performance on it. */
+/** Each model with its queries in 30 days (SHf), opening Usage or Performance on it; counted only while Health is open. */
 function useHealthTree(
 	graph: string,
 	view: "usage" | "performance",
+	open: boolean,
 ): TreeItem[] {
 	const models = useModels(graph).data ?? [];
+	const runs = useGraphUsage(graph, 30, open).data;
 	const link = useLink();
+	const counted = new Map(runs?.models.map((m) => [m.model, m.runs]));
 	return models.map((m) => ({
 		id: `model:${m.name}`,
 		label: m.name,
 		icon: rowIcon("model", dataVar(hueOf(m.name))),
+		meta: counted.has(m.name)
+			? `${(counted.get(m.name) ?? 0).toLocaleString()} queries`
+			: undefined,
+		title: runs ? `Queries in the last ${runs.days} days` : undefined,
 		...link(modelPaths[view](graph, m.name)),
 	}));
 }
@@ -535,6 +543,7 @@ export function useModelTreeView(): TreeViewProps {
 	const health = useHealthTree(
 		graph,
 		view === "performance" ? "performance" : "usage",
+		view === "usage" || view === "performance",
 	);
 	const [search] = useSearchParams();
 	const column = { variant: "column" as const, searchable: true };

@@ -27,6 +27,8 @@ const PATTERNS = {
 	board: "/g/:graph/explore/boards/:board",
 	global_model: "/g/:graph/model",
 	database: "/g/:graph/model/database",
+	usage: "/g/:graph/model/usage",
+	performance: "/g/:graph/model/performance",
 	guardrails: "/g/:graph/model/guardrails",
 	model: "/g/:graph/model/models/:model",
 	type: "/g/:graph/model/models/:model/types/:type",
@@ -66,6 +68,10 @@ export function placePath(
 				return modelPaths.global(graph);
 			case "database":
 				return modelPaths.database(graph);
+			case "usage":
+				return modelPaths.usage(graph, model ?? undefined);
+			case "performance":
+				return modelPaths.performance(graph, model ?? undefined);
 			case "guardrails":
 				return modelPaths.guardrails(graph);
 			case "model":

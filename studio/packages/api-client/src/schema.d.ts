@@ -1825,6 +1825,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/usage": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Usage By Model
+		 * @description Each model's queries in the last ``days``: the counts the Health tree shows.
+		 */
+		get: operations["usage_by_model_api_graphs__graph__usage_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/usage": {
 		parameters: {
 			query?: never;
@@ -4145,6 +4165,16 @@ export interface components {
 			relationship_types: components["schemas"]["LabelInfo"][];
 		};
 		/**
+		 * GraphUsage
+		 * @description Each model's ``ok`` runs over the last ``days``: the Health tree's counts.
+		 */
+		GraphUsage: {
+			/** Days */
+			days: number;
+			/** Models */
+			models: components["schemas"]["ModelRuns"][];
+		};
+		/**
 		 * GroupBy
 		 * @description What an aggregate groups by: a property of the node at path position ``at`` (0 the start, ``i`` ``steps[i-1]``),
 		 *     a date or datetime one optionally cut to a ``bucket``.
@@ -5011,6 +5041,16 @@ export interface components {
 			shapes: components["schemas"]["ShapeTiming"][];
 			/** Advice */
 			advice: components["schemas"]["Advice"][];
+		};
+		/**
+		 * ModelRuns
+		 * @description One model's ``ok`` runs in the window.
+		 */
+		ModelRuns: {
+			/** Model */
+			model: string;
+			/** Runs */
+			runs: number;
 		};
 		/**
 		 * ModelSummaryOut
@@ -6177,6 +6217,8 @@ export interface components {
 			| "board"
 			| "global_model"
 			| "database"
+			| "usage"
+			| "performance"
 			| "guardrails"
 			| "model"
 			| "type"
@@ -11374,6 +11416,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["QueryLog"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	usage_by_model_api_graphs__graph__usage_get: {
+		parameters: {
+			query?: {
+				days?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["GraphUsage"];
 				};
 			};
 			/** @description Validation Error */

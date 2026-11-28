@@ -6392,6 +6392,64 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/usage": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Usage By Model",
+				"description": "Each model's queries in the last ``days``: the counts the Health tree shows.",
+				"operationId": "usage_by_model_api_graphs__graph__usage_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "days",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 90,
+							"minimum": 1,
+							"default": 30,
+							"title": "Days"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GraphUsage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/usage": {
 			"get": {
 				"tags": ["ontology"],
@@ -13091,6 +13149,25 @@
 				"title": "GraphSchema",
 				"description": "What a graph holds, by label."
 			},
+			"GraphUsage": {
+				"properties": {
+					"days": {
+						"type": "integer",
+						"title": "Days"
+					},
+					"models": {
+						"items": {
+							"$ref": "#/components/schemas/ModelRuns"
+						},
+						"type": "array",
+						"title": "Models"
+					}
+				},
+				"type": "object",
+				"required": ["days", "models"],
+				"title": "GraphUsage",
+				"description": "Each model's ``ok`` runs over the last ``days``: the Health tree's counts."
+			},
 			"GroupBy": {
 				"properties": {
 					"at": {
@@ -14969,6 +15046,22 @@
 				],
 				"title": "ModelPerformance",
 				"description": "A model's Performance over the last ``days``."
+			},
+			"ModelRuns": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					}
+				},
+				"type": "object",
+				"required": ["model", "runs"],
+				"title": "ModelRuns",
+				"description": "One model's ``ok`` runs in the window."
 			},
 			"ModelSummaryOut": {
 				"properties": {
@@ -17544,6 +17637,8 @@
 					"board",
 					"global_model",
 					"database",
+					"usage",
+					"performance",
 					"guardrails",
 					"model",
 					"type",
