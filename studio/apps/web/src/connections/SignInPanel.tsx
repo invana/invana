@@ -15,7 +15,14 @@
  * | failed, or expired  | why; Sign in again                            |
  */
 
-import { Input, Label, PasswordInput } from "@invana/forms";
+import {
+	type FieldConfig,
+	type FieldValues,
+	Form,
+	FormField,
+	Label,
+	useForm,
+} from "@invana/forms";
 import { Button, CheckResult } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
@@ -43,11 +50,15 @@ export function SignInPanel({
 	const start = useStartSignIn();
 	const signOut = useSignOut();
 	const [pendingId, setPendingId] = useState<string | null>(null);
-	const [client, setClient] = useState<{
-		id: string;
-		secret: string;
-		redirectUri: string;
-	} | null>(null);
+	const [redirectUri, setRedirectUri] = useState<string | null>(null);
+	const form = useForm<FieldValues>({
+		defaultValues: { client: { id: "", secret: "" } },
+	});
+	const client = form.watch("client") as { id: string; secret: string };
+	const fields: FieldConfig[] = [
+		{ name: "id", type: "text", label: "Client ID", colSpan: 2 },
+		{ name: "secret", type: "password", label: "Client secret", colSpan: 2 },
+	];
 	const state = useSignInState(pendingId);
 	const status = state.data?.status;
 
@@ -64,17 +75,14 @@ export function SignInPanel({
 		start.mutate(
 			{
 				...(connection ? { connectionId: connection.id } : { kind, url }),
-				clientId: client?.id,
-				clientSecret: client?.secret,
+				clientId: redirectUri ? client.id : undefined,
+				clientSecret: redirectUri ? client.secret : undefined,
 			},
 			{
 				onSuccess: (started) => {
 					if (started.needs_client || !started.authorize_url) {
 						window_?.close();
-						setClient(
-							(c) =>
-								c ?? { id: "", secret: "", redirectUri: started.redirect_uri },
-						);
+						setRedirectUri((now) => now ?? started.redirect_uri);
 						return;
 					}
 					if (window_) window_.location.href = started.authorize_url;
@@ -161,29 +169,22 @@ export function SignInPanel({
 				</div>
 			)}
 
-			{client && !signedIn && (
+			{redirectUri && !signedIn && (
 				<div className="space-y-2 rounded-md border border-border p-3">
 					<p className="text-muted-foreground">
 						This server takes no client registration. Register Invana there with
-						the redirect URL <code>{client.redirectUri}</code>, then give its
-						client ID and secret and sign in.
+						the redirect URL <code>{redirectUri}</code>, then give its client ID
+						and secret and sign in.
 					</p>
-					<div className="space-y-2">
-						<Label htmlFor="oauth-client-id">Client ID</Label>
-						<Input
-							id="oauth-client-id"
-							value={client.id}
-							onChange={(e) => setClient({ ...client, id: e.target.value })}
+					<Form {...form}>
+						<FormField.ObjectField
+							control={form.control}
+							name="client"
+							fields={fields}
+							labelPosition="top"
+							columns={2}
 						/>
-					</div>
-					<div className="space-y-2">
-						<Label htmlFor="oauth-client-secret">Client secret</Label>
-						<PasswordInput
-							id="oauth-client-secret"
-							value={client.secret}
-							onChange={(e) => setClient({ ...client, secret: e.target.value })}
-						/>
-					</div>
+					</Form>
 				</div>
 			)}
 			{signOut.data && !signOut.data.revoked && (

@@ -9,7 +9,14 @@
  * The engine records every call and counts every token; Studio only formats them.
  */
 
-import { Label, Switch, Textarea } from "@invana/forms";
+import {
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	Switch,
+	useForm,
+} from "@invana/forms";
 import {
 	Badge,
 	Button,
@@ -32,7 +39,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	JOBS,
@@ -160,62 +167,72 @@ function Try({
 	onClose: () => void;
 }) {
 	const generate = useGenerate(id);
-	const [prompt, setPrompt] = useState("");
+	const form = useForm<FieldValues>({ defaultValues: { ask: { prompt: "" } } });
+	const prompt = (form.watch("ask.prompt") as string) ?? "";
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
-		generate.mutate({ llm: llm.id, prompt, maxTokens: 512 });
-	};
+	const submit = form.handleSubmit(() =>
+		generate.mutate({ llm: llm.id, prompt, maxTokens: 512 }),
+	);
 	const answer = generate.data;
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-xl">
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>Try {llm.id}</DialogTitle>
-						<DialogDescription>
-							One question, answered in up to 512 tokens. The call is recorded
-							with its tokens.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="space-y-2">
-						<Label htmlFor="llm-prompt">Prompt</Label>
-						<Textarea
-							id="llm-prompt"
-							value={prompt}
-							onChange={(e) => setPrompt(e.target.value)}
-							required
-						/>
-					</div>
-					{generate.error && (
-						<p role="alert" className="text-destructive">
-							{problemMessage(generate.error)}
-						</p>
-					)}
-					{answer && (
-						<section
-							aria-label="Answer"
-							className="flex flex-col gap-2 rounded-md border border-border p-3"
-						>
-							<p className="whitespace-pre-wrap">{answer.text || "—"}</p>
-							<p className="text-muted-foreground">
-								{count.format(answer.tokens_in)} tokens in ·{" "}
-								{count.format(answer.tokens_out)} tokens out
-								{answer.stop === "max_tokens" && " · stopped at the limit"}
-								{answer.stop === "refusal" && " · declined"}
-							</p>
-						</section>
-					)}
-					<DialogFooter>
-						<Button type="button" variant="outline" onClick={onClose}>
-							Close
-						</Button>
-						<Button type="submit" disabled={generate.isPending || !prompt}>
-							{generate.isPending ? "Asking…" : "Ask"}
-						</Button>
-					</DialogFooter>
-				</form>
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>Try {llm.id}</DialogTitle>
+								<DialogDescription>
+									One question, answered in up to 512 tokens. The call is
+									recorded with its tokens.
+								</DialogDescription>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="ask"
+								fields={[
+									{
+										name: "prompt",
+										type: "textarea",
+										label: "Prompt",
+										colSpan: 2,
+										rules: { required: "Ask something." },
+									},
+								]}
+								labelPosition="top"
+								columns={2}
+							/>
+							{generate.error && (
+								<p role="alert" className="text-destructive">
+									{problemMessage(generate.error)}
+								</p>
+							)}
+							{answer && (
+								<section
+									aria-label="Answer"
+									className="flex flex-col gap-2 rounded-md border border-border p-3"
+								>
+									<p className="whitespace-pre-wrap">{answer.text || "—"}</p>
+									<p className="text-muted-foreground">
+										{count.format(answer.tokens_in)} tokens in ·{" "}
+										{count.format(answer.tokens_out)} tokens out
+										{answer.stop === "max_tokens" && " · stopped at the limit"}
+										{answer.stop === "refusal" && " · declined"}
+									</p>
+								</section>
+							)}
+							<DialogFooter>
+								<Button type="button" variant="outline" onClick={onClose}>
+									Close
+								</Button>
+								<Button type="submit" disabled={generate.isPending || !prompt}>
+									{generate.isPending ? "Asking…" : "Ask"}
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);

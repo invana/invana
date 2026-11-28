@@ -7,7 +7,13 @@
  * values as shown are sent as `seen`, so a value changed since is refused and
  * Read again starts over from the stored values. The key is never fixed.
  */
-import { Input, Textarea } from "@invana/forms";
+import {
+	type FieldValues,
+	Form,
+	FormField,
+	Input,
+	useForm,
+} from "@invana/forms";
 import {
 	Button,
 	Dialog,
@@ -27,7 +33,7 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import { useModel } from "@/model/queries";
 import { counted, shown } from "./format";
 import { HandPreview, Settling, useHandSteps } from "./HandSteps";
@@ -69,9 +75,9 @@ export function FixDialog({
 	const reads = useRecordsByKey(graph, model, type, keys);
 	const records = reads.flatMap((r) => (r.data ? [r.data] : []));
 	const [edits, setEdits] = useState<Record<string, string | null>>({});
-	const [note, setNote] = useState("");
+	const form = useForm<FieldValues>({ defaultValues: { hand: { note: "" } } });
+	const note = (form.watch("hand.note") as string) ?? "";
 	const steps = useHandSteps(graph, "fix");
-	const noteId = useId();
 	const many = keys.length > 1;
 	const onPreview = !!steps.preview;
 	const stale = steps.preview?.refusals.some(
@@ -119,206 +125,216 @@ export function FixDialog({
 	return (
 		<Dialog open onOpenChange={(open) => !open && close()}>
 			<DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-4xl">
-				<DialogHeader>
-					<DialogTitle>
-						{many
-							? `Fix values of ${keys.length} ${type} records`
-							: `Fix values of ${type} ${keys[0]}`}
-					</DialogTitle>
-					<DialogDescription>
-						{many
-							? `${keys.join(" · ")} · ${model} · what you type is set on every one`
-							: `${model} · matched by its key`}
-					</DialogDescription>
-				</DialogHeader>
-				<StageTrail
-					aria-label="Steps"
-					steps={[
-						{
-							id: "values",
-							label: "1 · Values",
-							state: onPreview ? "done" : "current",
-						},
-						{
-							id: "preview",
-							label: "2 · Preview",
-							state: onPreview ? "current" : "todo",
-						},
-					]}
-				/>
+				<Form {...form}>
+					<DialogHeader>
+						<DialogTitle>
+							{many
+								? `Fix values of ${keys.length} ${type} records`
+								: `Fix values of ${type} ${keys[0]}`}
+						</DialogTitle>
+						<DialogDescription>
+							{many
+								? `${keys.join(" · ")} · ${model} · what you type is set on every one`
+								: `${model} · matched by its key`}
+						</DialogDescription>
+					</DialogHeader>
+					<StageTrail
+						aria-label="Steps"
+						steps={[
+							{
+								id: "values",
+								label: "1 · Values",
+								state: onPreview ? "done" : "current",
+							},
+							{
+								id: "preview",
+								label: "2 · Preview",
+								state: onPreview ? "current" : "todo",
+							},
+						]}
+					/>
 
-				<div className="flex min-h-0 flex-col gap-4 overflow-auto">
-					{!onPreview && (records.length < keys.length || !shape) && (
-						<Spinner />
-					)}
-					{!onPreview && shape && records.length === keys.length && (
-						<>
-							<div className="border">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Property</TableHead>
-											<TableHead>Range</TableHead>
-											<TableHead>{many ? "Now, across them" : "Now"}</TableHead>
-											<TableHead>New value</TableHead>
-											<TableHead>
-												<span className="sr-only">Clear</span>
-											</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{shape.properties.map((p) => {
-											const value = edits[p.name];
-											const cleared = p.name in edits && value === CLEARED;
-											return (
-												<TableRow
-													key={p.name}
-													className={p.name in edits ? "bg-accent" : ""}
-												>
-													<TableCell className="font-semibold">
-														{p.name}
-														{p.key ? (
-															<span className="font-normal text-muted-foreground text-sm">
-																{" "}
-																key
-															</span>
-														) : null}
-													</TableCell>
-													<TableCell className="text-muted-foreground">
-														{p.range}
-													</TableCell>
-													<TableCell className="font-mono">
-														{now(p.name)}
-													</TableCell>
-													<TableCell>
-														{p.key ? (
-															<span className="text-muted-foreground text-sm">
-																The key stays; to rename, add a record and merge
-															</span>
-														) : (
-															<Input
-																className="h-8 w-72"
-																aria-label={`New ${p.name}`}
-																placeholder={
-																	cleared ? "Cleared" : "Leave as it is"
-																}
-																disabled={cleared}
-																value={value ?? ""}
-																onChange={(e) => set(p.name, e.target.value)}
-															/>
-														)}
-													</TableCell>
-													<TableCell>
-														{!p.key &&
-															(cleared ? (
-																<Button
-																	size="xs"
-																	variant="ghost"
-																	onClick={() => set(p.name, "")}
-																>
-																	Keep
-																</Button>
+					<div className="flex min-h-0 flex-col gap-4 overflow-auto">
+						{!onPreview && (records.length < keys.length || !shape) && (
+							<Spinner />
+						)}
+						{!onPreview && shape && records.length === keys.length && (
+							<>
+								<div className="border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Property</TableHead>
+												<TableHead>Range</TableHead>
+												<TableHead>
+													{many ? "Now, across them" : "Now"}
+												</TableHead>
+												<TableHead>New value</TableHead>
+												<TableHead>
+													<span className="sr-only">Clear</span>
+												</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{shape.properties.map((p) => {
+												const value = edits[p.name];
+												const cleared = p.name in edits && value === CLEARED;
+												return (
+													<TableRow
+														key={p.name}
+														className={p.name in edits ? "bg-accent" : ""}
+													>
+														<TableCell className="font-semibold">
+															{p.name}
+															{p.key ? (
+																<span className="font-normal text-muted-foreground text-sm">
+																	{" "}
+																	key
+																</span>
+															) : null}
+														</TableCell>
+														<TableCell className="text-muted-foreground">
+															{p.range}
+														</TableCell>
+														<TableCell className="font-mono">
+															{now(p.name)}
+														</TableCell>
+														<TableCell>
+															{p.key ? (
+																<span className="text-muted-foreground text-sm">
+																	The key stays; to rename, add a record and
+																	merge
+																</span>
 															) : (
-																<Button
-																	size="xs"
-																	variant="ghost"
-																	aria-label={`Clear ${p.name}`}
-																	onClick={() => set(p.name, CLEARED)}
-																>
-																	Clear
-																</Button>
-															))}
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							</div>
-							<p className="text-muted-foreground text-sm">
-								Only the fields you type are written
-								{many ? ", on every record" : ""}. Clear removes the value; a
-								required property cannot be cleared.
-							</p>
-							<label
-								htmlFor={noteId}
-								className="flex flex-col gap-1.5 text-muted-foreground text-sm"
-							>
-								Why, kept with the fix (optional)
-								<Textarea
-									id={noteId}
-									rows={2}
-									value={note}
-									onChange={(e) => setNote(e.target.value)}
-								/>
-							</label>
-						</>
-					)}
-
-					{steps.preview && (
-						<>
-							{stale && (
-								<div
-									role="alert"
-									className="flex items-center gap-2.5 border border-warning bg-secondary px-3 py-2.5"
-								>
-									<StatusDot tone="warning" size="sm" />
-									<span className="grow">
-										A value changed since it was shown, so that record is not
-										written. Read the values again to fix it.
-									</span>
-									<Button size="xs" variant="outline" onClick={readAgain}>
-										Read the values again
-									</Button>
+																<Input
+																	className="h-8 w-72"
+																	aria-label={`New ${p.name}`}
+																	placeholder={
+																		cleared ? "Cleared" : "Leave as it is"
+																	}
+																	disabled={cleared}
+																	value={value ?? ""}
+																	onChange={(e) => set(p.name, e.target.value)}
+																/>
+															)}
+														</TableCell>
+														<TableCell>
+															{!p.key &&
+																(cleared ? (
+																	<Button
+																		size="xs"
+																		variant="ghost"
+																		onClick={() => set(p.name, "")}
+																	>
+																		Keep
+																	</Button>
+																) : (
+																	<Button
+																		size="xs"
+																		variant="ghost"
+																		aria-label={`Clear ${p.name}`}
+																		onClick={() => set(p.name, CLEARED)}
+																	>
+																		Clear
+																	</Button>
+																))}
+														</TableCell>
+													</TableRow>
+												);
+											})}
+										</TableBody>
+									</Table>
 								</div>
-							)}
-							<HandPreview preview={steps.preview} how="fix" />
-						</>
-					)}
-				</div>
+								<p className="text-muted-foreground text-sm">
+									Only the fields you type are written
+									{many ? ", on every record" : ""}. Clear removes the value; a
+									required property cannot be cleared.
+								</p>
+								<FormField.ObjectField
+									control={form.control}
+									name="hand"
+									fields={[
+										{
+											name: "note",
+											type: "textarea",
+											label: "Why, kept with the fix (optional)",
+											rows: 2,
+										},
+									]}
+									labelPosition="top"
+									columns={1}
+								/>
+							</>
+						)}
 
-				{steps.error && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(steps.error)}
-					</p>
-				)}
-				<DialogFooter className="items-center">
-					<span className="mr-auto text-muted-foreground text-sm">
-						Runs as you, through update_records. A fix is a load of its own;
-						Undo load reverses it.
-					</span>
-					{steps.writing && (
-						<Settling graph={graph} id={steps.writing} onSettled={settled} />
+						{steps.preview && (
+							<>
+								{stale && (
+									<div
+										role="alert"
+										className="flex items-center gap-2.5 border border-warning bg-secondary px-3 py-2.5"
+									>
+										<StatusDot tone="warning" size="sm" />
+										<span className="grow">
+											A value changed since it was shown, so that record is not
+											written. Read the values again to fix it.
+										</span>
+										<Button size="xs" variant="outline" onClick={readAgain}>
+											Read the values again
+										</Button>
+									</div>
+								)}
+								<HandPreview preview={steps.preview} how="fix" />
+							</>
+						)}
+					</div>
+
+					{steps.error && (
+						<p role="alert" className="text-destructive text-sm">
+							{problemMessage(steps.error)}
+						</p>
 					)}
-					{!onPreview ? (
-						<>
-							<Button variant="outline" onClick={close}>
-								Cancel
-							</Button>
-							<Button disabled={!typed.length || steps.busy} onClick={preview}>
-								Preview
-							</Button>
-						</>
-					) : (
-						<>
-							<Button
-								variant="outline"
-								disabled={steps.busy}
-								onClick={steps.discard}
-							>
-								Back
-							</Button>
-							<Button
-								disabled={steps.busy || !steps.preview?.written}
-								onClick={steps.write}
-							>
-								{steps.preview?.written
-									? `Write ${counted(steps.preview.values_changed, "value")}`
-									: "Nothing to write"}
-							</Button>
-						</>
-					)}
-				</DialogFooter>
+					<DialogFooter className="items-center">
+						<span className="mr-auto text-muted-foreground text-sm">
+							Runs as you, through update_records. A fix is a load of its own;
+							Undo load reverses it.
+						</span>
+						{steps.writing && (
+							<Settling graph={graph} id={steps.writing} onSettled={settled} />
+						)}
+						{!onPreview ? (
+							<>
+								<Button variant="outline" onClick={close}>
+									Cancel
+								</Button>
+								<Button
+									disabled={!typed.length || steps.busy}
+									onClick={preview}
+								>
+									Preview
+								</Button>
+							</>
+						) : (
+							<>
+								<Button
+									variant="outline"
+									disabled={steps.busy}
+									onClick={steps.discard}
+								>
+									Back
+								</Button>
+								<Button
+									disabled={steps.busy || !steps.preview?.written}
+									onClick={steps.write}
+								>
+									{steps.preview?.written
+										? `Write ${counted(steps.preview.values_changed, "value")}`
+										: "Nothing to write"}
+								</Button>
+							</>
+						)}
+					</DialogFooter>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);

@@ -5,16 +5,18 @@
  */
 
 import {
-	Input,
+	type FieldValues,
+	Form,
+	FormField,
 	Label,
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	useForm,
 } from "@invana/forms";
 import { Badge, Button, SectionHeader, SegmentedControl } from "@invana/ui";
-import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	FOREVER,
@@ -144,10 +146,13 @@ function NumberRow({
 	preference: Preference;
 }) {
 	const save = useSetPreference();
-	const [draft, setDraft] = useState(String(preference.value));
-	const number = Number(draft);
+	const form = useForm<FieldValues>({
+		defaultValues: { preference: { value: preference.value } },
+	});
+	const draft = form.watch("preference.value") as number | undefined;
+	const number = draft ?? Number.NaN;
 	const valid =
-		draft.trim() !== "" &&
+		draft !== undefined &&
 		Number.isInteger(number) &&
 		number >= preference.min &&
 		number <= preference.max;
@@ -167,33 +172,40 @@ function NumberRow({
 					onClick={() =>
 						save.mutate(
 							{ key: name, value: null },
-							{ onSuccess: (d) => setDraft(String(d[name].value)) },
+							{
+								onSuccess: (d) =>
+									form.setValue("preference.value", d[name].value),
+							},
 						)
 					}
 				>
 					Reset {title}
 				</Button>
 			</div>
-			<div className="flex items-center gap-2">
-				<Input
-					aria-label={title}
-					className="w-32"
-					inputMode="numeric"
-					value={draft}
-					onChange={(e) => setDraft(e.target.value)}
+			<Form {...form}>
+				<FormField.ObjectField
+					control={form.control}
+					name="preference"
+					fields={[
+						{
+							name: "value",
+							type: "number",
+							label: title,
+							step: 1,
+							description: `${unit} · default ${preference.default} · ${preference.min} to ${preference.max}`,
+						},
+					]}
+					labelPosition="top"
+					columns={1}
 				/>
-				<span className="text-muted-foreground">
-					{unit} · default {preference.default} · {preference.min} to{" "}
-					{preference.max}
-				</span>
-				<Button
-					size="sm"
-					disabled={!valid || number === preference.value || save.isPending}
-					onClick={() => save.mutate({ key: name, value: number })}
-				>
-					Save {title}
-				</Button>
-			</div>
+			</Form>
+			<Button
+				size="sm"
+				disabled={!valid || number === preference.value || save.isPending}
+				onClick={() => save.mutate({ key: name, value: number })}
+			>
+				Save {title}
+			</Button>
 			<p className="text-muted-foreground">{about}</p>
 			{save.isError && (
 				<ErrorAlert error={save.error} title="That did not save" />

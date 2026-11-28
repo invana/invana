@@ -8,7 +8,15 @@
  * records every call.
  */
 
-import { Checkbox, Input, Label, Switch, Textarea } from "@invana/forms";
+import {
+	type FieldConfig,
+	FieldGroup,
+	type FieldValues,
+	Form,
+	FormField,
+	Switch,
+	useForm,
+} from "@invana/forms";
 import {
 	Badge,
 	Button,
@@ -33,7 +41,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { type FormEvent, Fragment, useState } from "react";
+import { Fragment, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type ToolInfo, useCallTool, useToolAccess, useTools } from "./queries";
 import { ago } from "./status";
@@ -70,14 +78,6 @@ function resolve(property: Property): Property {
 		: property;
 }
 
-function inputType(property: Property): string {
-	if (property.type === "number" || property.type === "integer")
-		return "number";
-	if (property.format === "date") return "date";
-	if (property.format === "date-time") return "datetime-local";
-	return "text";
-}
-
 /** A property's default, shown as the field's placeholder. */
 function placeholder(property: Property): string | undefined {
 	if (property.default === undefined || property.default === null)
@@ -107,18 +107,44 @@ function Try({
 	const properties = Object.entries(schema.properties ?? {}).map(
 		([name, property]) => [name, resolve(property)] as const,
 	);
-	const [values, setValues] = useState<Record<string, string>>({});
-	const [flags, setFlags] = useState<Record<string, boolean>>({});
+	const form = useForm<FieldValues>({ defaultValues: { args: {} } });
 	const [invalid, setInvalid] = useState<string | null>(null);
 	const call = useCallTool(id);
 
-	const submit = (event: FormEvent) => {
-		event.preventDefault();
+	const fields: FieldConfig[] = properties.map(([name, property]) => {
+		const base = {
+			name,
+			label: `${property.title ?? name}${schema.required?.includes(name) ? " *" : ""}`,
+			description: property.description,
+			colSpan: 2,
+		};
+		if (property.type === "boolean")
+			return { ...base, type: "boolean", control: "checkbox" };
+		if (property.type === "object" || property.type === "array")
+			return {
+				...base,
+				type: "textarea",
+				placeholder:
+					placeholder(property) ?? (property.type === "array" ? "[]" : "{}"),
+			};
+		if (property.type === "number" || property.type === "integer")
+			return {
+				...base,
+				type: "number",
+				step: property.type === "integer" ? 1 : undefined,
+			};
+		if (property.format === "date") return { ...base, type: "date" };
+		return { ...base, type: "text", placeholder: placeholder(property) };
+	});
+
+	const submit = form.handleSubmit(({ args: held }) => {
 		const args: Record<string, unknown> = {};
 		try {
 			for (const [name, property] of properties) {
-				if (property.type === "boolean") args[name] = flags[name] ?? false;
-				else if (values[name]) args[name] = parse(property.type, values[name]);
+				const value = held[name];
+				if (property.type === "boolean") args[name] = value === true;
+				else if (value !== undefined && value !== "")
+					args[name] = parse(property.type, String(value));
 			}
 		} catch {
 			setInvalid("An object or list field is not valid JSON.");
@@ -126,105 +152,63 @@ function Try({
 		}
 		setInvalid(null);
 		call.mutate({ name: tool.name, arguments: args });
-	};
+	});
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-xl">
-				<form onSubmit={submit} className="flex flex-col gap-4">
-					<DialogHeader>
-						<DialogTitle>Try {tool.title}</DialogTitle>
-						<DialogDescription>
-							{tool.description || "Call this tool with the values below."}
-						</DialogDescription>
-					</DialogHeader>
-					{properties.map(([name, property]) => {
-						const label = `${property.title ?? name}${schema.required?.includes(name) ? " *" : ""}`;
-						if (property.type === "boolean") {
-							return (
-								<div key={name} className="flex items-center gap-2">
-									<Checkbox
-										id={`arg-${name}`}
-										checked={flags[name] ?? false}
-										onCheckedChange={(checked) =>
-											setFlags({ ...flags, [name]: checked === true })
-										}
-									/>
-									<Label htmlFor={`arg-${name}`}>{label}</Label>
-								</div>
-							);
-						}
-						const json =
-							property.type === "object" || property.type === "array";
-						return (
-							<div key={name} className="flex flex-col gap-1.5">
-								<Label htmlFor={`arg-${name}`}>{label}</Label>
-								{json ? (
-									<Textarea
-										id={`arg-${name}`}
-										className="font-mono"
-										placeholder={
-											placeholder(property) ??
-											(property.type === "array" ? "[]" : "{}")
-										}
-										value={values[name] ?? ""}
-										onChange={(e) =>
-											setValues({ ...values, [name]: e.target.value })
-										}
-									/>
-								) : (
-									<Input
-										id={`arg-${name}`}
-										type={inputType(property)}
-										placeholder={placeholder(property)}
-										value={values[name] ?? ""}
-										onChange={(e) =>
-											setValues({ ...values, [name]: e.target.value })
-										}
-									/>
-								)}
-								{property.description && (
-									<p className="text-xs text-muted-foreground">
-										{property.description}
-									</p>
-								)}
-							</div>
-						);
-					})}
-					{(invalid || call.isError) && (
-						<p role="alert" className="text-destructive">
-							{invalid ?? problemMessage(call.error)}
-						</p>
-					)}
-					{call.data && (
-						<section aria-label="Result" className="flex flex-col gap-2">
-							{call.data.is_error && (
-								<Badge tone="destructive" className="self-start">
-									The tool refused
-								</Badge>
+				<Form {...form}>
+					<form onSubmit={submit}>
+						<FieldGroup>
+							<DialogHeader>
+								<DialogTitle>Try {tool.title}</DialogTitle>
+								<DialogDescription>
+									{tool.description || "Call this tool with the values below."}
+								</DialogDescription>
+							</DialogHeader>
+							<FormField.ObjectField
+								control={form.control}
+								name="args"
+								fields={fields}
+								labelPosition="top"
+								columns={2}
+							/>
+							{(invalid || call.isError) && (
+								<p role="alert" className="text-destructive">
+									{invalid ?? problemMessage(call.error)}
+								</p>
 							)}
-							{call.data.content.map((part, index) => (
-								<pre
-									// biome-ignore lint/suspicious/noArrayIndexKey: parts have no identity but their order
-									key={index}
-									className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs"
-								>
-									{part.type === "json"
-										? JSON.stringify(part.data, null, 2)
-										: part.text}
-								</pre>
-							))}
-						</section>
-					)}
-					<DialogFooter>
-						<Button type="button" variant="outline" onClick={onClose}>
-							Close
-						</Button>
-						<Button type="submit" disabled={call.isPending}>
-							{call.isPending ? "Calling…" : "Call"}
-						</Button>
-					</DialogFooter>
-				</form>
+							{call.data && (
+								<section aria-label="Result" className="flex flex-col gap-2">
+									{call.data.is_error && (
+										<Badge tone="destructive" className="self-start">
+											The tool refused
+										</Badge>
+									)}
+									{call.data.content.map((part, index) => (
+										<pre
+											// biome-ignore lint/suspicious/noArrayIndexKey: parts have no identity but their order
+											key={index}
+											className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs"
+										>
+											{part.type === "json"
+												? JSON.stringify(part.data, null, 2)
+												: part.text}
+										</pre>
+									))}
+								</section>
+							)}
+							<DialogFooter>
+								<Button type="button" variant="outline" onClick={onClose}>
+									Close
+								</Button>
+								<Button type="submit" disabled={call.isPending}>
+									{call.isPending ? "Calling…" : "Call"}
+								</Button>
+							</DialogFooter>
+						</FieldGroup>
+					</form>
+				</Form>
 			</DialogContent>
 		</Dialog>
 	);
