@@ -3,12 +3,16 @@
 A valid plan comes back as a ``Resolved``: the ``Match`` a compiler turns into a
 query (labels, types and keys only) and the World's Scope, which adds the
 World's filters to every node and edge on the path and names and guards the
-result. An invalid one comes back as its issues, every one at once::
+result. An invalid one comes back as its issues, every one at once. A
+``Touched`` passed in is filled with what the plan resolved to, refused or not,
+so the query log can count a model's usage::
 
-    resolved, issues = await validate(session, graph, plan, principal)
+    touched = Touched()
+    resolved, issues = await validate(session, graph, plan, principal, touched)
 """
 
 import re
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -55,6 +59,17 @@ class Resolved:
     node_types: dict[str, NodeTypeShape] = field(default_factory=dict)  # Model.type → shape, for every type it reads
 
 
+@dataclass
+class Touched:
+    """What a plan resolved to, by id and lineage key, so a rename keeps a model's history: its models, its node
+    and edge types, the stitches it crossed and the ``type_key:property`` of each property it filtered on."""
+
+    model_ids: set[uuid.UUID] = field(default_factory=set)
+    type_keys: set[uuid.UUID] = field(default_factory=set)
+    stitch_ids: set[uuid.UUID] = field(default_factory=set)
+    filtered: set[str] = field(default_factory=set)
+
+
 NUMERIC = {Range.INT, Range.FLOAT, Range.MONEY}
 DATES = {Range.DATE, Range.DATETIME}
 MAX_MEASURES = 4
@@ -82,6 +97,7 @@ class _Scope:
     names: dict[str, dict[Any, str]]  # model → node type key → name
     labels: dict[str, tuple[str, ...]]  # Model.type → the labels a read of it matches, its subtypes' included
     lineage: dict[str, set[str]]  # Model.type → itself and its ancestors, as Model.type
+    model_ids: dict[str, uuid.UUID]  # model name → id
 
 
 async def _scope(
@@ -106,24 +122,34 @@ async def _scope(
         names={m.name: {t.key: t.name for t in c.node_types} for m, c in models},
         labels=read_labels,
         lineage=chains,
+        model_ids={m.name: m.id for m, _ in models},
     )
 
 
 class _Check:
-    def __init__(self, scope: _Scope, guards: Guarded) -> None:
+    def __init__(self, scope: _Scope, guards: Guarded, touched: Touched) -> None:
         self.scope = scope
         self.guards = guards
+        self.touched = touched
         self.issues: list[PlanIssue] = []
 
     def issue(self, code: str, where: str, message: str) -> None:
         self.issues.append(PlanIssue(code=code, where=where, message=message))
+
+    def touch(self, model: str, type_key: uuid.UUID) -> None:
+        """Record a type the plan reads, and its model."""
+        if model in self.scope.model_ids:
+            self.touched.model_ids.add(self.scope.model_ids[model])
+        self.touched.type_keys.add(type_key)
 
     def node_type(self, name: str, where: str) -> NodeTypeShape | None:
         if name in self.scope.seen_types:
             if name in self.guards.types:
                 self.issue("plan.guarded", where, f"{name} never leaves this Graph.")
                 return None
-            return self.scope.seen_types[name]
+            shape = self.scope.seen_types[name]
+            self.touch(name.partition(".")[0], shape.key)
+            return shape
         if name in self.scope.all_types:
             self.issue("plan.out_of_world", where, f"{name} is outside this World.")
         else:
@@ -151,6 +177,7 @@ class _Check:
             elif f.op == "in" and not isinstance(f.value, list):
                 self.issue("plan.bad_filter", here, f"in takes a list of values for {type_name}.{prop.name}.")
             else:
+                self.touched.filtered.add(f"{shape.key}:{prop.name}")
                 found.append(MatchFilter(key=prop.db_key, op=f.op, value=f.value))
         return found
 
@@ -165,6 +192,7 @@ class _Check:
 
         found = next((s for s in self.scope.seen_stitches if named(s)), None)
         if found is not None:
+            self.touched.stitch_ids.add(found.id)
             return found
         if any(named(s) for s in self.scope.all_stitches):
             self.issue("plan.out_of_world", at, f"The stitch {via} is outside this World, or not crossable.")
@@ -193,6 +221,7 @@ def _edge_hop(check: _Check, resolved: Resolved, step: Step, before: str, at: st
         check.issue("plan.out_of_world", at, f"{step.via} is outside this World.")
         return None
     model, edge = scope.seen_edges[step.via]
+    check.touch(model, edge.key)
     names = scope.names[model]
     source, end = f"{model}.{names.get(edge.source_key)}", f"{model}.{names.get(edge.target_key)}"
     if not _joins(scope, (source, end), before, step.to, step.direction):
@@ -228,11 +257,11 @@ def _stitch_hop(
 
 
 async def validate(
-    session: AsyncSession, graph: Graph, plan: QueryPlan, principal: Principal
+    session: AsyncSession, graph: Graph, plan: QueryPlan, principal: Principal, touched: Touched | None = None
 ) -> tuple[Resolved | None, list[PlanIssue]]:
-    """Resolve ``plan``, or return every issue that stops it."""
+    """Resolve ``plan``, or return every issue that stops it; ``touched`` is filled with what it resolved to."""
     ws, scope = await _scope(session, graph, plan, principal)
-    check = _Check(scope, ws.guarded)
+    check = _Check(scope, ws.guarded, touched if touched is not None else Touched())
     resolved = Resolved(match=Match(start=MatchNode(labels=[]), limit=plan.limit), scope=ws)
     if ws.broken:
         check.issue("plan.out_of_world", "world", f"This World filters on {', '.join(ws.broken)}, which is gone.")
@@ -359,10 +388,10 @@ class _AggregateCheck:
 
 
 async def validate_aggregate(
-    session: AsyncSession, graph: Graph, aggregate: Aggregate, principal: Principal
+    session: AsyncSession, graph: Graph, aggregate: Aggregate, principal: Principal, touched: Touched | None = None
 ) -> tuple[ResolvedAggregate | None, list[PlanIssue]]:
     """Resolve ``aggregate``, or return every issue that stops it: its plan's, and if that is valid, its own."""
-    resolved, issues = await validate(session, graph, aggregate.plan, principal)
+    resolved, issues = await validate(session, graph, aggregate.plan, principal, touched)
     if resolved is None:
         return None, issues
     check = _AggregateCheck(resolved, aggregate)

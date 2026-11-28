@@ -73,6 +73,13 @@ from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
+from invana.backend.ontology.queryplan.usage import (
+    MAX_DAYS,
+    ModelPerformance,
+    ModelUsage,
+    model_performance,
+    model_usage,
+)
 from invana.backend.ontology.queryplan.validator import validate
 from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.guardrails import (
@@ -1198,3 +1205,31 @@ async def query_runs(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await query_log(session, g, since=since, shape=shape)
+
+
+@router.get("/models/{model}/usage")
+async def usage(
+    graph: str,
+    model: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = 30,
+) -> ModelUsage:
+    """How the model's types, properties and stitches were read in the last ``days``, with signals."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await model_usage(session, g, await get_model(session, g, model), days=days)
+
+
+@router.get("/models/{model}/performance")
+async def performance(
+    graph: str,
+    model: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = 30,
+) -> ModelPerformance:
+    """How fast the model's runs were in the last ``days``: percentiles, errors, each shape and its advice."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await model_performance(session, g, await get_model(session, g, model), days=days)

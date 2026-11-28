@@ -25,7 +25,7 @@ from invana.backend.ontology.queryplan.compilers import compile_aggregate
 from invana.backend.ontology.queryplan.ir import Aggregate
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
 from invana.backend.ontology.queryplan.run import RUN_QUERY, Compiled, refuse, stop_after
-from invana.backend.ontology.queryplan.validator import validate_aggregate
+from invana.backend.ontology.queryplan.validator import Touched, validate_aggregate
 
 
 class AggregateRow(BaseModel):
@@ -160,9 +160,10 @@ async def run_aggregate(
     caller: Caller,
 ) -> AggregateResult:
     """Run ``aggregate`` in its plan's World with the guardrails applied, and record the run."""
-    found, issues = await validate_aggregate(session, graph, aggregate, principal)
+    touched = Touched()
+    found, issues = await validate_aggregate(session, graph, aggregate, principal, touched)
     if found is None:
-        await refuse(session, graph, connector, aggregate, issues, caller)
+        await refuse(session, graph, connector, aggregate, issues, caller, touched)
     assert found is not None
     resolved = found.resolved
     resolved.match.scope = resolved.scope.scope()
@@ -175,6 +176,7 @@ async def run_aggregate(
         "caller": caller,
         "protocol": compiled.protocol,
         "aggregated": found.aggregated,
+        "touched": touched,
     }
     started = time.perf_counter()
     try:

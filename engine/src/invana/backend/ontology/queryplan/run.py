@@ -27,13 +27,12 @@ from invana.backend.core.config import get_settings
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import QueryTimeout, plan_invalid
-from invana.backend.ontology.models.base import IndexChoice
-from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.compilers import compile_match
 from invana.backend.ontology.queryplan.ir import Aggregate, PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
-from invana.backend.ontology.queryplan.validator import Resolved, validate
+from invana.backend.ontology.queryplan.usage import advice_for
+from invana.backend.ontology.queryplan.validator import Resolved, Touched, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
 from invana.backend.ontology.scope.world import DEFAULT_WORLD, World
 
@@ -102,6 +101,7 @@ async def refuse(
     source: QueryPlan | Aggregate,
     issues: list[PlanIssue],
     caller: Caller | None,
+    touched: Touched | None = None,
 ) -> None:
     """Record the refused run (when there is a ``caller``) and raise the error for ``issues``, with the run's id."""
     refused = plan_invalid(issues[0].code, " ".join(i.message for i in issues))
@@ -116,6 +116,7 @@ async def refuse(
             protocol=connector.manifest.protocol,
             status=RunStatus.REFUSED,
             error_code=issues[0].code,
+            touched=touched,
         )
         await session.commit()
         refused.extra["run_id"] = str(run.id)
@@ -138,10 +139,11 @@ async def _compiled(
     plan: QueryPlan,
     principal: Principal,
     caller: Caller | None,
+    touched: Touched | None = None,
 ) -> tuple[Resolved, CompiledQuery]:
-    resolved, issues = await validate(session, graph, plan, principal)
+    resolved, issues = await validate(session, graph, plan, principal, touched)
     if resolved is None:
-        await refuse(session, graph, connector, plan, issues, caller)
+        await refuse(session, graph, connector, plan, issues, caller, touched)
     assert resolved is not None
     resolved.match.scope = resolved.scope.scope()
     return resolved, compile_match(connector.manifest.protocol, resolved.match)
@@ -152,7 +154,8 @@ async def run_plan(
     session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, principal: Principal, *, caller: Caller
 ) -> PlanResult:
     """Run ``plan`` in its World with the guardrails applied, and record the run."""
-    resolved, compiled = await _compiled(session, graph, connector, plan, principal, caller)
+    touched = Touched()
+    resolved, compiled = await _compiled(session, graph, connector, plan, principal, caller, touched)
     world = resolved.scope.world
     world_id, world_hash = (world.id if world else None), resolved.scope.hash
     started = time.perf_counter()
@@ -171,6 +174,7 @@ async def run_plan(
             status=RunStatus.FAILED,
             error_code=error.code,
             took_ms=took,
+            touched=touched,
         )
         await session.commit()
         error.extra["run_id"] = str(run.id)
@@ -188,6 +192,7 @@ async def run_plan(
         status=RunStatus.OK,
         rows=len(nodes) + len(edges),
         took_ms=took,
+        touched=touched,
     )
     return PlanResult(
         nodes=nodes,
@@ -213,19 +218,5 @@ async def _advice(
     session: AsyncSession, graph: Graph, plan: QueryPlan, resolved: Resolved, steps: list[ExplainStep]
 ) -> list[Advice]:
     """Each filtered property with no key or index declared and no index used on it, on the type declaring it."""
-    used = [s.index for s in steps if s.index]
     contents = {m.name: c for m, c in await actives(session, graph)}
-    found: dict[tuple[str, str, str], Advice] = {}
-    for type_name, where in [(plan.start.type, plan.start.where), *((s.to, s.where) for s in plan.steps)]:
-        shape = resolved.node_types[type_name]
-        model = type_name.partition(".")[0]
-        chain = [shape, *ancestors(contents[model], shape)]
-        for f in where:
-            prop = next(p for p in shape.properties if p.name == f.property)
-            if prop.key or prop.index is not IndexChoice.NONE or any(prop.db_key in u for u in used):
-                continue
-            declared = [t.name for t in chain if any(p.name == prop.name for p in t.properties)][-1]
-            index = "text" if f.op == "contains" else "range"
-            found.setdefault((model, declared, prop.name), Advice(model=model, type=declared, property=prop.name,
-                                                                  index=index))  # fmt: skip
-    return list(found.values())
+    return advice_for(plan, contents, [s.index for s in steps if s.index])

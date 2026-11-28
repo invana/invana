@@ -5,7 +5,7 @@ the same shape group and time together, and a guardrail can never be read back
 through the log. Runs older than ``query_log_retention_days`` are pruned when a
 run is recorded::
 
-    run = await record_run(session, graph, plan, status="ok", rows=12, took_ms=4.2, caller=caller)
+    run = await record_run(session, graph, plan, status="ok", rows=12, took_ms=4.2, caller=caller, touched=touched)
     log = await query_log(session, graph, since=None, shape=None)
 """
 
@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, Index, Text, delete, func, select
+from sqlalchemy import Enum, ForeignKey, Index, Text, Uuid, delete, func, select
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -26,6 +26,7 @@ from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.queryplan.ir import Aggregate, QueryPlan
+from invana.backend.ontology.queryplan.validator import Touched
 
 LOG_LIMIT = 100
 
@@ -54,7 +55,10 @@ class QueryRun(HasId, HasCreatedAt, Base):
     """One QueryPlan run: its shape, how it ended and how long it took."""
 
     __tablename__ = "query_runs"
-    __table_args__ = (Index("ix_query_runs_graph_id_created_at", "graph_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_query_runs_graph_id_created_at", "graph_id", "created_at"),
+        Index("ix_query_runs_model_ids", "model_ids", postgresql_using="gin"),
+    )
 
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
@@ -67,6 +71,10 @@ class QueryRun(HasId, HasCreatedAt, Base):
     status: Mapped[RunStatus] = mapped_column(_enum(RunStatus, "query_run_status"))
     error_code: Mapped[str | None]
     rows: Mapped[int] = mapped_column(default=0)  # nodes + edges returned; an aggregate's groups
+    model_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")
+    type_keys: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")  # lineage
+    stitch_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")
+    filtered: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     aggregated: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     took_ms: Mapped[float] = mapped_column(default=0.0)
 
@@ -141,9 +149,11 @@ async def record_run(
     rows: int = 0,
     took_ms: float = 0.0,
     aggregated: list[str] | None = None,
+    touched: Touched | None = None,
 ) -> QueryRun:
-    """Record one run, and prune the runs older than the retention."""
+    """Record one run with what it ``touched``, and prune the runs older than the retention."""
     shape, shape_hash = plan_shape(plan)
+    touched = touched or Touched()
     run = QueryRun(
         graph_id=graph.id,
         world_id=world_id,
@@ -157,6 +167,10 @@ async def record_run(
         error_code=error_code,
         rows=rows,
         took_ms=took_ms,
+        model_ids=sorted(touched.model_ids),
+        type_keys=sorted(touched.type_keys),
+        stitch_ids=sorted(touched.stitch_ids),
+        filtered=sorted(touched.filtered),
         aggregated=aggregated or [],
     )
     session.add(run)
