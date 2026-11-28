@@ -102,6 +102,32 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
+test("a type in a draft becomes abstract as its switch is flipped, and stays so", async ({
+	page,
+}) => {
+	await signIn(page, E2E_USER);
+	await page.goto(`/g/${GRAPH}/model`);
+	await page.getByRole("link", { name: MODEL }).click();
+	await page.getByRole("tab", { name: "Types" }).click();
+	await page
+		.getByRole("table")
+		.first()
+		.getByRole("link", { name: "Aircraft", exact: true })
+		.click();
+	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toBeVisible();
+
+	// Abstract applies the moment it is flipped, and is still on after a reload.
+	const abstract = page.getByRole("switch", { name: "Abstract" });
+	await abstract.click();
+	await expect(abstract).toBeChecked();
+	await page.reload();
+	await expect(page.getByRole("switch", { name: "Abstract" })).toBeChecked();
+	await page.getByRole("switch", { name: "Abstract" }).click();
+	await expect(
+		page.getByRole("switch", { name: "Abstract" }),
+	).not.toBeChecked();
+});
+
 test("its owner edits a property into the draft and publishes it", async ({
 	page,
 }) => {
