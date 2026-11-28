@@ -48,6 +48,7 @@ test("a person adds Ollama, switches its LLM on, tries it and sees its tokens on
 
 	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
+	await settings.getByLabel("Type the name to confirm").fill(name);
 	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 });

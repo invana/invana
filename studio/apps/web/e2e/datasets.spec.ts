@@ -34,6 +34,7 @@ test("a person adds PostgreSQL from the catalog, checks it, saves it, opens Data
 
 	await settings.getByRole("tab", { name: "Advanced" }).click();
 	await settings.getByRole("button", { name: "Delete connection" }).click();
+	await settings.getByLabel("Type the name to confirm").fill(name);
 	await settings.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL(/[?&]settings=connections$/);
 });

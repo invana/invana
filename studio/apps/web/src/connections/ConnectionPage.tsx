@@ -14,6 +14,7 @@ import {
 	BrandMark,
 	Button,
 	CheckResult,
+	ConfirmDeleteInline,
 	PropertyList,
 	PropertyRow,
 	RecordHeader,
@@ -22,8 +23,9 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { TriangleAlert } from "lucide-react";
+import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
@@ -35,6 +37,7 @@ import {
 	type Connection,
 	useBoard,
 	useCheck,
+	useConnectionDeleteImpact,
 	useConnections,
 	useConnectors,
 	useDeleteConnection,
@@ -168,7 +171,7 @@ export function ConnectionPage({
 				/>
 			)}
 			{open === "advanced" && (
-				<Advanced connection={connection} onDeleted={list} />
+				<Advanced connection={connection} onDeleted={list} go={go} />
 			)}
 		</div>
 	);
@@ -272,62 +275,62 @@ function ConnectionBoard({
 
 /**
  * What cannot be undone: deleting the connection. Delete connection turns the
- * box into its own confirmation, in place, rather than a dialog over the
- * Settings dialog.
+ * box into the kit's confirmation, in place, rather than a dialog over the
+ * Settings dialog. It reads the engine's delete-impact: the Graph and LLM
+ * defaults that use it block the delete, each linking to where it is let go,
+ * and the name is typed before Delete turns on.
  */
 function Advanced({
 	connection,
 	onDeleted,
+	go,
 }: {
 	connection: Connection;
 	onDeleted: () => void;
+	go: (path: string) => void;
 }) {
 	const [confirming, setConfirming] = useState(false);
+	const navigate = useNavigate();
+	const impact = useConnectionDeleteImpact(connection.id, confirming);
 	const remove = useDeleteConnection();
 	const forgets =
 		"Invana forgets this connection and its secrets. The source itself is not touched.";
+	const cancel = () => {
+		setConfirming(false);
+		remove.reset();
+	};
 	return (
 		<div className="mx-auto flex min-h-[50vh] w-full max-w-[40rem] flex-col justify-center">
 			{confirming ? (
-				<section
-					aria-label={`Delete ${connection.name}?`}
-					className="flex flex-col gap-4 rounded-md border border-destructive p-4"
-				>
-					<div className="flex items-start gap-3">
-						<TriangleAlert
-							aria-hidden
-							className="mt-0.5 size-5 shrink-0 text-destructive"
-						/>
-						<span className="flex flex-col gap-1">
-							<strong>Delete {connection.name}?</strong>
-							<span className="text-muted-foreground">
-								This cannot be undone. {forgets} Anything that uses this
-								connection, such as a Graph, a load or a tool, may stop working.
-							</span>
-						</span>
-					</div>
-					{remove.error && (
-						<ErrorAlert error={remove.error} title="That didn't work" />
-					)}
-					<div className="flex justify-end gap-2">
-						<Button
-							variant="outline"
-							onClick={() => setConfirming(false)}
-							disabled={remove.isPending}
-						>
-							Cancel
-						</Button>
-						<Button
-							variant="destructive"
-							onClick={() =>
-								remove.mutate(connection.id, { onSuccess: onDeleted })
-							}
-							disabled={remove.isPending}
-						>
-							{remove.isPending ? "Deleting…" : "Delete"}
-						</Button>
-					</div>
-				</section>
+				<ConfirmDeleteInline
+					title={`Delete ${connection.name}?`}
+					description={impact.isError ? problemMessage(impact.error) : forgets}
+					goesWith={impact.data?.goes_with.map((g) => ({
+						kind: GOES_WITH[g.kind] ?? g.kind,
+						count: g.count.toLocaleString(),
+						names: g.names.join(" · "),
+					}))}
+					blockedBy={impact.data?.blocked_by.map((b) => ({
+						key: `${b.kind}:${b.id}`,
+						name: b.name,
+						kind: b.kind === "graph" ? "Graph" : "LLM default",
+						fix: b.kind === "graph" ? "Open the Graph" : "Change the default",
+						onSelect: () =>
+							b.kind === "graph"
+								? navigate(`/g/${encodeURIComponent(b.name)}/model`)
+								: go("assistant"),
+					}))}
+					confirmName={connection.name}
+					pending={remove.isPending || impact.isPending}
+					error={remove.error ? problemMessage(remove.error) : undefined}
+					onCancel={cancel}
+					onConfirm={() =>
+						remove.mutate(connection.id, {
+							onSuccess: onDeleted,
+							onError: () => void impact.refetch(),
+						})
+					}
+				/>
 			) : (
 				<div className="flex items-center justify-between gap-4 rounded-md border border-destructive/40 p-4">
 					<span className="text-muted-foreground">{forgets}</span>
@@ -339,3 +342,10 @@ function Advanced({
 		</div>
 	);
 }
+
+const GOES_WITH: Record<string, string> = {
+	sign_in: "Sign-ins",
+	llm: "LLMs",
+	tool: "Tool switches",
+	storage_setting: "Storage settings",
+};

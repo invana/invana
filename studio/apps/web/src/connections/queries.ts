@@ -290,6 +290,21 @@ export function useSaveConnection() {
 	});
 }
 
+/** The Graph and LLM defaults that stop a connection's delete, and what goes with it; read while it is confirmed. */
+export function useConnectionDeleteImpact(id: string, enabled: boolean) {
+	return useQuery({
+		queryKey: [...keys.connections, id, "delete-impact"],
+		enabled,
+		staleTime: 0,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/connections/{connection_id}/delete-impact", {
+					params: { path: { connection_id: id } },
+				}),
+			),
+	});
+}
+
 export function useDeleteConnection() {
 	const queries = useQueryClient();
 	return useMutation({
