@@ -173,6 +173,10 @@ export function ExplorePage() {
 	const reads = useBoardReads(graph, open, world ?? "");
 	const readPanels = useReadPanels(graph);
 	const remove = useRemovePanel(graph);
+	const [removing, setRemoving] = useState<{
+		board: string;
+		panel: string;
+	} | null>(null);
 	const drop = useDeleteBoard(graph);
 
 	// A board gone (deleted elsewhere, or never the caller's) says so while it is the one on screen;
@@ -375,7 +379,7 @@ export function ExplorePage() {
 		if (action === ACTIONS.delete)
 			return setDeleting(boards[open.indexOf(id)] ?? null);
 		if (action === ACTIONS.remove && ctx?.panelId)
-			return remove.mutate({ board: id, panel: ctx.panelId });
+			return setRemoving({ board: id, panel: ctx.panelId });
 	};
 
 	// One graph per read: a re-read is a new graph, laid out again.
@@ -523,6 +527,25 @@ export function ExplorePage() {
 				}}
 			/>
 
+			<ConfirmDelete
+				light
+				open={removing !== null}
+				onOpenChange={(o) => {
+					if (!o) {
+						setRemoving(null);
+						remove.reset();
+					}
+				}}
+				title="Remove this panel?"
+				description="The board keeps its other panels."
+				label="Remove"
+				pending={remove.isPending}
+				error={remove.error ? problemMessage(remove.error) : undefined}
+				onConfirm={() => {
+					if (removing)
+						remove.mutate(removing, { onSuccess: () => setRemoving(null) });
+				}}
+			/>
 			<ConfirmDelete
 				open={deleting !== null}
 				onOpenChange={(o) => {

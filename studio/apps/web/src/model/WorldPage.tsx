@@ -9,15 +9,16 @@
 import { SchemaBoard } from "@invana/canvas-ui";
 import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card, EmptyState, Eyebrow } from "@invana/ui";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard, hueOf } from "./board";
+import { DeleteMenu } from "./DeleteMenu";
 import { isNotFound } from "./isNotFound";
 import { modelPaths } from "./paths";
-import { useWorld, useWorldEdit, useWorlds, type WorldInfo } from "./queries";
+import { useWorld, useWorlds, type WorldInfo } from "./queries";
 import { WorldDialog } from "./WorldDialog";
 
 /** New World. */
@@ -43,7 +44,6 @@ function WorldCard({
 	onEdit: () => void;
 }) {
 	const navigate = useNavigate();
-	const edit = useWorldEdit(graph);
 	const c = world.counts;
 	return (
 		<Card
@@ -63,20 +63,11 @@ function WorldCard({
 				>
 					<Pencil />
 				</Button>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					aria-label="Delete World"
-					disabled={edit.isPending}
-					onClick={() =>
-						edit.mutate(
-							{ op: "delete", world: world.name },
-							{ onSuccess: () => navigate(modelPaths.global(graph)) },
-						)
-					}
-				>
-					<Trash2 />
-				</Button>
+				<DeleteMenu
+					graph={graph}
+					target={{ kind: "world", name: world.name }}
+					onDeleted={() => navigate(modelPaths.global(graph))}
+				/>
 			</div>
 			<div className="flex flex-col gap-3 p-3 text-sm">
 				{world.description && (
@@ -187,9 +178,6 @@ function WorldCard({
 							))}
 						</ul>
 					</div>
-				)}
-				{edit.error && (
-					<ErrorAlert error={edit.error} title="That didn't work" />
 				)}
 			</div>
 		</Card>

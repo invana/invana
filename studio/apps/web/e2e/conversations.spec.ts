@@ -78,7 +78,10 @@ test("a conversation opens into its trace, a call opens in the sheet, and deleti
 		settings.getByRole("button", { name: "Open E2E trace seed" }),
 	).toBeVisible();
 
-	await settings.getByRole("button", { name: "Delete E2E trace seed" }).click();
+	await settings
+		.getByRole("button", { name: "Actions for E2E trace seed" })
+		.click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
 	await expect(
 		settings.getByText(/Its turns and tool calls go with it/),
 	).toBeVisible();
@@ -115,8 +118,9 @@ test("a running conversation is Live and Stop ends its turn", async ({
 	await expect(settings.getByText("stopped").first()).toBeVisible();
 
 	await settings
-		.getByRole("button", { name: "Delete E2E running seed" })
+		.getByRole("button", { name: "Actions for E2E running seed" })
 		.click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
 	await settings.getByRole("button", { name: "Delete conversation" }).click();
 	await expect(
 		settings.getByRole("button", { name: "Open E2E running seed" }),

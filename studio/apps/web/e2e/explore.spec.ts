@@ -178,6 +178,10 @@ test("a board of a canvas and a table drops the table and keeps the canvas", asy
 		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
 	).toHaveCount(2);
 	await page.getByRole("button", { name: "Remove panel" }).last().click();
+	await page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Remove", exact: true })
+		.click();
 	await expect(
 		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
 	).toHaveCount(1);

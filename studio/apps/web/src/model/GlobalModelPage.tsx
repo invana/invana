@@ -81,7 +81,11 @@ export function GlobalModelPage() {
 					<Button size="sm" onClick={() => setAdding(true)}>
 						New model
 					</Button>
-					<DeleteMenu graph={graph} onDeleted={() => navigate("/")} />
+					<DeleteMenu
+						graph={graph}
+						target={{ kind: "graph" }}
+						onDeleted={() => navigate("/")}
+					/>
 				</>
 			}
 		/>

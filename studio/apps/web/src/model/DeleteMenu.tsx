@@ -1,15 +1,16 @@
 /**
- * The ⋯ menu on a Graph's or a model's page header, Delete its last item.
+ * The ⋯ menu on a Graph's or a model's page header and a World's card,
+ * Delete its last item.
  * Delete opens the kit's `ConfirmDelete` over the engine's delete-impact:
  * what goes with it, what blocks it (each blocker a link to where it is let
- * go), and the name to type. A refused delete (`delete_blocked`) keeps the
+ * go), and for a Graph or a model the name to type. A refused delete (`delete_blocked`) keeps the
  * dialog open with the engine's detail. Studio formats the impact; it counts
  * nothing.
  *
  * | Prop | Does |
  * |---|---|
  * | `graph` | the Graph |
- * | `model` | a model of it; absent, the menu deletes the Graph |
+ * | `target` | the Graph, one of its models or one of its Worlds |
  * | `onDeleted` | where to go once it is gone |
  */
 
@@ -29,9 +30,9 @@ import { explorePaths } from "@/explore/paths";
 import { modelPaths } from "./paths";
 import {
 	type DeleteImpact,
-	useDeleteGraph,
+	type DeleteTarget,
 	useDeleteImpact,
-	useDeleteModel,
+	useDeleteTarget,
 } from "./queries";
 
 const KIND: Record<string, [string, string]> = {
@@ -67,23 +68,24 @@ function letGo(
 	return { fix: "Open" };
 }
 
+const WHAT = { graph: "Graph", model: "model", world: "World" } as const;
+
 export function DeleteMenu({
 	graph,
-	model,
+	target,
 	onDeleted,
 }: {
 	graph: string;
-	model?: string;
+	target: DeleteTarget;
 	onDeleted: () => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
-	const impact = useDeleteImpact(graph, model ?? null, open);
-	const graphDelete = useDeleteGraph(graph);
-	const modelDelete = useDeleteModel(graph, model ?? "");
-	const remove = model ? modelDelete : graphDelete;
-	const name = model ?? graph;
-	const what = model ? "model" : "Graph";
+	const impact = useDeleteImpact(graph, target, open);
+	const remove = useDeleteTarget(graph, target);
+	const name = target.kind === "graph" ? graph : target.name;
+	const what = WHAT[target.kind];
+	const model = target.kind === "model" ? target.name : undefined;
 
 	const close = (next: boolean) => {
 		setOpen(next);
@@ -100,8 +102,8 @@ export function DeleteMenu({
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button
-						variant="outline"
-						size="icon-sm"
+						variant={target.kind === "world" ? "ghost" : "outline"}
+						size={target.kind === "world" ? "icon-xs" : "icon-sm"}
 						aria-label={`Actions for ${name}`}
 					>
 						<MoreHorizontal />
@@ -146,8 +148,12 @@ export function DeleteMenu({
 							: undefined,
 					};
 				})}
-				keep={model ? undefined : "The data in the database is not touched."}
-				confirmName={name}
+				keep={
+					target.kind === "graph"
+						? "The data in the database is not touched."
+						: undefined
+				}
+				confirmName={target.kind === "world" ? undefined : name}
 				pending={remove.isPending || impact.isPending}
 				error={remove.error ? problemMessage(remove.error) : undefined}
 				onConfirm={() =>

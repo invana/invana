@@ -12,6 +12,10 @@ import {
 	Badge,
 	Button,
 	ConfirmDeleteInline,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
 	EmptyState,
 	type ExpandedKeys,
 	Gantt,
@@ -29,7 +33,13 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { ChevronDown, ChevronRight, MessageSquare, Trash2 } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronRight,
+	MessageSquare,
+	MoreHorizontal,
+	Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { ago } from "@/app/ago";
@@ -364,14 +374,25 @@ function Row(props: {
 					{s.last_turn_at ? ago(s.last_turn_at) : "—"}
 				</TableCell>
 				<TableCell>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={`Delete ${s.title}`}
-						onClick={() => props.ask(true)}
-					>
-						<Trash2 size={14} />
-					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Actions for ${s.title}`}
+							>
+								<MoreHorizontal size={14} />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem
+								className="text-destructive focus:text-destructive"
+								onSelect={() => props.ask(true)}
+							>
+								<Trash2 /> Delete
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</TableCell>
 			</TableRow>
 			{props.confirming && (

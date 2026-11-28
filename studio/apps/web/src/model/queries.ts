@@ -499,59 +499,87 @@ export function useAdopt(graph: string) {
 
 export type DeleteImpact = components["schemas"]["DeleteImpact"];
 
-/** What deleting the Graph, or one of its models, would take and what blocks it; read while the dialog is open. */
+/** What a ⋯ Delete deletes: the Graph, one of its models or one of its Worlds. */
+export type DeleteTarget =
+	| { kind: "graph" }
+	| { kind: "model"; name: string }
+	| { kind: "world"; name: string };
+
+/** What deleting ``target`` would take and what blocks it; read while the dialog is open. */
 export function useDeleteImpact(
 	graph: string,
-	model: string | null,
+	target: DeleteTarget,
 	enabled: boolean,
 ) {
+	const name = target.kind === "graph" ? "" : target.name;
 	return useQuery({
-		queryKey: [...modelKeys.graph(graph), "delete-impact", model ?? ""],
+		queryKey: [...modelKeys.graph(graph), "delete-impact", target.kind, name],
 		enabled,
 		staleTime: 0,
-		queryFn: () =>
-			model
-				? unwrap(
-						api.GET(
-							"/api/graphs/{graph}/models/{model}/delete-impact",
-							path(graph, model),
-						),
-					)
-				: unwrap(
-						api.GET("/api/graphs/{graph}/delete-impact", {
-							params: { path: { graph } },
-						}),
+		queryFn: () => {
+			if (target.kind === "model")
+				return unwrap(
+					api.GET(
+						"/api/graphs/{graph}/models/{model}/delete-impact",
+						path(graph, name),
 					),
-	});
-}
-
-/** Delete the Graph and everything in it; the database's own data stays. */
-export function useDeleteGraph(graph: string) {
-	const queries = useQueryClient();
-	return useMutation({
-		mutationFn: () =>
-			unwrap(
-				api.DELETE("/api/graphs/{graph}", { params: { path: { graph } } }),
-			),
-		onSuccess: () => {
-			queries.removeQueries({ queryKey: modelKeys.graph(graph) });
-			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
+				);
+			if (target.kind === "world")
+				return unwrap(
+					api.GET("/api/graphs/{graph}/worlds/{world}/delete-impact", {
+						params: { path: { graph, world: name } },
+					}),
+				);
+			return unwrap(
+				api.GET("/api/graphs/{graph}/delete-impact", {
+					params: { path: { graph } },
+				}),
+			);
 		},
 	});
 }
 
-/** Delete a model with its versions, stitches and loads; refused while a World sees it. */
-export function useDeleteModel(graph: string, model: string) {
+/**
+ * Delete ``target``: the Graph with everything in it (the database's own data
+ * stays), a model with its versions, stitches and loads, or a World. The
+ * engine refuses while anything still uses it.
+ */
+export function useDeleteTarget(graph: string, target: DeleteTarget) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: () =>
-			unwrap(
-				api.DELETE("/api/graphs/{graph}/models/{model}", path(graph, model)),
-			),
+		mutationFn: async () => {
+			if (target.kind === "model")
+				return unwrap(
+					api.DELETE(
+						"/api/graphs/{graph}/models/{model}",
+						path(graph, target.name),
+					),
+				);
+			if (target.kind === "world")
+				return unwrap(
+					api.DELETE("/api/graphs/{graph}/worlds/{world}", {
+						params: { path: { graph, world: target.name } },
+					}),
+				);
+			return unwrap(
+				api.DELETE("/api/graphs/{graph}", { params: { path: { graph } } }),
+			);
+		},
 		onSuccess: () => {
-			queries.removeQueries({ queryKey: modelKeys.model(graph, model) });
-			void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
-			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
+			if (target.kind === "graph") {
+				queries.removeQueries({ queryKey: modelKeys.graph(graph) });
+			} else if (target.kind === "model") {
+				queries.removeQueries({
+					queryKey: modelKeys.model(graph, target.name),
+				});
+				void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
+				void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
+			} else {
+				queries.removeQueries({
+					queryKey: modelKeys.world(graph, target.name),
+				});
+				void queries.invalidateQueries({ queryKey: modelKeys.worlds(graph) });
+			}
 			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
 		},
 	});

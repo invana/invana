@@ -113,7 +113,7 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 						)}
 						<DeleteMenu
 							graph={graph}
-							model={model.name}
+							target={{ kind: "model", name: model.name }}
 							onDeleted={() => navigate(modelPaths.global(graph))}
 						/>
 					</>
@@ -200,6 +200,11 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 	const check = useDraftCheck(graph, model.name, model.draft !== null);
 	const draft = useDraft(graph, model.name);
 	const [adding, setAdding] = useState<"node" | "edge" | null>(null);
+	const [removingType, setRemovingType] = useState<{
+		op: "remove-node" | "remove-edge";
+		key: string;
+		name: string;
+	} | null>(null);
 	const staged = (name: string) =>
 		check.data?.staged.filter(
 			(c) => c.where === name || c.where.startsWith(`${name}.`),
@@ -275,7 +280,11 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 												size="icon-xs"
 												aria-label={`Remove ${t.name}`}
 												onClick={() =>
-													draft.mutate({ op: "remove-node", key: t.key })
+													setRemovingType({
+														op: "remove-node",
+														key: t.key,
+														name: t.name,
+													})
 												}
 											>
 												<Trash2 />
@@ -346,7 +355,11 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 												size="icon-xs"
 												aria-label={`Remove ${e.name}`}
 												onClick={() =>
-													draft.mutate({ op: "remove-edge", key: e.key })
+													setRemovingType({
+														op: "remove-edge",
+														key: e.key,
+														name: e.name,
+													})
 												}
 											>
 												<Trash2 />
@@ -362,6 +375,29 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 			{draft.isError && (
 				<ErrorAlert error={draft.error} title="That didn't work" />
 			)}
+			<ConfirmDelete
+				light
+				open={removingType !== null}
+				onOpenChange={(o) => {
+					if (!o) {
+						setRemovingType(null);
+						draft.reset();
+					}
+				}}
+				title={`Remove ${removingType?.name ?? ""} from the draft?`}
+				description="Only the draft changes; the active version keeps it until you publish."
+				undoNote="Discard the draft to get it back."
+				label="Remove"
+				pending={draft.isPending}
+				error={draft.error ? problemMessage(draft.error) : undefined}
+				onConfirm={() => {
+					if (removingType)
+						draft.mutate(
+							{ op: removingType.op, key: removingType.key },
+							{ onSuccess: () => setRemovingType(null) },
+						);
+				}}
+			/>
 			<NodeTypeDialog
 				graph={graph}
 				model={model}
