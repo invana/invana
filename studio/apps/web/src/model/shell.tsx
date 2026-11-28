@@ -43,7 +43,6 @@ import {
 	Share2,
 	ShieldCheck,
 	Table2,
-	TrendingUp,
 	Upload,
 } from "lucide-react";
 import type { MouseEvent } from "react";
@@ -194,7 +193,6 @@ export function useModelNavVertical(): NavVerticalProps {
 						icon: Gauge,
 						onClick: go(modelPaths.performance(graph)),
 					},
-					{ key: "growth", name: "Growth", icon: TrendingUp, ...later },
 				],
 			},
 		],
