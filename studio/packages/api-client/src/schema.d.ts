@@ -1735,10 +1735,48 @@ export interface paths {
 		/**
 		 * Query Runs
 		 * @description The latest runs and the timings per shape; ``shape`` narrows to one hash.
-		 *
-		 *     ``mine`` keeps the caller's own runs.
 		 */
 		get: operations["query_runs_api_graphs__graph__query_runs_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/usage": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Usage
+		 * @description How the model's types, properties and stitches were read in the last ``days``, with signals.
+		 */
+		get: operations["usage_api_graphs__graph__models__model__usage_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/performance": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Performance
+		 * @description How fast the model's runs were in the last ``days``: percentiles, errors, each shape and its advice.
+		 */
+		get: operations["performance_api_graphs__graph__models__model__performance_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -2990,6 +3028,19 @@ export interface components {
 			updated_at: string;
 		};
 		/**
+		 * CallerCount
+		 * @description One caller and how many runs it made.
+		 */
+		CallerCount: {
+			kind: components["schemas"]["CallerKind"];
+			/** Id */
+			id: string | null;
+			/** Name */
+			name: string;
+			/** Runs */
+			runs: number;
+		};
+		/**
 		 * CallerKind
 		 * @description Who ran a plan.
 		 * @enum {string}
@@ -3608,6 +3659,16 @@ export interface components {
 			iri?: string | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
+		};
+		/**
+		 * ErrorCount
+		 * @description Failed runs of one error code.
+		 */
+		ErrorCount: {
+			/** Code */
+			code: string;
+			/** Runs */
+			runs: number;
 		};
 		/**
 		 * ExpandRow
@@ -4788,6 +4849,34 @@ export interface components {
 			description?: string | null;
 		};
 		/**
+		 * ModelPerformance
+		 * @description A model's Performance over the last ``days``.
+		 */
+		ModelPerformance: {
+			/** Model */
+			model: string;
+			/** Days */
+			days: number;
+			/** Runs */
+			runs: number;
+			/** P50 Ms */
+			p50_ms: number | null;
+			/** P95 Ms */
+			p95_ms: number | null;
+			/** Graph P95 Ms */
+			graph_p95_ms: number | null;
+			/** Slow */
+			slow: number;
+			/** Failed */
+			failed: number;
+			/** Errors */
+			errors: components["schemas"]["ErrorCount"][];
+			/** Shapes */
+			shapes: components["schemas"]["ShapeTiming"][];
+			/** Advice */
+			advice: components["schemas"]["Advice"][];
+		};
+		/**
 		 * ModelSummaryOut
 		 * @description A model as listed.
 		 */
@@ -4818,6 +4907,42 @@ export interface components {
 			 * Format: date-time
 			 */
 			updated_at: string;
+		};
+		/**
+		 * ModelUsage
+		 * @description A model's Usage over the last ``days``.
+		 */
+		ModelUsage: {
+			/** Model */
+			model: string;
+			/** Days */
+			days: number;
+			/** Graph Runs */
+			graph_runs: number;
+			/** Signals */
+			signals: boolean;
+			/** Runs */
+			runs: number;
+			/** Callers */
+			callers: number;
+			/** Caller Kinds */
+			caller_kinds: {
+				[key: string]: number;
+			};
+			/** Hot */
+			hot: string[];
+			/** Unused */
+			unused: string[];
+			/** Stitches Crossed */
+			stitches_crossed: number;
+			/** Stitches Total */
+			stitches_total: number;
+			/** Types */
+			types: components["schemas"]["TypeUsage"][];
+			/** Properties */
+			properties: components["schemas"]["PropertyUsage"][];
+			/** Stitches */
+			stitches: components["schemas"]["StitchUsage"][];
 		};
 		/**
 		 * NewApiKeyOut
@@ -5438,6 +5563,29 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri?: string | null;
+		};
+		/**
+		 * PropertyUsage
+		 * @description How often a property was filtered on, grouped or measured.
+		 */
+		PropertyUsage: {
+			/**
+			 * Type Key
+			 * Format: uuid
+			 */
+			type_key: string;
+			/** Type */
+			type: string;
+			/** Property */
+			property: string;
+			/** Runs */
+			runs: number;
+			/** Share */
+			share: number;
+			/** Last At */
+			last_at: string | null;
+			/** Signal */
+			signal: ("hot" | "unused" | "cold") | null;
 		};
 		/**
 		 * ProposalOut
@@ -6102,6 +6250,33 @@ export interface components {
 			last_at: string;
 		};
 		/**
+		 * ShapeTiming
+		 * @description One query shape of the model, timed.
+		 */
+		ShapeTiming: {
+			/** Shape Hash */
+			shape_hash: string;
+			/** Summary */
+			summary: string;
+			/** Aggregate */
+			aggregate: boolean;
+			/** Filters */
+			filters: number;
+			/** Runs */
+			runs: number;
+			/** Failed */
+			failed: number;
+			/** Avg Rows */
+			avg_rows: number;
+			/** P95 Ms */
+			p95_ms: number;
+			/** Slow */
+			slow: boolean;
+			callers: components["schemas"]["TopCallers"];
+			/** Advice */
+			advice: components["schemas"]["Advice"][];
+		};
+		/**
 		 * SignIn
 		 * @description A username and password.
 		 */
@@ -6411,6 +6586,32 @@ export interface components {
 		 * @enum {string}
 		 */
 		StitchState: "active" | "removed";
+		/**
+		 * StitchUsage
+		 * @description How often a stitch of the model was crossed.
+		 */
+		StitchUsage: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			kind: components["schemas"]["StitchKind"];
+			/** Name */
+			name: string | null;
+			/** From Model */
+			from_model: string;
+			/** From Type */
+			from_type: string;
+			/** To Model */
+			to_model: string;
+			/** To Type */
+			to_type: string;
+			/** Runs */
+			runs: number;
+			/** Last At */
+			last_at: string | null;
+		};
 		/** @enum {string} */
 		Stop: "end" | "max_tokens" | "refusal" | "other";
 		/**
@@ -6793,6 +6994,22 @@ export interface components {
 			changed: components["schemas"]["ToolsChanged"] | null;
 		};
 		/**
+		 * TopCallers
+		 * @description The top callers, and how many more there were.
+		 */
+		TopCallers: {
+			/**
+			 * Top
+			 * @default []
+			 */
+			top: components["schemas"]["CallerCount"][];
+			/**
+			 * More
+			 * @default 0
+			 */
+			more: number;
+		};
+		/**
 		 * TurnIn
 		 * @description A question, what the person added for the assistant to look at, and the page they are on.
 		 */
@@ -6914,6 +7131,33 @@ export interface components {
 			key: string;
 			/** Name */
 			name: string;
+		};
+		/**
+		 * TypeUsage
+		 * @description How a node or edge type of the model was read.
+		 */
+		TypeUsage: {
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
+			/** Name */
+			name: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Runs */
+			runs: number;
+			/** Share */
+			share: number;
+			callers: components["schemas"]["TopCallers"];
+			/** Last At */
+			last_at: string | null;
+			/** Signal */
+			signal: ("hot" | "unused" | "cold") | null;
 		};
 		/**
 		 * UndoPreview
@@ -10834,7 +11078,6 @@ export interface operations {
 			query?: {
 				since?: string | null;
 				shape?: string | null;
-				mine?: boolean;
 			};
 			header?: never;
 			path: {
@@ -10851,6 +11094,74 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["QueryLog"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	usage_api_graphs__graph__models__model__usage_get: {
+		parameters: {
+			query?: {
+				days?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelUsage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	performance_api_graphs__graph__models__model__performance_get: {
+		parameters: {
+			query?: {
+				days?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelPerformance"];
 				};
 			};
 			/** @description Validation Error */

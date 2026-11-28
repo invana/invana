@@ -6114,7 +6114,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Query Runs",
-				"description": "The latest runs and the timings per shape; ``shape`` narrows to one hash.\n\n``mine`` keeps the caller's own runs.",
+				"description": "The latest runs and the timings per shape; ``shape`` narrows to one hash.",
 				"operationId": "query_runs_api_graphs__graph__query_runs_get",
 				"security": [
 					{
@@ -6163,16 +6163,6 @@
 							],
 							"title": "Shape"
 						}
-					},
-					{
-						"name": "mine",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "boolean",
-							"default": false,
-							"title": "Mine"
-						}
 					}
 				],
 				"responses": {
@@ -6182,6 +6172,140 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/QueryLog"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/usage": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Usage",
+				"description": "How the model's types, properties and stitches were read in the last ``days``, with signals.",
+				"operationId": "usage_api_graphs__graph__models__model__usage_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "days",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 90,
+							"minimum": 1,
+							"default": 30,
+							"title": "Days"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelUsage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/performance": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Performance",
+				"description": "How fast the model's runs were in the last ``days``: percentiles, errors, each shape and its advice.",
+				"operationId": "performance_api_graphs__graph__models__model__performance_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "days",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 90,
+							"minimum": 1,
+							"default": 30,
+							"title": "Days"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelPerformance"
 								}
 							}
 						}
@@ -10489,6 +10613,37 @@
 				"title": "BoardSummary",
 				"description": "A board in a list."
 			},
+			"CallerCount": {
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/CallerKind"
+					},
+					"id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "id", "name", "runs"],
+				"title": "CallerCount",
+				"description": "One caller and how many runs it made."
+			},
 			"CallerKind": {
 				"type": "string",
 				"enum": ["user", "api_key", "agent"],
@@ -11950,6 +12105,22 @@
 				"type": "object",
 				"title": "EdgeTypePatch",
 				"description": "What to change on a draft's edge type; a field left out stays."
+			},
+			"ErrorCount": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					}
+				},
+				"type": "object",
+				"required": ["code", "runs"],
+				"title": "ErrorCount",
+				"description": "Failed runs of one error code."
 			},
 			"ExpandRow": {
 				"properties": {
@@ -14393,6 +14564,100 @@
 				"title": "ModelPatch",
 				"description": "What to change on a model; a field left out stays."
 			},
+			"ModelPerformance": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"days": {
+						"type": "integer",
+						"title": "Days"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"p50_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P50 Ms"
+					},
+					"p95_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P95 Ms"
+					},
+					"graph_p95_ms": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph P95 Ms"
+					},
+					"slow": {
+						"type": "integer",
+						"title": "Slow"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"errors": {
+						"items": {
+							"$ref": "#/components/schemas/ErrorCount"
+						},
+						"type": "array",
+						"title": "Errors"
+					},
+					"shapes": {
+						"items": {
+							"$ref": "#/components/schemas/ShapeTiming"
+						},
+						"type": "array",
+						"title": "Shapes"
+					},
+					"advice": {
+						"items": {
+							"$ref": "#/components/schemas/Advice"
+						},
+						"type": "array",
+						"title": "Advice"
+					}
+				},
+				"type": "object",
+				"required": [
+					"model",
+					"days",
+					"runs",
+					"p50_ms",
+					"p95_ms",
+					"graph_p95_ms",
+					"slow",
+					"failed",
+					"errors",
+					"shapes",
+					"advice"
+				],
+				"title": "ModelPerformance",
+				"description": "A model's Performance over the last ``days``."
+			},
 			"ModelSummaryOut": {
 				"properties": {
 					"id": {
@@ -14474,6 +14739,106 @@
 				],
 				"title": "ModelSummaryOut",
 				"description": "A model as listed."
+			},
+			"ModelUsage": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"days": {
+						"type": "integer",
+						"title": "Days"
+					},
+					"graph_runs": {
+						"type": "integer",
+						"title": "Graph Runs"
+					},
+					"signals": {
+						"type": "boolean",
+						"title": "Signals"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"callers": {
+						"type": "integer",
+						"title": "Callers"
+					},
+					"caller_kinds": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/CallerKind"
+						},
+						"type": "object",
+						"title": "Caller Kinds"
+					},
+					"hot": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Hot"
+					},
+					"unused": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Unused"
+					},
+					"stitches_crossed": {
+						"type": "integer",
+						"title": "Stitches Crossed"
+					},
+					"stitches_total": {
+						"type": "integer",
+						"title": "Stitches Total"
+					},
+					"types": {
+						"items": {
+							"$ref": "#/components/schemas/TypeUsage"
+						},
+						"type": "array",
+						"title": "Types"
+					},
+					"properties": {
+						"items": {
+							"$ref": "#/components/schemas/PropertyUsage"
+						},
+						"type": "array",
+						"title": "Properties"
+					},
+					"stitches": {
+						"items": {
+							"$ref": "#/components/schemas/StitchUsage"
+						},
+						"type": "array",
+						"title": "Stitches"
+					}
+				},
+				"type": "object",
+				"required": [
+					"model",
+					"days",
+					"graph_runs",
+					"signals",
+					"runs",
+					"callers",
+					"caller_kinds",
+					"hot",
+					"unused",
+					"stitches_crossed",
+					"stitches_total",
+					"types",
+					"properties",
+					"stitches"
+				],
+				"title": "ModelUsage",
+				"description": "A model's Usage over the last ``days``."
 			},
 			"NewApiKeyOut": {
 				"properties": {
@@ -15897,6 +16262,67 @@
 				"title": "Property",
 				"description": "A typed field of a node or edge type, and the key it maps to in the database."
 			},
+			"PropertyUsage": {
+				"properties": {
+					"type_key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Type Key"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"share": {
+						"type": "number",
+						"title": "Share"
+					},
+					"last_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last At"
+					},
+					"signal": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["hot", "unused", "cold"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Signal"
+					}
+				},
+				"type": "object",
+				"required": [
+					"type_key",
+					"type",
+					"property",
+					"runs",
+					"share",
+					"last_at",
+					"signal"
+				],
+				"title": "PropertyUsage",
+				"description": "How often a property was filtered on, grouped or measured."
+			},
 			"ProposalOut": {
 				"properties": {
 					"id": {
@@ -17269,6 +17695,72 @@
 				"title": "ShapeStats",
 				"description": "Runs of one shape, timed."
 			},
+			"ShapeTiming": {
+				"properties": {
+					"shape_hash": {
+						"type": "string",
+						"title": "Shape Hash"
+					},
+					"summary": {
+						"type": "string",
+						"title": "Summary"
+					},
+					"aggregate": {
+						"type": "boolean",
+						"title": "Aggregate"
+					},
+					"filters": {
+						"type": "integer",
+						"title": "Filters"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"avg_rows": {
+						"type": "number",
+						"title": "Avg Rows"
+					},
+					"p95_ms": {
+						"type": "number",
+						"title": "P95 Ms"
+					},
+					"slow": {
+						"type": "boolean",
+						"title": "Slow"
+					},
+					"callers": {
+						"$ref": "#/components/schemas/TopCallers"
+					},
+					"advice": {
+						"items": {
+							"$ref": "#/components/schemas/Advice"
+						},
+						"type": "array",
+						"title": "Advice"
+					}
+				},
+				"type": "object",
+				"required": [
+					"shape_hash",
+					"summary",
+					"aggregate",
+					"filters",
+					"runs",
+					"failed",
+					"avg_rows",
+					"p95_ms",
+					"slow",
+					"callers",
+					"advice"
+				],
+				"title": "ShapeTiming",
+				"description": "One query shape of the model, timed."
+			},
 			"SignIn": {
 				"properties": {
 					"username": {
@@ -18013,6 +18505,75 @@
 				"enum": ["active", "removed"],
 				"title": "StitchState",
 				"description": "Whether both ends are still in their models' active versions."
+			},
+			"StitchUsage": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/StitchKind"
+					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
+					"from_model": {
+						"type": "string",
+						"title": "From Model"
+					},
+					"from_type": {
+						"type": "string",
+						"title": "From Type"
+					},
+					"to_model": {
+						"type": "string",
+						"title": "To Model"
+					},
+					"to_type": {
+						"type": "string",
+						"title": "To Type"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"last_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"kind",
+					"name",
+					"from_model",
+					"from_type",
+					"to_model",
+					"to_type",
+					"runs",
+					"last_at"
+				],
+				"title": "StitchUsage",
+				"description": "How often a stitch of the model was crossed."
 			},
 			"Stop": {
 				"type": "string",
@@ -18901,6 +19462,26 @@
 				"title": "ToolsOut",
 				"description": "A connection's tools, and who last changed their switches."
 			},
+			"TopCallers": {
+				"properties": {
+					"top": {
+						"items": {
+							"$ref": "#/components/schemas/CallerCount"
+						},
+						"type": "array",
+						"title": "Top",
+						"default": []
+					},
+					"more": {
+						"type": "integer",
+						"title": "More",
+						"default": 0
+					}
+				},
+				"type": "object",
+				"title": "TopCallers",
+				"description": "The top callers, and how many more there were."
+			},
 			"TurnIn": {
 				"properties": {
 					"question": {
@@ -19111,6 +19692,72 @@
 				"required": ["key", "name"],
 				"title": "TypeRef",
 				"description": "A type by lineage key and today's name."
+			},
+			"TypeUsage": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"share": {
+						"type": "number",
+						"title": "Share"
+					},
+					"callers": {
+						"$ref": "#/components/schemas/TopCallers"
+					},
+					"last_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last At"
+					},
+					"signal": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["hot", "unused", "cold"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Signal"
+					}
+				},
+				"type": "object",
+				"required": [
+					"key",
+					"name",
+					"kind",
+					"runs",
+					"share",
+					"callers",
+					"last_at",
+					"signal"
+				],
+				"title": "TypeUsage",
+				"description": "How a node or edge type of the model was read."
 			},
 			"UndoPreview": {
 				"properties": {

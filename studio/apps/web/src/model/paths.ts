@@ -3,6 +3,10 @@
 export const modelPaths = {
 	global: (graph: string) => `/g/${graph}/model`,
 	database: (graph: string) => `/g/${graph}/model/database`,
+	usage: (graph: string, model?: string) =>
+		`/g/${graph}/model/usage${model ? `?model=${encodeURIComponent(model)}` : ""}`,
+	performance: (graph: string, model?: string) =>
+		`/g/${graph}/model/performance${model ? `?model=${encodeURIComponent(model)}` : ""}`,
 	/** The global model with a stitch selected, its card open. */
 	stitch: (graph: string, id: string) => `/g/${graph}/model?stitch=${id}`,
 	guardrails: (graph: string) => `/g/${graph}/model/guardrails`,

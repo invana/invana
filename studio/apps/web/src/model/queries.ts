@@ -47,6 +47,11 @@ export type DraftCheck = components["schemas"]["DraftCheck"];
 export type Starter = components["schemas"]["Starter"];
 export type Finding = components["schemas"]["Finding"];
 export type IndexInfo = components["schemas"]["IndexInfo"];
+export type ModelUsage = components["schemas"]["ModelUsage"];
+export type ModelPerformance = components["schemas"]["ModelPerformance"];
+export type ShapeTiming = components["schemas"]["ShapeTiming"];
+export type Advice = components["schemas"]["Advice"];
+export type TopCallers = components["schemas"]["TopCallers"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -64,6 +69,12 @@ export const modelKeys = {
 		["graphs", graph, "models", model] as const,
 	global: (graph: string) => ["graphs", graph, "global-model"] as const,
 	drift: (graph: string) => ["graphs", graph, "database"] as const,
+	health: (
+		graph: string,
+		view: "usage" | "performance",
+		model: string,
+		days: number,
+	) => ["graphs", graph, "models", model, view, days] as const,
 	stitches: (graph: string) => ["graphs", graph, "stitches"] as const,
 	worlds: (graph: string) => ["graphs", graph, "worlds"] as const,
 	guardrails: (graph: string) => ["graphs", graph, "guardrails"] as const,
@@ -481,6 +492,40 @@ export function useAdopt(graph: string) {
 			settle(queries, graph, model);
 			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) });
 		},
+	});
+}
+
+// ── health ──────────────────────────────────────────────────────────────────
+
+/** A model's Usage over the last ``days``, counted by the engine from the query log. */
+export function useModelUsage(graph: string, model: string, days: number) {
+	return useQuery({
+		queryKey: modelKeys.health(graph, "usage", model, days),
+		enabled: model !== "",
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/models/{model}/usage", {
+					params: { path: { graph, model }, query: { days } },
+				}),
+			),
+	});
+}
+
+/** A model's Performance over the last ``days``: percentiles, errors and each query shape with its advice. */
+export function useModelPerformance(
+	graph: string,
+	model: string,
+	days: number,
+) {
+	return useQuery({
+		queryKey: modelKeys.health(graph, "performance", model, days),
+		enabled: model !== "",
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/models/{model}/performance", {
+					params: { path: { graph, model }, query: { days } },
+				}),
+			),
 	});
 }
 

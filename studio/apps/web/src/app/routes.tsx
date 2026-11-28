@@ -19,8 +19,10 @@ import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GuardrailsPage } from "@/model/GuardrailsPage";
 import { ModelPage } from "@/model/ModelPage";
+import { PerformancePage } from "@/model/PerformancePage";
 import { useModelNavVertical, useModelTreeView } from "@/model/shell";
 import { TypePage } from "@/model/TypePage";
+import { UsagePage } from "@/model/UsagePage";
 import { WorldPage } from "@/model/WorldPage";
 import { Home } from "./Home";
 import { useHomeNavVertical } from "./nav";
@@ -116,6 +118,16 @@ export const router = createBrowserRouter([
 										path: "database",
 										handle: crumb("Database"),
 										element: <DatabasePage />,
+									},
+									{
+										path: "usage",
+										handle: crumb("Usage"),
+										element: <UsagePage />,
+									},
+									{
+										path: "performance",
+										handle: crumb("Performance"),
+										element: <PerformancePage />,
 									},
 									{
 										path: "guardrails",

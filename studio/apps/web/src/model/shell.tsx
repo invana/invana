@@ -15,6 +15,7 @@
  * | Worlds | Default, then the Worlds the reader may use |
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | Database | the drift findings by where they are |
+ * | Usage · Performance | each model, opening that view on it; the picked one active |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
  * components. Every number shown is one the engine returns; a row whose
@@ -47,7 +48,12 @@ import {
 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import {
+	useLocation,
+	useNavigate,
+	useParams,
+	useSearchParams,
+} from "react-router";
 import { count } from "@/app/PageTitle";
 import { useLoadCounts } from "@/graphdata/queries";
 import { drawnVersion, hueOf } from "./board";
@@ -61,6 +67,7 @@ import {
 	useGlobalModel,
 	useGraph,
 	useGuardrails,
+	useModels,
 	useWorlds,
 } from "./queries";
 
@@ -72,7 +79,9 @@ type View =
 	| "loads"
 	| "worlds"
 	| "guardrails"
-	| "database";
+	| "database"
+	| "usage"
+	| "performance";
 
 /** Which view a path is in. */
 function viewOf(path: string, graph: string): View {
@@ -172,12 +181,17 @@ export function useModelNavVertical(): NavVerticalProps {
 						countTone: "warning",
 						onClick: go(modelPaths.database(graph)),
 					},
-					{ key: "usage", name: "Usage", icon: Activity, disabled: true },
+					{
+						key: "usage",
+						name: "Usage",
+						icon: Activity,
+						onClick: go(modelPaths.usage(graph)),
+					},
 					{
 						key: "performance",
 						name: "Performance",
 						icon: Gauge,
-						disabled: true,
+						onClick: go(modelPaths.performance(graph)),
 					},
 					{ key: "growth", name: "Growth", icon: TrendingUp, ...later },
 				],
@@ -473,6 +487,21 @@ function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	}));
 }
 
+/** Each model, opening Usage or Performance on it. */
+function useHealthTree(
+	graph: string,
+	view: "usage" | "performance",
+): TreeItem[] {
+	const models = useModels(graph).data ?? [];
+	const link = useLink();
+	return models.map((m) => ({
+		id: `model:${m.name}`,
+		label: m.name,
+		icon: rowIcon("model", dataVar(hueOf(m.name))),
+		...link(modelPaths[view](graph, m.name)),
+	}));
+}
+
 /** The Model tree column for the open view. */
 export function useModelTreeView(): TreeViewProps {
 	const { graph = "", model: open = "", type = "", world = "" } = useParams();
@@ -503,6 +532,11 @@ export function useModelTreeView(): TreeViewProps {
 	const worlds = useWorldsTree(graph);
 	const rails = useGuardrailsTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
+	const health = useHealthTree(
+		graph,
+		view === "performance" ? "performance" : "usage",
+	);
+	const [search] = useSearchParams();
 	const column = { variant: "column" as const, searchable: true };
 
 	if (view === "worlds")
@@ -525,6 +559,13 @@ export function useModelTreeView(): TreeViewProps {
 			items: database,
 			searchPlaceholder: "Filter drift",
 			groupMeta: groupCounts(database, "finding"),
+		};
+	if (view === "usage" || view === "performance")
+		return {
+			...column,
+			items: health,
+			searchPlaceholder: "Filter models",
+			activeId: `model:${search.get("model") ?? health[0]?.label ?? ""}`,
 		};
 	const group = info ? `${graph} · ${info.connection_kind}` : graph;
 	const across = models.find((m) => m.id === "stitches");
