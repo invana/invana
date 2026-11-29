@@ -9,7 +9,7 @@ use the World (``access.py``), and answers four things:
 | ``scope()`` | the ``Scope``: labels and relationship types with their filters, a virtual subgraph |
 | ``shape(subgraph)`` | the result by model names, ``never_leaves`` dropped, ``masked`` as ••• |
 | ``require_whole()`` | ``WorldInvalid`` while a field's property is gone from its type |
-| ``hash`` | the scope as it is now, recorded with every run |
+| ``snapshot`` | the scope as it is now, its ``hash`` and the versions read; kept with every run |
 
 ::
 
@@ -20,21 +20,23 @@ use the World (``access.py``), and answers four things:
 
 import hashlib
 import json
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, ScopeRule, Subgraph
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldInvalid
-from invana.backend.ontology.models.base import Content, NodeTypeShape, Property, Range
+from invana.backend.ontology.models.base import Content, ModelVersion, NodeTypeShape, Property, Range, VersionState
 from invana.backend.ontology.models.hierarchy import ancestors, geo_of
 from invana.backend.ontology.scope.fields import FieldKind, WorldField
-from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule, guarded
+from invana.backend.ontology.scope.guardrails import Guarded, Guardrail, GuardrailRule, guarded
 from invana.backend.ontology.scope.world import Lens, World, world_fields, world_lens
 
 MASK = "•••"
@@ -85,6 +87,15 @@ def _bound(at: datetime, prop: Property) -> tuple[str, list[Any]]:
 
 
 @dataclass
+class Snapshot:
+    """A World's scope as a read had it: what ``world_snapshots`` keeps under ``hash``, and the versions read."""
+
+    hash: str
+    scope: dict[str, Any]
+    versions: dict[uuid.UUID, uuid.UUID]  # model id → its active version id
+
+
+@dataclass
 class WorldScope:
     """Everything a read in one World needs."""
 
@@ -94,7 +105,7 @@ class WorldScope:
     edges: dict[str, ScopedType]
     guarded: Guarded
     broken: list[str]
-    hash: str
+    snapshot: Snapshot
 
     def require_whole(self) -> None:
         """Refuse every read while a field's property is gone from its type."""
@@ -208,10 +219,39 @@ class WorldScope:
         ]
 
 
-def _hash(world: World | None, summary: dict[str, Any], guards: Guarded) -> str:
-    rails = {name: {p: r.value for p, r in sorted(props.items())} for name, props in sorted(guards.properties.items())}
-    data = {"world": summary if world else None, "guardrails": rails, "never_leaves": sorted(guards.types)}
-    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+async def _snapshot(
+    session: AsyncSession, graph: Graph, world: World | None, view: Lens, rows: list[WorldField], types: list[str]
+) -> Snapshot:
+    """The scope a read runs under, hashed with its Graph, so the same scope in two Graphs is two snapshots."""
+    ids = [m.id for m, _ in view.models]
+    active = (
+        await session.execute(
+            select(ModelVersion.model_id, ModelVersion.id, ModelVersion.number).where(
+                ModelVersion.model_id.in_(ids), ModelVersion.state == VersionState.ACTIVE
+            )
+        )
+    ).all()
+    number = {model_id: n for model_id, _, n in active}
+    rails = await session.scalars(select(Guardrail).where(Guardrail.graph_id == graph.id))
+    scope = {
+        "graph": str(graph.id),
+        "world": world.name if world else "default",
+        "models": {m.name: number.get(m.id) for m, _ in view.models},
+        "hidden": view.hidden,
+        "fields": sorted([str(r.model_id), str(r.type_key), r.field.value, r.property] for r in rows),
+        "window": [world.window_from, world.window_to] if world else None,
+        "bbox": world.bbox if world else None,
+        "regions": sorted(world.regions or []) if world else None,
+        "include_missing": world.include_missing if world else None,
+        "types": types,
+        "guardrails": sorted(({"name": r.name, "rule": r.rule.value, "target": r.target} for r in rails), key=str),
+    }
+    encoded = json.dumps(scope, sort_keys=True, default=str)
+    return Snapshot(
+        hash=hashlib.sha256(encoded.encode()).hexdigest()[:16],
+        scope=json.loads(encoded),
+        versions={model_id: version_id for model_id, version_id, _ in active},
+    )
 
 
 def _fields(
@@ -266,16 +306,7 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
     for stitch in view.stitches:
         if stitch.type and stitch.name and stitch.crossable:
             edges[stitch.name] = ScopedType(name=stitch.name, kind="edge", db=stitch.type, properties=[])
-    summary = {
-        "models": [m.name for m, _ in view.models],
-        "hidden": view.counts.model_dump(),
-        "fields": sorted((str(r.model_id), str(r.type_key), r.field.value, r.property) for r in rows),
-        "window": [world.window_from, world.window_to] if world else None,
-        "bbox": world.bbox if world else None,
-        "regions": sorted(world.regions or []) if world else None,
-        "include_missing": world.include_missing if world else None,
-        "types": sorted([*nodes, *edges]),
-    }
+    snapshot = await _snapshot(session, graph, world, view, rows, sorted([*nodes, *edges]))
     return WorldScope(
         world=world,
         lens=view,
@@ -283,5 +314,5 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
         edges=edges,
         guarded=guards,
         broken=broken,
-        hash=_hash(world, summary, guards),
+        snapshot=snapshot,
     )

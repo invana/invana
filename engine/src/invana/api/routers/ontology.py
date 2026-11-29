@@ -77,7 +77,7 @@ from invana.backend.ontology.models.store import (
 )
 from invana.backend.ontology.models.validate import suggest_geo
 from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
-from invana.backend.ontology.queryplan.log import QueryLog, query_log
+from invana.backend.ontology.queryplan.log import QueryLog, RunDetail, query_log, read_run
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
 from invana.backend.ontology.queryplan.usage import (
@@ -1569,6 +1569,13 @@ async def query_explain(
         return await explain_plan(
             session, g, await require_graph_connector(request, session, g, principal), body, principal
         )
+
+
+@router.get("/runs/{run_id}")
+async def run_detail(graph: str, run_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> RunDetail:
+    """One run with the model versions it read and its World's scope, for a panel's Read from."""
+    async with database.session() as session:
+        return await read_run(session, await get_graph(session, graph, principal.user_id), run_id)
 
 
 @router.get("/query-runs")

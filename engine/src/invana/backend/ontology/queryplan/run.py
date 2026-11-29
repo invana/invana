@@ -158,7 +158,7 @@ async def run_plan(
     touched = Touched()
     resolved, compiled = await _compiled(session, graph, connector, plan, principal, caller, touched)
     world = resolved.scope.world
-    world_id, world_hash = (world.id if world else None), resolved.scope.hash
+    world_id, snapshot = (world.id if world else None), resolved.scope.snapshot
     started = time.perf_counter()
     try:
         found = await stop_after(connector.within(world_id).run_compiled(compiled))
@@ -169,7 +169,7 @@ async def run_plan(
             graph,
             plan,
             world_id=world_id,
-            world_hash=world_hash,
+            snapshot=snapshot,
             caller=caller,
             protocol=compiled.protocol,
             status=RunStatus.FAILED,
@@ -187,7 +187,7 @@ async def run_plan(
         graph,
         plan,
         world_id=world_id,
-        world_hash=world_hash,
+        snapshot=snapshot,
         caller=caller,
         protocol=compiled.protocol,
         status=RunStatus.OK,

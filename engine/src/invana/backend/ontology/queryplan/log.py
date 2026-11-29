@@ -7,6 +7,12 @@ run is recorded::
 
     run = await record_run(session, graph, plan, status="ok", rows=12, took_ms=4.2, caller=caller, touched=touched)
     log = await query_log(session, graph, since=None, shape=None)
+
+A run in a World also names the model versions it read (``version_ids``) and its World's scope, kept once per hash
+in ``world_snapshots`` while a run names it, so what answered a run can be told after a later publish or a World
+change::
+
+    detail = await read_run(session, graph, run.id)     # the run, its versions, and the scope it ran under
 """
 
 import hashlib
@@ -17,18 +23,22 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, Index, Text, Uuid, delete, func, select
+from sqlalchemy import Enum, ForeignKey, Index, Text, Uuid, delete, func, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import add_day
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
+from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.actors import Caller, CallerKind
+from invana.backend.ontology.models.base import Model, ModelVersion
 from invana.backend.ontology.queryplan.ir import Aggregate, QueryPlan
 from invana.backend.ontology.queryplan.validator import Touched
+from invana.backend.ontology.scope.scope import Snapshot
 
 LOG_LIMIT = 100
 
@@ -56,7 +66,7 @@ class QueryRun(HasId, HasCreatedAt, Base):
 
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
-    world_hash: Mapped[str | None]  # the World's scope as it was when this ran
+    world_hash: Mapped[str | None] = mapped_column(index=True)  # its world_snapshots row
     caller_kind: Mapped[CallerKind] = mapped_column(_enum(CallerKind, "query_run_caller_kind"))
     caller_id: Mapped[uuid.UUID | None]
     shape: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the plan, every filter value a "?"
@@ -66,11 +76,33 @@ class QueryRun(HasId, HasCreatedAt, Base):
     error_code: Mapped[str | None]
     rows: Mapped[int] = mapped_column(default=0)  # nodes + edges returned; an aggregate's groups
     model_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")
+    version_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")  # read
     type_keys: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")  # lineage
     stitch_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list, server_default="{}")
     filtered: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     aggregated: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     took_ms: Mapped[float] = mapped_column(default=0.0)
+
+
+class WorldSnapshot(HasCreatedAt, Base):
+    """A World's scope as runs had it, kept once per hash while a run names it."""
+
+    __tablename__ = "world_snapshots"
+
+    world_hash: Mapped[str] = mapped_column(primary_key=True)
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
+    scope: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the World, versions, hidden types, fields, guardrails
+
+
+_KEEP_SNAPSHOT = text(
+    "INSERT INTO world_snapshots (world_hash, graph_id, scope) VALUES (:hash, :graph_id, CAST(:scope AS jsonb)) "
+    "ON CONFLICT (world_hash) DO NOTHING"
+)
+
+_PRUNE_SNAPSHOTS = text(
+    "DELETE FROM world_snapshots s WHERE s.graph_id = :graph_id "
+    "AND NOT EXISTS (SELECT 1 FROM query_runs r WHERE r.world_hash = s.world_hash)"
+)
 
 
 class QueryRunOut(BaseModel):
@@ -87,6 +119,25 @@ class QueryRunOut(BaseModel):
     rows: int
     took_ms: float
     created_at: datetime
+
+
+class RunVersion(BaseModel):
+    """A model version a run read, as it was published."""
+
+    model: str
+    number: int
+    published_at: datetime | None
+    published_by: str | None  # the publisher's name; null once the user is gone
+    note: str
+
+
+class RunDetail(BaseModel):
+    """One run with the versions it read and the World's scope it ran under; null scope for a run outside a World
+    or one recorded before scopes were kept."""
+
+    run: QueryRunOut
+    versions: list[RunVersion]
+    scope: dict[str, Any] | None
 
 
 class ShapeStats(BaseModel):
@@ -128,7 +179,7 @@ async def record_run(
     plan: QueryPlan | Aggregate,
     *,
     world_id: uuid.UUID | None,
-    world_hash: str | None = None,
+    snapshot: Snapshot | None = None,
     caller: Caller,
     protocol: str,
     status: RunStatus,
@@ -138,13 +189,17 @@ async def record_run(
     aggregated: list[str] | None = None,
     touched: Touched | None = None,
 ) -> QueryRun:
-    """Record one run with what it ``touched``, add it to today's activity, and prune runs past the retention."""
+    """Record one run with what it ``touched``, the versions it read and its World's ``snapshot``; add it to today's
+    activity, and prune runs past the retention with the snapshots no run names any more."""
     shape, shape_hash = plan_shape(plan)
     touched = touched or Touched()
+    if snapshot is not None:
+        scope = json.dumps(snapshot.scope)
+        await session.execute(_KEEP_SNAPSHOT, {"hash": snapshot.hash, "graph_id": graph.id, "scope": scope})
     run = QueryRun(
         graph_id=graph.id,
         world_id=world_id,
-        world_hash=world_hash,
+        world_hash=snapshot.hash if snapshot else None,
         caller_kind=caller.kind,
         caller_id=caller.id,
         shape=shape,
@@ -155,6 +210,7 @@ async def record_run(
         rows=rows,
         took_ms=took_ms,
         model_ids=sorted(touched.model_ids),
+        version_ids=sorted(v for m, v in (snapshot.versions if snapshot else {}).items() if m in touched.model_ids),
         type_keys=sorted(touched.type_keys),
         stitch_ids=sorted(touched.stitch_ids),
         filtered=sorted(touched.filtered),
@@ -171,7 +227,9 @@ async def record_run(
         duration_ms=took_ms,
     )
     cutoff = utcnow() - timedelta(days=get_settings().query_log_retention_days)
-    await session.execute(delete(QueryRun).where(QueryRun.created_at < cutoff))
+    pruned = await session.execute(delete(QueryRun).where(QueryRun.created_at < cutoff))
+    if pruned.rowcount:  # type: ignore[attr-defined]
+        await session.execute(_PRUNE_SNAPSHOTS, {"graph_id": graph.id})
     await session.flush()
     return run
 
@@ -220,3 +278,26 @@ async def query_log(
             )
         )
     return QueryLog(runs=[QueryRunOut.model_validate(r, from_attributes=True) for r in runs], shapes=shapes)
+
+
+async def read_run(session: AsyncSession, graph: Graph, run_id: uuid.UUID) -> RunDetail:
+    """One run of ``graph`` with its versions and its World's scope; another Graph's run is not found."""
+    run = await session.scalar(select(QueryRun).where(QueryRun.id == run_id, QueryRun.graph_id == graph.id))
+    if run is None:
+        raise NotFound("That run isn't here. It may have been pruned.")
+    versions = await session.execute(
+        select(Model.name, ModelVersion.number, ModelVersion.published_at, User.username, ModelVersion.note)
+        .join(Model, Model.id == ModelVersion.model_id)
+        .outerjoin(User, User.id == ModelVersion.published_by)
+        .where(ModelVersion.id.in_(run.version_ids))
+        .order_by(Model.name)
+    )
+    scope = await session.scalar(select(WorldSnapshot.scope).where(WorldSnapshot.world_hash == run.world_hash))
+    return RunDetail(
+        run=QueryRunOut.model_validate(run, from_attributes=True),
+        versions=[
+            RunVersion(model=m, number=n, published_at=at, published_by=by, note=note)
+            for m, n, at, by, note in versions
+        ],
+        scope=scope,
+    )

@@ -172,6 +172,7 @@ class Lens:
     models: list[tuple[Model, Content]]
     stitches: list[StitchOut]
     counts: LensCounts
+    hidden: list[str]  # the types it hides, as Model.Type
 
 
 def _check_name(name: str) -> str:
@@ -395,6 +396,7 @@ async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens
     models: list[tuple[Model, Content]] = []
     shown: set[tuple[str, str]] = set()
     hidden_nodes = hidden_edges = 0
+    hidden_names: list[str] = []
     for model, content in await actives(session, graph):
         if model.id not in seen:
             continue
@@ -411,6 +413,9 @@ async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens
         ]
         hidden_nodes += len(content.node_types) - len(nodes)
         hidden_edges += len(content.edge_types) - len(edges)
+        kept_edges = {e.key for e in edges}
+        hidden_names += [f"{model.name}.{t.name}" for t in content.node_types if t.key not in kept]
+        hidden_names += [f"{model.name}.{e.name}" for e in content.edge_types if e.key not in kept_edges]
         shown |= {(model.name, t.name) for t in nodes}
         models.append((model, Content(node_types=nodes, edge_types=edges)))
     active = [s for s in await list_stitches(session, graph) if s.state is StitchState.ACTIVE]
@@ -424,4 +429,4 @@ async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens
         hidden_edge_types=hidden_edges,
         hidden_stitches=len(active) - len(stitches),
     )
-    return Lens(models=models, stitches=stitches, counts=counts)
+    return Lens(models=models, stitches=stitches, counts=counts, hidden=sorted(hidden_names))

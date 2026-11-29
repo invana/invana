@@ -1909,6 +1909,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/runs/{run_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Run Detail
+		 * @description One run with the model versions it read and its World's scope, for a panel's Read from.
+		 */
+		get: operations["run_detail_api_graphs__graph__runs__run_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/query-runs": {
 		parameters: {
 			query?: never;
@@ -6574,6 +6594,20 @@ export interface components {
 			name?: string | null;
 		};
 		/**
+		 * RunDetail
+		 * @description One run with the versions it read and the World's scope it ran under; null scope for a run outside a World
+		 *     or one recorded before scopes were kept.
+		 */
+		RunDetail: {
+			run: components["schemas"]["QueryRunOut"];
+			/** Versions */
+			versions: components["schemas"]["RunVersion"][];
+			/** Scope */
+			scope: {
+				[key: string]: unknown;
+			} | null;
+		};
+		/**
 		 * RunReport
 		 * @description A turn in counters, written by the engine from what the turn kept; the Studio only words it.
 		 */
@@ -6605,6 +6639,22 @@ export interface components {
 		 * @enum {string}
 		 */
 		RunStatus: "ok" | "refused" | "failed";
+		/**
+		 * RunVersion
+		 * @description A model version a run read, as it was published.
+		 */
+		RunVersion: {
+			/** Model */
+			model: string;
+			/** Number */
+			number: number;
+			/** Published At */
+			published_at: string | null;
+			/** Published By */
+			published_by: string | null;
+			/** Note */
+			note: string;
+		};
 		/**
 		 * ScopedRead
 		 * @description Nodes and the edges among them, by model names, inside a World.
@@ -12082,6 +12132,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Explained"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	run_detail_api_graphs__graph__runs__run_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				run_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RunDetail"];
 				};
 			};
 			/** @description Validation Error */

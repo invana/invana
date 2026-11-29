@@ -6724,6 +6724,62 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/runs/{run_id}": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Run Detail",
+				"description": "One run with the model versions it read and its World's scope, for a panel's Read from.",
+				"operationId": "run_detail_api_graphs__graph__runs__run_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "run_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Run Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunDetail"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/query-runs": {
 			"get": {
 				"tags": ["ontology"],
@@ -18839,6 +18895,36 @@
 				"title": "Rule",
 				"description": "What refused a call: ``kind`` is ``tool_switch``, ``world`` or ``llm_access``, and the thing it names."
 			},
+			"RunDetail": {
+				"properties": {
+					"run": {
+						"$ref": "#/components/schemas/QueryRunOut"
+					},
+					"versions": {
+						"items": {
+							"$ref": "#/components/schemas/RunVersion"
+						},
+						"type": "array",
+						"title": "Versions"
+					},
+					"scope": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Scope"
+					}
+				},
+				"type": "object",
+				"required": ["run", "versions", "scope"],
+				"title": "RunDetail",
+				"description": "One run with the versions it read and the World's scope it ran under; null scope for a run outside a World\nor one recorded before scopes were kept."
+			},
 			"RunReport": {
 				"properties": {
 					"calls": {
@@ -18907,6 +18993,49 @@
 				"enum": ["ok", "refused", "failed"],
 				"title": "RunStatus",
 				"description": "How a run ended."
+			},
+			"RunVersion": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"number": {
+						"type": "integer",
+						"title": "Number"
+					},
+					"published_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published At"
+					},
+					"published_by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published By"
+					},
+					"note": {
+						"type": "string",
+						"title": "Note"
+					}
+				},
+				"type": "object",
+				"required": ["model", "number", "published_at", "published_by", "note"],
+				"title": "RunVersion",
+				"description": "A model version a run read, as it was published."
 			},
 			"ScopedRead": {
 				"properties": {

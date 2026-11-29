@@ -170,10 +170,10 @@ async def run_aggregate(
     resolved.match.scope = resolved.scope.scope()
     compiled = compile_aggregate(connector.manifest.protocol, resolved.match, found.aggregate)
     world = resolved.scope.world
-    world_id, world_hash = (world.id if world else None), resolved.scope.hash
+    world_id, snapshot = (world.id if world else None), resolved.scope.snapshot
     record: dict[str, Any] = {
         "world_id": world_id,
-        "world_hash": world_hash,
+        "snapshot": snapshot,
         "caller": caller,
         "protocol": compiled.protocol,
         "aggregated": found.aggregated,
