@@ -66,10 +66,10 @@ import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
-import { CommandMenu } from "./CommandMenu";
 import { FullscreenToggle } from "./FullscreenToggle";
 import { GraphSwitcher } from "./GraphSwitcher";
 import { PlaceReporter } from "./placeQueries";
+import { Search } from "./Search";
 import { SetupChip } from "./Setup";
 import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
 import { useAccountNavItem } from "./UserMenu";
@@ -309,7 +309,7 @@ function Frame({
 				left: <HeaderLeft crumbs={crumbs} />,
 				right: (
 					<div className="flex items-center gap-2">
-						<CommandMenu />
+						<Search />
 						{graph && <RunningButton graph={graph} />}
 						<SetupChip />
 						<AssistantButton />

@@ -1,7 +1,6 @@
 /**
  * The shell on the dev Graph (`E2E_GRAPH`, `e2e-airways` by default): the status
- * bar shows the engine's counts, ⌘K opens a model by name, and ⌘B folds the
- * views column. Reads only; nothing is changed.
+ * bar shows the engine's counts and ⌘B folds the views column. Reads only; nothing is changed.
  */
 import { expect, type Page, request, test } from "@playwright/test";
 import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
@@ -35,7 +34,7 @@ async function graphInfo() {
 	return { ...body, first };
 }
 
-test("the status bar, ⌘K and ⌘B", async ({ page }) => {
+test("the status bar and ⌘B", async ({ page }) => {
 	const info = await graphInfo();
 	await signIn(page);
 	await page.goto(`/g/${E2E_GRAPH}/model`);
@@ -46,14 +45,6 @@ test("the status bar, ⌘K and ⌘B", async ({ page }) => {
 		`${info.models} model${info.models === 1 ? "" : "s"}`,
 	);
 	await expect(status).toContainText(`${info.edge_types} edge type`);
-
-	await page.keyboard.press("ControlOrMeta+k");
-	await page.getByPlaceholder(/Open a view/).fill(info.first);
-	await page
-		.getByRole("option", { name: new RegExp(`^${info.first}`) })
-		.first()
-		.click();
-	await expect(page).toHaveURL(new RegExp(`/models/${info.first}`));
 
 	const views = page.getByRole("navigation", { name: /views/i }).first();
 	await expect(page.getByText("Global model").first()).toBeVisible();

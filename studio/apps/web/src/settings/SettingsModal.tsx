@@ -6,16 +6,7 @@
 
 import { Button, NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import {
-	Activity,
-	Database,
-	HardDrive,
-	LogOut,
-	MessageSquare,
-	Sparkles,
-	User,
-	Wrench,
-} from "lucide-react";
+import { LogOut } from "lucide-react";
 import { ActivitySection } from "@/activity/ActivitySection";
 import { CallsSection } from "@/calls/CallsSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
@@ -24,25 +15,14 @@ import { AssistantSection } from "./AssistantSection";
 import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
 import { StorageSection } from "./StorageSection";
+import { SETTINGS_SECTIONS } from "./sections";
 
 export function SettingsModal() {
 	const { user, signOut } = useAuth();
 	const settings = useSettingsRoute();
 	if (!user) return null;
 
-	const groups: NavDialogGroup[] = [
-		{
-			items: [
-				{ key: "profile", label: "Profile", icon: User },
-				{ key: "connections", label: "Connections", icon: Database },
-				{ key: "assistant", label: "Assistant", icon: Sparkles },
-				{ key: "conversations", label: "Conversations", icon: MessageSquare },
-				{ key: "calls", label: "Tool calls", icon: Wrench },
-				{ key: "activity", label: "Activity", icon: Activity },
-				{ key: "storage", label: "Storage", icon: HardDrive },
-			],
-		},
-	];
+	const groups: NavDialogGroup[] = [{ items: SETTINGS_SECTIONS }];
 	const keys = groups.flatMap((g) => g.items.map((i) => i.key));
 	const section = keys.includes(settings.section) ? settings.section : keys[0];
 

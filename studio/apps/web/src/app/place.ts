@@ -18,6 +18,8 @@ import { explorePaths } from "../explore/paths";
 import { modelPaths } from "../model/paths";
 
 export type Place = components["schemas"]["PlaceOut"];
+/** A place without when it was visited: what a search result opens. */
+export type PlaceRef = components["schemas"]["PlaceRef"];
 export type PlaceIn = components["schemas"]["PlaceIn"];
 export type Section = components["schemas"]["Section"];
 
@@ -43,7 +45,7 @@ const PATTERNS = {
 const EXPLORE: ReadonlySet<Section> = new Set(["explore", "board"]);
 
 /** The page's `?world=`, kept on every page but a World's own; none for the default World. */
-function withWorld(path: string, place: Place): string {
+function withWorld(path: string, place: PlaceRef): string {
 	if (place.world.id === null || place.section === "world") return path;
 	const sep = path.includes("?") ? "&" : "?";
 	return `${path}${sep}world=${encodeURIComponent(place.world.name)}`;
@@ -52,7 +54,7 @@ function withWorld(path: string, place: Place): string {
 /** The path of ``place`` in ``graph``; Explore when there is none, or a ref the section needs is missing. */
 export function placePath(
 	graph: string,
-	place: Place | null | undefined,
+	place: PlaceRef | null | undefined,
 ): string {
 	if (!place) return explorePaths.home(graph);
 	const { model, type, record, board, load } = place;
