@@ -15,10 +15,11 @@ from invana.backend.access.identity.models import Principal, User
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
+from invana.backend.ontology.actors import Caller, CallerKind
 from invana.backend.ontology.models.publish import publish
 from invana.backend.ontology.models.store import get_model
 from invana.backend.ontology.queryplan.ir import Filter, QueryPlan, Start
-from invana.backend.ontology.queryplan.log import Caller, CallerKind, RunStatus, record_run
+from invana.backend.ontology.queryplan.log import RunStatus, record_run
 from invana.backend.ontology.queryplan.validator import Touched, validate
 from tests.api.test_connections import _bearer
 from tests.conftest import Account

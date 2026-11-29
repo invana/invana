@@ -27,11 +27,12 @@ from invana.backend.connectors.sources.graph.base import Advice
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import utcnow
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import CallerKind
 from invana.backend.ontology.models.base import Content, IndexChoice, Model
 from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.ir import QueryPlan
-from invana.backend.ontology.queryplan.log import CallerKind, QueryRun, RunStatus
+from invana.backend.ontology.queryplan.log import QueryRun, RunStatus
 from invana.backend.ontology.stitches import StitchKind, StitchState, list_stitches
 
 SIGNAL_RUNS = 50  # under this many runs on the Graph in the window, nothing is hot, cold or unused

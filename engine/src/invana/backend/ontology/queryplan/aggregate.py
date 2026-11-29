@@ -21,9 +21,10 @@ from invana.backend.connectors.sources.graph.base import MatchAggregate, MatchMe
 from invana.backend.connectors.tools import feature
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.queryplan.compilers import compile_aggregate
 from invana.backend.ontology.queryplan.ir import Aggregate
-from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
+from invana.backend.ontology.queryplan.log import RunStatus, record_run
 from invana.backend.ontology.queryplan.run import RUN_QUERY, Compiled, refuse, stop_after
 from invana.backend.ontology.queryplan.validator import Touched, validate_aggregate
 

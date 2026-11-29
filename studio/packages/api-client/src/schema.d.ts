@@ -1169,6 +1169,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/versions/{number}/changes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Version Edits
+		 * @description The version's edits, oldest first, each with who made it; the draft's are what a publish would make.
+		 */
+		get: operations["version_edits_api_graphs__graph__models__model__versions__number__changes_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/draft": {
 		parameters: {
 			query?: never;
@@ -3343,7 +3363,7 @@ export interface components {
 		};
 		/**
 		 * CallerKind
-		 * @description Who ran a plan.
+		 * @description Who acted.
 		 * @enum {string}
 		 */
 		CallerKind: "user" | "api_key" | "agent";
@@ -3414,6 +3434,11 @@ export interface components {
 			 * @enum {string}
 			 */
 			target: "node_type" | "edge_type" | "property";
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
 			/** Where */
 			where: string;
 			/** Before */
@@ -3421,6 +3446,18 @@ export interface components {
 			/** After */
 			after?: string | null;
 		};
+		/**
+		 * ChangeKind
+		 * @description What an edit was to.
+		 * @enum {string}
+		 */
+		ChangeKind: "node_type" | "edge_type" | "property" | "model";
+		/**
+		 * ChangeOp
+		 * @description What an edit did.
+		 * @enum {string}
+		 */
+		ChangeOp: "add" | "change" | "remove" | "adopt" | "import";
 		/**
 		 * ChangeRow
 		 * @description One value a load wrote, with the value before it and the later write that replaced it, if any.
@@ -3820,6 +3857,43 @@ export interface components {
 			 * @description Whether nothing blocks the delete.
 			 */
 			readonly can_delete: boolean;
+		};
+		/**
+		 * DraftChangeOut
+		 * @description One edit, with who made it.
+		 */
+		DraftChangeOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			op: components["schemas"]["ChangeOp"];
+			kind: components["schemas"]["ChangeKind"];
+			/** Target Key */
+			target_key: string | null;
+			/** Target */
+			target: string;
+			/** Before */
+			before: {
+				[key: string]: unknown;
+			} | null;
+			/** After */
+			after: {
+				[key: string]: unknown;
+			} | null;
+			actor_kind: components["schemas"]["CallerKind"];
+			/** Actor Id */
+			actor_id: string | null;
+			/** Actor */
+			actor: string | null;
+			/** Proposal Id */
+			proposal_id: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
 		};
 		/**
 		 * DraftCheck
@@ -10348,6 +10422,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Change"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	version_edits_api_graphs__graph__models__model__versions__number__changes_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DraftChangeOut"][];
 				};
 			};
 			/** @description Validation Error */

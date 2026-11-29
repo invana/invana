@@ -31,6 +31,7 @@ from invana.backend.ai.proposals import (
 )
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphdata.run import Acting, guarded_graph
+from invana.backend.ontology.actors import Caller, caller_of
 from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
@@ -93,28 +94,29 @@ def _properties(owner: NodeTypeShape | EdgeTypeShape, step: ProposalStep) -> lis
     return [changed if p.name == name else p for p in owner.properties]
 
 
-async def _change(session: AsyncSession, model: Model, content: Content, step: ProposalStep) -> None:
-    """Apply one draft step through the function that does it by hand."""
+async def _change(session: AsyncSession, model: Model, content: Content, step: ProposalStep, actor: Caller) -> None:
+    """Apply one draft step through the function that does it by hand, as the person, naming the proposal."""
     kind, args = step.kind, step.args
+    by = {"actor": actor, "proposal_id": step.proposal_id}
     if kind == "node_type.add":
-        await add_node_type(session, model, NodeTypeIn.model_validate(args))
+        await add_node_type(session, model, NodeTypeIn.model_validate(args), **by)
         return
     if kind == "edge_type.add":
-        await add_edge_type(session, model, EdgeTypeIn.model_validate(args))
+        await add_edge_type(session, model, EdgeTypeIn.model_validate(args), **by)
         return
     found = _located(content, step.target)
     if kind == "node_type.change":
-        await update_node_type(session, model, found.key, NodeTypePatch.model_validate(args))
+        await update_node_type(session, model, found.key, NodeTypePatch.model_validate(args), **by)
     elif kind == "node_type.remove":
-        await remove_node_type(session, model, found.key)
+        await remove_node_type(session, model, found.key, **by)
     elif kind == "edge_type.change":
-        await update_edge_type(session, model, found.key, EdgeTypePatch.model_validate(args))
+        await update_edge_type(session, model, found.key, EdgeTypePatch.model_validate(args), **by)
     elif kind == "edge_type.remove":
-        await remove_edge_type(session, model, found.key)
+        await remove_edge_type(session, model, found.key, **by)
     elif isinstance(found, NodeTypeShape):
-        await update_node_type(session, model, found.key, NodeTypePatch(properties=_properties(found, step)))
+        await update_node_type(session, model, found.key, NodeTypePatch(properties=_properties(found, step)), **by)
     else:
-        await update_edge_type(session, model, found.key, EdgeTypePatch(properties=_properties(found, step)))
+        await update_edge_type(session, model, found.key, EdgeTypePatch(properties=_properties(found, step)), **by)
 
 
 async def _apply(session: AsyncSession, ctx: Context, step: ProposalStep, steps: list[ProposalStep]) -> dict[str, Any]:
@@ -144,7 +146,7 @@ async def _apply(session: AsyncSession, ctx: Context, step: ProposalStep, steps:
         keys = {str(t.key) for t in [*content.node_types, *content.edge_types]}
         if not set(step.base.get("keys", [])) <= keys:
             raise _Stale(f"A type this step reads is gone from {model.name}'s draft.")
-        await _change(session, model, content, step)
+        await _change(session, model, content, step, caller_of(ctx.principal))
         return {"draft": draft.number, **({"started": new} if new else {})}
     except (ValidationFailed, Conflict, NotFound, ValidationError) as error:
         reason = error.detail if isinstance(error, ValidationFailed | Conflict | NotFound) else str(error)

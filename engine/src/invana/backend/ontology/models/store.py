@@ -5,11 +5,12 @@ lineage keys, so a diff against the active version shows exactly what was
 staged; each edit stores that diff's count and the time on the draft (``changes``,
 ``edited_at``). Edge type ends and a node type's parent (``extends``) are given by
 node type **name** on the way in (what a person or an assistant writes) and
-stored by key. Every function takes the
-caller's session and leaves committing to it::
+stored by key. Each edit names its ``actor`` and writes its draft changes
+(``changes.record_edits``) with it. Every function takes the caller's session
+and leaves committing to it::
 
     model = await create_model(session, graph, name="AirRoutes")       # with an empty draft, v1
-    await add_node_type(session, model, NodeTypeIn(name="airport", properties=[...]))
+    await add_node_type(session, model, NodeTypeIn(name="airport", properties=[...]), actor=caller)
     content = await version_content(session, await draft_version(session, model))
 """
 
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.errors import VersionNotDraft
 from invana.backend.ontology.models.base import (
     NAME,
@@ -40,6 +42,7 @@ from invana.backend.ontology.models.base import (
     VersionState,
     dump_properties,
 )
+from invana.backend.ontology.models.changes import ChangeOp, record_edits, record_import
 from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import flatten
 
@@ -135,20 +138,24 @@ async def create_model(session: AsyncSession, graph: Graph, *, name: str, descri
     return model
 
 
-async def create_model_from_draft(session: AsyncSession, graph: Graph, draft: ModelDraft) -> Model:
-    """Create a model whose v1 draft holds ``draft``'s types; parents are linked once every type is in."""
+async def create_model_from_draft(
+    session: AsyncSession, graph: Graph, draft: ModelDraft, *, actor: Caller, proposal_id: uuid.UUID | None = None
+) -> Model:
+    """Create a model whose v1 draft holds ``draft``'s types, recorded as one ``import``; parents are linked once
+    every type is in."""
     model = await create_model(session, graph, name=draft.name, description=draft.description)
-    for node_type in draft.node_types:
-        await add_node_type(session, model, node_type.model_copy(update={"extends": None}))
     version = await require_draft(session, model)
+    for node_type in draft.node_types:
+        await _add_node_type(session, version, node_type.model_copy(update={"extends": None}))
     for node_type in draft.node_types:
         if node_type.extends is not None:
             row = await _node_type(session, version, await _node_key(session, version, node_type.name))
             row.extends = await _node_key(session, version, node_type.extends)
     await session.flush()
     for edge_type in draft.edge_types:
-        await add_edge_type(session, model, edge_type)
+        await _add_edge_type(session, version, edge_type)
     await _settle(session, model, version)
+    await record_import(session, version, model.name, actor, proposal_id=proposal_id)
     return model
 
 
@@ -304,6 +311,21 @@ async def _settle(session: AsyncSession, model: Model, draft: ModelVersion) -> N
     await session.flush()
 
 
+async def _edited(
+    session: AsyncSession,
+    model: Model,
+    draft: ModelVersion,
+    before: Content,
+    actor: Caller,
+    proposal_id: uuid.UUID | None,
+    op: ChangeOp | None = None,
+) -> None:
+    """Settle the draft after an edit, and record what the edit changed and who made it."""
+    await _settle(session, model, draft)
+    after = await version_content(session, draft)
+    await record_edits(session, draft, before, after, actor, proposal_id=proposal_id, op=op)
+
+
 def _geo(geo: Geo | None) -> dict[str, Any] | None:
     """``geo`` as the column holds it; one with neither property named is none."""
     return geo.model_dump(exclude_none=True) if geo and (geo.lat or geo.lon) else None
@@ -359,9 +381,18 @@ async def _node_key(session: AsyncSession, draft: ModelVersion, name: str) -> uu
     return key
 
 
-async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -> NodeTypeShape:
+async def add_node_type(
+    session: AsyncSession, model: Model, data: NodeTypeIn, *, actor: Caller, proposal_id: uuid.UUID | None = None
+) -> NodeTypeShape:
     """Add a node type to the draft."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
+    shape = await _add_node_type(session, draft, data)
+    await _edited(session, model, draft, before, actor, proposal_id)
+    return shape
+
+
+async def _add_node_type(session: AsyncSession, draft: ModelVersion, data: NodeTypeIn) -> NodeTypeShape:
     shape = NodeTypeShape(
         name=data.name,
         label=data.label,
@@ -374,13 +405,22 @@ async def add_node_type(session: AsyncSession, model: Model, data: NodeTypeIn) -
     )
     session.add(_node_row(draft, shape))
     await _flush(session, f"The draft already has a type named {data.name!r}.")
-    await _settle(session, model, draft)
     return shape
 
 
-async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, patch: NodeTypePatch) -> NodeTypeShape:
-    """Change a node type in the draft."""
+async def update_node_type(
+    session: AsyncSession,
+    model: Model,
+    key: uuid.UUID,
+    patch: NodeTypePatch,
+    *,
+    actor: Caller,
+    proposal_id: uuid.UUID | None = None,
+    op: ChangeOp | None = None,
+) -> NodeTypeShape:
+    """Change a node type in the draft; ``op`` names the edit when it is not a plain change, as ``adopt``."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
     row = await _node_type(session, draft, key)
     if patch.name is not None:
         row.name = patch.name
@@ -399,13 +439,16 @@ async def update_node_type(session: AsyncSession, model: Model, key: uuid.UUID, 
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has a type named {patch.name!r}.")
-    await _settle(session, model, draft)
+    await _edited(session, model, draft, before, actor, proposal_id, op)
     return row.shape()
 
 
-async def remove_node_type(session: AsyncSession, model: Model, key: uuid.UUID) -> None:
+async def remove_node_type(
+    session: AsyncSession, model: Model, key: uuid.UUID, *, actor: Caller, proposal_id: uuid.UUID | None = None
+) -> None:
     """Remove a node type from the draft; refused while an edge type joins it."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
     row = await _node_type(session, draft, key)
     joined = await session.scalars(
         select(EdgeType.name).where(
@@ -422,12 +465,21 @@ async def remove_node_type(session: AsyncSession, model: Model, key: uuid.UUID) 
         raise ValidationFailed(f"{', '.join(subtypes)} extend {row.name}; give them another parent first.")
     await session.delete(row)
     await session.flush()
-    await _settle(session, model, draft)
+    await _edited(session, model, draft, before, actor, proposal_id)
 
 
-async def add_edge_type(session: AsyncSession, model: Model, data: EdgeTypeIn) -> EdgeTypeShape:
+async def add_edge_type(
+    session: AsyncSession, model: Model, data: EdgeTypeIn, *, actor: Caller, proposal_id: uuid.UUID | None = None
+) -> EdgeTypeShape:
     """Add an edge type to the draft, between two of its node types."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
+    shape = await _add_edge_type(session, draft, data)
+    await _edited(session, model, draft, before, actor, proposal_id)
+    return shape
+
+
+async def _add_edge_type(session: AsyncSession, draft: ModelVersion, data: EdgeTypeIn) -> EdgeTypeShape:
     shape = EdgeTypeShape(
         name=data.name,
         type=data.type,
@@ -439,13 +491,21 @@ async def add_edge_type(session: AsyncSession, model: Model, data: EdgeTypeIn) -
     )
     session.add(_edge_row(draft, shape))
     await _flush(session, f"The draft already has an edge type named {data.name!r}.")
-    await _settle(session, model, draft)
     return shape
 
 
-async def update_edge_type(session: AsyncSession, model: Model, key: uuid.UUID, patch: EdgeTypePatch) -> EdgeTypeShape:
+async def update_edge_type(
+    session: AsyncSession,
+    model: Model,
+    key: uuid.UUID,
+    patch: EdgeTypePatch,
+    *,
+    actor: Caller,
+    proposal_id: uuid.UUID | None = None,
+) -> EdgeTypeShape:
     """Change an edge type in the draft."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
     row = await _edge_type(session, draft, key)
     if patch.name is not None:
         row.name = patch.name
@@ -462,13 +522,16 @@ async def update_edge_type(session: AsyncSession, model: Model, key: uuid.UUID, 
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has an edge type named {patch.name!r}.")
-    await _settle(session, model, draft)
+    await _edited(session, model, draft, before, actor, proposal_id)
     return row.shape()
 
 
-async def remove_edge_type(session: AsyncSession, model: Model, key: uuid.UUID) -> None:
+async def remove_edge_type(
+    session: AsyncSession, model: Model, key: uuid.UUID, *, actor: Caller, proposal_id: uuid.UUID | None = None
+) -> None:
     """Remove an edge type from the draft."""
     draft = await require_draft(session, model)
+    before = await version_content(session, draft)
     await session.delete(await _edge_type(session, draft, key))
     await session.flush()
-    await _settle(session, model, draft)
+    await _edited(session, model, draft, before, actor, proposal_id)

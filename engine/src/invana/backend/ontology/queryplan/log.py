@@ -26,18 +26,11 @@ from invana.backend.access.record.recorder import add_day
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import Caller, CallerKind
 from invana.backend.ontology.queryplan.ir import Aggregate, QueryPlan
 from invana.backend.ontology.queryplan.validator import Touched
 
 LOG_LIMIT = 100
-
-
-class CallerKind(StrEnum):
-    """Who ran a plan."""
-
-    USER = "user"
-    API_KEY = "api_key"
-    AGENT = "agent"
 
 
 class RunStatus(StrEnum):
@@ -78,13 +71,6 @@ class QueryRun(HasId, HasCreatedAt, Base):
     filtered: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     aggregated: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # type_key:property
     took_ms: Mapped[float] = mapped_column(default=0.0)
-
-
-class Caller(BaseModel):
-    """Who runs a plan."""
-
-    kind: CallerKind
-    id: uuid.UUID | None
 
 
 class QueryRunOut(BaseModel):

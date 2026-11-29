@@ -72,8 +72,9 @@ def test_a_draft_is_published_then_changed_into_v2_and_v1_retires(client: TestCl
         (2, "active", "grace"),
         (1, "retired", "grace"),
     ]
-    assert changes == [{"kind": "added", "target": "property", "where": "airport.opened", "before": None,
-                        "after": "date"}]  # fmt: skip
+    assert [{k: v for k, v in c.items() if k != "key"} for c in changes] == [
+        {"kind": "added", "target": "property", "where": "airport.opened", "before": None, "after": "date"}
+    ]
     assert [m["name"] for m in board["models"]] == ["AirRoutes"]
 
 

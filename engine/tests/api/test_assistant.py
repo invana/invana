@@ -575,6 +575,11 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     assert _types(client, graph, modeller, 1) == {"airport": ["code", "name"]}
     assert indexed == []
     assert [d[:4] for d in _decided(client, admin)] == [("proposal_accepted", 200, "grace", n) for n in (1, 2)]
+    edits = client.get(f"{graph}/models/Air/versions/2/changes", headers=modeller).json()
+    assert [(c["target"], c["actor"], c["proposal_id"]) for c in edits] == [
+        ("airport.iata", "grace", told["proposal"]),
+        ("country", "grace", told["proposal"]),
+    ]
 
 
 KEY = [{"name": "code", "key": True}]

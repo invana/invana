@@ -3928,6 +3928,74 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/{model}/versions/{number}/changes": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Version Edits",
+				"description": "The version's edits, oldest first, each with who made it; the draft's are what a publish would make.",
+				"operationId": "version_edits_api_graphs__graph__models__model__versions__number__changes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "Number"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/DraftChangeOut"
+									},
+									"title": "Response Version Edits Api Graphs  Graph  Models  Model  Versions  Number  Changes Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/draft": {
 			"post": {
 				"tags": ["ontology"],
@@ -11544,7 +11612,7 @@
 				"type": "string",
 				"enum": ["user", "api_key", "agent"],
 				"title": "CallerKind",
-				"description": "Who ran a plan."
+				"description": "Who acted."
 			},
 			"Candidates": {
 				"properties": {
@@ -11633,6 +11701,11 @@
 						"enum": ["node_type", "edge_type", "property"],
 						"title": "Target"
 					},
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
 					"where": {
 						"type": "string",
 						"title": "Where"
@@ -11661,9 +11734,21 @@
 					}
 				},
 				"type": "object",
-				"required": ["kind", "target", "where"],
+				"required": ["kind", "target", "key", "where"],
 				"title": "Change",
 				"description": "One difference between two versions."
+			},
+			"ChangeKind": {
+				"type": "string",
+				"enum": ["node_type", "edge_type", "property", "model"],
+				"title": "ChangeKind",
+				"description": "What an edit was to."
+			},
+			"ChangeOp": {
+				"type": "string",
+				"enum": ["add", "change", "remove", "adopt", "import"],
+				"title": "ChangeOp",
+				"description": "What an edit did."
 			},
 			"ChangeRow": {
 				"properties": {
@@ -12674,6 +12759,121 @@
 				"required": ["can_delete"],
 				"title": "DeleteImpact",
 				"description": "What deleting a thing would take and what stops it; a delete is never undone."
+			},
+			"DraftChangeOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"op": {
+						"$ref": "#/components/schemas/ChangeOp"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ChangeKind"
+					},
+					"target_key": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target Key"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"before": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Before"
+					},
+					"after": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "After"
+					},
+					"actor_kind": {
+						"$ref": "#/components/schemas/CallerKind"
+					},
+					"actor_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Actor Id"
+					},
+					"actor": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Actor"
+					},
+					"proposal_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Proposal Id"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"op",
+					"kind",
+					"target_key",
+					"target",
+					"before",
+					"after",
+					"actor_kind",
+					"actor_id",
+					"actor",
+					"proposal_id",
+					"created_at"
+				],
+				"title": "DraftChangeOut",
+				"description": "One edit, with who made it."
 			},
 			"DraftCheck": {
 				"properties": {

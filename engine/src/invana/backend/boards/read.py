@@ -36,10 +36,10 @@ from invana.backend.core.config import get_settings
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import caller_of
 from invana.backend.ontology.errors import PlanInvalid, plan_invalid
 from invana.backend.ontology.models.base import Geo
 from invana.backend.ontology.queryplan.aggregate import run_aggregate
-from invana.backend.ontology.queryplan.log import Caller, CallerKind
 from invana.backend.ontology.queryplan.run import run_plan
 from invana.backend.ontology.scope.guardrails import GuardrailRule
 from invana.backend.ontology.scope.scope import PlanNode, WorldScope, world_scope
@@ -139,7 +139,7 @@ async def read_board(
         ]
         if missing:
             raise board_invalid(missing)
-    caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
+    caller = caller_of(principal)
     ref = world_ref(w)
     name = w.name if w else None
     reads: dict[str, PanelRead] = {}

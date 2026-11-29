@@ -19,6 +19,7 @@ from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRef
 from invana.backend.graphs.graphs import Graph
 from invana.backend.home.places import UserPlace
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
+from invana.backend.ontology.models.changes import DraftChange
 from invana.backend.ontology.queryplan.log import QueryRun
 from invana.backend.ontology.scope.fields import WorldField
 from invana.backend.ontology.scope.guardrails import Guardrail
@@ -32,6 +33,7 @@ __all__ = [
     "Board",
     "BoardLastRead",
     "Connection",
+    "DraftChange",
     "EdgeType",
     "Graph",
     "Guardrail",

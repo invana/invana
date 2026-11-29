@@ -26,11 +26,12 @@ from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import get_settings
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.errors import QueryTimeout, plan_invalid
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.compilers import compile_match
 from invana.backend.ontology.queryplan.ir import Aggregate, PlanIssue, QueryPlan
-from invana.backend.ontology.queryplan.log import Caller, RunStatus, record_run
+from invana.backend.ontology.queryplan.log import RunStatus, record_run
 from invana.backend.ontology.queryplan.usage import advice_for
 from invana.backend.ontology.queryplan.validator import Resolved, Touched, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode

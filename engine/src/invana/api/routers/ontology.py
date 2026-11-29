@@ -35,11 +35,13 @@ from invana.backend.core.logging import get_logger
 from invana.backend.graphs.activity import Activity, graph_activity
 from invana.backend.graphs.deleting import model_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
+from invana.backend.ontology.actors import caller_of
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property
+from invana.backend.ontology.models.changes import DraftChangeOut, version_changes
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective
 from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
@@ -74,7 +76,7 @@ from invana.backend.ontology.models.store import (
 )
 from invana.backend.ontology.models.validate import suggest_geo
 from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
-from invana.backend.ontology.queryplan.log import Caller, CallerKind, QueryLog, query_log
+from invana.backend.ontology.queryplan.log import QueryLog, query_log
 from invana.backend.ontology.queryplan.run import Explained, PlanResult, explain_plan, run_plan
 from invana.backend.ontology.queryplan.text.parse import ParseRequest, ParseResult, parse_text
 from invana.backend.ontology.queryplan.usage import (
@@ -466,7 +468,7 @@ async def import_model(
         return ImportOut(model=None, draft=draft, report=report)
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        model = await create_model_from_draft(session, g, draft)
+        model = await create_model_from_draft(session, g, draft, actor=caller_of(principal))
         await _created(session, recorder, context, principal, g, model, body.format.value)
         await session.refresh(model)
         return ImportOut(model=await _model_out(session, model), draft=draft, report=report)
@@ -491,7 +493,7 @@ async def from_starter(
     draft = load_starter(name)
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        model = await create_model_from_draft(session, g, draft)
+        model = await create_model_from_draft(session, g, draft, actor=caller_of(principal))
         await _created(session, recorder, context, principal, g, model, f"starter {name}")
         await session.refresh(model)
         return await _model_out(session, model)
@@ -516,6 +518,7 @@ async def from_data(
             await require_graph_connector(request, session, g, principal),
             name=body.name,
             labels=body.labels,
+            actor=caller_of(principal),
         )
         await _created(session, recorder, context, principal, g, model, "from the data")
         await session.refresh(model)
@@ -661,6 +664,16 @@ async def version_diff(
         return diff(older, newer)
 
 
+@router.get("/models/{model}/versions/{number}/changes")
+async def version_edits(
+    graph: str, model: str, number: int, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[DraftChangeOut]:
+    """The version's edits, oldest first, each with who made it; the draft's are what a publish would make."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
+        return await version_changes(session, await get_version(session, m, number))
+
+
 # ── the draft ───────────────────────────────────────────────────────────────
 
 
@@ -727,7 +740,7 @@ async def add_node(
     """Add a node type to the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await add_node_type(session, m, body)
+        await add_node_type(session, m, body, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -738,7 +751,7 @@ async def change_node(
     """Change a node type in the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await update_node_type(session, m, key, body)
+        await update_node_type(session, m, key, body, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -749,7 +762,7 @@ async def remove_node(
     """Remove a node type from the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await remove_node_type(session, m, key)
+        await remove_node_type(session, m, key, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -760,7 +773,7 @@ async def add_edge(
     """Add an edge type to the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await add_edge_type(session, m, body)
+        await add_edge_type(session, m, body, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -771,7 +784,7 @@ async def change_edge(
     """Change an edge type in the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await update_edge_type(session, m, key, body)
+        await update_edge_type(session, m, key, body, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -782,7 +795,7 @@ async def remove_edge(
     """Remove an edge type from the draft."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await remove_edge_type(session, m, key)
+        await remove_edge_type(session, m, key, actor=caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -939,7 +952,7 @@ async def adopt_index(
     """Declare an index the database holds in the draft, started if there is none; the database does not change."""
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
-        await adopt(session, m, IndexInfo(label=body.label, keys=body.keys, kind=body.kind))
+        await adopt(session, m, IndexInfo(label=body.label, keys=body.keys, kind=body.kind), caller_of(principal))
         return await _model_out(session, m)
 
 
@@ -1427,7 +1440,7 @@ async def query(
     graph: str, body: QueryPlan, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> PlanResult:
     """Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out."""
-    caller = Caller(kind=CallerKind.API_KEY if principal.via == "api_key" else CallerKind.USER, id=principal.user_id)
+    caller = caller_of(principal)
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)

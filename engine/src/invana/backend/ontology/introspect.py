@@ -5,7 +5,9 @@ their keys properties whose range is inferred from a profile of their values,
 and the relationship types joining them edge types. Each choice comes back with
 a one-line reason; the model is an ordinary draft from then on::
 
-    model, reasons = await draft_from_data(session, graph, connector, name="AirRoutes", labels=["airport"])
+    model, reasons = await draft_from_data(
+        session, graph, connector, name="AirRoutes", labels=["airport"], actor=caller
+    )
 
 Drift keeps the models and the database in step. It compares every model's
 active version with the live database (its labels, relationship types and the
@@ -20,7 +22,7 @@ model, which is what Studio's badges show::
 An index the database holds and no model declares is adopted into a model's
 draft, which declares it from then on; nothing in the database changes::
 
-    await adopt(session, model, IndexInfo(label="airport", keys=("icao",), kind=IndexKind.UNIQUE))
+    await adopt(session, model, IndexInfo(label="airport", keys=("icao",), kind=IndexKind.UNIQUE), caller)
 """
 
 import re
@@ -44,7 +46,9 @@ from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.models.base import Content, IndexChoice, Model, Property, Range, is_provenance
+from invana.backend.ontology.models.changes import ChangeOp
 from invana.backend.ontology.models.publish import wanted_indexes
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
@@ -229,8 +233,9 @@ async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list
     return findings
 
 
-async def adopt(session: AsyncSession, model: Model, index: IndexInfo) -> None:
-    """Declare ``index`` on its property in the model's draft (started if there is none), as unique or an index."""
+async def adopt(session: AsyncSession, model: Model, index: IndexInfo, actor: Caller) -> None:
+    """Declare ``index`` on its property in the model's draft (started if there is none), as unique or an index;
+    recorded as an ``adopt`` edit."""
     if len(index.keys) != 1:
         raise ValidationFailed("Only an index on one key can be adopted; a model declares indexes per property.")
     draft = await draft_version(session, model) or await start_draft(session, model)
@@ -246,7 +251,9 @@ async def adopt(session: AsyncSession, model: Model, index: IndexInfo) -> None:
         else p
         for p in node.properties
     ]
-    await update_node_type(session, model, node.key, NodeTypePatch(properties=properties))
+    await update_node_type(
+        session, model, node.key, NodeTypePatch(properties=properties), actor=actor, op=ChangeOp.ADOPT
+    )
 
 
 # ── drafting from the data ──────────────────────────────────────────────────
@@ -291,7 +298,7 @@ def _key_order(name: str) -> tuple[int, str]:
 
 @feature(DRAFT_FROM_DATA)
 async def draft_from_data(
-    session: AsyncSession, graph: Graph, connector: Guarded, *, name: str, labels: list[str]
+    session: AsyncSession, graph: Graph, connector: Guarded, *, name: str, labels: list[str], actor: Caller
 ) -> tuple[Model, list[Reason]]:
     """A model whose v1 draft holds ``labels`` and the relationship types joining them, with a reason per choice."""
     check_model_name(name)
@@ -349,4 +356,4 @@ async def draft_from_data(
         )
         reasons.append(Reason(where=edge, reason=f"edge type: {join.type} joins {join.source} to {join.target}."))
     draft = ModelDraft(name=name, node_types=node_types, edge_types=edge_types)
-    return await create_model_from_draft(session, graph, draft), reasons
+    return await create_model_from_draft(session, graph, draft, actor=actor), reasons

@@ -6,6 +6,8 @@ node type is compared with its inherited properties, so a change to a parent
 reads as a change on every subtype too::
 
     changes = diff(active_content, draft_content)   # [Change(kind="changed", where="airport.opened", ...)]
+
+``edits`` compares two contents as declared, without inheritance: one edit to a draft, as its changes record it.
 """
 
 import uuid
@@ -22,6 +24,7 @@ class Change(BaseModel):
 
     kind: Literal["added", "changed", "removed"]
     target: Literal["node_type", "edge_type", "property"]
+    key: uuid.UUID  # the type's lineage key
     where: str  # type, or type.property, as named in the newer version when it has it
     before: str | None = None  # a one-line summary
     after: str | None = None
@@ -54,24 +57,28 @@ def _describe_type(t: NodeTypeShape | EdgeTypeShape, content: Content) -> str:
     return f"{ends} · type {t.db_type}"
 
 
-def _properties(owner: str, before: list[Property], after: list[Property]) -> list[Change]:
+def _properties(owner: str, key: uuid.UUID, before: list[Property], after: list[Property]) -> list[Change]:
     old, new = {p.name: p for p in before}, {p.name: p for p in after}
     changes: list[Change] = []
     for name, p in new.items():
         if name not in old:
-            changes.append(Change(kind="added", target="property", where=f"{owner}.{name}", after=describe_property(p)))
+            added = Change(
+                kind="added", target="property", key=key, where=f"{owner}.{name}", after=describe_property(p)
+            )
+            changes.append(added)
         elif old[name] != p:
             changes.append(
                 Change(
                     kind="changed",
                     target="property",
+                    key=key,
                     where=f"{owner}.{name}",
                     before=describe_property(old[name]),
                     after=describe_property(p),
                 )
             )
     changes += [
-        Change(kind="removed", target="property", where=f"{owner}.{name}", before=describe_property(p))
+        Change(kind="removed", target="property", key=key, where=f"{owner}.{name}", before=describe_property(p))
         for name, p in old.items()
         if name not in new
     ]
@@ -87,7 +94,7 @@ def _types[T: (NodeTypeShape, EdgeTypeShape)](
     for key, t in after.items():
         was = before.get(key)
         if was is None:
-            changes.append(Change(kind="added", target=target, where=t.name, after=_describe_type(t, b)))
+            changes.append(Change(kind="added", target=target, key=key, where=t.name, after=_describe_type(t, b)))
             continue
         head_before, head_after = _describe_type(was, a), _describe_type(t, b)
         renamed = was.name != t.name
@@ -96,14 +103,15 @@ def _types[T: (NodeTypeShape, EdgeTypeShape)](
                 Change(
                     kind="changed",
                     target=target,
+                    key=key,
                     where=t.name,
                     before=f"{was.name} · {head_before}" if renamed else head_before,
                     after=f"{t.name} · {head_after}" if renamed else head_after,
                 )
             )
-        changes += _properties(t.name, was.properties, t.properties)
+        changes += _properties(t.name, key, was.properties, t.properties)
     changes += [
-        Change(kind="removed", target=target, where=t.name, before=_describe_type(t, a))
+        Change(kind="removed", target=target, key=key, where=t.name, before=_describe_type(t, a))
         for key, t in before.items()
         if key not in after
     ]
@@ -111,6 +119,10 @@ def _types[T: (NodeTypeShape, EdgeTypeShape)](
 
 
 def diff(a: Content | None, b: Content) -> list[Change]:
-    """Every change from ``a`` (none: an empty version) to ``b``."""
-    a, b = flatten(a or Content()), flatten(b)
+    """Every change from ``a`` (none: an empty version) to ``b``, inherited properties counted on each subtype."""
+    return edits(flatten(a or Content()), flatten(b))
+
+
+def edits(a: Content, b: Content) -> list[Change]:
+    """Every change from ``a`` to ``b`` as declared: a parent's property changes on the parent alone."""
     return _types("node_type", a.node_types, b.node_types, a, b) + _types("edge_type", a.edge_types, b.edge_types, a, b)
