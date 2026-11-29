@@ -32,7 +32,7 @@ export async function ensureAirways() {
 		method: string,
 		path: string,
 		body?: unknown,
-	): Promise<any> => {
+	): Promise<unknown> => {
 		const r = await fetch(`${API}${path}`, {
 			method,
 			headers,
@@ -51,11 +51,11 @@ export async function ensureAirways() {
 		}[];
 		const connection =
 			connections.find((c) => c.name === E2E_GRAPH) ??
-			(await call("POST", "/api/connections", {
+			((await call("POST", "/api/connections", {
 				name: E2E_GRAPH,
 				kind: "tinkergraph",
 				config: { url: GREMLIN_URL },
-			}));
+			})) as { id: string });
 		await call("POST", "/api/graphs", {
 			name: E2E_GRAPH,
 			connection_id: connection.id,
@@ -80,11 +80,15 @@ export async function ensureAirways() {
 		});
 	}
 	// The map panel needs a position: airport carries lat and lon.
-	const model = await call("GET", `${at}/${MODEL}`);
+	type Version = { node_types: { name: string; key: string; geo?: unknown }[] };
+	const model = (await call("GET", `${at}/${MODEL}`)) as {
+		active?: unknown;
+		draft_version?: Version;
+		active_version: Version;
+	};
 	const version = model.draft_version ?? model.active_version;
-	const airport = version.node_types.find(
-		(t: { name: string }) => t.name === "airport",
-	);
+	const airport = version.node_types.find((t) => t.name === "airport");
+	if (!airport) throw new Error(`${MODEL} has no airport node type`);
 	if (!airport.geo) {
 		if (!model.draft_version) await call("POST", `${at}/${MODEL}/draft`);
 		await call("PATCH", `${at}/${MODEL}/draft/node-types/${airport.key}`, {
@@ -135,11 +139,11 @@ export async function ensureAirways() {
 	}[];
 	const lm =
 		connections.find((c) => c.name === E2E_LLM_CONNECTION) ??
-		(await call("POST", "/api/connections", {
+		((await call("POST", "/api/connections", {
 			name: E2E_LLM_CONNECTION,
 			kind: "lmstudio",
 			config: { url: LM_STUDIO_URL },
-		}));
+		})) as { id: string });
 	await call("PATCH", `/api/connections/${lm.id}/llms`, {
 		llms: { [E2E_ASSISTANT_LLM]: { in_use: true } },
 	});

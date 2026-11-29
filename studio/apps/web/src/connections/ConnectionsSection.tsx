@@ -146,21 +146,18 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 								<TableHead className={ONE_LINE}>Connection</TableHead>
 								<TableHead className={ONE_LINE}>Kind</TableHead>
 								<TableHead className={ONE_LINE}>Holds</TableHead>
-								<>
-									<TableHead className={`${ONE_LINE} text-right`}>
-										Calls
-									</TableHead>
-									<TableHead className={`${ONE_LINE} text-right`}>
-										Failed
-									</TableHead>
-									<TableHead className={`${ONE_LINE} text-right`}>
-										p95
-									</TableHead>
-									<TableHead className={`${ONE_LINE} text-center`}>
-										Most used by
-									</TableHead>
-									<TableHead className={ONE_LINE}>Last used</TableHead>
-								</>
+
+								<TableHead className={`${ONE_LINE} text-right`}>
+									Calls
+								</TableHead>
+								<TableHead className={`${ONE_LINE} text-right`}>
+									Failed
+								</TableHead>
+								<TableHead className={`${ONE_LINE} text-right`}>p95</TableHead>
+								<TableHead className={`${ONE_LINE} text-center`}>
+									Most used by
+								</TableHead>
+								<TableHead className={ONE_LINE}>Last used</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
