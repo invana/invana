@@ -1,5 +1,5 @@
 /**
- * ⌘K (Ctrl+K), or the header's Open anything: search that opens on your recent
+ * ⌘K (Ctrl+K), or the header's Search or jump to…: search that opens on your recent
  * work and finds the rest by name, drawn with the kit's `SearchDialog`.
  *
  * | Typed | Shows |
@@ -322,7 +322,7 @@ export function Search() {
 				onClick={() => setOpen(true)}
 			>
 				<SearchIcon />
-				<span className="flex-1 text-left">Open anything</span>
+				<span className="flex-1 text-left">Search or jump to…</span>
 				<Kbd className="border border-border bg-transparent">⌘K</Kbd>
 			</Button>
 			<SearchDialog

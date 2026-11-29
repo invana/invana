@@ -64,7 +64,7 @@ test("b: picks the Boards filter and Backspace removes it", async ({
 }) => {
 	await signIn(page, E2E_USER);
 	await page.goto(`/g/${E2E_GRAPH}/model`);
-	await page.getByRole("button", { name: /Open anything/ }).waitFor();
+	await page.getByRole("button", { name: /Search or jump to/ }).waitFor();
 
 	await page.keyboard.press("ControlOrMeta+k");
 	const dialog = page.getByRole("dialog", { name: "Search" });
