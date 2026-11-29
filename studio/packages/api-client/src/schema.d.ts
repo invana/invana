@@ -1361,6 +1361,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/activity": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Activity
+		 * @description The Graph's days, or one model's, oldest first; a day with nothing is zeros. 371 days is 53 weeks.
+		 */
+		get: operations["activity_api_graphs__graph__activity_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/repair": {
 		parameters: {
 			query?: never;
@@ -2947,6 +2967,95 @@ export interface components {
 			total: number;
 			/** Until */
 			until: string | null;
+		};
+		/**
+		 * Activity
+		 * @description Every day of the window, oldest first, and its totals.
+		 */
+		Activity: {
+			/** Days */
+			days: components["schemas"]["ActivityDay"][];
+			totals: components["schemas"]["ActivityTotals"];
+		};
+		/**
+		 * ActivityDay
+		 * @description One UTC day of a Graph, or of one model.
+		 */
+		ActivityDay: {
+			/**
+			 * Day
+			 * Format: date
+			 */
+			day: string;
+			/**
+			 * Queries
+			 * @default 0
+			 */
+			queries: number;
+			/**
+			 * Refused
+			 * @default 0
+			 */
+			refused: number;
+			/**
+			 * Failed
+			 * @default 0
+			 */
+			failed: number;
+			/** Duration Buckets */
+			duration_buckets: number[];
+			/** P95 Ms */
+			p95_ms?: number | null;
+			/**
+			 * Loads
+			 * @default 0
+			 */
+			loads: number;
+			/**
+			 * Records Written
+			 * @default 0
+			 */
+			records_written: number;
+			/**
+			 * Rows Refused
+			 * @default 0
+			 */
+			rows_refused: number;
+			/**
+			 * Events
+			 * @default 0
+			 */
+			events: number;
+			/** Drift */
+			drift?: number | null;
+			/** Breaking */
+			breaking?: number | null;
+		};
+		/**
+		 * ActivityTotals
+		 * @description The window's sums, and how many of its days refused something.
+		 */
+		ActivityTotals: {
+			/** Queries */
+			queries: number;
+			/** Refused */
+			refused: number;
+			/** Failed */
+			failed: number;
+			/** P95 Ms */
+			p95_ms: number | null;
+			/** Loads */
+			loads: number;
+			/** Records Written */
+			records_written: number;
+			/** Rows Refused */
+			rows_refused: number;
+			/** Events */
+			events: number;
+			/** Refused Days */
+			refused_days: number;
+			/** Rows Refused Days */
+			rows_refused_days: number;
 		};
 		/**
 		 * AdminUserOut
@@ -10648,6 +10757,40 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["DriftOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	activity_api_graphs__graph__activity_get: {
+		parameters: {
+			query?: {
+				days?: number;
+				model?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Activity"];
 				};
 			};
 			/** @description Validation Error */

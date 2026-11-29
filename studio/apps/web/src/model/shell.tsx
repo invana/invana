@@ -15,7 +15,7 @@
  * | Worlds | Default, then the Worlds the reader may use |
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | Database | the drift findings by where they are |
- * | Usage · Performance | each model with its queries in 30 days, opening that view on it; the picked one active |
+ * | Overview · Usage · Performance | each model with its queries in 30 days, opening that view on it; the picked one active (Overview with none picked is the whole Graph) |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
  * components. Every number shown is one the engine returns; a row whose
@@ -37,6 +37,7 @@ import {
 	Database,
 	Gauge,
 	KeyRound,
+	LayoutGrid,
 	ListTree,
 	Lock,
 	Network,
@@ -81,6 +82,7 @@ type View =
 	| "worlds"
 	| "guardrails"
 	| "database"
+	| "health"
 	| "usage"
 	| "performance";
 
@@ -174,6 +176,12 @@ export function useModelNavVertical(): NavVerticalProps {
 			{
 				label: "Health",
 				items: [
+					{
+						key: "health",
+						name: "Overview",
+						icon: LayoutGrid,
+						onClick: go(modelPaths.health(graph)),
+					},
 					{
 						key: "database",
 						name: "Database",
@@ -490,7 +498,7 @@ function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 /** Each model with its queries in 30 days (SHf), opening Usage or Performance on it; counted only while Health is open. */
 function useHealthTree(
 	graph: string,
-	view: "usage" | "performance",
+	view: "health" | "usage" | "performance",
 	open: boolean,
 ): TreeItem[] {
 	const models = useModels(graph).data ?? [];
@@ -539,10 +547,12 @@ export function useModelTreeView(): TreeViewProps {
 	const worlds = useWorldsTree(graph);
 	const rails = useGuardrailsTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
+	const healthView =
+		view === "health" || view === "performance" ? view : "usage";
 	const health = useHealthTree(
 		graph,
-		view === "performance" ? "performance" : "usage",
-		view === "usage" || view === "performance",
+		healthView,
+		view === "health" || view === "usage" || view === "performance",
 	);
 	const [search] = useSearchParams();
 	const column = { variant: "column" as const, searchable: true };
@@ -567,6 +577,15 @@ export function useModelTreeView(): TreeViewProps {
 			items: database,
 			searchPlaceholder: "Filter drift",
 			groupMeta: groupCounts(database, "finding"),
+		};
+	if (view === "health")
+		return {
+			...column,
+			items: health,
+			searchPlaceholder: "Filter models",
+			activeId: search.get("model")
+				? `model:${search.get("model")}`
+				: undefined,
 		};
 	if (view === "usage" || view === "performance")
 		return {

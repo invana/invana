@@ -28,7 +28,8 @@ def test_a_query_a_load_and_a_drift_check_add_to_today_on_the_model_and_the_grap
     ran = client.post(f"{GRAPH}/query", json={"start": {"type": "Air.Airport"}}, headers=owner)
     assert client.get(f"{GRAPH}/database", headers=owner).status_code == 200
 
-    graph = client.get(f"{GRAPH}/activity", headers=owner).json()["days"]
+    answer = client.get(f"{GRAPH}/activity", headers=owner).json()
+    graph, totals = answer["days"], answer["totals"]
     model = client.get(f"{GRAPH}/activity", params={"model": "Air", "days": 7}, headers=owner).json()["days"]
     events = client.get("/api/access/activity", params={"limit": 200}, headers=owner).json()["events"]
     today = graph[-1]
@@ -43,6 +44,8 @@ def test_a_query_a_load_and_a_drift_check_add_to_today_on_the_model_and_the_grap
         k: today[k] for k in ("queries", "loads", "records_written", "rows_refused", "drift")
     }
     assert 0 < model[-1]["events"] <= today["events"]
+    assert (totals["queries"], totals["loads"], totals["rows_refused"], totals["rows_refused_days"]) == (1, 1, 1, 1)
+    assert totals["p95_ms"] == today["p95_ms"] and totals["refused_days"] == 0
 
 
 @pytest.mark.usefixtures("bucket", "air")

@@ -4666,6 +4666,80 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/activity": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Activity",
+				"description": "The Graph's days, or one model's, oldest first; a day with nothing is zeros. 371 days is 53 weeks.",
+				"operationId": "activity_api_graphs__graph__activity_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "days",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 730,
+							"minimum": 7,
+							"default": 371,
+							"title": "Days"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Activity"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/repair": {
 			"post": {
 				"tags": ["ontology"],
@@ -10729,6 +10803,178 @@
 				"required": ["events", "total", "until"],
 				"title": "AccessEventsOut",
 				"description": "One page of events, newest first; pass ``until`` back to keep later pages where they were."
+			},
+			"Activity": {
+				"properties": {
+					"days": {
+						"items": {
+							"$ref": "#/components/schemas/ActivityDay"
+						},
+						"type": "array",
+						"title": "Days"
+					},
+					"totals": {
+						"$ref": "#/components/schemas/ActivityTotals"
+					}
+				},
+				"type": "object",
+				"required": ["days", "totals"],
+				"title": "Activity",
+				"description": "Every day of the window, oldest first, and its totals."
+			},
+			"ActivityDay": {
+				"properties": {
+					"day": {
+						"type": "string",
+						"format": "date",
+						"title": "Day"
+					},
+					"queries": {
+						"type": "integer",
+						"title": "Queries",
+						"default": 0
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused",
+						"default": 0
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed",
+						"default": 0
+					},
+					"duration_buckets": {
+						"items": {
+							"type": "integer"
+						},
+						"type": "array",
+						"title": "Duration Buckets"
+					},
+					"p95_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P95 Ms"
+					},
+					"loads": {
+						"type": "integer",
+						"title": "Loads",
+						"default": 0
+					},
+					"records_written": {
+						"type": "integer",
+						"title": "Records Written",
+						"default": 0
+					},
+					"rows_refused": {
+						"type": "integer",
+						"title": "Rows Refused",
+						"default": 0
+					},
+					"events": {
+						"type": "integer",
+						"title": "Events",
+						"default": 0
+					},
+					"drift": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Drift"
+					},
+					"breaking": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Breaking"
+					}
+				},
+				"type": "object",
+				"required": ["day", "duration_buckets"],
+				"title": "ActivityDay",
+				"description": "One UTC day of a Graph, or of one model."
+			},
+			"ActivityTotals": {
+				"properties": {
+					"queries": {
+						"type": "integer",
+						"title": "Queries"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"failed": {
+						"type": "integer",
+						"title": "Failed"
+					},
+					"p95_ms": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "P95 Ms"
+					},
+					"loads": {
+						"type": "integer",
+						"title": "Loads"
+					},
+					"records_written": {
+						"type": "integer",
+						"title": "Records Written"
+					},
+					"rows_refused": {
+						"type": "integer",
+						"title": "Rows Refused"
+					},
+					"events": {
+						"type": "integer",
+						"title": "Events"
+					},
+					"refused_days": {
+						"type": "integer",
+						"title": "Refused Days"
+					},
+					"rows_refused_days": {
+						"type": "integer",
+						"title": "Rows Refused Days"
+					}
+				},
+				"type": "object",
+				"required": [
+					"queries",
+					"refused",
+					"failed",
+					"p95_ms",
+					"loads",
+					"records_written",
+					"rows_refused",
+					"events",
+					"refused_days",
+					"rows_refused_days"
+				],
+				"title": "ActivityTotals",
+				"description": "The window's sums, and how many of its days refused something."
 			},
 			"AdminUserOut": {
 				"properties": {

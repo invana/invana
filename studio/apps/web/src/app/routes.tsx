@@ -18,6 +18,7 @@ import { useLoadsTreeView, useRecordsTreeView } from "@/graphdata/tree";
 import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { GuardrailsPage } from "@/model/GuardrailsPage";
+import { HealthOverviewPage } from "@/model/HealthOverviewPage";
 import { ModelPage } from "@/model/ModelPage";
 import { PerformancePage } from "@/model/PerformancePage";
 import { useModelNavVertical, useModelTreeView } from "@/model/shell";
@@ -118,6 +119,11 @@ export const router = createBrowserRouter([
 										path: "database",
 										handle: crumb("Database"),
 										element: <DatabasePage />,
+									},
+									{
+										path: "health",
+										handle: crumb("Health"),
+										element: <HealthOverviewPage />,
 									},
 									{
 										path: "usage",

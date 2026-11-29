@@ -4,8 +4,9 @@ Each fact adds to its day's row as it settles (``add_day`` and ``set_drift`` in 
 governance event, a drift check. This module only reads the rows back, one entry per day, oldest first, a day with
 nothing answered as zeros, so Studio draws a grid without counting::
 
-    days = await graph_activity(session, graph, model=None, days=371)
-    days[-1].queries, days[-1].p95_ms, days[-1].drift      # today: 12, 250, 0
+    activity = await graph_activity(session, graph, model=None, days=371)
+    activity.days[-1].queries, activity.days[-1].p95_ms     # today: 12, 250
+    activity.totals.queries, activity.totals.refused_days   # the window: 112940, 3
 
 p95 is the upper edge of the duration bucket it falls in.
 """
@@ -40,10 +41,26 @@ class ActivityDay(BaseModel):
     breaking: int | None = None
 
 
+class ActivityTotals(BaseModel):
+    """The window's sums, and how many of its days refused something."""
+
+    queries: int
+    refused: int
+    failed: int
+    p95_ms: int | None
+    loads: int
+    records_written: int
+    rows_refused: int
+    events: int
+    refused_days: int  # days with a refused query
+    rows_refused_days: int  # days a load refused rows
+
+
 class Activity(BaseModel):
-    """Every day of the window, oldest first."""
+    """Every day of the window, oldest first, and its totals."""
 
     days: list[ActivityDay]
+    totals: ActivityTotals
 
 
 async def graph_activity(session: AsyncSession, graph: Graph, *, model: Model | None, days: int) -> Activity:
@@ -82,4 +99,19 @@ async def graph_activity(session: AsyncSession, graph: Graph, *, model: Model | 
                 breaking=row.breaking,
             )
         )
-    return Activity(days=out)
+    buckets = [sum(b) for b in zip(*(d.duration_buckets for d in out), strict=True)]
+    return Activity(
+        days=out,
+        totals=ActivityTotals(
+            queries=sum(d.queries for d in out),
+            refused=sum(d.refused for d in out),
+            failed=sum(d.failed for d in out),
+            p95_ms=percentile(buckets, 0.95),
+            loads=sum(d.loads for d in out),
+            records_written=sum(d.records_written for d in out),
+            rows_refused=sum(d.rows_refused for d in out),
+            events=sum(d.events for d in out),
+            refused_days=sum(1 for d in out if d.refused),
+            rows_refused_days=sum(1 for d in out if d.rows_refused),
+        ),
+    )

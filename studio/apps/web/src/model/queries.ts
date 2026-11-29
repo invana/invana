@@ -18,6 +18,7 @@ import { api } from "@/app/session";
 export type GraphInfo = components["schemas"]["GraphOut"];
 export type ModelInfo = components["schemas"]["ModelOut"];
 export type ModelSummary = components["schemas"]["ModelSummaryOut"];
+export type Activity = components["schemas"]["Activity"];
 export type VersionContent = components["schemas"]["VersionContentOut"];
 export type VersionInfo = components["schemas"]["VersionOut"];
 export type NodeTypeInfo = components["schemas"]["NodeTypeOut"];
@@ -586,6 +587,19 @@ export function useDeleteTarget(graph: string, target: DeleteTarget) {
 }
 
 // ── health ──────────────────────────────────────────────────────────────────
+
+/** The Graph's last ``days`` days, or one model's: each day and the window's totals, as the engine counted them. */
+export function useActivity(graph: string, days: number, model?: string) {
+	return useQuery({
+		queryKey: [...modelKeys.graph(graph), "activity", days, model ?? ""],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/activity", {
+					params: { path: { graph }, query: { days, model } },
+				}),
+			),
+	});
+}
 
 /** Each model's queries over the last ``days``: the Health tree's counts. */
 export function useGraphUsage(graph: string, days = 30, enabled = true) {

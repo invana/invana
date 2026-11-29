@@ -77,3 +77,31 @@ test("a drawn type shows in Performance and Usage, and its shape opens with advi
 	expect(runs).toBeGreaterThanOrEqual(1);
 	await expect(page.getByText(/[\d,]+ queries/).first()).toBeVisible();
 });
+
+test("Health opens on its Overview, and Loads shows its activity grid", async ({
+	page,
+}) => {
+	await signIn(page, E2E_USER);
+
+	await page.goto(`/g/${E2E_GRAPH}/model`);
+	await page.getByRole("button", { name: "Overview" }).first().click();
+	await expect(page).toHaveURL(/\/model\/health/);
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Health" }),
+	).toBeVisible();
+	for (const label of [
+		"Drift",
+		"Nodes breaking a rule",
+		"Queries, 30 days",
+		"p95, 30 days",
+	])
+		await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+	const grid = page.getByRole("region", { name: "Queries per day" });
+	await expect(grid).toBeVisible();
+	await expect(grid.getByText(/the last 53 weeks/)).toBeVisible();
+
+	await page.goto(`/g/${E2E_GRAPH}/model/loads`);
+	await expect(
+		page.getByRole("region", { name: "Records written per day" }),
+	).toBeVisible();
+});

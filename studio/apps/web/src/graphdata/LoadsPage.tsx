@@ -24,7 +24,9 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
+import { ActivityGrid, dayName } from "@/model/ActivityGrid";
 import { modelPaths } from "@/model/paths";
+import { useActivity } from "@/model/queries";
 import { AddDialog } from "./AddDialog";
 import { when } from "./format";
 import {
@@ -76,6 +78,7 @@ export function LoadsPage() {
 	const [adding, setAdding] = useState(false);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
 	const summary = useLoadsSummary(graph).data;
+	const activity = useActivity(graph, 371, model).data;
 	const counts = useLoadCounts(graph).data;
 	// The engine's count of the loads shown: all of them, or those of the model or state picked.
 	const total = model
@@ -105,6 +108,27 @@ export function LoadsPage() {
 					</>
 				}
 			/>
+			{activity && (
+				<ActivityGrid
+					title="Records written per day"
+					summary={[
+						"the last 53 weeks",
+						`${activity.totals.rows_refused.toLocaleString()} rows refused on ${count(activity.totals.rows_refused_days, "day")}`,
+					].join(" · ")}
+					days={activity.days}
+					value={(d) => d.records_written}
+					marked={(d) => d.rows_refused > 0}
+					label={(d) =>
+						[
+							dayName(d.day),
+							count(d.records_written, "record"),
+							...(d.rows_refused
+								? [`${d.rows_refused.toLocaleString()} rows refused`]
+								: []),
+						].join(" · ")
+					}
+				/>
+			)}
 			{summary && (
 				<MetricGrid columns={4}>
 					<MetricTile
