@@ -192,7 +192,9 @@ export function Search() {
 					{ heading: "Pinned", entries: (data?.pinned ?? []).map(fromItem) },
 					{
 						heading: "Recent",
-						entries: recent.filter((e) => !carded.has(e.value)),
+						entries: recent.filter(
+							(e) => !carded.has(e.value) && e.path?.split("?")[0] !== pathname,
+						),
 					},
 				].filter((g) => g.entries.length),
 			};
