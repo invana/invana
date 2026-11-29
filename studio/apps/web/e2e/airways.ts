@@ -75,7 +75,9 @@ export async function ensureAirways() {
 			name: SECOND_MODEL,
 			labels: SECOND_LABELS,
 		});
-		await call("POST", `${at}/${SECOND_MODEL}/publish`, {});
+		await call("POST", `${at}/${SECOND_MODEL}/publish`, {
+			note: "airways demo",
+		});
 	}
 	// The map panel needs a position: airport carries lat and lon.
 	const model = await call("GET", `${at}/${MODEL}`);
@@ -90,7 +92,7 @@ export async function ensureAirways() {
 		});
 	}
 	if (!model.active || !airport.geo)
-		await call("POST", `${at}/${MODEL}/publish`, {});
+		await call("POST", `${at}/${MODEL}/publish`, { note: "airways demo" });
 
 	// Setup's fourth step is "a board exists": specs make and delete their own boards, so keep one that stays.
 	const boards = (await call(

@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.record.recorder import AccessAction
+from invana.backend.access.record.recorder import AccessAction, add_governance_event
 from invana.backend.ai.errors import ProposalStale
 from invana.backend.ai.proposals import (
     ProposalOut,
@@ -151,19 +151,27 @@ async def _apply(session: AsyncSession, ctx: Context, step: ProposalStep, steps:
         raise _Stale(reason) from None
 
 
-async def _record(
-    ctx: Context, action: AccessAction, proposal_id: uuid.UUID, n: int, status: int, detail: dict[str, Any]
+def _record(
+    session: AsyncSession,
+    ctx: Context,
+    action: AccessAction,
+    proposal_id: uuid.UUID,
+    n: int,
+    status: int,
+    detail: dict[str, Any],
 ) -> None:
-    """Write a decided step to the access record; a call with no request records nothing."""
+    """Write a decided step to the Graph's history, in the decision's own session; no request, no record."""
     if ctx.record is None:
         return
-    await ctx.record.recorder.record(
+    add_governance_event(
+        session,
         action,
         ctx.record.context,
-        status=status,
+        graph_id=ctx.graph.id,
         user_id=ctx.principal.user_id,
         username=ctx.principal.username,
         via=ctx.principal.via,
+        status=status,
         detail={"graph": ctx.graph.name, "proposal": str(proposal_id), "n": n, **detail},
     )
 
@@ -187,7 +195,7 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
             step.result = result = await _apply(session, ctx, step, steps)
             step.state, step.decided_by, step.decided_at = StepState.ACCEPTED, ctx.principal.user_id, datetime.now(UTC)
             out = await proposal_out(session, proposal)
-        await _record(ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 200, decided | {"result": result})
+            _record(session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 200, decided | {"result": result})
         return out
     except _Stale as stale:
         async with ctx.database.session() as session:
@@ -203,7 +211,9 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
                     decided_at=datetime.now(UTC),
                 )
             )
-        await _record(ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 409, decided | {"stale": stale.reason})
+            _record(
+                session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 409, decided | {"stale": stale.reason}
+            )
         raise ProposalStale(f"Step {n} no longer fits: {stale.reason}") from None
 
 
@@ -215,7 +225,7 @@ async def reject_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
         step.state, step.decided_by, step.decided_at = StepState.REJECTED, ctx.principal.user_id, datetime.now(UTC)
         decided = {"kind": step.kind, "target": step.target}
         out = await proposal_out(session, proposal)
-    await _record(ctx, AccessAction.PROPOSAL_REJECTED, proposal_id, n, 200, decided)
+        _record(session, ctx, AccessAction.PROPOSAL_REJECTED, proposal_id, n, 200, decided)
     return out
 
 

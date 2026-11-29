@@ -71,7 +71,7 @@ def _setup(client: TestClient, add_user: Callable[..., Account], *, default: boo
     client.post("/api/graphs", json={"name": "airways", "connection_id": db["id"]}, headers=admin)
     graph = "/api/graphs/airways"
     client.post(f"{graph}/models/draft-from-data", json={"name": "Air", "labels": ["airport"]}, headers=admin)
-    assert client.post(f"{graph}/models/Air/publish", json={}, headers=admin).status_code == 200
+    assert client.post(f"{graph}/models/Air/publish", json={"note": "test"}, headers=admin).status_code == 200
     llm = client.post(
         "/api/connections", json={"name": "ollama", "kind": "ollama", "config": {"url": OLLAMA}}, headers=admin
     ).json()

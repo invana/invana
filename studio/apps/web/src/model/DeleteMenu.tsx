@@ -102,7 +102,11 @@ export function DeleteMenu({
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button
-						variant={target.kind === "world" ? "ghost" : "outline"}
+						variant={
+							target.kind === "world" || target.kind === "graph"
+								? "ghost"
+								: "outline"
+						}
 						size={target.kind === "world" ? "icon-xs" : "icon-sm"}
 						aria-label={`Actions for ${name}`}
 					>

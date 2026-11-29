@@ -43,6 +43,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.record.recorder import AccessAction, AccessContext, add_governance_event
 from invana.backend.connectors.connections import Connection, connector_kind, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -988,6 +989,21 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: Tally | None, 
             add_step(load, "written", f"{load.created} created, {load.updated} updated")
         add_step(load, "counted", f"{load.unchanged} unchanged, {load.refused} refused")
         load.finished_at = utcnow()
+        add_governance_event(
+            session,
+            AccessAction.LOAD_SETTLED,
+            AccessContext(method="TASK", path=f"/api/loads/{load.id}", request_id=f"load-{load.id}"),
+            graph_id=load.graph_id,
+            user_id=load.created_by,
+            detail={
+                "load": str(load.id),
+                "source": load.source,
+                "state": load.state.value,
+                "created": load.created,
+                "updated": load.updated,
+                "refused": load.refused,
+            },
+        )
 
 
 async def sweep_interrupted(session: AsyncSession) -> int:

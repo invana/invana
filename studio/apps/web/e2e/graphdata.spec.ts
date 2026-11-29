@@ -84,7 +84,7 @@ test.beforeAll(async () => {
 			},
 		}),
 	);
-	await ok(api.post(`${models}/${MODEL}/publish`, { data: {} }));
+	await ok(api.post(`${models}/${MODEL}/publish`, { data: { note: "e2e" } }));
 });
 
 /** Undo every load that is not an undo, newest first, so the test Neo4j keeps no records. */
@@ -109,7 +109,11 @@ test.afterAll(async () => {
 	const draft = await (await api.get(model)).json();
 	for (const t of draft.draft_version.node_types)
 		await ok(api.delete(`${model}/draft/node-types/${t.key}`));
-	await ok(api.post(`${model}/publish`, { data: { drop_undeclared: true } }));
+	await ok(
+		api.post(`${model}/publish`, {
+			data: { note: "e2e", drop_undeclared: true },
+		}),
+	);
 	await ok(api.delete(`/api/graphs/${GRAPH}`));
 	await ok(api.delete(`/api/connections/${connectionId}`));
 	await api.dispose();

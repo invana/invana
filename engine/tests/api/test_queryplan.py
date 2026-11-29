@@ -108,7 +108,7 @@ def _stitched(client: TestClient, owner: dict[str, str], kind: str) -> Iterator[
             geo = {"geo": {"lat": "lat", "lon": "lon"}}
             placed = client.patch(f"{graph}/models/Hubs/draft/node-types/{hub['key']}", json=geo, headers=owner)
             assert placed.status_code == 200, placed.text
-        published = client.post(f"{graph}/models/{name}/publish", json={}, headers=owner)
+        published = client.post(f"{graph}/models/{name}/publish", json={"note": "test"}, headers=owner)
         assert published.status_code == 200, published.text
     for stitch in (
         {"kind": "anchor", "from_model": "Ports", "from_type": "Port", "from_property": "code"}
@@ -274,7 +274,7 @@ def test_a_geo_under_never_leaves_goes_unfiltered_and_a_dropped_field_is_refused
         kept = [p for p in port["properties"] if p["name"] != "opened"]
         client.patch(f"{graph}/models/Ports/draft/node-types/{port['key']}", json={"properties": kept}, headers=owner)
         warned = client.get(f"{graph}/models/Ports/draft/check", headers=owner).json()["prechecks"]
-        client.post(f"{graph}/models/Ports/publish", json={}, headers=owner)
+        client.post(f"{graph}/models/Ports/publish", json={"note": "test"}, headers=owner)
         broken = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "dated"}, headers=owner)
         refused = client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=owner)
         runs = client.get(f"{graph}/query-runs", headers=owner).json()["runs"]
@@ -301,7 +301,7 @@ def test_a_plan_over_a_parent_reads_its_subtypes_everywhere_and_hiding_the_paren
     for name, key in (("Port", "code"), ("Hub", "iata")):
         typed = {"name": name, "extends": "Place", "properties": [{"name": key, "key": True}]}
         assert client.post(draft, json=typed, headers=owner).status_code == 201
-    published = client.post(f"{graph}/models/Places/publish", json={}, headers=owner)
+    published = client.post(f"{graph}/models/Places/publish", json={"note": "test"}, headers=owner)
     hidden = {"name": "no-places", "models": ["Places"], "hidden": [{"model": "Places", "type": "Place"}]}
     client.post(f"{graph}/worlds", json=hidden, headers=owner)
     try:
@@ -383,7 +383,7 @@ def test_a_bare_name_two_seen_models_hold_is_ambiguous_and_the_backticked_name_r
             f"{graph}/models/draft-from-data", json={"name": "Docks", "labels": ["Port"]}, headers=owner
         )
         assert drafted.status_code == 201, drafted.text
-        published = client.post(f"{graph}/models/Docks/publish", json={}, headers=owner)
+        published = client.post(f"{graph}/models/Docks/publish", json={"note": "test"}, headers=owner)
         assert published.status_code == 200, published.text
         bare = _parse(client, graph, owner, "MATCH (p:Port)\nRETURN p")
         named = _parse(client, graph, owner, "MATCH (p:`Docks.Port`)\nRETURN p")

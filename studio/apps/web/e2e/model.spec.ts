@@ -95,7 +95,11 @@ test.afterAll(async () => {
 		const draft = await (await api.get(model)).json();
 		for (const t of draft.draft_version.node_types)
 			await ok(api.delete(`${model}/draft/node-types/${t.key}`));
-		await ok(api.post(`${model}/publish`, { data: { drop_undeclared: true } }));
+		await ok(
+			api.post(`${model}/publish`, {
+				data: { note: "e2e", drop_undeclared: true },
+			}),
+		);
 	}
 	await ok(api.delete(`/api/graphs/${GRAPH}`));
 	await ok(api.delete(`/api/connections/${connectionId}`));
@@ -160,6 +164,7 @@ test("its owner edits a property into the draft and publishes it", async ({
 	await page.getByRole("button", { name: "Review and publish" }).click();
 	const publish = page.getByRole("dialog");
 	await expect(publish.getByText(/Database changes · [1-9]/)).toBeVisible();
+	await publish.getByLabel(/Why this version/).fill("e2e: first version");
 	await publish.getByRole("button", { name: "Publish v1" }).click();
 	await expect(publish).toHaveCount(0);
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toHaveCount(0);
@@ -244,7 +249,7 @@ test("a constraint dropped by hand shows as drift and Repair brings it back", as
 }) => {
 	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
 	if (!(await ok(api.get(model))).active)
-		await ok(api.post(`${model}/publish`, { data: {} }));
+		await ok(api.post(`${model}/publish`, { data: { note: "e2e" } }));
 	execFileSync(
 		"docker",
 		[

@@ -24,6 +24,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from invana.backend.access.identity.models import Principal
+from invana.backend.access.record.recorder import AccessAction, AccessContext, add_governance_event
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.graph.base import EdgeCount, EdgeRow, NodeUpdate
@@ -480,3 +481,17 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: MergeTally, er
             add_step(load, "written", f"{tally.merged} merged, {tally.edges_moved} edges moved")
         add_step(load, "counted", f"{tally.edges_dropped} edges dropped, {tally.values_changed} values changed")
         load.finished_at = utcnow()
+        add_governance_event(
+            session,
+            AccessAction.LOAD_SETTLED,
+            AccessContext(method="TASK", path=f"/api/loads/{load.id}", request_id=f"load-{load.id}"),
+            graph_id=load.graph_id,
+            user_id=load.created_by,
+            detail={
+                "load": str(load.id),
+                "source": load.source,
+                "state": load.state.value,
+                "merged": load.merged,
+                "updated": load.updated,
+            },
+        )

@@ -10,7 +10,7 @@
  *
  * | View | Tree |
  * |---|---|
- * | Global model | the models, then Stitches across models |
+ * | Global model | the models, then Stitches across models; **+** New model and the Graph's **⋯** on the filter row |
  * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
  * | Worlds | Default, then the Worlds the reader may use |
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
@@ -57,6 +57,7 @@ import { count } from "@/app/PageTitle";
 import { useLoadCounts } from "@/graphdata/queries";
 import { drawnVersion, hueOf } from "./board";
 import { KIND } from "./Drift";
+import { GlobalModelActions } from "./GlobalModelActions";
 import { modelPaths } from "./paths";
 import {
 	type Finding,
@@ -575,9 +576,14 @@ export function useModelTreeView(): TreeViewProps {
 			activeId: `model:${search.get("model") ?? health[0]?.label ?? ""}`,
 		};
 	const group = info ? `${graph} · ${info.connection_kind}` : graph;
+	const actions =
+		view === "global"
+			? { searchActions: <GlobalModelActions graph={graph} /> }
+			: {};
 	const across = models.find((m) => m.id === "stitches");
 	return {
 		...column,
+		...actions,
 		items: models,
 		searchPlaceholder: "Filter models and types",
 		// Each header counts the rows under it: the models, and the stitches across them.

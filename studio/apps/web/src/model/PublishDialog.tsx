@@ -60,6 +60,8 @@ export function PublishDialog({
 	const refusals = prechecks.filter((c) => c.refuses);
 	const warnings = prechecks.filter((c) => !c.refuses);
 	const blocked = (check.data?.issues.length ?? 0) > 0 || refusals.length > 0;
+	// The note is required: why this version, kept on it and in History.
+	const unnoted = note.trim() === "";
 
 	const publish = () =>
 		draft.mutate(
@@ -212,7 +214,7 @@ export function PublishDialog({
 									{
 										name: "note",
 										type: "textarea",
-										label: "Note for the history",
+										label: "Why this version · required",
 										colSpan: 2,
 									},
 								]}
@@ -231,9 +233,16 @@ export function PublishDialog({
 						<Button variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
+						{unnoted && !blocked && (
+							<span className="text-muted-foreground mr-auto self-center text-sm">
+								Write why this version, to publish: it goes into History.
+							</span>
+						)}
 						<Button
 							onClick={publish}
-							disabled={check.isPending || blocked || draft.isPending}
+							disabled={
+								check.isPending || blocked || unnoted || draft.isPending
+							}
 						>
 							Publish v{model.draft}
 							{changes > 0

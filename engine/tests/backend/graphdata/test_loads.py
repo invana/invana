@@ -108,7 +108,7 @@ def _model(client: TestClient, owner: dict[str, str]) -> str:
         "properties": [{"name": "since", "range": "int"}],
     }
     client.post(f"{graph}/Air/draft/edge-types", json=edge, headers=owner)
-    published = client.post(f"{graph}/Air/publish", json={}, headers=owner)
+    published = client.post(f"{graph}/Air/publish", json={"note": "test"}, headers=owner)
     assert published.status_code == 200, published.text
     return db.json()["id"]
 
@@ -255,7 +255,7 @@ def test_a_load_is_refused_what_it_may_not_write_a_busy_type_a_changed_version_a
         json={"name": "Region", "properties": [{"name": "id", "key": True}]},
         headers=owner,
     )
-    assert client.post("/api/graphs/air/models/Air/publish", json={}, headers=owner).status_code == 200
+    assert client.post("/api/graphs/air/models/Air/publish", json={"note": "test"}, headers=owner).status_code == 200
 
     async def remapped(a: Acting) -> Any:
         load = await a.session.get(Load, two.id)

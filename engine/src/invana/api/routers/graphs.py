@@ -12,7 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import DatabaseDep
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep
+from invana.backend.access.record.recorder import AccessAction
 from invana.backend.connectors.connections import get_connection
 from invana.backend.core.deleting import DeleteImpact, refuse_blocked
 from invana.backend.graphdata.loads import Load
@@ -151,8 +152,25 @@ async def delete_impact(graph: str, principal: CurrentPrincipal, database: Datab
 
 
 @router.delete("/api/graphs/{graph}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> None:
-    """Delete a Graph and everything in it; the connection and the database's own data stay."""
+async def delete(
+    graph: str, principal: CurrentPrincipal, database: DatabaseDep, recorder: RecorderDep, context: AccessContextDep
+) -> None:
+    """Delete a Graph and everything in it; the connection and the database's own data stay.
+
+    Its event, kept for ever, names the Graph and the models it held.
+    """
     async with database.session() as session:
-        refuse_blocked(await graph_impact(session, await get_graph(session, graph, principal.user_id)), graph)
+        g = await get_graph(session, graph, principal.user_id)
+        refuse_blocked(await graph_impact(session, g), graph)
+        models = [m.name for m in await list_models(session, g)]
+        await recorder.record_in(
+            session,
+            AccessAction.GRAPH_DELETED,
+            context,
+            graph_id=g.id,
+            user_id=principal.user_id,
+            username=principal.username,
+            via=principal.via,
+            detail={"graph": graph, "models": models},
+        )
         await delete_graph(session, graph, principal.user_id)

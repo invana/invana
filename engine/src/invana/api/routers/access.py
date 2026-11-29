@@ -44,6 +44,7 @@ class AccessEventOut(BaseModel):
     connection_id: uuid.UUID | None  # the connection a tool call reached
     tool: str | None
     world_id: uuid.UUID | None
+    graph_id: uuid.UUID | None  # a governance event's Graph
     duration_ms: int | None  # null for a refusal
     ok: bool | None  # null for a refusal
     tokens_in: int | None  # LLM provider calls only

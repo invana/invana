@@ -175,7 +175,11 @@ test.describe
 					.getByRole("button", { name: "Open the model" }),
 			).toBeVisible();
 
-			await ok(await owner.post(`${models}/${MODEL}/publish`, { data: {} }));
+			await ok(
+				await owner.post(`${models}/${MODEL}/publish`, {
+					data: { note: "e2e" },
+				}),
+			);
 			await page.reload();
 			await expect(title(page, 3)).toBeVisible();
 			await expect(

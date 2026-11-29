@@ -3014,7 +3014,7 @@
 			"delete": {
 				"tags": ["graphs"],
 				"summary": "Delete",
-				"description": "Delete a Graph and everything in it; the connection and the database's own data stay.",
+				"description": "Delete a Graph and everything in it; the connection and the database's own data stay.\n\nIts event, kept for ever, names the Graph and the models it held.",
 				"operationId": "delete_api_graphs__graph__delete",
 				"security": [
 					{
@@ -3536,7 +3536,7 @@
 			"delete": {
 				"tags": ["ontology"],
 				"summary": "Delete",
-				"description": "Delete a model with every version, its stitches and loads; refused while a World sees it.",
+				"description": "Delete a model with every version, its stitches and loads; refused while a World sees it.\n\nIts event keeps what it was: the last active version, else the draft, as LinkML.",
 				"operationId": "delete_api_graphs__graph__models__model__delete",
 				"security": [
 					{
@@ -3985,7 +3985,7 @@
 			"delete": {
 				"tags": ["ontology"],
 				"summary": "Discard",
-				"description": "Discard the draft and everything staged in it.",
+				"description": "Discard the draft and everything staged in it; its event keeps the changes, since the draft's rows go.",
 				"operationId": "discard_api_graphs__graph__models__model__draft_delete",
 				"security": [
 					{
@@ -4559,7 +4559,7 @@
 			"post": {
 				"tags": ["ontology"],
 				"summary": "Publish Draft",
-				"description": "Publish the draft: create its indexes and constraints, then make it active.",
+				"description": "Publish the draft: create its indexes and constraints, then make it active; written to History with its note.",
 				"operationId": "publish_draft_api_graphs__graph__models__model__publish_post",
 				"security": [
 					{
@@ -10468,7 +10468,18 @@
 					"llm_defaults_changed",
 					"storage_changed",
 					"proposal_accepted",
-					"proposal_rejected"
+					"proposal_rejected",
+					"model_created",
+					"model_deleted",
+					"draft_started",
+					"draft_discarded",
+					"model_published",
+					"stitch_declared",
+					"stitch_changed",
+					"stitch_removed",
+					"load_settled",
+					"load_undone",
+					"graph_deleted"
 				],
 				"title": "AccessAction",
 				"description": "What happened."
@@ -10603,6 +10614,18 @@
 						],
 						"title": "World Id"
 					},
+					"graph_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph Id"
+					},
 					"duration_ms": {
 						"anyOf": [
 							{
@@ -10667,6 +10690,7 @@
 					"connection_id",
 					"tool",
 					"world_id",
+					"graph_id",
 					"duration_ms",
 					"ok",
 					"tokens_in",
@@ -17350,8 +17374,9 @@
 				"properties": {
 					"note": {
 						"type": "string",
-						"title": "Note",
-						"default": ""
+						"minLength": 1,
+						"pattern": "\\S",
+						"title": "Note"
 					},
 					"drop_undeclared": {
 						"type": "boolean",
@@ -17360,6 +17385,7 @@
 					}
 				},
 				"type": "object",
+				"required": ["note"],
 				"title": "PublishIn",
 				"description": "How to publish the draft."
 			},

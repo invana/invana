@@ -14,17 +14,15 @@ import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
 import { Button, Card, EmptyState, StatusDot } from "@invana/ui";
 import { type ReactNode, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { count, PageTitle } from "@/app/PageTitle";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { globalBoard } from "./board";
 import { ConnectPanel, type End } from "./ConnectPanel";
-import { DeleteMenu } from "./DeleteMenu";
 import { EdgeTypeCard } from "./EdgeTypeCard";
 import { isNotFound } from "./isNotFound";
 import { NewModelDialog } from "./NewModelDialog";
 import { modelPaths } from "./paths";
-import { useGlobalModel, useGraph } from "./queries";
+import { useGlobalModel } from "./queries";
 import { StitchCard } from "./StitchCard";
 import { TypeCard } from "./TypeCard";
 
@@ -45,8 +43,6 @@ function exposeForSpecs(canvas: GraphCanvas | null) {
 export function GlobalModelPage() {
 	const { graph = "" } = useParams();
 	const board = useGlobalModel(graph);
-	const info = useGraph(graph).data;
-	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const linked = params.get("stitch");
 	const [picked, setPicked] = useState<SchemaBoardSelection>(null);
@@ -63,36 +59,10 @@ export function GlobalModelPage() {
 	const stitches = board.data?.stitches ?? [];
 	const data = useMemo(() => globalBoard(models, stitches), [models, stitches]);
 
-	// The lead is the engine's own counts of the Graph, never summed here.
-	const lead = info
-		? [
-				count(info.models, "model"),
-				count(info.node_types, "node type"),
-				count(info.edge_types, "edge type"),
-				count(info.stitches, "stitch", "stitches"),
-			].join(" · ")
-		: undefined;
-	const title = (
-		<PageTitle
-			title="Global model"
-			lead={lead}
-			actions={
-				<>
-					<Button size="sm" onClick={() => setAdding(true)}>
-						New model
-					</Button>
-					<DeleteMenu
-						graph={graph}
-						target={{ kind: "graph" }}
-						onDeleted={() => navigate("/")}
-					/>
-				</>
-			}
-		/>
-	);
+	// A canvas page: the header and the status bar name and count it, so its title is for screen readers.
 	const frame = (body: ReactNode) => (
 		<div className="flex h-full flex-col">
-			<div className="px-6 pt-5 pb-3">{title}</div>
+			<h1 className="sr-only">Global model</h1>
 			<div className="relative min-h-0 flex-1 [contain:inline-size]">
 				{body}
 			</div>

@@ -159,14 +159,14 @@ def test_an_invalid_draft_and_a_missing_draft_are_refused(
     client.post(f"{graph}/models", json={"name": "Fleet"}, headers=owner)
     client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Aircraft"}, headers=owner)
 
-    no_key = client.post(f"{graph}/models/Fleet/publish", json={}, headers=owner)
+    no_key = client.post(f"{graph}/models/Fleet/publish", json={"note": "test"}, headers=owner)
     client.patch(
         f"{graph}/models/Fleet/draft/node-types/"
         + client.get(f"{graph}/models/Fleet", headers=owner).json()["draft_version"]["node_types"][0]["key"],
         json={"properties": [{"name": "tail", "key": True, "required": True}]},
         headers=owner,
     )
-    client.post(f"{graph}/models/Fleet/publish", json={}, headers=owner)
+    client.post(f"{graph}/models/Fleet/publish", json={"note": "test"}, headers=owner)
     no_draft = client.post(f"{graph}/models/Fleet/draft/node-types", json={"name": "Engine"}, headers=owner)
     bad_name = client.post(f"{graph}/models", json={"name": "my own model"}, headers=owner)
     bad_schema = client.post(
@@ -214,7 +214,7 @@ def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_war
     client.post(f"{graph}/models/from-starter/airroutes", headers=owner)
 
     check = client.get(f"{graph}/models/AirRoutes/draft/check", headers=owner).json()
-    refused = client.post(f"{graph}/models/AirRoutes/publish", json={}, headers=owner)
+    refused = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "test"}, headers=owner)
     still = client.get(f"{graph}/models/AirRoutes", headers=owner).json()
 
     planned = {(i["label"], tuple(i["keys"]), i["kind"]) for i in check["indexes"]["create"]}
@@ -235,7 +235,7 @@ def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_war
 
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
-    published = client.post(f"{graph}/models/AirRoutes/publish", json={}, headers=owner)
+    published = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "test"}, headers=owner)
     client.post(f"{graph}/models/AirRoutes/draft", headers=owner)
     after = client.get(f"{graph}/models/AirRoutes/draft/check", headers=owner).json()
 
@@ -251,7 +251,7 @@ def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back
     client.post(f"{graph}/models/from-starter/airroutes", headers=owner)
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
-        assert client.post(f"{model}/publish", json={}, headers=owner).status_code == 200
+        assert client.post(f"{model}/publish", json={"note": "test"}, headers=owner).status_code == 200
         code = driver.execute_query(
             "SHOW CONSTRAINTS YIELD name, labelsOrTypes, properties "
             "WHERE labelsOrTypes = ['airport'] AND properties = ['code'] RETURN name"
@@ -299,7 +299,7 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
         drafted = client.post(
             f"{graph}/models/draft-from-data", json={"name": "Ports", "labels": ["Port", "Country"]}, headers=owner
         ).json()
-        published = client.post(f"{graph}/models/Ports/publish", json={}, headers=owner)
+        published = client.post(f"{graph}/models/Ports/publish", json={"note": "test"}, headers=owner)
         driver.execute_query("MATCH (p:Port {code: 'DXB'}) SET p.runways = 'two'")
     findings = client.get(f"{graph}/database", headers=owner).json()["findings"]
 
@@ -328,7 +328,7 @@ def _ports_and_hubs(client: TestClient, owner: dict[str, str]) -> str:
         )
     for name, label in (("Ports", "Port"), ("Hubs", "Hub")):
         client.post(f"{graph}/models/draft-from-data", json={"name": name, "labels": [label]}, headers=owner)
-        assert client.post(f"{graph}/models/{name}/publish", json={}, headers=owner).status_code == 200
+        assert client.post(f"{graph}/models/{name}/publish", json={"note": "test"}, headers=owner).status_code == 200
     return graph
 
 
@@ -360,7 +360,7 @@ def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_r
     hub_key = hubs["draft_version"]["node_types"][0]["key"]
     client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=owner)
     warned = client.get(f"{graph}/models/Hubs/draft/check", headers=owner).json()["prechecks"]
-    client.post(f"{graph}/models/Hubs/publish", json={}, headers=owner)
+    client.post(f"{graph}/models/Hubs/publish", json={"note": "test"}, headers=owner)
     after = client.get(f"{graph}/stitches", headers=owner).json()
 
     assert check == {"matched": 1, "from_sampled": 2, "to_sampled": 2, "holds": None}

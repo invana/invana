@@ -35,6 +35,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
+from invana.backend.access.record.recorder import AccessAction, AccessContext, add_governance_event
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.graph.base import EdgeRow, NodeUpdate
@@ -510,3 +511,17 @@ async def _settle(
                 load.state = LoadState.UNDONE
         add_step(undo, "counted", f"{counts.edges_removed} edges removed with them, {counts.kept} values kept")
         undo.finished_at = utcnow()
+        add_governance_event(
+            session,
+            AccessAction.LOAD_UNDONE,
+            AccessContext(method="TASK", path=f"/api/loads/{undo.id}", request_id=f"load-{undo.id}"),
+            graph_id=undo.graph_id,
+            user_id=undo.created_by,
+            detail={
+                "load": str(load_id),
+                "undo": str(undo.id),
+                "state": undo.state.value,
+                "removed": undo.removed,
+                "restored": undo.restored,
+            },
+        )

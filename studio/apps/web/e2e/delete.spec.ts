@@ -64,6 +64,7 @@ test("a model blocked by a World is let go and then deleted, and the World stays
 	await expect(page).toHaveURL(new RegExp(`/models/${MODEL}`));
 	await page.getByRole("button", { name: /^Review and publish/ }).click();
 	const publish = page.getByRole("dialog");
+	await publish.getByLabel(/Why this version/).fill("e2e: first version");
 	await publish.getByRole("button", { name: /^Publish v1/ }).click();
 	await expect(publish).toHaveCount(0);
 	const modelUrl = page.url();

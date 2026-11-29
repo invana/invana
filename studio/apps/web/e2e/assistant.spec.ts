@@ -101,7 +101,7 @@ test.beforeAll(async () => {
 			},
 		}),
 	);
-	await ok(api.post(`${model}/publish`, { data: {} }));
+	await ok(api.post(`${model}/publish`, { data: { note: "e2e" } }));
 });
 
 test.afterAll(async () => {
@@ -111,7 +111,11 @@ test.afterAll(async () => {
 	const draft = await ok(api.get(model));
 	for (const t of draft.draft_version.node_types)
 		await ok(api.delete(`${model}/draft/node-types/${t.key}`));
-	await ok(api.post(`${model}/publish`, { data: { drop_undeclared: true } }));
+	await ok(
+		api.post(`${model}/publish`, {
+			data: { note: "e2e", drop_undeclared: true },
+		}),
+	);
 	cypher(`MATCH (n:${LABEL}) DETACH DELETE n`);
 	await ok(api.delete(`/api/graphs/${GRAPH}`));
 	await ok(api.delete(`/api/connections/${connectionId}`));

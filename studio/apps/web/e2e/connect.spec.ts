@@ -43,7 +43,7 @@ async function publish(model: string, types: [string, string][]) {
 				},
 			}),
 		);
-	await ok(api.post(`${at}/${model}/publish`, { data: {} }));
+	await ok(api.post(`${at}/${model}/publish`, { data: { note: "e2e" } }));
 }
 
 /** Where a type is drawn, in page coordinates. */

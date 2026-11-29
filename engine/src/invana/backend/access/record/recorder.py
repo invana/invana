@@ -6,6 +6,11 @@ as ``access_record_failed`` instead)::
 
     await recorder.record(AccessAction.SIGN_IN, context, status=200, user_id=user.id, username=user.username)
 
+A governance event (a model published, a draft discarded, a load settled …) is written with its change, in the
+change's own transaction, and names its Graph; no event, no change. It is never pruned::
+
+    await recorder.record_in(session, AccessAction.MODEL_PUBLISHED, context, graph_id=g.id, user_id=..., detail={...})
+
 A ``tool_called`` event carries the connection, tool, World, duration and
 outcome of the call, and adds to its day's ``usage_daily`` row in the same
 transaction, so a connection's use is read from a few rows instead of every
@@ -72,6 +77,17 @@ class AccessAction(StrEnum):
     STORAGE_CHANGED = "storage_changed"
     PROPOSAL_ACCEPTED = "proposal_accepted"
     PROPOSAL_REJECTED = "proposal_rejected"
+    MODEL_CREATED = "model_created"
+    MODEL_DELETED = "model_deleted"
+    DRAFT_STARTED = "draft_started"
+    DRAFT_DISCARDED = "draft_discarded"
+    MODEL_PUBLISHED = "model_published"
+    STITCH_DECLARED = "stitch_declared"
+    STITCH_CHANGED = "stitch_changed"
+    STITCH_REMOVED = "stitch_removed"
+    LOAD_SETTLED = "load_settled"
+    LOAD_UNDONE = "load_undone"
+    GRAPH_DELETED = "graph_deleted"
 
 
 class Outcome(StrEnum):
@@ -82,6 +98,28 @@ class Outcome(StrEnum):
 
 
 DENIED_ACTIONS = frozenset({AccessAction.SIGN_IN_FAILED, AccessAction.REFRESH_REUSED, AccessAction.ACCESS_DENIED})
+
+GOVERNANCE_ACTIONS = frozenset(
+    {
+        AccessAction.MODEL_CREATED,
+        AccessAction.MODEL_DELETED,
+        AccessAction.DRAFT_STARTED,
+        AccessAction.DRAFT_DISCARDED,
+        AccessAction.MODEL_PUBLISHED,
+        AccessAction.MODEL_REPAIRED,
+        AccessAction.STITCH_DECLARED,
+        AccessAction.STITCH_CHANGED,
+        AccessAction.STITCH_REMOVED,
+        AccessAction.LOAD_SETTLED,
+        AccessAction.LOAD_UNDONE,
+        AccessAction.WORLD_CHANGED,
+        AccessAction.GUARDRAIL_CHANGED,
+        AccessAction.PROPOSAL_ACCEPTED,
+        AccessAction.PROPOSAL_REJECTED,
+        AccessAction.GRAPH_DELETED,
+    }
+)
+"""A Graph's history: written with the change, kept for ever, read by Graph on History."""
 
 DURATION_EDGES_MS = (5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 30_000, 60_000)
 """Upper edges of the duration buckets; one more bucket holds every call past the last."""
@@ -101,6 +139,7 @@ class AccessEvent(HasId, Base):
         Index("ix_access_events_action_occurred_at", "action", "occurred_at"),
         Index("ix_access_events_connection_id_ok_occurred_at", "connection_id", "ok", "occurred_at"),
         Index("ix_access_events_occurred_at", "occurred_at"),
+        Index("ix_access_events_graph_id_id", "graph_id", "id"),
     )
 
     occurred_at: Mapped[datetime] = mapped_column(server_default=func.now())  # set by the database
@@ -126,6 +165,7 @@ class AccessEvent(HasId, Base):
     dataset: Mapped[str | None]  # the dataset a dataset tool read
     llm: Mapped[str | None]  # the LLM an LLM provider's generate called
     world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))
+    graph_id: Mapped[uuid.UUID | None]  # a governance event's Graph; no foreign key, so it outlives the Graph
     duration_ms: Mapped[int | None]  # null for a refusal
     ok: Mapped[bool | None]  # false for a source error or an is_error result; null for a refusal
     tokens_in: Mapped[int | None]  # LLM provider calls only
@@ -325,6 +365,64 @@ class AccessRecorder:
         except Exception:
             log.exception("access_record_failed", action=action.value, request_id=context.request_id)
 
+    async def record_in(
+        self,
+        session: AsyncSession,
+        action: AccessAction,
+        context: AccessContext,
+        *,
+        graph_id: uuid.UUID,
+        user_id: uuid.UUID | None,
+        username: str | None = None,
+        via: str | None = None,
+        detail: dict[str, Any] | None = None,
+        status: int = 200,
+    ) -> None:
+        """Add a governance event to ``session``, the change's own transaction: both commit, or neither."""
+        add_governance_event(
+            session,
+            action,
+            context,
+            graph_id=graph_id,
+            user_id=user_id,
+            username=username,
+            via=via,
+            detail=detail,
+            status=status,
+        )
+
+
+def add_governance_event(
+    session: AsyncSession,
+    action: AccessAction,
+    context: AccessContext,
+    *,
+    graph_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    username: str | None = None,
+    via: str | None = None,
+    detail: dict[str, Any] | None = None,
+    status: int = 200,
+) -> None:
+    """Add a governance event to ``session``; for work with no request, such as a load settling, as well."""
+    session.add(
+        AccessEvent(
+            action=action,
+            outcome=Outcome.ALLOWED,
+            user_id=user_id,
+            username=username,
+            via=via,
+            method=context.method,
+            path=context.path,
+            status=status,
+            ip=context.ip,
+            user_agent=context.user_agent,
+            request_id=context.request_id,
+            detail=detail or {},
+            graph_id=graph_id,
+        )
+    )
+
 
 @dataclass(frozen=True)
 class EventPage:
@@ -396,15 +494,19 @@ EXPIRE_BATCH = 5_000
 async def delete_expired_events(session: AsyncSession, keep_days: int) -> int:
     """Delete access events older than ``keep_days``, a batch at a time, and say how many went.
 
-    ``usage_daily`` is left whole, so no figure changes; ``-1`` keeps every event. Running it twice at
-    once is safe.
+    Governance events are never deleted, and ``usage_daily`` is left whole, so no figure changes; ``-1``
+    keeps every event. Running it twice at once is safe.
     """
     if keep_days < 0:
         return 0
     cutoff = func.now() - func.make_interval(0, 0, 0, keep_days)
     gone = 0
     while True:
-        ids = select(AccessEvent.id).where(AccessEvent.occurred_at < cutoff).limit(EXPIRE_BATCH)
+        ids = (
+            select(AccessEvent.id)
+            .where(AccessEvent.occurred_at < cutoff, AccessEvent.action.not_in(GOVERNANCE_ACTIONS))
+            .limit(EXPIRE_BATCH)
+        )
         result = await session.execute(delete(AccessEvent).where(AccessEvent.id.in_(ids)))
         gone += result.rowcount or 0
         if (result.rowcount or 0) < EXPIRE_BATCH:

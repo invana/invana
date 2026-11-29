@@ -902,6 +902,8 @@ export interface paths {
 		/**
 		 * Delete
 		 * @description Delete a Graph and everything in it; the connection and the database's own data stay.
+		 *
+		 *     Its event, kept for ever, names the Graph and the models it held.
 		 */
 		delete: operations["delete_api_graphs__graph__delete"];
 		options?: never;
@@ -1054,6 +1056,8 @@ export interface paths {
 		/**
 		 * Delete
 		 * @description Delete a model with every version, its stitches and loads; refused while a World sees it.
+		 *
+		 *     Its event keeps what it was: the last active version, else the draft, as LinkML.
 		 */
 		delete: operations["delete_api_graphs__graph__models__model__delete"];
 		options?: never;
@@ -1181,7 +1185,7 @@ export interface paths {
 		post: operations["draft_api_graphs__graph__models__model__draft_post"];
 		/**
 		 * Discard
-		 * @description Discard the draft and everything staged in it.
+		 * @description Discard the draft and everything staged in it; its event keeps the changes, since the draft's rows go.
 		 */
 		delete: operations["discard_api_graphs__graph__models__model__draft_delete"];
 		options?: never;
@@ -1328,7 +1332,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Publish Draft
-		 * @description Publish the draft: create its indexes and constraints, then make it active.
+		 * @description Publish the draft: create its indexes and constraints, then make it active; written to History with its note.
 		 */
 		post: operations["publish_draft_api_graphs__graph__models__model__publish_post"];
 		delete?: never;
@@ -2864,7 +2868,18 @@ export interface components {
 			| "llm_defaults_changed"
 			| "storage_changed"
 			| "proposal_accepted"
-			| "proposal_rejected";
+			| "proposal_rejected"
+			| "model_created"
+			| "model_deleted"
+			| "draft_started"
+			| "draft_discarded"
+			| "model_published"
+			| "stitch_declared"
+			| "stitch_changed"
+			| "stitch_removed"
+			| "load_settled"
+			| "load_undone"
+			| "graph_deleted";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -2910,6 +2925,8 @@ export interface components {
 			tool: string | null;
 			/** World Id */
 			world_id: string | null;
+			/** Graph Id */
+			graph_id: string | null;
 			/** Duration Ms */
 			duration_ms: number | null;
 			/** Ok */
@@ -5951,10 +5968,7 @@ export interface components {
 		 * @description How to publish the draft.
 		 */
 		PublishIn: {
-			/**
-			 * Note
-			 * @default
-			 */
+			/** Note */
 			note: string;
 			/**
 			 * Drop Undeclared
