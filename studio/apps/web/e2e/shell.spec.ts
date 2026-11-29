@@ -46,6 +46,9 @@ test("the status bar and ⌘B", async ({ page }) => {
 	);
 	await expect(status).toContainText(`${info.edge_types} edge type`);
 
+	const { version } = await (await page.request.get(`${ENGINE}/health`)).json();
+	await expect(page.getByTitle(`Engine ${version} · Studio`)).toBeVisible();
+
 	const views = page.getByRole("navigation", { name: /views/i }).first();
 	await expect(page.getByText("Global model").first()).toBeVisible();
 	await page.keyboard.press("ControlOrMeta+b");
