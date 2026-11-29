@@ -10016,6 +10016,204 @@
 				]
 			}
 		},
+		"/api/graphs/{graph}/preview": {
+			"get": {
+				"tags": ["home"],
+				"summary": "Graph Preview",
+				"description": "The facts of one item in the Graph, for search's preview; read from the engine, never the graph database.",
+				"operationId": "graph_preview_api_graphs__graph__preview_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"enum": [
+								"graph",
+								"model",
+								"type",
+								"property",
+								"board",
+								"load",
+								"world",
+								"record",
+								"draft",
+								"view"
+							],
+							"type": "string",
+							"title": "Kind"
+						}
+					},
+					{
+						"name": "section",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Section"
+						}
+					},
+					{
+						"name": "board",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Board"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
+						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Type"
+						}
+					},
+					{
+						"name": "property",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Property"
+						}
+					},
+					{
+						"name": "record",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Record"
+						}
+					},
+					{
+						"name": "load",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Load"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreviewOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/users": {
 			"get": {
 				"tags": ["users"],
@@ -12703,6 +12901,41 @@
 				"required": ["compiled", "plan"],
 				"title": "Explained",
 				"description": "A plan's compiled query and the database's plan for it."
+			},
+			"Fact": {
+				"properties": {
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"value": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Value"
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["label"],
+				"title": "Fact",
+				"description": "One line of the preview: a value, or a time Studio words."
 			},
 			"FieldIn": {
 				"properties": {
@@ -16704,6 +16937,29 @@
 				"required": ["max_tokens", "max_steps", "keep_days"],
 				"title": "PreferencesOut",
 				"description": "A person's preferences."
+			},
+			"PreviewOut": {
+				"properties": {
+					"facts": {
+						"items": {
+							"$ref": "#/components/schemas/Fact"
+						},
+						"type": "array",
+						"title": "Facts"
+					},
+					"lines": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Lines",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["facts"],
+				"title": "PreviewOut",
+				"description": "The facts, then lines read one per line (a draft's changes)."
 			},
 			"ProfileIn": {
 				"properties": {

@@ -67,6 +67,7 @@ import {
 	fromSuggestion,
 	grouped,
 	jumpBackIn,
+	type PreviewInfo,
 	readPrefix,
 	type SearchOut,
 	settingsEntries,
@@ -143,6 +144,24 @@ function useSearch(
 	});
 }
 
+/** The facts of ``entry``, read from the engine while it is highlighted. */
+function usePreview(entry: Entry | undefined) {
+	const preview = entry?.preview;
+	return useQuery({
+		queryKey: ["graphs", preview?.graph, "preview", preview?.query],
+		queryFn: async () => {
+			if (!preview) return null;
+			const { data, error } = await api.GET("/api/graphs/{graph}/preview", {
+				params: { path: { graph: preview.graph }, query: preview.query },
+			});
+			if (error !== undefined) throw error;
+			return data as PreviewInfo;
+		},
+		enabled: preview !== undefined,
+		staleTime: 30_000,
+	});
+}
+
 export function Search() {
 	const [open, setOpen] = useState(false);
 	const [text, setText] = useState("");
@@ -197,6 +216,7 @@ export function Search() {
 						),
 					},
 				].filter((g) => g.entries.length),
+				nothingYet: !data?.recent?.length && !data?.pinned?.length,
 			};
 		}
 		const engine = ENGINE_KINDS.has(filter) || filter === "all";
@@ -369,6 +389,16 @@ export function Search() {
 						) : null
 					}
 				>
+					{recentMode &&
+						"nothingYet" in layout &&
+						layout.nothingYet &&
+						!found.isFetching && (
+							<SearchGroup heading="Recent">
+								<p className="px-4 py-2 text-sm text-muted-foreground">
+									Pages you open show here.
+								</p>
+							</SearchGroup>
+						)}
 					{layout.top && (
 						<SearchGroup heading="Top hit">
 							<Row entry={layout.top} q={q} top onSelect={select} />
@@ -426,6 +456,9 @@ function Preview({
 	onPin: (entry: Entry) => void;
 }) {
 	const item = entry.item;
+	const read = usePreview(entry);
+	const facts = read.data?.facts ?? [];
+	const lines = read.data?.lines ?? [];
 	return (
 		<SearchPreview
 			icon={iconOf(entry)}
@@ -444,10 +477,29 @@ function Preview({
 				</>
 			}
 		>
-			{item?.opened_at && (
+			{(facts.length > 0 || item?.opened_at) && (
 				<PropertyList labelWidth="auto">
-					<PropertyRow label="You opened it">{ago(item.opened_at)}</PropertyRow>
+					{facts.map((f) => (
+						<PropertyRow key={f.label} label={f.label}>
+							{[f.value, f.at ? ago(f.at) : null].filter(Boolean).join(" · ")}
+						</PropertyRow>
+					))}
+					{item?.opened_at && (
+						<PropertyRow label="You opened it">
+							{ago(item.opened_at)}
+						</PropertyRow>
+					)}
 				</PropertyList>
+			)}
+			{lines.length > 0 && (
+				<ul
+					aria-label="Changes"
+					className="flex flex-col gap-1 font-mono text-sm"
+				>
+					{lines.map((line) => (
+						<li key={line}>{line}</li>
+					))}
+				</ul>
 			)}
 		</SearchPreview>
 	);

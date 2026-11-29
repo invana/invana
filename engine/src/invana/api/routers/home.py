@@ -5,7 +5,9 @@ Graph there again; Home is one read of everything the engine composes for it. Bo
 are the caller's own.
 """
 
-from fastapi import APIRouter, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response, status
 from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
@@ -13,6 +15,7 @@ from invana.api.deps import DatabaseDep
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.home.home import HomeOut, home
 from invana.backend.home.places import PlaceIn, PlaceOut, get_place, put_place
+from invana.backend.home.preview import PreviewIn, PreviewOut, preview
 from invana.backend.home.search import SearchKind, SearchOut, pin, search
 from invana.backend.home.setup import SetupOut, me_setup, setup_for
 
@@ -84,3 +87,12 @@ async def me_pin(body: PinIn, principal: CurrentPrincipal, database: DatabaseDep
     async with database.session() as session:
         await pin(session, principal, await get_graph(session, body.graph, principal.user_id), body.item, body.pinned)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/api/graphs/{graph}/preview")
+async def graph_preview(
+    graph: str, item: Annotated[PreviewIn, Query()], principal: CurrentPrincipal, database: DatabaseDep
+) -> PreviewOut:
+    """The facts of one item in the Graph, for search's preview; read from the engine, never the graph database."""
+    async with database.session() as session:
+        return await preview(session, principal, await get_graph(session, graph, principal.user_id), item)

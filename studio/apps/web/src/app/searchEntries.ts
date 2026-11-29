@@ -10,7 +10,7 @@
  *     readPrefix("b: hub");               // {filter: "board", q: "hub"}
  *     jumpBackIn(recent, "/g/airways/model"); // the first four not the page open
  */
-import type { components } from "@invana-studio/api-client";
+import type { components, paths } from "@invana-studio/api-client";
 import { explorePaths } from "../explore/paths";
 import { modelPaths } from "../model/paths";
 import { SETTINGS_SECTIONS } from "../settings/sections";
@@ -20,6 +20,11 @@ export type SearchOut = components["schemas"]["SearchOut"];
 export type SearchItemInfo = components["schemas"]["SearchItem"];
 export type SearchSuggestion = components["schemas"]["SearchSuggestion"];
 export type SearchKind = components["schemas"]["SearchKind"];
+export type PreviewInfo = components["schemas"]["PreviewOut"];
+/** What `GET /api/graphs/{graph}/preview` takes: the item's kind and the refs of its place. */
+export type PreviewQuery = NonNullable<
+	paths["/api/graphs/{graph}/preview"]["get"]["parameters"]["query"]
+>;
 
 /** A filter: one kind, or Studio's own views and Settings. */
 export type Filter =
@@ -72,6 +77,8 @@ export interface Entry {
 	item?: SearchItemInfo;
 	/** The place's section, for its icon. */
 	section?: string;
+	/** Where its preview is read; none for a Settings section. */
+	preview?: { graph: string; query: PreviewQuery };
 }
 
 /** The filter a prefix at the start picks (`b:` Boards), and the text after it; null when there is none. */
@@ -94,7 +101,44 @@ export function fromItem(item: SearchItemInfo): Entry {
 		path: placePath(item.graph, item.place),
 		item,
 		section: item.place?.section,
+		preview: previewOf(item),
 	};
+}
+
+/** The preview an engine item reads: its kind and the refs of its place; none when a ref is missing. */
+export function previewOf(item: SearchItemInfo): Entry["preview"] {
+	const place = item.place;
+	const model = place?.model ?? undefined;
+	const type = place?.type?.key;
+	const query: PreviewQuery | undefined = ((): PreviewQuery | undefined => {
+		switch (item.kind) {
+			case "graph":
+				return { kind: "graph" };
+			case "model":
+				return model ? { kind: "model", model } : undefined;
+			case "type":
+				return model && type ? { kind: "type", model, type } : undefined;
+			case "property": {
+				const property = item.name.split(".").slice(1).join(".");
+				return model && type
+					? { kind: "property", model, type, property }
+					: undefined;
+			}
+			case "record":
+				return model && type
+					? { kind: "record", model, type, record: place?.record ?? undefined }
+					: undefined;
+			case "board":
+				return place?.board ? { kind: "board", board: place.board } : undefined;
+			case "load":
+				return place?.load ? { kind: "load", load: place.load } : undefined;
+			case "world":
+				return { kind: "world", world: place?.world.name ?? "default" };
+			case "view":
+				return { kind: "view", section: place?.section };
+		}
+	})();
+	return query ? { graph: item.graph, query } : undefined;
 }
 
 /** A suggestion as an entry: a draft to publish, or a load that failed. */
@@ -110,6 +154,11 @@ export function fromSuggestion(s: SearchSuggestion): Entry {
 		detail: draft ? `${s.title} · draft` : `${s.graph} › Loads`,
 		path: placePath(s.graph, s.place),
 		section: draft ? "draft" : "load_failed",
+		preview: draft
+			? { graph: s.graph, query: { kind: "draft", model: s.title } }
+			: s.place.load
+				? { graph: s.graph, query: { kind: "load", load: s.place.load } }
+				: undefined,
 	};
 }
 
@@ -133,6 +182,7 @@ export function views(graph: string): Entry[] {
 		detail: graph,
 		path,
 		section,
+		preview: { graph, query: { kind: "view", section } },
 	}));
 }
 

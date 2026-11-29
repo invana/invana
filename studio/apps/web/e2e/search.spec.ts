@@ -47,15 +47,26 @@ test("⌘K returns to the page you were on and opens a model by name", async ({
 	await expect(dialog).toBeVisible();
 	const card = dialog.getByRole("option", { name: /Guardrails/ }).first();
 	await expect(card).toBeVisible();
+	const preview = dialog.locator("aside");
+	await expect(
+		preview.getByRole("term").filter({ hasText: /^Guardrails$/ }),
+	).toBeVisible();
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model/guardrails`));
 
 	await page.keyboard.press("ControlOrMeta+k");
 	await dialog.getByPlaceholder("Search Invana or jump to…").fill(first);
-	await dialog
+	const result = dialog
 		.getByRole("option", { name: new RegExp(`^${first}`) })
-		.first()
-		.click();
+		.first();
+	await result.hover();
+	await expect(
+		preview.getByRole("term").filter({ hasText: /^Active version$/ }),
+	).toBeVisible();
+	await expect(
+		preview.getByRole("term").filter({ hasText: /^Node types$/ }),
+	).toBeVisible();
+	await result.click();
 	await expect(page).toHaveURL(new RegExp(`/models/${first}`));
 });
 

@@ -2769,6 +2769,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/preview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Graph Preview
+		 * @description The facts of one item in the Graph, for search's preview; read from the engine, never the graph database.
+		 */
+		get: operations["graph_preview_api_graphs__graph__preview_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/users": {
 		parameters: {
 			query?: never;
@@ -3909,6 +3929,18 @@ export interface components {
 		Explained: {
 			compiled: components["schemas"]["Compiled"];
 			plan: components["schemas"]["ExplainPlan"];
+		};
+		/**
+		 * Fact
+		 * @description One line of the preview: a value, or a time Studio words.
+		 */
+		Fact: {
+			/** Label */
+			label: string;
+			/** Value */
+			value?: string | null;
+			/** At */
+			at?: string | null;
 		};
 		/**
 		 * FieldIn
@@ -5727,6 +5759,19 @@ export interface components {
 			max_tokens: components["schemas"]["Preference"];
 			max_steps: components["schemas"]["Preference"];
 			keep_days: components["schemas"]["Preference"];
+		};
+		/**
+		 * PreviewOut
+		 * @description The facts, then lines read one per line (a draft's changes).
+		 */
+		PreviewOut: {
+			/** Facts */
+			facts: components["schemas"]["Fact"][];
+			/**
+			 * Lines
+			 * @default []
+			 */
+			lines: string[];
 		};
 		/**
 		 * ProfileIn
@@ -13399,6 +13444,57 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	graph_preview_api_graphs__graph__preview_get: {
+		parameters: {
+			query: {
+				kind:
+					| "graph"
+					| "model"
+					| "type"
+					| "property"
+					| "board"
+					| "load"
+					| "world"
+					| "record"
+					| "draft"
+					| "view";
+				section?: string | null;
+				board?: string | null;
+				model?: string | null;
+				type?: string | null;
+				property?: string | null;
+				record?: string | null;
+				load?: string | null;
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PreviewOut"];
+				};
 			};
 			/** @description Validation Error */
 			422: {

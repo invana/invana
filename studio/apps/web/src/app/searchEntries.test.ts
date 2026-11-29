@@ -3,7 +3,9 @@ import {
 	type Entry,
 	grouped,
 	jumpBackIn,
+	previewOf,
 	readPrefix,
+	type SearchItemInfo,
 	views,
 } from "./searchEntries";
 
@@ -52,5 +54,38 @@ describe("search", () => {
 			["Explore", ["Busiest airports"]],
 			["Views", ["Explore"]],
 		]);
+	});
+
+	it("reads a preview from the item's place, and none when a ref it needs is gone", () => {
+		const property = {
+			item: null,
+			kind: "property",
+			graph: "airways",
+			name: "Airport.iata",
+			detail: "",
+			pinned: false,
+			opened_at: null,
+			place: {
+				area: "model",
+				section: "type",
+				board: null,
+				model: "AirRoutes",
+				type: { key: "k1", name: "Airport" },
+				record: null,
+				load: null,
+				world: { id: null, name: "default" },
+				label: "",
+			},
+		} as SearchItemInfo;
+		expect(previewOf(property)).toEqual({
+			graph: "airways",
+			query: {
+				kind: "property",
+				model: "AirRoutes",
+				type: "k1",
+				property: "iata",
+			},
+		});
+		expect(previewOf({ ...property, kind: "board" })).toBeUndefined();
 	});
 });
