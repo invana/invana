@@ -12,7 +12,7 @@
  */
 import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
-import { Button, Card, EmptyState, StatusDot } from "@invana/ui";
+import { Button, Card, StatusDot } from "@invana/ui";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -25,6 +25,7 @@ import { modelPaths } from "./paths";
 import { useGlobalModel } from "./queries";
 import { StitchCard } from "./StitchCard";
 import { TypeCard } from "./TypeCard";
+import { ModelWays } from "./WaysIn";
 
 /** A board node id, `Model.type`, as its two names. */
 function endOf(id: string): End {
@@ -86,12 +87,8 @@ export function GlobalModelPage() {
 		);
 	if (models.length === 0)
 		return frame(
-			<div className="flex h-full items-center justify-center p-6">
-				<EmptyState
-					title="No models yet"
-					description={`The global model draws every model in this Graph. Start one blank, from a starter, from the data, or from a file: LinkML or an OWL ontology.`}
-					actions={<Button onClick={() => setAdding(true)}>New model</Button>}
-				/>
+			<div className="flex h-full items-center justify-center overflow-auto p-6">
+				<ModelWays graph={graph} />
 			</div>,
 		);
 

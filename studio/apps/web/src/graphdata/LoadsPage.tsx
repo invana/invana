@@ -20,13 +20,14 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { ChevronRight, Download, Pencil, Upload } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ActivityGrid, dayName } from "@/model/ActivityGrid";
 import { modelPaths } from "@/model/paths";
 import { useActivity } from "@/model/queries";
+import { BringInDialog, DATA_FILES } from "@/model/WaysIn";
 import { AddDialog } from "./AddDialog";
 import { when } from "./format";
 import {
@@ -70,12 +71,33 @@ export function LoadStateText({ load }: { load: LoadView }) {
 
 export function LoadsPage() {
 	const { graph = "" } = useParams();
-	const [search] = useSearchParams();
+	const [search, setSearch] = useSearchParams();
 	const model = search.get("model") ?? undefined;
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
-	const [uploading, setUploading] = useState(false);
-	const [adding, setAdding] = useState(false);
+	// `?open=upload` or `?open=add`: Bring in what you have opens Upload or Add by hand here.
+	const opening = search.get("open");
+	const [uploading, setUploadingState] = useState(opening === "upload");
+	const [adding, setAddingState] = useState(opening === "add");
+	const [bringing, setBringing] = useState(false);
+	const closed = (set: (open: boolean) => void) => (open: boolean) => {
+		set(open);
+		if (!open && search.has("open"))
+			setSearch(
+				(now) => {
+					now.delete("open");
+					return now;
+				},
+				{ replace: true },
+			);
+	};
+	const setUploading = closed(setUploadingState);
+	const setAdding = closed(setAddingState);
+	// Bring in what you have may be opened from Loads itself, so the page follows `?open=` while mounted.
+	useEffect(() => {
+		if (opening === "upload") setUploadingState(true);
+		if (opening === "add") setAddingState(true);
+	}, [opening]);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
 	const summary = useLoadsSummary(graph).data;
 	const activity = useActivity(graph, 371, model).data;
@@ -171,13 +193,20 @@ export function LoadsPage() {
 			{loads.data?.loads.length === 0 && (
 				<EmptyState
 					title="No loads yet"
-					description={
-						"Upload a CSV, JSON or JSON Lines file into a type, and it shows here."
-					}
+					description={`Upload a file (${DATA_FILES}) into a published type, load a connection's dataset (a SQL table or view, a file in S3) from the CLI, or type records by hand. Each load shows here and can be undone.`}
 					actions={
-						<Button size="sm" onClick={() => setUploading(true)}>
-							<Upload /> Upload a file
-						</Button>
+						<>
+							<Button size="sm" onClick={() => setUploading(true)}>
+								<Upload /> Upload a file
+							</Button>
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() => setBringing(true)}
+							>
+								Bring in what you have
+							</Button>
+						</>
 					}
 				/>
 			)}
@@ -281,6 +310,7 @@ export function LoadsPage() {
 				<UploadDialog graph={graph} onClose={() => setUploading(false)} />
 			)}
 			{adding && <AddDialog graph={graph} onClose={() => setAdding(false)} />}
+			<BringInDialog graph={graph} open={bringing} onOpenChange={setBringing} />
 		</div>
 	);
 }
