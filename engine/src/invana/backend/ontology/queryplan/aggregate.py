@@ -24,7 +24,7 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.queryplan.compilers import compile_aggregate
 from invana.backend.ontology.queryplan.ir import Aggregate
-from invana.backend.ontology.queryplan.log import RunStatus, record_run
+from invana.backend.ontology.queryplan.log import RunStatus, deprecated_in, record_run
 from invana.backend.ontology.queryplan.run import RUN_QUERY, Compiled, refuse, stop_after
 from invana.backend.ontology.queryplan.validator import Touched, validate_aggregate
 
@@ -44,6 +44,7 @@ class AggregateResult(BaseModel):
     compiled: Compiled
     took_ms: float
     run_id: str
+    deprecated: list[str] = []  # the deprecated types and properties it read
 
 
 def _day(value: Any) -> date | None:
@@ -194,5 +195,10 @@ async def run_aggregate(
     rows, groups = combine(partials, aggregate, found.aggregate)
     run = await record_run(session, graph, aggregate, status=RunStatus.OK, rows=len(rows), took_ms=took, **record)
     return AggregateResult(
-        rows=rows, groups=groups, compiled=Compiled.of(compiled), took_ms=round(took, 2), run_id=str(run.id)
+        rows=rows,
+        groups=groups,
+        compiled=Compiled.of(compiled),
+        took_ms=round(took, 2),
+        run_id=str(run.id),
+        deprecated=await deprecated_in(session, run),
     )

@@ -75,7 +75,7 @@ def test_a_guardrail_on_a_parent_covers_its_subtypes_and_an_abstract_type_takes_
     organization = content.node_types[0]
     model = Model(name="Carriers", graph_id=uuid.uuid4())
 
-    matched = _matches("Carriers.Organization.email", [(model, content)])
+    matched = [(t, p) for t, p, _ in _matches("Carriers.Organization.email", [(model, content)])]
 
     assert matched == [
         ("Carriers.Organization", "email"),

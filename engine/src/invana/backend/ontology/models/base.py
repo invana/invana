@@ -7,25 +7,53 @@ lineage ``key`` that stays the same across versions, so a diff, a stitch or a
 hidden type follows it through renames.
 
 A type's properties are a JSON list of ``Property``; ``Content`` is a version's
-types as plain shapes, which validation, diffs, LinkML and the API all read::
+types as plain shapes, which validation, diffs, LinkML and the API all read. A
+type and a property each carry a ``Status`` (``approved`` by default; a
+``deprecated`` one is warned of, never refused) and ``Tags``, which a ``tag:``
+guardrail targets; a type's tags reach its properties and its subtypes'::
 
     content = Content(node_types=[NodeTypeShape(name="airport", properties=[Property(name="code", key=True)])])
 """
 
 import builtins
+import re
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Enum, ForeignKey, Index, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import JSONB
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from sqlalchemy import Enum, ForeignKey, Index, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps
 
 NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,62}$"  # a model, type or property name
+TAG = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # a tag: pii, financial, reference-data
+MAX_TAGS = 16
+
+
+class Status(StrEnum):
+    """Where a type or property stands: a label for people; ``deprecated`` is warned of, never refused."""
+
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    DEPRECATED = "deprecated"
+
+
+def _tags(tags: list[str]) -> list[str]:
+    """Tags checked, de-duplicated and sorted, so the same tags always diff the same."""
+    bad = [t for t in tags if not TAG.match(t)]
+    if bad:
+        raise ValueError(f"{bad[0]!r} is not a tag: lowercase letters, digits, - and _, starting with a letter.")
+    found = sorted(set(tags))
+    if len(found) > MAX_TAGS:
+        raise ValueError(f"At most {MAX_TAGS} tags.")
+    return found
+
+
+Tags = Annotated[list[str], AfterValidator(_tags)]
 
 
 class VersionState(StrEnum):
@@ -94,6 +122,8 @@ class Property(BaseModel):
     constraint: Constraint | None = None
     description: str = ""
     iri: str | None = None  # the ontology property it was read from
+    status: Status = Status.APPROVED
+    tags: Tags = []
 
     @builtins.property  # the field above is named ``property``
     def db_key(self) -> str:
@@ -119,6 +149,8 @@ class NodeTypeShape(BaseModel):
     extends: uuid.UUID | None = None  # the parent node type's key, in the same version
     abstract: bool = False  # no nodes of its own, only its subtypes'
     geo: Geo | None = None  # the properties that place a node on a map
+    status: Status = Status.APPROVED
+    tags: Tags = []  # reach each of its properties, own and inherited, and its subtypes'
     properties: list[Property] = []
 
     @property
@@ -137,6 +169,8 @@ class EdgeTypeShape(BaseModel):
     target_key: uuid.UUID
     description: str = ""
     iri: str | None = None  # the ontology property it was read from
+    status: Status = Status.APPROVED
+    tags: Tags = []  # reach each of its properties
     properties: list[Property] = []
 
     @property
@@ -204,6 +238,10 @@ class ModelVersion(HasId, HasCreatedAt, Base):
     changes: Mapped[int] = mapped_column(default=0, server_default=text("0"))  # a draft's diff against the active
 
 
+def _status_enum() -> Enum:
+    return Enum(Status, name="ontology_status", values_callable=lambda e: [m.value for m in e])
+
+
 class NodeType(HasId, Base):
     """A node type in one version."""
 
@@ -221,6 +259,8 @@ class NodeType(HasId, Base):
     extends: Mapped[uuid.UUID | None]  # the parent node type's key in the same version
     abstract: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     geo: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {lat, lon}: property names
+    status: Mapped[Status] = mapped_column(_status_enum(), default=Status.APPROVED, server_default="approved")
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> NodeTypeShape:
@@ -234,6 +274,8 @@ class NodeType(HasId, Base):
             extends=self.extends,
             abstract=self.abstract,
             geo=Geo.model_validate(self.geo) if self.geo else None,
+            status=self.status,
+            tags=self.tags,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 
@@ -254,6 +296,8 @@ class EdgeType(HasId, Base):
     target_key: Mapped[uuid.UUID]
     description: Mapped[str] = mapped_column(default="")
     iri: Mapped[str | None]  # the ontology property an import read it from
+    status: Mapped[Status] = mapped_column(_status_enum(), default=Status.APPROVED, server_default="approved")
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
     properties: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
 
     def shape(self) -> EdgeTypeShape:
@@ -266,6 +310,8 @@ class EdgeType(HasId, Base):
             target_key=self.target_key,
             description=self.description,
             iri=self.iri,
+            status=self.status,
+            tags=self.tags,
             properties=[Property.model_validate(p) for p in self.properties],
         )
 

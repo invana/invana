@@ -13,6 +13,7 @@ in ``world_snapshots`` while a run names it, so what answered a run can be told 
 change::
 
     detail = await read_run(session, graph, run.id)     # the run, its versions, and the scope it ran under
+    marks = await deprecated_in(session, run)            # the deprecated types and properties it read, never stored
 """
 
 import hashlib
@@ -35,7 +36,8 @@ from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.actors import Caller, CallerKind
-from invana.backend.ontology.models.base import Model, ModelVersion
+from invana.backend.ontology.models.base import Model, ModelVersion, Status
+from invana.backend.ontology.models.store import version_view
 from invana.backend.ontology.queryplan.ir import Aggregate, QueryPlan
 from invana.backend.ontology.queryplan.validator import Touched
 from invana.backend.ontology.scope.scope import Snapshot
@@ -139,6 +141,7 @@ class RunDetail(BaseModel):
     shape: dict[str, Any]  # the plan, every filter value a "?"
     versions: list[RunVersion]
     scope: dict[str, Any] | None
+    deprecated: list[str]  # Model.Type and Model.Type.property it read that are deprecated in those versions
 
 
 class ShapeStats(BaseModel):
@@ -281,6 +284,38 @@ async def query_log(
     return QueryLog(runs=[QueryRunOut.model_validate(r, from_attributes=True) for r in runs], shapes=shapes)
 
 
+async def deprecated_in(session: AsyncSession, run: QueryRun) -> list[str]:
+    """The types ``run`` read, and the properties it filtered or aggregated on, that are deprecated in the versions it
+    read, as ``Model.Type`` and ``Model.Type.property``; worked out from the run, since a published version never
+    changes."""
+    if not run.version_ids or not run.type_keys:
+        return []
+    props: dict[uuid.UUID, set[str]] = {}
+    for ref in [*run.filtered, *run.aggregated]:
+        key, _, name = ref.partition(":")
+        props.setdefault(uuid.UUID(key), set()).add(name)
+    read = set(run.type_keys)
+    found: list[str] = []
+    rows = await session.execute(
+        select(Model.name, ModelVersion)
+        .join(ModelVersion, ModelVersion.model_id == Model.id)
+        .where(ModelVersion.id.in_(run.version_ids))
+    )
+    for model_name, version in rows.all():
+        content = await version_view(session, version)
+        for t in [*content.node_types, *content.edge_types]:
+            if t.key not in read:
+                continue
+            if t.status is Status.DEPRECATED:
+                found.append(f"{model_name}.{t.name}")
+            found += [
+                f"{model_name}.{t.name}.{p.name}"
+                for p in t.properties
+                if p.name in props.get(t.key, ()) and p.status is Status.DEPRECATED
+            ]
+    return sorted(found)
+
+
 async def read_run(session: AsyncSession, graph: Graph, run_id: uuid.UUID) -> RunDetail:
     """One run of ``graph`` with its versions and its World's scope; another Graph's run is not found."""
     run = await session.scalar(select(QueryRun).where(QueryRun.id == run_id, QueryRun.graph_id == graph.id))
@@ -302,4 +337,5 @@ async def read_run(session: AsyncSession, graph: Graph, run_id: uuid.UUID) -> Ru
             for m, n, at, by, note in versions
         ],
         scope=scope,
+        deprecated=await deprecated_in(session, run),
     )

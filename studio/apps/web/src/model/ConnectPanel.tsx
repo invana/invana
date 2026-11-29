@@ -86,6 +86,8 @@ function EdgeTypeForm({
 				source: from.type,
 				target: to.type,
 				description: "",
+				status: "approved",
+				tags: [],
 				properties: [],
 			},
 		});

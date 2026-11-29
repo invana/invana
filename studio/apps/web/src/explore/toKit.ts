@@ -84,6 +84,12 @@ const readLine = (r: PanelRead) =>
 		r.status === "ok" ? `${r.took_ms.toLocaleString()} ms` : r.status
 	}`;
 
+/** What a read used that is deprecated, as its footer warns of it: `reads Airport, deprecated`. */
+const deprecatedLine = (r: PanelRead | undefined) =>
+	r?.deprecated?.length
+		? `reads ${r.deprecated.map((d) => d.split(".").slice(1).join(".")).join(", ")}, deprecated`
+		: undefined;
+
 /** A value as a cell or a record row shows it. */
 function shown(value: unknown): string | number {
 	if (value === null || value === undefined) return "";
@@ -328,6 +334,7 @@ function kitPanel(
 		...(sourced
 			? {
 					footer: ctx.reading && r ? "Reading…" : r ? readLine(r) : "Reading…",
+					footerWarning: deprecatedLine(r),
 					reading: !r,
 					...(r?.run_id
 						? {

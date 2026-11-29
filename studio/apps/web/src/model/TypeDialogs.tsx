@@ -138,6 +138,8 @@ export function NodeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 							label: label.trim() || null,
 							description: "",
 							abstract: false,
+							status: "approved",
+							tags: [],
 							properties: [
 								newProperty({ name: "id", key: true, required: true }),
 							],
@@ -209,6 +211,8 @@ export function EdgeTypeDialog({ graph, model, open, onOpenChange }: Props) {
 							source,
 							target,
 							description: "",
+							status: "approved",
+							tags: [],
 							properties: [],
 						},
 					},

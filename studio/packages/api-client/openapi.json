@@ -6194,6 +6194,56 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/tags": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Tags",
+				"description": "Each tag in the active versions, with the number of properties it reaches.",
+				"operationId": "tags_api_graphs__graph__tags_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/TagUse"
+									},
+									"title": "Response Tags Api Graphs  Graph  Tags Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/guardrails/{rail_id}": {
 			"patch": {
 				"tags": ["ontology"],
@@ -13573,6 +13623,18 @@
 						],
 						"title": "Iri"
 					},
+					"status": {
+						"$ref": "#/components/schemas/Status",
+						"default": "approved"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tags",
+						"default": []
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -13635,6 +13697,16 @@
 						],
 						"title": "Iri"
 					},
+					"status": {
+						"$ref": "#/components/schemas/Status"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tags"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -13654,6 +13726,8 @@
 					"target_key",
 					"description",
 					"iri",
+					"status",
+					"tags",
 					"properties"
 				],
 				"title": "EdgeTypeOut",
@@ -13727,6 +13801,30 @@
 							}
 						],
 						"title": "Iri"
+					},
+					"status": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Status"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"tags": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tags"
 					},
 					"properties": {
 						"anyOf": [
@@ -15809,6 +15907,13 @@
 						],
 						"title": "Error"
 					},
+					"warnings": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Warnings"
+					},
 					"by": {
 						"anyOf": [
 							{
@@ -15899,6 +16004,7 @@
 					"undo_of",
 					"note",
 					"error",
+					"warnings",
 					"by",
 					"written",
 					"changes",
@@ -16077,6 +16183,22 @@
 				"required": ["mapping"],
 				"title": "MappingIn",
 				"description": "A draft's new mapping."
+			},
+			"Match": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"reason": {
+						"type": "string",
+						"title": "Reason"
+					}
+				},
+				"type": "object",
+				"required": ["property", "reason"],
+				"title": "Match",
+				"description": "A property a target matches, and why."
 			},
 			"Measure": {
 				"properties": {
@@ -16850,6 +16972,18 @@
 							}
 						]
 					},
+					"status": {
+						"$ref": "#/components/schemas/Status",
+						"default": "approved"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tags",
+						"default": []
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -16940,6 +17074,16 @@
 							}
 						]
 					},
+					"status": {
+						"$ref": "#/components/schemas/Status"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tags"
+					},
 					"properties": {
 						"items": {
 							"$ref": "#/components/schemas/Property"
@@ -16967,6 +17111,8 @@
 					"geo",
 					"geo_from",
 					"geo_suggested",
+					"status",
+					"tags",
 					"properties",
 					"inherited"
 				],
@@ -17051,6 +17197,30 @@
 								"type": "null"
 							}
 						]
+					},
+					"status": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Status"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"tags": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tags"
 					},
 					"properties": {
 						"anyOf": [
@@ -17248,6 +17418,14 @@
 							}
 						],
 						"title": "Run Id"
+					},
+					"deprecated": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Deprecated",
+						"default": []
 					},
 					"nodes": {
 						"items": {
@@ -17887,6 +18065,14 @@
 					"run_id": {
 						"type": "string",
 						"title": "Run Id"
+					},
+					"deprecated": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Deprecated",
+						"default": []
 					}
 				},
 				"type": "object",
@@ -18235,6 +18421,18 @@
 							}
 						],
 						"title": "Iri"
+					},
+					"status": {
+						"$ref": "#/components/schemas/Status",
+						"default": "approved"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tags",
+						"default": []
 					}
 				},
 				"additionalProperties": false,
@@ -19192,10 +19390,17 @@
 							}
 						],
 						"title": "Scope"
+					},
+					"deprecated": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Deprecated"
 					}
 				},
 				"type": "object",
-				"required": ["run", "shape", "versions", "scope"],
+				"required": ["run", "shape", "versions", "scope", "deprecated"],
 				"title": "RunDetail",
 				"description": "One run with the versions it read and the World's scope it ran under; null scope for a run outside a World\nor one recorded before scopes were kept."
 			},
@@ -20379,6 +20584,12 @@
 				"title": "Stats",
 				"description": "What a source holds, and when it was read."
 			},
+			"Status": {
+				"type": "string",
+				"enum": ["proposed", "approved", "deprecated"],
+				"title": "Status",
+				"description": "Where a type or property stands: a label for people; ``deprecated`` is warned of, never refused."
+			},
 			"StepOut": {
 				"properties": {
 					"n": {
@@ -21138,6 +21349,22 @@
 				"title": "Syntax",
 				"description": "How RDF is written."
 			},
+			"TagUse": {
+				"properties": {
+					"tag": {
+						"type": "string",
+						"title": "Tag"
+					},
+					"properties": {
+						"type": "integer",
+						"title": "Properties"
+					}
+				},
+				"type": "object",
+				"required": ["tag", "properties"],
+				"title": "TagUse",
+				"description": "A tag carried in the active versions, and how many properties it reaches."
+			},
 			"TargetMatches": {
 				"properties": {
 					"target": {
@@ -21146,7 +21373,7 @@
 					},
 					"matches": {
 						"items": {
-							"type": "string"
+							"$ref": "#/components/schemas/Match"
 						},
 						"type": "array",
 						"title": "Matches"

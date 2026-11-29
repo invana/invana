@@ -78,6 +78,11 @@ def ancestors(content: Content, shape: NodeTypeShape) -> list[NodeTypeShape]:
     return found
 
 
+def tags_of(content: Content, shape: NodeTypeShape) -> set[str]:
+    """``shape``'s tags and its ancestors': a parent's tag reaches its subtypes; from ``extends`` alone."""
+    return {tag for t in (shape, *ancestors(content, shape)) for tag in t.tags}
+
+
 def geo_of(content: Content, shape: NodeTypeShape) -> Geo | None:
     """``shape``'s own ``geo``, else its nearest ancestor's; from ``extends`` alone, so a flat view gives the same."""
     return next((t.geo for t in (shape, *ancestors(content, shape)) if t.geo is not None), None)

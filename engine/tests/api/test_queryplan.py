@@ -190,7 +190,7 @@ def test_a_hidden_type_a_guarded_filter_and_an_injection_are_refused_or_kept_lit
         assert [r["status"] for r in log["runs"]] == ["ok", "refused", "ok", "refused"]
         assert "JFK" not in str(log) and "1=1" not in str(log)
         assert sum(s["runs"] for s in log["shapes"]) == 4
-        assert (would[0]["matches"], would[0]["problem"]) == (["Ports.Port.code"], None)
+        assert (would[0]["matches"], would[0]["problem"]) == ([{"property": "Ports.Port.code", "reason": ""}], None)
         assert would[1]["matches"] == [] and "matches no property" in would[1]["problem"]
         assert "is not Model.Type.property" in would[2]["problem"]
 

@@ -10,6 +10,7 @@ ontology                                 draft
 a property whose range is a datatype     a property on its domain types
 a property whose range is a class        an edge type per domain and range pair
 ``owl:hasKey``                           ``key`` on its first property
+``owl:deprecated true``                  ``status`` ``deprecated`` on what it marks
 restrictions, equivalence, individuals   skipped, and listed
 =======================================  ================================================
 
@@ -18,8 +19,9 @@ class ranges of their own properties one level deep, so their edge types have
 both ends. No pick reads every class (up to ``MAX_TYPES``); an empty pick reads
 none and only lists them in the report, for a picker. Everything is read in IRI
 order: the same file and the same pick make the same draft. Writing gives an
-``owl:Ontology`` of classes, datatype and object properties, ``rdfs:subClassOf``
-and ``owl:hasKey``::
+``owl:Ontology`` of classes, datatype and object properties, ``rdfs:subClassOf``,
+``owl:hasKey`` and ``owl:deprecated`` (a property shared by several types only when
+all are deprecated); tags are not written, and the header comment names them::
 
     draft, report = from_owl(read_rdf(text), types=["Airline"])
     graph = to_owl("Aviation", "Airlines from schema.org", content)
@@ -36,7 +38,7 @@ from rdflib.term import Node
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.ontology.exchange.rdf import identifier, is_iri, local_name
 from invana.backend.ontology.exchange.report import ImportReport
-from invana.backend.ontology.models.base import Content, Property, Range
+from invana.backend.ontology.models.base import Content, Property, Range, Status
 from invana.backend.ontology.models.store import EdgeTypeIn, ModelDraft, NodeTypeIn
 
 #: The most classes an import takes without a pick.
@@ -226,6 +228,13 @@ def _names(classes: list[Node], report: ImportReport) -> dict[Node, str]:
     return names
 
 
+def _status(graph: Graph, subject: Node) -> Status:
+    """``deprecated`` when ``subject`` is marked ``owl:deprecated true``; else ``approved``."""
+    value = graph.value(subject, OWL.deprecated)
+    deprecated = value is not None and str(value).strip().lower() in ("true", "1")
+    return Status.DEPRECATED if deprecated else Status.APPROVED
+
+
 def _datatype_property(onto: _Ontology, prop: Node, ranges: list[Node], report: ImportReport, where: str) -> Property:
     mapped = {onto.range_of(r) for r in ranges} if ranges else {Range.STRING}
     if None in mapped or len(mapped) > 1:
@@ -239,6 +248,7 @@ def _datatype_property(onto: _Ontology, prop: Node, ranges: list[Node], report: 
         range=range_,
         description=_text(onto.graph, prop, RDFS.comment),
         iri=str(prop),
+        status=_status(onto.graph, prop),
     )
 
 
@@ -321,6 +331,7 @@ def from_owl(graph: Graph, types: list[str] | None = None) -> tuple[ModelDraft, 
                 description=_text(graph, c, RDFS.comment),
                 iri=str(c),
                 extends=names[parent] if parent is not None else None,
+                status=_status(graph, c),
                 properties=props,
             )
         )
@@ -349,6 +360,7 @@ def _edge_types(
                     target=names[target],
                     description=_text(onto.graph, prop, RDFS.comment),
                     iri=str(prop),
+                    status=_status(onto.graph, prop),
                 )
             )
     return edges
@@ -400,39 +412,51 @@ def to_owl(name: str, description: str, content: Content) -> Graph:
     return graph
 
 
+def _deprecate(graph: Graph, subject: Node, statuses: list[Status]) -> None:
+    """Mark ``subject`` ``owl:deprecated true`` when every type or property written as it is deprecated."""
+    if statuses and all(s is Status.DEPRECATED for s in statuses):
+        graph.add((subject, OWL.deprecated, Literal(True)))
+
+
 def _datatype_properties(graph: Graph, name: str, content: Content, classes: dict) -> None:
     """Each node type as a class, and its own properties as datatype properties on it."""
-    data: dict[URIRef, tuple[Range, list[Node]]] = {}
+    data: dict[URIRef, tuple[Range, list[Node], list[Status]]] = {}
     for t in content.node_types:
         c = classes[t.key]
         graph.add((c, RDF.type, OWL.Class))
         graph.add((c, RDFS.label, Literal(t.name)))
         if t.description:
             graph.add((c, RDFS.comment, Literal(t.description)))
+        _deprecate(graph, c, [t.status])
         if t.extends in classes:
             graph.add((c, RDFS.subClassOf, classes[t.extends]))
         keys = [property_iri(name, p) for p in t.properties if p.key]
         if keys:
             graph.add((c, OWL.hasKey, Collection(graph, BNode(), keys).uri))
         for p in t.properties:
-            data.setdefault(property_iri(name, p), (p.range, []))[1].append(c)
-    for iri, (range_, domains) in data.items():
+            _, domains, statuses = data.setdefault(property_iri(name, p), (p.range, [], []))
+            domains.append(c)
+            statuses.append(p.status)
+    for iri, (range_, domains, statuses) in data.items():
         graph.add((iri, RDF.type, OWL.DatatypeProperty))
+        _deprecate(graph, iri, statuses)
         _one_or_union(graph, iri, RDFS.domain, domains)
         graph.add((iri, RDFS.range, TO_XSD[range_]))
 
 
 def _object_properties(graph: Graph, ns: Namespace, content: Content, classes: dict) -> None:
     """Each edge type as an object property from its source class to its target class."""
-    objects: dict[URIRef, tuple[list[Node], list[Node]]] = {}
+    objects: dict[URIRef, tuple[list[Node], list[Node], list[Status]]] = {}
     for e in content.edge_types:
         iri = URIRef(e.iri) if e.iri else ns[e.name]
-        domains, ranges = objects.setdefault(iri, ([], []))
+        domains, ranges, statuses = objects.setdefault(iri, ([], [], []))
+        statuses.append(e.status)
         for into, key in ((domains, e.source_key), (ranges, e.target_key)):
             if key in classes and classes[key] not in into:
                 into.append(classes[key])
-    for iri, (domains, ranges) in objects.items():
+    for iri, (domains, ranges, statuses) in objects.items():
         graph.add((iri, RDF.type, OWL.ObjectProperty))
+        _deprecate(graph, iri, statuses)
         if domains:
             _one_or_union(graph, iri, RDFS.domain, domains)
         if ranges:
@@ -444,4 +468,13 @@ def left_behind(content: Content) -> list[str]:
     found = ["the database mapping (labels, keys, relationship types)", "indexes"]
     found += [f"abstract {t.name}" for t in content.node_types if t.abstract]
     found += [f"{e.name}.{p.name}" for e in content.edge_types for p in e.properties]
+    tags = sorted(
+        {
+            g
+            for t in [*content.node_types, *content.edge_types]
+            for g in [*t.tags, *(x for p in t.properties for x in p.tags)]
+        }
+    )
+    if tags:
+        found.append(f"tags ({', '.join(tags)})")
     return found

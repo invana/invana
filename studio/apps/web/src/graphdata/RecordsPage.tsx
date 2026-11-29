@@ -38,6 +38,7 @@ import { hueOf } from "@/model/board";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
+import { DeprecatedNote } from "@/model/standing";
 import { AddDialog } from "./AddDialog";
 import { FixDialog } from "./FixDialog";
 import { shown, when } from "./format";
@@ -316,6 +317,7 @@ export function RecordsPage() {
 					</>
 				}
 			/>
+			{shape.status === "deprecated" && <DeprecatedNote />}
 
 			<div className="flex flex-wrap items-center gap-2">
 				<div className="w-72">

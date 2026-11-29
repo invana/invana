@@ -26,8 +26,8 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import BigInteger, Enum, ForeignKey, Index, func, select, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Text, func, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -141,6 +141,7 @@ class Load(HasId, HasCreatedAt, Base):
     steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # [{step, at, detail}]
     undo_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("loads.id", ondelete="SET NULL"), index=True)
     error: Mapped[str | None]  # why it failed
+    warnings: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # deprecated, written
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]

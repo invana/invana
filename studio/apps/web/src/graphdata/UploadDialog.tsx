@@ -34,6 +34,7 @@ import { useNavigate } from "react-router";
 import { modelPaths } from "@/model/paths";
 import { useModel, useModels } from "@/model/queries";
 import { shown } from "./format";
+import { LoadWarnings } from "./LoadWarnings";
 import {
 	discardLoad,
 	type LoadPreview,
@@ -256,6 +257,7 @@ export function UploadDialog({
 
 						{step === "columns" && load && (
 							<div className="flex flex-col gap-3">
+								<LoadWarnings warnings={load.warnings} />
 								{isEdge && (
 									<>
 										<p className="text-sm">

@@ -116,6 +116,8 @@ def _add_node(sim: _Sim, plan: _Planned, args: NodeTypeIn) -> None:
         extends=parent.key if parent else None,
         abstract=args.abstract,
         geo=args.geo,
+        status=args.status,
+        tags=args.tags,
         properties=args.properties,
     )
     sim.content.node_types.append(shape)
@@ -136,6 +138,8 @@ def _add_edge(sim: _Sim, plan: _Planned, args: EdgeTypeIn) -> None:
         source_key=source.key,
         target_key=target.key,
         description=args.description,
+        status=args.status,
+        tags=args.tags,
         properties=args.properties,
     )
     sim.content.edge_types.append(shape)
@@ -150,7 +154,7 @@ def _patch(sim: _Sim, plan: _Planned, found: Any, args: NodeTypePatch | EdgeType
         ends = {e: _ref(sim, plan, getattr(args, e), NodeTypeShape) for e in ("source", "target") if getattr(args, e)}
     if _rename_clash(sim, plan, found, args.name) or None in ends.values():
         return
-    for name in ("name", "description", "properties"):
+    for name in ("name", "description", "status", "tags", "properties"):
         if getattr(args, name) is not None:
             setattr(found, name, getattr(args, name))
     if isinstance(args, NodeTypePatch) and "geo" in args.model_fields_set:

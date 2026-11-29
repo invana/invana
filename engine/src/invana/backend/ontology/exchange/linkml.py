@@ -5,8 +5,8 @@ type is a class with ``represents_relationship: true`` whose ``subject`` and
 ``object`` slots name its ends. A type's or property's ``iri`` is its
 ``class_uri`` or ``slot_uri``; a parent is ``is_a`` and an abstract type
 ``abstract``. What LinkML has no word for (the label, the
-property key, index) rides in ``annotations`` under ``invana_*``, so an
-export imports back to the same types::
+property key, index, a status other than ``approved``, tags) rides in
+``annotations`` under ``invana_*``, so an export imports back to the same types::
 
     text = to_linkml("AirRoutes", "Airports and routes", content)
     draft = from_linkml(text)          # a ModelDraft, ends by node type name
@@ -18,7 +18,7 @@ import yaml
 from pydantic import ValidationError as PydanticValidationError
 
 from invana.backend.core.errors import ValidationFailed
-from invana.backend.ontology.models.base import Content, Geo, Property, Range
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, Geo, NodeTypeShape, Property, Range, Status
 from invana.backend.ontology.models.store import EdgeTypeIn, ModelDraft, NodeTypeIn, check_model_name
 
 TO_LINKML = {
@@ -45,6 +45,17 @@ def _range(p: Property, enums: dict[str, Any], owner: str) -> tuple[str, dict[st
     return TO_LINKML[p.range], {}
 
 
+def _standing(item: Property | NodeTypeShape | EdgeTypeShape) -> dict[str, Any]:
+    """Status and tags as annotations, only when they are not the default."""
+    found: dict[str, Any] = {"invana_status": item.status.value} if item.status is not Status.APPROVED else {}
+    return found | ({"invana_tags": list(item.tags)} if item.tags else {})
+
+
+def _read_standing(annotations: dict[str, Any]) -> dict[str, Any]:
+    """``invana_status`` and ``invana_tags``, as a type's or property's fields."""
+    return {"status": annotations.get("invana_status", "approved"), "tags": annotations.get("invana_tags") or []}
+
+
 def _invana_annotations(p: Property) -> dict[str, Any]:
     """What LinkML has no word for."""
     found = {
@@ -53,7 +64,7 @@ def _invana_annotations(p: Property) -> dict[str, Any]:
         "invana_index": p.index.value if p.index.value != "none" else None,
         "invana_allowed": list(p.constraint.values) if p.constraint and p.constraint.values else None,
     }
-    return {k: v for k, v in found.items() if v is not None}
+    return {k: v for k, v in found.items() if v is not None} | _standing(p)
 
 
 def _slot(p: Property, enums: dict[str, Any], owner: str) -> dict[str, Any]:
@@ -90,6 +101,7 @@ def to_linkml(name: str, description: str, content: Content) -> str:
         annotations = {"invana_label": t.label} if t.label and t.label != t.name else {}
         if t.geo is not None:
             annotations["invana_geo"] = f"{t.geo.lat},{t.geo.lon}"
+        annotations |= _standing(t)
         if annotations:
             cls["annotations"] = annotations
         cls["attributes"] = {p.name: _slot(p, enums, t.name) for p in t.properties}
@@ -101,8 +113,9 @@ def to_linkml(name: str, description: str, content: Content) -> str:
             cls["class_uri"] = e.iri
         if e.description:
             cls["description"] = e.description
-        if e.type and e.type != e.name:
-            cls["annotations"] = {"invana_type": e.type}
+        edge_annotations = ({"invana_type": e.type} if e.type and e.type != e.name else {}) | _standing(e)
+        if edge_annotations:
+            cls["annotations"] = edge_annotations
         cls["attributes"] = {
             "subject": {"range": source.name if source else None, "required": True},
             "object": {"range": target.name if target else None, "required": True},
@@ -165,6 +178,7 @@ def _property(name: str, slot: dict[str, Any], enums: dict[str, Any]) -> Propert
             "constraint": constraint,
             "description": slot.get("description") or "",
             "iri": slot.get("slot_uri"),
+            **_read_standing(annotations),
         }
     )
 
@@ -206,6 +220,7 @@ def _from_linkml(text: str) -> ModelDraft:
                     target=ends["object"],
                     description=cls.get("description") or "",
                     iri=cls.get("class_uri"),
+                    **_read_standing(annotations),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items() if n not in ENDS],
                 )
             )
@@ -219,6 +234,7 @@ def _from_linkml(text: str) -> ModelDraft:
                     extends=cls.get("is_a"),
                     abstract=bool(cls.get("abstract")),
                     geo=_geo(annotations.get("invana_geo")),
+                    **_read_standing(annotations),
                     properties=[_property(n, s or {}, enums) for n, s in attributes.items()],
                 )
             )

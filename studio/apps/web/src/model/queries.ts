@@ -45,6 +45,8 @@ export function newProperty(
 		index: "none",
 		constraint: null,
 		description: "",
+		status: "approved",
+		tags: [],
 		...partial,
 	};
 }
@@ -931,6 +933,17 @@ export function useWorldEdit(graph: string) {
 }
 
 // ── guardrails ──────────────────────────────────────────────────────────────
+
+export type Status = components["schemas"]["Status"];
+export type TagUse = components["schemas"]["TagUse"];
+
+/** Each tag in the active versions, with how many properties it reaches: the tags a tag field offers. */
+export function useTags(graph: string) {
+	return useQuery({
+		queryKey: [...modelKeys.graph(graph), "tags"],
+		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/tags", path(graph))),
+	});
+}
 
 export type GuardrailInfo = components["schemas"]["GuardrailOut"];
 export type GuardrailInput = components["schemas"]["GuardrailIn"];

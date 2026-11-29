@@ -43,7 +43,7 @@ from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
-from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property
+from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property, Status
 from invana.backend.ontology.models.changes import DraftChangeOut, TypeChangeOut, type_history, version_changes
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective
@@ -97,10 +97,12 @@ from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
     GuardrailOut,
     GuardrailPatch,
+    TagUse,
     TargetMatches,
     create_guardrail,
     delete_guardrail,
     list_guardrails,
+    tags_in_use,
     target_matches,
     update_guardrail,
 )
@@ -165,6 +167,8 @@ class NodeTypeOut(BaseModel):
     geo: Geo | None  # its own, else its nearest ancestor's
     geo_from: str | None  # the ancestor geo is inherited from
     geo_suggested: Geo | None  # a likely pair, when it has no geo
+    status: Status
+    tags: list[str]  # its own; a parent's reach it too
     properties: list[Property]
     inherited: list[InheritedOut]
 
@@ -181,6 +185,8 @@ class EdgeTypeOut(BaseModel):
     target_key: uuid.UUID
     description: str
     iri: str | None  # the ontology property an import read it from
+    status: Status
+    tags: list[str]
     properties: list[Property]
 
 
@@ -338,6 +344,8 @@ def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]
             geo=types[t.key].geo,
             geo_from=types[t.key].geo_from,
             geo_suggested=suggest_geo(types[t.key].properties) if types[t.key].geo is None else None,
+            status=t.status,
+            tags=t.tags,
             properties=t.properties,
             inherited=[InheritedOut(source=i.source, property=i.property) for i in types[t.key].inherited],
         )
@@ -354,6 +362,8 @@ def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]
             target_key=e.target_key,
             description=e.description,
             iri=e.iri,
+            status=e.status,
+            tags=e.tags,
             properties=e.properties,
         )
         for e in content.edge_types
@@ -1409,6 +1419,13 @@ async def guardrail_matches(
     """What a target would match in the active versions, and why it cannot be saved, before it is."""
     async with database.session() as session:
         return await target_matches(session, await get_graph(session, graph, principal.user_id), target.strip())
+
+
+@router.get("/tags")
+async def tags(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[TagUse]:
+    """Each tag in the active versions, with the number of properties it reaches."""
+    async with database.session() as session:
+        return await tags_in_use(session, await get_graph(session, graph, principal.user_id))
 
 
 @router.post("/guardrails", status_code=status.HTTP_201_CREATED)

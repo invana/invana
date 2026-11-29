@@ -181,6 +181,7 @@ async def read_board(
             read_at=utcnow(),
             took_ms=found.took_ms,
             run_id=found.run_id,
+            deprecated=found.deprecated,
             **shown,
         )
     for narrative in narratives:

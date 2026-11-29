@@ -47,6 +47,13 @@ import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import { type Property, useDraft, useDraftCheck, useModel } from "./queries";
+import {
+	DeprecatedNote,
+	StatusBadge,
+	StatusMenu,
+	TagChips,
+	TagsPopover,
+} from "./standing";
 import { TypeHistory } from "./TypeHistory";
 import { InheritedProperties, TypeGeo, TypeKind } from "./TypeKind";
 
@@ -222,6 +229,8 @@ export function TypePage() {
 					lead={
 						<span className="flex flex-wrap items-center gap-2">
 							<Badge variant="outline">node type</Badge>
+							<StatusBadge status={node.status} />
+							<TagChips tags={node.tags} />
 							{node.abstract ? (
 								"abstract"
 							) : (
@@ -254,6 +263,27 @@ export function TypePage() {
 							/>
 							{editable && (
 								<>
+									<StatusMenu
+										status={node.status}
+										onChange={(status) =>
+											draft.mutate({
+												op: "change-node",
+												key: node.key,
+												body: { status },
+											})
+										}
+									/>
+									<TagsPopover
+										graph={graph}
+										tags={node.tags}
+										onChange={(tags) =>
+											draft.mutate({
+												op: "change-node",
+												key: node.key,
+												body: { tags },
+											})
+										}
+									/>
 									<Button
 										variant="ghost"
 										size="sm"
@@ -273,6 +303,7 @@ export function TypePage() {
 						</>
 					}
 				/>
+				{node.status === "deprecated" && <DeprecatedNote />}
 				{node.iri && (
 					<a
 						href={node.iri}
@@ -326,6 +357,8 @@ export function TypePage() {
 										<TableHead>Property in DB</TableHead>
 										<TableHead>Flags</TableHead>
 										<TableHead>Index</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Tags</TableHead>
 										<TableHead>Staged</TableHead>
 										{editable && <TableHead className="w-20" />}
 									</TableRow>
@@ -346,6 +379,12 @@ export function TypePage() {
 													{describe.flags(p)}
 												</TableCell>
 												<TableCell>{describe.index(p)}</TableCell>
+												<TableCell>
+													<StatusBadge status={p.status} always />
+												</TableCell>
+												<TableCell>
+													<TagChips tags={p.tags} />
+												</TableCell>
 												<TableCell
 													className={
 														change ? "text-warning" : "text-muted-foreground"
@@ -397,6 +436,7 @@ export function TypePage() {
 				)}
 			</div>
 			<PropertyDialog
+				graph={graph}
 				owner={node.name}
 				initial={editing ?? null}
 				open={editing !== undefined}

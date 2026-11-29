@@ -2,10 +2,13 @@
 
 A guardrail belongs to the Graph and is in force in every World, the default
 one included. Its target names a property (``Model.Type.property``), a property
-on every type (``*.property``) or every property of a type (``Model.Type``),
-matched by name against the active versions::
+on every type (``*.property``), every property of a type (``Model.Type``), or
+every property a tag reaches (``tag:pii``: tagged itself, or its type or an
+ancestor of its type tagged), matched against the active versions. A tag reaches
+properties only, so ``never_leaves`` on a tag never hides a whole type::
 
-    found = await target_matches(session, graph, "*.email")  # what a target would match, before saving
+    found = await target_matches(session, graph, "tag:pii")  # what a target would match, and why, before saving
+    in_use = await tags_in_use(session, graph)               # each tag and the properties it reaches
     rail = await create_guardrail(session, graph, GuardrailIn(name="pii", rule="never_leaves", target="*.email"))
     rules = await guarded(session, graph)    # Guarded: what the validator and the runner enforce
 """
@@ -24,8 +27,8 @@ from invana.backend.core.db import Base, HasId, HasTimestamps
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import GuardrailInvalid
-from invana.backend.ontology.models.base import Content, Model
-from invana.backend.ontology.models.hierarchy import lineage
+from invana.backend.ontology.models.base import TAG, Content, EdgeTypeShape, Model, NodeTypeShape, Property, Status
+from invana.backend.ontology.models.hierarchy import lineage, tags_of
 from invana.backend.ontology.models.store import actives
 
 
@@ -46,7 +49,7 @@ class Guardrail(HasId, HasTimestamps, Base):
     rule: Mapped[GuardrailRule] = mapped_column(
         Enum(GuardrailRule, name="ontology_guardrail_rule", values_callable=lambda e: [m.value for m in e])
     )
-    target: Mapped[str]  # Model.Type.property, *.property or Model.Type
+    target: Mapped[str]  # Model.Type.property, *.property, Model.Type or tag:<tag>
 
 
 class GuardrailIn(BaseModel):
@@ -76,12 +79,29 @@ class GuardrailOut(BaseModel):
     updated_at: datetime
 
 
+class Match(BaseModel):
+    """A property a target matches, and why."""
+
+    property: str  # Model.Type.property
+    reason: str  # "tagged pii · deprecated"; empty when the name alone matched
+
+
 class TargetMatches(BaseModel):
     """What a guardrail target would match in the active versions, before it is saved."""
 
     target: str
-    matches: list[str]  # Model.Type.property
+    matches: list[Match]
     problem: str | None  # why it cannot be saved; None when it can
+
+
+class TagUse(BaseModel):
+    """A tag carried in the active versions, and how many properties it reaches."""
+
+    tag: str
+    properties: int
+
+
+TAG_TARGET = "tag:"
 
 
 @dataclass
@@ -96,8 +116,32 @@ class Guarded:
         return self.properties.get(type_name, {}).get(prop)
 
 
-def _matches(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str, str]]:
-    """The (``Model.Type``, property) pairs ``target`` names; a type named covers its subtypes."""
+def _type_tags(content: Content, t: NodeTypeShape | EdgeTypeShape) -> set[str]:
+    return tags_of(content, t) if isinstance(t, NodeTypeShape) else set(t.tags)
+
+
+def reach(models: list[tuple[Model, Content]]) -> list[tuple[str, Property, set[str], bool]]:
+    """Every property of the active versions: its ``Model.Type``, the tags that reach it, and whether it or its type
+    is deprecated."""
+    found = []
+    for model, content in models:
+        for t in [*content.node_types, *content.edge_types]:
+            on_type = _type_tags(content, t)
+            for p in t.properties:
+                deprecated = Status.DEPRECATED in (t.status, p.status)
+                found.append((f"{model.name}.{t.name}", p, on_type | set(p.tags), deprecated))
+    return found
+
+
+def _matches(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str, str, str]]:
+    """The (``Model.Type``, property, reason) ``target`` names; a type named covers its subtypes."""
+    if target.startswith(TAG_TARGET):
+        tag = target.removeprefix(TAG_TARGET)
+        return [
+            (name, p.name, " · ".join([f"tagged {tag}"] + (["deprecated"] if deprecated else [])))
+            for name, p, tags, deprecated in reach(models)
+            if tag in tags
+        ]
     parts = target.split(".")
     found = []
     for model, content in models:
@@ -111,7 +155,7 @@ def _matches(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str
                     or (len(parts) == 2 and parts[0] == "*" and parts[1] == p.name)
                     or (len(parts) == 2 and parts[0] == model.name and parts[1] in names)
                 ):
-                    found.append((name, p.name))
+                    found.append((name, p.name, "deprecated" if Status.DEPRECATED in (t.status, p.status) else ""))
     return found
 
 
@@ -127,7 +171,18 @@ def _types_under(target: str, models: list[tuple[Model, Content]]) -> set[str]:
 
 def _whole_type(target: str) -> bool:
     parts = target.split(".")
-    return len(parts) == 2 and parts[0] != "*"
+    return not target.startswith(TAG_TARGET) and len(parts) == 2 and parts[0] != "*"
+
+
+def _malformed(target: str) -> str | None:
+    """Why ``target`` is not a target at all; ``None`` when it is one."""
+    if target.startswith(TAG_TARGET):
+        tag = target.removeprefix(TAG_TARGET)
+        return None if TAG.match(tag) else f"{tag!r} is not a tag: lowercase letters, digits, - and _."
+    parts = target.split(".")
+    if len(parts) not in (2, 3) or not all(parts):
+        return f"{target!r} is not Model.Type.property, *.property, Model.Type or tag:<tag>."
+    return None
 
 
 async def _out(session: AsyncSession, graph: Graph, rail: Guardrail) -> GuardrailOut:
@@ -143,11 +198,10 @@ async def _out(session: AsyncSession, graph: Graph, rail: Guardrail) -> Guardrai
 
 async def target_matches(session: AsyncSession, graph: Graph, target: str) -> TargetMatches:
     """The properties ``target`` names in ``graph``'s active versions, and why it cannot be saved, if it cannot."""
-    if len(target.split(".")) not in (2, 3) or not all(target.split(".")):
-        return TargetMatches(
-            target=target, matches=[], problem=f"{target!r} is not Model.Type.property, *.property or Model.Type."
-        )
-    found = [f"{t}.{p}" for t, p in _matches(target, await actives(session, graph))]
+    malformed = _malformed(target)
+    if malformed:
+        return TargetMatches(target=target, matches=[], problem=malformed)
+    found = [Match(property=f"{t}.{p}", reason=why) for t, p, why in _matches(target, await actives(session, graph))]
     problem = None if found else f"{target} matches no property in {graph.name}'s active versions."
     return TargetMatches(target=target, matches=found, problem=problem)
 
@@ -156,6 +210,15 @@ async def _check(session: AsyncSession, graph: Graph, target: str) -> None:
     checked = await target_matches(session, graph, target)
     if checked.problem:
         raise GuardrailInvalid(checked.problem)
+
+
+async def tags_in_use(session: AsyncSession, graph: Graph) -> list[TagUse]:
+    """Each tag carried in ``graph``'s active versions, by name, with the number of properties it reaches."""
+    counts: dict[str, int] = {}
+    for _, _, tags, _ in reach(await actives(session, graph)):
+        for tag in tags:
+            counts[tag] = counts.get(tag, 0) + 1
+    return [TagUse(tag=t, properties=n) for t, n in sorted(counts.items())]
 
 
 async def list_guardrails(session: AsyncSession, graph: Graph) -> list[GuardrailOut]:
@@ -209,7 +272,7 @@ async def guarded(session: AsyncSession, graph: Graph) -> Guarded:
     for rail in await session.scalars(select(Guardrail).where(Guardrail.graph_id == graph.id)):
         if rail.rule is GuardrailRule.NEVER_LEAVES and _whole_type(rail.target):
             out.types |= _types_under(rail.target, models)
-        for type_name, prop in _matches(rail.target, models):
+        for type_name, prop, _ in _matches(rail.target, models):
             rules = out.properties.setdefault(type_name, {})
             if rules.get(prop) is not GuardrailRule.NEVER_LEAVES:
                 rules[prop] = rail.rule

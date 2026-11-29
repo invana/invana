@@ -1769,6 +1769,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/tags": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Tags
+		 * @description Each tag in the active versions, with the number of properties it reaches.
+		 */
+		get: operations["tags_api_graphs__graph__tags_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/guardrails/{rail_id}": {
 		parameters: {
 			query?: never;
@@ -4143,6 +4163,13 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri?: string | null;
+			/** @default approved */
+			status: components["schemas"]["Status"];
+			/**
+			 * Tags
+			 * @default []
+			 */
+			tags: string[];
 			/**
 			 * Properties
 			 * @default []
@@ -4181,6 +4208,9 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri: string | null;
+			status: components["schemas"]["Status"];
+			/** Tags */
+			tags: string[];
 			/** Properties */
 			properties: components["schemas"]["Property"][];
 		};
@@ -4201,6 +4231,9 @@ export interface components {
 			description?: string | null;
 			/** Iri */
 			iri?: string | null;
+			status?: components["schemas"]["Status"] | null;
+			/** Tags */
+			tags?: string[] | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
 		};
@@ -5224,6 +5257,8 @@ export interface components {
 			note: string | null;
 			/** Error */
 			error: string | null;
+			/** Warnings */
+			warnings: string[];
 			/** By */
 			by: string | null;
 			/** Written */
@@ -5318,6 +5353,16 @@ export interface components {
 		 */
 		MappingIn: {
 			mapping: components["schemas"]["Mapping"];
+		};
+		/**
+		 * Match
+		 * @description A property a target matches, and why.
+		 */
+		Match: {
+			/** Property */
+			property: string;
+			/** Reason */
+			reason: string;
 		};
 		/**
 		 * Measure
@@ -5654,6 +5699,13 @@ export interface components {
 			 */
 			abstract: boolean;
 			geo?: components["schemas"]["Geo"] | null;
+			/** @default approved */
+			status: components["schemas"]["Status"];
+			/**
+			 * Tags
+			 * @default []
+			 */
+			tags: string[];
 			/**
 			 * Properties
 			 * @default []
@@ -5686,6 +5738,9 @@ export interface components {
 			/** Geo From */
 			geo_from: string | null;
 			geo_suggested: components["schemas"]["Geo"] | null;
+			status: components["schemas"]["Status"];
+			/** Tags */
+			tags: string[];
 			/** Properties */
 			properties: components["schemas"]["Property"][];
 			/** Inherited */
@@ -5709,6 +5764,9 @@ export interface components {
 			/** Abstract */
 			abstract?: boolean | null;
 			geo?: components["schemas"]["Geo"] | null;
+			status?: components["schemas"]["Status"] | null;
+			/** Tags */
+			tags?: string[] | null;
 			/** Properties */
 			properties?: components["schemas"]["Property"][] | null;
 		};
@@ -5822,6 +5880,11 @@ export interface components {
 			took_ms: number;
 			/** Run Id */
 			run_id: string | null;
+			/**
+			 * Deprecated
+			 * @default []
+			 */
+			deprecated: string[];
 			/**
 			 * Nodes
 			 * @default []
@@ -6069,6 +6132,11 @@ export interface components {
 			took_ms: number;
 			/** Run Id */
 			run_id: string;
+			/**
+			 * Deprecated
+			 * @default []
+			 */
+			deprecated: string[];
 		};
 		/**
 		 * PlanSource
@@ -6242,6 +6310,13 @@ export interface components {
 			description: string;
 			/** Iri */
 			iri?: string | null;
+			/** @default approved */
+			status: components["schemas"]["Status"];
+			/**
+			 * Tags
+			 * @default []
+			 */
+			tags: string[];
 		};
 		/**
 		 * PropertyUsage
@@ -6708,6 +6783,8 @@ export interface components {
 			scope: {
 				[key: string]: unknown;
 			} | null;
+			/** Deprecated */
+			deprecated: string[];
 		};
 		/**
 		 * RunReport
@@ -7244,6 +7321,12 @@ export interface components {
 			read_at?: string;
 		};
 		/**
+		 * Status
+		 * @description Where a type or property stands: a label for people; ``deprecated`` is warned of, never refused.
+		 * @enum {string}
+		 */
+		Status: "proposed" | "approved" | "deprecated";
+		/**
 		 * StepOut
 		 * @description One step, as the person reads it.
 		 */
@@ -7562,6 +7645,16 @@ export interface components {
 		 */
 		Syntax: "turtle" | "json-ld" | "rdf-xml";
 		/**
+		 * TagUse
+		 * @description A tag carried in the active versions, and how many properties it reaches.
+		 */
+		TagUse: {
+			/** Tag */
+			tag: string;
+			/** Properties */
+			properties: number;
+		};
+		/**
 		 * TargetMatches
 		 * @description What a guardrail target would match in the active versions, before it is saved.
 		 */
@@ -7569,7 +7662,7 @@ export interface components {
 			/** Target */
 			target: string;
 			/** Matches */
-			matches: string[];
+			matches: components["schemas"]["Match"][];
 			/** Problem */
 			problem: string | null;
 		};
@@ -11983,6 +12076,37 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TargetMatches"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	tags_api_graphs__graph__tags_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TagUse"][];
 				};
 			};
 			/** @description Validation Error */

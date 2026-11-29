@@ -2,8 +2,8 @@
  * A panel's **Read from**: what answered it, from the run it was recorded as
  * (`GET …/runs/{run_id}`). The model versions it read with who published each
  * and why, the World as it was (the models it saw, what it hid, its window
- * and regions), the guardrails in force, and the query's shape, every filter
- * value a `?`. All of it the engine's; the log never keeps values, so neither
+ * and regions), the guardrails in force, what it read that is deprecated, and
+ * the query's shape, every filter value a `?`. All of it the engine's; the log never keeps values, so neither
  * does this.
  */
 import {
@@ -166,6 +166,18 @@ export function ReadFrom({
 								<span className="text-muted-foreground">None in force.</span>
 							)}
 						</Row>
+						{d.deprecated.length > 0 && (
+							<Row label="Deprecated">
+								{d.deprecated.map((name) => (
+									<span key={name} className="flex items-center gap-1.5">
+										<Badge variant="soft" size="xs" tone="warning">
+											deprecated
+										</Badge>
+										<code className="font-mono text-xs">{name}</code>
+									</span>
+								))}
+							</Row>
+						)}
 						<Row label="Query">
 							<pre className="max-h-48 overflow-auto rounded-control border bg-background px-2.5 py-2 font-mono text-xs">
 								{JSON.stringify(d.shape, null, 2)}

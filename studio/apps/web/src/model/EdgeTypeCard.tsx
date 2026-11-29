@@ -2,7 +2,7 @@
  * The floating card a selected edge type opens on a board: its name, the
  * relationship type in the database, its two ends and its properties. You
  * edit it into the draft (the first save starts one, as a node type's
- * first edit does) or delete it from the draft. A
+ * first edit does), set its status and tags, or delete it from the draft. A
  * property opens in the same modal as a node type's.
  */
 
@@ -22,7 +22,13 @@ import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
 import { PropertyDialog } from "./PropertyDialog";
-import { type ModelInfo, type Property, useDraft } from "./queries";
+import {
+	type ModelInfo,
+	type Property,
+	type Status,
+	useDraft,
+} from "./queries";
+import { StatusBadge, StatusMenu, TagChips, TagsPopover } from "./standing";
 
 export function EdgeTypeCard({
 	graph,
@@ -74,6 +80,8 @@ export function EdgeTypeCard({
 		type?: string;
 		source?: string;
 		target?: string;
+		status?: Status;
+		tags?: string[];
 		properties?: Property[];
 	}) => {
 		if (!model.draft) await draft.mutateAsync({ op: "start" });
@@ -158,6 +166,22 @@ export function EdgeTypeCard({
 							? `In the ${model.name} v${model.draft} draft. Nothing changes until it is published.`
 							: `v${model.active} is active; saving starts a draft.`}
 					</p>
+					<div className="flex flex-wrap items-center gap-1.5">
+						<StatusBadge status={found.status} always />
+						<TagChips tags={found.tags} />
+						<span className="flex-1" />
+						<StatusMenu
+							status={found.status}
+							onChange={(status) =>
+								void change({ status }).catch(() => undefined)
+							}
+						/>
+						<TagsPopover
+							graph={graph}
+							tags={found.tags}
+							onChange={(tags) => void change({ tags }).catch(() => undefined)}
+						/>
+					</div>
 					<FormField.ObjectField
 						control={form.control}
 						name="edge"
@@ -253,6 +277,7 @@ export function EdgeTypeCard({
 				</form>
 			</Form>
 			<PropertyDialog
+				graph={graph}
 				owner={found.name}
 				initial={editing ?? null}
 				open={editing !== undefined}

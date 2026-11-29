@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from invana.backend.ontology.models.base import Content, EdgeTypeShape, NodeTypeShape, Property
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, NodeTypeShape, Property, Status
 from invana.backend.ontology.models.hierarchy import flatten
 
 
@@ -42,7 +42,13 @@ def describe_property(p: Property) -> str:
         parts.append(f"from {p.property}")
     if p.iri:
         parts.append(f"iri {p.iri}")
-    return " · ".join(parts)
+    return " · ".join(parts + _standing(p))
+
+
+def _standing(item: Property | NodeTypeShape | EdgeTypeShape) -> list[str]:
+    """Status and tags as a summary names them, only when they differ from the default."""
+    parts = [item.status.value] if item.status is not Status.APPROVED else []
+    return parts + ([f"tags {', '.join(item.tags)}"] if item.tags else [])
 
 
 def _describe_type(t: NodeTypeShape | EdgeTypeShape, content: Content) -> str:
@@ -51,10 +57,12 @@ def _describe_type(t: NodeTypeShape | EdgeTypeShape, content: Content) -> str:
         head = "abstract" if t.abstract else f"label {t.db_label}"
         if t.geo is not None:
             head += f" · geo {t.geo.lat}, {t.geo.lon}"
-        return f"{head} · extends {parent.name if parent else '?'}" if t.extends else head
+        if t.extends:
+            head += f" · extends {parent.name if parent else '?'}"
+        return " · ".join([head, *_standing(t)])
     source, target = content.node_type(t.source_key), content.node_type(t.target_key)
     ends = f"{source.name if source else '?'} → {target.name if target else '?'}"
-    return f"{ends} · type {t.db_type}"
+    return " · ".join([f"{ends} · type {t.db_type}", *_standing(t)])
 
 
 def _properties(owner: str, key: uuid.UUID, before: list[Property], after: list[Property]) -> list[Change]:

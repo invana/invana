@@ -124,6 +124,7 @@ class PanelRead(BaseModel):
     read_at: datetime  # when the database answered, or refused
     took_ms: float
     run_id: str | None  # the run it was recorded as
+    deprecated: list[str] = []  # the deprecated types and properties it read
     nodes: list[PlanNode] = []
     edges: list[PlanEdge] = []
     rows: list[AggregateRow] = []  # an aggregate's

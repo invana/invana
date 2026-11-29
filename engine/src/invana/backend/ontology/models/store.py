@@ -39,6 +39,8 @@ from invana.backend.ontology.models.base import (
     NodeType,
     NodeTypeShape,
     Property,
+    Status,
+    Tags,
     VersionState,
     dump_properties,
 )
@@ -57,6 +59,8 @@ class NodeTypeIn(BaseModel):
     extends: str | None = None  # the parent node type's name
     abstract: bool = False
     geo: Geo | None = None  # the properties that place a node on a map
+    status: Status = Status.APPROVED
+    tags: Tags = []
     properties: list[Property] = []
 
 
@@ -70,6 +74,8 @@ class NodeTypePatch(BaseModel):
     extends: str | None = None  # the parent's name; null clears it
     abstract: bool | None = None
     geo: Geo | None = None  # null clears it
+    status: Status | None = None
+    tags: Tags | None = None
     properties: list[Property] | None = None
 
 
@@ -82,6 +88,8 @@ class EdgeTypeIn(BaseModel):
     target: str
     description: str = ""
     iri: str | None = None
+    status: Status = Status.APPROVED
+    tags: Tags = []
     properties: list[Property] = []
 
 
@@ -94,6 +102,8 @@ class EdgeTypePatch(BaseModel):
     target: str | None = None
     description: str | None = None
     iri: str | None = None
+    status: Status | None = None
+    tags: Tags | None = None
     properties: list[Property] | None = None
 
 
@@ -342,6 +352,8 @@ def _node_row(version: ModelVersion, shape: NodeTypeShape) -> NodeType:
         extends=shape.extends,
         abstract=shape.abstract,
         geo=_geo(shape.geo),
+        status=shape.status,
+        tags=shape.tags,
         properties=dump_properties(shape.properties),
     )
 
@@ -356,8 +368,17 @@ def _edge_row(version: ModelVersion, shape: EdgeTypeShape) -> EdgeType:
         target_key=shape.target_key,
         description=shape.description,
         iri=shape.iri,
+        status=shape.status,
+        tags=shape.tags,
         properties=dump_properties(shape.properties),
     )
+
+
+def _status_and_tags(row: NodeType | EdgeType, patch: NodeTypePatch | EdgeTypePatch) -> None:
+    if patch.status is not None:
+        row.status = patch.status
+    if patch.tags is not None:
+        row.tags = patch.tags
 
 
 async def _node_type(session: AsyncSession, draft: ModelVersion, key: uuid.UUID) -> NodeType:
@@ -401,6 +422,8 @@ async def _add_node_type(session: AsyncSession, draft: ModelVersion, data: NodeT
         extends=await _node_key(session, draft, data.extends) if data.extends else None,
         abstract=data.abstract,
         geo=data.geo,
+        status=data.status,
+        tags=data.tags,
         properties=data.properties,
     )
     session.add(_node_row(draft, shape))
@@ -436,6 +459,7 @@ async def update_node_type(
         row.abstract = patch.abstract
     if "geo" in patch.model_fields_set:
         row.geo = _geo(patch.geo)
+    _status_and_tags(row, patch)
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has a type named {patch.name!r}.")
@@ -487,6 +511,8 @@ async def _add_edge_type(session: AsyncSession, draft: ModelVersion, data: EdgeT
         target_key=await _node_key(session, draft, data.target),
         description=data.description,
         iri=data.iri,
+        status=data.status,
+        tags=data.tags,
         properties=data.properties,
     )
     session.add(_edge_row(draft, shape))
@@ -519,6 +545,7 @@ async def update_edge_type(
         row.description = patch.description
     if "iri" in patch.model_fields_set:
         row.iri = patch.iri
+    _status_and_tags(row, patch)
     if patch.properties is not None:
         row.properties = dump_properties(patch.properties)
     await _flush(session, f"The draft already has an edge type named {patch.name!r}.")

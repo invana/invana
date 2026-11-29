@@ -7,7 +7,7 @@ import pytest
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.ontology.exchange import Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
-from invana.backend.ontology.models.base import Content, EdgeTypeShape, NodeTypeShape, Property, Range
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, NodeTypeShape, Property, Range, Status
 from invana.backend.ontology.templates.base import load_starter
 
 AVIATION = (Path(__file__).parent / "fixtures" / "aviation.ttl").read_text()
@@ -68,6 +68,23 @@ def test_a_version_written_as_owl_reads_back_and_its_shacl_holds_its_rules() -> 
     }
     assert "sh:minCount 1" in shacl and '"closed"' in shacl
     assert write(Format.OWL, "AirRoutes", "", content, Syntax.JSON_LD).lstrip().startswith("[")
+
+
+def test_status_and_tags_round_trip_through_linkml_and_owl_carries_deprecated() -> None:
+    content = _content("airroutes")
+    airport = content.node_types[0]
+    airport.status, airport.tags = Status.DEPRECATED, ["reference-data"]
+    airport.properties[1].status, airport.properties[1].tags = Status.DEPRECATED, ["pii"]
+
+    linkml, _ = read(Format.LINKML, write(Format.LINKML, "AirRoutes", "", content))
+    owl = write(Format.OWL, "AirRoutes", "", content)
+    back, _ = read(Format.OWL, owl)
+    again = next(t for t in linkml.node_types if t.name == airport.name)
+    from_owl = next(t for t in back.node_types if t.name == airport.name)
+
+    assert (again.status, again.tags) == (Status.DEPRECATED, ["reference-data"])
+    assert (again.properties[1].status, again.properties[1].tags) == (Status.DEPRECATED, ["pii"])
+    assert from_owl.status is Status.DEPRECATED and "tags (pii, reference-data)" in owl
 
 
 @pytest.mark.parametrize(

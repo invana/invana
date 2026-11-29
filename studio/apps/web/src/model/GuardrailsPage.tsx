@@ -3,8 +3,9 @@
  * in force in every World. The table shows each one's target, rule, how many
  * properties it matches in the active versions (one that matches nothing after
  * a rename is flagged) and when it changed. The owner adds and edits one in a
- * modal, which shows what the target matches as it is typed and refuses one
- * that matches nothing; it is deleted from its row.
+ * modal, which shows what the target matches as it is typed, and why (a tag,
+ * a deprecated status), offers the tags in use, and refuses a target that
+ * matches nothing; it is deleted from its row.
  */
 import {
 	type FieldConfig,
@@ -50,6 +51,7 @@ import {
 	useGuardrailEdit,
 	useGuardrailMatches,
 	useGuardrails,
+	useTags,
 } from "./queries";
 
 const RULES: Record<GuardrailInput["rule"], { label: string; says: string }> = {
@@ -114,10 +116,11 @@ export function GuardrailDialog({
 			label: "Target",
 			placeholder: "Fleet.Operator.email",
 			description:
-				"Model.Type.property, *.property on every type, or Model.Type for all of a type.",
+				"Model.Type.property, *.property on every type, Model.Type for all of a type, or tag:pii for every property carrying the tag.",
 			colSpan: 2,
 		},
 	];
+	const tags = useTags(graph);
 	const matches = useGuardrailMatches(graph, target);
 	const found = matches.data;
 	const settled = found?.target === target.trim();
@@ -151,6 +154,27 @@ export function GuardrailDialog({
 								labelPosition="top"
 								columns={2}
 							/>
+							{tags.data && tags.data.length > 0 && (
+								<div className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-sm">
+									<span>Tags in use:</span>
+									{tags.data.map((t) => (
+										<Button
+											key={t.tag}
+											type="button"
+											variant="outline"
+											size="xs"
+											onClick={() =>
+												form.setValue("rail.target", `tag:${t.tag}`)
+											}
+										>
+											{t.tag}
+											<span className="text-muted-foreground">
+												{t.properties}
+											</span>
+										</Button>
+									))}
+								</div>
+							)}
 							{found && settled && (
 								<div
 									role="status"
@@ -163,9 +187,24 @@ export function GuardrailDialog({
 											? "Matches nothing"
 											: `Matches ${found.matches.length} ${found.matches.length === 1 ? "property" : "properties"}`}
 									</span>
-									<span className="text-muted-foreground">
-										{found.problem ?? found.matches.join(", ")}
-									</span>
+									{found.problem ? (
+										<span className="text-muted-foreground">
+											{found.problem}
+										</span>
+									) : (
+										<ul className="flex flex-col gap-0.5">
+											{found.matches.map((m) => (
+												<li key={m.property} className="flex gap-2">
+													<span className="font-mono">{m.property}</span>
+													{m.reason && (
+														<span className="text-muted-foreground">
+															{m.reason}
+														</span>
+													)}
+												</li>
+											))}
+										</ul>
+									)}
 								</div>
 							)}
 							{edit.error && (

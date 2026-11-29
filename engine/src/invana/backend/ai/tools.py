@@ -44,7 +44,7 @@ from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
 from invana.backend.graphdata.records import list_records
 from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property, Status
 from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
@@ -94,7 +94,13 @@ def _property(p: Property) -> dict[str, Any]:
             out[flag] = True
     if p.index.value != "none":
         out["index"] = p.index.value
-    return out
+    return out | _standing(p)
+
+
+def _standing(item: Property | NodeTypeShape | EdgeTypeShape) -> dict[str, Any]:
+    """Status and tags, only when they are not the default."""
+    out: dict[str, Any] = {"status": item.status.value} if item.status is not Status.APPROVED else {}
+    return out | ({"tags": item.tags} if item.tags else {})
 
 
 def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) -> dict[str, Any]:
@@ -109,7 +115,11 @@ def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) 
         out["geo"] = geo.model_dump()
     if inherited:
         out["inherited"] = [_property(i.property) | {"from": i.source} for i in inherited]
-    return out
+    return out | _standing(t)
+
+
+def _mark(t: NodeTypeShape) -> str:
+    return " (deprecated: do not use)" if t.status is Status.DEPRECATED else ""
 
 
 def _types(content: Content, *, properties: bool) -> dict[str, Any]:
@@ -120,11 +130,12 @@ def _types(content: Content, *, properties: bool) -> dict[str, Any]:
         [_node(t, content, resolved[t.key].inherited) for t in shown]
         if properties
         else [  # names only: the overview
-            f"{t.name}({', '.join(p.name for p in resolved[t.key].properties)})" for t in shown
+            f"{t.name}({', '.join(p.name for p in resolved[t.key].properties)}){_mark(t)}" for t in shown
         ]
     )
     edges = [
         {"name": e.name, "type": e.db_type, "from": names.get(e.source_key), "to": names.get(e.target_key)}
+        | _standing(e)
         for e in content.edge_types[:TYPES_SHOWN]
     ]
     out: dict[str, Any] = {"node_types": nodes, "edge_types": edges}

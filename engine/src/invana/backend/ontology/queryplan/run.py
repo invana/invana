@@ -31,7 +31,7 @@ from invana.backend.ontology.errors import QueryTimeout, plan_invalid
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.compilers import compile_match
 from invana.backend.ontology.queryplan.ir import Aggregate, PlanIssue, QueryPlan
-from invana.backend.ontology.queryplan.log import RunStatus, record_run
+from invana.backend.ontology.queryplan.log import RunStatus, deprecated_in, record_run
 from invana.backend.ontology.queryplan.usage import advice_for
 from invana.backend.ontology.queryplan.validator import Resolved, Touched, validate
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
@@ -79,6 +79,7 @@ class PlanResult(BaseModel):
     compiled: Compiled
     took_ms: float
     run_id: str
+    deprecated: list[str] = []  # the deprecated types and properties it read
 
 
 class Explained(BaseModel):
@@ -201,6 +202,7 @@ async def run_plan(
         compiled=Compiled.of(compiled),
         took_ms=round(took, 2),
         run_id=str(run.id),
+        deprecated=await deprecated_in(session, run),
     )
 
 

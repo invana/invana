@@ -40,6 +40,7 @@ import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { shown, when } from "./format";
 import { FROM_A_SOURCE, LoadStateText } from "./LoadsPage";
+import { LoadWarnings } from "./LoadWarnings";
 import {
 	download,
 	type LoadView,
@@ -441,6 +442,7 @@ export function LoadPage() {
 					{load.note}
 				</p>
 			)}
+			<LoadWarnings warnings={load.warnings} />
 			{load.error && (
 				<p role="alert" className="text-destructive">
 					Stopped: {load.error}. What it wrote before is logged, and Undo can

@@ -1,6 +1,7 @@
 /**
  * Add or edit one property of a type in the draft: its range, the key it maps
- * to in the database, its flags, and the index publishing creates. Which
+ * to in the database, its flags, the index publishing creates, its status and
+ * its tags. Which
  * property a World's window or box reads is the World's choice, not the model's.
  */
 import {
@@ -22,6 +23,7 @@ import {
 } from "@invana/ui";
 import { useEffect } from "react";
 import { newProperty, type Property } from "./queries";
+import { TagsField } from "./standing";
 
 const RANGES = [
 	"string",
@@ -35,6 +37,7 @@ const RANGES = [
 	"enum",
 ] as const;
 const INDEXES = ["none", "range", "text", "point"] as const;
+const STATUSES = ["proposed", "approved", "deprecated"] as const;
 const FLAGS = [
 	["key", "Key"],
 	["required", "Required"],
@@ -49,6 +52,8 @@ interface PropertyForm {
 	range: string;
 	index: string;
 	values: string;
+	status: string;
+	tags: string[];
 	key: boolean;
 	required: boolean;
 	unique: boolean;
@@ -61,6 +66,8 @@ const toForm = (p: Property): PropertyForm => ({
 	range: p.range ?? "string",
 	index: p.index ?? "none",
 	values: (p.values ?? []).join(", "),
+	status: p.status ?? "approved",
+	tags: p.tags ?? [],
 	key: Boolean(p.key),
 	required: Boolean(p.required),
 	unique: Boolean(p.unique),
@@ -69,6 +76,7 @@ const toForm = (p: Property): PropertyForm => ({
 const blank = () => toForm(newProperty({ name: "" }));
 
 export function PropertyDialog({
+	graph,
 	owner,
 	initial,
 	open,
@@ -77,6 +85,7 @@ export function PropertyDialog({
 	pending,
 	error,
 }: {
+	graph: string;
 	owner: string;
 	/** The property being edited; `null` adds one. */
 	initial: Property | null;
@@ -112,6 +121,12 @@ export function PropertyDialog({
 			type: "select",
 			label: "Index",
 			options: options(INDEXES),
+		},
+		{
+			name: "status",
+			type: "select",
+			label: "Status",
+			options: options(STATUSES),
 		},
 		...(p.range === "enum"
 			? ([
@@ -149,6 +164,8 @@ export function PropertyDialog({
 			unique: p.unique,
 			multivalued: p.multivalued,
 			values: p.range === "enum" ? enumValues : [],
+			status: p.status as Property["status"],
+			tags: p.tags,
 		});
 	});
 
@@ -175,6 +192,17 @@ export function PropertyDialog({
 								labelPosition="top"
 								columns={2}
 							/>
+							<div className="flex flex-col gap-1.5">
+								<label htmlFor="property-tags" className="font-medium text-sm">
+									Tags
+								</label>
+								<TagsField
+									graph={graph}
+									id="property-tags"
+									value={p.tags}
+									onChange={(tags) => form.setValue("property.tags", tags)}
+								/>
+							</div>
 							{(p.key || p.unique) && (
 								<p className="text-muted-foreground text-xs">
 									A key or unique property gets a uniqueness constraint, which

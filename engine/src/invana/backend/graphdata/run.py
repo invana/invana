@@ -95,7 +95,7 @@ from invana.backend.graphdata.loads import (
 )
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology import conformance
-from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, is_provenance
+from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, Status, is_provenance
 from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 if TYPE_CHECKING:
@@ -184,6 +184,7 @@ class LoadView(BaseModel):
     undo_of: uuid.UUID | None
     note: str | None
     error: str | None
+    warnings: list[str]  # the deprecated type or properties it writes; it runs all the same
     by: str | None  # the username of who made it
     written: int  # records created or updated
     changes: int  # values logged as changed, created records' values among them
@@ -262,6 +263,20 @@ def type_named(content: Content, name: str) -> uuid.UUID:
         if shape.name == name:
             return shape.key
     raise UnknownType(f"The active version has no type named {name!r}.")
+
+
+def deprecation_warnings(content: Content, type_key: uuid.UUID, mapping: Mapping) -> list[str]:
+    """What a load with ``mapping`` writes that is deprecated: its type, and each property it maps; never refused."""
+    shape = next((t for t in [*content.node_types, *content.edge_types] if t.key == type_key), None)
+    if shape is None:
+        return []
+    found = [f"{shape.name} is deprecated."] if shape.status is Status.DEPRECATED else []
+    mapped = {p for p in mapping.columns.values() if p} | set(mapping.points)
+    return found + [
+        f"{shape.name}.{p.name} is deprecated."
+        for p in shape.properties
+        if p.name in mapped and p.status is Status.DEPRECATED
+    ]
 
 
 def into(content: Content, type_key: uuid.UUID) -> Into:
@@ -530,7 +545,8 @@ async def create_load(
         graph_connection = await get_connection(session, graph.connection_id, graph.owner_id)
         if mapping is not None:
             check_mapping(target, mapping, load.columns, protocol_of(graph_connection))
-        load.mapping = (mapping or suggest_mapping(target, load.columns)).model_dump(mode="json")
+        chosen = mapping or suggest_mapping(target, load.columns)
+        load.mapping, load.warnings = chosen.model_dump(mode="json"), deprecation_warnings(content, type_key, chosen)
         add_step(load, "mapped", "as given" if mapping else "suggested by column name")
         await session.flush()
     except BaseException:
@@ -562,13 +578,15 @@ async def map_load(acting: Acting, load: Load, mapping: Mapping) -> Load:
     active = await active_version(session, model)
     if active is None:
         raise NoActiveVersion(f"{model.name} has no active version.")
-    target = into(await version_view(session, active), load.type_key).target
+    content = await version_view(session, active)
+    target = into(content, load.type_key).target
     graph = await session.get(Graph, load.graph_id)
     assert graph is not None
     check_mapping(
         target, mapping, load.columns, protocol_of(await get_connection(session, graph.connection_id, graph.owner_id))
     )
     load.version_id, load.mapping, load.preview = active.id, mapping.model_dump(mode="json"), None
+    load.warnings = deprecation_warnings(content, load.type_key, mapping)
     add_step(load, "mapped", f"v{active.number}")
     await session.flush()
     return load

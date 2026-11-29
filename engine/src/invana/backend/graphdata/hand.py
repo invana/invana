@@ -21,7 +21,7 @@ from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.check import HandRow, check_mapping, typed_rows
 from invana.backend.graphdata.errors import HandNodeOnly, MappingInvalid, NoActiveVersion, TooLarge
 from invana.backend.graphdata.loads import How, Load, TypeKind
-from invana.backend.graphdata.run import Acting, add_step, into, protocol_of, type_named
+from invana.backend.graphdata.run import Acting, add_step, deprecation_warnings, into, protocol_of, type_named
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.store import active_version, get_model, version_view
 
@@ -74,6 +74,7 @@ async def _typed(
         source=f"{'Fixed' if how is How.FIX else 'Added'} by hand · {records}",
         columns=list(mapping.columns),
         mapping=mapping.model_dump(mode="json"),
+        warnings=deprecation_warnings(content, type_key, mapping),
         input={"rows": [row.model_dump(mode="json") for row in rows]},
         note=note.strip() or None if note else None,
         rows=len(rows),
