@@ -104,7 +104,10 @@ export const router = createBrowserRouter([
 									{ index: true, handle: crumb("Explore") },
 									{
 										path: "boards/:board",
-										handle: crumb("Explore", "A board"),
+										// The board's id, shown as its title once Explore has it.
+										handle: {
+											crumb: (p) => ["Explore", p.board ?? ""],
+										} satisfies ShellHandle,
 									},
 								],
 							},

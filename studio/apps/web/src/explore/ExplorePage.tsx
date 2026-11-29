@@ -41,6 +41,7 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
+import { useCrumbName } from "@/app/crumbNames";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
@@ -194,6 +195,7 @@ export function ExplorePage() {
 
 	// A board opened by its address alone reads in its own World.
 	const routedBoard = boards[open.indexOf(routed ?? "")];
+	useCrumbName(routed, routedBoard?.title);
 	useEffect(() => {
 		if (routed && routedBoard && !search.has("world")) {
 			const to = explorePaths.board(

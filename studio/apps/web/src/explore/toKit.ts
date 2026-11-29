@@ -463,7 +463,7 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 	return {
 		title: board.title,
 		header: {
-			crumbs: [board.title],
+			crumbs: [], // the tab names the board; the header does not repeat it
 			chips: [
 				{
 					label: elsewhere

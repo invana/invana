@@ -101,16 +101,9 @@ function viewOf(path: string, graph: string): View {
 	return (rest.split("/")[1] ?? "global") as View;
 }
 
-/** The version state on a model's row: "v1 · v2 draft", amber while a draft is open. */
-function versionMeta(m: Pick<ModelInfo, "active" | "draft">) {
-	const parts = [
-		m.active ? `v${m.active}` : null,
-		m.draft ? `v${m.draft} draft` : null,
-	].filter(Boolean);
-	return {
-		meta: parts.join(" · ") || undefined,
-		metaTone: m.draft ? ("warning" as const) : undefined,
-	};
+/** The active version on a model's row; an open draft is said by the model's own page and the status bar. */
+function versionMeta(m: Pick<ModelInfo, "active">) {
+	return { meta: m.active ? `v${m.active}` : undefined };
 }
 
 /** The Model views column: four groups of views, each counted by the engine. */

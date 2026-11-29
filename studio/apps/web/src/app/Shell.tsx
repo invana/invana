@@ -66,6 +66,7 @@ import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
+import { useCrumbNames } from "./crumbNames";
 import { FullscreenToggle } from "./FullscreenToggle";
 import { GraphSwitcher } from "./GraphSwitcher";
 import { PlaceReporter } from "./placeQueries";
@@ -375,7 +376,10 @@ export function Shell() {
 		.find((m) => handle(m)?.navVertical || handle(m)?.treeView);
 	const useNav = owner && handle(owner)?.navVertical;
 	const useTree = owner && handle(owner)?.treeView;
-	const crumbs = matches.flatMap((m) => handle(m)?.crumb?.(m.params) ?? []);
+	const names = useCrumbNames();
+	const crumbs = matches
+		.flatMap((m) => handle(m)?.crumb?.(m.params) ?? [])
+		.map((c) => names[c] ?? c);
 	const { graph } = useParams();
 	return (
 		<AssistantProvider graph={graph} page={crumbs.join(" › ")}>
