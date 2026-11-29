@@ -41,7 +41,6 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
-import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
@@ -59,7 +58,6 @@ import {
 	type BoardRead,
 	boardKeys,
 	useBoardReads,
-	useBoards,
 	useDeleteBoard,
 	useOpenBoards,
 	useReadPanels,
@@ -138,7 +136,6 @@ export function ExplorePage() {
 		error: worldsError,
 		missing,
 	} = useExploreWorld(graph);
-	const boardList = useBoards(graph, world ?? "");
 	const [open, setOpen] = useState<string[]>([]);
 	const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
 	const [asking, setAsking] = useState<Asking | null>(null);
@@ -442,15 +439,9 @@ export function ExplorePage() {
 			/>
 		);
 
-	const lead = boardList.isSuccess
-		? `${count(boardList.data.length, "board")} in World ${worldLabel(world ?? "default")}`
-		: undefined;
-
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<div className="px-3 pt-2">
-				<PageTitle title="Explore" lead={lead} />
-			</div>
+			<h1 className="sr-only">Explore</h1>
 			{failed && (
 				<p role="alert" className="text-destructive px-3 py-1 text-sm">
 					{problemMessage(failed)}
