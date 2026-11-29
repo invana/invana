@@ -7,7 +7,7 @@ for ever; this module only reads them back, by Graph::
     page.events[0].detail["note"], page.total, page.until      # send ``until`` back for later pages
 
 ``model`` matches the events whose detail names the model (a model made, published, repaired or deleted, a draft
-started or discarded). ``history_csv`` writes every match, not a page.
+started or discarded, a load written or undone). ``history_csv`` writes every match, not a page.
 """
 
 import csv

@@ -649,12 +649,11 @@ export function useModelTreeView(): TreeViewProps {
 			items: history,
 			searchPlaceholder: "Filter by action or model",
 			groupMeta: groupCounts(history, "filter"),
-			// The tree lights one row: the model when one is picked, else the action.
-			activeId: search.get("model")
-				? `model:${search.get("model")}`
-				: search.get("action")
-					? `action:${search.get("action")}`
-					: undefined,
+			// The tree lights each filter picked: the action and the model.
+			activeId: [
+				search.get("action") ? `action:${search.get("action")}` : null,
+				search.get("model") ? `model:${search.get("model")}` : null,
+			].filter((id): id is string => id !== null),
 		};
 	if (view === "database")
 		return {

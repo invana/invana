@@ -25,7 +25,7 @@ type Action = components["schemas"]["AccessAction"];
 type Outcome = components["schemas"]["Outcome"];
 
 /** What an event reads as; `tool_called` is left out, since Tool calls lists those. */
-export const ACTIONS: Partial<Record<Action, string>> = {
+export const ACTIONS: Record<Action, string> = {
 	sign_in: "Signed in",
 	sign_in_failed: "Sign-in failed",
 	sign_out: "Signed out",
@@ -45,6 +45,18 @@ export const ACTIONS: Partial<Record<Action, string>> = {
 	storage_changed: "Storage changed",
 	proposal_accepted: "Proposal step accepted",
 	proposal_rejected: "Proposal step rejected",
+	tool_called: "Tool called",
+	model_created: "Model created",
+	model_deleted: "Model deleted",
+	draft_started: "Draft started",
+	draft_discarded: "Draft discarded",
+	model_published: "Model published",
+	stitch_declared: "Stitch declared",
+	stitch_changed: "Stitch changed",
+	stitch_removed: "Stitch removed",
+	load_settled: "Load written",
+	load_undone: "Load undone",
+	graph_deleted: "Graph deleted",
 };
 
 export const time = new Intl.DateTimeFormat(undefined, {
@@ -89,7 +101,7 @@ const COLUMNS: ColumnDef<Event>[] = [
 	{
 		id: "action",
 		header: "Action",
-		cell: ({ row }) => ACTIONS[row.original.action] ?? row.original.action,
+		cell: ({ row }) => ACTIONS[row.original.action],
 	},
 	{
 		id: "outcome",

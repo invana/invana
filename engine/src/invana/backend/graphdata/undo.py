@@ -45,7 +45,16 @@ from invana.backend.core.config import Settings
 from invana.backend.core.db import utcnow
 from invana.backend.graphdata.errors import AlreadyUndone, NotUndoable
 from invana.backend.graphdata.features import UNDO_LOAD
-from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, LoadState, RecordKind, TypeKind
+from invana.backend.graphdata.loads import (
+    How,
+    Load,
+    LoadChange,
+    LoadRecord,
+    LoadState,
+    RecordKind,
+    TypeKind,
+    model_name,
+)
 from invana.backend.graphdata.run import Acting, Into, add_step, guarded_graph, into, start
 from invana.backend.ontology.models.base import ModelVersion, is_provenance
 from invana.backend.ontology.models.store import version_view
@@ -521,6 +530,7 @@ async def _settle(
             detail={
                 "load": str(load_id),
                 "undo": str(undo.id),
+                "model": await model_name(session, undo),
                 "state": undo.state.value,
                 "removed": undo.removed,
                 "restored": undo.restored,

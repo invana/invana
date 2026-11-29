@@ -238,6 +238,12 @@ async def loads_counts(session: AsyncSession, graph: Graph) -> LoadsCounts:
     return LoadsCounts(total=sum(by_state.values()), by_model=by_model, by_state=by_state)
 
 
+async def model_name(session: AsyncSession, load: Load) -> str | None:
+    """The name of the model ``load`` writes into, as a governance event's detail names it, so History's Model
+    filter keeps the model's loads; ``None`` once the model is gone."""
+    return await session.scalar(select(Model.name).where(Model.id == load.model_id))
+
+
 async def get_load(session: AsyncSession, graph: Graph, load_id: uuid.UUID) -> Load:
     """The load ``load_id`` of ``graph``, or ``NotFound``."""
     load = await session.get(Load, load_id)

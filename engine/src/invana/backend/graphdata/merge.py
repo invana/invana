@@ -43,7 +43,16 @@ from invana.backend.graphdata.errors import (
     NoActiveVersion,
 )
 from invana.backend.graphdata.features import MERGE_RECORDS
-from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, LoadState, RecordKind, TypeKind
+from invana.backend.graphdata.loads import (
+    How,
+    Load,
+    LoadChange,
+    LoadRecord,
+    LoadState,
+    RecordKind,
+    TypeKind,
+    model_name,
+)
 from invana.backend.graphdata.run import (
     Acting,
     Into,
@@ -494,6 +503,7 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: MergeTally, er
             model_id=load.model_id,
             detail={
                 "load": str(load.id),
+                "model": await model_name(session, load),
                 "source": load.source,
                 "state": load.state.value,
                 "merged": load.merged,

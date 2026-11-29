@@ -37,6 +37,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { useCrumbName } from "@/app/crumbNames";
 import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
@@ -143,6 +144,10 @@ export function TypePage() {
 	const [publishing, setPublishing] = useState(false);
 	const [params, setParams] = useSearchParams();
 	const tab = params.get("tab") === "history" ? "history" : "properties";
+	const named = model.data
+		? drawnVersion(model.data)?.node_types.find((t) => t.key === key)?.name
+		: undefined;
+	useCrumbName(key, named);
 
 	if (model.isPending) return <Loading />;
 	if (model.isError)

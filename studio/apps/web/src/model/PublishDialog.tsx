@@ -1,5 +1,6 @@
 /**
- * Publish a draft: each change made to it and who made it, why it cannot be
+ * Publish a draft: what it changes against the active version (an edit made
+ * and undone shows no change), each edit and who made it, why it cannot be
  * published yet if it cannot, what the data holds against its rules (a repeat
  * under a new unique constraint refuses; the rest only warn), and the indexes
  * and constraints publishing creates in the database. The version goes active only when every database
@@ -96,8 +97,39 @@ export function PublishDialog({
 						<div className="flex max-h-[60vh] flex-col gap-5 overflow-auto">
 							<section className="flex flex-col gap-2">
 								<Eyebrow>
-									Changes · {edits.data?.length ?? check.data.staged.length} ·
-									each with who made it
+									What it changes · {check.data.staged.length} · against{" "}
+									{model.active ? `v${model.active}` : "nothing published"}
+								</Eyebrow>
+								<div className="rounded-control border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Change</TableHead>
+												<TableHead>Where</TableHead>
+												<TableHead>Was</TableHead>
+												<TableHead>Becomes</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{check.data.staged.map((c) => (
+												<TableRow key={`${c.kind}:${c.target}:${c.where}`}>
+													<TableCell className="text-muted-foreground">
+														{c.kind}
+													</TableCell>
+													<TableCell className="font-mono">{c.where}</TableCell>
+													<TableCell className="text-muted-foreground">
+														{c.before ?? "—"}
+													</TableCell>
+													<TableCell>{c.after ?? "—"}</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</div>
+							</section>
+							<section className="flex flex-col gap-2">
+								<Eyebrow>
+									Edits · {edits.data?.length ?? 0} · each with who made it
 								</Eyebrow>
 								<div className="rounded-control border">
 									<Table>

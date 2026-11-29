@@ -59,6 +59,7 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     tiles = client.get(f"{GRAPH}/loads/summary", headers=owner).json()
     load_counts = client.get(f"{GRAPH}/loads/counts", headers=owner).json()
     after = client.get(f"{GRAPH}/loads/{load['id']}", headers=owner).json()
+    air_history = client.get(f"{GRAPH}/history", params={"model": "Air"}, headers=owner).json()
 
     assert made.status_code == 201 and load["state"] == "draft" and load["by"] == "grace"
     assert load["columns"] == ["code", "name", "runways", "lat", "lon"] and load["type"] == "Airport"
@@ -84,6 +85,7 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     assert [x["how"] for x in listed.json()["loads"]] == ["undo", "upload"]
     assert load_counts == {"total": 2, "by_model": {"Air": 2}, "by_state": {"written": 1, "undone": 1}}
     assert tiles["loads"] == 1 and tiles["rows_refused"] == 1 and after["state"] == "undone"
+    assert {"load_settled", "load_undone"} <= {e["action"] for e in air_history["events"]}  # the model's loads kept
 
 
 @pytest.mark.usefixtures("bucket", "air")

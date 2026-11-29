@@ -52,7 +52,7 @@ import {
 	PanelLeftOpen,
 	Sun,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
 	Link,
 	Outlet,
@@ -217,16 +217,18 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 				<Breadcrumb className="min-w-0">
 					<BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
 						{shown.map((label, i) => (
-							<BreadcrumbItem key={label} className="gap-1.5 whitespace-nowrap">
+							<Fragment key={label}>
 								<BreadcrumbSeparator />
-								{i === shown.length - 1 ? (
-									<BreadcrumbPage className="font-semibold">
-										{label}
-									</BreadcrumbPage>
-								) : (
-									<span>{label}</span>
-								)}
-							</BreadcrumbItem>
+								<BreadcrumbItem className="whitespace-nowrap">
+									{i === shown.length - 1 ? (
+										<BreadcrumbPage className="font-semibold">
+											{label}
+										</BreadcrumbPage>
+									) : (
+										<span>{label}</span>
+									)}
+								</BreadcrumbItem>
+							</Fragment>
 						))}
 					</BreadcrumbList>
 				</Breadcrumb>

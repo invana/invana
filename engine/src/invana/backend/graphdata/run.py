@@ -92,6 +92,7 @@ from invana.backend.graphdata.loads import (
     LoadState,
     RecordKind,
     TypeKind,
+    model_name,
 )
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology import conformance
@@ -1050,6 +1051,7 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: Tally | None, 
             model_id=load.model_id,
             detail={
                 "load": str(load.id),
+                "model": await model_name(session, load),
                 "source": load.source,
                 "state": load.state.value,
                 "created": load.created,
