@@ -136,6 +136,7 @@ class RunDetail(BaseModel):
     or one recorded before scopes were kept."""
 
     run: QueryRunOut
+    shape: dict[str, Any]  # the plan, every filter value a "?"
     versions: list[RunVersion]
     scope: dict[str, Any] | None
 
@@ -295,6 +296,7 @@ async def read_run(session: AsyncSession, graph: Graph, run_id: uuid.UUID) -> Ru
     scope = await session.scalar(select(WorldSnapshot.scope).where(WorldSnapshot.world_hash == run.world_hash))
     return RunDetail(
         run=QueryRunOut.model_validate(run, from_attributes=True),
+        shape=run.shape,
         versions=[
             RunVersion(model=m, number=n, published_at=at, published_by=by, note=note)
             for m, n, at, by, note in versions

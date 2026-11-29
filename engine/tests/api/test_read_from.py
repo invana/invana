@@ -40,7 +40,7 @@ def test_a_run_names_the_versions_and_guardrails_it_read_after_a_later_publish(
     ]
     assert (detail["scope"]["world"], detail["scope"]["models"]) == ("default", {"Air": 1})
     assert detail["scope"]["guardrails"] == [rail]
-    assert detail["run"]["world_hash"] is not None
+    assert detail["run"]["world_hash"] is not None and detail["shape"]["start"]["type"] == "Air.Airport"
 
 
 @pytest.mark.usefixtures("bucket", "air")

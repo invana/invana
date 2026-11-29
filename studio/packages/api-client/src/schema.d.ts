@@ -6600,6 +6600,10 @@ export interface components {
 		 */
 		RunDetail: {
 			run: components["schemas"]["QueryRunOut"];
+			/** Shape */
+			shape: {
+				[key: string]: unknown;
+			};
 			/** Versions */
 			versions: components["schemas"]["RunVersion"][];
 			/** Scope */

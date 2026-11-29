@@ -61,6 +61,7 @@ export const ACTIONS = {
 	delete: "delete",
 	remove: "remove",
 	story: "story",
+	readFrom: "read-from",
 } as const;
 
 const clock = (iso: string) =>
@@ -328,6 +329,13 @@ function kitPanel(
 			? {
 					footer: ctx.reading && r ? "Reading…" : r ? readLine(r) : "Reading…",
 					reading: !r,
+					...(r?.run_id
+						? {
+								footerActions: [
+									{ id: ACTIONS.readFrom, label: "Read from", icon: "info" },
+								],
+							}
+						: {}),
 				}
 			: {}),
 	};

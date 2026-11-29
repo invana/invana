@@ -29,6 +29,7 @@ export type Story = S["Story"];
 export type StoryRead = S["StoryRead"];
 export type StepRead = S["StepRead"];
 export type RefRead = S["RefRead"];
+export type RunDetail = S["RunDetail"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,
@@ -53,6 +54,21 @@ export const boardKeys = {
 };
 
 const at = (graph: string, board: string) => ({ graph, board });
+
+/** One recorded run: the model versions it read, its World's scope and its shape, for a panel's Read from. */
+export function useRun(graph: string, run: string | null) {
+	return useQuery({
+		queryKey: ["graphs", graph, "runs", run],
+		enabled: !!run,
+		staleTime: Number.POSITIVE_INFINITY,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/runs/{run_id}", {
+					params: { path: { graph, run_id: run ?? "" } },
+				}),
+			),
+	});
+}
 
 /** The caller's boards in `world`, latest first. */
 export function useBoards(graph: string, world: string) {

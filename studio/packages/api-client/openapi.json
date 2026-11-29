@@ -18900,6 +18900,11 @@
 					"run": {
 						"$ref": "#/components/schemas/QueryRunOut"
 					},
+					"shape": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Shape"
+					},
 					"versions": {
 						"items": {
 							"$ref": "#/components/schemas/RunVersion"
@@ -18921,7 +18926,7 @@
 					}
 				},
 				"type": "object",
-				"required": ["run", "versions", "scope"],
+				"required": ["run", "shape", "versions", "scope"],
 				"title": "RunDetail",
 				"description": "One run with the versions it read and the World's scope it ran under; null scope for a run outside a World\nor one recorded before scopes were kept."
 			},

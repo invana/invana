@@ -26,7 +26,7 @@ import { dataVar } from "@invana/styling/color";
 import { Button, ConfirmDelete, EmptyState } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, Info, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import {
 	Fragment,
 	useCallback,
@@ -64,6 +64,7 @@ import {
 	useRemovePanel,
 	useStory,
 } from "./queries";
+import { ReadFrom } from "./ReadFrom";
 import { SelectionChips } from "./SelectionChips";
 import { type StoryFocus, storySteps } from "./storySteps";
 import {
@@ -82,6 +83,7 @@ const ICONS = {
 	delete: Trash2,
 	remove: X,
 	story: BookOpen,
+	info: Info,
 };
 const TICK_MS = 30_000;
 
@@ -175,6 +177,10 @@ export function ExplorePage() {
 		panel: string;
 	} | null>(null);
 	const drop = useDeleteBoard(graph);
+	const [readFrom, setReadFrom] = useState<{
+		run: string;
+		panel: string;
+	} | null>(null);
 
 	// A board gone (deleted elsewhere, or never the caller's) says so while it is the one on screen;
 	// its tab leaves only once the reader has moved off it, never silently under their eyes.
@@ -377,6 +383,18 @@ export function ExplorePage() {
 			return setDeleting(boards[open.indexOf(id)] ?? null);
 		if (action === ACTIONS.remove && ctx?.panelId)
 			return setRemoving({ board: id, panel: ctx.panelId });
+		if (action === ACTIONS.readFrom && ctx?.panelId) {
+			const i = open.indexOf(id);
+			const read = reads[i]?.data?.panels.find((p) => p.panel === ctx.panelId);
+			const panel = boards[i]?.spec.rows
+				.flatMap((r) => r.panels)
+				.find((p) => p.id === ctx.panelId);
+			if (read?.run_id)
+				return setReadFrom({
+					run: read.run_id,
+					panel: panel?.title || panel?.kind || "This panel",
+				});
+		}
 	};
 
 	// One graph per read: a re-read is a new graph, laid out again.
@@ -518,6 +536,14 @@ export function ExplorePage() {
 				}}
 			/>
 
+			{readFrom && (
+				<ReadFrom
+					graph={graph}
+					run={readFrom.run}
+					panel={readFrom.panel}
+					onClose={() => setReadFrom(null)}
+				/>
+			)}
 			<ConfirmDelete
 				light
 				open={removing !== null}
