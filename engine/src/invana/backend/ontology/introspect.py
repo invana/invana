@@ -29,6 +29,7 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.record.recorder import set_drift
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import (
@@ -207,7 +208,8 @@ async def _range_findings(models: list[tuple[Model, Content]], connector: Guarde
 
 @feature(DRIFT)
 async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Finding]:
-    """Every mismatch between the active versions and the database; stores the counts on the Graph and its models."""
+    """Every mismatch between the active versions and the database; stores the counts on the Graph, its models and
+    today's activity."""
     models = [  # an abstract type has no label of its own; its subtypes are checked under theirs
         (m, c.model_copy(update={"node_types": [t for t in c.node_types if not t.abstract]}))
         for m, c in await actives(session, graph)
@@ -219,9 +221,11 @@ async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list
         findings += _index_findings(models, await connector.indexes())
     graph.drift = len(findings)
     graph.drift_checked_at = utcnow()
+    by_model = {}
     for model in await list_models(session, graph):
-        model.drift = sum(1 for f in findings if f.model == model.name)
+        model.drift = by_model[model.id] = sum(1 for f in findings if f.model == model.name)
     await session.flush()
+    await set_drift(session, graph.id, graph.drift, by_model)
     return findings
 
 

@@ -47,6 +47,7 @@ from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, Lo
 from invana.backend.graphdata.run import (
     Acting,
     Into,
+    add_load_day,
     add_step,
     draft_only,
     guarded_graph,
@@ -481,12 +482,14 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: MergeTally, er
             add_step(load, "written", f"{tally.merged} merged, {tally.edges_moved} edges moved")
         add_step(load, "counted", f"{tally.edges_dropped} edges dropped, {tally.values_changed} values changed")
         load.finished_at = utcnow()
-        add_governance_event(
+        await add_load_day(session, load)
+        await add_governance_event(
             session,
             AccessAction.LOAD_SETTLED,
             AccessContext(method="TASK", path=f"/api/loads/{load.id}", request_id=f"load-{load.id}"),
             graph_id=load.graph_id,
             user_id=load.created_by,
+            model_id=load.model_id,
             detail={
                 "load": str(load.id),
                 "source": load.source,

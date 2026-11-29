@@ -511,12 +511,13 @@ async def _settle(
                 load.state = LoadState.UNDONE
         add_step(undo, "counted", f"{counts.edges_removed} edges removed with them, {counts.kept} values kept")
         undo.finished_at = utcnow()
-        add_governance_event(
+        await add_governance_event(
             session,
             AccessAction.LOAD_UNDONE,
             AccessContext(method="TASK", path=f"/api/loads/{undo.id}", request_id=f"load-{undo.id}"),
             graph_id=undo.graph_id,
             user_id=undo.created_by,
+            model_id=undo.model_id,
             detail={
                 "load": str(load_id),
                 "undo": str(undo.id),

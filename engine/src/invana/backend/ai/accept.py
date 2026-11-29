@@ -151,7 +151,7 @@ async def _apply(session: AsyncSession, ctx: Context, step: ProposalStep, steps:
         raise _Stale(reason) from None
 
 
-def _record(
+async def _record(
     session: AsyncSession,
     ctx: Context,
     action: AccessAction,
@@ -163,7 +163,7 @@ def _record(
     """Write a decided step to the Graph's history, in the decision's own session; no request, no record."""
     if ctx.record is None:
         return
-    add_governance_event(
+    await add_governance_event(
         session,
         action,
         ctx.record.context,
@@ -195,7 +195,8 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
             step.result = result = await _apply(session, ctx, step, steps)
             step.state, step.decided_by, step.decided_at = StepState.ACCEPTED, ctx.principal.user_id, datetime.now(UTC)
             out = await proposal_out(session, proposal)
-            _record(session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 200, decided | {"result": result})
+            result_detail = decided | {"result": result}
+            await _record(session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 200, result_detail)
         return out
     except _Stale as stale:
         async with ctx.database.session() as session:
@@ -211,7 +212,7 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
                     decided_at=datetime.now(UTC),
                 )
             )
-            _record(
+            await _record(
                 session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 409, decided | {"stale": stale.reason}
             )
         raise ProposalStale(f"Step {n} no longer fits: {stale.reason}") from None
@@ -225,7 +226,7 @@ async def reject_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
         step.state, step.decided_by, step.decided_at = StepState.REJECTED, ctx.principal.user_id, datetime.now(UTC)
         decided = {"kind": step.kind, "target": step.target}
         out = await proposal_out(session, proposal)
-        _record(session, ctx, AccessAction.PROPOSAL_REJECTED, proposal_id, n, 200, decided)
+        await _record(session, ctx, AccessAction.PROPOSAL_REJECTED, proposal_id, n, 200, decided)
     return out
 
 

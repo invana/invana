@@ -43,7 +43,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal, User
-from invana.backend.access.record.recorder import AccessAction, AccessContext, add_governance_event
+from invana.backend.access.record.recorder import AccessAction, AccessContext, add_day, add_governance_event
 from invana.backend.connectors.connections import Connection, connector_kind, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -430,6 +430,18 @@ async def _capped(chunks: AsyncIterable[bytes], limit: int) -> AsyncIterator[byt
 def add_step(load: Load, step: str, detail: str) -> None:
     """Note a step in the load's life, with when it happened."""
     load.steps = [*load.steps, {"step": step, "at": utcnow().isoformat(), "detail": detail}]
+
+
+async def add_load_day(session: AsyncSession, load: Load) -> None:
+    """Add a settled load to today's activity of its Graph and model: what it wrote and refused."""
+    await add_day(
+        session,
+        load.graph_id,
+        [load.model_id],
+        loads=1,
+        records_written=load.created + load.updated,
+        rows_refused=load.refused,
+    )
 
 
 # ── making and mapping ──
@@ -989,12 +1001,14 @@ async def _settle(pool: ConnectorPool, load_id: uuid.UUID, tally: Tally | None, 
             add_step(load, "written", f"{load.created} created, {load.updated} updated")
         add_step(load, "counted", f"{load.unchanged} unchanged, {load.refused} refused")
         load.finished_at = utcnow()
-        add_governance_event(
+        await add_load_day(session, load)
+        await add_governance_event(
             session,
             AccessAction.LOAD_SETTLED,
             AccessContext(method="TASK", path=f"/api/loads/{load.id}", request_id=f"load-{load.id}"),
             graph_id=load.graph_id,
             user_id=load.created_by,
+            model_id=load.model_id,
             detail={
                 "load": str(load.id),
                 "source": load.source,

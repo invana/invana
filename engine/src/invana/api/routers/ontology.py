@@ -32,6 +32,7 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.deleting import DeleteImpact, refuse_blocked
 from invana.backend.core.errors import InvanaError, NotFound
 from invana.backend.core.logging import get_logger
+from invana.backend.graphs.activity import Activity, graph_activity
 from invana.backend.graphs.deleting import model_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
@@ -423,7 +424,7 @@ async def _created(
     how: str,
 ) -> None:
     await _record_change(
-        session, recorder, context, principal, g, AccessAction.MODEL_CREATED, {"model": m.name, "how": how}
+        session, recorder, context, principal, g, AccessAction.MODEL_CREATED, {"model": m.name, "how": how}, m
     )
 
 
@@ -685,6 +686,7 @@ async def draft(
             g,
             AccessAction.DRAFT_STARTED,
             {"model": model, "number": started.number},
+            m,
         )
         return await _model_out(session, m)
 
@@ -714,6 +716,7 @@ async def discard(
             g,
             AccessAction.DRAFT_DISCARDED,
             {"model": model, "number": gone.number, "changes": [{"op": c.kind, "target": c.where} for c in changes]},
+            m,
         )
 
 
@@ -843,6 +846,7 @@ async def publish_draft(
             g,
             AccessAction.MODEL_PUBLISHED,
             {"model": model, "number": pending.number, "note": body.note, "changes": len(changes)},
+            m,
         )
         for stitch in dropped:
             await _record_change(
@@ -880,6 +884,24 @@ async def database_drift(graph: str, request: Request, principal: CurrentPrincip
         return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
 
 
+# ── activity ────────────────────────────────────────────────────────────────
+
+
+@router.get("/activity")
+async def activity(
+    graph: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    days: Annotated[int, Query(ge=7, le=730)] = 371,
+    model: str | None = None,
+) -> Activity:
+    """The Graph's days, or one model's, oldest first; a day with nothing is zeros. 371 days is 53 weeks."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        m = await get_model(session, g, model) if model else None
+        return await graph_activity(session, g, model=m, days=days)
+
+
 @router.post("/models/{model}/repair")
 async def repair_model(
     graph: str,
@@ -904,6 +926,7 @@ async def repair_model(
             g,
             AccessAction.MODEL_REPAIRED,
             {"model": model, "created": [i.default_name() for i in created]},
+            m,
         )
         await _refresh_drift(session, g, connector)
     return RepairOut(created=created)
@@ -1089,14 +1112,19 @@ async def _record_change(
     graph: Graph,
     action: AccessAction,
     detail: dict[str, Any],
+    model: Model | None = None,
 ) -> None:
-    """Write a governance event in the change's own session, so the two commit together or not at all."""
+    """Write a governance event in the change's own session, so the two commit together or not at all.
+
+    ``model`` adds the event to that model's day as well as the Graph's.
+    """
     await recorder.record_in(
         session,
         action,
         context,
         graph_id=graph.id,
         user_id=principal.user_id,
+        model_id=model.id if model else None,
         username=principal.username,
         via=principal.via,
         detail={"graph": graph.name, **detail},

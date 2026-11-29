@@ -11,6 +11,9 @@ change's own transaction, and names its Graph; no event, no change. It is never 
 
     await recorder.record_in(session, AccessAction.MODEL_PUBLISHED, context, graph_id=g.id, user_id=..., detail={...})
 
+Every governance event also adds one to its day's ``graph_daily`` row, the Graph's and its model's: a Graph's days,
+kept for ever, which query runs, loads and drift checks add to through ``add_day`` and ``set_drift``.
+
 A ``tool_called`` event carries the connection, tool, World, duration and
 outcome of the call, and adds to its day's ``usage_daily`` row in the same
 transaction, so a connection's use is read from a few rows instead of every
@@ -233,6 +236,123 @@ _ADD_USAGE = text(
 )
 
 
+class GraphDaily(Base):
+    """A Graph's day, or one model's: query runs, loads, governance events and the last checks, by UTC day."""
+
+    __tablename__ = "graph_daily"
+    __table_args__ = (
+        UniqueConstraint("graph_id", "model_id", "day", name="uq_graph_daily_key", postgresql_nulls_not_distinct=True),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"))
+    model_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ontology_models.id", ondelete="CASCADE")
+    )  # null: the whole Graph
+    day: Mapped[date]  # UTC
+    queries: Mapped[int] = mapped_column(server_default="0")  # every run; refused and failed are among them
+    refused: Mapped[int] = mapped_column(server_default="0")
+    failed: Mapped[int] = mapped_column(server_default="0")
+    duration_buckets: Mapped[list[int]] = mapped_column(ARRAY(Integer))  # runs per DURATION_EDGES_MS bucket
+    loads: Mapped[int] = mapped_column(server_default="0")  # loads that settled; an undo is not one
+    records_written: Mapped[int] = mapped_column(server_default="0")  # created + updated
+    rows_refused: Mapped[int] = mapped_column(server_default="0")
+    events: Mapped[int] = mapped_column(server_default="0")  # governance events
+    drift: Mapped[int | None]  # the day's last drift count; null with no check
+    breaking: Mapped[int | None]  # the day's last conformance count; null with no check
+
+
+_ADD_DAY = text(
+    """
+    INSERT INTO graph_daily
+        (graph_id, model_id, day, queries, refused, failed, duration_buckets,
+         loads, records_written, rows_refused, events)
+    SELECT :graph_id, m, (now() AT TIME ZONE 'utc')::date, :queries, :refused, :failed, :buckets,
+           :loads, :records_written, :rows_refused, :events
+    FROM unnest(CAST(:model_ids AS uuid[])) WITH ORDINALITY AS t(m, i) ORDER BY i
+    ON CONFLICT ON CONSTRAINT uq_graph_daily_key DO UPDATE SET
+        queries = graph_daily.queries + EXCLUDED.queries,
+        refused = graph_daily.refused + EXCLUDED.refused,
+        failed = graph_daily.failed + EXCLUDED.failed,
+        duration_buckets = (
+            SELECT array_agg(a + b ORDER BY i)
+            FROM unnest(graph_daily.duration_buckets, EXCLUDED.duration_buckets) WITH ORDINALITY AS t(a, b, i)
+        ),
+        loads = graph_daily.loads + EXCLUDED.loads,
+        records_written = graph_daily.records_written + EXCLUDED.records_written,
+        rows_refused = graph_daily.rows_refused + EXCLUDED.rows_refused,
+        events = graph_daily.events + EXCLUDED.events
+    """
+)
+
+_SET_DRIFT = text(
+    """
+    INSERT INTO graph_daily (graph_id, model_id, day, duration_buckets, drift)
+    SELECT :graph_id, m, (now() AT TIME ZONE 'utc')::date, :buckets, d
+    FROM unnest(CAST(:model_ids AS uuid[]), CAST(:drift AS integer[])) WITH ORDINALITY AS t(m, d, i) ORDER BY i
+    ON CONFLICT ON CONSTRAINT uq_graph_daily_key DO UPDATE SET drift = EXCLUDED.drift
+    """
+)
+
+
+def _rows(model_ids: Sequence[uuid.UUID | None]) -> list[uuid.UUID | None]:
+    """The Graph's row first, then each model's once, in one order, so two writers lock rows alike."""
+    return [None, *sorted({m for m in model_ids if m is not None})]
+
+
+async def add_day(
+    session: AsyncSession,
+    graph_id: uuid.UUID,
+    model_ids: Sequence[uuid.UUID | None] = (),
+    *,
+    queries: int = 0,
+    refused: int = 0,
+    failed: int = 0,
+    duration_ms: float | None = None,
+    loads: int = 0,
+    records_written: int = 0,
+    rows_refused: int = 0,
+    events: int = 0,
+) -> None:
+    """Add to today's ``graph_daily`` row of the Graph and of each model, in ``session``: the fact's transaction.
+
+    ``duration_ms`` is one run's time, counted in its bucket.
+    """
+    buckets = [0] * (len(DURATION_EDGES_MS) + 1)
+    if duration_ms is not None:
+        buckets[duration_bucket(duration_ms)] = 1
+    await session.flush()  # a model made in this session exists before its row names it
+    await session.execute(
+        _ADD_DAY,
+        {
+            "graph_id": graph_id,
+            "model_ids": _rows(model_ids),
+            "queries": queries,
+            "refused": refused,
+            "failed": failed,
+            "buckets": buckets,
+            "loads": loads,
+            "records_written": records_written,
+            "rows_refused": rows_refused,
+            "events": events,
+        },
+    )
+
+
+async def set_drift(session: AsyncSession, graph_id: uuid.UUID, total: int, by_model: dict[uuid.UUID, int]) -> None:
+    """Set today's drift: ``total`` on the Graph's row, each model's own count on its row."""
+    ids = _rows(list(by_model))
+    await session.execute(
+        _SET_DRIFT,
+        {
+            "graph_id": graph_id,
+            "model_ids": ids,
+            "drift": [total if m is None else by_model[m] for m in ids],
+            "buckets": [0] * (len(DURATION_EDGES_MS) + 1),
+        },
+    )
+
+
 _FOLD_WORLD = text(
     """
     INSERT INTO usage_daily
@@ -373,18 +493,20 @@ class AccessRecorder:
         *,
         graph_id: uuid.UUID,
         user_id: uuid.UUID | None,
+        model_id: uuid.UUID | None = None,
         username: str | None = None,
         via: str | None = None,
         detail: dict[str, Any] | None = None,
         status: int = 200,
     ) -> None:
         """Add a governance event to ``session``, the change's own transaction: both commit, or neither."""
-        add_governance_event(
+        await add_governance_event(
             session,
             action,
             context,
             graph_id=graph_id,
             user_id=user_id,
+            model_id=model_id,
             username=username,
             via=via,
             detail=detail,
@@ -392,19 +514,23 @@ class AccessRecorder:
         )
 
 
-def add_governance_event(
+async def add_governance_event(
     session: AsyncSession,
     action: AccessAction,
     context: AccessContext,
     *,
     graph_id: uuid.UUID,
     user_id: uuid.UUID | None,
+    model_id: uuid.UUID | None = None,
     username: str | None = None,
     via: str | None = None,
     detail: dict[str, Any] | None = None,
     status: int = 200,
 ) -> None:
-    """Add a governance event to ``session``; for work with no request, such as a load settling, as well."""
+    """Add a governance event to ``session``, and one to the day's events of the Graph and of ``model_id``.
+
+    For work with no request, such as a load settling, as well. A model that is gone by now passes no ``model_id``.
+    """
     session.add(
         AccessEvent(
             action=action,
@@ -422,6 +548,7 @@ def add_governance_event(
             graph_id=graph_id,
         )
     )
+    await add_day(session, graph_id, [model_id], events=1)
 
 
 @dataclass(frozen=True)

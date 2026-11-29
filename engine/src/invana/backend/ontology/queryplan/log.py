@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.record.recorder import add_day
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import Base, HasCreatedAt, HasId, utcnow
 from invana.backend.graphs.graphs import Graph
@@ -151,7 +152,7 @@ async def record_run(
     aggregated: list[str] | None = None,
     touched: Touched | None = None,
 ) -> QueryRun:
-    """Record one run with what it ``touched``, and prune the runs older than the retention."""
+    """Record one run with what it ``touched``, add it to today's activity, and prune runs past the retention."""
     shape, shape_hash = plan_shape(plan)
     touched = touched or Touched()
     run = QueryRun(
@@ -174,6 +175,15 @@ async def record_run(
         aggregated=aggregated or [],
     )
     session.add(run)
+    await add_day(
+        session,
+        graph.id,
+        run.model_ids,
+        queries=1,
+        refused=int(status == RunStatus.REFUSED),
+        failed=int(status == RunStatus.FAILED),
+        duration_ms=took_ms,
+    )
     cutoff = utcnow() - timedelta(days=get_settings().query_log_retention_days)
     await session.execute(delete(QueryRun).where(QueryRun.created_at < cutoff))
     await session.flush()
