@@ -17,10 +17,10 @@
 
 import { BoardPages, type BoardPagesSpec } from "@invana/boards";
 import {
-	BoardStory,
-	CANVAS_PANELS,
-	CanvasBoardProvider,
-} from "@invana/canvas-ui/boards";
+	APP_PANELS,
+	AppPanelsProvider,
+	AppStory,
+} from "@invana/canvas-ui/app-panels";
 import { type GraphCanvas, readCssColor } from "@invana/graph";
 import { dataVar } from "@invana/styling/color";
 import { Button, ConfirmDelete, EmptyState } from "@invana/ui";
@@ -481,7 +481,7 @@ export function ExplorePage() {
 					/>
 				)
 			) : spec.pages.length ? (
-				<CanvasBoardProvider resolveData={resolveData}>
+				<AppPanelsProvider resolveData={resolveData}>
 					{canvasesIn(open).map((c) => (
 						<Fragment key={c.id}>
 							<CanvasProbe id={c.id} engines={engines} />
@@ -491,12 +491,12 @@ export function ExplorePage() {
 					<div className="relative min-h-0 flex-1">
 						<BoardPages
 							spec={spec}
-							registry={CANVAS_PANELS}
+							registry={APP_PANELS}
 							icons={ICONS}
 							onAction={onAction}
 						/>
 						{playing && walk && (
-							<BoardStory
+							<AppStory
 								key={playing}
 								steps={walk.steps}
 								label={storyOf.data?.title || activeBoard?.title}
@@ -505,7 +505,7 @@ export function ExplorePage() {
 							/>
 						)}
 					</div>
-				</CanvasBoardProvider>
+				</AppPanelsProvider>
 			) : (
 				<EmptyState
 					title="Ask the assistant, or draw a type"

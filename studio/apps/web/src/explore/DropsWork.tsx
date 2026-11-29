@@ -7,12 +7,12 @@
  * Explore or closing a tab reads again or unmounts, and drops it — so the page
  * asks first, naming what goes ("Drops 25 expanded nodes and 2 hidden").
  *
- *     <CanvasProbe id={canvasRef(board, panel)} engines={engines} />   // inside CanvasBoardProvider
+ *     <CanvasProbe id={canvasRef(board, panel)} engines={engines} />   // inside AppPanelsProvider
  *     const work = canvasWork(engines, refs, reads);                     // { expanded, hidden }
  *     <DropsWorkDialog work={work} onConfirm={…} onCancel={…} />
  */
 import { EXPLORER_IDS } from "@invana/canvas-ui";
-import { useBoardCanvas } from "@invana/canvas-ui/boards";
+import { usePanelApp } from "@invana/canvas-ui/app-panels";
 import type { GraphCanvas, GraphLayer } from "@invana/graph";
 import {
 	AlertDialog,
@@ -30,7 +30,7 @@ export type Engines = MutableRefObject<Map<string, GraphCanvas | null>>;
 
 /** Keeps `engines` current with the live canvas named `id`; renders nothing. */
 export function CanvasProbe({ id, engines }: { id: string; engines: Engines }) {
-	const canvas = useBoardCanvas(id);
+	const canvas = usePanelApp(id);
 	useEffect(() => {
 		engines.current.set(id, canvas);
 		return () => {

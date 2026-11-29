@@ -8,7 +8,7 @@
  *     <SelectionChips id={canvasRef(board.id, panel.id)} />
  */
 import { EXPLORER_IDS } from "@invana/canvas-ui";
-import { useBoardCanvas } from "@invana/canvas-ui/boards";
+import { usePanelApp } from "@invana/canvas-ui/app-panels";
 import {
 	type ClickSelectBehaviour,
 	type GraphLayer,
@@ -22,7 +22,7 @@ import type { ContextChip } from "@/assistant/conversation";
 export const MOST_SELECTED_CHIPS = 5;
 
 export function SelectionChips({ id }: { id: string }) {
-	const canvas = useBoardCanvas(id);
+	const canvas = usePanelApp(id);
 	const assistant = useAssistant();
 	const { addChip, removeChip } = assistant;
 	// What this canvas's last selection added, so the next one replaces it.

@@ -1,5 +1,5 @@
 /**
- * A board's Story as canvas-ui's `BoardStory` plays it: the engine's side of it.
+ * A board's Story as canvas-ui's `AppStory` plays it: the engine's side of it.
  *
  * The stored story (captions, panels, cameras) and the board's read (each step's figures and lit
  * records) become neutral steps: the caption with the engine's figures, the panel in focus, the
@@ -7,7 +7,7 @@
  * places them.
  */
 import { NarrativeBlock } from "@invana/blocks";
-import type { BoardStoryStep } from "@invana/canvas-ui/boards";
+import type { AppStoryStep } from "@invana/canvas-ui/app-panels";
 import type { BoardOut, BoardRead, Story } from "./queries";
 import { canvasRef, figuresFor } from "./toKit";
 
@@ -22,10 +22,10 @@ export function storySteps(
 	board: BoardOut,
 	read: BoardRead,
 	story: Story,
-): { steps: BoardStoryStep[]; lit: Map<string, string[]> } {
+): { steps: AppStoryStep[]; lit: Map<string, string[]> } {
 	const panels = board.spec.rows.flatMap((r) => r.panels);
 	const lit = new Map<string, string[]>();
-	const steps = story.steps.map((s): BoardStoryStep => {
+	const steps = story.steps.map((s): AppStoryStep => {
 		const sr = read.story?.steps.find((x) => x.step === s.id);
 		const ids = sr?.status === "ok" ? (sr.lit?.ids ?? []) : [];
 		lit.set(s.id, ids);

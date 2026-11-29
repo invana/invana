@@ -8,7 +8,7 @@
  *
  * | Engine panel | Kit panel |
  * |---|---|
- * | canvas | `canvas` (`@invana/canvas-ui/boards`), its graph by `dataRef` |
+ * | canvas | `canvas` (`@invana/canvas-ui/app-panels`), its graph by `dataRef` |
  * | table | `table`, a row per node, a column per property |
  * | record | `record`, the plan's first start node |
  * | metric | `grid`, a tile per measure |
@@ -20,7 +20,7 @@
  * | refused or failed | `cannot`: why, and whom to ask |
  */
 import type { BoardSpec, PanelSpec, RowSpec } from "@invana/boards";
-import type { CanvasPanelKinds } from "@invana/canvas-ui/boards";
+import type { AppPanelKinds } from "@invana/canvas-ui/app-panels";
 import type { GraphData } from "@invana/graph";
 import type {
 	BoardOut,
@@ -30,7 +30,7 @@ import type {
 	RefRead,
 } from "./queries";
 
-export type Kinds = CanvasPanelKinds;
+export type Kinds = AppPanelKinds;
 export type KitBoard = BoardSpec<Kinds>;
 export type Mark = "added" | "changed";
 
