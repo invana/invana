@@ -1,5 +1,5 @@
 /**
- * Publish a draft: what changes against the active version, why it cannot be
+ * Publish a draft: each change made to it and who made it, why it cannot be
  * published yet if it cannot, what the data holds against its rules (a repeat
  * under a new unique constraint refuses; the rest only warn), and the indexes
  * and constraints publishing creates in the database. The version goes active only when every database
@@ -25,13 +25,14 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { type ModelInfo, useDraft, useDraftCheck } from "./queries";
-
-const TONE = {
-	added: "success",
-	changed: "warning",
-	removed: "destructive",
-} as const;
+import { when } from "./Health";
+import { describeChange, Who } from "./history";
+import {
+	type ModelInfo,
+	useDraft,
+	useDraftCheck,
+	useVersionChanges,
+} from "./queries";
 
 export function PublishDialog({
 	graph,
@@ -46,6 +47,7 @@ export function PublishDialog({
 }) {
 	const check = useDraftCheck(graph, model.name, open);
 	const draft = useDraft(graph, model.name);
+	const edits = useVersionChanges(graph, model.name, model.draft, open);
 	const form = useForm<FieldValues>({
 		defaultValues: { publish: { drop: false, note: "" } },
 	});
@@ -93,32 +95,48 @@ export function PublishDialog({
 					) : (
 						<div className="flex max-h-[60vh] flex-col gap-5 overflow-auto">
 							<section className="flex flex-col gap-2">
-								<Eyebrow>What changes · {check.data.staged.length}</Eyebrow>
+								<Eyebrow>
+									Changes · {edits.data?.length ?? check.data.staged.length} ·
+									each with who made it
+								</Eyebrow>
 								<div className="rounded-control border">
 									<Table>
 										<TableHeader>
 											<TableRow>
+												<TableHead>When</TableHead>
 												<TableHead>Change</TableHead>
-												<TableHead>Where</TableHead>
-												<TableHead>Before</TableHead>
-												<TableHead>After</TableHead>
+												<TableHead>Who</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
-											{check.data.staged.map((c) => (
-												<TableRow key={`${c.kind}:${c.where}`}>
-													<TableCell>
-														<Badge tone={TONE[c.kind]}>{c.kind}</Badge>
-													</TableCell>
-													<TableCell className="font-semibold">
-														{c.where}
-													</TableCell>
-													<TableCell className="text-muted-foreground">
-														{c.before ?? "—"}
-													</TableCell>
-													<TableCell>{c.after ?? "—"}</TableCell>
-												</TableRow>
-											))}
+											{(edits.data ?? []).map((c) => {
+												const words = describeChange(c);
+												return (
+													<TableRow key={c.id}>
+														<TableCell className="text-muted-foreground text-sm">
+															{when(c.created_at)}
+														</TableCell>
+														<TableCell>
+															<span className="font-semibold">
+																{words.what}
+															</span>
+															{c.op === "change" && (
+																<span className="text-muted-foreground">
+																	{" "}
+																	· {words.was} → {words.became}
+																</span>
+															)}
+														</TableCell>
+														<TableCell>
+															<Who
+																name={c.actor}
+																apiKey={c.actor_kind === "api_key"}
+																assistant={c.proposal_id != null}
+															/>
+														</TableCell>
+													</TableRow>
+												);
+											})}
 										</TableBody>
 									</Table>
 								</div>

@@ -14,6 +14,7 @@
  * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
  * | Worlds | Default, then the Worlds the reader may use |
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
+ * | History | the Action and Model filters, each row setting its URL parameter (a second click clears it) |
  * | Database | the drift findings by where they are |
  * | Overview · Usage · Performance | each model with its queries in 30 days, opening that view on it; the picked one active (Overview with none picked is the whole Graph) |
  *
@@ -36,6 +37,7 @@ import {
 	Compass,
 	Database,
 	Gauge,
+	History as HistoryIcon,
 	KeyRound,
 	LayoutGrid,
 	ListTree,
@@ -59,6 +61,7 @@ import { useLoadCounts } from "@/graphdata/queries";
 import { drawnVersion, hueOf } from "./board";
 import { KIND } from "./Drift";
 import { GlobalModelActions } from "./GlobalModelActions";
+import { CATEGORIES } from "./history";
 import { modelPaths } from "./paths";
 import {
 	type Finding,
@@ -81,6 +84,7 @@ type View =
 	| "loads"
 	| "worlds"
 	| "guardrails"
+	| "history"
 	| "database"
 	| "health"
 	| "usage"
@@ -170,6 +174,12 @@ export function useModelNavVertical(): NavVerticalProps {
 						icon: ShieldCheck,
 						count: info?.guardrails,
 						onClick: go(modelPaths.guardrails(graph)),
+					},
+					{
+						key: "history",
+						name: "History",
+						icon: HistoryIcon,
+						onClick: go(modelPaths.history(graph)),
 					},
 				],
 			},
@@ -467,6 +477,41 @@ function useGuardrailsTree(graph: string): TreeItem[] {
 	}));
 }
 
+/** History's filters: the Action categories and the models, each row toggling its parameter in the URL. */
+function useHistoryTree(graph: string): TreeItem[] {
+	const models = useModels(graph).data ?? [];
+	const [search] = useSearchParams();
+	const navigate = useNavigate();
+	const toggle = (key: "action" | "model", value: string) => {
+		const next = new URLSearchParams(search);
+		if (next.get(key) === value) next.delete(key);
+		else next.set(key, value);
+		const query = next.toString();
+		return {
+			href: `${modelPaths.history(graph)}${query ? `?${query}` : ""}`,
+			onClick: (_id: string | number, _label: string, event: MouseEvent) => {
+				event.preventDefault();
+				navigate(`${modelPaths.history(graph)}${query ? `?${query}` : ""}`);
+			},
+		};
+	};
+	return [
+		...CATEGORIES.map((c) => ({
+			id: `action:${c.id}`,
+			label: c.label,
+			group: "Action",
+			...toggle("action", c.id),
+		})),
+		...models.map((m) => ({
+			id: `model:${m.name}`,
+			label: m.name,
+			group: "Model",
+			icon: rowIcon("model", dataVar(hueOf(m.name))),
+			...toggle("model", m.name),
+		})),
+	];
+}
+
 const WHERE: Record<Finding["kind"], string> = {
 	"label.undeclared": "In the database only",
 	"type.undeclared": "In the database only",
@@ -546,6 +591,7 @@ export function useModelTreeView(): TreeViewProps {
 	const models = useModelsTree(graph, open);
 	const worlds = useWorldsTree(graph);
 	const rails = useGuardrailsTree(graph);
+	const history = useHistoryTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
 	const healthView =
 		view === "health" || view === "performance" ? view : "usage";
@@ -570,6 +616,19 @@ export function useModelTreeView(): TreeViewProps {
 			items: rails,
 			searchPlaceholder: "Filter guardrails",
 			groupMeta: groupCounts(rails, "guardrail"),
+		};
+	if (view === "history")
+		return {
+			...column,
+			items: history,
+			searchPlaceholder: "Filter by action or model",
+			groupMeta: groupCounts(history, "filter"),
+			// The tree lights one row: the model when one is picked, else the action.
+			activeId: search.get("model")
+				? `model:${search.get("model")}`
+				: search.get("action")
+					? `action:${search.get("action")}`
+					: undefined,
 		};
 	if (view === "database")
 		return {

@@ -3996,6 +3996,75 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/{model}/types/{key}/history": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Type Edits",
+				"description": "A type's edits across the model's versions, newest first, each with its version and when it was published.",
+				"operationId": "type_edits_api_graphs__graph__models__model__types__key__history_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/TypeChangeOut"
+									},
+									"title": "Response Type Edits Api Graphs  Graph  Models  Model  Types  Key  History Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/draft": {
 			"post": {
 				"tags": ["ontology"],
@@ -4718,6 +4787,206 @@
 								"schema": {
 									"$ref": "#/components/schemas/DriftOut"
 								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/history": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "History",
+				"description": "The Graph's governance events, newest first, a page at a time; ``model`` names one model's.",
+				"operationId": "history_api_graphs__graph__history_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "action",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AccessAction"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Action"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
+						}
+					},
+					{
+						"name": "until",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Until"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HistoryOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/history.csv": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "History Export",
+				"description": "Every governance event that matches the filters of ``\u2026/history``, as a CSV file.",
+				"operationId": "history_export_api_graphs__graph__history_csv_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "action",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AccessAction"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Action"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {}
 							}
 						}
 					},
@@ -14231,6 +14500,97 @@
 				"title": "HiddenType",
 				"description": "A type to hide, by model and type name."
 			},
+			"HistoryEventOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"occurred_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Occurred At"
+					},
+					"action": {
+						"$ref": "#/components/schemas/AccessAction"
+					},
+					"username": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Username"
+					},
+					"via": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Via"
+					},
+					"status": {
+						"type": "integer",
+						"title": "Status"
+					},
+					"detail": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Detail"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"occurred_at",
+					"action",
+					"username",
+					"via",
+					"status",
+					"detail"
+				],
+				"title": "HistoryEventOut",
+				"description": "One governance event of a Graph: what happened, who did it, and what it names in its detail."
+			},
+			"HistoryOut": {
+				"properties": {
+					"events": {
+						"items": {
+							"$ref": "#/components/schemas/HistoryEventOut"
+						},
+						"type": "array",
+						"title": "Events"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					},
+					"until": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Until"
+					}
+				},
+				"type": "object",
+				"required": ["events", "total", "until"],
+				"title": "HistoryOut",
+				"description": "One page of the Graph's history, newest first; pass ``until`` back to keep later pages where they were."
+			},
 			"HomeBoard": {
 				"properties": {
 					"id": {
@@ -21159,6 +21519,144 @@
 				"enum": ["running", "answered", "stopped", "failed"],
 				"title": "TurnState",
 				"description": "Where a turn is."
+			},
+			"TypeChangeOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"op": {
+						"$ref": "#/components/schemas/ChangeOp"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ChangeKind"
+					},
+					"target_key": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target Key"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"before": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Before"
+					},
+					"after": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "After"
+					},
+					"actor_kind": {
+						"$ref": "#/components/schemas/CallerKind"
+					},
+					"actor_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Actor Id"
+					},
+					"actor": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Actor"
+					},
+					"proposal_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Proposal Id"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"version": {
+						"type": "integer",
+						"title": "Version"
+					},
+					"version_state": {
+						"type": "string",
+						"title": "Version State"
+					},
+					"published_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"op",
+					"kind",
+					"target_key",
+					"target",
+					"before",
+					"after",
+					"actor_kind",
+					"actor_id",
+					"actor",
+					"proposal_id",
+					"created_at",
+					"version",
+					"version_state",
+					"published_at"
+				],
+				"title": "TypeChangeOut",
+				"description": "One edit to a type, with the version it was made in."
 			},
 			"TypeCount": {
 				"properties": {

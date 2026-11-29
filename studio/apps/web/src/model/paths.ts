@@ -12,6 +12,7 @@ export const modelPaths = {
 	/** The global model with a stitch selected, its card open. */
 	stitch: (graph: string, id: string) => `/g/${graph}/model?stitch=${id}`,
 	guardrails: (graph: string) => `/g/${graph}/model/guardrails`,
+	history: (graph: string) => `/g/${graph}/model/history`,
 	world: (graph: string, world: string) => `/g/${graph}/model/worlds/${world}`,
 	model: (graph: string, model: string, tab?: string) =>
 		`/g/${graph}/model/models/${model}${tab ? `?tab=${tab}` : ""}`,

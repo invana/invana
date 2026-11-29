@@ -25,7 +25,7 @@ from invana.api.deps import (
     require_graph_connector,
 )
 from invana.backend.access.identity.models import Principal, User
-from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
+from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder, EventPage
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.core.db import utcnow
@@ -35,13 +35,14 @@ from invana.backend.core.logging import get_logger
 from invana.backend.graphs.activity import Activity, graph_activity
 from invana.backend.graphs.deleting import model_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
+from invana.backend.graphs.history import graph_history, history_csv
 from invana.backend.ontology.actors import caller_of
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
 from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
 from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property
-from invana.backend.ontology.models.changes import DraftChangeOut, version_changes
+from invana.backend.ontology.models.changes import DraftChangeOut, TypeChangeOut, type_history, version_changes
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective
 from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
@@ -674,6 +675,16 @@ async def version_edits(
         return await version_changes(session, await get_version(session, m, number))
 
 
+@router.get("/models/{model}/types/{key}/history")
+async def type_edits(
+    graph: str, model: str, key: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[TypeChangeOut]:
+    """A type's edits across the model's versions, newest first, each with its version and when it was published."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
+        return await type_history(session, m, key)
+
+
 # ── the draft ───────────────────────────────────────────────────────────────
 
 
@@ -895,6 +906,87 @@ async def database_drift(graph: str, request: Request, principal: CurrentPrincip
         g = await get_graph(session, graph, principal.user_id)
         findings = await drift(session, g, await require_graph_connector(request, session, g, principal))
         return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
+
+
+# ── history ─────────────────────────────────────────────────────────────────
+
+
+class HistoryEventOut(BaseModel):
+    """One governance event of a Graph: what happened, who did it, and what it names in its detail."""
+
+    id: uuid.UUID
+    occurred_at: datetime
+    action: AccessAction
+    username: str | None  # the person; for an API key, its owner
+    via: str | None  # password · access_token · api_key …
+    status: int  # 409 for an assistant step that went stale
+    detail: dict[str, Any]
+
+
+class HistoryOut(BaseModel):
+    """One page of the Graph's history, newest first; pass ``until`` back to keep later pages where they were."""
+
+    events: list[HistoryEventOut]
+    total: int
+    until: uuid.UUID | None
+
+
+def _history_out(page: EventPage) -> HistoryOut:
+    return HistoryOut(
+        events=[
+            HistoryEventOut(
+                id=e.id,
+                occurred_at=e.occurred_at,
+                action=e.action,
+                username=e.username,
+                via=e.via,
+                status=e.status,
+                detail=e.detail,
+            )
+            for e in page.events
+        ],
+        total=page.total,
+        until=page.until,
+    )
+
+
+@router.get("/history")
+async def history(
+    graph: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    action: Annotated[list[AccessAction] | None, Query()] = None,
+    model: str | None = None,
+    until: uuid.UUID | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> HistoryOut:
+    """The Graph's governance events, newest first, a page at a time; ``model`` names one model's."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        page = await graph_history(
+            session, g, actions=action or (), model=model, until=until, offset=offset, limit=limit
+        )
+    return _history_out(page)
+
+
+@router.get("/history.csv")
+async def history_export(
+    graph: str,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    action: Annotated[list[AccessAction] | None, Query()] = None,
+    model: str | None = None,
+) -> Response:
+    """Every governance event that matches the filters of ``…/history``, as a CSV file."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        text = await history_csv(session, g, actions=action or (), model=model)
+    return Response(
+        text,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{g.name}-history.csv"'},
+    )
 
 
 # ── activity ────────────────────────────────────────────────────────────────

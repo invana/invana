@@ -29,11 +29,14 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	Tabs,
+	TabsList,
+	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
@@ -44,6 +47,7 @@ import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import { type Property, useDraft, useDraftCheck, useModel } from "./queries";
+import { TypeHistory } from "./TypeHistory";
 import { InheritedProperties, TypeGeo, TypeKind } from "./TypeKind";
 
 function RenameDialog({
@@ -130,6 +134,8 @@ export function TypePage() {
 	);
 	const [renaming, setRenaming] = useState(false);
 	const [publishing, setPublishing] = useState(false);
+	const [params, setParams] = useSearchParams();
+	const tab = params.get("tab") === "history" ? "history" : "properties";
 
 	if (model.isPending) return <Loading />;
 	if (model.isError)
@@ -280,90 +286,112 @@ export function TypePage() {
 				{node.description && (
 					<p className="text-muted-foreground">{node.description}</p>
 				)}
-				<TypeKind
-					model={m}
-					node={node}
-					editable={editable}
-					onChange={(body) =>
-						draft.mutate({ op: "change-node", key: node.key, body })
-					}
-				/>
-				<TypeGeo
-					node={node}
-					editable={editable}
-					onChange={(body) =>
-						draft.mutate({ op: "change-node", key: node.key, body })
-					}
-				/>
-				<div className="overflow-x-auto rounded-control border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Property</TableHead>
-								<TableHead>Range</TableHead>
-								<TableHead>Property in DB</TableHead>
-								<TableHead>Flags</TableHead>
-								<TableHead>Index</TableHead>
-								<TableHead>Staged</TableHead>
-								{editable && <TableHead className="w-20" />}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{node.properties.map((p) => {
-								const change = stagedOn(p.name);
-								return (
-									<TableRow key={p.name}>
-										<TableCell className="font-semibold">{p.name}</TableCell>
-										<TableCell>{p.range ?? "string"}</TableCell>
-										<TableCell className="font-mono text-muted-foreground">
-											{p.property ?? p.name}
-										</TableCell>
-										<TableCell className="text-muted-foreground">
-											{describe.flags(p)}
-										</TableCell>
-										<TableCell>{describe.index(p)}</TableCell>
-										<TableCell
-											className={
-												change ? "text-warning" : "text-muted-foreground"
-											}
-										>
-											{change ? change.kind : "—"}
-										</TableCell>
-										{editable && (
-											<TableCell className="flex gap-1">
-												<Button
-													variant="ghost"
-													size="icon-xs"
-													aria-label={`Edit ${p.name}`}
-													onClick={() => setEditing(p)}
-												>
-													<Pencil />
-												</Button>
-												<Button
-													variant="ghost"
-													size="icon-xs"
-													aria-label={`Remove ${p.name}`}
-													onClick={() =>
-														save(
-															node.properties.filter((x) => x.name !== p.name),
-														)
+				<Tabs
+					value={tab}
+					onValueChange={(v) => setParams(v === "history" ? { tab: v } : {})}
+				>
+					<TabsList>
+						<TabsTrigger value="properties">
+							Properties · {node.properties.length}
+						</TabsTrigger>
+						<TabsTrigger value="history">History</TabsTrigger>
+					</TabsList>
+				</Tabs>
+				{tab === "history" && (
+					<TypeHistory graph={graph} model={m.name} typeKey={node.key} />
+				)}
+				{tab === "properties" && (
+					<>
+						<TypeKind
+							model={m}
+							node={node}
+							editable={editable}
+							onChange={(body) =>
+								draft.mutate({ op: "change-node", key: node.key, body })
+							}
+						/>
+						<TypeGeo
+							node={node}
+							editable={editable}
+							onChange={(body) =>
+								draft.mutate({ op: "change-node", key: node.key, body })
+							}
+						/>
+						<div className="overflow-x-auto rounded-control border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Property</TableHead>
+										<TableHead>Range</TableHead>
+										<TableHead>Property in DB</TableHead>
+										<TableHead>Flags</TableHead>
+										<TableHead>Index</TableHead>
+										<TableHead>Staged</TableHead>
+										{editable && <TableHead className="w-20" />}
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{node.properties.map((p) => {
+										const change = stagedOn(p.name);
+										return (
+											<TableRow key={p.name}>
+												<TableCell className="font-semibold">
+													{p.name}
+												</TableCell>
+												<TableCell>{p.range ?? "string"}</TableCell>
+												<TableCell className="font-mono text-muted-foreground">
+													{p.property ?? p.name}
+												</TableCell>
+												<TableCell className="text-muted-foreground">
+													{describe.flags(p)}
+												</TableCell>
+												<TableCell>{describe.index(p)}</TableCell>
+												<TableCell
+													className={
+														change ? "text-warning" : "text-muted-foreground"
 													}
 												>
-													<Trash2 />
-												</Button>
-											</TableCell>
-										)}
-									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				</div>
-				<p className="text-muted-foreground text-sm">
-					Publishing creates the declared indexes and uniqueness constraints in
-					the database, where it manages them.
-				</p>
-				<InheritedProperties graph={graph} model={m} node={node} />
+													{change ? change.kind : "—"}
+												</TableCell>
+												{editable && (
+													<TableCell className="flex gap-1">
+														<Button
+															variant="ghost"
+															size="icon-xs"
+															aria-label={`Edit ${p.name}`}
+															onClick={() => setEditing(p)}
+														>
+															<Pencil />
+														</Button>
+														<Button
+															variant="ghost"
+															size="icon-xs"
+															aria-label={`Remove ${p.name}`}
+															onClick={() =>
+																save(
+																	node.properties.filter(
+																		(x) => x.name !== p.name,
+																	),
+																)
+															}
+														>
+															<Trash2 />
+														</Button>
+													</TableCell>
+												)}
+											</TableRow>
+										);
+									})}
+								</TableBody>
+							</Table>
+						</div>
+						<p className="text-muted-foreground text-sm">
+							Publishing creates the declared indexes and uniqueness constraints
+							in the database, where it manages them.
+						</p>
+						<InheritedProperties graph={graph} model={m} node={node} />
+					</>
+				)}
 				{draft.isError && editing === undefined && (
 					<ErrorAlert error={draft.error} title="That didn't work" />
 				)}

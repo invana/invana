@@ -19,6 +19,10 @@ export type GraphInfo = components["schemas"]["GraphOut"];
 export type ModelInfo = components["schemas"]["ModelOut"];
 export type ModelSummary = components["schemas"]["ModelSummaryOut"];
 export type Activity = components["schemas"]["Activity"];
+export type HistoryEvent = components["schemas"]["HistoryEventOut"];
+export type DraftChange = components["schemas"]["DraftChangeOut"];
+export type TypeChange = components["schemas"]["TypeChangeOut"];
+export type HistoryAction = HistoryEvent["action"];
 export type VersionContent = components["schemas"]["VersionContentOut"];
 export type VersionInfo = components["schemas"]["VersionOut"];
 export type NodeTypeInfo = components["schemas"]["NodeTypeOut"];
@@ -596,6 +600,97 @@ export function useActivity(graph: string, days: number, model?: string) {
 			unwrap(
 				api.GET("/api/graphs/{graph}/activity", {
 					params: { path: { graph }, query: { days, model } },
+				}),
+			),
+	});
+}
+
+/** What History filters by: the engine's actions, and the model an event names. */
+export interface HistoryFilter {
+	action?: HistoryAction[];
+	model?: string;
+}
+
+/** One page of the Graph's governance events, newest first; ``until`` pins later pages where the first left them. */
+export function useHistory(
+	graph: string,
+	filter: HistoryFilter,
+	offset: number,
+	until: string | undefined,
+	limit = 50,
+) {
+	return useQuery({
+		queryKey: [
+			...modelKeys.graph(graph),
+			"history",
+			filter,
+			offset,
+			until ?? "",
+		],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/history", {
+					params: {
+						path: { graph },
+						query: { ...filter, offset, until, limit },
+					},
+				}),
+			),
+	});
+}
+
+/** Download the Graph's history as CSV, with the filters the list has; fetched with the session token. */
+export async function downloadHistory(graph: string, filter: HistoryFilter) {
+	const { data, error, response } = await api.GET(
+		"/api/graphs/{graph}/history.csv",
+		{ params: { path: { graph }, query: filter }, parseAs: "text" },
+	);
+	if (error !== undefined) throw error;
+	const name =
+		/filename="([^"]+)"/.exec(
+			response.headers.get("content-disposition") ?? "",
+		)?.[1] ?? `${graph}-history.csv`;
+	const url = URL.createObjectURL(
+		new Blob([data as string], { type: "text/csv" }),
+	);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = name;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
+/** A version's edits, oldest first, each with who made it; the draft's are what a publish would make. */
+export function useVersionChanges(
+	graph: string,
+	model: string,
+	number: number | null,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "changes", number],
+		enabled: enabled && number !== null,
+		staleTime: 0,
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/versions/{number}/changes",
+					{
+						params: { path: { graph, model, number: number ?? 1 } },
+					},
+				),
+			),
+	});
+}
+
+/** A type's edits across the model's versions, newest first. */
+export function useTypeHistory(graph: string, model: string, key: string) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "type-history", key],
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/models/{model}/types/{key}/history", {
+					params: { path: { graph, model, key } },
 				}),
 			),
 	});

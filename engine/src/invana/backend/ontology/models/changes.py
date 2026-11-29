@@ -25,8 +25,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.access.identity.models import User
 from invana.backend.core.db import Base, HasCreatedAt, HasId
+from invana.backend.core.errors import NotFound
 from invana.backend.ontology.actors import Caller, CallerKind
-from invana.backend.ontology.models.base import Content, ModelVersion
+from invana.backend.ontology.models.base import Content, EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.models.diff import Change, edits
 
 
@@ -142,6 +143,23 @@ async def record_import(
     await session.flush()
 
 
+def _out(c: DraftChange, name: str | None) -> DraftChangeOut:
+    return DraftChangeOut(
+        id=c.id,
+        op=c.op,
+        kind=c.kind,
+        target_key=c.target_key,
+        target=c.target,
+        before=c.before,
+        after=c.after,
+        actor_kind=c.actor_kind,
+        actor_id=c.actor_id,
+        actor=name,
+        proposal_id=c.proposal_id,
+        created_at=c.created_at,
+    )
+
+
 async def version_changes(session: AsyncSession, version: ModelVersion) -> list[DraftChangeOut]:
     """A version's edits, oldest first, each with its actor's name."""
     rows = await session.execute(
@@ -150,20 +168,43 @@ async def version_changes(session: AsyncSession, version: ModelVersion) -> list[
         .where(DraftChange.version_id == version.id)
         .order_by(DraftChange.id)
     )
-    return [
-        DraftChangeOut(
-            id=c.id,
-            op=c.op,
-            kind=c.kind,
-            target_key=c.target_key,
-            target=c.target,
-            before=c.before,
-            after=c.after,
-            actor_kind=c.actor_kind,
-            actor_id=c.actor_id,
-            actor=name,
-            proposal_id=c.proposal_id,
-            created_at=c.created_at,
+    return [_out(c, name) for c, name in rows]
+
+
+class TypeChangeOut(DraftChangeOut):
+    """One edit to a type, with the version it was made in."""
+
+    version: int
+    version_state: str  # draft · active · retired
+    published_at: datetime | None  # null while the version is a draft
+
+
+async def type_history(session: AsyncSession, model: Model, key: uuid.UUID) -> list[TypeChangeOut]:
+    """Every edit to the type ``key`` across ``model``'s versions, newest first, each with its version.
+
+    By lineage key, so a rename keeps its history; a type no version of the model has is ``NotFound``.
+    """
+    held = [
+        await session.scalar(
+            select(ModelVersion.id)
+            .join(table, table.version_id == ModelVersion.id)
+            .where(ModelVersion.model_id == model.id, table.key == key)
+            .limit(1)
         )
-        for c, name in rows
+        for table in (NodeType, EdgeType)
+    ]
+    if not any(held):
+        raise NotFound(f"{model.name} has no type {key}.")
+    rows = await session.execute(
+        select(DraftChange, User.username, ModelVersion)
+        .join(ModelVersion, ModelVersion.id == DraftChange.version_id)
+        .outerjoin(User, User.id == DraftChange.actor_id)
+        .where(ModelVersion.model_id == model.id, DraftChange.target_key == key)
+        .order_by(DraftChange.id.desc())
+    )
+    return [
+        TypeChangeOut(
+            **_out(c, name).model_dump(), version=v.number, version_state=v.state.value, published_at=v.published_at
+        )
+        for c, name, v in rows
     ]

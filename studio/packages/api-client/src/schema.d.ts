@@ -1189,6 +1189,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/types/{key}/history": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Type Edits
+		 * @description A type's edits across the model's versions, newest first, each with its version and when it was published.
+		 */
+		get: operations["type_edits_api_graphs__graph__models__model__types__key__history_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/draft": {
 		parameters: {
 			query?: never;
@@ -1373,6 +1393,46 @@ export interface paths {
 		 * @description Run drift: every mismatch between the active versions and the database. The counts are stored.
 		 */
 		get: operations["database_drift_api_graphs__graph__database_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/history": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * History
+		 * @description The Graph's governance events, newest first, a page at a time; ``model`` names one model's.
+		 */
+		get: operations["history_api_graphs__graph__history_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/history.csv": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * History Export
+		 * @description Every governance event that matches the filters of ``…/history``, as a CSV file.
+		 */
+		get: operations["history_export_api_graphs__graph__history_csv_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -4590,6 +4650,45 @@ export interface components {
 			type: string;
 		};
 		/**
+		 * HistoryEventOut
+		 * @description One governance event of a Graph: what happened, who did it, and what it names in its detail.
+		 */
+		HistoryEventOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Occurred At
+			 * Format: date-time
+			 */
+			occurred_at: string;
+			action: components["schemas"]["AccessAction"];
+			/** Username */
+			username: string | null;
+			/** Via */
+			via: string | null;
+			/** Status */
+			status: number;
+			/** Detail */
+			detail: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * HistoryOut
+		 * @description One page of the Graph's history, newest first; pass ``until`` back to keep later pages where they were.
+		 */
+		HistoryOut: {
+			/** Events */
+			events: components["schemas"]["HistoryEventOut"][];
+			/** Total */
+			total: number;
+			/** Until */
+			until: string | null;
+		};
+		/**
 		 * HomeBoard
 		 * @description One of the caller's boards, by its last read.
 		 */
@@ -7650,6 +7749,49 @@ export interface components {
 		 */
 		TurnState: "running" | "answered" | "stopped" | "failed";
 		/**
+		 * TypeChangeOut
+		 * @description One edit to a type, with the version it was made in.
+		 */
+		TypeChangeOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			op: components["schemas"]["ChangeOp"];
+			kind: components["schemas"]["ChangeKind"];
+			/** Target Key */
+			target_key: string | null;
+			/** Target */
+			target: string;
+			/** Before */
+			before: {
+				[key: string]: unknown;
+			} | null;
+			/** After */
+			after: {
+				[key: string]: unknown;
+			} | null;
+			actor_kind: components["schemas"]["CallerKind"];
+			/** Actor Id */
+			actor_id: string | null;
+			/** Actor */
+			actor: string | null;
+			/** Proposal Id */
+			proposal_id: string | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Version */
+			version: number;
+			/** Version State */
+			version_state: string;
+			/** Published At */
+			published_at: string | null;
+		};
+		/**
 		 * TypeCount
 		 * @description How many records a node type holds inside a World.
 		 */
@@ -10468,6 +10610,39 @@ export interface operations {
 			};
 		};
 	};
+	type_edits_api_graphs__graph__models__model__types__key__history_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TypeChangeOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	draft_api_graphs__graph__models__model__draft_post: {
 		parameters: {
 			query?: never;
@@ -10864,6 +11039,77 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["DriftOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	history_api_graphs__graph__history_get: {
+		parameters: {
+			query?: {
+				action?: components["schemas"]["AccessAction"][] | null;
+				model?: string | null;
+				until?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HistoryOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	history_export_api_graphs__graph__history_csv_get: {
+		parameters: {
+			query?: {
+				action?: components["schemas"]["AccessAction"][] | null;
+				model?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
 				};
 			};
 			/** @description Validation Error */
