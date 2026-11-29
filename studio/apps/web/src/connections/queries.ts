@@ -131,9 +131,10 @@ export function useIndexes(id: string, enabled = true) {
 }
 
 /** Every dataset a source holds, with its kind, count and fields. */
-export function useDatasets(id: string) {
+export function useDatasets(id: string, enabled = true) {
 	return useQuery({
 		queryKey: [...keys.connection(id), "datasets"],
+		enabled,
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/connections/{connection_id}/datasets", {

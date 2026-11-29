@@ -2,7 +2,7 @@
  * Every load into the Graph's models, newest first: the tiles for the last
  * seven days (the engine's summary), the loads filtered by the model they wrote
  * into or their state (the tree column sets both), and per row its counts, its
- * state and Refused rows. Upload a file opens Upload; Add by hand opens its
+ * state and Refused rows. Upload opens Upload (a file or a connection's dataset); Add by hand opens its
  * forms.
  */
 import {
@@ -75,9 +75,12 @@ export function LoadsPage() {
 	const model = search.get("model") ?? undefined;
 	const state = (search.get("state") as LoadState | null) ?? undefined;
 	const [after, setAfter] = useState<string[]>([]);
-	// `?open=upload` or `?open=add`: Bring in what you have opens Upload or Add by hand here.
+	// `?open=upload`, `?open=dataset` or `?open=add`: Bring in what you have opens Upload (on a file or a
+	// connection's dataset) or Add by hand here.
 	const opening = search.get("open");
-	const [uploading, setUploadingState] = useState(opening === "upload");
+	const [uploading, setUploadingState] = useState(
+		opening === "upload" || opening === "dataset",
+	);
 	const [adding, setAddingState] = useState(opening === "add");
 	const [bringing, setBringing] = useState(false);
 	const closed = (set: (open: boolean) => void) => (open: boolean) => {
@@ -95,7 +98,7 @@ export function LoadsPage() {
 	const setAdding = closed(setAddingState);
 	// Bring in what you have may be opened from Loads itself, so the page follows `?open=` while mounted.
 	useEffect(() => {
-		if (opening === "upload") setUploadingState(true);
+		if (opening === "upload" || opening === "dataset") setUploadingState(true);
 		if (opening === "add") setAddingState(true);
 	}, [opening]);
 	const loads = useLoads(graph, { model, state, after: after.at(-1) });
@@ -125,7 +128,7 @@ export function LoadsPage() {
 							<Pencil /> Add by hand
 						</Button>
 						<Button size="sm" onClick={() => setUploading(true)}>
-							<Upload /> Upload a file
+							<Upload /> Upload
 						</Button>
 					</>
 				}
@@ -193,11 +196,11 @@ export function LoadsPage() {
 			{loads.data?.loads.length === 0 && (
 				<EmptyState
 					title="No loads yet"
-					description={`Upload a file (${DATA_FILES}) into a published type, load a connection's dataset (a SQL table or view, a file in S3) from the CLI, or type records by hand. Each load shows here and can be undone.`}
+					description={`Upload a file (${DATA_FILES}) into a published type, load a connection's dataset (a SQL table or view, a file in S3), or type records by hand. Each load shows here and can be undone.`}
 					actions={
 						<>
 							<Button size="sm" onClick={() => setUploading(true)}>
-								<Upload /> Upload a file
+								<Upload /> Upload
 							</Button>
 							<Button
 								size="sm"
@@ -307,7 +310,11 @@ export function LoadsPage() {
 				</div>
 			)}
 			{uploading && (
-				<UploadDialog graph={graph} onClose={() => setUploading(false)} />
+				<UploadDialog
+					graph={graph}
+					from={opening === "dataset" ? "dataset" : "file"}
+					onClose={() => setUploading(false)}
+				/>
 			)}
 			{adding && <AddDialog graph={graph} onClose={() => setAdding(false)} />}
 			<BringInDialog graph={graph} open={bringing} onOpenChange={setBringing} />

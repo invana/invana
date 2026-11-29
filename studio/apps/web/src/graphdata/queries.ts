@@ -323,6 +323,23 @@ export function useUpload(graph: string) {
 	});
 }
 
+/** A draft load of a connection's dataset into a type; answers with its suggested mapping. Nothing in the source changes. */
+export function useLoadFromDataset(graph: string) {
+	return useMutation({
+		mutationFn: (body: {
+			model: string;
+			type: string;
+			source: { connection: string; dataset: string };
+		}) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/loads", {
+					params: { path: at(graph) },
+					body: { ...body, mapping: null },
+				}),
+			),
+	});
+}
+
 // ── by hand ─────────────────────────────────────────────────────────────────
 
 /** A draft load of rows typed by hand: `fix` updates records that exist, `add` creates new ones. */

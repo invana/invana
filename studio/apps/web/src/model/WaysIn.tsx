@@ -243,7 +243,7 @@ export function BringInDialog({
 		onOpenChange(false);
 		setStart(way);
 	};
-	const loads = (opening: "upload" | "add") => () => {
+	const loads = (opening: "upload" | "dataset" | "add") => () => {
 		onOpenChange(false);
 		navigate(`${modelPaths.loads(graph)}?open=${opening}`);
 	};
@@ -308,12 +308,11 @@ export function BringInDialog({
 								icon={Table2}
 								title="A connection's dataset"
 								takes="a SQL table or view, or a file in S3, from a source connection"
-								gives="the same load, read from the source; nothing in the source changes. Studio uploads files only, so start it from the CLI"
+								gives="the same load, read from the source; nothing in the source changes"
+								action="Loads › Upload"
 								after={after}
+								onSelect={loads("dataset")}
 							>
-								<Command
-									text={`invana loads create ${graph} CONNECTION:DATASET --model MODEL --type TYPE`}
-								/>
 								<Button
 									variant="link"
 									size="sm"
