@@ -40,6 +40,8 @@ class Graph(HasId, HasTimestamps, Base):
     description: Mapped[str] = mapped_column(default="")
     drift: Mapped[int | None]  # findings at the last drift check; null before the first
     drift_checked_at: Mapped[datetime | None]
+    breaking: Mapped[int | None]  # nodes breaking a rule at the last conformance check, summed over the rules
+    breaking_checked_at: Mapped[datetime | None]
 
 
 class NotGraphDatabase(ValidationFailed):

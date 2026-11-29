@@ -1,6 +1,6 @@
 """A Graph's days, read from ``graph_daily``: the numbers behind the activity grids and the Health trends.
 
-Each fact adds to its day's row as it settles (``add_day`` and ``set_drift`` in the recorder): a query run, a load, a
+Each fact adds to its day's row as it settles (``add_day`` and ``set_checked`` in the recorder): a query run, a load, a
 governance event, a drift check. This module only reads the rows back, one entry per day, oldest first, a day with
 nothing answered as zeros, so Studio draws a grid without counting::
 

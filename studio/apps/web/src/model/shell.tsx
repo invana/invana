@@ -16,6 +16,7 @@
  * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | History | the Action and Model filters, each row setting its URL parameter (a second click clears it) |
  * | Database | the drift findings by where they are |
+ * | Conformance | each node type with the nodes breaking its rules, under Breaking nodes or In step |
  * | Overview · Usage · Performance | each model with its queries in 30 days, opening that view on it; the picked one active (Overview with none picked is the whole Graph) |
  *
  * A route names them in its handle (`ShellHandle`) and the shell renders the
@@ -40,6 +41,7 @@ import {
 	History as HistoryIcon,
 	KeyRound,
 	LayoutGrid,
+	ListChecks,
 	ListTree,
 	Lock,
 	Network,
@@ -67,6 +69,7 @@ import {
 	type Finding,
 	type ModelInfo,
 	type StitchInfo,
+	useConformance,
 	useDrift,
 	useGlobalModel,
 	useGraph,
@@ -86,6 +89,7 @@ type View =
 	| "guardrails"
 	| "history"
 	| "database"
+	| "conformance"
 	| "health"
 	| "usage"
 	| "performance";
@@ -199,6 +203,14 @@ export function useModelNavVertical(): NavVerticalProps {
 						count: info?.drift ? `${info.drift} drift` : undefined,
 						countTone: "warning",
 						onClick: go(modelPaths.database(graph)),
+					},
+					{
+						key: "conformance",
+						name: "Conformance",
+						icon: ListChecks,
+						count: info?.breaking ? `${info.breaking} breaking` : undefined,
+						countTone: "warning",
+						onClick: go(modelPaths.conformance(graph)),
 					},
 					{
 						key: "usage",
@@ -525,6 +537,26 @@ const WHERE: Record<Finding["kind"], string> = {
 };
 
 /** The drift findings, by where they are; drift is read only while the Database view is open. */
+/** Each node type with the nodes breaking its rules, the broken first; a row narrows the page to it. */
+function useConformanceTree(graph: string, open: boolean): TreeItem[] {
+	const checked = useConformance(graph, open).data;
+	const link = useLink();
+	const types = checked?.by_type ?? [];
+	// A name two models share reads with its model, so the rows tell apart.
+	const shared = (name: string) =>
+		types.filter((t) => t.type === name).length > 1;
+	return types.map((t) => ({
+		id: `type:${t.model}.${t.type}`,
+		label: shared(t.type) ? `${t.model}.${t.type}` : t.type,
+		icon: rowIcon("node", dataVar(hueOf(t.model))),
+		group: t.breaking ? "Breaking nodes" : "In step",
+		meta: t.breaking.toLocaleString(),
+		metaTone: t.breaking ? ("warning" as const) : undefined,
+		title: `${t.model}.${t.type}`,
+		...link(modelPaths.conformance(graph, `${t.model}.${t.type}`)),
+	}));
+}
+
 function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	const drift = useDrift(graph, open).data;
 	const link = useLink();
@@ -593,6 +625,7 @@ export function useModelTreeView(): TreeViewProps {
 	const rails = useGuardrailsTree(graph);
 	const history = useHistoryTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
+	const conforming = useConformanceTree(graph, view === "conformance");
 	const healthView =
 		view === "health" || view === "performance" ? view : "usage";
 	const health = useHealthTree(
@@ -636,6 +669,14 @@ export function useModelTreeView(): TreeViewProps {
 			items: database,
 			searchPlaceholder: "Filter drift",
 			groupMeta: groupCounts(database, "finding"),
+		};
+	if (view === "conformance")
+		return {
+			...column,
+			items: conforming,
+			searchPlaceholder: "Filter types",
+			groupMeta: groupCounts(conforming, "type"),
+			activeId: search.get("type") ? `type:${search.get("type")}` : undefined,
 		};
 	if (view === "health")
 		return {

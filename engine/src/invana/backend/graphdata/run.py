@@ -54,6 +54,7 @@ from invana.backend.connectors.tools import Feature, Tool, feature, granted
 from invana.backend.core.config import Settings
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError, NotFound, SourceRefused, ValidationFailed
+from invana.backend.core.logging import get_logger
 from invana.backend.graphdata.check import (
     CheckedRow,
     Checker,
@@ -93,6 +94,7 @@ from invana.backend.graphdata.loads import (
     TypeKind,
 )
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology import conformance
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, is_provenance
 from invana.backend.ontology.models.store import active_version, get_model, version_view
 
@@ -107,6 +109,8 @@ TYPED = {How.FIX, How.ADD}  # loads whose rows are typed by hand
 STAMPED = {How.FIX: "Fixed by hand", How.ADD: "Added by hand"}  # their _inv_source
 
 _tasks: dict[uuid.UUID, asyncio.Task[None]] = {}  # the loads this process is writing
+
+log = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -341,6 +345,22 @@ def suggest_mapping(target: Target, columns: list[str]) -> Mapping:
 
 
 # ── where the rows come from ──
+
+
+async def check_conformance(
+    pool: ConnectorPool, principal: Principal, record: CallRecord | None, settings: Settings, load_id: uuid.UUID
+) -> None:
+    """Count again the rules of the type a load wrote, before it settles; a failed check is logged, the last kept."""
+    try:
+        async with pool.database.session() as session:
+            acting = Acting(session, pool, principal, settings, record)
+            load = await session.get(Load, load_id)
+            graph = await session.get(Graph, load.graph_id) if load else None
+            if load is None or graph is None or load.type_kind is not TypeKind.NODE:
+                return
+            await conformance.check(session, graph, await guarded_graph(acting, graph.id), type_keys={load.type_key})
+    except Exception as error:  # the load has settled; its counts wait for the next check
+        log.warning("conformance_check_failed", load=str(load_id), error=str(error))
 
 
 async def guarded_graph(acting: Acting, graph_id: uuid.UUID) -> Guarded:
@@ -886,6 +906,7 @@ async def _run(
             tally = Tally(Mapping.model_validate(load.mapping), it.target)
             preview, how = load.preview or {}, load.how
         await feature(_feature(how))(_write)(pool, load_id, it, stamp, tally, graph, source.rows, source, preview)
+        await check_conformance(pool, principal, record, settings, load_id)  # before settling, so it reads current
         await _settle(pool, load_id, tally, None)
     except asyncio.CancelledError:
         await _settle(pool, load_id, tally, "interrupted")

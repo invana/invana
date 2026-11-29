@@ -31,7 +31,7 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.record.recorder import set_drift
+from invana.backend.access.record.recorder import set_checked
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import (
@@ -229,7 +229,7 @@ async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list
     for model in await list_models(session, graph):
         model.drift = by_model[model.id] = sum(1 for f in findings if f.model == model.name)
     await session.flush()
-    await set_drift(session, graph.id, graph.drift, by_model)
+    await set_checked(session, graph.id, "drift", graph.drift, by_model)
     return findings
 
 

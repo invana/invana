@@ -3,6 +3,8 @@
 export const modelPaths = {
 	global: (graph: string) => `/g/${graph}/model`,
 	database: (graph: string) => `/g/${graph}/model/database`,
+	conformance: (graph: string, type?: string) =>
+		`/g/${graph}/model/conformance${type ? `?type=${encodeURIComponent(type)}` : ""}`,
 	health: (graph: string, model?: string) =>
 		`/g/${graph}/model/health${model ? `?model=${encodeURIComponent(model)}` : ""}`,
 	usage: (graph: string, model?: string) =>

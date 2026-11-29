@@ -1381,6 +1381,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/conformance": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Conformance Counts
+		 * @description The stored counts per type and rule, the most broken first, and the Graph's total.
+		 */
+		get: operations["conformance_counts_api_graphs__graph__conformance_get"];
+		put?: never;
+		/**
+		 * Conformance Check
+		 * @description Count again every rule of the active versions against the database, and answer the counts.
+		 */
+		post: operations["conformance_check_api_graphs__graph__conformance_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/database": {
 		parameters: {
 			query?: never;
@@ -3606,6 +3630,45 @@ export interface components {
 			params: components["schemas"]["Param"][];
 		};
 		/**
+		 * ConformanceOut
+		 * @description A Graph's conformance: every rule checked, the breaking ones first, and the engine's counts.
+		 */
+		ConformanceOut: {
+			/** Breaking */
+			breaking: number | null;
+			/** Checked At */
+			checked_at: string | null;
+			/** Rules */
+			rules: number;
+			/** Types */
+			types: number;
+			/** In Step */
+			in_step: number;
+			/** Breaking Types */
+			breaking_types: number;
+			/** Counts */
+			counts: components["schemas"]["RuleCount"][];
+			/** By Type */
+			by_type: components["schemas"]["ConformanceTypeCount"][];
+		};
+		/**
+		 * ConformanceTypeCount
+		 * @description One node type, and the nodes breaking its rules, summed over them.
+		 */
+		ConformanceTypeCount: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/**
+			 * Type Key
+			 * Format: uuid
+			 */
+			type_key: string;
+			/** Breaking */
+			breaking: number;
+		};
+		/**
 		 * ConnectionCheck
 		 * @description Whether a source answered, which version it runs, and how long it took.
 		 */
@@ -4485,6 +4548,10 @@ export interface components {
 			drift: number | null;
 			/** Drift Checked At */
 			drift_checked_at: string | null;
+			/** Breaking */
+			breaking: number | null;
+			/** Breaking Checked At */
+			breaking_checked_at: string | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -6592,6 +6659,37 @@ export interface components {
 			kind: string;
 			/** Name */
 			name?: string | null;
+		};
+		/**
+		 * RuleCount
+		 * @description One rule on one type, and the nodes that break it.
+		 */
+		RuleCount: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/**
+			 * Type Key
+			 * Format: uuid
+			 */
+			type_key: string;
+			/** Property */
+			property: string;
+			/**
+			 * Rule
+			 * @enum {string}
+			 */
+			rule: "required" | "min" | "max" | "values" | "unique";
+			/** Limit */
+			limit: string | null;
+			/** Breaking */
+			breaking: number;
+			/**
+			 * Checked At
+			 * Format: date-time
+			 */
+			checked_at: string;
 		};
 		/**
 		 * RunDetail
@@ -11062,6 +11160,68 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ModelOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	conformance_counts_api_graphs__graph__conformance_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConformanceOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	conformance_check_api_graphs__graph__conformance_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ConformanceOut"];
 				};
 			};
 			/** @description Validation Error */

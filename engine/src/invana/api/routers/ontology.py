@@ -36,7 +36,9 @@ from invana.backend.graphs.activity import Activity, graph_activity
 from invana.backend.graphs.deleting import model_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.graphs.history import graph_history, history_csv
+from invana.backend.ontology import conformance
 from invana.backend.ontology.actors import caller_of
+from invana.backend.ontology.conformance import ConformanceOut
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
@@ -883,6 +885,7 @@ async def publish_draft(
                 {"stitch": str(stitch.id), "before": _dump(stitch), "after": None, "by_publish": model},
             )
         await _refresh_drift(session, g, connector)
+        await _refresh_conformance(session, g, connector)
         return await _model_out(session, m)
 
 
@@ -897,6 +900,34 @@ async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded
         await drift(session, graph, connector)
     except InvanaError as error:
         log.warning("drift_refresh_failed", graph=graph.name, error=error.detail)
+
+
+async def _refresh_conformance(session: AsyncSession, graph: Graph, connector: Guarded | None) -> None:
+    """Recount conformance after a publish; a source that does not answer leaves the last counts."""
+    if connector is None:
+        return
+    try:
+        await conformance.check(session, graph, connector)
+    except InvanaError as error:
+        log.warning("conformance_refresh_failed", graph=graph.name, error=error.detail)
+
+
+@router.get("/conformance")
+async def conformance_counts(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> ConformanceOut:
+    """The stored counts per type and rule, the most broken first, and the Graph's total."""
+    async with database.session() as session:
+        return await conformance.conformance(session, await get_graph(session, graph, principal.user_id))
+
+
+@router.post("/conformance")
+async def conformance_check(
+    graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ConformanceOut:
+    """Count again every rule of the active versions against the database, and answer the counts."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        await conformance.check(session, g, await require_graph_connector(request, session, g, principal))
+        return await conformance.conformance(session, g)
 
 
 @router.get("/database")

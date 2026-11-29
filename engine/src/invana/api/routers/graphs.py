@@ -62,6 +62,8 @@ class GraphOut(BaseModel):
     guardrails: int
     drift: int | None  # findings at the last drift check; null before the first
     drift_checked_at: datetime | None
+    breaking: int | None  # nodes breaking a rule at the last conformance check; null before the first
+    breaking_checked_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -100,6 +102,8 @@ async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
         or 0,
         drift=graph.drift,
         drift_checked_at=graph.drift_checked_at,
+        breaking=graph.breaking,
+        breaking_checked_at=graph.breaking_checked_at,
         created_at=graph.created_at,
         updated_at=graph.updated_at,
     )

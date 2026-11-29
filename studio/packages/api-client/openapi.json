@@ -4757,6 +4757,96 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/conformance": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Conformance Counts",
+				"description": "The stored counts per type and rule, the most broken first, and the Graph's total.",
+				"operationId": "conformance_counts_api_graphs__graph__conformance_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConformanceOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Conformance Check",
+				"description": "Count again every rule of the active versions against the database, and answer the counts.",
+				"operationId": "conformance_check_api_graphs__graph__conformance_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConformanceOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/database": {
 			"get": {
 				"tags": ["ontology"],
@@ -12236,6 +12326,101 @@
 				"title": "Compiled",
 				"description": "The query as run, values left as parameters, and what the World added to it."
 			},
+			"ConformanceOut": {
+				"properties": {
+					"breaking": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Breaking"
+					},
+					"checked_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Checked At"
+					},
+					"rules": {
+						"type": "integer",
+						"title": "Rules"
+					},
+					"types": {
+						"type": "integer",
+						"title": "Types"
+					},
+					"in_step": {
+						"type": "integer",
+						"title": "In Step"
+					},
+					"breaking_types": {
+						"type": "integer",
+						"title": "Breaking Types"
+					},
+					"counts": {
+						"items": {
+							"$ref": "#/components/schemas/RuleCount"
+						},
+						"type": "array",
+						"title": "Counts"
+					},
+					"by_type": {
+						"items": {
+							"$ref": "#/components/schemas/ConformanceTypeCount"
+						},
+						"type": "array",
+						"title": "By Type"
+					}
+				},
+				"type": "object",
+				"required": [
+					"breaking",
+					"checked_at",
+					"rules",
+					"types",
+					"in_step",
+					"breaking_types",
+					"counts",
+					"by_type"
+				],
+				"title": "ConformanceOut",
+				"description": "A Graph's conformance: every rule checked, the breaking ones first, and the engine's counts."
+			},
+			"ConformanceTypeCount": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"type_key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Type Key"
+					},
+					"breaking": {
+						"type": "integer",
+						"title": "Breaking"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "type_key", "breaking"],
+				"title": "ConformanceTypeCount",
+				"description": "One node type, and the nodes breaking its rules, summed over them."
+			},
 			"ConnectionCheck": {
 				"properties": {
 					"ok": {
@@ -14208,6 +14393,29 @@
 						],
 						"title": "Drift Checked At"
 					},
+					"breaking": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Breaking"
+					},
+					"breaking_checked_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Breaking Checked At"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -14237,6 +14445,8 @@
 					"guardrails",
 					"drift",
 					"drift_checked_at",
+					"breaking",
+					"breaking_checked_at",
 					"created_at",
 					"updated_at"
 				],
@@ -18894,6 +19104,65 @@
 				"required": ["kind"],
 				"title": "Rule",
 				"description": "What refused a call: ``kind`` is ``tool_switch``, ``world`` or ``llm_access``, and the thing it names."
+			},
+			"RuleCount": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"type_key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Type Key"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"rule": {
+						"type": "string",
+						"enum": ["required", "min", "max", "values", "unique"],
+						"title": "Rule"
+					},
+					"limit": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Limit"
+					},
+					"breaking": {
+						"type": "integer",
+						"title": "Breaking"
+					},
+					"checked_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Checked At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"model",
+					"type",
+					"type_key",
+					"property",
+					"rule",
+					"limit",
+					"breaking",
+					"checked_at"
+				],
+				"title": "RuleCount",
+				"description": "One rule on one type, and the nodes that break it."
 			},
 			"RunDetail": {
 				"properties": {

@@ -49,6 +49,7 @@ from invana.backend.graphdata.run import (
     Into,
     add_load_day,
     add_step,
+    check_conformance,
     draft_only,
     guarded_graph,
     into,
@@ -371,6 +372,7 @@ async def _run(
             }
             given = load.input or {}
         await feature(MERGE_RECORDS)(_write)(pool, load_id, graph, content, given, stamp, tally)
+        await check_conformance(pool, principal, record, settings, load_id)  # before settling, so it reads current
         await _settle(pool, load_id, tally, None)
     except asyncio.CancelledError:
         await _settle(pool, load_id, tally, "interrupted")

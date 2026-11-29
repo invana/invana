@@ -131,14 +131,14 @@ async def plan_indexes(draft: Content, active: Content | None, connector: Guarde
     )
 
 
-def _allowed(p: Property) -> list[str] | None:
+def allowed_values(p: Property) -> list[str] | None:
     """The values a property may hold, if it is limited to some."""
     if p.constraint and p.constraint.values:
         return p.constraint.values
     return p.values if p.range is Range.ENUM and p.values else None
 
 
-def _soft_rules(p: Property, before: Property | None) -> list[tuple[Rule, ValueRule]]:
+def soft_rules(p: Property, before: Property | None) -> list[tuple[Rule, ValueRule]]:
     """The rules on ``p`` that are new or changed since ``before``, as the connector counts them."""
 
     def changed(read: Callable[[Property], object]) -> bool:
@@ -153,8 +153,8 @@ def _soft_rules(p: Property, before: Property | None) -> list[tuple[Rule, ValueR
     high = p.constraint.max if p.constraint else None
     if high is not None and changed(lambda x: x.constraint and x.constraint.max):
         rules.append(("max", ValueRule(kind="above", bound=high)))
-    allowed = _allowed(p)
-    if allowed and changed(_allowed):
+    allowed = allowed_values(p)
+    if allowed and changed(allowed_values):
         rules.append(("values", ValueRule(kind="outside", values=allowed)))
     return rules
 
@@ -175,7 +175,7 @@ def _warning(where: str, rule: Rule, count: int, p: Property) -> str:
             return f"{where}: {_nodes(count)} below {p.constraint.min if p.constraint else ''}."
         case "max":
             return f"{where}: {_nodes(count)} above {p.constraint.max if p.constraint else ''}."
-    return f"{where}: {_nodes(count)} with a value outside {', '.join(_allowed(p) or [])}."
+    return f"{where}: {_nodes(count)} with a value outside {', '.join(allowed_values(p) or [])}."
 
 
 async def precheck(
@@ -201,7 +201,7 @@ async def precheck(
                         Precheck(where=where, rule="unique", count=repeats.values, refuses=True, message=message)
                     )
             was = next((q for q in before.properties if q.name == p.name), None) if before else None
-            for rule, value_rule in _soft_rules(p, was):
+            for rule, value_rule in soft_rules(p, was):
                 count = await connector.violations(t.db_label, p.db_key, value_rule)
                 if count:
                     message = _warning(where, rule, count, p)

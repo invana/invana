@@ -19,6 +19,7 @@ export type GraphInfo = components["schemas"]["GraphOut"];
 export type ModelInfo = components["schemas"]["ModelOut"];
 export type ModelSummary = components["schemas"]["ModelSummaryOut"];
 export type Activity = components["schemas"]["Activity"];
+export type Conformance = components["schemas"]["ConformanceOut"];
 export type HistoryEvent = components["schemas"]["HistoryEventOut"];
 export type DraftChange = components["schemas"]["DraftChangeOut"];
 export type TypeChange = components["schemas"]["TypeChangeOut"];
@@ -591,6 +592,29 @@ export function useDeleteTarget(graph: string, target: DeleteTarget) {
 }
 
 // ── health ──────────────────────────────────────────────────────────────────
+
+/** The Graph's conformance: every rule's last count, each type's sum and the Graph's total, as the engine stored them. */
+export function useConformance(graph: string, enabled = true) {
+	return useQuery({
+		queryKey: [...modelKeys.graph(graph), "conformance"],
+		enabled,
+		queryFn: () =>
+			unwrap(api.GET("/api/graphs/{graph}/conformance", path(graph))),
+	});
+}
+
+/** Count every rule again; the Graph's counts, its day and Health refetch with it. */
+export function useCheckConformance(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: () =>
+			unwrap(api.POST("/api/graphs/{graph}/conformance", path(graph))),
+		onSuccess: (answer) => {
+			queries.setQueryData([...modelKeys.graph(graph), "conformance"], answer);
+			void queries.invalidateQueries({ queryKey: modelKeys.graph(graph) });
+		},
+	});
+}
 
 /** The Graph's last ``days`` days, or one model's: each day and the window's totals, as the engine counted them. */
 export function useActivity(graph: string, days: number, model?: string) {

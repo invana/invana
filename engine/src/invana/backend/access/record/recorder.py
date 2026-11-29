@@ -12,7 +12,8 @@ change's own transaction, and names its Graph; no event, no change. It is never 
     await recorder.record_in(session, AccessAction.MODEL_PUBLISHED, context, graph_id=g.id, user_id=..., detail={...})
 
 Every governance event also adds one to its day's ``graph_daily`` row, the Graph's and its model's: a Graph's days,
-kept for ever, which query runs, loads and drift checks add to through ``add_day`` and ``set_drift``.
+kept for ever, which query runs and loads add to through ``add_day``, and drift and conformance checks set through
+``set_checked``.
 
 A ``tool_called`` event carries the connection, tool, World, duration and
 outcome of the call, and adds to its day's ``usage_daily`` row in the same
@@ -28,7 +29,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import (
     BigInteger,
@@ -285,14 +286,17 @@ _ADD_DAY = text(
     """
 )
 
-_SET_DRIFT = text(
-    """
-    INSERT INTO graph_daily (graph_id, model_id, day, duration_buckets, drift)
-    SELECT :graph_id, m, (now() AT TIME ZONE 'utc')::date, :buckets, d
-    FROM unnest(CAST(:model_ids AS uuid[]), CAST(:drift AS integer[])) WITH ORDINALITY AS t(m, d, i) ORDER BY i
-    ON CONFLICT ON CONSTRAINT uq_graph_daily_key DO UPDATE SET drift = EXCLUDED.drift
-    """
-)
+_SET_CHECKED = {
+    column: text(
+        f"""
+        INSERT INTO graph_daily (graph_id, model_id, day, duration_buckets, {column})
+        SELECT :graph_id, m, (now() AT TIME ZONE 'utc')::date, :buckets, n
+        FROM unnest(CAST(:model_ids AS uuid[]), CAST(:counts AS integer[])) WITH ORDINALITY AS t(m, n, i) ORDER BY i
+        ON CONFLICT ON CONSTRAINT uq_graph_daily_key DO UPDATE SET {column} = EXCLUDED.{column}
+        """
+    )
+    for column in ("drift", "breaking")
+}
 
 
 def _rows(model_ids: Sequence[uuid.UUID | None]) -> list[uuid.UUID | None]:
@@ -339,15 +343,21 @@ async def add_day(
     )
 
 
-async def set_drift(session: AsyncSession, graph_id: uuid.UUID, total: int, by_model: dict[uuid.UUID, int]) -> None:
-    """Set today's drift: ``total`` on the Graph's row, each model's own count on its row."""
+async def set_checked(
+    session: AsyncSession,
+    graph_id: uuid.UUID,
+    column: Literal["drift", "breaking"],
+    total: int,
+    by_model: dict[uuid.UUID, int],
+) -> None:
+    """Set today's drift or breaking nodes: ``total`` on the Graph's row, each model's own count on its row."""
     ids = _rows(list(by_model))
     await session.execute(
-        _SET_DRIFT,
+        _SET_CHECKED[column],
         {
             "graph_id": graph_id,
             "model_ids": ids,
-            "drift": [total if m is None else by_model[m] for m in ids],
+            "counts": [total if m is None else by_model[m] for m in ids],
             "buckets": [0] * (len(DURATION_EDGES_MS) + 1),
         },
     )
