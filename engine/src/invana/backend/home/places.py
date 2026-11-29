@@ -8,6 +8,9 @@ above it. The engine composes its label from today's names::
 
     await put_place(session, graph, principal, PlaceIn(area=Area.EXPLORE, section=Section.BOARD, board=board.id))
     place = await get_place(session, graph, principal)   # PlaceOut(label="Explore › Hubs", ...) or None
+
+Each put also remembers what was opened, one row per person, Graph and item
+(``user_recents``), which search opens on; the 50 newest unpinned are kept.
 """
 
 # ruff: noqa: RUF001, RUF002, RUF003 — labels are joined with ›, as Studio's breadcrumb is
@@ -17,10 +20,11 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, case, select
+from sqlalchemy import Enum, ForeignKey, case, delete, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import Index
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.boards.boards import named_world, own_board, world_ref
@@ -34,6 +38,15 @@ from invana.backend.ontology.models.store import get_model
 from invana.backend.ontology.scope.world import World
 
 VISIT_GAP = timedelta(minutes=30)
+KEEP_RECENT = 50  # unpinned recent items kept per person
+RECENT_COLUMNS = {  # a ref a section needs, and the column that holds it
+    "board": "board_id",
+    "model": "model_id",
+    "type": "type_key",
+    "record": "record_key",
+    "load": "load_id",
+    "world": "world_id",
+}
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -115,6 +128,27 @@ class UserPlace(Base):
     since: Mapped[datetime | None]  # the end of the visit before this one; null on the first
 
 
+class UserRecent(Base):
+    """One thing a person opened in a Graph: a place, kept per item rather than per Graph."""
+
+    __tablename__ = "user_recents"
+    __table_args__ = (Index("ix_user_recents_user_id_opened_at", "user_id", text("opened_at DESC")),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), primary_key=True)
+    item: Mapped[str] = mapped_column(primary_key=True)  # the section and the ids it needs: "board:<id>"
+    area: Mapped[Area] = mapped_column(_enum(Area, "place_area"))
+    section: Mapped[Section] = mapped_column(_enum(Section, "place_section"))
+    board_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boards.id", ondelete="SET NULL"))
+    model_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ontology_models.id", ondelete="SET NULL"))
+    type_key: Mapped[uuid.UUID | None]  # the type's lineage key
+    record_key: Mapped[str | None]  # the record's key value as text
+    load_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("loads.id", ondelete="SET NULL"))
+    world_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("worlds.id", ondelete="SET NULL"))  # last used
+    pinned: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    opened_at: Mapped[datetime]  # the last put of this item
+
+
 class PlaceIn(BaseModel):
     """A place to put: models, types and Worlds by name (a type also by key), boards and loads by id."""
 
@@ -135,8 +169,8 @@ class TypeRef(BaseModel):
     name: str
 
 
-class PlaceOut(BaseModel):
-    """A place as it reads today, with its label."""
+class PlaceRef(BaseModel):
+    """A place as it reads today, with its label: what Studio opens."""
 
     area: Area
     section: Section
@@ -147,6 +181,11 @@ class PlaceOut(BaseModel):
     load: uuid.UUID | None
     world: WorldRef
     label: str  # the area and the page's crumbs: "Explore › Hubs"
+
+
+class PlaceOut(PlaceRef):
+    """A person's place in a Graph, and when they were there."""
+
     visited_at: datetime
     since: datetime | None
 
@@ -205,9 +244,42 @@ async def put_place(session: AsyncSession, graph: Graph, principal: Principal, d
             set_={**values, "since": case((gap, UserPlace.visited_at), else_=UserPlace.since)},
         )
     )
+    await _remember(session, graph, principal, values)
 
 
-async def place_out(session: AsyncSession, graph: Graph, principal: Principal, row: UserPlace) -> PlaceOut:
+def recent_item(section: Section, ids: dict[str, object]) -> str:
+    """What a recent is keyed by: the section and the ids it needs, ``type:<model id>:<type key>``.
+
+    ``ids`` holds the row's columns (``board_id``, ``type_key``…); a World page with no World is the default's.
+    """
+    columns = [RECENT_COLUMNS[ref] for ref in NEEDS.get(section, ())]
+    return ":".join([section.value, *(str(ids.get(column) or "default") for column in columns)])
+
+
+async def _remember(session: AsyncSession, graph: Graph, principal: Principal, values: dict[str, object]) -> None:
+    """Upsert the item of the place just put, then drop the person's unpinned items past ``KEEP_RECENT``."""
+    opened = values["visited_at"]
+    columns = {k: v for k, v in values.items() if k != "visited_at"}
+    item = recent_item(values["section"], values)  # type: ignore[arg-type]
+    put = insert(UserRecent).values(
+        user_id=principal.user_id, graph_id=graph.id, item=item, pinned=False, opened_at=opened, **columns
+    )
+    await session.execute(
+        put.on_conflict_do_update(
+            index_elements=[UserRecent.user_id, UserRecent.graph_id, UserRecent.item],
+            set_={**columns, "opened_at": opened},
+        )
+    )
+    mine = (UserRecent.user_id == principal.user_id, UserRecent.pinned.is_(False))
+    kept = select(UserRecent.graph_id, UserRecent.item).where(*mine).order_by(UserRecent.opened_at.desc())
+    await session.execute(
+        delete(UserRecent).where(
+            *mine, tuple_(UserRecent.graph_id, UserRecent.item).not_in(kept.limit(KEEP_RECENT).scalar_subquery())
+        )
+    )
+
+
+async def place_ref(session: AsyncSession, row: UserPlace | UserRecent) -> PlaceRef:
     """``row`` as it reads today: gone refs fall to the section above, an ungranted World to the default."""
     board = await session.get(Board, row.board_id) if row.board_id else None
     model = await session.get(Model, row.model_id) if row.model_id else None
@@ -235,7 +307,7 @@ async def place_out(session: AsyncSession, graph: Graph, principal: Principal, r
         Section.LOAD: ["Loads", load.source if load else ""],
         Section.WORLD: ["Worlds", world_ref(world).name],
     }[section]
-    return PlaceOut(
+    return PlaceRef(
         area=row.area,
         section=section,
         board=board.id if board and "board" in uses else None,
@@ -245,9 +317,13 @@ async def place_out(session: AsyncSession, graph: Graph, principal: Principal, r
         load=load.id if load and "load" in uses else None,
         world=world_ref(world),
         label=" › ".join([row.area.value.capitalize(), *crumbs]),
-        visited_at=row.visited_at,
-        since=row.since,
     )
+
+
+async def place_out(session: AsyncSession, graph: Graph, principal: Principal, row: UserPlace) -> PlaceOut:
+    """``row`` as it reads today, with when the person was there."""
+    ref = await place_ref(session, row)
+    return PlaceOut(**ref.model_dump(), visited_at=row.visited_at, since=row.since)
 
 
 async def get_place(session: AsyncSession, graph: Graph, principal: Principal) -> PlaceOut | None:

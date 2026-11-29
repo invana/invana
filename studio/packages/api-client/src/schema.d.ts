@@ -2729,6 +2729,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/me/search": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Me Search
+		 * @description The caller's recent work, or what matches ``q``; ``graph`` is the one open, ranked first and suggested for.
+		 */
+		get: operations["me_search_api_me_search_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/me/recents/pin": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Me Pin
+		 * @description Pin or unpin one of the caller's recent items; up to ten are pinned.
+		 */
+		put: operations["me_pin_api_me_recents_pin_put"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/users": {
 		parameters: {
 			query?: never;
@@ -5471,6 +5511,18 @@ export interface components {
 			calls: number;
 		};
 		/**
+		 * PinIn
+		 * @description A recent item to pin or unpin.
+		 */
+		PinIn: {
+			/** Graph */
+			graph: string;
+			/** Item */
+			item: string;
+			/** Pinned */
+			pinned: boolean;
+		};
+		/**
 		 * PlaceIn
 		 * @description A place to put: models, types and Worlds by name (a type also by key), boards and loads by id.
 		 */
@@ -5492,7 +5544,7 @@ export interface components {
 		};
 		/**
 		 * PlaceOut
-		 * @description A place as it reads today, with its label.
+		 * @description A person's place in a Graph, and when they were there.
 		 */
 		PlaceOut: {
 			area: components["schemas"]["Area"];
@@ -5516,6 +5568,26 @@ export interface components {
 			visited_at: string;
 			/** Since */
 			since: string | null;
+		};
+		/**
+		 * PlaceRef
+		 * @description A place as it reads today, with its label: what Studio opens.
+		 */
+		PlaceRef: {
+			area: components["schemas"]["Area"];
+			section: components["schemas"]["Section"];
+			/** Board */
+			board: string | null;
+			/** Model */
+			model: string | null;
+			type: components["schemas"]["TypeRef"] | null;
+			/** Record */
+			record: string | null;
+			/** Load */
+			load: string | null;
+			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
+			/** Label */
+			label: string;
 		};
 		/**
 		 * PlanEdge
@@ -6206,6 +6278,79 @@ export interface components {
 			edges: components["schemas"]["PlanEdge"][];
 			/** Next */
 			next?: number | null;
+		};
+		/**
+		 * SearchItem
+		 * @description One thing to open: a recent item or a result.
+		 */
+		SearchItem: {
+			/** Item */
+			item: string | null;
+			kind: components["schemas"]["SearchKind"];
+			/** Graph */
+			graph: string;
+			/** Name */
+			name: string;
+			/** Detail */
+			detail: string;
+			place: components["schemas"]["PlaceRef"] | null;
+			/** Pinned */
+			pinned: boolean;
+			/** Opened At */
+			opened_at: string | null;
+		};
+		/**
+		 * SearchKind
+		 * @description What an item is.
+		 * @enum {string}
+		 */
+		SearchKind:
+			| "graph"
+			| "model"
+			| "type"
+			| "property"
+			| "board"
+			| "load"
+			| "world"
+			| "record"
+			| "view";
+		/**
+		 * SearchOut
+		 * @description The answer: recent work for an empty query, ranked results and counts for a typed one.
+		 */
+		SearchOut: {
+			/** Pinned */
+			pinned: components["schemas"]["SearchItem"][];
+			/** Recent */
+			recent: components["schemas"]["SearchItem"][];
+			/** Suggested */
+			suggested: components["schemas"]["SearchSuggestion"][];
+			/** Results */
+			results: components["schemas"]["SearchItem"][];
+			/** Counts */
+			counts: {
+				[key: string]: number;
+			};
+		};
+		/**
+		 * SearchSuggestion
+		 * @description Something waiting in the open Graph.
+		 */
+		SearchSuggestion: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "draft" | "load_failed";
+			/** Graph */
+			graph: string;
+			/** Title */
+			title: string;
+			/** Changes */
+			changes: number | null;
+			/** At */
+			at: string | null;
+			place: components["schemas"]["PlaceRef"];
 		};
 		/**
 		 * Section
@@ -13190,6 +13335,70 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["SetupOut"];
 				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	me_search_api_me_search_get: {
+		parameters: {
+			query?: {
+				q?: string;
+				kind?: components["schemas"]["SearchKind"] | null;
+				graph?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SearchOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	me_pin_api_me_recents_pin_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PinIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Validation Error */
 			422: {

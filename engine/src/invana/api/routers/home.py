@@ -6,15 +6,25 @@ are the caller's own.
 """
 
 from fastapi import APIRouter, Response, status
+from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.home.home import HomeOut, home
 from invana.backend.home.places import PlaceIn, PlaceOut, get_place, put_place
+from invana.backend.home.search import SearchKind, SearchOut, pin, search
 from invana.backend.home.setup import SetupOut, me_setup, setup_for
 
 router = APIRouter(tags=["home"])
+
+
+class PinIn(BaseModel):
+    """A recent item to pin or unpin."""
+
+    graph: str
+    item: str
+    pinned: bool
 
 
 @router.put("/api/graphs/{graph}/place", status_code=status.HTTP_204_NO_CONTENT)
@@ -52,3 +62,25 @@ async def graph_setup(graph: str, principal: CurrentPrincipal, database: Databas
     async with database.session() as session:
         found = await get_graph(session, graph, principal.user_id)
         return await setup_for(session, found)
+
+
+@router.get("/api/me/search")
+async def me_search(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    q: str = "",
+    kind: SearchKind | None = None,
+    graph: str | None = None,
+) -> SearchOut:
+    """The caller's recent work, or what matches ``q``; ``graph`` is the one open, ranked first and suggested for."""
+    async with database.session() as session:
+        found = await get_graph(session, graph, principal.user_id) if graph else None
+        return await search(session, principal, q=q, kind=kind, graph=found)
+
+
+@router.put("/api/me/recents/pin", status_code=status.HTTP_204_NO_CONTENT)
+async def me_pin(body: PinIn, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
+    """Pin or unpin one of the caller's recent items; up to ten are pinned."""
+    async with database.session() as session:
+        await pin(session, principal, await get_graph(session, body.graph, principal.user_id), body.item, body.pinned)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -9899,6 +9899,123 @@
 				}
 			}
 		},
+		"/api/me/search": {
+			"get": {
+				"tags": ["home"],
+				"summary": "Me Search",
+				"description": "The caller's recent work, or what matches ``q``; ``graph`` is the one open, ranked first and suggested for.",
+				"operationId": "me_search_api_me_search_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "q",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"default": "",
+							"title": "Q"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/SearchKind"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Kind"
+						}
+					},
+					{
+						"name": "graph",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SearchOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/me/recents/pin": {
+			"put": {
+				"tags": ["home"],
+				"summary": "Me Pin",
+				"description": "Pin or unpin one of the caller's recent items; up to ten are pinned.",
+				"operationId": "me_pin_api_me_recents_pin_put",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PinIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/users": {
 			"get": {
 				"tags": ["users"],
@@ -16028,6 +16145,26 @@
 				"title": "PerDay",
 				"description": "Calls on one UTC day."
 			},
+			"PinIn": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"item": {
+						"type": "string",
+						"title": "Item"
+					},
+					"pinned": {
+						"type": "boolean",
+						"title": "Pinned"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "item", "pinned"],
+				"title": "PinIn",
+				"description": "A recent item to pin or unpin."
+			},
 			"PlaceIn": {
 				"properties": {
 					"area": {
@@ -16214,7 +16351,94 @@
 					"since"
 				],
 				"title": "PlaceOut",
-				"description": "A place as it reads today, with its label."
+				"description": "A person's place in a Graph, and when they were there."
+			},
+			"PlaceRef": {
+				"properties": {
+					"area": {
+						"$ref": "#/components/schemas/Area"
+					},
+					"section": {
+						"$ref": "#/components/schemas/Section"
+					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"model": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/TypeRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"record": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Record"
+					},
+					"load": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Load"
+					},
+					"world": {
+						"$ref": "#/components/schemas/invana__backend__boards__models__WorldRef"
+					},
+					"label": {
+						"type": "string",
+						"title": "Label"
+					}
+				},
+				"type": "object",
+				"required": [
+					"area",
+					"section",
+					"board",
+					"model",
+					"type",
+					"record",
+					"load",
+					"world",
+					"label"
+				],
+				"title": "PlaceRef",
+				"description": "A place as it reads today, with its label: what Studio opens."
 			},
 			"PlanEdge": {
 				"properties": {
@@ -17629,6 +17853,184 @@
 				"required": ["nodes"],
 				"title": "ScopedRead",
 				"description": "Nodes and the edges among them, by model names, inside a World."
+			},
+			"SearchItem": {
+				"properties": {
+					"item": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Item"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/SearchKind"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"detail": {
+						"type": "string",
+						"title": "Detail"
+					},
+					"place": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PlaceRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"pinned": {
+						"type": "boolean",
+						"title": "Pinned"
+					},
+					"opened_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Opened At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"item",
+					"kind",
+					"graph",
+					"name",
+					"detail",
+					"place",
+					"pinned",
+					"opened_at"
+				],
+				"title": "SearchItem",
+				"description": "One thing to open: a recent item or a result."
+			},
+			"SearchKind": {
+				"type": "string",
+				"enum": [
+					"graph",
+					"model",
+					"type",
+					"property",
+					"board",
+					"load",
+					"world",
+					"record",
+					"view"
+				],
+				"title": "SearchKind",
+				"description": "What an item is."
+			},
+			"SearchOut": {
+				"properties": {
+					"pinned": {
+						"items": {
+							"$ref": "#/components/schemas/SearchItem"
+						},
+						"type": "array",
+						"title": "Pinned"
+					},
+					"recent": {
+						"items": {
+							"$ref": "#/components/schemas/SearchItem"
+						},
+						"type": "array",
+						"title": "Recent"
+					},
+					"suggested": {
+						"items": {
+							"$ref": "#/components/schemas/SearchSuggestion"
+						},
+						"type": "array",
+						"title": "Suggested"
+					},
+					"results": {
+						"items": {
+							"$ref": "#/components/schemas/SearchItem"
+						},
+						"type": "array",
+						"title": "Results"
+					},
+					"counts": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"propertyNames": {
+							"$ref": "#/components/schemas/SearchKind"
+						},
+						"type": "object",
+						"title": "Counts"
+					}
+				},
+				"type": "object",
+				"required": ["pinned", "recent", "suggested", "results", "counts"],
+				"title": "SearchOut",
+				"description": "The answer: recent work for an empty query, ranked results and counts for a typed one."
+			},
+			"SearchSuggestion": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["draft", "load_failed"],
+						"title": "Kind"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"changes": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Changes"
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "At"
+					},
+					"place": {
+						"$ref": "#/components/schemas/PlaceRef"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "graph", "title", "changes", "at", "place"],
+				"title": "SearchSuggestion",
+				"description": "Something waiting in the open Graph."
 			},
 			"Section": {
 				"type": "string",
