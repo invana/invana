@@ -10,6 +10,7 @@
 #   docker compose --profile memgraph up -d
 #   docker compose --profile extra-dbs up -d
 #   docker compose --profile telemetry up -d
+#   docker compose --profile demo up -d        # neo4j-demo, for demos/airways/customer-care
 #
 # Pass the same --profile flag on down/stop to also tear those services down.
 
@@ -163,6 +164,27 @@ services:
   # the Beacon API (Beacon is always credentialed, and `*` + credentials is rejected). In
   # the canvas Studio/Storybook that's handled by passing `headers` to the OTLP exporter,
   # which forces the non-credentialed XHR transport (apps/storybook/stories/canvas-store/otel.ts).
+  # ── Demo databases (opt-in: --profile demo) ─────────────────────────────
+  # Kept data for a demo Graph, apart from the dev graph and the test graphs:
+  # demos/airways/customer-care loads into it.
+  neo4j-demo:
+    image: neo4j:5-community
+    container_name: invana-neo4j-demo
+    profiles: ["demo"]
+    ports:
+      - "7690:7687" # Bolt
+      - "7475:7474" # Browser
+    environment:
+      NEO4J_AUTH: neo4j/demopassword
+    volumes:
+      - neo4j-demo-data:/data
+    healthcheck:
+      test: ["CMD", "neo4j", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   # ── Test databases (opt-in: --profile test) ─────────────────────────────
   # Throwaway graphs for the engine's and connectors' tests, never the dev graph.
   neo4j-test:
@@ -337,6 +359,7 @@ services:
 
 volumes:
   postgres-data:
+  neo4j-demo-data:
   storage-data:
   neo4j-data:
   janusgraph-data:
