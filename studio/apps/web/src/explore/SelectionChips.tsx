@@ -7,7 +7,7 @@
  *
  *     <SelectionChips id={canvasRef(board.id, panel.id)} />
  */
-import { BOARD_IDS } from "@invana/canvas-ui";
+import { EXPLORER_IDS } from "@invana/canvas-ui";
 import { useBoardCanvas } from "@invana/canvas-ui/boards";
 import {
 	type ClickSelectBehaviour,
@@ -29,10 +29,10 @@ export function SelectionChips({ id }: { id: string }) {
 	const added = useRef<string[]>([]);
 
 	useEffect(() => {
-		const select = canvas?.behaviours.get(BOARD_IDS.clickSelect) as
+		const select = canvas?.behaviours.get(EXPLORER_IDS.clickSelect) as
 			| ClickSelectBehaviour
 			| undefined;
-		const store = canvas?.layers.get<GraphLayer>(BOARD_IDS.graph)?.store;
+		const store = canvas?.layers.get<GraphLayer>(EXPLORER_IDS.graph)?.store;
 		if (!select || !store) return;
 		const off = select.events.on("selection:change", ({ shapeIds }) => {
 			for (const chipId of added.current) removeChip(chipId);

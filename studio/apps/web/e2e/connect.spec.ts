@@ -62,8 +62,8 @@ async function at(page: Page, id: string) {
 			};
 			camera: { toScreen(x: number, y: number): { x: number; y: number } };
 		};
-		const board = (globalThis as unknown as { __invanaSchemaBoard: Board })
-			.__invanaSchemaBoard;
+		const board = (globalThis as unknown as { __invanaModellerApp: Board })
+			.__invanaModellerApp;
 		const layer = [...board.layers.layers.values()].find((l) => l.store);
 		const { x, y } = layer?.store?.getNode(nodeId)?.position ?? { x: 0, y: 0 };
 		return board.camera.toScreen(x, y);
@@ -161,7 +161,7 @@ test("Connect declares a stitch across models, adds an edge type inside one, and
 	await page.goto(`/g/${GRAPH}/model`);
 	await page.waitForFunction(
 		() =>
-			!!(globalThis as { __invanaSchemaBoard?: unknown }).__invanaSchemaBoard,
+			!!(globalThis as { __invanaModellerApp?: unknown }).__invanaModellerApp,
 	);
 	await page.getByRole("button", { name: "Connect two types" }).click();
 

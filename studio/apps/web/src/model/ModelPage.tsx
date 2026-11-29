@@ -4,7 +4,7 @@
  * and a diff). The tab is in the URL (`?tab=`), Board by default.
  */
 
-import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
+import { ModellerApp, type ModellerSelection } from "@invana/canvas-ui";
 import { dataVar } from "@invana/styling/color";
 import {
 	Badge,
@@ -154,7 +154,7 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 
 function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
 	const data = useMemo(() => modelBoard(model), [model]);
-	const [selected, setSelected] = useState<SchemaBoardSelection>(null);
+	const [selected, setSelected] = useState<ModellerSelection>(null);
 	const type = selected?.kind === "node" ? selected.id.split(".")[1] : null;
 	const edge = selected?.kind === "edge" ? selected.id.split(".")[1] : null;
 	if (data.nodes.length === 0)
@@ -166,7 +166,7 @@ function BoardTab({ graph, model }: { graph: string; model: ModelInfo }) {
 		);
 	return (
 		<div className="relative h-full min-h-[480px]">
-			<SchemaBoard
+			<ModellerApp
 				data={data}
 				initialDetail="low"
 				selected={selected}

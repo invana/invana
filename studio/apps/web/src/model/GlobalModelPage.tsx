@@ -1,5 +1,5 @@
 /**
- * The global model: every model in the Graph on one `<SchemaBoard>`, each a
+ * The global model: every model in the Graph on one `<ModellerApp>`, each a
  * frame of its node types, drawn at the Detail the header picks (circles,
  * cards, schema cards). A model with an open draft is drawn as its draft. A
  * selected type, edge type or stitch opens a floating card (`?stitch=` opens one from a
@@ -10,7 +10,7 @@
  * already stitched is refused and its stitch opened; a type onto itself is
  * refused while self-loops are an open canvas decision.
  */
-import { SchemaBoard, type SchemaBoardSelection } from "@invana/canvas-ui";
+import { ModellerApp, type ModellerSelection } from "@invana/canvas-ui";
 import type { GraphCanvas } from "@invana/graph";
 import { Button, Card, StatusDot } from "@invana/ui";
 import { type ReactNode, useMemo, useState } from "react";
@@ -37,8 +37,8 @@ function endOf(id: string): End {
 function exposeForSpecs(canvas: GraphCanvas | null) {
 	if (import.meta.env.DEV)
 		(
-			window as { __invanaSchemaBoard?: GraphCanvas | null }
-		).__invanaSchemaBoard = canvas;
+			window as { __invanaModellerApp?: GraphCanvas | null }
+		).__invanaModellerApp = canvas;
 }
 
 export function GlobalModelPage() {
@@ -46,11 +46,11 @@ export function GlobalModelPage() {
 	const board = useGlobalModel(graph);
 	const [params, setParams] = useSearchParams();
 	const linked = params.get("stitch");
-	const [picked, setPicked] = useState<SchemaBoardSelection>(null);
-	const selected: SchemaBoardSelection = linked
+	const [picked, setPicked] = useState<ModellerSelection>(null);
+	const selected: ModellerSelection = linked
 		? { kind: "edge", id: `stitch:${linked}` }
 		: picked;
-	const select = (next: SchemaBoardSelection) => {
+	const select = (next: ModellerSelection) => {
 		if (linked) setParams({}, { replace: true });
 		setPicked(next);
 	};
@@ -134,7 +134,7 @@ export function GlobalModelPage() {
 
 	return frame(
 		<>
-			<SchemaBoard
+			<ModellerApp
 				data={data}
 				selected={selected}
 				onSelect={select}

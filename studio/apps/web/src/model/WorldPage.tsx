@@ -6,7 +6,7 @@
  * default World: it sees every model and filters nothing.
  */
 
-import { SchemaBoard } from "@invana/canvas-ui";
+import { ModellerApp } from "@invana/canvas-ui";
 import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card, EmptyState, Eyebrow } from "@invana/ui";
 import { Pencil } from "lucide-react";
@@ -296,7 +296,7 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 					/>
 				</div>
 			) : (
-				<SchemaBoard key={name} data={data} theme="tokens" />
+				<ModellerApp key={name} data={data} theme="tokens" />
 			)}
 			<WorldCard
 				graph={graph}

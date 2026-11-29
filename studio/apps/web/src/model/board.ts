@@ -1,5 +1,5 @@
 /**
- * Models as `<SchemaBoard>` data: each model a frame of its node types, its
+ * Models as `<ModellerApp>` data: each model a frame of its node types, its
  * edge types inside the frame. The board owns the drawing, the Detail levels
  * and the schema cards; this only maps the engine's shapes onto it.
  *

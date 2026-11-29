@@ -11,7 +11,7 @@
  *     const work = canvasWork(engines, refs, reads);                     // { expanded, hidden }
  *     <DropsWorkDialog work={work} onConfirm={…} onCancel={…} />
  */
-import { BOARD_IDS } from "@invana/canvas-ui";
+import { EXPLORER_IDS } from "@invana/canvas-ui";
 import { useBoardCanvas } from "@invana/canvas-ui/boards";
 import type { GraphCanvas, GraphLayer } from "@invana/graph";
 import {
@@ -55,7 +55,7 @@ export function canvasWork(
 	for (const { id, read } of refs) {
 		const store = engines.current
 			.get(id)
-			?.layers.get<GraphLayer>(BOARD_IDS.graph)?.store;
+			?.layers.get<GraphLayer>(EXPLORER_IDS.graph)?.store;
 		if (!store) continue;
 		expanded += Math.max(0, store.nodeCount() - read);
 		hidden += store.hiddenNodeCount();
