@@ -101,9 +101,9 @@ function viewOf(path: string, graph: string): View {
 	return (rest.split("/")[1] ?? "global") as View;
 }
 
-/** The active version on a model's row; an open draft is said by the model's own page and the status bar. */
+/** The active version on a model's row, or "not published"; an open draft is said by the model's own page and the status bar. */
 function versionMeta(m: Pick<ModelInfo, "active">) {
-	return { meta: m.active ? `v${m.active}` : undefined };
+	return { meta: m.active ? `v${m.active}` : "not published" };
 }
 
 /** The Model views column: four groups of views, each counted by the engine. */
