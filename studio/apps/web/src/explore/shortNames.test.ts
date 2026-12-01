@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortNames } from "./shortNames";
+import { shortNames, typeName } from "./shortNames";
 
 describe("shortNames", () => {
 	it("drops the model the edge type and its far end share", () => {
@@ -14,5 +14,12 @@ describe("shortNames", () => {
 			name: "SERVED_BY",
 			to: "Carriers.airline",
 		});
+	});
+});
+
+describe("typeName", () => {
+	it("drops a type's model, and leaves a bare name alone", () => {
+		expect(typeName("AirRoutes.airport")).toBe("airport");
+		expect(typeName("SERVED_BY")).toBe("SERVED_BY");
 	});
 });

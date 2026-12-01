@@ -62,7 +62,6 @@ import {
 	hasWork,
 } from "./DropsWork";
 import { useExpandSource } from "./expand";
-
 import { explorePaths } from "./paths";
 import {
 	type BoardOut,
@@ -79,6 +78,7 @@ import {
 import { ReadFrom } from "./ReadFrom";
 import { RenameBoard } from "./RenameBoard";
 import { SelectionChips } from "./SelectionChips";
+import { typeName } from "./shortNames";
 import { type StoryFocus, storySteps } from "./storySteps";
 import {
 	ACTIONS,
@@ -534,7 +534,11 @@ export function ExplorePage() {
 					/>
 				)
 			) : spec.pages.length ? (
-				<AppPanelsProvider resolveData={resolveData} expand={expand}>
+				<AppPanelsProvider
+					resolveData={resolveData}
+					expand={expand}
+					typeName={typeName}
+				>
 					{canvasesIn(open).map((c) => (
 						<Fragment key={c.id}>
 							<CanvasProbe id={c.id} engines={engines} />

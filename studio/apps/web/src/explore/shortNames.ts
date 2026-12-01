@@ -14,3 +14,9 @@ export function shortNames(
 		to: to.startsWith(`${model}.`) ? to.slice(model.length + 1) : to,
 	};
 }
+
+/** A type without its model, as the right-click menus show it: `airport`, not `AirRoutes.airport`. */
+export function typeName(type: string): string {
+	const dot = type.indexOf(".");
+	return dot < 0 ? type : type.slice(dot + 1);
+}
