@@ -61,6 +61,8 @@ import {
 	DropsWorkDialog,
 	hasWork,
 } from "./DropsWork";
+import { useExpandSource } from "./expand";
+
 import { explorePaths } from "./paths";
 import {
 	type BoardOut,
@@ -463,6 +465,7 @@ export function ExplorePage() {
 		return out;
 	}, [open, readStamp]);
 	const resolveData = useCallback((ref: string) => graphs.get(ref), [graphs]);
+	const expand = useExpandSource(graph, world);
 
 	const spec: BoardPagesSpec<Kinds> = {
 		pages: open.flatMap((id, i) => {
@@ -531,7 +534,7 @@ export function ExplorePage() {
 					/>
 				)
 			) : spec.pages.length ? (
-				<AppPanelsProvider resolveData={resolveData}>
+				<AppPanelsProvider resolveData={resolveData} expand={expand}>
 					{canvasesIn(open).map((c) => (
 						<Fragment key={c.id}>
 							<CanvasProbe id={c.id} engines={engines} />

@@ -536,9 +536,17 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 /** A canvas panel's graph, from its read: nodes typed `Model.type`, their properties as data. */
 export function graphOf(r: PanelRead | undefined): GraphData | undefined {
 	if (r?.status !== "ok") return undefined;
+	return graphFrom(r.nodes, r.edges);
+}
+
+/** The engine's nodes and edges as a canvas graph: nodes typed `Model.type`, edges `Model.edge`, properties as data. */
+export function graphFrom(
+	nodes: PanelRead["nodes"],
+	edges: PanelRead["edges"],
+): GraphData {
 	return {
-		nodes: r.nodes.map((n) => ({ id: n.id, type: n.type, data: n.properties })),
-		edges: r.edges.map((e) => ({
+		nodes: nodes.map((n) => ({ id: n.id, type: n.type, data: n.properties })),
+		edges: edges.map((e) => ({
 			id: e.id,
 			source: e.source,
 			target: e.target,
