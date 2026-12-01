@@ -33,11 +33,22 @@ export function CanvasProbe({ id, engines }: { id: string; engines: Engines }) {
 	const canvas = usePanelApp(id);
 	useEffect(() => {
 		engines.current.set(id, canvas);
+		exposeForSpecs(id, canvas);
 		return () => {
 			engines.current.delete(id);
+			exposeForSpecs(id, null);
 		};
 	}, [id, canvas, engines]);
 	return null;
+}
+
+/** In a dev build, each canvas panel's engine by its id, for the end-to-end specs, which right-click its nodes. */
+function exposeForSpecs(id: string, canvas: unknown) {
+	if (!import.meta.env.DEV) return;
+	const w = window as { __invanaExploreCanvases?: Record<string, unknown> };
+	w.__invanaExploreCanvases ??= {};
+	if (canvas) w.__invanaExploreCanvases[id] = canvas;
+	else delete w.__invanaExploreCanvases[id];
 }
 
 export interface CanvasWork {
