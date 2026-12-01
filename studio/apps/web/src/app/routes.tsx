@@ -101,9 +101,11 @@ export const router = createBrowserRouter([
 								handle: explore,
 								element: <ExplorePage />,
 								children: [
-									{ index: true, handle: crumb("Explore") },
+									// The children name the open board for the crumb; ExplorePage draws it, so they render nothing.
+									{ index: true, handle: crumb("Explore"), element: null },
 									{
 										path: "boards/:board",
+										element: null,
 										// The board's id, shown as its title once Explore has it.
 										handle: {
 											crumb: (p) => ["Explore", p.board ?? ""],
