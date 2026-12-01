@@ -5,14 +5,13 @@
  *
  * | Column | Shows |
  * |---|---|
- * | left | Your Graphs: New Graph, a filter box, the Recent and All tabs |
+ * | left | Your Graphs: the Recent and All tabs with New Graph beside them, a filter box |
  * | centre | the welcome, Continue (the one primary action), the Setup card, Activity |
  * | right | Recent boards, Open drafts |
  *
  * Activity is `changed` as one list with a kind filter and a Graph filter.
  */
 import {
-	Badge,
 	Button,
 	Card,
 	CardContent,
@@ -104,6 +103,55 @@ function NoGraphs() {
 	);
 }
 
+/**
+ * One row of a Home list — a Graph, a board or a draft: an icon, a title over one line of meta,
+ * and when on the right. Title and meta truncate; the time never wraps. It opens `to` as a link,
+ * or calls `onOpen` when there is nowhere to link to yet.
+ */
+function HomeRow({
+	icon,
+	title,
+	meta,
+	when,
+	to,
+	onOpen,
+}: {
+	icon: ReactNode;
+	title: string;
+	meta: string;
+	when?: string;
+	to?: string;
+	onOpen?: () => void;
+}) {
+	const parts = (
+		<>
+			<ItemMedia variant="icon" className="relative">
+				{icon}
+			</ItemMedia>
+			<ItemContent className="gap-0">
+				<ItemTitle className="block truncate font-semibold">{title}</ItemTitle>
+				<ItemDescription className="truncate text-sm">{meta}</ItemDescription>
+			</ItemContent>
+			{when && (
+				<span className="shrink-0 self-start whitespace-nowrap text-muted-foreground text-sm">
+					{when}
+				</span>
+			)}
+		</>
+	);
+	return (
+		<Item asChild size="sm" className="flex-nowrap px-2">
+			{to ? (
+				<Link to={to}>{parts}</Link>
+			) : (
+				<button type="button" onClick={onOpen}>
+					{parts}
+				</button>
+			)}
+		</Item>
+	);
+}
+
 /** The database's last check as a dot on the icon's corner; nothing when it was never checked. */
 function Reach({ reachable }: { reachable: boolean | null }) {
 	if (reachable === null) return null;
@@ -131,38 +179,26 @@ function GraphRow({
 	tab: "recent" | "all";
 }) {
 	const openGraph = useOpenGraph();
+	const recent = tab === "recent" && home;
 	const where = home ? `Opens in ${home.place.label}` : "Opens in Explore";
-	const row = (
-		<>
-			<ItemMedia variant="icon" className="relative">
-				<Database />
-				{home && <Reach reachable={home.reachable} />}
-			</ItemMedia>
-			<ItemContent className="min-w-0 gap-0">
-				<ItemTitle className="font-semibold">{name}</ItemTitle>
-				<ItemDescription className="truncate text-sm">
-					{kind}
-					{tab === "recent" && home
-						? ` · opened ${ago(home.place.visited_at)}`
-						: ` · ${where}`}
-				</ItemDescription>
-			</ItemContent>
-		</>
-	);
-	return home ? (
-		<Item asChild size="sm" className="px-2">
-			<Link to={placePath(name, home.place)}>{row}</Link>
-		</Item>
-	) : (
-		<Item asChild size="sm" className="px-2">
-			<button type="button" onClick={() => void openGraph(name)}>
-				{row}
-			</button>
-		</Item>
+	return (
+		<HomeRow
+			icon={
+				<>
+					<Database />
+					{home && <Reach reachable={home.reachable} />}
+				</>
+			}
+			title={name}
+			meta={recent ? kind : `${kind} · ${where}`}
+			when={recent ? ago(home.place.visited_at) : undefined}
+			to={home && placePath(name, home.place)}
+			onOpen={() => void openGraph(name)}
+		/>
 	);
 }
 
-/** Your Graphs: New Graph, a filter box over every Graph, and the Recent and All tabs. */
+/** Your Graphs: the Recent and All tabs with New Graph beside them, then a filter box over every Graph. The tabs head the column; its name is the section's label. */
 function YourGraphs({ recent }: { recent: HomeGraph[] }) {
 	const newGraph = useNewGraphRoute();
 	const graphs = useGraphs();
@@ -179,10 +215,20 @@ function YourGraphs({ recent }: { recent: HomeGraph[] }) {
 					.filter((g) => g.name.toLowerCase().includes(needle))
 					.map((g) => ({ name: g.name, kind: g.connection_kind }));
 	return (
-		<section className="flex flex-col gap-3">
+		<section aria-label="Your Graphs" className="flex flex-col gap-3">
 			<div className="flex items-center gap-2">
-				<h2 className="grow font-semibold text-base">Your Graphs</h2>
-				<Button size="sm" onClick={newGraph.go}>
+				<Tabs
+					size="sm"
+					value={shown}
+					onValueChange={(t) => setTab(t as "recent" | "all")}
+					className="grow"
+				>
+					<TabsList>
+						<TabsTrigger value="recent">Recent</TabsTrigger>
+						<TabsTrigger value="all">All</TabsTrigger>
+					</TabsList>
+				</Tabs>
+				<Button size="sm" variant="ghost" onClick={newGraph.go}>
 					<Plus />
 					New Graph
 				</Button>
@@ -194,12 +240,6 @@ function YourGraphs({ recent }: { recent: HomeGraph[] }) {
 				aria-label="Find a Graph"
 				inputSize="sm"
 			/>
-			<Tabs value={shown} onValueChange={(t) => setTab(t as "recent" | "all")}>
-				<TabsList className="w-full justify-start">
-					<TabsTrigger value="recent">Recent</TabsTrigger>
-					<TabsTrigger value="all">All</TabsTrigger>
-				</TabsList>
-			</Tabs>
 			{graphs.isError && (
 				<ErrorAlert error={graphs.error} title="Graphs didn't load" />
 			)}
@@ -288,28 +328,18 @@ function RecentBoards({ boards }: { boards: HomeInfo["boards"] }) {
 			<SectionTitle>Recent boards</SectionTitle>
 			<ItemGroup>
 				{boards.map((b) => (
-					<Item key={b.id} asChild size="sm" className="px-2">
-						<Link
-							to={explorePaths.board(
-								b.graph,
-								b.id,
-								b.world.id === null ? undefined : b.world.name,
-							)}
-						>
-							<ItemMedia variant="icon">
-								<LayoutDashboard />
-							</ItemMedia>
-							<ItemContent className="min-w-0">
-								<ItemTitle className="truncate">{b.title}</ItemTitle>
-							</ItemContent>
-							<span className="whitespace-nowrap text-muted-foreground text-sm">
-								{b.graph} · {worldName(b.world)}
-							</span>
-							<span className="w-20 text-right text-muted-foreground text-sm">
-								{ago(b.read_at)}
-							</span>
-						</Link>
-					</Item>
+					<HomeRow
+						key={b.id}
+						icon={<LayoutDashboard />}
+						title={b.title}
+						meta={`${b.graph} · ${worldName(b.world)}`}
+						when={ago(b.read_at)}
+						to={explorePaths.board(
+							b.graph,
+							b.id,
+							b.world.id === null ? undefined : b.world.name,
+						)}
+					/>
 				))}
 			</ItemGroup>
 		</section>
@@ -325,35 +355,14 @@ function Drafts({ drafts }: { drafts: HomeInfo["drafts"] }) {
 			<CardContent>
 				<ItemGroup>
 					{drafts.map((d) => (
-						<Item
+						<HomeRow
 							key={`${d.graph}/${d.model}`}
-							asChild
-							size="sm"
-							className="px-0"
-						>
-							<Link to={modelPaths.model(d.graph, d.model)}>
-								<ItemMedia variant="icon">
-									<FileDiff />
-								</ItemMedia>
-								<ItemContent className="gap-0">
-									<ItemTitle>
-										{d.model} · v{d.number} draft
-									</ItemTitle>
-									<ItemDescription className="text-sm">
-										{[
-											d.graph,
-											counted(d.changes, "change"),
-											d.edited_at && `edited ${ago(d.edited_at)}`,
-										]
-											.filter(Boolean)
-											.join(" · ")}
-									</ItemDescription>
-								</ItemContent>
-								<Badge variant="soft" tone="warning">
-									Draft
-								</Badge>
-							</Link>
-						</Item>
+							icon={<FileDiff />}
+							title={`${d.model} · v${d.number} draft`}
+							meta={`${d.graph} · ${counted(d.changes, "change")}`}
+							when={d.edited_at ? ago(d.edited_at) : undefined}
+							to={modelPaths.model(d.graph, d.model)}
+						/>
 					))}
 				</ItemGroup>
 			</CardContent>

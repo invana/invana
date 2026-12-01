@@ -163,7 +163,7 @@ test("an opened board is under Recent boards and Home shows only what the engine
 		await expect(boards.getByRole("link")).toHaveCount(home.boards.length);
 		expect(home.boards.map((b) => b.id)).toContain(board.id);
 
-		const graphs = section(page, "Your Graphs");
+		const graphs = page.getByRole("region", { name: "Your Graphs" });
 		await expect(graphs.getByRole("link")).toHaveCount(home.graphs.length);
 		for (const g of home.graphs)
 			await expect(graphs.getByText(g.name, { exact: true })).toBeVisible();
@@ -188,9 +188,7 @@ test("a user with no place sees the first-login Home, not the returning one", as
 	await expect(page.getByRole("heading", { name: "Open drafts" })).toHaveCount(
 		0,
 	);
-	await expect(
-		page.getByRole("heading", { name: "Your Graphs" }),
-	).toBeVisible();
+	await expect(page.getByRole("region", { name: "Your Graphs" })).toBeVisible();
 	await expect(
 		page.getByText("The boards you open will be here."),
 	).toBeVisible();
@@ -202,7 +200,7 @@ test("Your Graphs: Recent is the default, All lists every Graph, the filter read
 	const all: { name: string }[] = await (await owner.get("/api/graphs")).json();
 	await signIn(page, E2E_USER);
 	await page.goto("/");
-	const graphs = section(page, "Your Graphs");
+	const graphs = page.getByRole("region", { name: "Your Graphs" });
 	await expect(graphs.getByRole("tab", { name: "Recent" })).toHaveAttribute(
 		"data-state",
 		"active",

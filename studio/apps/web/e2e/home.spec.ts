@@ -10,9 +10,7 @@ import { ensureUser, signIn } from "./users";
 test.beforeAll(() => ensureUser(E2E_FRESH));
 
 const yourGraphs = (page: Page) =>
-	page
-		.locator("section")
-		.filter({ has: page.getByRole("heading", { name: "Your Graphs" }) });
+	page.getByRole("region", { name: "Your Graphs" });
 
 test("/model lands on Home", async ({ page }) => {
 	await signIn(page, E2E_FRESH);
