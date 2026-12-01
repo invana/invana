@@ -26,7 +26,15 @@ import { dataVar } from "@invana/styling/color";
 import { Button, ConfirmDelete, EmptyState } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Info, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import {
+	BookOpen,
+	Ellipsis,
+	Info,
+	RefreshCw,
+	Sparkles,
+	Trash2,
+	X,
+} from "lucide-react";
 import {
 	Fragment,
 	useCallback,
@@ -60,16 +68,19 @@ import {
 	boardKeys,
 	useBoardReads,
 	useDeleteBoard,
+	useForkBoard,
 	useOpenBoards,
 	useReadPanels,
 	useRemovePanel,
 	useStory,
 } from "./queries";
 import { ReadFrom } from "./ReadFrom";
+import { RenameBoard } from "./RenameBoard";
 import { SelectionChips } from "./SelectionChips";
 import { type StoryFocus, storySteps } from "./storySteps";
 import {
 	ACTIONS,
+	BOARD_MENU,
 	canvasRef,
 	graphOf,
 	type Kinds,
@@ -81,6 +92,7 @@ import { isMissing, useExploreWorld } from "./world";
 
 const ICONS = {
 	refresh: RefreshCw,
+	more: Ellipsis,
 	delete: Trash2,
 	remove: X,
 	story: BookOpen,
@@ -143,6 +155,7 @@ export function ExplorePage() {
 	const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const [deleting, setDeleting] = useState<BoardOut | null>(null);
+	const [renaming, setRenaming] = useState<BoardOut | null>(null);
 	const [now, setNow] = useState(Date.now());
 	// The board whose Story is playing, and the panel and records its step shows.
 	const [playing, setPlaying] = useState<string | null>(null);
@@ -178,6 +191,7 @@ export function ExplorePage() {
 		panel: string;
 	} | null>(null);
 	const drop = useDeleteBoard(graph);
+	const fork = useForkBoard(graph);
 	const [readFrom, setReadFrom] = useState<{
 		run: string;
 		panel: string;
@@ -216,7 +230,8 @@ export function ExplorePage() {
 	}, [routed, routedBoard, search, graph, navigate]);
 
 	// The Story of the board on screen: played when asked for (`?story=1`, a header action).
-	const activeId = routed ?? open.at(-1) ?? "";
+	// No board in the address is no board on screen: the tabs stay, none is picked.
+	const activeId = routed ?? "";
 	const activeRead = reads[open.indexOf(activeId)];
 	const activeBoard = boards[open.indexOf(activeId)];
 	const hasStory = !!activeRead?.data?.story;
@@ -272,6 +287,29 @@ export function ExplorePage() {
 		]);
 	}, [world, routedBoard, setPageContext]);
 	useEffect(() => () => setPageContext([]), [setPageContext]);
+
+	// The panel shows the open board's conversation; with no board open, the last one used off a board.
+	const { bindBoard, holdBoard } = assistant;
+	useEffect(() => {
+		// Still loading: a question waits for it. A board that will not load is no board.
+		if (routed && !routedBoard && !routedSaved?.isError) return holdBoard();
+		bindBoard(
+			routedBoard
+				? { id: routedBoard.id, session: routedBoard.session_id ?? null }
+				: null,
+			() => navigate(explorePaths.home(graph, world)),
+		);
+	}, [
+		routed,
+		routedBoard,
+		routedSaved?.isError,
+		bindBoard,
+		holdBoard,
+		navigate,
+		graph,
+		world,
+	]);
+	useEffect(() => () => bindBoard(null), [bindBoard]);
 
 	// The assistant's board blocks: a created board opens; a patch reads what it added or changed.
 	const handled = useRef(new Set<string>());
@@ -372,7 +410,7 @@ export function ExplorePage() {
 
 	const onAction = (
 		action: string,
-		ctx?: { pageId?: string; panelId?: string },
+		ctx?: { pageId?: string; panelId?: string; option?: string },
 	) => {
 		const id = ctx?.pageId;
 		if (!id) return;
@@ -381,8 +419,19 @@ export function ExplorePage() {
 		if (action === "close") return close(id);
 		if (action === ACTIONS.refresh) return refresh(id);
 		if (action === ACTIONS.story) return setPlaying(id);
-		if (action === ACTIONS.delete)
+		if (action === ACTIONS.menu && ctx?.option === BOARD_MENU.rename)
+			return setRenaming(boards[open.indexOf(id)] ?? null);
+		if (action === ACTIONS.menu && ctx?.option === BOARD_MENU.delete)
 			return setDeleting(boards[open.indexOf(id)] ?? null);
+		if (action === ACTIONS.menu && ctx?.option === BOARD_MENU.fork)
+			// A fork is a new board on a session that carries on from this one's; it opens.
+			return fork.mutate(
+				{ board: id },
+				{
+					onSuccess: (made) =>
+						navigate(explorePaths.board(graph, made.id, made.world.name)),
+				},
+			);
 		if (action === ACTIONS.remove && ctx?.panelId)
 			return setRemoving({ board: id, panel: ctx.panelId });
 		if (action === ACTIONS.readFrom && ctx?.panelId) {
@@ -436,12 +485,13 @@ export function ExplorePage() {
 				},
 			];
 		}),
-		active: routed ?? open.at(-1),
+		active: routed ?? null,
 		selectAction: "select",
 		closeAction: "close",
 	};
 
-	const failed = reads.find((r) => r.error)?.error ?? remove.error;
+	const failed =
+		reads.find((r) => r.error)?.error ?? remove.error ?? fork.error;
 
 	if (loading) return <Loading />;
 	if (worldsError)
@@ -494,6 +544,12 @@ export function ExplorePage() {
 							registry={APP_PANELS}
 							icons={ICONS}
 							onAction={onAction}
+							empty={
+								<EmptyState
+									title="A new board"
+									description="Ask the assistant; its answer opens here as a board, with this conversation as its own."
+								/>
+							}
 						/>
 						{playing && walk && (
 							<AppStory
@@ -565,6 +621,13 @@ export function ExplorePage() {
 						remove.mutate(removing, { onSuccess: () => setRemoving(null) });
 				}}
 			/>
+			{renaming && (
+				<RenameBoard
+					graph={graph}
+					board={renaming}
+					onClose={() => setRenaming(null)}
+				/>
+			)}
 			<ConfirmDelete
 				open={deleting !== null}
 				onOpenChange={(o) => {

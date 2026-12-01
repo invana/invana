@@ -40,7 +40,9 @@ test("a drawn type shows in Performance and Usage, and its shape opens with advi
 	await page.getByRole("button", { name: /^airport / }).click();
 	await expect(page).toHaveURL(/\/explore\/boards\//);
 	await expect(page.getByText(/Read \d{1,2}:\d{2}.* · just now/)).toBeVisible();
-	await page.getByRole("button", { name: "Delete board" }).click();
+	// Delete sits in the board's ⋯ menu, beside Fork.
+	await page.getByRole("button", { name: "Board menu" }).click();
+	await page.getByText("Delete board", { exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
 	await dialog.getByRole("button", { name: "Delete board" }).click();
 	await expect(dialog).toBeHidden();

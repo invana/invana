@@ -24,6 +24,13 @@ class AssistantBusy(Conflict):
     title = "A turn is running"
 
 
+class AssistantBoardConversation(Conflict):
+    """A turn on a board that is not the session's: each board has one conversation, and a session one board."""
+
+    code = "assistant.board_conversation"
+    title = "Another board's conversation"
+
+
 class ProposalStale(Conflict):
     """A step no longer fits what it was proposed against; it is saved ``stale`` and nothing was applied."""
 

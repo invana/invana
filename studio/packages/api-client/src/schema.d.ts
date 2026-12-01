@@ -2742,6 +2742,30 @@ export interface paths {
 		delete: operations["drop_board_api_graphs__graph__boards__board__delete"];
 		options?: never;
 		head?: never;
+		/**
+		 * Rename
+		 * @description Retitle one of the caller's boards; a blank title is refused.
+		 */
+		patch: operations["rename_api_graphs__graph__boards__board__patch"];
+		trace?: never;
+	};
+	"/api/graphs/{graph}/boards/{board}/fork": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fork
+		 * @description A new board as the board stood after ``turn``, on a session that carries on from its conversation there.
+		 */
+		post: operations["fork_api_graphs__graph__boards__board__fork_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
 		patch?: never;
 		trace?: never;
 	};
@@ -2759,6 +2783,26 @@ export interface paths {
 		 * @description Read every source, each recorded; ``world`` reads in another World; a repeated ``panel`` reads only those.
 		 */
 		post: operations["read_api_graphs__graph__boards__board__read_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/boards/{board}/provenance": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Provenance
+		 * @description Made by: the board's conversation, its LLM, the tools that ran, and its reads.
+		 */
+		get: operations["provenance_api_graphs__graph__boards__board__provenance_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3030,6 +3074,7 @@ export interface components {
 			| "world_changed"
 			| "guardrail_changed"
 			| "llm_defaults_changed"
+			| "board_read"
 			| "storage_changed"
 			| "proposal_accepted"
 			| "proposal_rejected"
@@ -3396,6 +3441,8 @@ export interface components {
 			spec: components["schemas"]["BoardSpec"];
 			/** Spec Version */
 			spec_version: number;
+			/** Session Id */
+			session_id: string | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -4429,6 +4476,14 @@ export interface components {
 			 * @default []
 			 */
 			rows: number[];
+		};
+		/**
+		 * ForkIn
+		 * @description Where to fork from: a settled turn of the board's conversation; left out, its last.
+		 */
+		ForkIn: {
+			/** Turn */
+			turn?: number | null;
 		};
 		/**
 		 * Format
@@ -6390,24 +6445,6 @@ export interface components {
 			| "anthropic"
 			| "claude-agent";
 		/**
-		 * Provenance
-		 * @description The ``_inv_*`` stamp of the load that last wrote the record.
-		 */
-		Provenance: {
-			/** Model Id */
-			model_id?: string | null;
-			/** Version */
-			version?: number | null;
-			/** Load Id */
-			load_id?: string | null;
-			/** Source */
-			source?: string | null;
-			/** Row */
-			row?: number | null;
-			/** Written At */
-			written_at?: string | null;
-		};
-		/**
 		 * PublishIn
 		 * @description How to publish the draft.
 		 */
@@ -6517,6 +6554,25 @@ export interface components {
 			calls: number;
 		};
 		/**
+		 * ReadOf
+		 * @description A time the board was read: who, in which World, and each panel's run.
+		 */
+		ReadOf: {
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+			/** By */
+			by: string | null;
+			/** World */
+			world: string | null;
+			/** Panels */
+			panels: {
+				[key: string]: unknown;
+			}[];
+		};
+		/**
 		 * Ready
 		 * @description Every dependency answers.
 		 */
@@ -6547,7 +6603,9 @@ export interface components {
 			key: unknown;
 			/** Values */
 			values: components["schemas"]["RecordValue"][];
-			provenance: components["schemas"]["Provenance"] | null;
+			provenance:
+				| components["schemas"]["invana__backend__graphdata__records__Provenance"]
+				| null;
 			/** Edges */
 			edges: components["schemas"]["RecordEdges"][];
 		};
@@ -6689,6 +6747,14 @@ export interface components {
 			refusals: components["schemas"]["RefusalRow"][];
 			/** Next */
 			next: number | null;
+		};
+		/**
+		 * RenameIn
+		 * @description A board's new title.
+		 */
+		RenameIn: {
+			/** Title */
+			title: string;
 		};
 		/**
 		 * RepairOut
@@ -6973,6 +7039,12 @@ export interface components {
 			llm: string;
 			/** Title */
 			title: string;
+			/** Board */
+			board: string | null;
+			/** Forked From */
+			forked_from: string | null;
+			/** Forked At Turn */
+			forked_at_turn: number | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -7016,6 +7088,12 @@ export interface components {
 			llm: string;
 			/** Title */
 			title: string;
+			/** Board */
+			board: string | null;
+			/** Forked From */
+			forked_from: string | null;
+			/** Forked At Turn */
+			forked_at_turn: number | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -7059,6 +7137,12 @@ export interface components {
 			llm: string;
 			/** Title */
 			title: string;
+			/** Board */
+			board: string | null;
+			/** Forked From */
+			forked_from: string | null;
+			/** Forked At Turn */
+			forked_at_turn: number | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -7827,6 +7911,22 @@ export interface components {
 			summary: string;
 		};
 		/**
+		 * ToolMade
+		 * @description One tool the LLM ran.
+		 */
+		ToolMade: {
+			/** Name */
+			name: string;
+			/** Outcome */
+			outcome: string;
+			/** Writes */
+			writes: boolean;
+			/** Rows */
+			rows: number;
+			/** Took Ms */
+			took_ms: number;
+		};
+		/**
 		 * ToolOut
 		 * @description A tool, whether it is on for this connection, what it covers and what uses it.
 		 */
@@ -7936,10 +8036,32 @@ export interface components {
 			page?: string | null;
 		};
 		/**
+		 * TurnMade
+		 * @description One question and the tools that answered it; the question is empty once the conversation's text is cleared.
+		 */
+		TurnMade: {
+			/**
+			 * Session Id
+			 * Format: uuid
+			 */
+			session_id: string;
+			/** N */
+			n: number;
+			/** Question */
+			question: string;
+			/** Tools */
+			tools: components["schemas"]["ToolMade"][];
+		};
+		/**
 		 * TurnOut
 		 * @description One question and its answer, as the person reads it.
 		 */
 		TurnOut: {
+			/**
+			 * Session Id
+			 * Format: uuid
+			 */
+			session_id: string;
 			/** N */
 			n: number;
 			/** Question */
@@ -8511,6 +8633,29 @@ export interface components {
 			name: string;
 		};
 		/**
+		 * Provenance
+		 * @description A board's provenance; ``session_id`` is null for a board no question has touched.
+		 */
+		invana__backend__boards__provenance__Provenance: {
+			/**
+			 * Board
+			 * Format: uuid
+			 */
+			board: string;
+			/** Session Id */
+			session_id: string | null;
+			/** Forked From */
+			forked_from: string | null;
+			/** Llm */
+			llm: string | null;
+			/** Cleared */
+			cleared: boolean;
+			/** Turns */
+			turns: components["schemas"]["TurnMade"][];
+			/** Reads */
+			reads: components["schemas"]["ReadOf"][];
+		};
+		/**
 		 * Step
 		 * @description One step of a story.
 		 */
@@ -8561,6 +8706,24 @@ export interface components {
 			values: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * Provenance
+		 * @description The ``_inv_*`` stamp of the load that last wrote the record.
+		 */
+		invana__backend__graphdata__records__Provenance: {
+			/** Model Id */
+			model_id?: string | null;
+			/** Version */
+			version?: number | null;
+			/** Load Id */
+			load_id?: string | null;
+			/** Source */
+			source?: string | null;
+			/** Row */
+			row?: number | null;
+			/** Written At */
+			written_at?: string | null;
 		};
 		/**
 		 * Step
@@ -13971,6 +14134,78 @@ export interface operations {
 			};
 		};
 	};
+	rename_api_graphs__graph__boards__board__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["RenameIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fork_api_graphs__graph__boards__board__fork_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: {
+			content: {
+				"application/json": components["schemas"]["ForkIn"] | null;
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["BoardOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	read_api_graphs__graph__boards__board__read_post: {
 		parameters: {
 			query?: {
@@ -13993,6 +14228,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["BoardRead"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	provenance_api_graphs__graph__boards__board__provenance_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				board: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["invana__backend__boards__provenance__Provenance"];
 				};
 			};
 			/** @description Validation Error */

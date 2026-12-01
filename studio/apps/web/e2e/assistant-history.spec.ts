@@ -134,7 +134,7 @@ async function signIn(page: Page) {
 async function fresh(page: Page) {
 	const panel = page.getByRole("button", { name: "New conversation" });
 	if (!(await panel.isVisible()))
-		await page.getByRole("button", { name: "Assistant" }).click();
+		await page.getByRole("button", { name: "Assistant", exact: true }).click();
 	await panel.click();
 	await page.getByRole("button", { name: "LLM" }).click();
 	await page
@@ -147,8 +147,9 @@ test("History is empty in a Graph with no conversations, and New starts a blank 
 }) => {
 	await signIn(page);
 	await page.goto(`/g/${GRAPH}/model`);
-	await page.getByRole("button", { name: "Assistant" }).click();
-	await page.getByRole("button", { name: "History" }).click();
+	await page.getByRole("button", { name: "Assistant", exact: true }).click();
+	// The panel's History, not the Model page's nor a Graph named e2e-assistant-history.
+	await page.locator('button[aria-label="History"]').click();
 	await expect(page.getByText(`Your conversations in ${GRAPH}`)).toBeVisible();
 	await expect(page.getByRole("button", { name: /^Untitled/ })).toHaveCount(0);
 
@@ -164,7 +165,7 @@ test("a conversation is listed in History and opens again with its question and 
 	test.setTimeout(8 * 60_000);
 	await signIn(page);
 	await page.goto(`/g/${GRAPH}/model`);
-	await page.getByRole("button", { name: "Assistant" }).click();
+	await page.getByRole("button", { name: "Assistant", exact: true }).click();
 
 	const question = `Which airports in the ${MODEL} model have country equal to IE? Call find_records with where country = IE.`;
 	const steps = page.getByRole("region", { name: "Steps" }).first();
@@ -187,7 +188,8 @@ test("a conversation is listed in History and opens again with its question and 
 	}
 	await expect(steps).toBeVisible();
 
-	await page.getByRole("button", { name: "History" }).click();
+	// The panel's History, not the Model page's nor a Graph named e2e-assistant-history.
+	await page.locator('button[aria-label="History"]').click();
 	await expect(page.getByText(`Your conversations in ${GRAPH}`)).toBeVisible();
 	await page
 		.getByRole("button", { name: /^Which airports/ })

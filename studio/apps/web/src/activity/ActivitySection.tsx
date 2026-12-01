@@ -57,6 +57,7 @@ export const ACTIONS: Record<Action, string> = {
 	load_settled: "Load written",
 	load_undone: "Load undone",
 	graph_deleted: "Graph deleted",
+	board_read: "Board read",
 };
 
 export const time = new Intl.DateTimeFormat(undefined, {

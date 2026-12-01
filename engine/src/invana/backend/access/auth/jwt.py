@@ -23,9 +23,10 @@ class JWTAuth(AuthBackend):
         return not credential.startswith(KEY_PREFIX)
 
     async def authenticate(self, session: AsyncSession, credential: str) -> Principal | None:
-        user_id = read_access_token(credential, self.settings)
-        if user_id is None:
+        read = read_access_token(credential, self.settings)
+        if read is None:
             return None
+        user_id, auth_time = read
         user = await session.get(User, user_id)
         if user is None or not user.is_active:
             return None
@@ -35,4 +36,5 @@ class JWTAuth(AuthBackend):
             via="access_token",
             is_platform_admin=user.is_platform_admin,
             must_change_password=user.must_change_password,
+            auth_time=auth_time,
         )

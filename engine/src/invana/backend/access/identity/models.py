@@ -49,3 +49,4 @@ class Principal:
     via: Literal["access_token", "api_key"]
     is_platform_admin: bool = False
     must_change_password: bool = False
+    auth_time: datetime | None = None  # when they last proved who they are; none for an API key

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
-from invana.backend.ai.sessions import Session, Turn, TurnState
+from invana.backend.ai.sessions import Session, Turn, TurnState, clear_text, held
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Base, HasTimestamps, utcnow
 from invana.backend.core.errors import ValidationFailed
@@ -124,7 +124,8 @@ async def delete_expired(session: AsyncSession, settings: Settings) -> int:
     """Delete every session past its person's ``keep_days``, and say how many went.
 
     A session is as old as its last turn (its own timestamp when it has none). One with a turn running or a
-    step still open is left; so is every session of a person who keeps them for ever.
+    step still open is left; so is every session of a person who keeps them for ever. A board's conversation is never
+    removed: past its keep days it loses its text and stays.
     """
     last = func.coalesce(
         select(func.max(Turn.created_at)).where(Turn.session_id == Session.id).scalar_subquery(), Session.created_at
@@ -142,7 +143,10 @@ async def delete_expired(session: AsyncSession, settings: Settings) -> int:
         .outerjoin(AssistantPreferences, AssistantPreferences.user_id == Session.user_id)
         .where(keep != FOREVER, last < utcnow() - func.make_interval(0, 0, 0, keep), ~running, ~waiting)
     )
-    ids = list(await session.scalars(expired))
+    ids = list(await session.scalars(expired.where(~held())))
     if ids:
         await session.execute(delete(Session).where(Session.id.in_(ids)))
+    kept = list(await session.scalars(expired.where(held())))  # a board's, or one a fork reads: its text only
+    if kept:
+        await clear_text(session, kept)
     return len(ids)

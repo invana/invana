@@ -1,4 +1,4 @@
-"""Explore's boards: list, create, get, read, delete a board and remove a panel.
+"""Explore's boards: list, create, get, read, fork, delete a board and remove a panel.
 
 Every route is the caller's own boards; another's is ``board.not_found``. A spec the
 check refuses is 422 with every issue; a World the caller may not use is
@@ -12,18 +12,22 @@ from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import DatabaseDep, require_graph_connector
+from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, require_graph_connector
+from invana.backend.access.record.recorder import AccessAction
 from invana.backend.boards.boards import (
     clear_story,
     create_board,
     delete_board,
+    fork_board,
     get_board,
     get_story,
     list_boards,
     remove_panel,
+    rename_board,
     tell_story,
 )
 from invana.backend.boards.models import BoardIn, BoardOut, BoardRead, BoardSummary
+from invana.backend.boards.provenance import Provenance, get_provenance
 from invana.backend.boards.read import read_board
 from invana.backend.boards.story import Step, Story
 from invana.backend.graphs.graphs import get_graph
@@ -55,6 +59,38 @@ async def board(graph: str, board: uuid.UUID, principal: CurrentPrincipal, datab
         return await get_board(session, await get_graph(session, graph, principal.user_id), principal, board)
 
 
+class RenameIn(BaseModel):
+    """A board's new title."""
+
+    title: str
+
+
+@router.patch("/{board}")
+async def rename(
+    graph: str, board: uuid.UUID, body: RenameIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> BoardOut:
+    """Retitle one of the caller's boards; a blank title is refused."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await rename_board(session, g, principal, board, title=body.title)
+
+
+class ForkIn(BaseModel):
+    """Where to fork from: a settled turn of the board's conversation; left out, its last."""
+
+    turn: int | None = None
+
+
+@router.post("/{board}/fork", status_code=status.HTTP_201_CREATED)
+async def fork(
+    graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep, body: ForkIn | None = None
+) -> BoardOut:
+    """A new board as the board stood after ``turn``, on a session that carries on from its conversation there."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await fork_board(session, g, principal, board, turn=body.turn if body else None)
+
+
 @router.post("/{board}/read")
 async def read(
     graph: str,
@@ -62,6 +98,8 @@ async def read(
     request: Request,
     principal: CurrentPrincipal,
     database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
     world: str | None = None,
     panel: Annotated[list[str] | None, Query()] = None,
 ) -> BoardRead:
@@ -69,7 +107,29 @@ async def read(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         connector = await require_graph_connector(request, session, g, principal)
-        return await read_board(session, g, connector, principal, board, world=world, panels=panel)
+        done = await read_board(session, g, connector, principal, board, world=world, panels=panel)
+    await recorder.record(
+        AccessAction.BOARD_READ,
+        context,
+        status=200,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={
+            "board": str(board),
+            "world": done.world.name,
+            "panels": [{"panel": p.panel, "status": p.status, "run_id": p.run_id} for p in done.panels],
+        },
+    )
+    return done
+
+
+@router.get("/{board}/provenance")
+async def provenance(graph: str, board: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> Provenance:
+    """Made by: the board's conversation, its LLM, the tools that ran, and its reads."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await get_provenance(session, g, principal, board)
 
 
 class StoryIn(BaseModel):

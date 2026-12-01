@@ -28,13 +28,14 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, UniqueConstraint, func, select, update
+from sqlalchemy import ColumnElement, Enum, ForeignKey, UniqueConstraint, func, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, aliased, mapped_column
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.errors import AssistantLlmNoTools, AssistantNoLlm
+from invana.backend.boards.models import Board
 from invana.backend.connectors.connections import Connection, get_connection, list_connections
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
@@ -70,6 +71,10 @@ class Session(HasId, HasTimestamps, Base):
     )  # the LLM's provider; null once it is deleted
     llm: Mapped[str]  # the LLM picked, as its provider names it
     title: Mapped[str]  # the first question, shortened
+    forked_from: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assistant_sessions.id", ondelete="RESTRICT"), index=True
+    )  # the session it carries on from; null when not a fork
+    forked_at_turn: Mapped[int | None]  # the last of the parent's turns it reads
 
 
 class Turn(HasId, HasCreatedAt, Base):
@@ -168,6 +173,7 @@ def run_report(turn: Turn, approved: int, llm_connection: str | None) -> RunRepo
 class TurnOut(BaseModel):
     """One question and its answer, as the person reads it."""
 
+    session_id: uuid.UUID  # the session it belongs to: a fork's parent for a turn it reads from there
     n: int
     question: str
     context: list[dict[str, Any]]
@@ -194,6 +200,9 @@ class SessionOut(BaseModel):
     connection: str | None  # the LLM provider's name; null once it is deleted
     llm: str
     title: str
+    board: uuid.UUID | None  # the board whose conversation it is; null when none
+    forked_from: uuid.UUID | None  # the session it carries on from; null when not a fork
+    forked_at_turn: int | None  # the last of the parent's turns it reads
     created_at: datetime
     updated_at: datetime
 
@@ -215,6 +224,9 @@ async def _out(session: AsyncSession, row: Session) -> SessionOut:
         connection=connection.name if connection else None,
         llm=row.llm,
         title=row.title,
+        board=await session.scalar(select(Board.id).where(Board.session_id == row.id)),
+        forked_from=row.forked_from,
+        forked_at_turn=row.forked_at_turn,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -489,6 +501,29 @@ def _gap(previous: Turn, began: datetime, steps: list[Any]) -> tuple[float, floa
     return approval, gap - approval
 
 
+async def inherited(session: AsyncSession, row: Session) -> list[Turn]:
+    """The turns a fork reads before its own: its parent's up to ``forked_at_turn``, up the chain; none otherwise.
+
+    Nothing is copied: the turns stay their parent's, so clearing the parent clears them here too.
+    """
+    if row.forked_from is None or row.forked_at_turn is None:
+        return []
+    parent = await session.get(Session, row.forked_from)
+    if parent is None:
+        return []
+    above = [t for t in await inherited(session, parent) if t.n <= row.forked_at_turn]
+    own = await session.scalars(
+        select(Turn).where(Turn.session_id == parent.id, Turn.n <= row.forked_at_turn).order_by(Turn.n)
+    )
+    return [*above, *own]
+
+
+async def conversation(session: AsyncSession, row: Session) -> list[Turn]:
+    """Every turn the session reads, oldest first: a fork's inherited ones, then its own."""
+    own = await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n))
+    return [*await inherited(session, row), *own]
+
+
 async def get_session(
     session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID
 ) -> SessionDetail:
@@ -501,22 +536,21 @@ async def get_session(
 
     row = await own_session(session, graph, principal, session_id)
     out = await _out(session, row)
-    turns = list(await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n)))
+    turns = await conversation(session, row)
+    ids = {t.session_id for t in turns} | {row.id}
     accepted = dict(
         (
             await session.execute(
                 select(Proposal.turn_id, func.count())
                 .join(ProposalStep, ProposalStep.proposal_id == Proposal.id)
-                .where(Proposal.session_id == row.id, ProposalStep.state == StepState.ACCEPTED)
+                .where(Proposal.session_id.in_(ids), ProposalStep.state == StepState.ACCEPTED)
                 .group_by(Proposal.turn_id)
             )
         ).all()
     )
     decisions: dict[uuid.UUID, list[ProposalStep]] = {}
     for step in await session.scalars(
-        select(ProposalStep)
-        .join(Proposal, ProposalStep.proposal_id == Proposal.id)
-        .where(Proposal.session_id == row.id)
+        select(ProposalStep).join(Proposal, ProposalStep.proposal_id == Proposal.id).where(Proposal.session_id.in_(ids))
     ):
         proposal = await session.get(Proposal, step.proposal_id)
         decisions.setdefault(proposal.turn_id, []).append(step)
@@ -536,6 +570,34 @@ async def get_session(
     return SessionDetail(**out.model_dump(), turns=shown, approving_ms=waiting)
 
 
+TEXT_OF_A_STEP = ("summary", "went_in", "came_back", "llm_saw")  # what a tool step kept of what was read and said
+
+
+async def clear_text(session: AsyncSession, ids: list[uuid.UUID]) -> None:
+    """Clear what the sessions kept in words: questions, answers, tool arguments and results.
+
+    The sessions and their turns stay, so a board's provenance still says who asked, when, which LLM and which tools
+    ran.
+    """
+    for turn in await session.scalars(select(Turn).where(Turn.session_id.in_(ids), Turn.question != "")):
+        turn.question, turn.blocks, turn.context = "", [], []
+        turn.tools = [{**step, "arguments": {}, **dict.fromkeys(TEXT_OF_A_STEP, "")} for step in turn.tools]
+    await session.execute(update(Session).where(Session.id.in_(ids)).values(title=""))
+
+
+def held() -> ColumnElement[bool]:
+    """Whether the session is a board's conversation or one a fork reads from: cleared, never removed."""
+    fork = aliased(Session)
+    return or_(
+        select(Board.id).where(Board.session_id == Session.id).exists(),
+        select(fork.id).where(fork.forked_from == Session.id).exists(),
+    )
+
+
 async def delete_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> None:
-    """Delete the person's session, its turns and its proposals."""
-    await session.delete(await own_session(session, graph, principal, session_id))
+    """Delete the person's session, its turns and its proposals; a board's, or one a fork reads, only loses its text."""
+    row = await own_session(session, graph, principal, session_id)
+    if await session.scalar(select(Session.id).where(Session.id == row.id, held())):
+        await clear_text(session, [row.id])
+        return
+    await session.delete(row)

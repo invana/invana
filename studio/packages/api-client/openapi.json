@@ -9938,6 +9938,70 @@
 					}
 				}
 			},
+			"patch": {
+				"tags": ["boards"],
+				"summary": "Rename",
+				"description": "Retitle one of the caller's boards; a blank title is refused.",
+				"operationId": "rename_api_graphs__graph__boards__board__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RenameIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": ["boards"],
 				"summary": "Drop Board",
@@ -9972,6 +10036,79 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/boards/{board}/fork": {
+			"post": {
+				"tags": ["boards"],
+				"summary": "Fork",
+				"description": "A new board as the board stood after ``turn``, on a session that carries on from its conversation there.",
+				"operationId": "fork_api_graphs__graph__boards__board__fork_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"anyOf": [
+									{
+										"$ref": "#/components/schemas/ForkIn"
+									},
+									{
+										"type": "null"
+									}
+								],
+								"title": "Body"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardOut"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -10060,6 +10197,62 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/BoardRead"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/boards/{board}/provenance": {
+			"get": {
+				"tags": ["boards"],
+				"summary": "Provenance",
+				"description": "Made by: the board's conversation, its LLM, the tools that ran, and its reads.",
+				"operationId": "provenance_api_graphs__graph__boards__board__provenance_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "board",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Board"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/invana__backend__boards__provenance__Provenance"
 								}
 							}
 						}
@@ -11073,6 +11266,7 @@
 					"world_changed",
 					"guardrail_changed",
 					"llm_defaults_changed",
+					"board_read",
 					"storage_changed",
 					"proposal_accepted",
 					"proposal_rejected",
@@ -11914,6 +12108,18 @@
 						"type": "integer",
 						"title": "Spec Version"
 					},
+					"session_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Session Id"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -11932,6 +12138,7 @@
 					"world",
 					"spec",
 					"spec_version",
+					"session_id",
 					"created_at",
 					"updated_at"
 				],
@@ -14213,6 +14420,24 @@
 				"type": "object",
 				"title": "Focus",
 				"description": "The records lit: 1-based positions in the order the panel's read answers them."
+			},
+			"ForkIn": {
+				"properties": {
+					"turn": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Turn"
+					}
+				},
+				"type": "object",
+				"title": "ForkIn",
+				"description": "Where to fork from: a settled turn of the board's conversation; left out, its last."
 			},
 			"Format": {
 				"type": "string",
@@ -18567,79 +18792,6 @@
 				"title": "Protocol",
 				"description": "The query language a connector speaks."
 			},
-			"Provenance": {
-				"properties": {
-					"model_id": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Model Id"
-					},
-					"version": {
-						"anyOf": [
-							{
-								"type": "integer"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Version"
-					},
-					"load_id": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Load Id"
-					},
-					"source": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Source"
-					},
-					"row": {
-						"anyOf": [
-							{
-								"type": "integer"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Row"
-					},
-					"written_at": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Written At"
-					}
-				},
-				"type": "object",
-				"title": "Provenance",
-				"description": "The ``_inv_*`` stamp of the load that last wrote the record."
-			},
 			"PublishIn": {
 				"properties": {
 					"note": {
@@ -18853,6 +19005,49 @@
 				"title": "Ranked",
 				"description": "One line of a breakdown: a name and how many calls (tokens, for LLM providers) it had."
 			},
+			"ReadOf": {
+				"properties": {
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					},
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"world": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "World"
+					},
+					"panels": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Panels"
+					}
+				},
+				"type": "object",
+				"required": ["at", "by", "world", "panels"],
+				"title": "ReadOf",
+				"description": "A time the board was read: who, in which World, and each panel's run."
+			},
 			"Ready": {
 				"properties": {
 					"status": {
@@ -18897,7 +19092,7 @@
 					"provenance": {
 						"anyOf": [
 							{
-								"$ref": "#/components/schemas/Provenance"
+								"$ref": "#/components/schemas/invana__backend__graphdata__records__Provenance"
 							},
 							{
 								"type": "null"
@@ -19211,6 +19406,18 @@
 				"required": ["refusals", "next"],
 				"title": "RefusalsPage",
 				"description": "A page of a load's refusals, in row order."
+			},
+			"RenameIn": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title"
+					}
+				},
+				"type": "object",
+				"required": ["title"],
+				"title": "RenameIn",
+				"description": "A board's new title."
 			},
 			"RepairOut": {
 				"properties": {
@@ -19808,6 +20015,41 @@
 						"type": "string",
 						"title": "Title"
 					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"forked_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked From"
+					},
+					"forked_at_turn": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked At Turn"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -19844,6 +20086,9 @@
 					"connection",
 					"llm",
 					"title",
+					"board",
+					"forked_from",
+					"forked_at_turn",
 					"created_at",
 					"updated_at",
 					"turns"
@@ -19919,6 +20164,41 @@
 						"type": "string",
 						"title": "Title"
 					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"forked_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked From"
+					},
+					"forked_at_turn": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked At Turn"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -19937,6 +20217,9 @@
 					"connection",
 					"llm",
 					"title",
+					"board",
+					"forked_from",
+					"forked_at_turn",
 					"created_at",
 					"updated_at"
 				],
@@ -20014,6 +20297,41 @@
 						"type": "string",
 						"title": "Title"
 					},
+					"board": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Board"
+					},
+					"forked_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked From"
+					},
+					"forked_at_turn": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked At Turn"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -20076,6 +20394,9 @@
 					"connection",
 					"llm",
 					"title",
+					"board",
+					"forked_from",
+					"forked_at_turn",
 					"created_at",
 					"updated_at",
 					"graph",
@@ -21820,6 +22141,34 @@
 				"title": "ToolCovers",
 				"description": "A connector method a tool covers, and the first line of its docstring."
 			},
+			"ToolMade": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"outcome": {
+						"type": "string",
+						"title": "Outcome"
+					},
+					"writes": {
+						"type": "boolean",
+						"title": "Writes"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					}
+				},
+				"type": "object",
+				"required": ["name", "outcome", "writes", "rows", "took_ms"],
+				"title": "ToolMade",
+				"description": "One tool the LLM ran."
+			},
 			"ToolOut": {
 				"properties": {
 					"name": {
@@ -22044,8 +22393,41 @@
 				"title": "TurnIn",
 				"description": "A question, what the person added for the assistant to look at, and the page they are on."
 			},
+			"TurnMade": {
+				"properties": {
+					"session_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Session Id"
+					},
+					"n": {
+						"type": "integer",
+						"title": "N"
+					},
+					"question": {
+						"type": "string",
+						"title": "Question"
+					},
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/ToolMade"
+						},
+						"type": "array",
+						"title": "Tools"
+					}
+				},
+				"type": "object",
+				"required": ["session_id", "n", "question", "tools"],
+				"title": "TurnMade",
+				"description": "One question and the tools that answered it; the question is empty once the conversation's text is cleared."
+			},
 			"TurnOut": {
 				"properties": {
+					"session_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Session Id"
+					},
 					"n": {
 						"type": "integer",
 						"title": "N"
@@ -22130,6 +22512,7 @@
 				},
 				"type": "object",
 				"required": [
+					"session_id",
 					"n",
 					"question",
 					"context",
@@ -23511,6 +23894,80 @@
 				"title": "WorldRef",
 				"description": "A World by id and name; the default World has no id."
 			},
+			"invana__backend__boards__provenance__Provenance": {
+				"properties": {
+					"board": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Board"
+					},
+					"session_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Session Id"
+					},
+					"forked_from": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Forked From"
+					},
+					"llm": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Llm"
+					},
+					"cleared": {
+						"type": "boolean",
+						"title": "Cleared"
+					},
+					"turns": {
+						"items": {
+							"$ref": "#/components/schemas/TurnMade"
+						},
+						"type": "array",
+						"title": "Turns"
+					},
+					"reads": {
+						"items": {
+							"$ref": "#/components/schemas/ReadOf"
+						},
+						"type": "array",
+						"title": "Reads"
+					}
+				},
+				"type": "object",
+				"required": [
+					"board",
+					"session_id",
+					"forked_from",
+					"llm",
+					"cleared",
+					"turns",
+					"reads"
+				],
+				"title": "Provenance",
+				"description": "A board's provenance; ``session_id`` is null for a board no question has touched."
+			},
 			"invana__backend__boards__story__Step": {
 				"properties": {
 					"id": {
@@ -23633,6 +24090,79 @@
 				],
 				"title": "Refusal",
 				"description": "Why one row is kept out."
+			},
+			"invana__backend__graphdata__records__Provenance": {
+				"properties": {
+					"model_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Model Id"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					},
+					"load_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Load Id"
+					},
+					"source": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Source"
+					},
+					"row": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Row"
+					},
+					"written_at": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Written At"
+					}
+				},
+				"type": "object",
+				"title": "Provenance",
+				"description": "The ``_inv_*`` stamp of the load that last wrote the record."
 			},
 			"invana__backend__ontology__queryplan__ir__Step": {
 				"properties": {

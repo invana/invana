@@ -78,6 +78,7 @@ class AccessAction(StrEnum):
     WORLD_CHANGED = "world_changed"
     GUARDRAIL_CHANGED = "guardrail_changed"
     LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
+    BOARD_READ = "board_read"
     STORAGE_CHANGED = "storage_changed"
     PROPOSAL_ACCEPTED = "proposal_accepted"
     PROPOSAL_REJECTED = "proposal_rejected"

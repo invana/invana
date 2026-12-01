@@ -164,7 +164,9 @@ async def _profile(session: AsyncSession, user: User) -> ProfileOut:
     return ProfileOut(**UserOut.model_validate(user).model_dump(), last_admin=await is_last_admin(session, user))
 
 
-def _signed_in(response: Response, user: User, refresh_token: str, settings: Settings) -> TokenOut:
+def _signed_in(
+    response: Response, user: User, refresh_token: str, settings: Settings, auth_time: datetime | None = None
+) -> TokenOut:
     response.set_cookie(
         REFRESH_COOKIE,
         refresh_token,
@@ -174,7 +176,7 @@ def _signed_in(response: Response, user: User, refresh_token: str, settings: Set
         samesite="strict",
         secure=settings.env is Environment.PRODUCTION,
     )
-    access = issue_access_token(user, settings)
+    access = issue_access_token(user, settings, auth_time)
     return TokenOut(access_token=access.token, expires_in=access.expires_in, user=UserOut.model_validate(user))
 
 
@@ -243,8 +245,8 @@ async def refresh(
         if rotated is RefreshRefused.REUSED:
             await recorder.record(AccessAction.REFRESH_REUSED, context, status=401, via="refresh_token")
         raise NotAuthenticated("Your session has ended. Sign in again.")
-    user, successor = rotated
-    return _signed_in(response, user, successor, settings)
+    user, successor, auth_time = rotated
+    return _signed_in(response, user, successor, settings, auth_time)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

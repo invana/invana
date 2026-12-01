@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import ForeignKey, Index
+from sqlalchemy import ForeignKey, Index, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,6 +39,21 @@ class Board(HasId, HasTimestamps, Base):
     spec_version: Mapped[int] = mapped_column(default=SPEC_VERSION)  # the BoardSpec format
     story: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the Story; null until told
     story_version: Mapped[int] = mapped_column(default=STORY_VERSION)  # the Story format
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assistant_sessions.id", ondelete="RESTRICT"), unique=True
+    )  # the conversation that made it; null for a board drawn by hand until its first question
+
+
+class BoardVersion(HasId, Base):
+    """The board's spec as it was after one change, so a fork at an earlier turn takes the board as it stood then."""
+
+    __tablename__ = "board_versions"
+
+    board_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    spec: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the BoardSpec as it was
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=func.clock_timestamp()
+    )  # when the change was made; the clock, not the transaction's start
 
 
 class BoardLastRead(Base):
@@ -75,6 +90,7 @@ class BoardOut(BaseModel):
     world: WorldRef
     spec: BoardSpec
     spec_version: int
+    session_id: uuid.UUID | None  # its conversation; null until its first question
     created_at: datetime
     updated_at: datetime
 

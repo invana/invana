@@ -150,7 +150,9 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 	await expect(page.getByRole("alertdialog")).toBeHidden();
 	await expect(page.getByText(/Read \d{1,2}:\d{2}.* · just now/)).toBeVisible();
 
-	await page.getByRole("button", { name: "Delete board" }).click();
+	// Delete sits in the board's ⋯ menu, beside Fork.
+	await page.getByRole("button", { name: "Board menu" }).click();
+	await page.getByText("Delete board", { exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
 	await expect(dialog).toContainText(`Delete board “${drawn?.type}”?`);
 	await dialog.getByRole("button", { name: "Delete board" }).click();
@@ -159,9 +161,8 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 	const left = await ok(
 		api.get(`/api/graphs/${E2E_GRAPH}/boards?world=default`),
 	);
-	expect(
-		left.filter((b: { title: string }) => b.title === drawn?.type),
-	).toEqual([]);
+	// By id: boards of the same title left by an earlier failed run are not this one.
+	expect(left.filter((b: { id: string }) => b.id === id)).toEqual([]);
 });
 
 test("a board of a canvas and a table drops the table and keeps the canvas", async ({

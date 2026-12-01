@@ -27,12 +27,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai.errors import AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
+from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
 from invana.backend.ai.prompt import board_text, context_text, history, system_prompt
-from invana.backend.ai.sessions import Session, Turn, TurnState, own_session
+from invana.backend.ai.sessions import Session, Turn, TurnState, conversation, own_session
 from invana.backend.ai.tools import TOOLS, ToolResult, ToolRun, read_global_model, run_tool
-from invana.backend.boards.boards import BoardNotFound, get_board
+from invana.backend.boards.boards import BoardNotFound, get_board, link_session
+from invana.backend.boards.models import Board
 from invana.backend.connectors.connections import Connection, get_connection
 from invana.backend.connectors.guard import CallRecord, Conversation, Guarded, in_conversation
 from invana.backend.connectors.pool import ConnectorPool
@@ -102,6 +103,7 @@ async def begin(
         running = await session.scalar(select(Turn.n).where(Turn.session_id == row.id, Turn.state == TurnState.RUNNING))
         if running is not None:
             raise AssistantBusy(f"Turn {running} is still running; stop it or wait for its answer.")
+        await _hold_to_board(session, row, context)
         if row.connection_id is None:
             raise AssistantNoLlm("This session's LLM provider is gone; start a new session.")
         connection = await get_connection(session, row.connection_id, ctx.principal.user_id)
@@ -109,11 +111,11 @@ async def begin(
         provider.access.require_llm(row.llm)
         before = [
             {"question": t.question, "blocks": t.blocks}
-            for t in await session.scalars(
-                select(Turn).where(Turn.session_id == row.id, Turn.state == TurnState.ANSWERED).order_by(Turn.n)
-            )
+            for t in await conversation(session, row)  # a fork reads its parent's turns first
+            if t.state == TurnState.ANSWERED
         ]
-        n = (await session.scalar(select(func.max(Turn.n)).where(Turn.session_id == row.id)) or 0) + 1
+        last = await session.scalar(select(func.max(Turn.n)).where(Turn.session_id == row.id))
+        n = (last or row.forked_at_turn or 0) + 1
         since_first = await session.scalar(
             select(func.extract("epoch", func.now() - func.min(Turn.created_at))).where(Turn.session_id == row.id)
         )
@@ -124,6 +126,8 @@ async def begin(
         await session.flush()
         turn_id, llm = turn.id, row.llm
         opened = await _open_board(session, ctx, context)
+        if (chip := _uuid(next((c.get("ref") for c in context if c.get("kind") == "board"), None))) is not None:
+            await link_session(session, ctx.principal, ctx.graph, chip, session_id)  # a board with no conversation yet
         reached = await session.get(Connection, ctx.graph.connection_id)
     overview = await read_global_model(_tools(ctx), {})
     asked = "\n".join(filter(None, [context_text(context), opened, question]))
@@ -134,6 +138,30 @@ async def begin(
     ]
     offset_ms = float(since_first or 0) * 1000
     return Begun(session_id, turn_id, n, llm, provider, messages, context, reached.name if reached else None, offset_ms)
+
+
+async def _hold_to_board(session: AsyncSession, row: Session, context: list[dict[str, Any]]) -> None:
+    """Refuse a turn whose ``board`` chip is not the session's board: one board, one conversation.
+
+    A board linked to another session, or a session that is another board's conversation, is refused; a board with
+    no conversation yet, asked from a session with no board, is linked when the turn begins.
+    """
+    chip = _uuid(next((c.get("ref") for c in context if c.get("kind") == "board"), None))
+    if chip is None:
+        return
+    board = await session.get(Board, chip)
+    if board is None or board.graph_id != row.graph_id or board.owner_id != row.user_id:
+        return  # not the person's board: the chip reads as nothing, as ``_open_board`` does
+    mine = await session.scalar(select(Board.id).where(Board.session_id == row.id))
+    if (board.session_id not in (None, row.id)) or (mine is not None and mine != board.id):
+        raise AssistantBoardConversation("This conversation is another board's; open the board's own conversation.")
+
+
+def _uuid(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value)) if value else None
+    except ValueError:
+        return None
 
 
 async def _open_board(session: AsyncSession, ctx: Context, context: list[dict[str, Any]]) -> str:

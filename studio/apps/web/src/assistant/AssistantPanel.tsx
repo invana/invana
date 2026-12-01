@@ -20,10 +20,12 @@ import {
 	ConversationList,
 } from "@invana/assistant";
 import { Badge, Button, EmptyState } from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
 import {
 	ArrowUp,
 	ChartColumn,
 	Copy,
+	GitFork,
 	History,
 	ListTree,
 	Plus,
@@ -34,15 +36,19 @@ import {
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { explorePaths } from "@/explore/paths";
+import { useForkBoard, useOpenBoards } from "@/explore/queries";
 import { recordSearch } from "@/graphdata/RecordsPage";
 import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
 import { type LlmPick, nextLlm, useAssistant } from "./AssistantProvider";
 import {
 	type EngineStep,
+	FORK_HERE,
+	type ForkLine,
 	filtersKey,
 	fromSaved,
 	type LiveState,
+	OPEN_PARENT,
 	OPEN_SETTINGS,
 	type PanelTurn,
 	toSpec,
@@ -116,6 +122,7 @@ function llmControl(
  */
 function HistoryList({ graph }: { graph: string }) {
 	const assistant = useAssistant();
+	const navigate = useNavigate();
 	const sessions = useAssistantSessions(graph);
 	const items = useMemo(
 		() =>
@@ -123,7 +130,7 @@ function HistoryList({ graph }: { graph: string }) {
 				id: s.id,
 				title: s.title || "Untitled",
 				at: s.updated_at,
-				meta: s.llm,
+				meta: s.board ? `${s.llm} · its board` : s.llm,
 			})),
 		[sessions.data],
 	);
@@ -136,54 +143,88 @@ function HistoryList({ graph }: { graph: string }) {
 			icons={{ newChat: <Plus />, close: <X /> }}
 			onClose={() => assistant.setOpen(false)}
 			onEvent={(e) => {
-				if (e.type === "new-conversation") assistant.openSession(null);
-				if (e.type === "open-conversation") assistant.openSession(e.id);
+				if (e.type === "new-conversation") assistant.openOffBoard(null);
+				if (e.type === "open-conversation") {
+					// A board's conversation opens with its board; any other with none open.
+					const board = sessions.data?.find((s) => s.id === e.id)?.board;
+					if (!board) return assistant.openOffBoard(e.id);
+					navigate(explorePaths.board(graph, board));
+					assistant.openSession(e.id);
+				}
 			}}
 		/>
 	);
 }
 
-function Header({ title }: { title: string }) {
+function Header({
+	title,
+	onFork,
+	error,
+}: {
+	title: string;
+	/** A board's conversation forks from its last settled turn; none off a board. */
+	onFork?: () => void;
+	/** Why the last fork was refused. */
+	error?: string;
+}) {
 	const assistant = useAssistant();
 	return (
-		<div className="flex items-center gap-1 border-b border-border px-3 py-2">
-			<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
-				{title}
-			</span>
-			<Badge
-				variant="outline"
-				tone="muted"
-				title="Nothing changes until you accept a step"
-			>
-				Read only
-			</Badge>
-			<Button
-				size="icon-xs"
-				variant="ghost"
-				aria-label="History"
-				title="History"
-				onClick={assistant.showHistory}
-			>
-				<History />
-			</Button>
-			<Button
-				size="icon-xs"
-				variant="ghost"
-				aria-label="New conversation"
-				title="New conversation"
-				onClick={() => assistant.openSession(null)}
-			>
-				<Plus />
-			</Button>
-			<Button
-				size="icon-xs"
-				variant="ghost"
-				aria-label="Close the assistant"
-				title="Close ⌘J"
-				onClick={() => assistant.setOpen(false)}
-			>
-				<X />
-			</Button>
+		<div className="border-b border-border">
+			<div className="flex items-center gap-1 px-3 py-2">
+				<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
+					{title}
+				</span>
+				<Badge
+					variant="outline"
+					tone="muted"
+					title="Nothing changes until you accept a step"
+				>
+					Read only
+				</Badge>
+				{onFork ? (
+					<Button
+						size="icon-xs"
+						variant="ghost"
+						aria-label="Fork this conversation"
+						title="Fork: a new board that carries on from here"
+						onClick={onFork}
+					>
+						<GitFork />
+					</Button>
+				) : null}
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="History"
+					title="History"
+					onClick={assistant.showHistory}
+				>
+					<History />
+				</Button>
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="New conversation"
+					title="New conversation"
+					onClick={() => assistant.openOffBoard(null)}
+				>
+					<Plus />
+				</Button>
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="Close the assistant"
+					title="Close ⌘J"
+					onClick={() => assistant.setOpen(false)}
+				>
+					<X />
+				</Button>
+			</div>
+			{error ? (
+				<p role="alert" className="px-3 pb-2 text-sm text-destructive">
+					{error}
+				</p>
+			) : null}
 		</div>
 	);
 }
@@ -234,6 +275,18 @@ function AssistantChat() {
 	const proposals = useProposals(graph, proposalIds);
 	// `useQueries` returns a new array each render; what changed is when its data did.
 	const proposalsKey = proposals.map((q) => q.dataUpdatedAt).join(",");
+	// A board's conversation forks: from its last turn in the header, from any answer under it.
+	const board = session.data?.board ?? undefined;
+	const forkBoard = useForkBoard(graph);
+	const forkAt = (turn?: number) =>
+		board &&
+		forkBoard.mutate(
+			{ board, turn },
+			{
+				onSuccess: (made) =>
+					navigate(explorePaths.board(graph, made.id, made.world.name)),
+			},
+		);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: proposalsKey stands for proposals
 	const liveState = useMemo<LiveState>(() => {
 		const now: LiveState["proposals"] = new Map();
@@ -252,6 +305,7 @@ function AssistantChat() {
 			applied: assistant.applied,
 		};
 	}, [
+		board,
 		proposalsKey,
 		proposalIds,
 		decide.isPending,
@@ -284,6 +338,9 @@ function AssistantChat() {
 
 	const act = (turnId: string, action: string, value: unknown) => {
 		if (action === OPEN_SETTINGS) return settings.go("connections");
+		if (action === FORK_HERE) return forkAt(Number(turnId.slice(1)));
+		if (action === OPEN_PARENT && fork?.board)
+			return navigate(explorePaths.board(graph, fork.board.id));
 		if (action === "accept" || action === "reject") {
 			const id = String(value);
 			const cut = id.lastIndexOf(":");
@@ -329,7 +386,26 @@ function AssistantChat() {
 		);
 	};
 
-	const llmName = session.data?.llm ?? using?.llm;
+	// A fork: the parent's last turn it reads, and the parent's board to link back to.
+	const sessions = useAssistantSessions(graph, !!session.data?.forked_from);
+	const parentBoard =
+		sessions.data?.find((s) => s.id === session.data?.forked_from)?.board ??
+		undefined;
+	const [parent] = useOpenBoards(graph, parentBoard ? [parentBoard] : []);
+	const fork = useMemo<ForkLine | undefined>(
+		() =>
+			session.data?.forked_from
+				? {
+						at: session.data.forked_at_turn ?? 0,
+						board:
+							parentBoard && parent?.data
+								? { id: parentBoard, title: parent.data.title }
+								: undefined,
+					}
+				: undefined,
+		[session.data, parentBoard, parent?.data],
+	);
+
 	const value: LlmPick | undefined = session.data?.connection_id
 		? { connection_id: session.data.connection_id, llm: session.data.llm }
 		: using
@@ -347,19 +423,19 @@ function AssistantChat() {
 				title,
 				turns,
 				assistant.chips,
-				llmName,
 				PLACEHOLDER,
 				liveState,
 				controls,
+				fork,
 			),
 		[
 			assistant.sessionId,
 			title,
 			turns,
 			assistant.chips,
-			llmName,
 			liveState,
 			controls,
+			fork,
 		],
 	);
 	const noLlm = llms.isSuccess && llms.data.length === 0;
@@ -369,8 +445,29 @@ function AssistantChat() {
 			spec={spec}
 			stream={assistant.stream}
 			icons={ICONS}
-			actions={["steps", "report"]}
-			header={<Header title={title} />}
+			actions={
+				// A board's conversation forks from any answer, beside its steps and report.
+				board
+					? [
+							// First, so showing on hover adds it beside the others and moves neither.
+							{
+								id: FORK_HERE,
+								label: "Fork from here",
+								icon: <GitFork />,
+								reveal: "hover",
+							},
+							"steps",
+							"report",
+						]
+					: ["steps", "report"]
+			}
+			header={
+				<Header
+					title={title}
+					onFork={board ? () => forkAt() : undefined}
+					error={forkBoard.error ? problemMessage(forkBoard.error) : undefined}
+				/>
+			}
 			emptyState={
 				noLlm ? (
 					<EmptyState
@@ -402,7 +499,6 @@ function AssistantChat() {
 				void assistant.ask(
 					e.text,
 					pick ? { connection_id: pick.connection_id, llm: pick.llm } : null,
-					llmName,
 				);
 			}}
 			onSetting={(e) => {

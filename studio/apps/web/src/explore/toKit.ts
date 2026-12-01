@@ -55,10 +55,17 @@ export interface KitContext {
 /** A canvas panel's `dataRef` and `canvasId`: unique across every open board. */
 export const canvasRef = (board: string, panel: string) => `${board}:${panel}`;
 
+/** What the board's ⋯ menu offers, dispatched as `ACTIONS.menu` with `{ option }`. */
+export const BOARD_MENU = {
+	fork: "fork",
+	rename: "rename",
+	delete: "delete",
+} as const;
+
 /** The action ids a board dispatches. */
 export const ACTIONS = {
 	refresh: "refresh",
-	delete: "delete",
+	menu: "board-menu",
 	remove: "remove",
 	story: "story",
 	readFrom: "read-from",
@@ -497,10 +504,17 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 						]
 					: []),
 				{
-					id: ACTIONS.delete,
-					label: "Delete board",
-					icon: "delete",
+					id: ACTIONS.menu,
+					label: "Board menu",
+					icon: "more",
 					variant: "ghost",
+					menu: true,
+					options: [BOARD_MENU.fork, BOARD_MENU.rename, BOARD_MENU.delete],
+					optionLabels: {
+						[BOARD_MENU.fork]: "Fork",
+						[BOARD_MENU.rename]: "Rename",
+						[BOARD_MENU.delete]: "Delete board",
+					},
 				},
 			],
 		},

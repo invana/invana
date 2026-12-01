@@ -13,6 +13,12 @@
  *
  * A turn is read here, not in the panel, so it keeps streaming when the panel
  * closes or the page changes. Moving to another Graph starts over.
+ *
+ * A board has one conversation, so the panel follows the open board:
+ *
+ *     assistant.bindBoard({ id, session: board.session_id }, () => navigate(home));  // Explore, on each board
+ *     assistant.bindBoard(null);              // no board open: back to the last conversation used off a board
+ *     assistant.openOffBoard(null);           // New: leaves the board for an empty conversation
  */
 import type { ConversationPatch, PatchSource } from "@invana/assistant";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,7 +32,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
+import { explorePaths } from "@/explore/paths";
 import {
 	answer,
 	block,
@@ -41,6 +48,7 @@ import {
 	type AssistantLlm,
 	askTurn,
 	assistantKeys,
+	readSession,
 	type SessionDetail,
 	stopTurn,
 	type ToolCall,
@@ -65,6 +73,19 @@ export interface AssistantState {
 	/** The session shown; null is a new conversation, started on the first question. */
 	sessionId: string | null;
 	openSession: (id: string | null) => void;
+	/**
+	 * The open board, or null when none: the panel shows the board's conversation (an empty one
+	 * when it has none), and goes back to the last conversation used off a board when none is
+	 * open. `leave` closes the board, for a conversation that is not its own.
+	 */
+	bindBoard: (
+		board: { id: string; session: string | null } | null,
+		leave?: () => void,
+	) => void;
+	/** A conversation with no board (null: a new one); the open board, if any, is left. */
+	openOffBoard: (id: string | null) => void;
+	/** The board in the address is still loading: a question asked now waits until it is bound. */
+	holdBoard: () => void;
 	/** The thread, or the list of conversations one step back from it. */
 	view: "chat" | "history";
 	/** History: go back one step to the list of conversations. */
@@ -92,8 +113,8 @@ export interface AssistantState {
 	/** Filters blocks applied to Records, as `<turn>:<block index>`; kept across pages. */
 	applied: Set<string>;
 	markApplied: (key: string, on: boolean) => void;
-	/** Ask; a new conversation starts with `using`, the LLM the composer shows (null: the default); `llm` is named on the answer. */
-	ask: (question: string, using: LlmPick | null, llm?: string) => Promise<void>;
+	/** Ask; a new conversation starts with `using`, the LLM the composer shows (null: the default). */
+	ask: (question: string, using: LlmPick | null) => Promise<void>;
 	stop: () => void;
 }
 
@@ -180,14 +201,40 @@ export function AssistantProvider({
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [view, setView] = useState<"chat" | "history">("chat");
 	const [chips, setChips] = useState<ContextChip[]>([]);
-	const [pageContext, setPageContext] = useState<ContextChip[]>([]);
+	const [pageContext, setPageState] = useState<ContextChip[]>([]);
+	// Read by a question that waited for its board, before the page has drawn again.
+	const page_ = useRef<ContextChip[]>([]);
+	const setPageContext = useCallback((items: ContextChip[]) => {
+		page_.current = items;
+		setPageState(items);
+	}, []);
 	const [pick, setPick] = useState<LlmPick | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
 	const [stream, setStream] = useState<PatchLog["source"] | null>(null);
 	const [applied, setApplied] = useState<Set<string>>(new Set());
 	const abort = useRef<AbortController | null>(null);
+	const bound = useRef<string | null>(null); // the open board's id
+	const leave = useRef<(() => void) | null>(null);
+	const offBoard = useRef<string | null>(null); // the conversation to go back to when no board is open
+	const made = useRef(new Map<string, string>()); // a board the assistant made → its session, until the board reads it
+	const current = useRef<string | null>(null);
+	current.current = sessionId;
+	// While the board in the address loads, a question waits: asked earlier, it would start a
+	// conversation with no board, which the board's own would then replace mid-answer.
+	const held = useRef<{ ready: Promise<void>; release: () => void } | null>(
+		null,
+	);
+	const holdBoard = useCallback(() => {
+		if (held.current) return;
+		let release = () => {};
+		const ready = new Promise<void>((r) => {
+			release = r;
+		});
+		held.current = { ready, release };
+	}, []);
 	const start = useStartSession(graph ?? "");
 	const [params, setParams] = useSearchParams();
+	const navigate = useNavigate();
 
 	const setOpen = useCallback((next: boolean) => {
 		setOpenState(next);
@@ -218,6 +265,8 @@ export function AssistantProvider({
 	useEffect(() => {
 		abort.current?.abort();
 		setSessionId(null);
+		offBoard.current = null;
+		made.current.clear();
 		setView("chat");
 		setChips([]);
 		setLive(null);
@@ -232,16 +281,52 @@ export function AssistantProvider({
 		setApplied(new Set());
 	}, []);
 
+	const bindBoard = useCallback(
+		(
+			board: { id: string; session: string | null } | null,
+			away?: () => void,
+		) => {
+			leave.current = board ? (away ?? null) : null;
+			const waiting = held.current;
+			held.current = null;
+			if (bound.current === (board?.id ?? null)) return waiting?.release();
+			bound.current = board?.id ?? null;
+			const target = board
+				? (board.session ?? made.current.get(board.id) ?? null)
+				: offBoard.current;
+			if (board && target === offBoard.current) offBoard.current = null; // it is the board's now
+			if (target !== current.current) openSession(target);
+			waiting?.release();
+		},
+		[openSession],
+	);
+
+	const openOffBoard = useCallback(
+		(id: string | null) => {
+			offBoard.current = id;
+			if (bound.current && leave.current) leave.current();
+			else openSession(id);
+		},
+		[openSession],
+	);
+
 	// `?assistant=<session>` goes back into that conversation: Settings › Conversations links to it.
+	// A board's conversation opens with its board; any other with no board open.
 	useEffect(() => {
 		const id = params.get("assistant");
 		if (!graph || !id) return;
-		openSession(id);
-		setOpen(true);
 		const rest = new URLSearchParams(params);
 		rest.delete("assistant");
 		setParams(rest, { replace: true });
-	}, [graph, params, setParams, openSession, setOpen]);
+		setOpen(true);
+		void readSession(graph, id)
+			.then((s) => {
+				if (!s.board) return openOffBoard(id);
+				navigate(explorePaths.board(graph, s.board));
+				openSession(id);
+			})
+			.catch(() => openOffBoard(id)); // the thread says why it cannot be read
+	}, [graph, params, setParams, openSession, openOffBoard, setOpen, navigate]);
 
 	const showHistory = useCallback(() => setView("history"), []);
 
@@ -270,25 +355,26 @@ export function AssistantProvider({
 	const choose = useCallback(
 		(next: LlmPick, current: SessionDetail | undefined) => {
 			setPick(next);
-			// One LLM per session: another LLM is another conversation.
+			// One LLM per session: another LLM is another conversation, so it leaves the board.
 			if (
 				current &&
 				(current.connection_id !== next.connection_id ||
 					current.llm !== next.llm)
 			)
-				openSession(null);
+				openOffBoard(null);
 		},
-		[openSession],
+		[openOffBoard],
 	);
 
 	const running = live?.state === "running";
 
 	const ask = useCallback(
-		async (question: string, using: LlmPick | null, llm?: string) => {
+		async (question: string, using: LlmPick | null) => {
 			if (!graph || running) return;
+			if (held.current) await held.current.ready;
 			const asked = [
 				...chips,
-				...pageContext.filter(
+				...page_.current.filter(
 					(p) => !chips.some((c) => chipId(c) === chipId(p)),
 				),
 			];
@@ -300,7 +386,7 @@ export function AssistantProvider({
 				took_ms: 0,
 				created_at: new Date().toISOString(),
 			};
-			let id = sessionId;
+			let id = current.current;
 			let n = 1;
 			if (id === null) {
 				try {
@@ -317,6 +403,7 @@ export function AssistantProvider({
 					return;
 				}
 				setSessionId(id);
+				if (bound.current === null) offBoard.current = id;
 			} else {
 				const saved = queryClient.getQueryData<SessionDetail>(
 					assistantKeys.session(graph, id),
@@ -326,7 +413,7 @@ export function AssistantProvider({
 			const turn: PanelTurn = { ...base, n, state: "running" };
 			setLive(turn);
 			const log = new PatchLog();
-			const [question_, answering] = exchange(turn, llm, NO_LIVE);
+			const [question_, answering] = exchange(turn, NO_LIVE);
 			log.push(
 				{ op: "add-turn", turn: question_ },
 				{ op: "add-turn", turn: answering },
@@ -343,7 +430,7 @@ export function AssistantProvider({
 					role: _role,
 					kind: _kind,
 					...fields
-				} = answer(now, llm, NO_LIVE);
+				} = answer(now, NO_LIVE);
 				return { op: "update-turn", turn: `a${now.n}`, fields };
 			};
 			try {
@@ -367,6 +454,8 @@ export function AssistantProvider({
 						setLive((now) => (now ? { ...now, tools: [...tools] } : now));
 					} else if (e.event === "block") {
 						blocks.push(e.data);
+						if (e.data.kind === "board" && e.data.action === "created")
+							made.current.set(String(e.data.board), id);
 						const drawn = block(e.data, blocks.length - 1, n, NO_LIVE);
 						if (drawn)
 							log.push({ op: "add-block", turn: `a${n}`, block: drawn });
@@ -427,7 +516,7 @@ export function AssistantProvider({
 				now && !now.error && now.state !== "running" ? null : now,
 			);
 		},
-		[graph, running, chips, pageContext, sessionId, start, queryClient, page],
+		[graph, running, chips, start, queryClient, page],
 	);
 
 	const stop = useCallback(() => {
@@ -443,6 +532,9 @@ export function AssistantProvider({
 			toggle,
 			sessionId,
 			openSession,
+			bindBoard,
+			openOffBoard,
+			holdBoard,
 			view,
 			showHistory,
 			chips,
@@ -467,12 +559,16 @@ export function AssistantProvider({
 			toggle,
 			sessionId,
 			openSession,
+			bindBoard,
+			openOffBoard,
+			holdBoard,
 			view,
 			showHistory,
 			chips,
 			addChip,
 			removeChip,
 			pageContext,
+			setPageContext,
 			pick,
 			choose,
 			live,

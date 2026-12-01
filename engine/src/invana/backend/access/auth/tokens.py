@@ -12,7 +12,7 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 import jwt
@@ -38,6 +38,7 @@ class RefreshToken(HasId, HasCreatedAt, Base):
     token_hash: Mapped[str] = mapped_column(unique=True)  # SHA-256 hex
     expires_at: Mapped[datetime]
     revoked_at: Mapped[datetime | None]
+    auth_time: Mapped[datetime]  # when the person last proved who they are; a rotation keeps it
 
 
 class RefreshRefused(StrEnum):
@@ -62,8 +63,8 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue_access_token(user: User, settings: Settings) -> AccessToken:
-    """Sign an access token for ``user``."""
+def issue_access_token(user: User, settings: Settings, auth_time: datetime | None = None) -> AccessToken:
+    """Sign an access token for ``user``; ``auth_time`` is when they last proved who they are, now when left out."""
     now = utcnow()
     lifetime = timedelta(minutes=settings.access_token_minutes)
     claims = {
@@ -72,27 +73,37 @@ def issue_access_token(user: User, settings: Settings) -> AccessToken:
         "iat": now,
         "exp": now + lifetime,
         "jti": str(uuid.uuid7()),
+        "auth_time": int((auth_time or now).timestamp()),
     }
     return AccessToken(jwt.encode(claims, settings.secret_key, algorithm=ALGORITHM), int(lifetime.total_seconds()))
 
 
-def read_access_token(token: str, settings: Settings) -> uuid.UUID | None:
-    """Return the user id an access token was issued to, or None if it is invalid or expired."""
+def read_access_token(token: str, settings: Settings) -> tuple[uuid.UUID, datetime | None] | None:
+    """Return the user id an access token was issued to and when they last proved who they are, or None if it is
+    invalid or expired; a token with no ``auth_time`` was never fresh."""
     try:
         claims = jwt.decode(
             token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "exp", "iat", "typ"]}
         )
         if claims["typ"] != ACCESS:
             return None
-        return uuid.UUID(claims["sub"])
+        proved = claims.get("auth_time")
+        return uuid.UUID(claims["sub"]), (datetime.fromtimestamp(proved, UTC) if isinstance(proved, int) else None)
     except jwt.PyJWTError, ValueError:
         return None
 
 
 async def issue_refresh_token(
-    session: AsyncSession, user: User, settings: Settings, family_id: uuid.UUID | None = None
+    session: AsyncSession,
+    user: User,
+    settings: Settings,
+    family_id: uuid.UUID | None = None,
+    auth_time: datetime | None = None,
 ) -> str:
-    """Store a new refresh token for ``user`` and return it; a new family unless one is given."""
+    """Store a new refresh token for ``user`` and return it; a new family unless one is given.
+
+    ``auth_time`` is when the person last proved who they are: now for a sign-in, the spent token's for a rotation.
+    """
     token = secrets.token_urlsafe(32)
     session.add(
         RefreshToken(
@@ -100,6 +111,7 @@ async def issue_refresh_token(
             family_id=family_id or uuid.uuid7(),
             token_hash=hash_token(token),
             expires_at=utcnow() + timedelta(days=settings.refresh_token_days),
+            auth_time=auth_time or utcnow(),
         )
     )
     await session.flush()
@@ -129,8 +141,9 @@ async def revoke_user_refresh_tokens(session: AsyncSession, user_id: uuid.UUID, 
 
 async def rotate_refresh_token(
     session: AsyncSession, token: str, settings: Settings
-) -> tuple[User, str] | RefreshRefused:
-    """Spend ``token`` and return its user with a successor, or why it may not be used.
+) -> tuple[User, str, datetime] | RefreshRefused:
+    """Spend ``token`` and return its user with a successor and when they last proved who they are, or why it may not
+    be used.
 
     A token that was already revoked revokes its whole family. Refusal is
     returned rather than raised, so the caller's session commits that revocation.
@@ -149,7 +162,7 @@ async def rotate_refresh_token(
     if user is None or not user.is_active:
         return RefreshRefused.INACTIVE
     row.revoked_at = utcnow()
-    return user, await issue_refresh_token(session, user, settings, family_id=row.family_id)
+    return user, await issue_refresh_token(session, user, settings, row.family_id, row.auth_time), row.auth_time
 
 
 async def revoke_refresh_token(session: AsyncSession, token: str) -> User | None:

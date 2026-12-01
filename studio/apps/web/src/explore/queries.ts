@@ -186,6 +186,46 @@ export function useCreateBoard(graph: string) {
 }
 
 /** Delete a board of the caller's. */
+/**
+ * Fork a board at a turn of its conversation (left out, its last): a new board as it stood then,
+ * on a session that carries on from there.
+ */
+export function useForkBoard(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: ({ board, turn }: { board: string; turn?: number }) =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/boards/{board}/fork", {
+					params: { path: at(graph, board) },
+					body: { turn: turn ?? null },
+				}),
+			),
+		onSuccess: () => {
+			void client.invalidateQueries({ queryKey: boardKeys.lists(graph) });
+		},
+	});
+}
+
+/** Retitle a board; the board and the lists that name it are read again. */
+export function useRenameBoard(graph: string) {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: ({ board, title }: { board: string; title: string }) =>
+			unwrap(
+				api.PATCH("/api/graphs/{graph}/boards/{board}", {
+					params: { path: at(graph, board) },
+					body: { title },
+				}),
+			),
+		onSuccess: (_, { board }) => {
+			void client.invalidateQueries({
+				queryKey: boardKeys.board(graph, board),
+			});
+			void client.invalidateQueries({ queryKey: boardKeys.lists(graph) });
+		},
+	});
+}
+
 export function useDeleteBoard(graph: string) {
 	const client = useQueryClient();
 	return useMutation({

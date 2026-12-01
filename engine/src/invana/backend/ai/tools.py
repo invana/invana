@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.proposals import KIND_NAMES, block
 from invana.backend.ai.propose import propose
-from invana.backend.boards.boards import BoardNotFound, create_board, get_board, patch_board, tell_story
+from invana.backend.boards.boards import BoardNotFound, create_board, get_board, link_session, patch_board, tell_story
 from invana.backend.boards.spec import MAX_PANELS, BoardSpec, PatchOp
 from invana.backend.boards.story import Step
 from invana.backend.connectors.guard import CallRecord
@@ -350,6 +350,8 @@ async def create_board_tool(run: ToolRun, args: dict[str, Any]) -> ToolResult:
             with contextlib.suppress(ValueError, BoardNotFound):  # a chip of a board gone: the default World
                 world = (await get_board(session, graph, run.principal, uuid.UUID(opened))).world.name
         board = await create_board(session, graph, run.principal, title=str(args["title"]), world=world, spec=spec)
+        if run.session_id:
+            await link_session(session, run.principal, graph, board.id, run.session_id)
     ids = [p.id for p in board.spec.panels()]
     answer = {"board": str(board.id), "world": board.world.name, "panels": ids, "shown_to_the_person": True}
     return ToolResult(_text(answer), [_board_block(board.id, board.title, "created", ids, [], [])])

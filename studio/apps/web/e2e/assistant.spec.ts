@@ -134,7 +134,7 @@ async function signIn(page: Page) {
 async function fresh(page: Page) {
 	const panel = page.getByRole("button", { name: "New conversation" });
 	if (!(await panel.isVisible()))
-		await page.getByRole("button", { name: "Assistant" }).click();
+		await page.getByRole("button", { name: "Assistant", exact: true }).click();
 	await panel.click();
 	await page.getByRole("button", { name: "LLM" }).click();
 	await page

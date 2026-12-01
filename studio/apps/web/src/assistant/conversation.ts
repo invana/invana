@@ -4,7 +4,7 @@
  * steps, and its blocks the kit's — `text` as `markdown`, `proposal` with its
  * `steps`, `filters` with Apply to Records.
  *
- *     const spec = toSpec(title, turns, chips, llm);
+ *     const spec = toSpec(id, title, turns, chips, placeholder);
  *     <ChatSession spec={spec} … />
  *
  * Every figure is the engine's; this only words it.
@@ -35,6 +35,8 @@ export interface ContextChip {
 
 /** A turn as the panel holds it: a saved one, or the one streaming, with why it failed. */
 export interface PanelTurn {
+	/** The session it belongs to: a fork's parent for a turn it reads from there; none while it streams. */
+	session_id?: string;
 	n: number;
 	question: string;
 	context: ContextChip[];
@@ -193,6 +195,9 @@ export interface LiveState {
 	applied: Set<string>;
 }
 
+/** The action id of an answer's Fork from here, beside its time: fork the board at that turn. */
+export const FORK_HERE = "fork-here";
+
 export const NO_LIVE: LiveState = {
 	proposals: new Map(),
 	busy: null,
@@ -329,19 +334,11 @@ export function block(
 	return null;
 }
 
-export function answer(
-	turn: PanelTurn,
-	llm: string | undefined,
-	live: LiveState,
-): AnswerTurn {
+export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 	const failed = turn.error;
 	const blocks = turn.blocks
 		.map((b, i) => block(b, i, turn.n, live))
 		.filter((b): b is NonNullable<typeof b> => b !== null);
-	const tokens =
-		turn.tokens_in !== undefined && turn.state !== "running"
-			? `${turn.tokens_in.toLocaleString()} in · ${(turn.tokens_out ?? 0).toLocaleString()} out`
-			: undefined;
 	return {
 		id: `a${turn.n}`,
 		role: "assistant",
@@ -381,7 +378,6 @@ export function answer(
 		startedAt: turn.created_at,
 		report: reportOf(turn.report),
 		duration: turn.state === "running" ? undefined : turn.took_ms,
-		meta: [llm, tokens].filter(Boolean).join(" · ") || undefined,
 	};
 }
 
@@ -394,16 +390,64 @@ function reportOf(r: TurnOut["report"]): RunReport | undefined {
 	return { ...r, tokens: { in: r.tokens.in ?? 0, out: r.tokens.out ?? 0 } };
 }
 
+/** Where a fork carries on from: the parent's last turn it reads, and the parent's board when it has one. */
+export interface ForkLine {
+	at: number;
+	board?: { id: string; title: string };
+}
+
+/** The action id of the fork note's link: open the board the conversation was forked from. */
+export const OPEN_PARENT = "open-parent";
+
+/**
+ * A fork's inherited turns, then a note where it carries on, then its own. Turns
+ * whose text was cleared with their conversation are left out and counted in a
+ * note of their own.
+ */
+function forked(
+	id: string,
+	turns: PanelTurn[],
+	fork: ForkLine,
+	draw: (t: PanelTurn) => Turn[],
+): Turn[] {
+	const mine = (t: PanelTurn) => !t.session_id || t.session_id === id;
+	const inherited = turns.filter((t) => !mine(t));
+	const kept = inherited.filter((t) => t.question);
+	const cleared = inherited.length - kept.length;
+	const notes: Turn[] = [
+		...(cleared
+			? [
+					{
+						id: "cleared",
+						role: "note" as const,
+						text: `${cleared} earlier ${cleared === 1 ? "turn" : "turns"} cleared: the conversation it carries on from was deleted`,
+					},
+				]
+			: []),
+		{
+			id: "forked",
+			role: "note",
+			text: fork.board
+				? `Forked after turn ${fork.at} from`
+				: `Forked after turn ${fork.at} from another conversation`,
+			action: fork.board
+				? { id: OPEN_PARENT, label: fork.board.title }
+				: undefined,
+		},
+	];
+	return [...kept.flatMap(draw), ...notes, ...turns.filter(mine).flatMap(draw)];
+}
+
 /** The whole conversation for `ChatSession`. */
 export function toSpec(
 	id: string,
 	title: string | undefined,
 	turns: PanelTurn[],
 	chips: ContextChip[],
-	llm: string | undefined,
 	placeholder: string,
 	live: LiveState = NO_LIVE,
 	controls: ComposerControl[] = [],
+	fork?: ForkLine,
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({
 		id: chipId(c),
@@ -419,16 +463,14 @@ export function toSpec(
 			context,
 			controls,
 		},
-		turns: turns.flatMap((t) => exchange(t, llm, live)),
+		turns: fork
+			? forked(id, turns, fork, (t) => exchange(t, live))
+			: turns.flatMap((t) => exchange(t, live)),
 	};
 }
 
 /** One turn as the thread draws it: the person's question, then the answer. */
-export function exchange(
-	t: PanelTurn,
-	llm: string | undefined,
-	live: LiveState = NO_LIVE,
-): Turn[] {
+export function exchange(t: PanelTurn, live: LiveState = NO_LIVE): Turn[] {
 	return [
 		{
 			id: `q${t.n}`,
@@ -437,6 +479,6 @@ export function exchange(
 			context: t.context.length ? t.context.map((c) => c.label) : undefined,
 			at: t.created_at,
 		},
-		answer(t, llm, live),
+		answer(t, live),
 	];
 }

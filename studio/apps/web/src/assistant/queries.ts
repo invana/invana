@@ -155,13 +155,17 @@ export function useAssistantSession(
 		queryKey: assistantKeys.session(graph, id ?? ""),
 		enabled: id !== null,
 		refetchInterval: refetchMs,
-		queryFn: () =>
-			unwrap(
-				api.GET("/api/graphs/{graph}/assistant/sessions/{session_id}", {
-					params: { path: { graph, session_id: id ?? "" } },
-				}),
-			),
+		queryFn: () => readSession(graph, id ?? ""),
 	});
+}
+
+/** One of the person's sessions with its turns, as `useAssistantSession` reads it. */
+export function readSession(graph: string, id: string) {
+	return unwrap(
+		api.GET("/api/graphs/{graph}/assistant/sessions/{session_id}", {
+			params: { path: { graph, session_id: id } },
+		}),
+	);
 }
 
 /** Start a session with the LLM picked, or the assistant default when none is. */

@@ -164,7 +164,9 @@ test("a World is blocked by a board that reads it, then deleted", async ({
 	// Let it go: open the board and delete it.
 	await blocked.getByRole("button", { name: "Open the board" }).click();
 	await expect(page).toHaveURL(/\/explore\/boards\//);
-	await page.getByRole("button", { name: "Delete board" }).click();
+	// Delete sits in the board's ⋯ menu, beside Fork.
+	await page.getByRole("button", { name: "Board menu" }).click();
+	await page.getByText("Delete board", { exact: true }).click();
 	const confirmBoard = page.getByRole("alertdialog");
 	await confirmBoard.getByRole("button", { name: "Delete board" }).click();
 	await expect(confirmBoard).toBeHidden();
