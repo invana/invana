@@ -8372,6 +8372,72 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/edges/counts": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Edge Totals",
+				"description": "How many edges each edge type holds inside ``world``, for Explore's Model explorer.",
+				"operationId": "edge_totals_api_graphs__graph__edges_counts_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "world",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "World"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/EdgeTypeCount"
+									},
+									"title": "Response Edge Totals Api Graphs  Graph  Edges Counts Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/types/{type}/records": {
 			"get": {
 				"tags": ["graph data"],
@@ -12238,14 +12304,38 @@
 						"type": "integer",
 						"title": "Panels"
 					},
+					"has_story": {
+						"type": "boolean",
+						"title": "Has Story"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
 						"title": "Updated At"
+					},
+					"read_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Read At"
 					}
 				},
 				"type": "object",
-				"required": ["id", "title", "world", "panels", "updated_at"],
+				"required": [
+					"id",
+					"title",
+					"world",
+					"panels",
+					"has_story",
+					"updated_at",
+					"read_at"
+				],
 				"title": "BoardSummary",
 				"description": "A board in a list."
 			},
@@ -13787,6 +13877,34 @@
 				"required": ["source", "target", "type"],
 				"title": "EdgeTypeCheckIn",
 				"description": "An edge type inside one model, as Connect would add it: its ends by node type name."
+			},
+			"EdgeTypeCount": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "source", "target", "count"],
+				"title": "EdgeTypeCount",
+				"description": "How many edges an edge type holds inside a World, its ends by node type name."
 			},
 			"EdgeTypeIn": {
 				"properties": {

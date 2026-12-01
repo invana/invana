@@ -2345,6 +2345,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/edges/counts": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Edge Totals
+		 * @description How many edges each edge type holds inside ``world``, for Explore's Model explorer.
+		 */
+		get: operations["edge_totals_api_graphs__graph__edges_counts_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/types/{type}/records": {
 		parameters: {
 			query?: never;
@@ -3513,11 +3533,15 @@ export interface components {
 			world: components["schemas"]["invana__backend__boards__models__WorldRef"];
 			/** Panels */
 			panels: number;
+			/** Has Story */
+			has_story: boolean;
 			/**
 			 * Updated At
 			 * Format: date-time
 			 */
 			updated_at: string;
+			/** Read At */
+			read_at: string | null;
 		};
 		/**
 		 * CallerCount
@@ -4189,6 +4213,22 @@ export interface components {
 			target: string;
 			/** Type */
 			type: string;
+		};
+		/**
+		 * EdgeTypeCount
+		 * @description How many edges an edge type holds inside a World, its ends by node type name.
+		 */
+		EdgeTypeCount: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+			/** Count */
+			count: number;
 		};
 		/**
 		 * EdgeTypeIn
@@ -13321,6 +13361,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TypeCount"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	edge_totals_api_graphs__graph__edges_counts_get: {
+		parameters: {
+			query?: {
+				world?: string | null;
+			};
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EdgeTypeCount"][];
 				};
 			};
 			/** @description Validation Error */

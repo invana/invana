@@ -575,6 +575,14 @@ class GraphConnector(Connector):
 
     @tool(READ_RECORDS)
     @abstractmethod
+    async def count_edge_type(self, type_: str, source: str, target: str, *, scope: Scope | None = None) -> int:
+        """How many ``type_`` edges run from a ``source`` node to a ``target`` node; exact, counted in the database.
+
+        With ``scope``, only edges inside it whose two ends are inside it too.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         """Key value → every stored property, for the nodes of ``label`` holding those key values."""
 

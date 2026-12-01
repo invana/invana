@@ -508,6 +508,13 @@ class GremlinConnector(GraphConnector):
 
         return await self.run(read)
 
+    async def count_edge_type(self, type_: str, source: str, target: str, *, scope: Scope | None = None) -> int:
+        def read(g: GraphTraversalSource) -> int:
+            along = scoped(g, scope).V().has_label(source).out_e(type_)
+            return along.where(__.in_v().has_label(target)).count().next()
+
+        return await self.run(read)
+
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         if not values:
             return {}

@@ -102,7 +102,9 @@ class BoardSummary(BaseModel):
     title: str
     world: WorldRef
     panels: int
+    has_story: bool
     updated_at: datetime
+    read_at: datetime | None  # the caller's last read; null if never read
 
 
 class BoardPatched(BaseModel):

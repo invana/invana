@@ -3,21 +3,35 @@
  *
  * | Part | Shows |
  * |---|---|
- * | views | Boards, the one view Explore has: its tree column holds the caller's boards and the World's types |
+ * | views | Boards explorer (the caller's boards) and Model explorer (the World's node and edge types), each the left section's view |
  * | foot | the account, added by the shell; its menu holds Settings |
  *
- * It gives Explore the same rail and fold (⌘B) as Model, so no page of
- * Studio lacks them.
+ * The view picked is kept per browser (`view.ts`). It gives Explore the same rail and fold (⌘B) as Model.
  */
 import type { NavVerticalProps } from "@invana/ui";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard, Shapes } from "lucide-react";
+import { setExploreView, useExploreView } from "./view";
 
 export function useExploreNavVertical(): NavVerticalProps {
+	const view = useExploreView();
 	return {
-		activeKey: "boards",
+		activeKey: view,
 		groups: [
 			{
-				items: [{ key: "boards", name: "Boards", icon: LayoutDashboard }],
+				items: [
+					{
+						key: "boards",
+						name: "Boards explorer",
+						icon: LayoutDashboard,
+						onClick: () => setExploreView("boards"),
+					},
+					{
+						key: "models",
+						name: "Model explorer",
+						icon: Shapes,
+						onClick: () => setExploreView("models"),
+					},
+				],
 			},
 		],
 	};

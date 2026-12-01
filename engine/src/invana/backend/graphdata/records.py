@@ -79,6 +79,16 @@ class TypeCount(BaseModel):
     count: int
 
 
+class EdgeTypeCount(BaseModel):
+    """How many edges an edge type holds inside a World, its ends by node type name."""
+
+    model: str
+    type: str
+    source: str
+    target: str
+    count: int
+
+
 class RecordValue(BaseModel):
     """One value of a record."""
 
@@ -462,4 +472,30 @@ async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: st
                 continue
             count = await g.count_records(scoped.db, key.db_key, scope=scope)
             found.append(TypeCount(model=model.name, type=shape.name, count=count))
+    return found
+
+
+async def edge_type_counts(acting: Acting, graph: Graph, *, world: str | None = None) -> list[EdgeTypeCount]:
+    """How many edges each edge type the World sees holds, both ends inside it, counted in the database, by model."""
+    connector = await guarded_graph(acting, graph.id)
+    return await _edge_counts(acting, graph, connector, world=world)
+
+
+@feature(RECORDS)
+async def _edge_counts(acting: Acting, graph: Graph, connector: Guarded, *, world: str | None) -> list[EdgeTypeCount]:
+    ws = await world_scope(acting.session, graph, world, acting.principal)
+    ws.require_whole()
+    g = connector.within(ws.world.id if ws.world else None)
+    scope = ws.scope()
+    found = []
+    for model, content in ws.lens.models:
+        names = {n.key: n.name for n in content.node_types}
+        for shape in content.edge_types:
+            source, target = names.get(shape.source_key), names.get(shape.target_key)
+            scoped = ws.edges.get(f"{model.name}.{shape.name}")
+            ends = [ws.nodes.get(f"{model.name}.{n}") for n in (source, target)]
+            if scoped is None or source is None or target is None or None in ends:
+                continue  # outside the World, or an end with no label of its own (abstract)
+            count = await g.count_edge_type(scoped.db, ends[0].db, ends[1].db, scope=scope)  # type: ignore[union-attr]
+            found.append(EdgeTypeCount(model=model.name, type=shape.name, source=source, target=target, count=count))
     return found

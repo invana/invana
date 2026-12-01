@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.errors import RecordNotFound
 from invana.backend.graphdata.loads import How, RecordKind
-from invana.backend.graphdata.records import get_record, list_records, record_history
+from invana.backend.graphdata.records import edge_type_counts, get_record, list_records, record_history
 from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import get_graph
 from tests.api.test_connections import _bearer
@@ -57,6 +57,11 @@ def test_records_read_back_in_key_order_with_their_source_who_wrote_each_value_a
     ber = _read(read, get_record, type="Airport", key="BER")
     history = _read(read, record_history, type="Airport", key="BER")
 
+    async def edge_totals(a: Acting) -> object:
+        return await edge_type_counts(a, await get_graph(a.session, "air", a.principal.user_id))
+
+    edges = read(edge_totals)
+
     assert [r.key for r in page.records] == ["BER", "CDG"] and page.total == 3 and page.previous is None
     assert [r.key for r in following.records] == ["MUC"] and following.next is None and following.previous == "MUC"
     assert [r.key for r in back.records] == ["BER", "CDG"]
@@ -69,6 +74,7 @@ def test_records_read_back_in_key_order_with_their_source_who_wrote_each_value_a
     assert values["location"].value == {"lat": 52.36, "lon": 13.5}
     assert (ber.provenance.load_id, ber.provenance.row) == (str(second.id), 1)
     assert [(e.type, e.direction, e.other, e.count) for e in ber.edges] == [("Air.In", "out", "Air.Country", 1)]
+    assert [(c.model, c.type, c.source, c.target, c.count) for c in edges] == [("Air", "In", "Airport", "Country", 2)]
     assert [(e.load.id, e.kind) for e in history] == [(second.id, RecordKind.UPDATED), (first.id, RecordKind.CREATED)]
     assert [(c.property, c.before, c.after) for c in history[0].changes] == [("runways", 2, 3)]
 

@@ -161,7 +161,7 @@ def test_only_the_owner_reaches_a_board_and_its_last_panel_is_not_removed(
         assert [[p["id"] for p in r["panels"]] for r in removed.json()["spec"]["rows"]] == [["ports"]]
         assert (last.status_code, last.json()["code"]) == (422, "board.empty")
         assert (unknown.status_code, unknown.json()["code"]) == (422, "board.unknown_panel")
-        assert [(b["title"], b["panels"]) for b in listed] == [("Mine", 1)]
+        assert [(b["title"], b["panels"], b["has_story"], b["read_at"]) for b in listed] == [("Mine", 1, False, None)]
         assert deleted.status_code == 204
         assert client.get(f"{graph}/boards/{board}", headers=admin).status_code == 404
 

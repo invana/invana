@@ -47,10 +47,12 @@ from invana.backend.graphdata.loads import (
 from invana.backend.graphdata.log import ChangeRow, RefusalRow, load_changes, load_file, load_refusals, refusals_csv
 from invana.backend.graphdata.merge import MergePreview, merge_records
 from invana.backend.graphdata.records import (
+    EdgeTypeCount,
     Record,
     RecordEvent,
     RecordPage,
     TypeCount,
+    edge_type_counts,
     get_record,
     list_records,
     record_counts,
@@ -435,6 +437,16 @@ async def record_totals(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await record_counts(_acting(request, session, principal), g, world=world)
+
+
+@router.get("/edges/counts")
+async def edge_totals(
+    graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep, world: str | None = None
+) -> list[EdgeTypeCount]:
+    """How many edges each edge type holds inside ``world``, for Explore's Model explorer."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await edge_type_counts(_acting(request, session, principal), g, world=world)
 
 
 @router.get("/models/{model}/types/{type}/records")

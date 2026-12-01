@@ -380,6 +380,21 @@ class CypherConnector(GraphConnector):
         records = await self.run(f"{match} RETURN count(n) AS c", **params)
         return records[0]["c"]
 
+    async def count_edge_type(self, type_: str, source: str, target: str, *, scope: Scope | None = None) -> int:
+        params: dict[str, Any] = {}
+        where = ""
+        if scope is not None:
+            inside = [
+                scope_condition("a", scope.nodes, params),
+                scope_condition("b", scope.nodes, params),
+                scope_condition("e", scope.edges, params, edge=True),
+            ]
+            where = " WHERE " + " AND ".join(f"({c})" for c in inside)
+        records = await self.run(
+            f"MATCH (a:{quote(source)})-[e:{quote(type_)}]->(b:{quote(target)}){where} RETURN count(e) AS c", **params
+        )
+        return records[0]["c"]
+
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         if not values:
             return {}

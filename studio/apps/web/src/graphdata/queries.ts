@@ -29,6 +29,7 @@ export type RecordPage = S["RecordPage"];
 export type RecordInfo = S["Record"];
 export type RecordEvent = S["RecordEvent"];
 export type TypeCount = S["TypeCount"];
+export type EdgeTypeCount = S["EdgeTypeCount"];
 export type ChangeRow = S["ChangeRow"];
 export type RefusalRow = S["RefusalRow"];
 export type StorageInfo = S["StorageOut"];
@@ -47,6 +48,8 @@ async function unwrap<T>(
 export const dataKeys = {
 	all: (graph: string) => ["graphs", graph, "data"] as const,
 	counts: (graph: string) => ["graphs", graph, "data", "counts"] as const,
+	edgeCounts: (graph: string, world: string) =>
+		["graphs", graph, "data", "edge-counts", world] as const,
 	records: (graph: string, model: string, type: string, page: object) =>
 		["graphs", graph, "data", "records", model, type, page] as const,
 	record: (graph: string, model: string, type: string, key: string) =>
@@ -76,6 +79,20 @@ export function useRecordCounts(graph: string, world?: string) {
 					params: { path: at(graph), query: world ? { world } : {} },
 				}),
 			),
+	});
+}
+
+/** How many edges each edge type holds inside `world`, its ends by node type name, for Explore's Model explorer. */
+export function useEdgeCounts(graph: string, world: string | undefined) {
+	return useQuery({
+		queryKey: dataKeys.edgeCounts(graph, world ?? ""),
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/edges/counts", {
+					params: { path: at(graph), query: world ? { world } : {} },
+				}),
+			),
+		enabled: !!world,
 	});
 }
 

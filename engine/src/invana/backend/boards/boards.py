@@ -17,7 +17,15 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.boards.models import Board, BoardOut, BoardPatched, BoardSummary, BoardVersion, WorldRef
+from invana.backend.boards.models import (
+    Board,
+    BoardLastRead,
+    BoardOut,
+    BoardPatched,
+    BoardSummary,
+    BoardVersion,
+    WorldRef,
+)
 from invana.backend.boards.spec import (
     AddOp,
     BoardSpec,
@@ -94,11 +102,21 @@ async def board_out(session: AsyncSession, board: Board) -> BoardOut:
 async def list_boards(
     session: AsyncSession, graph: Graph, principal: Principal, *, world: str | None = None
 ) -> list[BoardSummary]:
-    """``principal``'s boards on ``graph``, latest first; ``world`` keeps one World's."""
+    """``principal``'s boards on ``graph``, latest changed first, each with its story flag and the caller's last read.
+
+    ``world`` keeps one World's.
+    """
     query = select(Board).where(Board.graph_id == graph.id, Board.owner_id == principal.user_id)
     if world is not None:
         w = await named_world(session, graph, world)
         query = query.where(Board.world_id == w.id if w else Board.world_id.is_(None))
+    reads = dict(
+        (
+            await session.execute(
+                select(BoardLastRead.board_id, BoardLastRead.read_at).where(BoardLastRead.user_id == principal.user_id)
+            )
+        ).all()
+    )
     out = []
     for board in await session.scalars(query.order_by(Board.updated_at.desc())):
         out.append(
@@ -107,7 +125,9 @@ async def list_boards(
                 title=board.title,
                 world=world_ref(await board_world(session, board)),
                 panels=len(BoardSpec.model_validate(board.spec).panels()),
+                has_story=board.story is not None,
                 updated_at=board.updated_at,
+                read_at=reads.get(board.id),
             )
         )
     return out

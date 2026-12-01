@@ -106,7 +106,7 @@ async function signIn(page: Page) {
 	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
-test("a person draws a type from the left, refreshes the board and deletes it", async ({
+test("a person draws a type from the Model explorer, refreshes the board and deletes it", async ({
 	page,
 }) => {
 	const drawn = counts.find(
@@ -120,7 +120,12 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore`));
 	await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "World" })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Boards explorer" }),
+	).toBeVisible();
 
+	// Types live in the Model explorer; the view stays picked while the drawn board opens.
+	await page.getByRole("button", { name: "Model explorer" }).click();
 	await page
 		.getByRole("button", { name: new RegExp(`^${drawn?.type} `) })
 		.click();
@@ -130,7 +135,7 @@ test("a person draws a type from the left, refreshes the board and deletes it", 
 		page.getByText(/\d{1,2}:\d{2}.* · Default · [\d,.]+ ms/),
 	).toBeVisible();
 	await expect(
-		page.getByText("My boards", { exact: true }).first(),
+		page.getByRole("heading", { name: "Model explorer" }),
 	).toBeVisible();
 	// The canvas fills the board's height and draws the 25 the engine read.
 	const canvas = page.locator("canvas").first();

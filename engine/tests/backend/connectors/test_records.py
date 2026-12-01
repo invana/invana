@@ -86,6 +86,9 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
             seen["case"] = await graph.count_records(AIRPORT.label, "code", search=Search(keys=["city"], text="ERL"))
             seen["edges"] = await graph.edge_counts(COUNTRY.label, "iso", "DE")
             seen["on"] = await graph.count_edges(AIRPORT.label, "code", ["BER", "MUC", "NOPE"])
+            no_edges = Scope(nodes=[ScopeRule(name=AIRPORT.label), ScopeRule(name=COUNTRY.label)], edges=[])
+            seen["typed"] = await graph.count_edge_type(IN, AIRPORT.label, COUNTRY.label)
+            seen["typed_scoped"] = await graph.count_edge_type(IN, AIRPORT.label, COUNTRY.label, scope=no_edges)
             seen["into_de"] = await graph.edges_on(IN, AIRPORT, COUNTRY, ["DE"], "target")
             seen["from_ber"] = await graph.edges_on(IN, AIRPORT, COUNTRY, ["BER", "NOPE"], "source")
 
@@ -110,6 +113,7 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
     assert seen["found"] == ["BER", "TXL"] and seen["found_count"] == 2 and seen["case"] == 0
     assert seen["edges"] == [EdgeCount(type=IN, direction="in", other=AIRPORT.label, count=3)]
     assert seen["on"] == 2
+    assert seen["typed"] == 4 and seen["typed_scoped"] == 0
     assert [(e.source, e.target, e.values) for e in seen["into_de"]] == [
         ("BER", "DE", {"since": 1990}),
         ("MUC", "DE", {"since": 1990}),
