@@ -6,12 +6,14 @@
  * |---|---|
  * | `options(canvasId, nodeId)` | `GET …/nodes/{id}/expand?world=` — one row per edge type or stitch and direction, counted |
  * | `neighbours({ nodeId, direction, via, after, limit })` | `GET …/nodes/{id}/neighbours?world=&via=&direction=&after=&limit=` |
+ * | `name(via)` | the edge type without its model: `route`, not `AirRoutes.route` |
  *
  * The canvas draws the menu, adds each page and keeps what each expand added for Collapse; nothing is written.
  */
 import type { ExpandSource } from "@invana/canvas-ui/app-panels";
 import { useMemo } from "react";
 import { api } from "@/app/session";
+import { shortNames } from "./shortNames";
 import { graphFrom } from "./toKit";
 
 async function unwrap<T>(
@@ -30,6 +32,7 @@ export function useExpandSource(
 	return useMemo(() => {
 		const query = world ? { world } : {};
 		return {
+			name: (via) => shortNames(via, "").name,
 			options: async (_canvasId, nodeId) => {
 				const rows = await unwrap(
 					api.GET("/api/graphs/{graph}/nodes/{node_id}/expand", {
@@ -37,9 +40,9 @@ export function useExpandSource(
 					}),
 				);
 				return rows.map((r) => ({
+					...shortNames(r.via, r.to),
 					via: r.via,
 					direction: r.direction,
-					to: r.to,
 					count: r.count,
 					stitch: r.stitch,
 				}));

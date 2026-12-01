@@ -313,7 +313,10 @@ test("aggregate panels draw the engine's numbers, an empty one says so and a lit
 
 	await signIn(page);
 	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}`);
-	await expect(page.getByText(total.toLocaleString("en-US"))).toBeVisible();
+	// The total twice: the metric panel's figure, and the narrative citing {airports.count}.
+	await expect(
+		page.getByText(total.toLocaleString("en-US"), { exact: true }),
+	).toHaveCount(2);
 	await expect(
 		page.getByText("No groups matched this plan in this World."),
 	).toBeVisible();
