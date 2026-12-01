@@ -1,5 +1,5 @@
 /**
- * The header's Graph and World pickers, after the product menu on every page.
+ * The header's Graph and World pickers: the Graph right after Invana, the World after the product menu.
  *
  * | Picker | Shows | Choosing |
  * |---|---|---|
@@ -17,7 +17,7 @@ import { useHome, useOpenGraph } from "./placeQueries";
 
 const NONE = "";
 
-function WorldPicker({ graph }: { graph: string }) {
+export function WorldPicker({ graph }: { graph: string }) {
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const { world, usable } = useExploreWorld(graph);
@@ -107,7 +107,6 @@ export function GraphSwitcher() {
 					},
 				]}
 			/>
-			{graph && <WorldPicker graph={graph} />}
 		</span>
 	);
 }

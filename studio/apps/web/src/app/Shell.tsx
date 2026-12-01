@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | Invana, the product dropdown, the Graph and World pickers and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
+ * | header | Invana, the Graph picker, the product dropdown, the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -44,7 +44,6 @@ import {
 } from "@invana/ui";
 import {
 	Bot,
-	Hexagon,
 	Monitor,
 	Moon,
 	Palette,
@@ -68,7 +67,8 @@ import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { useCrumbNames } from "./crumbNames";
 import { FullscreenToggle } from "./FullscreenToggle";
-import { GraphSwitcher } from "./GraphSwitcher";
+import { GraphSwitcher, WorldPicker } from "./GraphSwitcher";
+import { InvanaMark } from "./InvanaMark";
 import { PlaceReporter } from "./placeQueries";
 import { Search } from "./Search";
 import { SetupChip } from "./Setup";
@@ -179,24 +179,23 @@ function useProduct() {
 	};
 }
 
-/** Invana (a plain link to Home), the product dropdown, then the Graph and World; a rule between each part. */
+/** Invana (a plain link to Home), the Graph, the product dropdown, then the World; a rule between each part. */
 function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 	const product = useProduct();
 	const { graph } = useParams();
 	const shown = crumbs.filter((c) => c !== product.name && c !== graph);
 	return (
 		<div className="flex min-w-0 items-center gap-2">
-			<Button
-				asChild
-				variant="ghost"
-				size="sm"
-				className="gap-1.5 px-2 font-bold"
+			<Link
+				to="/"
+				aria-label="Invana, Home"
+				className="flex items-center gap-1.5 rounded-control px-2 text-xl font-bold transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
-				<Link to="/" aria-label="Invana, Home">
-					<Hexagon className="text-primary" />
-					Invana
-				</Link>
-			</Button>
+				<InvanaMark className="size-6 shrink-0" />
+				Invana
+			</Link>
+			<Separator orientation="vertical" className="h-4" />
+			<GraphSwitcher />
 			{product.visible && (
 				<>
 					<Separator orientation="vertical" className="h-4" />
@@ -211,8 +210,7 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 					/>
 				</>
 			)}
-			<Separator orientation="vertical" className="h-4" />
-			<GraphSwitcher />
+			{graph && <WorldPicker graph={graph} />}
 			{shown.length > 0 && (
 				<Breadcrumb className="min-w-0">
 					<BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
