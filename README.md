@@ -9,13 +9,42 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 
 ## Core features
 
-| Feature | What you get | Status |
-|---|---|---|
-| **Governed AI access** | Worlds decide which models and types a person or the assistant sees, bounded by a time window, a map area and regions. Guardrails mask a field as `•••` or keep it from ever leaving, targeted by property, wildcard or tag. The same rules hold on every read: queries, records, loads and boards. The assistant proposes, and a person accepts each step. Every LLM call, tool call and query is logged | ✅ |
-| **Any graph database, in place** | Neo4j, Memgraph, ArcadeDB, JanusGraph and TinkerGraph, over Cypher or Gremlin (Apache TinkerPop). The data stays where it lives; one query plan compiles to either language | ✅ |
-| **Ontology editor** | A full model editor with drafts, publish, versions and diffs. Import and export LinkML, OWL, SHACL and RDF. Stitch types across models into one global model. Conformance finds where the data drifts from its model and repairs it | ✅ |
-| **Assistant and live boards** | Ask in plain words, and the assistant builds an interactive board of up to 12 panels: graph canvas, tables, records, maps, metrics, rankings, bar charts, time series and narrative. Each panel is a live query you can trace. Every number in the narrative points at a panel's value, so the assistant cannot make one up. Conversations are kept and pick up where they left off | ✅ |
-| **LLM observability** | Every LLM call, tool call and query is traced; each conversation opens as a trace of its steps, with the tokens in and out. Usage per person, per connection and per model, refusals and failures included. OpenTelemetry logs, traces and metrics, with an optional HyperDX profile | ✅ |
+### Governed AI access ✅
+
+- **Worlds** decide which models and types a person or the assistant sees, bounded by a time window, a map area and
+  regions
+- **Guardrails** mask a field as `•••` or keep it from ever leaving, targeted by property, wildcard or tag
+- **The same rules on every read**: queries, records, loads and boards
+- **Proposals, not writes**: the assistant proposes, and a person accepts each step
+
+### Your graph database, no copy ✅
+
+- **Five databases today**: Neo4j, Memgraph, ArcadeDB, JanusGraph and TinkerGraph
+- **Cypher or Gremlin** (Apache TinkerPop): one query plan compiles to either language
+- **Add your own**: any database that speaks Cypher over Bolt, or Gremlin, is a small connector package on a shared
+  base (TinkerGraph's is 16 lines)
+
+### Ontology editor ✅
+
+- **A full model editor** with drafts, publish, versions and diffs
+- **Import and export** LinkML, OWL, SHACL and RDF
+- **Stitches** join types across models into one global model
+- **Conformance** finds where the data drifts from its model, and repairs it
+
+### Assistant and live boards ✅
+
+- **Ask in plain words**, and the assistant builds an interactive board of up to 12 panels
+- **More than a graph**: graph canvas, tables, records, maps, metrics, rankings, bar charts, time series and narrative
+- **Live, not static**: each panel is a live query you can trace
+- **No made-up numbers**: every number in the narrative points at a panel's value
+- **Conversations are kept** and pick up where they left off
+
+### LLM observability ✅
+
+- **Every LLM call, tool call and query is traced**
+- **Each conversation opens as a trace** of its steps, with the tokens in and out
+- **Usage** per person, per connection and per model, refusals and failures included
+- **OpenTelemetry** logs, traces and metrics, with an optional HyperDX profile
 
 ## Use it your way
 
