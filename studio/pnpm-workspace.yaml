@@ -9,17 +9,3 @@ minimumReleaseAgeExclude:
   # First-party packages — published by us, safe to install the moment they land.
   - "@invana/*"
 
-# Studio builds against the local design-kit and canvas checkouts, beside this repo.
-overrides:
-  "@invana/ui": link:../../design-kit/packages/ui
-  "@invana/assistant": link:../../design-kit/packages/assistant
-  "@invana/themes": link:../../design-kit/packages/themes
-  "@invana/forms": link:../../design-kit/packages/forms
-  "@invana/tables": link:../../design-kit/packages/tables
-  "@invana/styling": link:../../design-kit/packages/styling
-  "@invana/blocks": link:../../design-kit/packages/blocks
-  "@invana/boards": link:../../design-kit/packages/boards
-  "@invana/charts": link:../../design-kit/packages/charts
-  "@invana/editor": link:../../design-kit/packages/editor
-  "@invana/canvas-ui": link:../../canvas/packages/canvas-ui
-  "@invana/graph": link:../../canvas/packages/graph
