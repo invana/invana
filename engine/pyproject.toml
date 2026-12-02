@@ -1,7 +1,7 @@
 [project]
 name = "invana"
 version = "0.0.0"
-description = "Invana — an ontology-governed decision intelligence platform for humans and AI agents"
+description = "Invana — the ontology-governed operating system for humans and AI agents"
 requires-python = ">=3.14"
 license = "Apache-2.0"
 dependencies = [

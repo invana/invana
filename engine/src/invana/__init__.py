@@ -1,4 +1,4 @@
-"""Invana: an ontology-governed decision intelligence platform for humans and AI agents.
+"""Invana: the ontology-governed operating system for humans and AI agents.
 
 The package has three layers, and imports only flow downward:
 

@@ -1,6 +1,6 @@
 # Invana
 
-An ontology-governed decision intelligence platform for humans and AI agents. The person who decides is Ravi.
+The ontology-governed operating system for humans and AI agents. The person who decides is Ravi.
 
 ## Talk is not a request to write
 
@@ -30,8 +30,8 @@ An ontology-governed decision intelligence platform for humans and AI agents. Th
 
 ## Supported graph databases
 
-Cypher: Neo4j, Memgraph, ArcadeDB · Gremlin: JanusGraph, Amazon Neptune, TinkerGraph, ArcadeDB · Vector: a mixin for
-databases with a vector index. What Invana does for its users is `README.md` › *Core features*.
+Cypher: Neo4j, Memgraph · Gremlin: ArcadeDB, JanusGraph, TinkerGraph. Every connector is `README.md` › *Connectors*;
+what Invana does for its users is `README.md` › *Core features*.
 
 ## How to respond
 
