@@ -1,4 +1,4 @@
-.PHONY: help setup dev docs docs-build \
+.PHONY: help setup dev \
        engine-test engine-lint engine-format engine-migrate engine-migration connectors-test \
        studio-test studio-lint studio-format studio-check-types api-client studio-e2e \
        test lint format build clean
@@ -9,12 +9,11 @@ help: ## Show this help
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # ─── Setup ──────────────────────────────────────────────────────
-setup: ## Install all dependencies (dev tools + engine + studio + docs)
+setup: ## Install all dependencies (dev tools + engine + studio)
 	uv sync
 	uv run pre-commit install --install-hooks --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 	cd engine && uv sync
 	cd studio && pnpm install
-	cd docs && uv sync
 	@echo "\n✓ Setup complete"
 
 # ─── Development ────────────────────────────────────────────────
@@ -22,12 +21,6 @@ dev: ## Start the engine (:8200) and studio (:8300) dev servers
 	@(cd engine && uv run invana serve --reload) & \
 	 (cd studio && pnpm --filter web dev) & \
 	 wait
-
-docs: ## Serve docs locally (http://localhost:8000)
-	NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs serve
-
-docs-build: ## Build the docs site, failing on any warning
-	NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs build --strict
 
 # ─── Engine ─────────────────────────────────────────────────────
 engine-test: ## Run engine tests with coverage (needs: docker compose --profile test up -d)
@@ -85,5 +78,4 @@ build: ## Build studio + engine wheel
 clean: ## Remove build artifacts and caches
 	rm -rf engine/dist/ engine/build/
 	rm -rf studio/apps/*/dist/ studio/packages/*/dist/ studio/coverage/
-	rm -rf docs/site/
 	find engine -type d \( -name __pycache__ -o -name .pytest_cache \) -exec rm -rf {} + 2>/dev/null || true

@@ -1,7 +1,6 @@
 /**
  * Home: where a signed-in user starts. Everything on it is `GET /api/me/home`
- * or the Graphs list; Studio formats it and counts nothing. The design and its
- * rules are in `docs/docs/architecture/studio.md` › Home.
+ * or the Graphs list; Studio formats it and counts nothing.
  *
  * | Column | Shows |
  * |---|---|

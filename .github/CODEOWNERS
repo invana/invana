@@ -15,5 +15,3 @@ docker/ @invana/platform
 deploy/ @invana/platform
 .github/ @invana/platform
 
-# Documentation
-docs/ @invana/maintainers

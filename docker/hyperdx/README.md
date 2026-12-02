@@ -17,8 +17,7 @@ is not one anybody can rely on.
 
 ## Invana dashboards
 
-`seed-dashboards.py` creates seven dashboards, grouped like the product's modules
-(docs/for-developers/modules/platform/features/telemetry.md § Dashboards):
+`seed-dashboards.py` creates seven dashboards, grouped like the product's modules:
 
 | Dashboard | Answers |
 |---|---|

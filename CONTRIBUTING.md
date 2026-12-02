@@ -54,9 +54,6 @@ and its database, then models, records, stitches, and the guardrails and worlds 
 | `studio/packages/` | `core`, `ui`, `canvases`, `assistant`, `shell`, and one package per product (`datasets`, `modeller`, `explorer`, `projects`, `agents`) | |
 | `integrations/` | One pip package per graph database (`invana-neo4j`, `invana-memgraph`, …). Each imports only `invana.graph` | Python |
 | `demos/` | Sample data: `airways`, `arabidopsis` | |
-| `docs/for-developers/` | **The scope.** The feature index, module specs and one file per feature | Markdown |
-| `docs/products/` | The five products plan and the migration runbook | Markdown |
-| `docs/docs/` | The public docs site | MkDocs Material |
 
 ### Local infrastructure
 
@@ -186,47 +183,20 @@ INVANA_DESIGN_KIT=../../../../design-kit pnpm dev
 - `@invana/styling` resolves to its source. The other packages resolve to their `dist`, so run `pnpm build` in design-kit after editing them.
 - A local link is never committed. A kit change reaches `main` through a kit release and a version bump.
 
-### Docs
-
-```bash
-make docs          # serve on http://localhost:8000
-make docs-build    # build the static site
-```
-
 ## Contributing a feature
 
-Invana is built from written decisions. **The design is written down before the code.**
-
-```mermaid
-flowchart TD
-    A[An idea] --> B{Listed in docs/for-developers/README.md?}
-    B -- No --> C[Open an issue or discussion first]
-    C --> D[Agreed: add a row to the index and a feature file]
-    B -- Yes --> E[Read the feature file and its module spec.md]
-    D --> E
-    E --> F{Under the feature's Not building?}
-    F -- Yes --> G[Stop: it is an explicit non-goal]
-    F -- No --> H[Write any missing decisions into the feature file]
-    H --> I[Build the columns the feature needs: API, CLI, Studio]
-    I --> J[Tests against a real graph database]
-    J --> K[Changeset, then a pull request]
-```
-
-### Rules for a feature
+The maintainers own the product's direction. **Every feature starts as an issue the maintainers accept**, and the
+issue says what to build.
 
 | Rule | What it means |
 |---|---|
-| Only what the index lists | [`docs/for-developers/README.md`](docs/for-developers/README.md) is the scope. Anything not listed there is out of scope, even if another doc describes it |
-| Respect *Not building* | Every module spec and feature file ends with a *Not building* table. Don't implement those items or scaffold for them |
-| Read the feature file first | `docs/for-developers/modules/<module>/features/<feature>.md` has the user story, journeys, surfaces and engine shapes |
-| Decisions before code | A decision about one feature goes in that feature's Decisions table. A decision that spans a module goes in its `spec.md`. Write them in the present tense, with no history |
-| Build every column it needs | The index tracks `API`, `CLI` and `Studio` separately. A feature ships when each column it needs is ✅ |
-| Follow the slice order | The `Slice` column is the build order. [the-sequence.md](docs/for-developers/the-sequence.md) says what is next |
-| Use the product's words | [terminology.md](docs/for-developers/terminology.md) pins the terms, and names the ones we don't use |
+| Start from an issue | Propose an idea in an issue or discussion. Build only what an accepted issue describes |
+| Stay in its scope | Anything the issue doesn't ask for is out of scope. Don't build or scaffold it |
+| Ask, don't decide | A design question goes in the issue, and a maintainer answers it |
 
 ### Studio features
 
-- **Start from the user's journey, not the components.** Name the actor and the goal. Map the steps, including the empty, loading, error and permission-denied states. Draw it as a mermaid flowchart in the feature file. Only then name the routes, pages and components.
+- **Start from the user's journey, not the components.** Name the actor and the goal. Map the steps, including the empty, loading, error and permission-denied states. Draw it as a mermaid flowchart in the issue. Only then name the routes, pages and components.
 - **Compose from `@invana/design-kit`.** Don't build custom components in Studio. If the kit lacks something, add it to the kit with a story first. The only exception is a Studio-only composition of kit components, which goes in `@invana-studio/ui`.
 - **Use tokens only.** No literal colours, and no hard-coded control heights.
 - **Graph rendering goes through `@invana/canvas`.** No PixiJS code in Studio.
@@ -348,9 +318,9 @@ Open the PR against `main` and fill in every section of the [template](.github/P
 |---|---|
 | Summary | What the PR does, in one or two lines |
 | Type and Component | Tick what applies |
-| Changes | The key changes, and the feature file or decision each one implements |
+| Changes | The key changes, and the issue each one implements |
 | Testing | What you tested and how. Say so if something was not run |
-| Checklist | Conventional commits, tests, lint, changeset, docs |
+| Checklist | Conventional commits, tests, lint, changeset |
 | Screenshots | Required for any Studio change |
 | Related Issues | `Fixes #123` or `Relates to #456` |
 
@@ -358,7 +328,7 @@ Open the PR against `main` and fill in every section of the [template](.github/P
 
 - CI runs the lint checks and the changeset check on the PR, and they must pass. Tests and golden files don't run on PRs; run them yourself (step 4). A maintainer can run the full suite from the Actions tab.
 - At least one approving review is required.
-- Reviewers check the code against the feature file. If the code does something the file doesn't say, update the file in the same PR.
+- Reviewers check the code against the issue. Anything the issue doesn't ask for is taken out.
 - PRs are squash-merged. The PR title becomes the commit message, so it must also follow Conventional Commits.
 
 ## Code of Conduct

@@ -1,4 +1,4 @@
-"""The features Graph Data runs, and the tools each calls (docs: architecture/graph-data.md#tools).
+"""The features Graph Data runs, and the tools each calls.
 
 A load reads rows (a file in storage, or a dataset of a connection) and reads
 and writes the graph; a fix or an add writes rows typed by hand, so it reads no

@@ -2,20 +2,6 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Docs: Serve",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs serve",
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "name": "Docs: Build",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "NO_MKDOCS_2_WARNING=1 uv run --directory docs mkdocs build",
-      "cwd": "${workspaceFolder}"
-    },
-    {
       "name": "Server: Start API",
       "type": "debugpy",
       "request": "launch",

@@ -11,5 +11,4 @@
 .pytest_cache
 node_modules
 studio/node_modules
-docs/site
 .DS_Store
