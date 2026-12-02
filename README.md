@@ -15,7 +15,7 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 | **Any graph database, in place** | Neo4j, Memgraph, ArcadeDB, JanusGraph and TinkerGraph, over Cypher or Gremlin (Apache TinkerPop). The data stays where it lives; one query plan compiles to either language | ✅ |
 | **Ontology editor** | A full model editor with drafts, publish, versions and diffs. Import and export LinkML, OWL, SHACL and RDF. Stitch types across models into one global model. Conformance finds where the data drifts from its model and repairs it | ✅ |
 | **Assistant and live boards** | Ask in plain words, and the assistant builds an interactive board of up to 12 panels: graph canvas, tables, records, maps, metrics, rankings, bar charts, time series and narrative. Each panel is a live query you can trace. Every number in the narrative points at a panel's value, so the assistant cannot make one up. Conversations are kept and pick up where they left off | ✅ |
-| **Observability** | OpenTelemetry logs, traces and metrics, with an optional HyperDX profile; usage and performance per connection and per model | ✅ |
+| **LLM observability** | Every LLM call, tool call and query is traced; each conversation opens as a trace of its steps, with the tokens in and out. Usage per person, per connection and per model, refusals and failures included. OpenTelemetry logs, traces and metrics, with an optional HyperDX profile | ✅ |
 
 ## Use it your way
 
