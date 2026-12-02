@@ -12,11 +12,11 @@ Thanks for helping build Invana. This guide covers three things:
 
 | Tool | Version | Used for |
 |---|---|---|
-| Python | 3.14+ | the engine |
+| Python | 3.14+ | the engine and the connector packages |
 | Node.js | 22+ | Studio |
 | [uv](https://docs.astral.sh/uv/) | latest | Python packages |
 | [pnpm](https://pnpm.io/) | latest | Node packages |
-| Docker and Docker Compose | latest | Postgres, the graph databases and the dev containers |
+| Docker and Docker Compose | latest | Postgres, the graph databases and S3 storage |
 
 ### Quick start
 
@@ -26,16 +26,21 @@ git clone https://github.com/invana/invana.git
 cd invana
 make setup
 
-# 2. Start Postgres, Neo4j, the engine and Studio (hot-reload dev containers).
-#    engine-migrate runs first and applies the migrations.
+# 2. Start Postgres, Neo4j and S3 storage
 docker compose up -d
 
-# 3. Create the development superuser (admin / change_me_please, for local use only)
-docker compose exec engine uv run invana users create --superuser --non-interactive \
-    --username admin --email hi@invana.local --password change_me_please --first-name Admin
+# 3. Bring the app database to the newest revision
+make engine-migrate
+
+# 4. Start the engine (:8200) and Studio (:8300) with hot reload
+make dev
+
+# 5. Create your first platform admin (the password is prompted for twice)
+uv run --directory engine invana users create --username admin --email admin@example.com --admin
 ```
 
-Open Studio at <http://localhost:8300> and sign in as `admin` / `change_me_please`. The engine API is at <http://localhost:8200>.
+Open Studio at <http://localhost:8300> and sign in. The engine API is at <http://localhost:8200>, with OpenAPI at
+<http://localhost:8200/api/docs>.
 
 `make help` lists every command.
 
@@ -48,12 +53,14 @@ and its database, then models, records, stitches, and the guardrails and worlds 
 
 | Path | What it is | Stack |
 |---|---|---|
-| `engine/` | The engine: API, CLI, app-state database, query engine, runtime | Python, FastAPI, SQLAlchemy, uv |
+| `engine/` | The engine, package `invana`: `api` (REST), `cli` (the `invana` command) and `backend` (the SDK both are built on) | Python, FastAPI, SQLAlchemy, uv |
 | `studio/` | Studio, a pnpm and Turborepo workspace | React 19, TypeScript, Vite, TailwindCSS 4 |
-| `studio/apps/studio/` | The app that composes the packages, plus the Playwright e2e suite (`e2e/`) | |
-| `studio/packages/` | `core`, `ui`, `canvases`, `assistant`, `shell`, and one package per product (`datasets`, `modeller`, `explorer`, `projects`, `agents`) | |
-| `integrations/` | One pip package per graph database (`invana-neo4j`, `invana-memgraph`, …). Each imports only `invana.graph` | Python |
-| `demos/` | Sample data: `airways`, `arabidopsis` | |
+| `studio/apps/web/` | The Studio app, plus the Playwright e2e suite (`e2e/`) | |
+| `studio/packages/` | Workspace packages, including the generated `api-client` and `auth` | |
+| `connectors/` | One pip package per connector, by category: `graphdb/` (`invana-neo4j`, `invana-memgraph`, …), `sql/` (`invana-postgres`), `tools/` (`invana-tavily`) | Python |
+| `demos/` | Step-by-step demos, starting with `airways` | |
+| `datasets/` | Sample datasets: `movies`, `drug-interactions` | |
+| `docker/` | Config for the Compose services | |
 
 ### Local infrastructure
 
@@ -63,71 +70,59 @@ and its database, then models, records, stitches, and the guardrails and worlds 
 |---|---|---|
 | postgres | App-state database | 5432 |
 | neo4j | Default graph database | 7474, 7687 |
-| engine | FastAPI, hot-reload (your working tree is bind-mounted) | 8200 |
-| studio | Vite dev server, hot-reload (bind-mounted) | 8300 |
+| storage | S3-compatible storage (RustFS), bucket `invana-storage` | 9000 |
 
-The `engine` and `studio` containers are built from development images. Your working tree is bind-mounted into them, dependencies live in named volumes, and both start in reload mode. They are not used for production builds.
+The engine and Studio run on your host (`make dev`), not in Compose.
 
 Other graph databases and the observability stack are opt-in through Compose profiles:
 
 ```bash
 docker compose --profile memgraph up -d     # or janusgraph, arcadedb
 docker compose --profile extra-dbs up -d    # every extra database
-docker compose --profile telemetry up -d    # HyperDX: traces, logs, metrics on 8080
+docker compose --profile telemetry up -d    # HyperDX: traces, logs, metrics on 8080; OTLP on 4317 and 4318
+docker compose --profile test up -d         # the databases the engine and connector tests run against
 ```
 
 Pass the same `--profile` to `down` or `stop`, or use `docker compose down --remove-orphans`.
 
-
-### Running the engine and Studio on your host
-
-Iteration is faster without containers. Stop the `engine` and `studio` containers (or never start them), keep Postgres and Neo4j running, then:
+### Running the engine or Studio alone
 
 ```bash
-make dev                                         # both at once
-cd engine && uv run invana start --reload        # or the engine alone
-cd studio && pnpm dev                            # or Studio alone
+make dev                                          # both at once
+cd engine && uv run invana serve --reload         # the engine alone
+cd studio && pnpm --filter web dev                # Studio alone
 ```
 
-> **Running Studio in the container?** Its `node_modules` is a Docker volume, so a `pnpm install` on your host does not reach it. Install inside the container too: `docker compose exec studio pnpm install`.
+### Users
 
-### First-time bootstrap
-
-Every screen except sign-in needs a user, and none is created for you. Quick start step 3 creates the development superuser; running the engine on your host instead, `make dev-superuser` does the same:
-
-| Field | Value |
-|---|---|
-| username | `admin` |
-| email | `hi@invana.local` |
-| password | `change_me_please` |
-
-The CLI has no defaults: these are the values the quick start and `make dev-superuser` pass, and the e2e specs sign in with them. Use them only on your own machine. Run either once: a second run is refused because the username is taken.
-
-To choose your own values:
+Every screen except sign-in needs a user, and none is created for you. The `invana users` commands act on the
+database directly, so they need no sign-in:
 
 ```bash
-uv run --directory engine invana users create --superuser                   # interactive
-uv run --directory engine invana users create --superuser --non-interactive \
-  --username <username> --email <email> \
-  --password "<password>" --first-name "<first name>"
+uv run --directory engine invana users create --username <username> --email <email> --admin
+uv run --directory engine invana users set-password --username <username>
+uv run --directory engine invana users set-admin --username <username> --on
+uv run --directory engine invana users set-active --username <username> --off
 ```
 
-- Leave out `--superuser` for an ordinary account.
-- `--non-interactive` needs `--username`, `--password` and `--first-name`.
-- Email is optional. Sign-in accepts the username or the email.
-- Reset a password with `invana users update-password`.
+- Leave out `--admin` for an ordinary account.
+- The password is prompted for twice and never echoed; `--password` is accepted for scripts.
+- A user the operator gave a password changes it at their next sign-in.
+- `invana login` saves an API key so the other CLI commands run as you; `invana whoami` and `invana logout` go with it.
 
-After pulling someone else's migration, restart the stack (`docker compose up -d`): `engine-migrate` applies it before the engine starts. On your host, run `make engine-migrate`. `docker compose logs engine-migrate` shows what it applied.
+After pulling someone else's migration, run `make engine-migrate`.
 
 ### Environment variables
 
-`.env.example` at the repo root is the template for every optional variable, for both the engine and Studio. Copy it to `.env`.
+`.env.example` at the repo root is the template for every optional variable, for both the engine and Studio.
 
 | Variable | Needed when | Notes |
 |---|---|---|
 | `INVANA_SECRET_KEY` | production | JWT signing key. Development falls back to an insecure default and warns at startup |
-| `INVANA_ENCRYPTION_KEY` | production | Fernet key for connector and LLM-provider secrets at rest |
-| `INVANA_AUTH_*` | optional | TTLs, bcrypt rounds, password length. See `engine/src/invana/settings.py` |
+| `INVANA_ENCRYPTION_KEY` | production | Fernet key for connection secrets at rest |
+| `INVANA_DATABASE_URL` | optional | The app-state database; the default matches Compose |
+| `INVANA_TELEMETRY_*` | optional | Turn telemetry on and point it at an OTLP endpoint |
+| `INVANA_ACCESS_TOKEN_MINUTES`, `INVANA_REFRESH_TOKEN_DAYS` | optional | Token lifetimes. Every setting is in `engine/src/invana/backend/core/config.py` |
 | `VITE_API_BASE_URL` | optional | Studio's API base, default `http://localhost:8200` |
 
 Generate the two production keys:
@@ -139,49 +134,34 @@ python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Where each file is read from:
 
-| You run | Engine reads | Studio reads |
-|---|---|---|
-| Docker Compose | root `.env` | root `.env` |
-| On your host | `engine/.env` | `studio/apps/studio/.env.local` |
+| Part | Reads |
+|---|---|
+| Engine | `.env` in the directory it starts from: `engine/.env` with `make dev` |
+| Studio | `studio/apps/web/.env.local` |
 
 ### Ports
 
 | Service | Port | Override |
 |---|---|---|
-| Engine | 8200 | `INVANA_PORT` or `invana start --port` |
-| Studio | 8300 | `studio/apps/studio/vite.config.ts` |
+| Engine | 8200 | `INVANA_PORT` or `invana serve --port` |
+| Studio | 8300 | `studio/apps/web/vite.config.ts` |
 | Postgres | 5432 | `docker-compose.yml` |
 
-### Engine extras
+### Engine dependencies
 
-`uv sync` is exact: it removes anything you don't ask for. The full developer install is:
+`uv sync` is exact: it removes anything you don't ask for. `make setup` runs `cd engine && uv sync`, which installs
+the `dev` group: the test tools, every LLM SDK and every connector package. If an import that worked yesterday fails
+today, re-run it first.
 
-```bash
-cd engine && uv sync --dev --extra all
-```
+A plain `pip install invana` stays small; a driver comes with its connector package, or with an extra:
 
-Extras are `server`, `telemetry` and `all`. A partial sync fails at import time, and the error points at the wrong thing:
-
-| Missing | Symptom |
+| Extra | Adds |
 |---|---|
-| `--extra telemetry` (with telemetry on) | `ImportError: OpenTelemetry packages are required …` |
-| `--extra server` | `ModuleNotFoundError: No module named 'fastapi'` |
-| `--dev` | tests cannot import `httpx` or `pytest` |
-
-If an import that worked yesterday fails today, re-run the full sync first.
-
-### Working against a local design-kit
-
-Studio's components come from the published `@invana/*` packages, so you don't need a design-kit checkout. To try a kit change before it is released:
-
-```bash
-cd studio
-INVANA_DESIGN_KIT=../../../../design-kit pnpm dev
-```
-
-- The path is relative to `studio/apps/studio/`.
-- `@invana/styling` resolves to its source. The other packages resolve to their `dist`, so run `pnpm build` in design-kit after editing them.
-- A local link is never committed. A kit change reaches `main` through a kit release and a version bump.
+| `cypher` | the Bolt driver (Neo4j, Memgraph) |
+| `gremlin` | the Gremlin driver (TinkerGraph, JanusGraph, ArcadeDB) |
+| `mcp` | remote MCP servers |
+| `anthropic` | the Anthropic API |
+| `claude-agent` | Claude through the Claude Code CLI |
 
 ## Contributing a feature
 
@@ -200,13 +180,13 @@ issue says what to build.
 - **Compose from `@invana/design-kit`.** Don't build custom components in Studio. If the kit lacks something, add it to the kit with a story first. The only exception is a Studio-only composition of kit components, which goes in `@invana-studio/ui`.
 - **Use tokens only.** No literal colours, and no hard-coded control heights.
 - **Graph rendering goes through `@invana/canvas`.** No PixiJS code in Studio.
-- **Keep package boundaries.** `pnpm check-boundaries` enforces them. A product package never imports another product.
+- **A kit change reaches Studio through a release.** Publish design-kit or canvas, then bump the version in Studio; a local link is never committed.
 
 ### Engine features
 
 - Every new table or column comes with an Alembic migration: `make engine-migration msg="add foo table"`.
-- A change to the API or schema changes the golden files. Regenerate them deliberately with `cd engine && uv run python -m tests.golden.update`, and review the diff. CI fails if they drift.
-- Connectors live in `integrations/` and import only `invana.graph`.
+- A change to the API changes Studio's generated client. Regenerate it with `make api-client` and commit the diff; CI fails if it drifts.
+- A connector is its own package under `connectors/<category>/<name>/`, registered under the `invana.connectors` entry point with a `manifest.yaml` beside its code.
 
 ### Tests
 
@@ -216,9 +196,10 @@ issue says what to build.
 | Few tests, but meaningful | A few positive and negative cases per behaviour, not many random ones |
 | No mocks | Engine tests run against real graph databases and Postgres. Mock only when a reviewer asks for it |
 | Coverage | 80% minimum for both the engine and Studio |
-| Where | Engine: `engine/tests/<module>/`. Studio units: `*.test.tsx` next to the code. Studio e2e: `studio/apps/studio/e2e/` |
+| Where | Engine: `engine/tests/<module>/`. Connectors: each package's `tests/`. Studio units: `*.test.tsx` next to the code. Studio e2e: `studio/apps/web/e2e/` |
 
-> **Engine and connector tests clear the graph database they run against.** Run them against a database you don't mind losing, and reload the sample data afterwards.
+> **Engine and connector tests clear the graph database they run against.** Start them with
+> `docker compose --profile test up -d`, not against a database you mind losing.
 
 ## Raising a pull request
 
@@ -226,7 +207,7 @@ issue says what to build.
 
 ```bash
 git switch main && git pull
-git switch -c feat/datasets-retraction
+git switch -c feat/loads-undo
 ```
 
 | Prefix | For |
@@ -261,12 +242,12 @@ The `commit-msg` hook ([commitizen](https://commitizen-tools.github.io/commitize
 | `bump` | bumping versions |
 
 ```
-feat(datasets): retract a version and flag what cites it
+feat(loads): undo a load and flag what cites it
 fix(connectors): handle Neo4j connection timeout
-docs: add the change log to the feature index
+docs: describe the connectors in the README
 ```
 
-Scopes are optional. Use the module or package name (`engine`, `studio`, `datasets`, `connectors`).
+Scopes are optional. Use the module or package name (`engine`, `studio`, `loads`, `connectors`).
 
 #### What the hooks check
 
@@ -275,10 +256,10 @@ Scopes are optional. Use the module or package name (`engine`, `studio`, `datase
 | When | Checks | Scope |
 |---|---|---|
 | `git commit` (message) | Conventional Commits format | the message |
-| `git commit` | `ruff check --fix` and `ruff format`; the engine import layers; connectors import only `invana.graph`; Biome | the staged files |
-| `git push` | `ruff check` and `ruff format --check` over the whole engine and every integration | when the push touches `engine/` or `integrations/` |
-| `git push` | `tsc` over every package and the e2e specs; `pnpm lint` (Biome, where a warning fails too; package boundaries, retired names, kit overlap); `knip` | when the push touches `studio/` |
-| Pull request to `main` (CI) | The lint checks above, plus a changeset check | the whole repo |
+| `git commit` | `ruff check --fix` and `ruff format` over `engine/` and `connectors/`; Biome over `studio/` | the staged files |
+| `git push` | `ruff check` and `ruff format --check` over the whole engine | when the push touches `engine/` |
+| `git push` | `pnpm check-types` over every package and `pnpm lint` (Biome, where a warning fails too) | when the push touches `studio/` |
+| Pull request to `main` (CI) | The lint checks above, the generated API client check, plus a changeset check | the whole repo |
 
 - **Cloned before the push hook existed?** Run `make setup` once more to install it.
 - **Don't bypass the hooks.** On every branch except a pull request to `main`, they are the only check. `--no-verify` skips them, and the errors come back when the PR runs CI.
@@ -298,18 +279,15 @@ This adds a file to `.changeset/` that describes the change and its semver impac
 
 | Check | Command |
 |---|---|
-| Lint everything | `make lint` |
-| All tests | `make test` |
-| Studio types | `cd studio && pnpm check-types` |
-| Studio package boundaries | `cd studio && pnpm check-boundaries` |
-| Studio dead code | `cd studio && pnpm knip` |
-| Studio e2e | `cd studio && pnpm test:e2e` (needs the stack running and signed in) |
-| Engine golden files | `cd engine && uv run pytest tests/golden -q` |
+| Lint everything, Studio types included | `make lint` |
+| All tests (engine, connectors, Studio units) | `make test` |
+| Generated API client is current | `make api-client`, then `git diff studio/packages/api-client` shows nothing |
+| Studio e2e | `make studio-e2e` (starts the engine and Studio unless they are running) |
 
 ### 5. Open the pull request
 
 ```bash
-git push -u origin feat/datasets-retraction
+git push -u origin feat/loads-undo
 ```
 
 Open the PR against `main` and fill in every section of the [template](.github/PULL_REQUEST_TEMPLATE.md):
@@ -326,7 +304,7 @@ Open the PR against `main` and fill in every section of the [template](.github/P
 
 ### 6. Review and merge
 
-- CI runs the lint checks and the changeset check on the PR, and they must pass. Tests and golden files don't run on PRs; run them yourself (step 4). A maintainer can run the full suite from the Actions tab.
+- CI runs the lint checks, the generated API client check and the changeset check on the PR, and they must pass. Tests don't run on PRs; run them yourself (step 4). A maintainer can run the full suite from the Actions tab.
 - At least one approving review is required.
 - Reviewers check the code against the issue. Anything the issue doesn't ask for is taken out.
 - PRs are squash-merged. The PR title becomes the commit message, so it must also follow Conventional Commits.

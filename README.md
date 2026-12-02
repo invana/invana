@@ -1,70 +1,80 @@
 # Invana
 
-**An ontology-governed decision intelligence platform for humans and AI agents.**
+**The ontology-governed operating system for humans and AI agents.**
 
-One knowledge graph, one set of rules, for every thinker and the systems they build.
+Decision intelligence on one governed knowledge graph: connect your sources, model them, and let people and agents
+work under one set of rules.
 
-Invana is open source.
+Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts still being built.
 
 ## Core features
 
-Invana is in **beta**. ✅ available · 🟡 usable, with parts still being built. Features are grouped by the
-pillars and the operating system.
+| Feature | What you get | Status |
+|---|---|---|
+| **Governed AI access** | Worlds decide which models and types a person or the assistant sees, bounded by a time window, a map area and regions. Guardrails mask a field as `•••` or keep it from ever leaving, targeted by property, wildcard or tag. The same rules hold on every read: queries, records, loads and boards. The assistant proposes, and a person accepts each step. Every LLM call, tool call and query is logged | ✅ |
+| **Any graph database, in place** | Neo4j, Memgraph, ArcadeDB, JanusGraph and TinkerGraph, over Cypher or Gremlin (Apache TinkerPop). The data stays where it lives; one query plan compiles to either language | ✅ |
+| **Ontology editor** | A full model editor with drafts, publish, versions and diffs. Import and export LinkML, OWL, SHACL and RDF. Stitch types across models into one global model. Conformance finds where the data drifts from its model and repairs it | ✅ |
+| **Assistant and live boards** | Ask in plain words, and the assistant builds an interactive board of up to 12 panels: graph canvas, tables, records, maps, metrics, rankings, bar charts, time series and narrative. Each panel is a live query you can trace. Every number in the narrative points at a panel's value, so the assistant cannot make one up. Conversations are kept and pick up where they left off | ✅ |
+| **Observability** | OpenTelemetry logs, traces and metrics, with an optional HyperDX profile; usage and performance per connection and per model | ✅ |
 
-| Feature | What you get | Pillar | Status |
+## Use it your way
+
+| Interface | What it is | Status |
+|---|---|---|
+| Studio | The web app: model, explore, ask and administer | ✅ |
+| REST API | Every Studio action, with OpenAPI at <http://localhost:8200/api/docs> | ✅ |
+| CLI | `invana serve`, `migrate`, `users`, `login`, `loads`, `records` | ✅ |
+| Python | `pip install invana`; `invana.backend` is the SDK the API and the CLI are built on | 🟡 |
+
+## Connectors
+
+Every source Invana reaches is a connector: a package with its own `manifest.yaml`, registered under the
+`invana.connectors` entry point. An install Admin adds a connection under Settings › Connections.
+
+| Category | Connector | Speaks | Package |
 |---|---|---|---|
-| **Ontology-governed** | Models give the data its meaning, and links between models join models from different sources | Ontology | ✅ |
-| **Rules and views of the graph** | Rules block, warn or report on what must always hold; a view of the graph bounds what agents may see, per question | Ontology | 🟡 |
-| **Loads and provenance** | Every load keeps its file's hash, its licence and its run; every value traces to the load, edit, person or agent that wrote it; undoing a load flags everything that cites it | Intelligence | 🟡 |
-| **Agents** | Plans generated from each agent's instructions, checked by evals before they publish, and bounded by token budgets | Agents | 🟡 |
-| **Boards and the assistant** | Ask in plain words beside a saved board; the answer arrives on the canvas, and conversations pick up where they left off | Evidence | 🟡 |
-| **Grounded answers** | Every answer traces from the LLM to the query, the record and the load it came from. When the graph can't answer, Invana says so | Evidence | ✅ |
-| **Annotations** | Note what you found on the records themselves, for the next person to read | Intelligence | 🟡 |
-| **Decisions with a trail** | Projects keep the evidence for and against, and decisions are append-only | Evidence | ✅ |
-| **Simulation** | Run a simulator on a project branch over pinned loads, reproducible from its seed | Evidence | ✅ |
-| **General-purpose** | Nothing in the platform is domain-specific: a team's ontology, its agents and skills and its project types ship together as a Team pack | Operating system | 🟡 |
-| **Read in place, remembered with lineage** | Every graph database is read where it lives, in its own language, and joined into one Graph; what the work leaves — runs, findings, decisions — is kept in Memory, each traced to its sources | Operating system | 🟡 |
-| **Self-hosted** | One Docker Compose stack on your own machines. Your graph and your keys stay with you, and with Ollama the LLM can run on your network too | Operating system | ✅ |
-| **Roles and access** | Graph roles are enforced on every route, and search shows only what you can open | Operating system | ✅ |
-| **Plugins** | Every task comes from a plugin. Core plugins are always on; tool, MCP and simulator plugins extend what agents can do ([below](#plugins)) | Operating system | 🟡 |
-| **Runs, schedules and approvals** | One journal of every run, schedules with delivery, and a person's approval before anything leaves | Operating system | 🟡 |
-| **Change log** | Every versioned thing has a history; compare any two versions and see the effect after | Operating system | 🟡 |
+| Graph database | Neo4j | Cypher | [`invana-neo4j`](connectors/graphdb/neo4j) |
+| Graph database | Memgraph | Cypher | [`invana-memgraph`](connectors/graphdb/memgraph) |
+| Graph database | ArcadeDB | Gremlin | [`invana-arcadedb`](connectors/graphdb/arcadedb) |
+| Graph database | JanusGraph | Gremlin | [`invana-janusgraph`](connectors/graphdb/janusgraph) |
+| Graph database | TinkerGraph | Gremlin | [`invana-tinkergraph`](connectors/graphdb/tinkergraph) |
+| LLM provider | Anthropic | Anthropic API | built in |
+| LLM provider | Claude Agent SDK | Claude Code CLI on the engine host | built in |
+| LLM provider | OpenAI-compatible | OpenAI API: OpenAI, vLLM, LocalAI | built in |
+| LLM provider | LM Studio | OpenAI API | built in |
+| LLM provider | Ollama | Ollama API | built in |
+| SQL database, read as datasets | PostgreSQL | SQL | [`invana-postgres`](connectors/sql/postgres) |
+| SQL database, read as datasets | TimescaleDB | SQL | [`invana-postgres`](connectors/sql/postgres) |
+| Files, read as datasets | S3 and S3-compatible stores | S3 | built in |
+| Tools | MCP server | MCP | built in |
+| Tools | Tavily web search | MCP | [`invana-tavily`](connectors/tools/tavily) |
+| Tools | Email | SMTP | built in |
+| Tools | Webhook | HTTP | built in |
 
-## Deploy
+## Run from source
 
-Invana has no published release yet, so you deploy it from source. You need Docker with Docker Compose.
+Invana has no published release yet. You need Docker with Docker Compose, Python 3.14+, Node.js 22+, uv and pnpm.
 
 ```bash
 git clone https://github.com/invana/invana.git
 cd invana
-docker compose up -d
+docker compose up -d      # Postgres, Neo4j and S3 storage
+make setup                # engine, Studio and the pre-commit hooks
+make engine-migrate       # bring the app database to the newest revision
+make dev                  # the engine on :8200 and Studio on :8300
 ```
-
-On every start, a one-off `engine-migrate` container applies pending migrations, then the engine starts.
-No user exists until you create one.
 
 ### Create the first users
 
-1. Create the first install Admin. The command asks for a username, a name, an optional email and a
-   password; nothing is filled in for you:
+1. Create the first platform admin. The password is prompted for twice:
 
    ```bash
-   docker compose exec engine uv run invana users create --superuser
+   uv run --directory engine invana users create --username admin --email admin@example.com --admin
    ```
 
-2. Open Studio at <http://localhost:8300> and sign in as that Admin.
-3. Add the people who will use it. Each command asks for the password:
-
-   ```bash
-   docker compose exec engine uv run invana users create --username user --email user@invana.io
-   ```
-
-   Add `--superuser` for another install Admin. Graph roles are given per Graph, in Studio.
-4. Reset a password when someone needs it:
-
-   ```bash
-   docker compose exec engine uv run invana users update-password --user user
-   ```
+2. Open Studio at <http://localhost:8300> and sign in. A new user changes the password at their first sign-in.
+3. Add the people who will use it, without `--admin`.
+4. Reset a password with `invana users set-password --username <name>`.
 
 ### What is running
 
@@ -72,91 +82,22 @@ No user exists until you create one.
 |---|---|
 | Studio | <http://localhost:8300> |
 | Engine API | <http://localhost:8200> |
-| Graph database | Neo4j starts by default. Memgraph, JanusGraph and ArcadeDB are Compose profiles, for example `docker compose --profile memgraph up -d` |
+| Graph database | Neo4j starts by default. Memgraph, JanusGraph and ArcadeDB are Compose profiles, for example `docker compose --profile memgraph up -d`, or all of them with `--profile extra-dbs` |
 | Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; add it as an S3 connection with that endpoint |
-| Sample data | [The airways demo](demos/airways/README.md): models, records, links between models and rules, step by step |
+| Telemetry | HyperDX, with `docker compose --profile telemetry up -d` |
+| Sample data | [The airways demo](demos/airways/README.md): models, records, links between models and guardrails, step by step |
 
 > **This is the development stack.** Before anyone else can reach it, set `INVANA_SECRET_KEY` and
 > `INVANA_ENCRYPTION_KEY` ([CONTRIBUTING.md › Environment variables](CONTRIBUTING.md#environment-variables))
 > and use strong passwords for every account.
 
-## Integrations
+## Trademarks
 
-### Graph databases
-
-The graph backend is switchable: each Graph connects to the database you choose, and models, governance
-and every capability work the same on any of them. Invana speaks both **Cypher** and **Gremlin**, so its
-generic connectors can reach other Cypher or Gremlin databases too. The ones below have their own tested
-connector.
-
-| Database | Query language | Connector |
-|---|---|---|
-| Neo4j | Cypher | [`invana-neo4j`](integrations/invana-neo4j) |
-| Memgraph | Cypher | [`invana-memgraph`](integrations/invana-memgraph) |
-| ArcadeDB | Cypher, Gremlin | [`invana-arcadedb`](integrations/invana-arcadedb) |
-| JanusGraph | Gremlin | [`invana-janusgraph`](integrations/invana-janusgraph) |
-| TinkerGraph | Gremlin | [`invana-tinkergraph`](integrations/invana-tinkergraph) |
-| Amazon Neptune | Gremlin | planned |
-
-### Data sources
-
-Read as datasets: what each holds, and the first rows of one.
-
-| Source | Read as | Connector |
-|---|---|---|
-| PostgreSQL | tables and views | `invana-postgres` |
-| TimescaleDB | tables, views and hypertables | `invana-postgres` |
-| S3 and S3-compatible stores (MinIO) | CSV, JSON and JSON Lines files | built in |
-
-### LLM providers
-
-Built into the engine; each is a connection under Settings › Connections.
-
-| Provider | How it connects |
-|---|---|
-| Anthropic (Claude) | The Anthropic API, with an API key |
-| Claude Agent SDK | Claude through the Claude Code CLI on the engine host: Sign in with Claude, or an API key |
-| OpenAI-compatible | OpenAI, or any server with its API, such as vLLM, LM Studio or LocalAI |
-| Ollama | LLMs served by Ollama, no API key |
-
-### Data and standards
-
-| Format | Use |
-|---|---|
-| SKOS | Import a vocabulary as a standard |
-| RDFS, OWL (subset), schema.org | Import an ontology as a draft model |
-| JSON-LD, Turtle, RDF/XML | Read those ontology files |
-| OpenTelemetry | Traces, logs and metrics, for example into HyperDX |
-
-### Trademarks
-
-Neo4j, Memgraph, ArcadeDB, JanusGraph, Apache TinkerPop, TinkerGraph, PostgreSQL, TimescaleDB, Tavily, Anthropic,
-Claude, Ollama, LM Studio, Amazon Neptune and every other product named here are trademarks of their respective
-owners. Invana shows their names and logos only to identify what a connector connects to; it does not imply
-endorsement.
-
-## Plugins
-
-Everything a run does is a task from a plugin. An install Admin enables tool and MCP plugins; core
-plugins are always on.
-
-| Plugin | Type | What it does | Status |
-|---|---|---|---|
-| Graph read | core | Run queries, count types, resolve and expand records, preview links between models | ✅ |
-| Graph write | core | Write and bulk-load records; apply, commit and withdraw links between models | ✅ |
-| Ingest | core | Check a bundle, snapshot its model, validate records before they land | ✅ |
-| LLM | core | Understand a question, plan the work, turn a thought into a query, draft plans and models | ✅ |
-| Schema write | core | Propose, validate and migrate model changes | ✅ |
-| Work write | core | Spawn agents, delegate to them, create tasks | ✅ |
-| Pure | core | Validate queries, verify results, shape results for the canvas, with no side effects | ✅ |
-| Web | tool | Search, fetch, and download-and-extract. Ships the *collect a dataset* skill | ✅ |
-| Mail | tool | Read a mailbox over IMAP; send over SMTP only after a person approves | ✅ |
-| Science sources | tool | PubMed search, UniProt and PubChem lookups | ✅ |
-| MCP | mcp | One plugin per MCP server an Admin adds; each of its tools becomes a task | 🟡 |
-| Genomic prediction | simulator | Predict trait outcomes for a cross, run on a project branch over pinned datasets | ✅ |
-| Plugin SDK | sdk | Manifests, the task context, errors and the simulator contract, for writing a plugin. Plugins ship inside the engine today | 🟡 |
+Neo4j, Memgraph, ArcadeDB, JanusGraph, Apache TinkerPop, TinkerGraph, PostgreSQL, TimescaleDB, Amazon S3, RustFS,
+Anthropic, Claude, OpenAI, vLLM, LocalAI, LM Studio, Ollama, Tavily, HyperDX and every other product named here are
+trademarks of their respective owners. Invana shows their names and logos only to identify what a connector connects
+to; it does not imply endorsement.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, how a feature goes from the feature
-index to code, and how to raise a pull request.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup and how to raise a pull request.
