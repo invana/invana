@@ -52,9 +52,9 @@ def create(
         help="Make them choose their own password at first sign-in. Turn it off only when the password stays with you.",
     ),
 ) -> None:
-    """Create a user, who changes the password at their first sign-in unless ``--no-require-password-change``.
+    """Create a user, who changes the password at their first sign-in unless --no-require-password-change.
 
-    A platform admin only with ``--admin``.
+    A platform admin only with --admin.
     """
 
     async def work(_: Settings, database: Database) -> str:
