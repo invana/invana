@@ -239,6 +239,7 @@ class StepFieldDaily(HasId, Base):
             "graph_id",
             "agent_id",
             "connection_id",
+            "private",
             "target",
             "level",
             name="uq_step_fields_daily_key",
@@ -250,6 +251,7 @@ class StepFieldDaily(HasId, Base):
     graph_id: Mapped[uuid.UUID | None]
     agent_id: Mapped[uuid.UUID | None]
     connection_id: Mapped[uuid.UUID | None]
+    private: Mapped[bool | None]  # the destination's label when sent
     target: Mapped[str]
     level: Mapped[Level] = mapped_column(_enum(Level, "policy_level"))
     steps: Mapped[int] = mapped_column(default=0)

@@ -72,7 +72,7 @@ def test_a_cap_attached_blocks_delete_until_detached_and_the_built_in_is_read_on
     assert [(a["kind"], a["name"], a["private"]) for a in attached.json()["attached"]] == [("cap", "lab", True)]
     assert (blocked.status_code, blocked.json()["code"]) == (409, "policy.in_use")
     assert deleted.status_code == 204
-    assert [a["name"] for a in starter["attached"]] == []  # the new lab took Lab cap; Metadata only was replaced
+    assert [a["name"] for a in starter["attached"]] == []  # a new provider is not capped by the starter
     assert (changed.status_code, changed.json()["code"]) == (409, "policy.in_use")
 
 

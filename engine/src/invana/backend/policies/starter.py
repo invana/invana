@@ -1,10 +1,9 @@
 """The built-in policy **Metadata only**, and the attachments that make a fresh install answer its first question.
 
-It is every built-in Assistant agent's job, and the cap of every LLM provider when it is added, so the first
-question is answered from the models' names and kinds, never a value::
+It is every built-in Assistant agent's job. A new LLM provider sees nothing until a cap is attached; the person
+gives it one in Access (the starter is the usual first cap)::
 
     starter = await ensure_starter(session)
-    await attach_starter_cap(session, provider)   # on a new LLM provider
 """
 
 import uuid
@@ -13,8 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.connectors.connections import Connection
-from invana.backend.policies.models import STARTER, AccessPolicy, AttachedAs, PolicyAttachment
+from invana.backend.policies.models import STARTER, AccessPolicy
 
 STARTER_NOTE = "Every model at Metadata only: names and kinds, never a value."
 
@@ -31,10 +29,3 @@ async def ensure_starter(session: AsyncSession) -> AccessPolicy:
         found = await session.scalar(select(AccessPolicy).where(AccessPolicy.builtin))
     assert found is not None
     return found
-
-
-async def attach_starter_cap(session: AsyncSession, provider: Connection) -> None:
-    """Cap a new LLM provider with the built-in policy."""
-    starter = await ensure_starter(session)
-    session.add(PolicyAttachment(policy_id=starter.id, connection_id=provider.id, kind=AttachedAs.CAP))
-    await session.flush()

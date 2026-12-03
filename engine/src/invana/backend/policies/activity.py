@@ -15,6 +15,7 @@ from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.access.identity.models import Principal
@@ -24,7 +25,16 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import NotFound
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from invana.backend.policies.models import Level, RunStep, StepField, StepFieldDaily, StepKind, StepState, StepText
+from invana.backend.policies.models import (
+    AccessPolicy,
+    Level,
+    RunStep,
+    StepField,
+    StepFieldDaily,
+    StepKind,
+    StepState,
+    StepText,
+)
 
 TOP_FIELDS = 10
 
@@ -49,28 +59,44 @@ class HourCount(BaseModel):
     cloud: int
 
 
-class ReasonCount(BaseModel):
-    """Refused steps for one reason."""
+class RefusedCount(BaseModel):
+    """Refused steps for one reason, on one target, by one agent, at one destination."""
 
-    refusal: str
+    refusal: str  # access.* code
+    side: str | None  # job · cap · people · settings
+    target: str | None  # the field, path or tool refused
+    destination: str | None
+    agent_id: uuid.UUID | None
+    agent: str | None
+    steps: int
+
+
+class WriteCount(BaseModel):
+    """Files one agent wrote in one place."""
+
+    destination: str | None  # the file store
+    path: str
+    agent_id: uuid.UUID | None
+    agent: str | None
     steps: int
 
 
 class FieldCount(BaseModel):
-    """How often one field was sent to one destination, at one level."""
+    """How often one field was carried, to Private and to Cloud destinations."""
 
     target: str
-    destination: str | None
-    level: Level
-    steps: int
+    private: int
+    cloud: int
 
 
 class AgentCount(BaseModel):
-    """One agent's runs, steps and refusals in the window."""
+    """One agent's runs, how many sent to Cloud, its writes and refusals in the window."""
 
     agent_id: uuid.UUID | None
     agent: str
     runs: int
+    to_cloud: int  # runs with a step sent to a Cloud destination
+    wrote: int  # file writes
     steps: int
     refused: int
 
@@ -82,7 +108,8 @@ class Summary(BaseModel):
     until: date
     totals: Totals
     by_hour: list[HourCount]
-    refused: list[ReasonCount]
+    refused: list[RefusedCount]
+    writes: list[WriteCount]
     fields: list[FieldCount]
     agents: list[AgentCount]
 
@@ -134,15 +161,23 @@ async def summary(
         .group_by(hour)
         .order_by(hour)
     )
+    side, target = RunStep.refusal_detail["side"].astext, RunStep.refusal_detail["target"].astext
     reasons = await session.execute(
-        select(RunStep.refusal, func.count())
+        select(RunStep.refusal, side, target, Connection.name, RunStep.agent_id, Agent.name, func.count())
+        .outerjoin(Connection, Connection.id == RunStep.connection_id)
+        .outerjoin(Agent, Agent.id == RunStep.agent_id)
         .where(*where, refused)
-        .group_by(RunStep.refusal)
+        .group_by(RunStep.refusal, side, target, Connection.name, RunStep.agent_id, Agent.name)
         .order_by(func.count().desc())
     )
-    names = {
-        c.id: c.name for c in await session.scalars(select(Connection).where(Connection.owner_id == principal.user_id))
-    }
+    writes = await session.execute(
+        select(Connection.name, RunStep.name, RunStep.agent_id, Agent.name, func.count())
+        .outerjoin(Connection, Connection.id == RunStep.connection_id)
+        .outerjoin(Agent, Agent.id == RunStep.agent_id)
+        .where(*where, sent, RunStep.kind == StepKind.FILE_WRITE)
+        .group_by(Connection.name, RunStep.name, RunStep.agent_id, Agent.name)
+        .order_by(func.count().desc())
+    )
     mine = select(Agent.id).where(Agent.user_id == principal.user_id)
     daily = [
         StepFieldDaily.day >= since,
@@ -152,13 +187,16 @@ async def summary(
     ]
     if graph is not None:
         daily.append(StepFieldDaily.graph_id == graph.id)
+    carried = func.sum(StepFieldDaily.steps)
     top = await session.execute(
         select(
-            StepFieldDaily.target, StepFieldDaily.connection_id, StepFieldDaily.level, func.sum(StepFieldDaily.steps)
+            StepFieldDaily.target,
+            func.coalesce(func.sum(StepFieldDaily.steps).filter(StepFieldDaily.private.is_(True)), 0),
+            func.coalesce(func.sum(StepFieldDaily.steps).filter(StepFieldDaily.private.is_not(True)), 0),
         )
-        .where(*daily)
-        .group_by(StepFieldDaily.target, StepFieldDaily.connection_id, StepFieldDaily.level)
-        .order_by(func.sum(StepFieldDaily.steps).desc(), StepFieldDaily.target)
+        .where(*daily, StepFieldDaily.connection_id.is_not(None))
+        .group_by(StepFieldDaily.target)
+        .order_by(carried.desc(), StepFieldDaily.target)
         .limit(TOP_FIELDS)
     )
     per_agent = await session.execute(
@@ -166,6 +204,8 @@ async def summary(
             RunStep.agent_id,
             Agent.name,
             func.count(func.distinct(RunStep.session_id)),
+            func.count(func.distinct(RunStep.session_id)).filter(sent, RunStep.private.is_(False)),
+            func.count().filter(sent, RunStep.kind == StepKind.FILE_WRITE),
             func.count(),
             func.count().filter(refused),
         )
@@ -187,13 +227,23 @@ async def summary(
             tokens_out=row[6],
         ),
         by_hour=[HourCount(hour=h, private=p, cloud=c) for h, p, c in hours],
-        refused=[ReasonCount(refusal=r or "", steps=n) for r, n in reasons],
-        fields=[
-            FieldCount(target=t, destination=names.get(c) if c else None, level=lv, steps=int(n)) for t, c, lv, n in top
+        refused=[
+            RefusedCount(refusal=r or "", side=sd, target=t, destination=d, agent_id=a, agent=an, steps=n)
+            for r, sd, t, d, a, an, n in reasons
         ],
+        writes=[WriteCount(destination=d, path=p, agent_id=a, agent=an, steps=n) for d, p, a, an, n in writes],
+        fields=[FieldCount(target=t, private=int(p), cloud=int(c)) for t, p, c in top],
         agents=[
-            AgentCount(agent_id=a, agent=name or ("agent deleted" if a is None else ""), runs=r, steps=s, refused=x)
-            for a, name, r, s, x in per_agent
+            AgentCount(
+                agent_id=a,
+                agent=name or ("agent deleted" if a is None else ""),
+                runs=r,
+                to_cloud=tc,
+                wrote=w,
+                steps=st,
+                refused=x,
+            )
+            for a, name, r, tc, w, st, x in per_agent
         ],
     )
 
@@ -229,6 +279,9 @@ class EventOut(BaseModel):
     tokens_out: int
     took_ms: float
     created_at: datetime
+    job: str | None = None  # the agent's job policy, as it was named when listed
+    cap: str | None = None  # the destination's cap
+    carried: list[str] = []  # the fields it carried, Model.Type.field
 
 
 class EventPage(BaseModel):
@@ -309,7 +362,34 @@ async def events(
     q = _query(principal, f)
     total = await session.scalar(select(func.count()).select_from(q.subquery()))
     rows = await session.execute(q.order_by(RunStep.id.desc()).offset(offset).limit(limit))
-    return EventPage(events=[_event(*r) for r in rows], total=total or 0)
+    found = [_event(*r) for r in rows]
+    await _decorate(session, found)
+    return EventPage(events=found, total=total or 0)
+
+
+async def _decorate(session: AsyncSession, found: list[EventOut]) -> None:
+    """Add each event's carried fields and its job's and cap's names, in two queries for the page."""
+    ids = [e.id for e in found]
+    if not ids:
+        return
+    carried: dict[uuid.UUID, list[str]] = {}
+    for step_id, target in await session.execute(
+        select(StepField.step_id, StepField.target).where(StepField.step_id.in_(ids)).order_by(StepField.target)
+    ):
+        carried.setdefault(step_id, []).append(target)
+    job, cap = aliased(AccessPolicy), aliased(AccessPolicy)
+    names = {
+        i: (j, c)
+        for i, j, c in await session.execute(
+            select(RunStep.id, job.name, cap.name)
+            .outerjoin(job, job.id == RunStep.job_policy_id)
+            .outerjoin(cap, cap.id == RunStep.cap_policy_id)
+            .where(RunStep.id.in_(ids))
+        )
+    }
+    for e in found:
+        e.carried = carried.get(e.id, [])
+        e.job, e.cap = names.get(e.id, (None, None))
 
 
 async def event(session: AsyncSession, principal: Principal, box: SecretBox, step_id: uuid.UUID) -> EventDetail:
@@ -321,8 +401,10 @@ async def event(session: AsyncSession, principal: Principal, box: SecretBox, ste
     step, agent, destination = found
     kept = await session.scalar(select(StepText.text).where(StepText.step_id == step.id))
     carried = await session.scalars(select(StepField).where(StepField.step_id == step.id).order_by(StepField.target))
+    out = _event(step, agent, destination)
+    await _decorate(session, [out])
     return EventDetail(
-        **_event(step, agent, destination).model_dump(),
+        **out.model_dump(),
         refusal_detail=step.refusal_detail,
         fields=[SentField(target=c.target, level=c.level, stand_ins=c.stand_ins) for c in carried],
         sent=box.decrypt(kept)["text"] if kept else None,

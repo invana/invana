@@ -193,10 +193,10 @@ class Gateway:
         reach = await self.reach(destination)
         if self.agent_id is not None:
             if reach.job is None:
-                await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."))
+                await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent)
             if kind in SENDS and reach.cap is None and destination is not None:
                 await self._refuse(
-                    kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there.")
+                    kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
                 )
         if (token := self.stand_ins.leaked(sent)) is not None:
             await self._refuse(
@@ -268,19 +268,23 @@ class Gateway:
         self._fields[step_id] = (destination.id if destination else None, fields)
         return step_id
 
-    async def _refuse(self, kind: StepKind, destination: Connection | None, name: str, error: Refused) -> None:
+    async def _refuse(
+        self, kind: StepKind, destination: Connection | None, name: str, error: Refused, sent: str = ""
+    ) -> None:
         reach = await self.reach(destination)
         if not error.extra.get("side"):
             side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
             policy = reach.cap if side == "cap" else reach.job
             error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
-        await self._write(kind, destination, name, reach, {}, {}, "", refused=error)
+        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error)  # what it tried
         error.recorded = True
         raise error
 
-    async def refuse(self, kind: StepKind, destination: Connection | None, name: str, error: Refused) -> None:
-        """Write ``error`` as a refused step, then raise it."""
-        await self._refuse(kind, destination, name, error)
+    async def refuse(
+        self, kind: StepKind, destination: Connection | None, name: str, error: Refused, sent: str = ""
+    ) -> None:
+        """Write ``error`` as a refused step, with what it tried to send, then raise it."""
+        await self._refuse(kind, destination, name, error, sent)
 
     async def settle(
         self,
@@ -307,6 +311,7 @@ class Gateway:
                         "graph_id": self.graph.id if self.graph else None,
                         "agent_id": self.agent_id,
                         "connection_id": connection_id,
+                        "private": self._private.get(connection_id) if connection_id else None,
                         "target": t,
                         "level": lv,
                         "steps": 1,

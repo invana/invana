@@ -3102,9 +3102,69 @@ export interface paths {
 		put?: never;
 		/**
 		 * Suggested
-		 * @description A draft from an agent's instructions: the models, fields and tools they name; nothing is saved.
+		 * @description A draft from the caller's agent's instructions, each row with why; nothing is saved, no tool switched on.
 		 */
 		post: operations["suggested_api_policies_suggest_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/fit": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fits
+		 * @description Every policy against the caller's agent's job: fits, short of it, or more than it needs, and why.
+		 */
+		post: operations["fits_api_policies_fit_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/overview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The Map
+		 * @description The map: the caller's agents and their jobs, every policy and what it reaches, the caps and destinations.
+		 */
+		get: operations["the_map_api_policies_overview_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/sees-nothing": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Blind
+		 * @description The caller's agents with no job, and their LLM providers and MCP servers with no cap.
+		 */
+		get: operations["blind_api_policies_sees_nothing_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3159,6 +3219,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/policies/{policy_id}/limits": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What Limits It
+		 * @description Per agent this policy is the job of, at each place it sends: the cap there and what it holds back.
+		 */
+		get: operations["what_limits_it_api_policies__policy_id__limits_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}/impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Who Gains
+		 * @description Who would get more, and of what, were the policy's tabs these; nothing is saved.
+		 */
+		post: operations["who_gains_api_policies__policy_id__impact_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/policies/{policy_id}/attachments": {
 		parameters: {
 			query?: never;
@@ -3207,6 +3307,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/agents/llms": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Llms
+		 * @description Each LLM the caller may pick for a new agent, with its cap: the most that may be sent there.
+		 */
+		get: operations["llms_api_agents_llms_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/agents/runs": {
 		parameters: {
 			query?: never;
@@ -3216,7 +3336,7 @@ export interface paths {
 		};
 		/**
 		 * Runs
-		 * @description The caller's runs, newest first, filtered by agent or by whether a step was refused.
+		 * @description The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source.
 		 */
 		get: operations["runs_api_agents_runs_get"];
 		put?: never;
@@ -3270,6 +3390,26 @@ export interface paths {
 		 * @description Delete an agent; its runs stay and read "agent deleted". The Assistant cannot be deleted.
 		 */
 		delete: operations["remove_api_agents__agent_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/{agent_id}/llms": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Agent Llm Choices
+		 * @description Each LLM the agent may run on, its cap, and what the agent would get there under its job.
+		 */
+		get: operations["agent_llm_choices_api_agents__agent_id__llms_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -3656,7 +3796,7 @@ export interface components {
 		};
 		/**
 		 * AgentCount
-		 * @description One agent's runs, steps and refusals in the window.
+		 * @description One agent's runs, how many sent to Cloud, its writes and refusals in the window.
 		 */
 		AgentCount: {
 			/** Agent Id */
@@ -3665,6 +3805,10 @@ export interface components {
 			agent: string;
 			/** Runs */
 			runs: number;
+			/** To Cloud */
+			to_cloud: number;
+			/** Wrote */
+			wrote: number;
 			/** Steps */
 			steps: number;
 			/** Refused */
@@ -4846,6 +4990,15 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Job */
+			job?: string | null;
+			/** Cap */
+			cap?: string | null;
+			/**
+			 * Carried
+			 * @default []
+			 */
+			carried: string[];
 			/** Refusal Detail */
 			refusal_detail: {
 				[key: string]: unknown;
@@ -4894,6 +5047,15 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Job */
+			job?: string | null;
+			/** Cap */
+			cap?: string | null;
+			/**
+			 * Carried
+			 * @default []
+			 */
+			carried: string[];
 		};
 		/**
 		 * EventPage
@@ -5002,16 +5164,15 @@ export interface components {
 		};
 		/**
 		 * FieldCount
-		 * @description How often one field was sent to one destination, at one level.
+		 * @description How often one field was carried, to Private and to Cloud destinations.
 		 */
 		FieldCount: {
 			/** Target */
 			target: string;
-			/** Destination */
-			destination: string | null;
-			level: components["schemas"]["Level"];
-			/** Steps */
-			steps: number;
+			/** Private */
+			private: number;
+			/** Cloud */
+			cloud: number;
 		};
 		/**
 		 * FieldIn
@@ -5132,6 +5293,32 @@ export interface components {
 			index?: components["schemas"]["IndexInfo"] | null;
 		};
 		/**
+		 * Fit
+		 * @description How one policy fits the agent's job: what it lacks, what it gives beyond it, and the steps it would refuse.
+		 */
+		Fit: {
+			/**
+			 * Policy Id
+			 * Format: uuid
+			 */
+			policy_id: string;
+			/** Policy */
+			policy: string;
+			/**
+			 * Verdict
+			 * @enum {string}
+			 */
+			verdict: "fits" | "short" | "more" | "short_and_more";
+			/** Short */
+			short: string[];
+			/** More */
+			more: string[];
+			/** More Count */
+			more_count: number;
+			/** Refused */
+			refused: string[];
+		};
+		/**
 		 * Focus
 		 * @description The records lit: 1-based positions in the order the panel's read answers them.
 		 */
@@ -5174,6 +5361,36 @@ export interface components {
 			model: components["schemas"]["ModelOut"];
 			/** Reasons */
 			reasons: components["schemas"]["Reason"][];
+		};
+		/**
+		 * Gain
+		 * @description What one agent would get more of at one destination, were the policy changed.
+		 */
+		Gain: {
+			/**
+			 * Agent Id
+			 * Format: uuid
+			 */
+			agent_id: string;
+			/** Agent */
+			agent: string;
+			/**
+			 * Destination Id
+			 * Format: uuid
+			 */
+			destination_id: string;
+			/** Destination */
+			destination: string;
+			/** Private */
+			private: boolean;
+			/** Fields */
+			fields: string[];
+			/** More Fields */
+			more_fields: number;
+			/** Paths */
+			paths: string[];
+			/** Tools */
+			tools: string[];
 		};
 		/**
 		 * GenerateIn
@@ -5463,6 +5680,22 @@ export interface components {
 			status: "ok";
 			/** Version */
 			version: string;
+		};
+		/**
+		 * Held
+		 * @description What a destination's cap holds back from what an agent's job gives: fields lowered, paths closed.
+		 */
+		Held: {
+			/** Fields */
+			fields: string[];
+			/** More Fields */
+			more_fields: number;
+			/** Paths */
+			paths: string[];
+			/** Values */
+			values: number;
+			/** Gets All */
+			gets_all: boolean;
 		};
 		/**
 		 * HiddenOut
@@ -5774,12 +6007,6 @@ export interface components {
 			name: string;
 		};
 		/**
-		 * Kind
-		 * @description The verb a tool is: what calling it does to the source.
-		 * @enum {string}
-		 */
-		Kind: "read" | "create" | "update" | "delete";
-		/**
 		 * LabelInfo
 		 * @description A node label or relationship type, how many there are, and the property keys seen.
 		 */
@@ -5820,6 +6047,31 @@ export interface components {
 		 */
 		Level: "hidden" | "metadata_only" | "masked" | "readable";
 		/**
+		 * Limit
+		 * @description One agent the policy is the job of, at one destination: the cap there and what it holds back.
+		 */
+		Limit: {
+			/**
+			 * Agent Id
+			 * Format: uuid
+			 */
+			agent_id: string;
+			/** Agent */
+			agent: string;
+			/**
+			 * Destination Id
+			 * Format: uuid
+			 */
+			destination_id: string;
+			/** Destination */
+			destination: string;
+			/** Private */
+			private: boolean;
+			/** Cap */
+			cap: string | null;
+			held: components["schemas"]["Held"];
+		};
+		/**
 		 * LitRead
 		 * @description The records a step lights: the ids at the positions asked, and how many positions the read no longer holds.
 		 */
@@ -5840,6 +6092,34 @@ export interface components {
 			llms: {
 				[key: string]: components["schemas"]["LlmSwitch"] | null;
 			};
+		};
+		/**
+		 * LlmChoice
+		 * @description An LLM the agent may run on, its cap, and what the agent would get there.
+		 */
+		LlmChoice: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Connection */
+			connection: string;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/** Tools */
+			tools: boolean;
+			/** Default */
+			default: boolean;
+			/** Private */
+			private: boolean;
+			/** Cap */
+			cap: string | null;
+			/** Gets */
+			gets: ("all" | "some" | "no_values" | "nothing") | null;
+			held: components["schemas"]["Held"] | null;
 		};
 		/**
 		 * LlmOut
@@ -6076,6 +6356,117 @@ export interface components {
 			loads_with_refusals: number;
 			/** Last */
 			last: string | null;
+		};
+		/**
+		 * MapAgent
+		 * @description An agent on the map: its job, where it sends, and whether it can do its job.
+		 */
+		MapAgent: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Builtin */
+			builtin: boolean;
+			/** Job Id */
+			job_id: string | null;
+			/** Sends To */
+			sends_to: string[];
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "ok" | "sees_nothing" | "blocked";
+			/** Refused Runs */
+			refused_runs: number;
+			/** Writes */
+			writes: boolean;
+			/** To Cloud */
+			to_cloud: boolean;
+		};
+		/**
+		 * MapDestination
+		 * @description An LLM provider or MCP server, its cap and whether it is Private.
+		 */
+		MapDestination: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			kind: components["schemas"]["invana__backend__policies__overview__Kind"];
+			/** Private */
+			private: boolean;
+			/** Cap Id */
+			cap_id: string | null;
+		};
+		/**
+		 * MapModel
+		 * @description A model a policy reaches, and the level of its fields not listed.
+		 */
+		MapModel: {
+			/** Graph */
+			graph: string;
+			/** Model */
+			model: string;
+			level: components["schemas"]["Level"];
+		};
+		/**
+		 * MapPath
+		 * @description A path a policy reaches.
+		 */
+		MapPath: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
+			access: components["schemas"]["FileAccess"];
+		};
+		/**
+		 * MapPolicy
+		 * @description A policy on the map and what it reaches.
+		 */
+		MapPolicy: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Used As */
+			used_as: components["schemas"]["AttachedAs"][];
+			/** Builtin */
+			builtin: boolean;
+			/** Models */
+			models: components["schemas"]["MapModel"][];
+			/** Paths */
+			paths: components["schemas"]["MapPath"][];
+			/** Tools */
+			tools: components["schemas"]["MapTool"][];
+		};
+		/**
+		 * MapTool
+		 * @description A tool a policy switches.
+		 */
+		MapTool: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Tool */
+			tool: string;
+			/** On */
+			on: boolean;
 		};
 		/**
 		 * Mapping
@@ -6585,6 +6976,18 @@ export interface components {
 		 * @enum {string}
 		 */
 		Outcome: "allowed" | "denied";
+		/**
+		 * Overview
+		 * @description The map: agents → their jobs → what those reach; caps → the destinations they hold.
+		 */
+		Overview: {
+			/** Agents */
+			agents: components["schemas"]["MapAgent"][];
+			/** Policies */
+			policies: components["schemas"]["MapPolicy"][];
+			/** Destinations */
+			destinations: components["schemas"]["MapDestination"][];
+		};
 		/**
 		 * Panel
 		 * @description One view on a board, filled from its source.
@@ -7431,16 +7834,6 @@ export interface components {
 			reason: string;
 		};
 		/**
-		 * ReasonCount
-		 * @description Refused steps for one reason.
-		 */
-		ReasonCount: {
-			/** Refusal */
-			refusal: string;
-			/** Steps */
-			steps: number;
-		};
-		/**
 		 * Record
 		 * @description One record: its values with who wrote each, its provenance, and its edges counted.
 		 */
@@ -7595,6 +7988,26 @@ export interface components {
 			next: number | null;
 		};
 		/**
+		 * RefusedCount
+		 * @description Refused steps for one reason, on one target, by one agent, at one destination.
+		 */
+		RefusedCount: {
+			/** Refusal */
+			refusal: string;
+			/** Side */
+			side: string | null;
+			/** Target */
+			target: string | null;
+			/** Destination */
+			destination: string | null;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string | null;
+			/** Steps */
+			steps: number;
+		};
+		/**
 		 * RenameIn
 		 * @description A board's new title.
 		 */
@@ -7704,6 +8117,13 @@ export interface components {
 			agent: string;
 			/** Graph */
 			graph: string;
+			/**
+			 * Source
+			 * @enum {string}
+			 */
+			source: "run_it" | "conversation";
+			/** Destination */
+			destination: string | null;
 			/** Llm */
 			llm: string;
 			/** Title */
@@ -7726,13 +8146,14 @@ export interface components {
 		};
 		/**
 		 * RunPage
-		 * @description One page of runs, newest first, and how many match.
+		 * @description One page of runs, newest first, how many match, and the totals.
 		 */
 		RunPage: {
 			/** Runs */
 			runs: components["schemas"]["RunOut"][];
 			/** Total */
 			total: number;
+			totals: components["schemas"]["RunTotals"];
 		};
 		/**
 		 * RunReport
@@ -7766,6 +8187,37 @@ export interface components {
 		 * @enum {string}
 		 */
 		RunStatus: "ok" | "refused" | "failed";
+		/**
+		 * RunTotals
+		 * @description The runs matching the filters but the status: how many, refused at a step, and running.
+		 */
+		RunTotals: {
+			/** Runs */
+			runs: number;
+			/** Refused */
+			refused: number;
+			/** Running */
+			running: number;
+		};
+		/**
+		 * RunTurn
+		 * @description One question of a run and where it ended.
+		 */
+		RunTurn: {
+			/** N */
+			n: number;
+			/** Question */
+			question: string;
+			/** State */
+			state: string;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
 		/**
 		 * RunVersion
 		 * @description A model version a run read, as it was published.
@@ -7891,6 +8343,26 @@ export interface components {
 			| "loads"
 			| "load"
 			| "world";
+		/**
+		 * SeesNothing
+		 * @description One agent with no job, or one LLM provider or MCP server with no cap.
+		 */
+		SeesNothing: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "agent" | "llm" | "mcp";
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Private */
+			private?: boolean | null;
+		};
 		/**
 		 * SentField
 		 * @description A field one step carried, at its level.
@@ -8596,30 +9068,6 @@ export interface components {
 			agent_id: string;
 		};
 		/**
-		 * Suggestion
-		 * @description An anchor the data suggests: two key properties whose sampled values overlap.
-		 */
-		Suggestion: {
-			/** From Model */
-			from_model: string;
-			/** From Type */
-			from_type: string;
-			/** From Property */
-			from_property: string;
-			/** To Model */
-			to_model: string;
-			/** To Type */
-			to_type: string;
-			/** To Property */
-			to_property: string;
-			/** Matched */
-			matched: number;
-			/** From Sampled */
-			from_sampled: number;
-			/** To Sampled */
-			to_sampled: number;
-		};
-		/**
 		 * Summary
 		 * @description The Dashboard for a window of days.
 		 */
@@ -8638,7 +9086,9 @@ export interface components {
 			/** By Hour */
 			by_hour: components["schemas"]["HourCount"][];
 			/** Refused */
-			refused: components["schemas"]["ReasonCount"][];
+			refused: components["schemas"]["RefusedCount"][];
+			/** Writes */
+			writes: components["schemas"]["WriteCount"][];
 			/** Fields */
 			fields: components["schemas"]["FieldCount"][];
 			/** Agents */
@@ -8877,7 +9327,7 @@ export interface components {
 			title: string;
 			/** Description */
 			description: string;
-			kind: components["schemas"]["Kind"];
+			kind: components["schemas"]["invana__backend__connectors__tools__Kind"];
 			/** Destructive */
 			destructive: boolean;
 			/** On */
@@ -9602,6 +10052,22 @@ export interface components {
 			worlds: components["schemas"]["WorldSummary"][];
 		};
 		/**
+		 * WriteCount
+		 * @description Files one agent wrote in one place.
+		 */
+		WriteCount: {
+			/** Destination */
+			destination: string | null;
+			/** Path */
+			path: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string | null;
+			/** Steps */
+			steps: number;
+		};
+		/**
 		 * WorldRef
 		 * @description The World a call ran in.
 		 */
@@ -9616,7 +10082,7 @@ export interface components {
 		};
 		/**
 		 * RunDetail
-		 * @description A run with its steps, oldest first.
+		 * @description A run with its questions and its steps, oldest first.
 		 */
 		invana__backend__ai__agents__RunDetail: {
 			/**
@@ -9630,6 +10096,13 @@ export interface components {
 			agent: string;
 			/** Graph */
 			graph: string;
+			/**
+			 * Source
+			 * @enum {string}
+			 */
+			source: "run_it" | "conversation";
+			/** Destination */
+			destination: string | null;
 			/** Llm */
 			llm: string;
 			/** Title */
@@ -9649,6 +10122,8 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Turns */
+			turns: components["schemas"]["RunTurn"][];
 			/** Run Steps */
 			run_steps: components["schemas"]["invana__backend__ai__agents__StepOut"][];
 		};
@@ -9784,6 +10259,16 @@ export interface components {
 			camera?: ("fit" | "focus") | null;
 		};
 		/**
+		 * Kind
+		 * @description The verb a tool is: what calling it does to the source.
+		 * @enum {string}
+		 */
+		invana__backend__connectors__tools__Kind:
+			| "read"
+			| "create"
+			| "update"
+			| "delete";
+		/**
 		 * Refusal
 		 * @description A call the guard turned away.
 		 */
@@ -9880,6 +10365,30 @@ export interface components {
 			deprecated: string[];
 		};
 		/**
+		 * Suggestion
+		 * @description An anchor the data suggests: two key properties whose sampled values overlap.
+		 */
+		invana__backend__ontology__stitches__Suggestion: {
+			/** From Model */
+			from_model: string;
+			/** From Type */
+			from_type: string;
+			/** From Property */
+			from_property: string;
+			/** To Model */
+			to_model: string;
+			/** To Type */
+			to_type: string;
+			/** To Property */
+			to_property: string;
+			/** Matched */
+			matched: number;
+			/** From Sampled */
+			from_sampled: number;
+			/** To Sampled */
+			to_sampled: number;
+		};
+		/**
 		 * StepState
 		 * @description Where a step is.
 		 * @enum {string}
@@ -9889,6 +10398,57 @@ export interface components {
 			| "sent"
 			| "refused"
 			| "failed";
+		/** @enum {string} */
+		invana__backend__policies__overview__Kind: "llm" | "mcp";
+		/**
+		 * Suggestion
+		 * @description A draft policy, why each row is in it, how it was made, and the tools the person must switch on.
+		 */
+		invana__backend__policies__suggest__Suggestion: {
+			/** Name */
+			name: string;
+			/**
+			 * Note
+			 * @default
+			 */
+			note: string;
+			/**
+			 * Models
+			 * @default []
+			 */
+			models: components["schemas"]["ModelLevel"][];
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: components["schemas"]["FieldLevel"][];
+			/**
+			 * Records
+			 * @default []
+			 */
+			records: components["schemas"]["WhichRecords"][];
+			/**
+			 * Paths
+			 * @default []
+			 */
+			paths: components["schemas"]["PathAccess"][];
+			/**
+			 * Tools
+			 * @default []
+			 */
+			tools: components["schemas"]["ToolSwitch"][];
+			/** Why */
+			why?: {
+				[key: string]: string;
+			};
+			/**
+			 * Source
+			 * @enum {string}
+			 */
+			source: "llm" | "names";
+			/** To Switch On */
+			to_switch_on?: string[];
+		};
 	};
 	responses: never;
 	parameters: never;
@@ -12987,7 +13547,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["Suggestion"][];
+					"application/json": components["schemas"]["invana__backend__ontology__stitches__Suggestion"][];
 				};
 			};
 			/** @description Validation Error */
@@ -16039,7 +16599,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["PolicyIn"];
+					"application/json": components["schemas"]["invana__backend__policies__suggest__Suggestion"];
 				};
 			};
 			/** @description Validation Error */
@@ -16049,6 +16609,79 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fits_api_policies_fit_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SuggestIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Fit"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	the_map_api_policies_overview_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Overview"];
+				};
+			};
+		};
+	};
+	blind_api_policies_sees_nothing_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SeesNothing"][];
 				};
 			};
 		};
@@ -16169,6 +16802,72 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	what_limits_it_api_policies__policy_id__limits_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Limit"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	who_gains_api_policies__policy_id__impact_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PolicyIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Gain"][];
+				};
 			};
 			/** @description Validation Error */
 			422: {
@@ -16303,11 +17002,34 @@ export interface operations {
 			};
 		};
 	};
+	llms_api_agents_llms_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LlmChoice"][];
+				};
+			};
+		};
+	};
 	runs_api_agents_runs_get: {
 		parameters: {
 			query?: {
 				agent?: string | null;
-				refused?: boolean | null;
+				status?:
+					| ("running" | "answered" | "stopped" | "failed" | "refused")
+					| null;
+				source?: ("run_it" | "conversation") | null;
 				offset?: number;
 				limit?: number;
 			};
@@ -16451,6 +17173,37 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	agent_llm_choices_api_agents__agent_id__llms_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LlmChoice"][];
+				};
 			};
 			/** @description Validation Error */
 			422: {

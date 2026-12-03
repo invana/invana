@@ -18,7 +18,7 @@ was read is kept. No database session stays open across an LLM call.
 import json
 import time
 import uuid
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -43,13 +43,14 @@ from invana.backend.connectors.sources.llm.tools import GENERATE
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
-from invana.backend.core.errors import InvanaError
+from invana.backend.core.errors import InvanaError, SourceUnavailable
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.compiled import Reach
+from invana.backend.policies.errors import FieldRefused
 from invana.backend.policies.gateway import Gateway, as_text
-from invana.backend.policies.models import Level, StepKind, StepState
+from invana.backend.policies.models import LEVELS, Level, StepKind, StepState
 
 log = get_logger(__name__)
 
@@ -107,6 +108,7 @@ class Begun:
     max_steps: int | None = None  # the agent's own limits; null: the person's
     max_tokens: int | None = None
     max_run_tokens: int | None = None
+    fallback: Callable[[], Awaitable[tuple[Guarded, Connection, str]]] | None = None  # the agent's, opened when needed
 
 
 async def begin(
@@ -190,7 +192,24 @@ async def begin(
         agent.max_steps if agent else None,
         agent.max_tokens if agent else None,
         agent.max_run_tokens if agent else None,
+        _fallback_of(ctx, agent),
     )
+
+
+def _fallback_of(ctx: Context, agent: Agent | None) -> Callable[[], Awaitable[tuple[Guarded, Connection, str]]] | None:
+    """Opens the agent's fallback LLM when a step needs it; None when the agent names none."""
+    if agent is None or agent.fallback_connection_id is None or agent.fallback_llm is None:
+        return None
+    connection_id, llm = agent.fallback_connection_id, agent.fallback_llm
+
+    async def open_it() -> tuple[Guarded, Connection, str]:
+        async with ctx.database.session() as session:
+            connection = await get_connection(session, connection_id, ctx.principal.user_id)
+        provider = await ctx.pool.guarded(connection, ctx.principal, ctx.record)
+        provider.access.require_llm(llm)
+        return provider, connection, llm
+
+    return open_it
 
 
 def _with_instructions(prompt: str, agent: Agent | None) -> str:
@@ -274,8 +293,47 @@ async def _converse(
         raise AssistantLlmNoTools(refused.detail) from None
 
 
+async def _fall_back(begun: Begun) -> bool:
+    """Move the run to the agent's fallback LLM, when it has one whose cap lets through what the run has sent.
+
+    A fallback is checked against its own cap: a field the run has sent above what that cap allows refuses the move,
+    named as the cap's refusal, rather than sending it there.
+    """
+    if begun.fallback is None:
+        return False
+    provider, destination, llm = await begun.fallback()
+    begun.fallback = None
+    reach = await begun.gate.reach(destination)
+    for target, level in begun.carried.items():
+        type_name, prop = target.rsplit(".", 1)
+        if LEVELS.index(reach.field(type_name, prop).level) < LEVELS.index(level):
+            await begun.gate.refuse(
+                StepKind.LLM,
+                destination,
+                llm,
+                FieldRefused(
+                    f"The fallback {destination.name} is capped below what this run has sent ({target}).",
+                    side="cap",
+                    policy=reach.cap.name if reach.cap else None,
+                    target=target,
+                ),
+            )
+    begun.provider, begun.destination, begun.llm, begun.reach = provider, destination, llm, reach
+    return True
+
+
 async def _llm_step(begun: Begun, messages: list[Message], tools: list[ToolSpec], max_tokens: int) -> Conversed:
-    """One converse as a gateway step: written with every field the LLM has been sent, then sent and settled."""
+    """One converse as a gateway step: written with every field the LLM has been sent, then sent and settled; when
+    the LLM does not answer, the agent's fallback takes the step."""
+    try:
+        return await _one_llm_step(begun, messages, tools, max_tokens)
+    except SourceUnavailable:
+        if not await _fall_back(begun):
+            raise
+        return await _one_llm_step(begun, messages, tools, max_tokens)
+
+
+async def _one_llm_step(begun: Begun, messages: list[Message], tools: list[ToolSpec], max_tokens: int) -> Conversed:
     sent = as_text([m.model_dump() for m in messages])
     step = await begun.gate.open(StepKind.LLM, begun.destination, begun.llm, fields=dict(begun.carried), sent=sent)
     began = time.perf_counter()

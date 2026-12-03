@@ -13,7 +13,6 @@ attached to a Cloud destination) needs a fresh sign-in; narrowing needs none. Ev
 The built-in **Metadata only** is read only. A policy that is attached is not deleted.
 """
 
-import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -243,7 +242,7 @@ def shows_more(before: PolicyIn | None, after: PolicyIn) -> bool:
     return any(t.on and not tools.get((t.connection_id, t.tool), False) for t in after.tools)
 
 
-async def _check(session: AsyncSession, principal: Principal, data: PolicyIn) -> dict[str, Graph]:
+async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn) -> dict[str, Graph]:
     """Refuse what cannot be saved: an unknown Graph or model, a target that matches nothing, a store or server that
     is not the caller's, or a duplicate row."""
     graphs = {
@@ -358,7 +357,7 @@ async def save_policy(
     more = shows_more(before, data)
     if more:
         require_fresh(principal)
-    graphs = await _check(session, principal, data)
+    graphs = await check_tabs(session, principal, data)
     if row is None:
         row = AccessPolicy(name=data.name, note=data.note)
         session.add(row)
@@ -489,53 +488,3 @@ async def detach(
         showed_more=False,
     )
     return await _out(session, row)
-
-
-WORD = re.compile(r"[a-z0-9]+")
-
-
-def _words(text: str) -> set[str]:
-    """The words of ``text``, lowercased, each also without a plural ``s``."""
-    found = set(WORD.findall(text.lower()))
-    return found | {w[:-1] for w in found if len(w) > 3 and w.endswith("s")}
-
-
-def _named(name: str, words: set[str]) -> bool:
-    """Whether ``name`` (``CarePlan``, ``care_plan``) is in ``words``, whole or as its parts joined."""
-    parts = [p.lower() for p in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)]
-    return name.lower() in words or (bool(parts) and all(p in words for p in parts))
-
-
-async def suggest(session: AsyncSession, principal: Principal, *, agent_id: uuid.UUID) -> PolicyIn:
-    """A draft policy from an agent's instructions: the models, fields and tools they name; nothing is saved.
-
-    The models the instructions name, in the caller's Graphs, at Metadata only; each field they name at Readable;
-    each MCP server tool they name, switched off, for the person to switch on.
-    """
-    agent = await session.get(Agent, agent_id)
-    if agent is None or agent.user_id != principal.user_id:
-        raise PolicyNotFound("No such agent.")
-    words = _words(agent.instructions)
-    draft = PolicyIn(name=f"{agent.name} job")
-    for graph in await session.scalars(select(Graph).where(Graph.owner_id == principal.user_id).order_by(Graph.name)):
-        for model, content in await actives(session, graph):
-            hits = [
-                (t.name, p.name)
-                for t in [*content.node_types, *content.edge_types]
-                for p in t.properties
-                if _named(p.name, words) and (_named(t.name, words) or _named(model.name, words))
-            ]
-            types = [t.name for t in [*content.node_types, *content.edge_types] if _named(t.name, words)]
-            if not (hits or types or _named(model.name, words)):
-                continue
-            draft.models.append(ModelLevel(graph=graph.name, model=model.name))
-            draft.fields.extend(
-                FieldLevel(graph=graph.name, target=f"{model.name}.{t}.{p}", level=Level.READABLE) for t, p in hits
-            )
-    for connection in await list_connections(session, principal.user_id):
-        if not issubclass(connector_kind(connection.kind), ToolConnector):
-            continue
-        for name in connection.tool_access or {}:
-            if _named(name, words):
-                draft.tools.append(ToolSwitch(connection_id=connection.id, tool=name, on=False))
-    return draft

@@ -95,8 +95,9 @@ def _setup(
     default: bool = True,
     graphdb: tuple[str, dict] = ("neo4j", NEO4J),
 ) -> tuple[str, dict, dict]:
-    """A Graph with the model Air (airport) published, Ollama's LLM in use, and the assistant default set."""
-    admin = _bearer(client, add_user("grace"))
+    """A Graph with the model Air (airport) published, Ollama's LLM in use and capped by Metadata only, and the
+    assistant default set."""
+    admin = _bearer(client, add_user("grace", admin=True))
     kind, config = graphdb
     db = client.post(
         "/api/connections", json={"name": "airways-db", "kind": kind, "config": config}, headers=admin
@@ -109,6 +110,8 @@ def _setup(
         "/api/connections", json={"name": "ollama", "kind": "ollama", "config": {"url": OLLAMA}}, headers=admin
     ).json()
     client.patch(f"/api/connections/{llm['id']}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin)
+    starter = client.get("/api/policies", headers=admin).json()[0]["id"]  # a new provider sees nothing until capped
+    client.post(f"/api/policies/{starter}/attachments", json={"connection_id": llm["id"]}, headers=admin)
     if default:
         pick = {"assistant": {"connection_id": llm["id"], "llm": LLM}}
         assert client.put("/api/llm-defaults", json=pick, headers=admin).status_code == 200

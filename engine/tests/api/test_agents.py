@@ -93,13 +93,17 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     agent = client.post("/api/agents", json={"name": "Helper"}, headers=me).json()["id"]
     _graph_and_runs(settings, "grace", agent)
 
-    page = client.get("/api/agents/runs", params={"refused": True}, headers=me).json()
+    page = client.get("/api/agents/runs", params={"status": "refused"}, headers=me).json()
+    conversations = client.get("/api/agents/runs", params={"source": "conversation"}, headers=me).json()
     one = client.get(f"/api/agents/runs/{page['runs'][0]['id']}", headers=me).json()
     counted = client.get(f"/api/agents/{agent}", headers=me).json()["runs"]
     client.delete(f"/api/agents/{agent}", headers=me)
     after = client.get("/api/agents/runs", headers=me).json()["runs"][0]
 
     assert page["total"] == 1
+    assert page["totals"] == {"runs": 1, "refused": 1, "running": 0}
+    assert conversations["total"] == 1
+    assert page["runs"][0]["source"] == "conversation"
     assert {k: page["runs"][0][k] for k in ("agent", "steps", "refused", "tokens_in")} == {
         "agent": "Helper",
         "steps": 2,
@@ -134,5 +138,6 @@ def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
 
     draft = client.post("/api/policies/suggest", json={"agent_id": agent["id"]}, headers=admin).json()
 
-    assert draft["name"] == "Pager job"
+    assert (draft["name"], draft["source"]) == ("Pager job", "names")  # no LLM for drafting: the names it spells out
     assert draft["tools"] == [{"connection_id": hook, "tool": "send", "on": False}]
+    assert draft["to_switch_on"] == ["alerts/send"]

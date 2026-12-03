@@ -10,14 +10,25 @@ a ``policy_changed`` event. ``suggest`` drafts one from an agent's instructions 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 
 from invana.api.auth.deps import CurrentPrincipal, PlatformAdminPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep
+from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies.check import CheckOut, check_access
 from invana.backend.policies.models import AttachedAs
+from invana.backend.policies.overview import (
+    Gain,
+    Limit,
+    Overview,
+    SeesNothing,
+    impact,
+    limits,
+    overview,
+    sees_nothing,
+)
 from invana.backend.policies.store import (
     PolicyIn,
     PolicyOut,
@@ -27,8 +38,8 @@ from invana.backend.policies.store import (
     get_policy,
     list_policies,
     save_policy,
-    suggest,
 )
+from invana.backend.policies.suggest import Drafting, Fit, Suggestion, fit, suggest
 
 router = APIRouter(prefix="/api/policies", tags=["policies"])
 
@@ -69,11 +80,39 @@ async def create(
         return await save_policy(session, principal, context, body)
 
 
+def _drafting(request: Request, database: Database) -> Drafting:
+    state = request.app.state
+    return Drafting(database, state.connector_pool, state.secret_box, state.settings.encryption_key)
+
+
 @router.post("/suggest")
-async def suggested(body: SuggestIn, principal: PlatformAdminPrincipal, database: DatabaseDep) -> PolicyIn:
-    """A draft from an agent's instructions: the models, fields and tools they name; nothing is saved."""
+async def suggested(
+    body: SuggestIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> Suggestion:
+    """A draft from the caller's agent's instructions, each row with why; nothing is saved, no tool switched on."""
     async with database.session() as session:
-        return await suggest(session, principal, agent_id=body.agent_id)
+        return await suggest(session, _drafting(request, database), principal, agent_id=body.agent_id)
+
+
+@router.post("/fit")
+async def fits(body: SuggestIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> list[Fit]:
+    """Every policy against the caller's agent's job: fits, short of it, or more than it needs, and why."""
+    async with database.session() as session:
+        return await fit(session, _drafting(request, database), principal, agent_id=body.agent_id)
+
+
+@router.get("/overview")
+async def the_map(principal: CurrentPrincipal, database: DatabaseDep) -> Overview:
+    """The map: the caller's agents and their jobs, every policy and what it reaches, the caps and destinations."""
+    async with database.session() as session:
+        return await overview(session, principal)
+
+
+@router.get("/sees-nothing")
+async def blind(principal: CurrentPrincipal, database: DatabaseDep) -> list[SeesNothing]:
+    """The caller's agents with no job, and their LLM providers and MCP servers with no cap."""
+    async with database.session() as session:
+        return await sees_nothing(session, principal)
 
 
 @router.get("/check")
@@ -95,6 +134,22 @@ async def one(policy_id: uuid.UUID, _: PlatformAdminPrincipal, database: Databas
     """One policy with its four tabs and what it is attached to."""
     async with database.session() as session:
         return await get_policy(session, policy_id)
+
+
+@router.get("/{policy_id}/limits")
+async def what_limits_it(policy_id: uuid.UUID, principal: PlatformAdminPrincipal, database: DatabaseDep) -> list[Limit]:
+    """Per agent this policy is the job of, at each place it sends: the cap there and what it holds back."""
+    async with database.session() as session:
+        return await limits(session, principal, policy_id)
+
+
+@router.post("/{policy_id}/impact")
+async def who_gains(
+    policy_id: uuid.UUID, body: PolicyIn, principal: PlatformAdminPrincipal, database: DatabaseDep
+) -> list[Gain]:
+    """Who would get more, and of what, were the policy's tabs these; nothing is saved."""
+    async with database.session() as session:
+        return await impact(session, principal, policy_id, body)
 
 
 @router.put("/{policy_id}")

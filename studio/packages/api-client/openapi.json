@@ -5523,7 +5523,7 @@
 								"schema": {
 									"type": "array",
 									"items": {
-										"$ref": "#/components/schemas/Suggestion"
+										"$ref": "#/components/schemas/invana__backend__ontology__stitches__Suggestion"
 									},
 									"title": "Response Stitch Suggestions Api Graphs  Graph  Stitches Suggestions Get"
 								}
@@ -11429,7 +11429,7 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Suggested",
-				"description": "A draft from an agent's instructions: the models, fields and tools they name; nothing is saved.",
+				"description": "A draft from the caller's agent's instructions, each row with why; nothing is saved, no tool switched on.",
 				"operationId": "suggested_api_policies_suggest_post",
 				"requestBody": {
 					"content": {
@@ -11447,7 +11447,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PolicyIn"
+									"$ref": "#/components/schemas/invana__backend__policies__suggest__Suggestion"
 								}
 							}
 						}
@@ -11458,6 +11458,109 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/policies/fit": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "Fits",
+				"description": "Every policy against the caller's agent's job: fits, short of it, or more than it needs, and why.",
+				"operationId": "fits_api_policies_fit_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SuggestIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/Fit"
+									},
+									"type": "array",
+									"title": "Response Fits Api Policies Fit Post"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/policies/overview": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "The Map",
+				"description": "The map: the caller's agents and their jobs, every policy and what it reaches, the caps and destinations.",
+				"operationId": "the_map_api_policies_overview_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Overview"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/policies/sees-nothing": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "Blind",
+				"description": "The caller's agents with no job, and their LLM providers and MCP servers with no cap.",
+				"operationId": "blind_api_policies_sees_nothing_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/SeesNothing"
+									},
+									"type": "array",
+									"title": "Response Blind Api Policies Sees Nothing Get"
 								}
 							}
 						}
@@ -11683,6 +11786,118 @@
 				}
 			}
 		},
+		"/api/policies/{policy_id}/limits": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "What Limits It",
+				"description": "Per agent this policy is the job of, at each place it sends: the cap there and what it holds back.",
+				"operationId": "what_limits_it_api_policies__policy_id__limits_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Limit"
+									},
+									"title": "Response What Limits It Api Policies  Policy Id  Limits Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/policies/{policy_id}/impact": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "Who Gains",
+				"description": "Who would get more, and of what, were the policy's tabs these; nothing is saved.",
+				"operationId": "who_gains_api_policies__policy_id__impact_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PolicyIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Gain"
+									},
+									"title": "Response Who Gains Api Policies  Policy Id  Impact Post"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/policies/{policy_id}/attachments": {
 			"post": {
 				"tags": ["policies"],
@@ -11891,11 +12106,40 @@
 				]
 			}
 		},
+		"/api/agents/llms": {
+			"get": {
+				"tags": ["agents"],
+				"summary": "Llms",
+				"description": "Each LLM the caller may pick for a new agent, with its cap: the most that may be sent there.",
+				"operationId": "llms_api_agents_llms_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/LlmChoice"
+									},
+									"type": "array",
+									"title": "Response Llms Api Agents Llms Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/agents/runs": {
 			"get": {
 				"tags": ["agents"],
 				"summary": "Runs",
-				"description": "The caller's runs, newest first, filtered by agent or by whether a step was refused.",
+				"description": "The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source.",
 				"operationId": "runs_api_agents_runs_get",
 				"security": [
 					{
@@ -11921,19 +12165,43 @@
 						}
 					},
 					{
-						"name": "refused",
+						"name": "status",
 						"in": "query",
 						"required": false,
 						"schema": {
 							"anyOf": [
 								{
-									"type": "boolean"
+									"enum": [
+										"running",
+										"answered",
+										"stopped",
+										"failed",
+										"refused"
+									],
+									"type": "string"
 								},
 								{
 									"type": "null"
 								}
 							],
-							"title": "Refused"
+							"title": "Status"
+						}
+					},
+					{
+						"name": "source",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"enum": ["run_it", "conversation"],
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Source"
 						}
 					},
 					{
@@ -12157,6 +12425,57 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/agents/{agent_id}/llms": {
+			"get": {
+				"tags": ["agents"],
+				"summary": "Agent Llm Choices",
+				"description": "Each LLM the agent may run on, its cap, and what the agent would get there under its job.",
+				"operationId": "agent_llm_choices_api_agents__agent_id__llms_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Agent Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/LlmChoice"
+									},
+									"title": "Response Agent Llm Choices Api Agents  Agent Id  Llms Get"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -13225,6 +13544,14 @@
 						"type": "integer",
 						"title": "Runs"
 					},
+					"to_cloud": {
+						"type": "integer",
+						"title": "To Cloud"
+					},
+					"wrote": {
+						"type": "integer",
+						"title": "Wrote"
+					},
 					"steps": {
 						"type": "integer",
 						"title": "Steps"
@@ -13235,9 +13562,17 @@
 					}
 				},
 				"type": "object",
-				"required": ["agent_id", "agent", "runs", "steps", "refused"],
+				"required": [
+					"agent_id",
+					"agent",
+					"runs",
+					"to_cloud",
+					"wrote",
+					"steps",
+					"refused"
+				],
 				"title": "AgentCount",
-				"description": "One agent's runs, steps and refusals in the window."
+				"description": "One agent's runs, how many sent to Cloud, its writes and refusals in the window."
 			},
 			"AgentIn": {
 				"properties": {
@@ -13303,7 +13638,7 @@
 						"anyOf": [
 							{
 								"type": "integer",
-								"maximum": 100.0,
+								"maximum": 40.0,
 								"minimum": 1.0
 							},
 							{
@@ -13316,8 +13651,8 @@
 						"anyOf": [
 							{
 								"type": "integer",
-								"maximum": 200000.0,
-								"minimum": 64.0
+								"maximum": 32000.0,
+								"minimum": 256.0
 							},
 							{
 								"type": "null"
@@ -13329,6 +13664,7 @@
 						"anyOf": [
 							{
 								"type": "integer",
+								"maximum": 10000000.0,
 								"minimum": 1000.0
 							},
 							{
@@ -13407,7 +13743,7 @@
 						"anyOf": [
 							{
 								"type": "integer",
-								"maximum": 100.0,
+								"maximum": 40.0,
 								"minimum": 1.0
 							},
 							{
@@ -13420,8 +13756,8 @@
 						"anyOf": [
 							{
 								"type": "integer",
-								"maximum": 200000.0,
-								"minimum": 64.0
+								"maximum": 32000.0,
+								"minimum": 256.0
 							},
 							{
 								"type": "null"
@@ -13433,6 +13769,7 @@
 						"anyOf": [
 							{
 								"type": "integer",
+								"maximum": 10000000.0,
 								"minimum": 1000.0
 							},
 							{
@@ -16081,6 +16418,36 @@
 						"format": "date-time",
 						"title": "Created At"
 					},
+					"job": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Job"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap"
+					},
+					"carried": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Carried",
+						"default": []
+					},
 					"refusal_detail": {
 						"anyOf": [
 							{
@@ -16248,6 +16615,36 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"job": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Job"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap"
+					},
+					"carried": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Carried",
+						"default": []
 					}
 				},
 				"type": "object",
@@ -16516,29 +16913,19 @@
 						"type": "string",
 						"title": "Target"
 					},
-					"destination": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Destination"
-					},
-					"level": {
-						"$ref": "#/components/schemas/Level"
-					},
-					"steps": {
+					"private": {
 						"type": "integer",
-						"title": "Steps"
+						"title": "Private"
+					},
+					"cloud": {
+						"type": "integer",
+						"title": "Cloud"
 					}
 				},
 				"type": "object",
-				"required": ["target", "destination", "level", "steps"],
+				"required": ["target", "private", "cloud"],
 				"title": "FieldCount",
-				"description": "How often one field was sent to one destination, at one level."
+				"description": "How often one field was carried, to Private and to Cloud destinations."
 			},
 			"FieldIn": {
 				"properties": {
@@ -16748,6 +17135,61 @@
 				"title": "Finding",
 				"description": "One mismatch between a model's active version and the database."
 			},
+			"Fit": {
+				"properties": {
+					"policy_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Policy Id"
+					},
+					"policy": {
+						"type": "string",
+						"title": "Policy"
+					},
+					"verdict": {
+						"type": "string",
+						"enum": ["fits", "short", "more", "short_and_more"],
+						"title": "Verdict"
+					},
+					"short": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Short"
+					},
+					"more": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "More"
+					},
+					"more_count": {
+						"type": "integer",
+						"title": "More Count"
+					},
+					"refused": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Refused"
+					}
+				},
+				"type": "object",
+				"required": [
+					"policy_id",
+					"policy",
+					"verdict",
+					"short",
+					"more",
+					"more_count",
+					"refused"
+				],
+				"title": "Fit",
+				"description": "How one policy fits the agent's job: what it lacks, what it gives beyond it, and the steps it would refuse."
+			},
 			"Focus": {
 				"properties": {
 					"rows": {
@@ -16824,6 +17266,71 @@
 				"required": ["model", "reasons"],
 				"title": "FromDataOut",
 				"description": "The model drafted from the data, and why each choice was made."
+			},
+			"Gain": {
+				"properties": {
+					"agent_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Agent Id"
+					},
+					"agent": {
+						"type": "string",
+						"title": "Agent"
+					},
+					"destination_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Destination Id"
+					},
+					"destination": {
+						"type": "string",
+						"title": "Destination"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"fields": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
+					"more_fields": {
+						"type": "integer",
+						"title": "More Fields"
+					},
+					"paths": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Paths"
+					},
+					"tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tools"
+					}
+				},
+				"type": "object",
+				"required": [
+					"agent_id",
+					"agent",
+					"destination_id",
+					"destination",
+					"private",
+					"fields",
+					"more_fields",
+					"paths",
+					"tools"
+				],
+				"title": "Gain",
+				"description": "What one agent would get more of at one destination, were the policy changed."
 			},
 			"GenerateIn": {
 				"properties": {
@@ -17394,6 +17901,40 @@
 				"required": ["version"],
 				"title": "Health",
 				"description": "The process is up."
+			},
+			"Held": {
+				"properties": {
+					"fields": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
+					"more_fields": {
+						"type": "integer",
+						"title": "More Fields"
+					},
+					"paths": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Paths"
+					},
+					"values": {
+						"type": "integer",
+						"title": "Values"
+					},
+					"gets_all": {
+						"type": "boolean",
+						"title": "Gets All"
+					}
+				},
+				"type": "object",
+				"required": ["fields", "more_fields", "paths", "values", "gets_all"],
+				"title": "Held",
+				"description": "What a destination's cap holds back from what an agent's job gives: fields lowered, paths closed."
 			},
 			"HiddenOut": {
 				"properties": {
@@ -17990,12 +18531,6 @@
 				"title": "JobOut",
 				"description": "The policy attached to an agent as its job."
 			},
-			"Kind": {
-				"type": "string",
-				"enum": ["read", "create", "update", "delete"],
-				"title": "Kind",
-				"description": "The verb a tool is: what calling it does to the source."
-			},
 			"LabelInfo": {
 				"properties": {
 					"name": {
@@ -18073,6 +18608,58 @@
 				"title": "Level",
 				"description": "How much of one field a reader gets, lowest first."
 			},
+			"Limit": {
+				"properties": {
+					"agent_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Agent Id"
+					},
+					"agent": {
+						"type": "string",
+						"title": "Agent"
+					},
+					"destination_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Destination Id"
+					},
+					"destination": {
+						"type": "string",
+						"title": "Destination"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap"
+					},
+					"held": {
+						"$ref": "#/components/schemas/Held"
+					}
+				},
+				"type": "object",
+				"required": [
+					"agent_id",
+					"agent",
+					"destination_id",
+					"destination",
+					"private",
+					"cap",
+					"held"
+				],
+				"title": "Limit",
+				"description": "One agent the policy is the job of, at one destination: the cap there and what it holds back."
+			},
 			"LitRead": {
 				"properties": {
 					"panel": {
@@ -18117,6 +18704,87 @@
 				"required": ["llms"],
 				"title": "LlmAccessIn",
 				"description": "LLMs to switch on or off; null forgets one."
+			},
+			"LlmChoice": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"connection": {
+						"type": "string",
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"tools": {
+						"type": "boolean",
+						"title": "Tools"
+					},
+					"default": {
+						"type": "boolean",
+						"title": "Default"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap"
+					},
+					"gets": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["all", "some", "no_values", "nothing"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Gets"
+					},
+					"held": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Held"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"connection_id",
+					"connection",
+					"llm",
+					"title",
+					"tools",
+					"default",
+					"private",
+					"cap",
+					"gets",
+					"held"
+				],
+				"title": "LlmChoice",
+				"description": "An LLM the agent may run on, its cap, and what the agent would get there."
 			},
 			"LlmOut": {
 				"properties": {
@@ -18727,6 +19395,227 @@
 				],
 				"title": "LoadsSummary",
 				"description": "The Loads tiles: what loads did since a moment."
+			},
+			"MapAgent": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"builtin": {
+						"type": "boolean",
+						"title": "Builtin"
+					},
+					"job_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Job Id"
+					},
+					"sends_to": {
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"type": "array",
+						"title": "Sends To"
+					},
+					"status": {
+						"type": "string",
+						"enum": ["ok", "sees_nothing", "blocked"],
+						"title": "Status"
+					},
+					"refused_runs": {
+						"type": "integer",
+						"title": "Refused Runs"
+					},
+					"writes": {
+						"type": "boolean",
+						"title": "Writes"
+					},
+					"to_cloud": {
+						"type": "boolean",
+						"title": "To Cloud"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"builtin",
+					"job_id",
+					"sends_to",
+					"status",
+					"refused_runs",
+					"writes",
+					"to_cloud"
+				],
+				"title": "MapAgent",
+				"description": "An agent on the map: its job, where it sends, and whether it can do its job."
+			},
+			"MapDestination": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/invana__backend__policies__overview__Kind"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"cap_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap Id"
+					}
+				},
+				"type": "object",
+				"required": ["id", "name", "kind", "private", "cap_id"],
+				"title": "MapDestination",
+				"description": "An LLM provider or MCP server, its cap and whether it is Private."
+			},
+			"MapModel": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "model", "level"],
+				"title": "MapModel",
+				"description": "A model a policy reaches, and the level of its fields not listed."
+			},
+			"MapPath": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					},
+					"access": {
+						"$ref": "#/components/schemas/FileAccess"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "path", "access"],
+				"title": "MapPath",
+				"description": "A path a policy reaches."
+			},
+			"MapPolicy": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"used_as": {
+						"items": {
+							"$ref": "#/components/schemas/AttachedAs"
+						},
+						"type": "array",
+						"title": "Used As"
+					},
+					"builtin": {
+						"type": "boolean",
+						"title": "Builtin"
+					},
+					"models": {
+						"items": {
+							"$ref": "#/components/schemas/MapModel"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"paths": {
+						"items": {
+							"$ref": "#/components/schemas/MapPath"
+						},
+						"type": "array",
+						"title": "Paths"
+					},
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/MapTool"
+						},
+						"type": "array",
+						"title": "Tools"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"used_as",
+					"builtin",
+					"models",
+					"paths",
+					"tools"
+				],
+				"title": "MapPolicy",
+				"description": "A policy on the map and what it reaches."
+			},
+			"MapTool": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"tool": {
+						"type": "string",
+						"title": "Tool"
+					},
+					"on": {
+						"type": "boolean",
+						"title": "On"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "tool", "on"],
+				"title": "MapTool",
+				"description": "A tool a policy switches."
 			},
 			"Mapping": {
 				"properties": {
@@ -19946,6 +20835,35 @@
 				"enum": ["allowed", "denied"],
 				"title": "Outcome",
 				"description": "Whether the action was allowed."
+			},
+			"Overview": {
+				"properties": {
+					"agents": {
+						"items": {
+							"$ref": "#/components/schemas/MapAgent"
+						},
+						"type": "array",
+						"title": "Agents"
+					},
+					"policies": {
+						"items": {
+							"$ref": "#/components/schemas/MapPolicy"
+						},
+						"type": "array",
+						"title": "Policies"
+					},
+					"destinations": {
+						"items": {
+							"$ref": "#/components/schemas/MapDestination"
+						},
+						"type": "array",
+						"title": "Destinations"
+					}
+				},
+				"type": "object",
+				"required": ["agents", "policies", "destinations"],
+				"title": "Overview",
+				"description": "The map: agents \u2192 their jobs \u2192 what those reach; caps \u2192 the destinations they hold."
 			},
 			"Panel": {
 				"properties": {
@@ -21705,22 +22623,6 @@
 				"title": "Reason",
 				"description": "Why the data drafted one choice."
 			},
-			"ReasonCount": {
-				"properties": {
-					"refusal": {
-						"type": "string",
-						"title": "Refusal"
-					},
-					"steps": {
-						"type": "integer",
-						"title": "Steps"
-					}
-				},
-				"type": "object",
-				"required": ["refusal", "steps"],
-				"title": "ReasonCount",
-				"description": "Refused steps for one reason."
-			},
 			"Record": {
 				"properties": {
 					"key": {
@@ -22051,6 +22953,86 @@
 				"title": "RefusalsPage",
 				"description": "A page of a load's refusals, in row order."
 			},
+			"RefusedCount": {
+				"properties": {
+					"refusal": {
+						"type": "string",
+						"title": "Refusal"
+					},
+					"side": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Side"
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					},
+					"destination": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination"
+					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
+					},
+					"agent": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent"
+					},
+					"steps": {
+						"type": "integer",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": [
+					"refusal",
+					"side",
+					"target",
+					"destination",
+					"agent_id",
+					"agent",
+					"steps"
+				],
+				"title": "RefusedCount",
+				"description": "Refused steps for one reason, on one target, by one agent, at one destination."
+			},
 			"RenameIn": {
 				"properties": {
 					"title": {
@@ -22264,6 +23246,22 @@
 						"type": "string",
 						"title": "Graph"
 					},
+					"source": {
+						"type": "string",
+						"enum": ["run_it", "conversation"],
+						"title": "Source"
+					},
+					"destination": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination"
+					},
 					"llm": {
 						"type": "string",
 						"title": "Llm"
@@ -22311,6 +23309,8 @@
 					"agent_id",
 					"agent",
 					"graph",
+					"source",
+					"destination",
 					"llm",
 					"title",
 					"state",
@@ -22335,12 +23335,15 @@
 					"total": {
 						"type": "integer",
 						"title": "Total"
+					},
+					"totals": {
+						"$ref": "#/components/schemas/RunTotals"
 					}
 				},
 				"type": "object",
-				"required": ["runs", "total"],
+				"required": ["runs", "total", "totals"],
 				"title": "RunPage",
-				"description": "One page of runs, newest first, and how many match."
+				"description": "One page of runs, newest first, how many match, and the totals."
 			},
 			"RunReport": {
 				"properties": {
@@ -22410,6 +23413,55 @@
 				"enum": ["ok", "refused", "failed"],
 				"title": "RunStatus",
 				"description": "How a run ended."
+			},
+			"RunTotals": {
+				"properties": {
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"refused": {
+						"type": "integer",
+						"title": "Refused"
+					},
+					"running": {
+						"type": "integer",
+						"title": "Running"
+					}
+				},
+				"type": "object",
+				"required": ["runs", "refused", "running"],
+				"title": "RunTotals",
+				"description": "The runs matching the filters but the status: how many, refused at a step, and running."
+			},
+			"RunTurn": {
+				"properties": {
+					"n": {
+						"type": "integer",
+						"title": "N"
+					},
+					"question": {
+						"type": "string",
+						"title": "Question"
+					},
+					"state": {
+						"type": "string",
+						"title": "State"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": ["n", "question", "state", "took_ms", "created_at"],
+				"title": "RunTurn",
+				"description": "One question of a run and where it ended."
 			},
 			"RunVersion": {
 				"properties": {
@@ -22687,6 +23739,39 @@
 				],
 				"title": "Section",
 				"description": "One Studio page of an area."
+			},
+			"SeesNothing": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["agent", "llm", "mcp"],
+						"title": "Kind"
+					},
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"private": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Private"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "id", "name"],
+				"title": "SeesNothing",
+				"description": "One agent with no job, or one LLM provider or MCP server with no cap."
 			},
 			"SentField": {
 				"properties": {
@@ -24303,60 +25388,6 @@
 				"title": "SuggestIn",
 				"description": "The agent whose instructions the draft is made from."
 			},
-			"Suggestion": {
-				"properties": {
-					"from_model": {
-						"type": "string",
-						"title": "From Model"
-					},
-					"from_type": {
-						"type": "string",
-						"title": "From Type"
-					},
-					"from_property": {
-						"type": "string",
-						"title": "From Property"
-					},
-					"to_model": {
-						"type": "string",
-						"title": "To Model"
-					},
-					"to_type": {
-						"type": "string",
-						"title": "To Type"
-					},
-					"to_property": {
-						"type": "string",
-						"title": "To Property"
-					},
-					"matched": {
-						"type": "integer",
-						"title": "Matched"
-					},
-					"from_sampled": {
-						"type": "integer",
-						"title": "From Sampled"
-					},
-					"to_sampled": {
-						"type": "integer",
-						"title": "To Sampled"
-					}
-				},
-				"type": "object",
-				"required": [
-					"from_model",
-					"from_type",
-					"from_property",
-					"to_model",
-					"to_type",
-					"to_property",
-					"matched",
-					"from_sampled",
-					"to_sampled"
-				],
-				"title": "Suggestion",
-				"description": "An anchor the data suggests: two key properties whose sampled values overlap."
-			},
 			"Summary": {
 				"properties": {
 					"since": {
@@ -24381,10 +25412,17 @@
 					},
 					"refused": {
 						"items": {
-							"$ref": "#/components/schemas/ReasonCount"
+							"$ref": "#/components/schemas/RefusedCount"
 						},
 						"type": "array",
 						"title": "Refused"
+					},
+					"writes": {
+						"items": {
+							"$ref": "#/components/schemas/WriteCount"
+						},
+						"type": "array",
+						"title": "Writes"
 					},
 					"fields": {
 						"items": {
@@ -24408,6 +25446,7 @@
 					"totals",
 					"by_hour",
 					"refused",
+					"writes",
 					"fields",
 					"agents"
 				],
@@ -24969,7 +26008,7 @@
 						"title": "Description"
 					},
 					"kind": {
-						"$ref": "#/components/schemas/Kind"
+						"$ref": "#/components/schemas/invana__backend__connectors__tools__Kind"
 					},
 					"destructive": {
 						"type": "boolean",
@@ -26718,6 +27757,56 @@
 				"title": "WorldsOut",
 				"description": "The Graph's stored Worlds, by name; the default World is not listed."
 			},
+			"WriteCount": {
+				"properties": {
+					"destination": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
+					},
+					"agent": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent"
+					},
+					"steps": {
+						"type": "integer",
+						"title": "Steps"
+					}
+				},
+				"type": "object",
+				"required": ["destination", "path", "agent_id", "agent", "steps"],
+				"title": "WriteCount",
+				"description": "Files one agent wrote in one place."
+			},
 			"invana__backend__access__record__tool_calls__WorldRef": {
 				"properties": {
 					"id": {
@@ -26769,6 +27858,22 @@
 						"type": "string",
 						"title": "Graph"
 					},
+					"source": {
+						"type": "string",
+						"enum": ["run_it", "conversation"],
+						"title": "Source"
+					},
+					"destination": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination"
+					},
 					"llm": {
 						"type": "string",
 						"title": "Llm"
@@ -26809,6 +27914,13 @@
 						"format": "date-time",
 						"title": "Created At"
 					},
+					"turns": {
+						"items": {
+							"$ref": "#/components/schemas/RunTurn"
+						},
+						"type": "array",
+						"title": "Turns"
+					},
 					"run_steps": {
 						"items": {
 							"$ref": "#/components/schemas/invana__backend__ai__agents__StepOut"
@@ -26823,6 +27935,8 @@
 					"agent_id",
 					"agent",
 					"graph",
+					"source",
+					"destination",
 					"llm",
 					"title",
 					"state",
@@ -26831,10 +27945,11 @@
 					"tokens_in",
 					"tokens_out",
 					"created_at",
+					"turns",
 					"run_steps"
 				],
 				"title": "RunDetail",
-				"description": "A run with its steps, oldest first."
+				"description": "A run with its questions and its steps, oldest first."
 			},
 			"invana__backend__ai__agents__StepOut": {
 				"properties": {
@@ -27201,6 +28316,12 @@
 				"title": "Step",
 				"description": "One step of a story."
 			},
+			"invana__backend__connectors__tools__Kind": {
+				"type": "string",
+				"enum": ["read", "create", "update", "delete"],
+				"title": "Kind",
+				"description": "The verb a tool is: what calling it does to the source."
+			},
 			"invana__backend__connectors__usage__Refusal": {
 				"properties": {
 					"at": {
@@ -27425,11 +28546,147 @@
 				"title": "RunDetail",
 				"description": "One run with the versions it read and the World's scope it ran under; null scope for a run outside a World\nor one recorded before scopes were kept."
 			},
+			"invana__backend__ontology__stitches__Suggestion": {
+				"properties": {
+					"from_model": {
+						"type": "string",
+						"title": "From Model"
+					},
+					"from_type": {
+						"type": "string",
+						"title": "From Type"
+					},
+					"from_property": {
+						"type": "string",
+						"title": "From Property"
+					},
+					"to_model": {
+						"type": "string",
+						"title": "To Model"
+					},
+					"to_type": {
+						"type": "string",
+						"title": "To Type"
+					},
+					"to_property": {
+						"type": "string",
+						"title": "To Property"
+					},
+					"matched": {
+						"type": "integer",
+						"title": "Matched"
+					},
+					"from_sampled": {
+						"type": "integer",
+						"title": "From Sampled"
+					},
+					"to_sampled": {
+						"type": "integer",
+						"title": "To Sampled"
+					}
+				},
+				"type": "object",
+				"required": [
+					"from_model",
+					"from_type",
+					"from_property",
+					"to_model",
+					"to_type",
+					"to_property",
+					"matched",
+					"from_sampled",
+					"to_sampled"
+				],
+				"title": "Suggestion",
+				"description": "An anchor the data suggests: two key properties whose sampled values overlap."
+			},
 			"invana__backend__policies__models__StepState": {
 				"type": "string",
 				"enum": ["open", "sent", "refused", "failed"],
 				"title": "StepState",
 				"description": "Where a step is."
+			},
+			"invana__backend__policies__overview__Kind": {
+				"type": "string",
+				"enum": ["llm", "mcp"]
+			},
+			"invana__backend__policies__suggest__Suggestion": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 80,
+						"minLength": 1,
+						"title": "Name"
+					},
+					"note": {
+						"type": "string",
+						"title": "Note",
+						"default": ""
+					},
+					"models": {
+						"items": {
+							"$ref": "#/components/schemas/ModelLevel"
+						},
+						"type": "array",
+						"title": "Models",
+						"default": []
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldLevel"
+						},
+						"type": "array",
+						"title": "Fields",
+						"default": []
+					},
+					"records": {
+						"items": {
+							"$ref": "#/components/schemas/WhichRecords"
+						},
+						"type": "array",
+						"title": "Records",
+						"default": []
+					},
+					"paths": {
+						"items": {
+							"$ref": "#/components/schemas/PathAccess"
+						},
+						"type": "array",
+						"title": "Paths",
+						"default": []
+					},
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/ToolSwitch"
+						},
+						"type": "array",
+						"title": "Tools",
+						"default": []
+					},
+					"why": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object",
+						"title": "Why"
+					},
+					"source": {
+						"type": "string",
+						"enum": ["llm", "names"],
+						"title": "Source"
+					},
+					"to_switch_on": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "To Switch On"
+					}
+				},
+				"type": "object",
+				"required": ["name", "source"],
+				"title": "Suggestion",
+				"description": "A draft policy, why each row is in it, how it was made, and the tools the person must switch on."
 			}
 		},
 		"securitySchemes": {

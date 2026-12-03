@@ -350,6 +350,7 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
                     side="job",
                     target=f"{model.name}.{found.name}.{hidden[0]}",
                 ),
+                json.dumps({"model": model.name, "type": found.name, "where": where, "q": q}, ensure_ascii=False),
             )
         step = await _query_step(run, model.name, found.name, list(where or {}))
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)

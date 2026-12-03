@@ -62,7 +62,7 @@ async def _setup(settings: Settings, username: str) -> tuple[Database, User, Con
     return database, user, provider, graph, talk
 
 
-def test_a_try_is_a_sent_llm_step_with_its_text_kept_encrypted_and_a_new_provider_is_capped(
+def test_a_try_is_a_sent_llm_step_with_its_text_kept_encrypted_and_a_new_provider_sees_nothing(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
     owner = _bearer(client, add_user("grace"))
@@ -91,7 +91,7 @@ def test_a_try_is_a_sent_llm_step_with_its_text_kept_encrypted_and_a_new_provide
     assert (step.kind, step.state, step.agent_id, step.private) == (StepKind.LLM, StepState.SENT, None, True)
     assert step.tokens_out > 0
     assert "Say hi." in sent
-    assert cap is AttachedAs.CAP
+    assert cap is None  # no cap until the person gives it one
 
 
 def test_an_agent_without_a_job_or_a_destination_without_a_cap_is_refused_and_the_refusal_is_a_step(

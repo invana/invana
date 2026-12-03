@@ -6,7 +6,7 @@ as an assistant turn's stream, and is refused ``agent.no_job`` while the agent h
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import StreamingResponse
@@ -20,6 +20,7 @@ from invana.backend.ai.agents import (
     AgentOut,
     RunDetail,
     RunPage,
+    RunStatus,
     delete_agent,
     get_agent,
     get_run,
@@ -30,6 +31,7 @@ from invana.backend.ai.agents import (
 )
 from invana.backend.ai.runtime import Context, begin, run
 from invana.backend.graphs.graphs import get_graph
+from invana.backend.policies.overview import LlmChoice, agent_llms
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -57,18 +59,28 @@ async def create(body: AgentIn, request: Request, principal: CurrentPrincipal, d
         return await save_agent(session, request.app.state.connector_pool, principal, body)
 
 
+@router.get("/llms")
+async def llms(request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> list[LlmChoice]:
+    """Each LLM the caller may pick for a new agent, with its cap: the most that may be sent there."""
+    async with database.session() as session:
+        return await agent_llms(session, request.app.state.connector_pool, principal)
+
+
 @router.get("/runs")
 async def runs(
     principal: CurrentPrincipal,
     database: DatabaseDep,
     agent: uuid.UUID | None = None,
-    refused: bool | None = None,
+    status: RunStatus | None = None,
+    source: Literal["run_it", "conversation"] | None = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> RunPage:
-    """The caller's runs, newest first, filtered by agent or by whether a step was refused."""
+    """The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source."""
     async with database.session() as session:
-        return await list_runs(session, principal, agent_id=agent, refused=refused, offset=offset, limit=limit)
+        return await list_runs(
+            session, principal, agent_id=agent, status=status, source=source, offset=offset, limit=limit
+        )
 
 
 @router.get("/runs/{run_id}")
@@ -83,6 +95,15 @@ async def one(agent_id: uuid.UUID, principal: CurrentPrincipal, database: Databa
     """One of the caller's agents."""
     async with database.session() as session:
         return await get_agent(session, principal, agent_id)
+
+
+@router.get("/{agent_id}/llms")
+async def agent_llm_choices(
+    agent_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[LlmChoice]:
+    """Each LLM the agent may run on, its cap, and what the agent would get there under its job."""
+    async with database.session() as session:
+        return await agent_llms(session, request.app.state.connector_pool, principal, agent_id)
 
 
 @router.put("/{agent_id}")

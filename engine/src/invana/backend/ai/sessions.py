@@ -79,6 +79,7 @@ class Session(HasId, HasTimestamps, Base):
     agent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("agents.id", ondelete="SET NULL"), index=True
     )  # the agent it is a run of; null once the agent is deleted
+    run_it: Mapped[bool] = mapped_column(default=False, server_default="false")  # started by Run it, not a conversation
 
 
 class Turn(HasId, HasCreatedAt, Base):

@@ -57,6 +57,7 @@ def upgrade() -> None:
         sa.Column("graph_id", sa.Uuid(), nullable=True),
         sa.Column("agent_id", sa.Uuid(), nullable=True),
         sa.Column("connection_id", sa.Uuid(), nullable=True),
+        sa.Column("private", sa.Boolean(), nullable=True),
         sa.Column("target", sa.Text(), nullable=False),
         sa.Column(
             "level", sa.Enum("hidden", "metadata_only", "masked", "readable", name="policy_level"), nullable=False
@@ -68,6 +69,7 @@ def upgrade() -> None:
             "graph_id",
             "agent_id",
             "connection_id",
+            "private",
             "target",
             "level",
             name="uq_step_fields_daily_key",
@@ -378,6 +380,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_step_texts_session_id"), "step_texts", ["session_id"])
     op.add_column("assistant_sessions", sa.Column("agent_id", sa.Uuid(), nullable=True))
+    op.add_column("assistant_sessions", sa.Column("run_it", sa.Boolean(), server_default="false", nullable=False))
     op.create_index(op.f("ix_assistant_sessions_agent_id"), "assistant_sessions", ["agent_id"], unique=False)
     op.create_foreign_key(
         op.f("fk_assistant_sessions_agent_id_agents"),
@@ -402,6 +405,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_constraint(op.f("fk_assistant_sessions_agent_id_agents"), "assistant_sessions", type_="foreignkey")
     op.drop_index(op.f("ix_assistant_sessions_agent_id"), table_name="assistant_sessions")
+    op.drop_column("assistant_sessions", "run_it")
     op.drop_column("assistant_sessions", "agent_id")
     op.drop_index(op.f("ix_step_texts_session_id"), table_name="step_texts")
     op.drop_table("step_texts")

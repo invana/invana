@@ -11,7 +11,7 @@ A run is an ``assistant_sessions`` row with ``agent_id``; its steps are the gate
 
 import uuid
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import ForeignKey, Index, UniqueConstraint, func, select, text
@@ -113,9 +113,9 @@ class AgentIn(BaseModel):
     llm: str | None = None
     fallback_connection_id: uuid.UUID | None = None
     fallback_llm: str | None = None
-    max_steps: int | None = Field(default=None, ge=1, le=100)
-    max_tokens: int | None = Field(default=None, ge=64, le=200_000)
-    max_run_tokens: int | None = Field(default=None, ge=1_000)
+    max_steps: int | None = Field(default=None, ge=1, le=40)  # tool calls in one run
+    max_tokens: int | None = Field(default=None, ge=256, le=32_000)  # answer length
+    max_run_tokens: int | None = Field(default=None, ge=1_000, le=10_000_000)  # tokens in one run
 
 
 class JobOut(BaseModel):
@@ -215,11 +215,9 @@ async def save_agent(
     data: AgentIn,
     agent_id: uuid.UUID | None = None,
 ) -> AgentOut:
-    """Make an agent, or save one; it sees nothing until a job is attached. The Assistant keeps its name."""
+    """Make an agent, or save one; it sees nothing until a job is attached."""
     await _check_llm(session, pool, principal, data)
     agent = await _own(session, principal, agent_id) if agent_id else Agent(user_id=principal.user_id)
-    if agent.builtin and data.name != agent.name:
-        raise ValidationFailed("The Assistant keeps its name.")
     for key, value in data.model_dump().items():
         setattr(agent, key, value)
     session.add(agent)
@@ -256,7 +254,13 @@ async def start_run(
         raise AgentNoJob(f"{agent.name} has no job, so it sees nothing; attach a policy in Access first.")
     connection, llm = await assistant_llm(session, pool, principal, agent.connection_id, agent.llm, record)
     row = Session(
-        user_id=principal.user_id, graph_id=graph.id, connection_id=connection.id, llm=llm, title="", agent_id=agent.id
+        user_id=principal.user_id,
+        graph_id=graph.id,
+        connection_id=connection.id,
+        llm=llm,
+        title="",
+        agent_id=agent.id,
+        run_it=True,
     )
     session.add(row)
     await session.flush()
@@ -270,6 +274,8 @@ class RunOut(BaseModel):
     agent_id: uuid.UUID | None
     agent: str  # "agent deleted" once it is gone
     graph: str
+    source: Literal["run_it", "conversation"]  # started by Run it, or a question in a conversation
+    destination: str | None  # the LLM provider it sent to; null once it is deleted
     llm: str
     title: str
     state: str | None  # the last turn's: running · answered · stopped · failed
@@ -299,17 +305,40 @@ class StepOut(BaseModel):
     created_at: datetime
 
 
-class RunDetail(RunOut):
-    """A run with its steps, oldest first."""
+class RunTurn(BaseModel):
+    """One question of a run and where it ended."""
 
+    n: int
+    question: str
+    state: str
+    took_ms: float
+    created_at: datetime
+
+
+class RunDetail(RunOut):
+    """A run with its questions and its steps, oldest first."""
+
+    turns: list[RunTurn]
     run_steps: list[StepOut]
 
 
+class RunTotals(BaseModel):
+    """The runs matching the filters but the status: how many, refused at a step, and running."""
+
+    runs: int
+    refused: int
+    running: int
+
+
 class RunPage(BaseModel):
-    """One page of runs, newest first, and how many match."""
+    """One page of runs, newest first, how many match, and the totals."""
 
     runs: list[RunOut]
     total: int
+    totals: RunTotals
+
+
+RunStatus = Literal["running", "answered", "stopped", "failed", "refused"]
 
 
 async def list_runs(
@@ -317,13 +346,15 @@ async def list_runs(
     principal: Principal,
     *,
     agent_id: uuid.UUID | None = None,
-    refused: bool | None = None,
+    status: RunStatus | None = None,
+    source: Literal["run_it", "conversation"] | None = None,
     run_id: uuid.UUID | None = None,
     offset: int = 0,
     limit: int = 25,
 ) -> RunPage:
-    """The person's runs, newest first: every agent's, or one's; ``refused`` keeps those with or without a refusal."""
-    from invana.backend.ai.sessions import Session, Turn  # noqa: PLC0415 — sessions reads agents
+    """The person's runs, newest first: every agent's or one's, by status (``refused``: a step was refused) and by
+    source."""
+    from invana.backend.ai.sessions import Session, Turn, TurnState  # noqa: PLC0415 — sessions reads agents
 
     steps = (
         select(
@@ -333,6 +364,7 @@ async def list_runs(
             func.sum(RunStep.tokens_in).label("tokens_in"),
             func.sum(RunStep.tokens_out).label("tokens_out"),
         )
+        .where(RunStep.user_id == principal.user_id)
         .group_by(RunStep.session_id)
         .subquery()
     )
@@ -344,14 +376,16 @@ async def list_runs(
             Session,
             Graph.name,
             Agent.name,
-            last_state,
+            last_state.label("state"),
             func.coalesce(steps.c.steps, 0),
-            func.coalesce(steps.c.refused, 0),
+            func.coalesce(steps.c.refused, 0).label("refused_steps"),
             func.coalesce(steps.c.tokens_in, 0),
             func.coalesce(steps.c.tokens_out, 0),
+            Connection.name,
         )
         .join(Graph, Graph.id == Session.graph_id)
         .outerjoin(Agent, Agent.id == Session.agent_id)
+        .outerjoin(Connection, Connection.id == Session.connection_id)
         .outerjoin(steps, steps.c.session_id == Session.id)
         .where(Session.user_id == principal.user_id)
     )
@@ -359,22 +393,50 @@ async def list_runs(
         query = query.where(Session.agent_id == agent_id)
     if run_id is not None:
         query = query.where(Session.id == run_id)
-    if refused is not None:
-        has = func.coalesce(steps.c.refused, 0) > 0
-        query = query.where(has if refused else ~has)
+    if source is not None:
+        query = query.where(Session.run_it.is_(source == "run_it"))
+    has_refused = func.coalesce(steps.c.refused, 0) > 0
+    all_ = query.subquery()
+    counted = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(all_.c.refused_steps > 0),
+                func.count().filter(all_.c.state == TurnState.RUNNING),
+            ).select_from(all_)
+        )
+    ).one()
+    if status == "refused":
+        query = query.where(has_refused)
+    elif status is not None:
+        query = query.where(last_state == TurnState(status))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = await session.execute(query.order_by(Session.created_at.desc()).offset(offset).limit(limit))
-    return RunPage(runs=[_run(*r) for r in rows], total=total or 0)
+    return RunPage(
+        runs=[_run(*r) for r in rows],
+        total=total or 0,
+        totals=RunTotals(runs=counted[0], refused=counted[1], running=counted[2]),
+    )
 
 
 def _run(
-    s: Any, graph: str, agent: str | None, state: Any, steps: int, refused: int, tokens_in: int, tokens_out: int
+    s: Any,
+    graph: str,
+    agent: str | None,
+    state: Any,
+    steps: int,
+    refused: int,
+    tokens_in: int,
+    tokens_out: int,
+    destination: str | None,
 ) -> RunOut:
     return RunOut(
         id=s.id,
         agent_id=s.agent_id,
         agent=agent or "agent deleted",
         graph=graph,
+        source="run_it" if s.run_it else "conversation",
+        destination=destination,
         llm=s.llm,
         title=s.title,
         state=state.value if state is not None else None,
@@ -408,8 +470,15 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
         .where(RunStep.session_id == run_id)
         .order_by(RunStep.id)
     )
+    from invana.backend.ai.sessions import Turn  # noqa: PLC0415 — sessions reads agents
+
+    turns = await session.scalars(select(Turn).where(Turn.session_id == run_id).order_by(Turn.n))
     return RunDetail(
         **summary.model_dump(),
+        turns=[
+            RunTurn(n=t.n, question=t.question, state=t.state.value, took_ms=t.took_ms, created_at=t.created_at)
+            for t in turns
+        ],
         run_steps=[
             StepOut(
                 id=s.id,
