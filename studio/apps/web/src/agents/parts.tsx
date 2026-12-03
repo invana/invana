@@ -1,0 +1,182 @@
+/**
+ * The pieces every Agents page shares, each a composition of kit parts.
+ *
+ * | Piece | Shows |
+ * |---|---|
+ * | `JobChip` | the agent's job (a policy), or **Sees nothing** when it has none |
+ * | `llmLabel` | `provider · LLM`, or the person's default when the agent names none |
+ * | `LlmTable` | the LLMs to pick from: Private or Cloud, the cap, and with an agent what it would get there |
+ * | `gets` | what an LLM's cap lets an agent get, in words |
+ */
+
+import { RadioGroup, RadioGroupItem } from "@invana/forms";
+import {
+	Badge,
+	ResourceChip,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { EyeOff, Shield } from "lucide-react";
+import type { Agent, LlmChoice } from "./queries";
+
+/** The agent's job, or Sees nothing: it reads no model, opens no file and calls no tool. */
+export function JobChip({
+	job,
+	onOpen,
+}: {
+	job: Agent["job"];
+	onOpen?: () => void;
+}) {
+	if (!job)
+		return (
+			<Badge variant="soft" size="sm" tone="warning">
+				<EyeOff aria-hidden />
+				Sees nothing
+			</Badge>
+		);
+	return (
+		<ResourceChip
+			icon={<Shield className="size-3" aria-hidden />}
+			name={job.name}
+			kind="policy"
+			onOpen={onOpen}
+		/>
+	);
+}
+
+/** `ollama-home · llama3.1:70b`; an agent with none runs on the person's assistant default. */
+export function llmLabel(
+	connection: string | null | undefined,
+	llm: string | null | undefined,
+): string {
+	return connection && llm ? `${connection} · ${llm}` : "your default LLM";
+}
+
+/** A choice's key, for the radio group: an LLM is its provider and its name. */
+export const choiceKey = (c: { connection_id: string; llm: string }) =>
+	`${c.connection_id}|${c.llm}`;
+
+/** What the LLM's cap lets this agent get there, in words; `job` names the agent's policy. */
+export function gets(choice: LlmChoice, job: string | undefined): string {
+	switch (choice.gets) {
+		case "all":
+			return `all of ${job ?? "its job"}`;
+		case "some": {
+			const held = choice.held;
+			const fields = held?.fields.join(", ") ?? "";
+			const more = held?.more_fields ? ` and ${held.more_fields} more` : "";
+			return fields ? `some: holds back ${fields}${more}` : "some of it";
+		}
+		case "no_values":
+			return "no values: it can't do its job";
+		case "nothing":
+			return "nothing";
+		default:
+			return "—";
+	}
+}
+
+/**
+ * The LLMs to pick from, one radio row each. Only those that take tools are offered: an agent reads the
+ * Graph through tools. With `job` set (an agent's page) each row says what that agent would get there.
+ */
+export function LlmTable({
+	choices,
+	value,
+	onChange,
+	job,
+	label,
+}: {
+	choices: LlmChoice[];
+	value: string;
+	onChange: (key: string) => void;
+	/** The agent's job: shows the "would get" column. Null: the agent has none, so it gets nothing anywhere. */
+	job?: Agent["job"];
+	label: string;
+}) {
+	const offered = choices.filter((c) => c.tools);
+	const showGets = job !== undefined;
+	return (
+		<RadioGroup value={value} onValueChange={onChange} aria-label={label}>
+			<div className="border">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead className="w-8" />
+							<TableHead>LLM</TableHead>
+							<TableHead>Where</TableHead>
+							<TableHead>Its cap: the most that may be sent there</TableHead>
+							{showGets && (
+								<TableHead>What this agent would get there</TableHead>
+							)}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{offered.map((c) => {
+							const key = choiceKey(c);
+							const id = `llm-${key}`;
+							return (
+								<TableRow
+									key={key}
+									data-state={value === key ? "selected" : undefined}
+								>
+									<TableCell>
+										<RadioGroupItem id={id} value={key} />
+									</TableCell>
+									<TableCell>
+										<label htmlFor={id} className="font-mono">
+											{llmLabel(c.connection, c.llm)}
+										</label>
+										{c.default && (
+											<span className="ml-2 text-muted-foreground text-xs">
+												your default
+											</span>
+										)}
+									</TableCell>
+									<TableCell>
+										<Badge
+											variant="soft"
+											size="sm"
+											tone={c.private ? "success" : "info"}
+										>
+											{c.private ? "Private" : "Cloud"}
+										</Badge>
+									</TableCell>
+									<TableCell>
+										{c.cap ?? (
+											<span className="text-warning">
+												Sees nothing · no cap yet: nothing may be sent
+											</span>
+										)}
+									</TableCell>
+									{showGets && (
+										<TableCell
+											className={
+												c.gets === "all"
+													? undefined
+													: c.gets === "some"
+														? "text-warning"
+														: "text-destructive"
+											}
+										>
+											{job ? gets(c, job.name) : "nothing: it has no job"}
+										</TableCell>
+									)}
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</div>
+			{offered.length < choices.length && (
+				<p className="text-muted-foreground text-sm">
+					Only LLMs that take tools are listed.
+				</p>
+			)}
+		</RadioGroup>
+	);
+}

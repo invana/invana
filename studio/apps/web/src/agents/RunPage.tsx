@@ -1,0 +1,333 @@
+/**
+ * A run (AGP-7): what it was (agent, from, sent to, LLM, tokens, refused), its trace on the kit's Gantt (a
+ * row per step on the run's clock, a kind filter, **Open failures**), and a step open in the right sheet:
+ * why it was refused (the policy, the side, the target) and, after a fresh sign-in, what was sent.
+ *
+ * A running run reads again every few seconds; **Stop** ends it before its next step. A conversation's run
+ * opens in its Graph with the assistant on it.
+ */
+
+import {
+	Badge,
+	Button,
+	Gantt,
+	type GanttRow,
+	type GanttStatus,
+	MultiFilterChip,
+	PanelBox,
+	PropertyList,
+	PropertyRow,
+	RecordHeader,
+	RefusalCard,
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { useFreshSignIn } from "@/app/FreshSignIn";
+import { count } from "@/app/PageTitle";
+import { ErrorAlert, Loading, NotFound } from "@/app/states";
+import { stopTurn } from "@/assistant/queries";
+import { tokens, took } from "@/conversations/format";
+import { isNotFound } from "@/model/isNotFound";
+import { modelPaths } from "@/model/paths";
+import { agentPaths } from "./paths";
+import {
+	type RunDetail,
+	type RunStep,
+	readStepEvent,
+	type StepEvent,
+	useRun,
+} from "./queries";
+import { RunState, runFrom, started } from "./RunsPage";
+
+const KINDS: { value: RunStep["kind"]; label: string }[] = [
+	{ value: "llm", label: "LLM call" },
+	{ value: "query", label: "query" },
+	{ value: "tool", label: "tool call" },
+	{ value: "file_read", label: "file read" },
+	{ value: "file_write", label: "file write" },
+];
+const kindLabel = (kind: RunStep["kind"]) =>
+	KINDS.find((k) => k.value === kind)?.label ?? kind;
+
+const STATUS: Record<RunStep["state"], GanttStatus> = {
+	open: "running",
+	sent: "succeeded",
+	refused: "refused",
+	failed: "failed",
+};
+
+interface Refusal {
+	detail?: string;
+	side?: string;
+	policy?: string;
+	target?: string;
+}
+
+export function RunPage() {
+	const { run: id = "" } = useParams();
+	const run = useRun(id);
+	if (run.isPending) return <Loading />;
+	if (run.isError)
+		return isNotFound(run.error) ? (
+			<NotFound thing="Run" backTo={agentPaths.runs()} backLabel="Runs" />
+		) : (
+			<div className="p-6">
+				<ErrorAlert error={run.error} onRetry={() => run.refetch()} />
+			</div>
+		);
+	return <Loaded run={run.data} />;
+}
+
+function Loaded({ run }: { run: RunDetail }) {
+	const navigate = useNavigate();
+	const [kinds, setKinds] = useState<string[]>([]);
+	const [open, setOpen] = useState<string | null>(null);
+	const [stopping, setStopping] = useState(false);
+	const steps = run.run_steps.filter(
+		(s) => kinds.length === 0 || kinds.includes(s.kind),
+	);
+	const failures = run.run_steps.filter(
+		(s) => s.state === "refused" || s.state === "failed",
+	);
+	const step = run.run_steps.find((s) => s.id === open);
+	const lastTurn = run.turns.at(-1);
+
+	const rows: GanttRow[] = steps.map((s) => ({
+		key: s.id,
+		label: (
+			<span className="truncate">
+				<span className="text-muted-foreground">{kindLabel(s.kind)}</span>{" "}
+				<span className="font-mono">{s.name}</span>
+			</span>
+		),
+		startedAt: s.created_at,
+		durationMs: s.took_ms,
+		status: STATUS[s.state],
+		summary: s.refusal ?? undefined,
+	}));
+
+	const stop = async () => {
+		if (!lastTurn) return;
+		setStopping(true);
+		try {
+			await stopTurn(run.graph, run.id, lastTurn.n);
+		} finally {
+			setStopping(false);
+		}
+	};
+
+	return (
+		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+			<RecordHeader
+				variant="page"
+				className="px-0"
+				crumbs={[
+					{ label: "Runs", onClick: () => navigate(agentPaths.runs()) },
+					`Run · ${started(run.created_at)}`,
+				]}
+				chips={
+					<>
+						<Badge variant="soft" size="sm" tone="muted">
+							{run.agent_id ? run.agent : "agent deleted"}
+						</Badge>
+						<span className="text-muted-foreground text-sm">
+							{runFrom(run)}
+						</span>
+						<RunState run={run} />
+					</>
+				}
+				actions={
+					<>
+						{run.state === "running" && lastTurn && (
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={stopping}
+								onClick={stop}
+							>
+								Stop
+							</Button>
+						)}
+						{run.source === "conversation" && (
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() =>
+									navigate(
+										`${modelPaths.global(run.graph)}?assistant=${run.id}`,
+									)
+								}
+							>
+								Open the conversation
+							</Button>
+						)}
+					</>
+				}
+			/>
+			<PanelBox title="This run">
+				<PropertyList>
+					<PropertyRow label="Agent">
+						{run.agent_id ? run.agent : "agent deleted"}
+					</PropertyRow>
+					<PropertyRow label="Graph" mono>
+						{run.graph}
+					</PropertyRow>
+					<PropertyRow label="Sent to" mono>
+						{run.destination ?? "—"}
+					</PropertyRow>
+					<PropertyRow label="LLM" mono>
+						{run.llm}
+					</PropertyRow>
+					<PropertyRow label="Tokens">
+						{tokens(run.tokens_in, run.tokens_out)}
+					</PropertyRow>
+					<PropertyRow label="Steps">
+						{count(run.steps, "step")}
+						{run.refused > 0 && (
+							<span className="text-destructive"> · {run.refused} refused</span>
+						)}
+					</PropertyRow>
+				</PropertyList>
+			</PanelBox>
+			<PanelBox
+				title={`Steps · ${run.steps}`}
+				aside={
+					<div className="flex items-center gap-2">
+						<MultiFilterChip
+							label="Kind"
+							options={KINDS}
+							value={kinds}
+							onChange={setKinds}
+						/>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={failures.length === 0}
+							onClick={() => setOpen(failures[0]?.id ?? null)}
+						>
+							Open failures
+						</Button>
+					</div>
+				}
+			>
+				{rows.length === 0 ? (
+					<p className="text-muted-foreground text-sm">No steps yet.</p>
+				) : (
+					<Gantt
+						rows={rows}
+						origin={run.created_at}
+						openEnded={run.state === "running"}
+						formatDuration={took}
+						selectedKey={open}
+						onSelectRow={setOpen}
+					/>
+				)}
+			</PanelBox>
+			{step && <StepSheet step={step} onClose={() => setOpen(null)} />}
+		</div>
+	);
+}
+
+/** One step, in the right sheet: what it was, why it was refused, and what was sent. */
+function StepSheet({ step, onClose }: { step: RunStep; onClose: () => void }) {
+	const fresh = useFreshSignIn();
+	const [event, setEvent] = useState<StepEvent | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const refusal = step.refusal_detail as Refusal | null;
+
+	const reveal = async () => {
+		setError(null);
+		try {
+			const read = await fresh.run(() => readStepEvent(step.id));
+			if (read) setEvent(read);
+		} catch (e) {
+			setError(problemMessage(e));
+		}
+	};
+
+	return (
+		<Sheet open onOpenChange={(next) => !next && onClose()}>
+			<SheetContent className="flex flex-col gap-4 sm:max-w-lg">
+				<SheetHeader>
+					<SheetTitle>
+						{step.state === "refused" ? "Refused" : kindLabel(step.kind)} ·{" "}
+						<span className="font-mono">{step.name}</span>
+					</SheetTitle>
+					<SheetDescription>
+						{new Date(step.created_at).toLocaleTimeString()} ·{" "}
+						{took(step.took_ms)}
+						{step.turn_n != null && ` · question ${step.turn_n}`}
+					</SheetDescription>
+				</SheetHeader>
+				<PropertyList>
+					<PropertyRow label="Kind">{kindLabel(step.kind)}</PropertyRow>
+					<PropertyRow label="Sent to" mono>
+						{step.connection ?? "—"}
+						{step.private != null && (
+							<span className="ml-2 text-muted-foreground">
+								{step.private ? "Private" : "Cloud"}
+							</span>
+						)}
+					</PropertyRow>
+					<PropertyRow label="Fields">{step.fields}</PropertyRow>
+					<PropertyRow label="Tokens">
+						{tokens(step.tokens_in, step.tokens_out)}
+					</PropertyRow>
+				</PropertyList>
+				{step.state === "refused" && (
+					<RefusalCard label="Why">
+						<p>{refusal?.detail ?? step.refusal}</p>
+						{refusal?.policy && (
+							<p className="text-muted-foreground text-sm">
+								Policy {refusal.policy}
+								{refusal.side && ` · held by ${refusal.side}`}
+								{refusal.target && ` · ${refusal.target}`}
+							</p>
+						)}
+						<p className="text-sm">
+							Sent nothing. The agent was told it is not available, and carried
+							on.
+						</p>
+					</RefusalCard>
+				)}
+				{event ? (
+					<PanelBox title="What was sent">
+						{event.sent ? (
+							<pre className="whitespace-pre-wrap font-mono text-sm">
+								{event.sent}
+							</pre>
+						) : (
+							<p className="text-muted-foreground text-sm">Nothing was sent.</p>
+						)}
+						{event.carried.length > 0 && (
+							<p className="text-muted-foreground text-sm">
+								Carried: {event.carried.join(", ")}
+							</p>
+						)}
+					</PanelBox>
+				) : (
+					<Button
+						variant="outline"
+						size="sm"
+						className="self-start"
+						onClick={reveal}
+					>
+						Show what was sent
+					</Button>
+				)}
+				{error && (
+					<p role="alert" className="text-sm text-destructive">
+						{error}
+					</p>
+				)}
+				{fresh.dialog}
+			</SheetContent>
+		</Sheet>
+	);
+}

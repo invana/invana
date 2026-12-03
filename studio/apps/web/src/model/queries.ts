@@ -217,7 +217,8 @@ export function useCreateModel(graph: string) {
 export type FromData = components["schemas"]["FromDataOut"];
 export type StitchInfo = components["schemas"]["StitchOut"];
 export type StitchInput = components["schemas"]["StitchIn"];
-export type StitchSuggestion = components["schemas"]["Suggestion"];
+export type StitchSuggestion =
+	components["schemas"]["invana__backend__ontology__stitches__Suggestion"];
 
 /** A new model drafted from picked labels; each choice comes back with a reason, shown once. */
 export function useDraftFromData(graph: string) {

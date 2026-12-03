@@ -3076,7 +3076,8 @@ export interface paths {
 		};
 		/**
 		 * Policies
-		 * @description Every policy, the built-in first, filtered to those covering ``graph`` or attached ``as`` a job or a cap.
+		 * @description The caller's policies, the built-in first, filtered to those covering ``graph`` or attached ``as`` a job or a
+		 *     cap.
 		 */
 		get: operations["policies_api_policies_get"];
 		put?: never;
@@ -3122,7 +3123,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fits
-		 * @description Every policy against the caller's agent's job: fits, short of it, or more than it needs, and why.
+		 * @description The caller's policies against their agent's job: fits, short of it, or more than it needs, and why.
 		 */
 		post: operations["fits_api_policies_fit_post"];
 		delete?: never;
@@ -3140,7 +3141,7 @@ export interface paths {
 		};
 		/**
 		 * The Map
-		 * @description The map: the caller's agents and their jobs, every policy and what it reaches, the caps and destinations.
+		 * @description The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations.
 		 */
 		get: operations["the_map_api_policies_overview_get"];
 		put?: never;
@@ -3200,7 +3201,7 @@ export interface paths {
 		};
 		/**
 		 * One
-		 * @description One policy with its four tabs and what it is attached to.
+		 * @description One of the caller's policies, or the built-in, with its four tabs and what it is attached to.
 		 */
 		get: operations["one_api_policies__policy_id__get"];
 		/**
@@ -3506,7 +3507,8 @@ export interface paths {
 		put?: never;
 		/**
 		 * Evidence
-		 * @description The evidence pack for a period: the policies, their history and the steps by day, signed; fresh sign-in.
+		 * @description The caller's evidence pack for a period: their policies, their history and their steps by day, signed; fresh
+		 *     sign-in.
 		 */
 		post: operations["evidence_api_activity_evidence_post"];
 		delete?: never;

@@ -6,6 +6,11 @@
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate, useParams } from "react-router";
 import { AdminPage } from "@/admin/AdminPage";
+import { AgentPage } from "@/agents/AgentPage";
+import { AgentsPage } from "@/agents/AgentsPage";
+import { useAgentsNavVertical } from "@/agents/nav";
+import { RunPage } from "@/agents/RunPage";
+import { RunsPage } from "@/agents/RunsPage";
 import { ExplorePage } from "@/explore/ExplorePage";
 import { useExploreNavVertical } from "@/explore/nav";
 import { explorePaths } from "@/explore/paths";
@@ -91,6 +96,35 @@ export const router = createBrowserRouter([
 										path: "access",
 										handle: crumb("Access record"),
 										element: <AdminPage tab="access" />,
+									},
+								],
+							},
+							{
+								// Agents is install-wide: the person's own agents and runs, in every Graph.
+								path: "agents",
+								handle: {
+									navVertical: useAgentsNavVertical,
+								} satisfies ShellHandle,
+								children: [
+									{
+										index: true,
+										handle: crumb("Agents"),
+										element: <AgentsPage />,
+									},
+									{
+										path: "runs",
+										handle: crumb("Runs"),
+										element: <RunsPage />,
+									},
+									{
+										path: "runs/:run",
+										handle: crumb("Runs", "A run"),
+										element: <RunPage />,
+									},
+									{
+										path: ":agent",
+										handle: crumb("Agents", "An agent"),
+										element: <AgentPage />,
 									},
 								],
 							},

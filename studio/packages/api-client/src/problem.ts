@@ -33,10 +33,11 @@ const USER_FACING = new Set([
 	"username_taken",
 	"email_taken",
 	"username_rename_limit",
+	"auth.reauth_required",
 ]);
 
-/** Families whose every code is worded for the user: a board's spec check and a plan's issues. */
-const USER_FACING_FAMILIES = ["board.", "plan."];
+/** Families whose every code is worded for the user: a board's spec check, a plan's issues, an agent's and a policy's. */
+const USER_FACING_FAMILIES = ["board.", "plan.", "agent.", "policy."];
 
 function isProblem(value: unknown): value is Problem {
 	return (

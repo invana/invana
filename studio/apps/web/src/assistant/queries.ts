@@ -215,6 +215,13 @@ export async function* askTurn(
 		},
 	);
 	if (error !== undefined) throw error;
+	yield* turnEvents(response);
+}
+
+/** A turn's events off its response, as they arrive: an assistant turn's and an agent's run alike. */
+export async function* turnEvents(
+	response: Response,
+): AsyncGenerator<TurnEvent> {
 	if (!response.body) return;
 	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 	let buffer = "";
