@@ -42,7 +42,7 @@ from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.gateway import Gateway, as_text
 from invana.backend.policies.models import LEVELS, AccessPolicy, Level, StepKind, StepState
 from invana.backend.policies.starter import ensure_starter
-from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch
+from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch, visible
 
 log = get_logger(__name__)
 
@@ -159,7 +159,8 @@ async def _ask_llm(
 ) -> Suggestion | None:
     """The LLM's draft, or None when there is no LLM for drafting, it has no cap, or its answer cannot be read.
 
-    Only the names its cap lets through, and no field the Graph's guardrails keep from people, are sent.
+    Only the names its cap lets through are sent: no field the cap or the Graph's guardrails hide, and no tool the
+    cap leaves off. A tool not sent is matched by the names the instructions spell out, as without an LLM.
     """
     graphs, fields, tools = catalogue_of
     defaults = await list_defaults(session, principal.user_id)
@@ -184,9 +185,10 @@ async def _ask_llm(
     shown = [
         f for f in fields if reach[f.graph.id].field(f"{f.model.name}.{f.type_name}", f.prop).level is not Level.HIDDEN
     ]
+    offered = [t for t in tools if cap.tool(t.server.id, t.name)]
     catalogue = "\n".join(
         [f"- {f.target} ({f.range})" for f in shown]
-        + [f"- {t.server.name}/{t.name} ({t.verb}): {t.description}" for t in tools]
+        + [f"- {t.server.name}/{t.name} ({t.verb}): {t.description}" for t in offered]
     )
     messages = [
         Message(role="system", text=SYSTEM),
@@ -211,7 +213,12 @@ async def _ask_llm(
         tokens_out=answer.tokens_out,
         took_ms=(time.perf_counter() - began) * 1000,
     )
-    return _read(answer.text, agent, shown, tools)
+    out = _read(answer.text, agent, shown, offered)
+    if out is not None:
+        by_names = _by_names(agent, [], [t for t in tools if t not in offered])
+        out.tools += by_names.tools
+        out.why |= by_names.why
+    return out
 
 
 def _read(text: str, agent: Agent, fields: list[_Field], tools: list[_Tool]) -> Suggestion | None:
@@ -287,7 +294,7 @@ class Fit(BaseModel):
 
 
 async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *, agent_id: uuid.UUID) -> list[Fit]:
-    """Every policy against the agent's drafted job, best fit first."""
+    """The caller's policies and the built-in against the agent's drafted job, best fit first."""
     agent = await _agent(session, principal, agent_id)
     await ensure_starter(session)
     found = await _catalogue(session, drafting, principal)
@@ -298,7 +305,9 @@ async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *
     wanted = {f.target: f.level for f in draft.fields}
     servers = {t.server.id: t.server.name for t in tools}
     out = []
-    for row in await session.scalars(select(AccessPolicy).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)):
+    for row in await session.scalars(
+        select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
+    ):
         policy = await load_policy(session, row.id)
         assert policy is not None
         views = {g.id: graph_view(policy, g.id, models) for g, models in graphs}

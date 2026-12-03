@@ -23,6 +23,7 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.errors import Leak, NoCap, NoJob
 from invana.backend.policies.gateway import Gateway, drop_old_partitions, ensure_partitions
 from invana.backend.policies.models import (
+    AccessPolicy,
     AttachedAs,
     Level,
     PolicyAttachment,
@@ -94,7 +95,7 @@ def test_a_try_is_a_sent_llm_step_with_its_text_kept_encrypted_and_a_new_provide
     assert cap is None  # no cap until the person gives it one
 
 
-def test_an_agent_without_a_job_or_a_destination_without_a_cap_is_refused_and_the_refusal_is_a_step(
+def test_an_agent_without_a_job_or_data_to_a_destination_without_a_cap_is_refused_and_the_refusal_is_a_step(
     settings: Settings, add_user: Callable[..., Account]
 ) -> None:
     add_user("ada")
@@ -116,6 +117,11 @@ def test_an_agent_without_a_job_or_a_destination_without_a_cap_is_refused_and_th
                     await gate.open(StepKind.LLM, provider, LLM, sent="hi")
                 except (NoJob, NoCap) as refused:
                     codes.append(refused.code)
+            no_agent = Gateway(database, box, settings.encryption_key, user_id=user.id, agent_id=None, graph=graph)
+            try:  # a field's name is the person's data, so it needs a cap even with no agent
+                await no_agent.open(StepKind.LLM, provider, LLM, fields={"Care.Person.name": Level.METADATA_ONLY})
+            except NoCap as refused:
+                codes.append(refused.code)
             async with database.session() as session:
                 rows = (await session.execute(select(RunStep.refusal, RunStep.refusal_detail))).all()
             return codes, [tuple(r) for r in rows], assistant.id == again.id
@@ -123,8 +129,8 @@ def test_an_agent_without_a_job_or_a_destination_without_a_cap_is_refused_and_th
             await database.dispose()
 
     codes, rows, same = asyncio.run(run())
-    assert codes == ["access.no_job", "access.no_cap"]  # the Assistant has the starter as its job, the lab no cap
-    assert sorted(r[0] for r in rows) == ["access.no_cap", "access.no_job"]
+    assert codes == ["access.no_job", "access.no_cap", "access.no_cap"]  # the Assistant has the starter, the lab no cap
+    assert sorted(r[0] for r in rows) == ["access.no_cap", "access.no_cap", "access.no_job"]
     assert {r[1]["side"] for r in rows} == {"job", "cap"}
     assert same
 
@@ -137,6 +143,11 @@ def test_a_stand_in_holds_for_the_session_is_swapped_back_never_leaks_and_goes_w
     async def run() -> dict[str, object]:
         database, user, provider, graph, talk = await _setup(settings, "sam")
         box = SecretBox(settings.encryption_key)
+        async with database.session() as session:  # data goes only where a cap is
+            cap = AccessPolicy(owner_id=user.id, name="Lab cap")
+            session.add(cap)
+            await session.flush()
+            session.add(PolicyAttachment(policy_id=cap.id, connection_id=provider.id, kind=AttachedAs.CAP))
         try:
 
             def gate() -> Gateway:

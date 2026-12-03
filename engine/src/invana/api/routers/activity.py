@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
-from invana.api.auth.deps import CurrentPrincipal, PlatformAdminPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.core.db import utcnow
@@ -85,13 +85,12 @@ class EvidenceIn(BaseModel):
 
 
 @router.post("/evidence", response_class=Response, responses={200: {"content": {"application/zip": {}}}})
-async def evidence(
-    body: EvidenceIn, request: Request, principal: PlatformAdminPrincipal, database: DatabaseDep
-) -> Response:
-    """The evidence pack for a period: the policies, their history and the steps by day, signed; fresh sign-in."""
+async def evidence(body: EvidenceIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> Response:
+    """The caller's evidence pack for a period: their policies, their history and their steps by day, signed; fresh
+    sign-in."""
     require_fresh(principal)
     async with database.session() as session:
-        pack = await evidence_pack(session, request.app.state.secret_box, since=body.since, until=body.until)
+        pack = await evidence_pack(session, request.app.state.secret_box, principal, since=body.since, until=body.until)
     name = f"invana-evidence-{(body.until or utcnow().date()).isoformat()}.zip"
     return Response(
         pack, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'}
@@ -99,7 +98,7 @@ async def evidence(
 
 
 @router.get("/evidence/key")
-async def evidence_keys(_: PlatformAdminPrincipal, database: DatabaseDep) -> list[SigningKey]:
+async def evidence_keys(_: CurrentPrincipal, database: DatabaseDep) -> list[SigningKey]:
     """The public keys that have signed evidence packs, newest first."""
     async with database.session() as session:
         return await signing_keys(session)

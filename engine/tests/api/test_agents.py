@@ -118,7 +118,7 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
 def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     hook = client.post(
         "/api/connections",
         json={"name": "alerts", "kind": "webhook", "config": {"url": "https://example.com/hook"}},

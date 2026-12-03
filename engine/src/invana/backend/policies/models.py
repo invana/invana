@@ -88,11 +88,18 @@ class StepState(StrEnum):
 
 
 class AccessPolicy(HasId, HasTimestamps, Base):
-    """A named set of levels over models, file paths and tools."""
+    """A named set of levels over models, file paths and tools; its person's, or the install's built-in."""
 
     __tablename__ = "access_policies"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name"),
+        CheckConstraint("builtin = (owner_id IS NULL)", name="owner"),
+    )
 
-    name: Mapped[str] = mapped_column(unique=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )  # null only for the built-in
+    name: Mapped[str] = mapped_column()  # unique per person
     note: Mapped[str] = mapped_column(default="")
     builtin: Mapped[bool] = mapped_column(default=False)  # true only for Metadata only
     version: Mapped[int] = mapped_column(default=1)  # rises on every change

@@ -65,7 +65,7 @@ def test_the_dashboard_and_events_count_my_steps_only_and_what_was_sent_needs_a_
 def test_check_access_names_the_side_that_limits_a_tool(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     body = {"name": "alerts", "kind": "webhook", "config": {"url": "https://example.com/hook"}}
     hook = client.post("/api/connections", json=body, headers=admin).json()["id"]
 
@@ -97,7 +97,7 @@ def test_check_access_names_the_side_that_limits_a_tool(
 def test_an_evidence_pack_verifies_and_a_changed_file_fails_its_hash(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     client.post("/api/policies", json={"name": "Lab cap"}, headers=admin)
 
     pack = client.post("/api/activity/evidence", json={}, headers=admin)

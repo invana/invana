@@ -1,10 +1,10 @@
-"""The evidence pack: the policies, their history and a period's activity, as a ZIP an auditor can verify.
+"""The evidence pack: a person's policies, their history and a period's activity, as a ZIP an auditor can verify.
 
 Each file is hashed (SHA-256) into ``manifest.json``, and the manifest is signed with the install's Ed25519 key
 (``manifest.sig``); the key pair is made on first use and its private half kept encrypted. A pack never holds a
 value, a stand-in, sent text or a record id::
 
-    pack = await evidence_pack(session, box, since=day, until=today)   # bytes of the ZIP
+    pack = await evidence_pack(session, box, principal, since=day, until=today)  # bytes of the ZIP
     keys = await signing_keys(session)                                 # the public keys that signed packs
     verify(pack, keys[0].public_key)                                   # True; False once any file changed
 """
@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction, AccessEvent
 from invana.backend.core.secrets import SecretBox
 from invana.backend.policies.activity import window
@@ -78,15 +79,21 @@ def _csv(header: list[str], rows: list[list[object]]) -> bytes:
 
 
 async def evidence_pack(
-    session: AsyncSession, box: SecretBox, *, since: date | None = None, until: date | None = None
+    session: AsyncSession,
+    box: SecretBox,
+    principal: Principal,
+    *,
+    since: date | None = None,
+    until: date | None = None,
 ) -> bytes:
-    """The ZIP for a period: the policies as they stand, the period's policy changes and its steps by day."""
+    """The caller's ZIP for a period: their policies as they stand, their policy changes and their steps by day."""
     since, until, start, end = window(since, until)
-    policies = [p.model_dump(mode="json") for p in await list_policies(session)]
+    policies = [p.model_dump(mode="json") for p in await list_policies(session, principal)]
     history = await session.scalars(
         select(AccessEvent)
         .where(
             AccessEvent.action == AccessAction.POLICY_CHANGED,
+            AccessEvent.user_id == principal.user_id,
             AccessEvent.occurred_at >= start,
             AccessEvent.occurred_at < end,
         )
@@ -95,7 +102,7 @@ async def evidence_pack(
     day = func.date(RunStep.created_at)
     activity = await session.execute(
         select(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state, func.count())
-        .where(RunStep.created_at >= start, RunStep.created_at < end)
+        .where(RunStep.user_id == principal.user_id, RunStep.created_at >= start, RunStep.created_at < end)
         .group_by(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state)
         .order_by(day)
     )

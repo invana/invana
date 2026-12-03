@@ -1,10 +1,10 @@
-"""``/api/policies``: access policies, for the install's platform admin.
+"""``/api/policies``: access policies, each its person's.
 
-``check`` answers any signed-in person for their own agent and destination.
-
-A policy says what an agent (its job) or an LLM provider or MCP server (its cap) may see, change and call. The
-admin makes, changes, attaches, detaches and deletes them; showing more needs a fresh sign-in, and every change is
-a ``policy_changed`` event. ``suggest`` drafts one from an agent's instructions and saves nothing.
+A policy says what an agent (its job) or an LLM provider or MCP server (its cap) may see, change and call. A person
+makes, changes, attaches, detaches and deletes their own, on their own agents and connections; another person's is
+``not_found``, and the built-in **Metadata only** is read and attached by everyone, changed by no one. Showing more
+needs a fresh sign-in, and every change is a ``policy_changed`` event. ``suggest`` drafts one from an agent's
+instructions and saves nothing.
 """
 
 import uuid
@@ -13,7 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 
-from invana.api.auth.deps import CurrentPrincipal, PlatformAdminPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep
 from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
@@ -61,19 +61,20 @@ class SuggestIn(BaseModel):
 
 @router.get("")
 async def policies(
-    _: PlatformAdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     graph: str | None = None,
     as_: Annotated[AttachedAs | None, Query(alias="as")] = None,
 ) -> list[PolicyOut]:
-    """Every policy, the built-in first, filtered to those covering ``graph`` or attached ``as`` a job or a cap."""
+    """The caller's policies, the built-in first, filtered to those covering ``graph`` or attached ``as`` a job or a
+    cap."""
     async with database.session() as session:
-        return await list_policies(session, graph=graph, kind=as_)
+        return await list_policies(session, principal, graph=graph, kind=as_)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create(
-    body: PolicyIn, principal: PlatformAdminPrincipal, database: DatabaseDep, context: AccessContextDep
+    body: PolicyIn, principal: CurrentPrincipal, database: DatabaseDep, context: AccessContextDep
 ) -> PolicyOut:
     """Make a policy; one that covers anything needs a fresh sign-in."""
     async with database.session() as session:
@@ -96,14 +97,14 @@ async def suggested(
 
 @router.post("/fit")
 async def fits(body: SuggestIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> list[Fit]:
-    """Every policy against the caller's agent's job: fits, short of it, or more than it needs, and why."""
+    """The caller's policies against their agent's job: fits, short of it, or more than it needs, and why."""
     async with database.session() as session:
         return await fit(session, _drafting(request, database), principal, agent_id=body.agent_id)
 
 
 @router.get("/overview")
 async def the_map(principal: CurrentPrincipal, database: DatabaseDep) -> Overview:
-    """The map: the caller's agents and their jobs, every policy and what it reaches, the caps and destinations."""
+    """The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations."""
     async with database.session() as session:
         return await overview(session, principal)
 
@@ -130,14 +131,14 @@ async def check(
 
 
 @router.get("/{policy_id}")
-async def one(policy_id: uuid.UUID, _: PlatformAdminPrincipal, database: DatabaseDep) -> PolicyOut:
-    """One policy with its four tabs and what it is attached to."""
+async def one(policy_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> PolicyOut:
+    """One of the caller's policies, or the built-in, with its four tabs and what it is attached to."""
     async with database.session() as session:
-        return await get_policy(session, policy_id)
+        return await get_policy(session, principal, policy_id)
 
 
 @router.get("/{policy_id}/limits")
-async def what_limits_it(policy_id: uuid.UUID, principal: PlatformAdminPrincipal, database: DatabaseDep) -> list[Limit]:
+async def what_limits_it(policy_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> list[Limit]:
     """Per agent this policy is the job of, at each place it sends: the cap there and what it holds back."""
     async with database.session() as session:
         return await limits(session, principal, policy_id)
@@ -145,7 +146,7 @@ async def what_limits_it(policy_id: uuid.UUID, principal: PlatformAdminPrincipal
 
 @router.post("/{policy_id}/impact")
 async def who_gains(
-    policy_id: uuid.UUID, body: PolicyIn, principal: PlatformAdminPrincipal, database: DatabaseDep
+    policy_id: uuid.UUID, body: PolicyIn, principal: CurrentPrincipal, database: DatabaseDep
 ) -> list[Gain]:
     """Who would get more, and of what, were the policy's tabs these; nothing is saved."""
     async with database.session() as session:
@@ -156,7 +157,7 @@ async def who_gains(
 async def replace(
     policy_id: uuid.UUID,
     body: PolicyIn,
-    principal: PlatformAdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     context: AccessContextDep,
 ) -> PolicyOut:
@@ -167,7 +168,7 @@ async def replace(
 
 @router.delete("/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove(
-    policy_id: uuid.UUID, principal: PlatformAdminPrincipal, database: DatabaseDep, context: AccessContextDep
+    policy_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep, context: AccessContextDep
 ) -> None:
     """Delete a policy that is neither built in nor attached."""
     async with database.session() as session:
@@ -178,7 +179,7 @@ async def remove(
 async def attached(
     policy_id: uuid.UUID,
     body: AttachIn,
-    principal: PlatformAdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     context: AccessContextDep,
 ) -> PolicyOut:
@@ -192,7 +193,7 @@ async def attached(
 @router.delete("/{policy_id}/attachments")
 async def detached(
     policy_id: uuid.UUID,
-    principal: PlatformAdminPrincipal,
+    principal: CurrentPrincipal,
     database: DatabaseDep,
     context: AccessContextDep,
     agent_id: uuid.UUID | None = None,

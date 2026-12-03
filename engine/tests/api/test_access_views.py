@@ -42,7 +42,7 @@ def _world(client: TestClient, admin: dict[str, str]) -> dict[str, str]:
 def test_what_sees_nothing_and_the_map_follow_what_is_attached(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
 
     before = client.get("/api/policies/sees-nothing", headers=admin).json()
@@ -70,7 +70,7 @@ def test_what_sees_nothing_and_the_map_follow_what_is_attached(
 def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
     tabs = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": False}]}
     job = client.post("/api/policies", json=tabs, headers=admin).json()["id"]
@@ -95,7 +95,7 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
 def test_each_llm_shows_its_cap_and_what_the_agent_would_get_there(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
     job = client.post("/api/policies", json={"name": "Pager job"}, headers=admin).json()["id"]
     client.post(f"/api/policies/{job}/attachments", json={"agent_id": w["agent"]}, headers=admin)
@@ -114,7 +114,7 @@ def test_each_llm_shows_its_cap_and_what_the_agent_would_get_there(
 def test_a_policy_that_leaves_a_needed_tool_off_is_short_and_one_that_switches_it_on_fits(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
     on = {"name": "Pager on", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]}
     client.post("/api/policies", json=on, headers=admin)
@@ -130,7 +130,7 @@ def test_a_policy_that_leaves_a_needed_tool_off_is_short_and_one_that_switches_i
 def test_drafting_by_an_llm_sends_nothing_to_one_without_a_cap(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
     ask = {"agent_id": w["agent"]}
 

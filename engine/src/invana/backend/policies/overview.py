@@ -47,7 +47,7 @@ from invana.backend.policies.models import (
     RunStep,
     StepState,
 )
-from invana.backend.policies.store import PolicyIn, check_tabs
+from invana.backend.policies.store import PolicyIn, check_tabs, own_policy, visible
 
 BLOCKED_OVER = timedelta(hours=24)
 SHOWN = 20  # the fields a held-back or gained list names; the rest are counted
@@ -254,7 +254,7 @@ class Overview(BaseModel):
 
 
 async def overview(session: AsyncSession, principal: Principal) -> Overview:
-    """The map of the caller's agents, every policy, and the caller's LLM providers and MCP servers."""
+    """The map of the caller's agents, their policies and the built-in, and their LLM providers and MCP servers."""
     await assistant_of(session, principal.user_id)
     scope = await Scope.load(session, principal)
     graph_names = {g.id: g.name for g, _ in scope.graphs}
@@ -294,10 +294,14 @@ async def overview(session: AsyncSession, principal: Principal) -> Overview:
             )
         )
     uses: dict[uuid.UUID, set[AttachedAs]] = {}
+    mine = {a.id for a in agents} | set(scope.private)
     for row in await session.scalars(select(PolicyAttachment)):
-        uses.setdefault(row.policy_id, set()).add(row.kind)
+        if row.agent_id in mine or row.connection_id in mine:
+            uses.setdefault(row.policy_id, set()).add(row.kind)
     policies = []
-    for row in await session.scalars(select(AccessPolicy).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)):
+    for row in await session.scalars(
+        select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
+    ):
         p = await load_policy(session, row.id)
         assert p is not None
         policies.append(
@@ -343,6 +347,7 @@ class Limit(BaseModel):
 
 async def limits(session: AsyncSession, principal: Principal, policy_id: uuid.UUID) -> list[Limit]:
     """For each of the caller's agents this policy is the job of, at each place it sends, what that cap holds back."""
+    await own_policy(session, principal, policy_id)
     job = await load_policy(session, policy_id)
     if job is None:
         raise PolicyNotFound("No such policy.")
@@ -451,6 +456,7 @@ async def policy_from(session: AsyncSession, principal: Principal, base: Policy,
 async def impact(session: AsyncSession, principal: Principal, policy_id: uuid.UUID, tabs: PolicyIn) -> list[Gain]:
     """Who would get more, and of what, were the policy's tabs these: every agent it is the job of, at every place
     it sends, and every agent that sends to a place it caps."""
+    await own_policy(session, principal, policy_id)
     before = await load_policy(session, policy_id)
     if before is None:
         raise PolicyNotFound("No such policy.")

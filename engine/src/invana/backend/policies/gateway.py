@@ -191,13 +191,17 @@ class Gateway:
     ) -> uuid.UUID:
         """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised."""
         reach = await self.reach(destination)
-        if self.agent_id is not None:
-            if reach.job is None:
-                await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent)
-            if kind in SENDS and reach.cap is None and destination is not None:
-                await self._refuse(
-                    kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
-                )
+        if self.agent_id is not None and reach.job is None:
+            await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent)
+        if (
+            kind in SENDS
+            and destination is not None
+            and reach.cap is None
+            and (self.agent_id is not None or fields)  # with no agent, only the person's own words go uncapped
+        ):
+            await self._refuse(
+                kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
+            )
         if (token := self.stand_ins.leaked(sent)) is not None:
             await self._refuse(
                 kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")

@@ -10,7 +10,8 @@ attached to a Cloud destination) needs a fresh sign-in; narrowing needs none. Ev
     await attach(session, principal, context, out.id, connection_id=slack.id)   # Slack's cap
     draft = await suggest(session, principal, agent_id=agent.id)                # from the instructions; not saved
 
-The built-in **Metadata only** is read only. A policy that is attached is not deleted.
+A policy is its person's: another person's is ``not_found``. The built-in **Metadata only** is the install's: every
+person reads and attaches it, no one changes it. A policy that is attached is not deleted.
 """
 
 import uuid
@@ -18,7 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -126,25 +127,32 @@ class PolicyOut(PolicyIn):
     updated_at: datetime
 
 
-async def _policy(session: AsyncSession, policy_id: uuid.UUID) -> AccessPolicy:
-    row = await session.get(AccessPolicy, policy_id)
+def visible(principal: Principal) -> ColumnElement[bool]:
+    """The policies ``principal`` may read and attach: their own and the built-in."""
+    return or_(AccessPolicy.builtin, AccessPolicy.owner_id == principal.user_id)
+
+
+async def own_policy(session: AsyncSession, principal: Principal, policy_id: uuid.UUID) -> AccessPolicy:
+    """The policy ``policy_id`` when ``principal`` may read it, else ``not_found``."""
+    row = await session.scalar(select(AccessPolicy).where(AccessPolicy.id == policy_id, visible(principal)))
     if row is None:
         raise PolicyNotFound("No such policy.")
     return row
 
 
-async def _graph(session: AsyncSession, name: str) -> Graph:
-    graph = await session.scalar(select(Graph).where(Graph.name == name))
+async def _graph(session: AsyncSession, principal: Principal, name: str) -> Graph:
+    graph = await session.scalar(select(Graph).where(Graph.owner_id == principal.user_id, Graph.name == name))
     if graph is None:
         raise PolicyInvalid(f"There is no Graph named {name!r}.")
     return graph
 
 
-async def _out(session: AsyncSession, row: AccessPolicy) -> PolicyOut:
-    graphs = {g.id: g.name for g in await session.scalars(select(Graph))}
-    models = {m.id: m.name for m in await session.scalars(select(Model))}
-    connections = {c.id: c for c in await session.scalars(select(Connection))}
-    agents = {a.id: a.name for a in await session.scalars(select(Agent))}
+async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -> PolicyOut:
+    """The policy as ``principal`` sees it: only their Graphs, and attached only to their agents and connections."""
+    graphs = {g.id: g.name for g in await session.scalars(select(Graph).where(Graph.owner_id == principal.user_id))}
+    models = {m.id: m.name for m in await session.scalars(select(Model).where(Model.graph_id.in_(graphs)))}
+    connections = {c.id: c for c in await list_connections(session, principal.user_id)}
+    agents = {a.id: a.name for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id))}
     networks = await private_networks(session)
 
     def rows[T](kind: type[T]) -> Any:
@@ -155,13 +163,16 @@ async def _out(session: AsyncSession, row: AccessPolicy) -> PolicyOut:
     pr = list(await session.scalars(rows(PolicyRecords)))
     attached = []
     for a in await session.scalars(select(PolicyAttachment).where(PolicyAttachment.policy_id == row.id)):
-        if a.agent_id is not None:
+        if a.agent_id in agents:
             attached.append(AttachmentOut(kind=a.kind, agent_id=a.agent_id, name=agents.get(a.agent_id, "")))
         elif a.connection_id in connections:
             c = connections[a.connection_id]
             attached.append(
                 AttachmentOut(kind=a.kind, connection_id=c.id, name=c.name, private=await is_private(c, networks))
             )
+    pm = [m for m in pm if m.graph_id in graphs]
+    pf = [f for f in pf if f.graph_id in graphs]
+    pr = [r for r in pr if r.graph_id in graphs]
     used = {r.graph_id for r in [*pm, *pf, *pr]}
     return PolicyOut(
         id=row.id,
@@ -189,12 +200,15 @@ async def _out(session: AsyncSession, row: AccessPolicy) -> PolicyOut:
 
 
 async def list_policies(
-    session: AsyncSession, *, graph: str | None = None, kind: AttachedAs | None = None
+    session: AsyncSession, principal: Principal, *, graph: str | None = None, kind: AttachedAs | None = None
 ) -> list[PolicyOut]:
-    """Every policy, the built-in first, then by name; filtered to those covering ``graph`` or attached as ``kind``."""
+    """The caller's policies, the built-in first, then by name; filtered to those covering ``graph`` or attached as
+    ``kind``."""
     await ensure_starter(session)
-    rows = await session.scalars(select(AccessPolicy).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name))
-    found = [await _out(session, r) for r in rows]
+    rows = await session.scalars(
+        select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
+    )
+    found = [await _out(session, principal, r) for r in rows]
     if graph is not None:
         found = [p for p in found if graph in p.graphs]
     if kind is not None:
@@ -202,9 +216,9 @@ async def list_policies(
     return found
 
 
-async def get_policy(session: AsyncSession, policy_id: uuid.UUID) -> PolicyOut:
-    """One policy with its four tabs and what it is attached to."""
-    return await _out(session, await _policy(session, policy_id))
+async def get_policy(session: AsyncSession, principal: Principal, policy_id: uuid.UUID) -> PolicyOut:
+    """One of the caller's policies, or the built-in, with its four tabs and what it is attached to."""
+    return await _out(session, principal, await own_policy(session, principal, policy_id))
 
 
 def _rank(level: Level) -> int:
@@ -246,7 +260,7 @@ async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn
     """Refuse what cannot be saved: an unknown Graph or model, a target that matches nothing, a store or server that
     is not the caller's, or a duplicate row."""
     graphs = {
-        name: await _graph(session, name)
+        name: await _graph(session, principal, name)
         for name in {*(m.graph for m in data.models), *(f.graph for f in data.fields), *(r.graph for r in data.records)}
     }
     for name, graph in graphs.items():
@@ -350,23 +364,23 @@ async def save_policy(
     policy_id: uuid.UUID | None = None,
 ) -> PolicyOut:
     """Make a policy, or replace one's tabs; showing more needs a fresh sign-in."""
-    row = await _policy(session, policy_id) if policy_id else None
+    row = await own_policy(session, principal, policy_id) if policy_id else None
     if row is not None and row.builtin:
         raise PolicyInUse(f"{row.name} is built in; duplicate it to change it.")
-    before = await _out(session, row) if row else None
+    before = await _out(session, principal, row) if row else None
     more = shows_more(before, data)
     if more:
         require_fresh(principal)
     graphs = await check_tabs(session, principal, data)
     if row is None:
-        row = AccessPolicy(name=data.name, note=data.note)
+        row = AccessPolicy(owner_id=principal.user_id, name=data.name, note=data.note)
         session.add(row)
     else:
         row.name, row.note, row.version = data.name, data.note, row.version + 1
     try:
         await session.flush()
     except IntegrityError as error:
-        raise PolicyInvalid(f"A policy named {data.name!r} already exists.") from error
+        raise PolicyInvalid(f"You already have a policy named {data.name!r}.") from error
     await _write_tabs(session, row, data, graphs)
     await session.flush()
     _changed(
@@ -380,19 +394,19 @@ async def save_policy(
         showed_more=more,
     )
     await session.refresh(row)
-    return await _out(session, row)
+    return await _out(session, principal, row)
 
 
 async def delete_policy(
     session: AsyncSession, principal: Principal, context: AccessContext, policy_id: uuid.UUID
 ) -> None:
     """Delete a policy that is neither built in nor attached."""
-    row = await _policy(session, policy_id)
+    row = await own_policy(session, principal, policy_id)
     if row.builtin:
         raise PolicyInUse(f"{row.name} is built in.")
     if await session.scalar(select(func.count()).where(PolicyAttachment.policy_id == row.id)):
         raise PolicyInUse(f"{row.name} is attached; detach it first.")
-    before = await _out(session, row)
+    before = await _out(session, principal, row)
     _changed(
         session, principal, context, change="deleted", policy=row, before=_tabs(before), after=None, showed_more=False
     )
@@ -433,7 +447,7 @@ async def attach(
     A job always shows the agent more than nothing; a cap shows more when its destination is Cloud. Either needs a
     fresh sign-in then.
     """
-    row = await _policy(session, policy_id)
+    row = await own_policy(session, principal, policy_id)
     kind, name, connection = await _attachable(session, principal, agent_id, connection_id)
     cloud = connection is not None and not await is_private(connection, await private_networks(session))
     more = kind is AttachedAs.JOB or cloud
@@ -456,7 +470,7 @@ async def attach(
         after={"as": kind.value, "to": name, "cloud": cloud},
         showed_more=more,
     )
-    return await _out(session, row)
+    return await _out(session, principal, row)
 
 
 async def detach(
@@ -469,7 +483,7 @@ async def detach(
     connection_id: uuid.UUID | None = None,
 ) -> PolicyOut:
     """Detach a policy: the agent or destination sees nothing until another is attached; no fresh sign-in."""
-    row = await _policy(session, policy_id)
+    row = await own_policy(session, principal, policy_id)
     kind, name, _ = await _attachable(session, principal, agent_id, connection_id)
     where = PolicyAttachment.agent_id == agent_id if agent_id else PolicyAttachment.connection_id == connection_id
     found = await session.scalar(select(PolicyAttachment).where(where, PolicyAttachment.policy_id == row.id))
@@ -487,4 +501,4 @@ async def detach(
         after=None,
         showed_more=False,
     )
-    return await _out(session, row)
+    return await _out(session, principal, row)
