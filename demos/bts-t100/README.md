@@ -77,9 +77,9 @@ flowchart LR
 ## Join it to air-routes
 
 Load [air-routes](../air-routes/) into the same Graph, then declare an anchor stitch from `UsAirTraffic.airport` to
-`AirRoutes.airport`, on `code` = `code`. The declare form shows how many codes match: 807 of the 942 here. The rest are
-small US fields the FAA codes but IATA does not, such as `1G4` (Peach Springs, Arizona); air-routes holds IATA airports
-only.
+`AirRoutes.airport`, on `code` = `code`. 807 of the 942 codes match. The rest are small US fields the FAA codes but IATA
+does not, such as `1G4` (Peach Springs, Arizona); air-routes holds IATA airports only. The declare form reads at most 2,000
+distinct values per side, and air-routes has 3,504 airports, so the form shows a lower count (495) than the 807.
 
 ## Try it
 
