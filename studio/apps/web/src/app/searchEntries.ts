@@ -7,7 +7,6 @@
  * every kind's count; Studio adds its own views and Settings sections, matched
  * by name, and never reorders what the engine ranked.
  *
- *     readPrefix("b: hub");               // {filter: "board", q: "hub"}
  *     jumpBackIn(recent, "/g/airways/model"); // the first four not the page open
  */
 import type { components, paths } from "@invana-studio/api-client";
@@ -79,16 +78,6 @@ export interface Entry {
 	section?: string;
 	/** Where its preview is read; none for a Settings section. */
 	preview?: { graph: string; query: PreviewQuery };
-}
-
-/** The filter a prefix at the start picks (`b:` Boards), and the text after it; null when there is none. */
-export function readPrefix(text: string): { filter: Filter; q: string } | null {
-	const found = /^([a-z]):\s?/.exec(text);
-	if (!found) return null;
-	const filter = FILTERS.find((f) => f.prefix === `${found[1]}:`);
-	return filter
-		? { filter: filter.value, q: text.slice(found[0].length) }
-		: null;
 }
 
 /** An engine item as an entry: it opens its place, or the Graph's Explore when it has none. */

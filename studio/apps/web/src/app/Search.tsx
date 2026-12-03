@@ -1,6 +1,6 @@
 /**
  * ⌘K (Ctrl+K), or the header's Search or jump to…: search that opens on your recent
- * work and finds the rest by name, drawn with the kit's `SearchDialog`.
+ * work and finds the rest by name, drawn with the kit's `SearchPalette`.
  *
  * | Typed | Shows |
  * |---|---|
@@ -9,23 +9,19 @@
  * | text | a Top hit, then the rest under their headings; each filter shows its count |
  *
  * The engine (`GET /api/me/search`) answers recent work, results and counts;
- * Studio adds the open Graph's pages and Settings' sections, matched by name. A
- * prefix at the start (`b:`) picks a filter; ⌘↵ opens in a new tab; ⌘D pins.
+ * Studio adds the open Graph's pages and Settings' sections, matched by name. The
+ * kit's palette owns the keys (Tab filters, 1–4 jump, ⌘↵ new tab, ⌘D pin, a `b:`
+ * prefix); Studio passes the data and what each choice does.
  */
 import {
 	Button,
 	Kbd,
 	PropertyList,
 	PropertyRow,
-	SearchCards,
-	SearchDialog,
-	SearchDialogInput,
-	SearchFilters,
-	SearchFooter,
-	SearchGroup,
-	type SearchHint,
-	SearchItem,
-	SearchList,
+	type SearchCard,
+	SearchPalette,
+	type SearchPaletteGroup,
+	type SearchPaletteRow,
 	SearchPreview,
 } from "@invana/ui";
 import {
@@ -53,7 +49,7 @@ import {
 	Table2,
 	TriangleAlert,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useSettingsRoute } from "@/settings/route";
 import { ago } from "./ago";
@@ -68,7 +64,6 @@ import {
 	grouped,
 	jumpBackIn,
 	type PreviewInfo,
-	readPrefix,
 	type SearchOut,
 	settingsEntries,
 	views,
@@ -167,7 +162,6 @@ export function Search() {
 	const [text, setText] = useState("");
 	const [filter, setFilter] = useState<Filter>("all");
 	const [active, setActive] = useState("");
-	const newTab = useRef(false);
 	const { graph } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
@@ -250,7 +244,7 @@ export function Search() {
 		everything[0];
 
 	const filters = FILTERS.map((f) => {
-		if (q === "") return f;
+		if (q === "") return { ...f, icon: KIND_ICONS[f.value] };
 		const own = byName(statics, q).filter((s) => s.kind === f.value).length;
 		const engine = data?.counts?.[f.value as keyof SearchOut["counts"]] ?? 0;
 		const count =
@@ -258,47 +252,40 @@ export function Search() {
 				? Object.values(data?.counts ?? {}).reduce((a, b) => a + (b ?? 0), 0) +
 					byName(statics, q).length
 				: engine + own;
-		return { ...f, count };
+		return { ...f, icon: KIND_ICONS[f.value], count };
 	});
 
-	const go = (entry: Entry) => {
-		const tab = newTab.current;
-		newTab.current = false;
+	const go = (entry: Entry, newTab = false) => {
 		setOpen(false);
 		if (entry.settings) return settings.go(entry.settings);
 		if (!entry.path) return;
-		if (tab) window.open(entry.path, "_blank");
+		if (newTab) window.open(entry.path, "_blank");
 		else navigate(entry.path);
 	};
-	const select = (value: string) => {
-		const entry = everything.find((e) => e.value === value);
-		if (entry) go(entry);
+	const find = (value: string) =>
+		everything.find((e) => e.value.toLowerCase() === value.toLowerCase());
+	const select = (value: string, how: { newTab: boolean }) => {
+		const entry = find(value);
+		if (entry) go(entry, how.newTab);
+	};
+	/** ⌘D: only an engine item can be pinned; false leaves the key to the browser. */
+	const pinHighlighted = (value: string) => {
+		const entry = find(value);
+		if (!entry?.item?.item) return false;
+		pin.mutate(entry);
 	};
 
-	// ⌘K anywhere; while open, ⌘↵ marks a new tab, ⌘D pins, and 1–4 jump when nothing is typed.
+	// ⌘K anywhere opens and closes the palette; every key inside it is the kit's.
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
-			const mod = e.metaKey || e.ctrlKey;
-			if (mod && e.key.toLowerCase() === "k") {
+			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
 				e.preventDefault();
 				setOpen((now) => !now);
-				return;
-			}
-			if (!open) return;
-			if (e.key === "Enter" && mod) newTab.current = true;
-			if (mod && e.key.toLowerCase() === "d" && highlighted?.item?.item) {
-				e.preventDefault();
-				pin.mutate(highlighted);
-			}
-			const card = Number(e.key) - 1;
-			if (!mod && text === "" && card >= 0 && card < layout.cards.length) {
-				e.preventDefault();
-				go(layout.cards[card]);
 			}
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	});
+	}, []);
 
 	const onOpenChange = (next: boolean) => {
 		setOpen(next);
@@ -308,30 +295,34 @@ export function Search() {
 			setActive("");
 		}
 	};
-	const onText = (value: string) => {
-		const prefix = readPrefix(value);
-		if (prefix) {
-			setFilter(prefix.filter);
-			setText(prefix.q);
-		} else setText(value);
-	};
-
-	const chipOf = FILTERS.find((f) => f.value === filter);
-	const hints: SearchHint[] = recentMode
-		? [
-				{ keys: ["↑", "↓"], label: "Move" },
-				{ keys: ["↵"], label: "Open" },
-				{ keys: ["1", "4"], label: "Jump" },
-				{ keys: ["b:"], label: "Boards only" },
-				{ keys: ["⌘D"], label: "Pin" },
-			]
-		: [
-				{ keys: ["↵"], label: "Open" },
-				{ keys: ["⌘↵"], label: "New tab" },
-				...(filter !== "all"
-					? [{ keys: ["⌫"], label: "Remove the filter" }]
-					: []),
-			];
+	const rowOf = (e: Entry): SearchCard & SearchPaletteRow => ({
+		value: e.value,
+		title: e.name,
+		icon: iconOf(e),
+		detail: e.detail,
+		meta: e.item?.opened_at ? ago(e.item.opened_at) : undefined,
+	});
+	const groups: SearchPaletteGroup[] = [
+		...(layout.top
+			? [{ heading: "Top hit", items: [{ ...rowOf(layout.top), top: true }] }]
+			: []),
+		...layout.groups.map((g) => ({
+			heading: g.heading,
+			items: g.entries.map(rowOf),
+		})),
+		...(recentMode &&
+		"nothingYet" in layout &&
+		layout.nothingYet &&
+		!found.isFetching
+			? [
+					{
+						heading: "Recent",
+						items: [],
+						note: "Pages you open show here.",
+					},
+				]
+			: []),
+	];
 
 	return (
 		<>
@@ -345,104 +336,31 @@ export function Search() {
 				<span className="flex-1 text-left">Search or jump to…</span>
 				<Kbd className="border border-border bg-transparent">⌘K</Kbd>
 			</Button>
-			<SearchDialog
+			<SearchPalette
 				open={open}
 				onOpenChange={onOpenChange}
+				query={text}
+				onQueryChange={setText}
+				placeholder="Search Invana or jump to…"
+				filters={filters}
+				filter={filter}
+				onFilterChange={(v) => setFilter(v as Filter)}
+				cards={layout.cards.map(rowOf)}
+				groups={groups}
+				empty={found.isFetching ? undefined : "Nothing by that name."}
 				value={active}
 				onValueChange={setActive}
-			>
-				<SearchDialogInput
-					value={text}
-					onValueChange={onText}
-					placeholder="Search Invana or jump to…"
-					chip={
-						filter !== "all" && chipOf
-							? { label: chipOf.label, icon: KIND_ICONS[filter] ?? Compass }
-							: null
-					}
-					onChipRemove={() => setFilter("all")}
-				/>
-				<SearchFilters
-					items={filters}
-					value={filter}
-					onValueChange={(v) => setFilter(v as Filter)}
-				/>
-				<SearchList
-					header={
-						<SearchCards
-							aside="1–4"
-							items={layout.cards.map((c, i) => ({
-								value: c.value,
-								title: c.name,
-								icon: iconOf(c),
-								detail: c.detail,
-								meta: c.item?.opened_at ? ago(c.item.opened_at) : undefined,
-								shortcut: String(i + 1),
-							}))}
-							onSelect={select}
-						/>
-					}
-					empty={found.isFetching ? undefined : "Nothing by that name."}
-					preview={
-						highlighted ? (
-							<Preview entry={highlighted} onOpen={go} onPin={pin.mutate} />
-						) : null
-					}
-				>
-					{recentMode &&
-						"nothingYet" in layout &&
-						layout.nothingYet &&
-						!found.isFetching && (
-							<SearchGroup heading="Recent">
-								<p className="px-4 py-2 text-sm text-muted-foreground">
-									Pages you open show here.
-								</p>
-							</SearchGroup>
-						)}
-					{layout.top && (
-						<SearchGroup heading="Top hit">
-							<Row entry={layout.top} q={q} top onSelect={select} />
-						</SearchGroup>
-					)}
-					{layout.groups.map((g) => (
-						<SearchGroup key={g.heading} heading={g.heading}>
-							{g.entries.map((e) => (
-								<Row key={e.value} entry={e} q={q} onSelect={select} />
-							))}
-						</SearchGroup>
-					))}
-				</SearchList>
-				<SearchFooter
-					hints={hints}
-					aside={q ? `${everything.length} shown` : undefined}
-				/>
-			</SearchDialog>
+				onSelect={select}
+				onPin={pinHighlighted}
+				hints={recentMode ? [{ keys: ["b:"], label: "Boards only" }] : []}
+				aside={q ? `${everything.length} shown` : undefined}
+				preview={
+					highlighted ? (
+						<Preview entry={highlighted} onOpen={go} onPin={pin.mutate} />
+					) : null
+				}
+			/>
 		</>
-	);
-}
-
-function Row({
-	entry,
-	q,
-	top,
-	onSelect,
-}: {
-	entry: Entry;
-	q: string;
-	top?: boolean;
-	onSelect: (value: string) => void;
-}) {
-	return (
-		<SearchItem
-			value={entry.value}
-			icon={iconOf(entry)}
-			title={entry.name}
-			match={q || undefined}
-			detail={entry.detail}
-			meta={entry.item?.opened_at ? ago(entry.item.opened_at) : undefined}
-			top={top}
-			onSelect={onSelect}
-		/>
 	);
 }
 

@@ -4,7 +4,6 @@ import {
 	grouped,
 	jumpBackIn,
 	previewOf,
-	readPrefix,
 	type SearchItemInfo,
 	views,
 } from "./searchEntries";
@@ -22,13 +21,6 @@ const entry = (
 });
 
 describe("search", () => {
-	it("reads a prefix at the start as a filter, and the text after it", () => {
-		expect(readPrefix("b: hub")).toEqual({ filter: "board", q: "hub" });
-		expect(readPrefix("t:Air")).toEqual({ filter: "type", q: "Air" });
-		expect(readPrefix("hub b:")).toBeNull();
-		expect(readPrefix("x: hub")).toBeNull();
-	});
-
 	it("jumps back to the four latest places that are not the page open", () => {
 		const recent = ["a", "b", "c", "d", "e"].map((n) =>
 			entry(n, `/g/airways/explore/boards/${n}?world=eu`),
