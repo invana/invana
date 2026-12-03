@@ -217,7 +217,7 @@ function Identity() {
 	);
 }
 
-export function Password() {
+export function Password({ columns = 3 }: { columns?: number }) {
 	const change = useChangePassword();
 	const form = useForm<FieldValues>({
 		mode: "onChange",
@@ -270,7 +270,7 @@ export function Password() {
 							name="password"
 							fields={fields}
 							labelPosition="top"
-							columns={3}
+							columns={columns}
 						/>
 						<div className="flex items-center justify-end gap-3">
 							{change.isSuccess && (
