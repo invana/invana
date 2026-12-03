@@ -396,6 +396,17 @@ async def fold_world_usage(session: AsyncSession, world_id: uuid.UUID) -> None:
     await session.execute(delete(UsageDaily).where(UsageDaily.world_id == world_id))
 
 
+async def fold_graph_usage(session: AsyncSession, graph_id: uuid.UUID) -> None:
+    """Fold the daily usage of every World of a Graph onto the rows with no World, before the Graph is deleted.
+
+    Deleting the Graph deletes its Worlds, which would set each ``world_id`` null on rows that
+    already exist with null, as ``fold_world_usage`` explains.
+    """
+    worlds = await session.scalars(text("SELECT id FROM worlds WHERE graph_id = :graph_id"), {"graph_id": graph_id})
+    for world_id in worlds.all():
+        await fold_world_usage(session, world_id)
+
+
 @dataclass(frozen=True)
 class AccessContext:
     """The request an event came from."""
