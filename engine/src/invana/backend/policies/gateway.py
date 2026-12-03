@@ -1,0 +1,374 @@
+"""The gateway: the one path every step of a run takes before it reaches an LLM, a tool, a query or a file.
+
+One ``Gateway`` serves one run (an assistant turn, an agent's run, or an API call with no agent). Each step is
+written as a ``run_steps`` row before it is sent, with one ``step_fields`` row per field it carries and the text it
+sends, encrypted; a step that cannot be written is refused (``access.log_unavailable``). An agent's step needs a
+job and its destination a cap, else it is refused and the refusal is a step too::
+
+    gate = Gateway(database, box, user_id=me.id, agent_id=agent.id, graph=graph, session_id=s.id, turn_n=3)
+    reach = await gate.reach(provider)                    # job, cap and people, resolved for this destination
+    step = await gate.open(StepKind.LLM, provider, "qwen2.5", fields={"Care.Patient.name": Level.METADATA_ONLY},
+                           text=prompt)
+    ...                                                   # send it
+    await gate.settle(step, StepState.SENT, tokens_in=812, tokens_out=64, took_ms=930.0)
+
+A Masked value is sent as a stand-in (``PERSON_1``), one per value per session, kept encrypted in ``stand_ins``
+and swapped back in the answer for the person, after the full answer. The leak check refuses a step whose text
+holds a real value the session has a stand-in for::
+
+    token = gate.stand_ins.token("PERSON", "Aisha Khan")  # PERSON_1, the same every time in this session
+    answer, flagged = gate.stand_ins.swap_back(text)      # real values back; unknown or altered stand-ins flagged
+
+``step_fields`` is partitioned by day: ``ensure_partitions`` makes the coming days' partitions and
+``drop_old_partitions`` drops the days past their keep, both from the daily sweep.
+"""
+
+import hashlib
+import hmac
+import json
+import re
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import delete, select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.connectors.connections import Connection
+from invana.backend.core.db import Database
+from invana.backend.core.logging import get_logger
+from invana.backend.core.secrets import SecretBox
+from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.compiled import Reach, compile_reach
+from invana.backend.policies.destinations import is_private, private_networks
+from invana.backend.policies.errors import Leak, LogUnavailable, NoCap, NoJob, Refused
+from invana.backend.policies.models import (
+    Level,
+    RunStep,
+    StandIn,
+    StepField,
+    StepFieldDaily,
+    StepKind,
+    StepState,
+    StepText,
+)
+
+log = get_logger(__name__)
+
+STAND_IN = re.compile(r"\b([A-Z][A-Z0-9]*)_(\d+)\b")
+SENDS = frozenset({StepKind.LLM, StepKind.TOOL})  # steps that leave the engine for a destination
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+@dataclass
+class StandIns:
+    """One session's stand-ins: a token per value, the same for the whole session; the values stay here."""
+
+    box: SecretBox
+    key: bytes
+    session_id: uuid.UUID | None
+    values: dict[str, str] = field(default_factory=dict)  # token → value
+    tokens: dict[str, str] = field(default_factory=dict)  # value → token
+    new: list[str] = field(default_factory=list)  # tokens made in this run, not yet saved
+
+    def _digest(self, value: str) -> str:
+        return hmac.new(self.key, f"{self.session_id}:{value}".encode(), hashlib.sha256).hexdigest()
+
+    async def load(self, session: AsyncSession) -> None:
+        """Read the session's stand-ins saved by earlier runs."""
+        if self.session_id is None:
+            return
+        for row in await session.scalars(select(StandIn).where(StandIn.session_id == self.session_id)):
+            value = self.box.decrypt(row.value)["value"]
+            self.values[row.token], self.tokens[value] = value, row.token
+
+    def token(self, kind: str, value: str) -> str:
+        """The stand-in for ``value``: its own if it has one, else the next ``KIND_n``."""
+        if (found := self.tokens.get(value)) is not None:
+            return found
+        n = 1 + sum(1 for t in self.values if t.startswith(f"{kind}_"))
+        made = f"{kind}_{n}"
+        self.values[made], self.tokens[value] = value, made
+        self.new.append(made)
+        return made
+
+    async def save(self, session: AsyncSession) -> None:
+        """Write the stand-ins made in this run."""
+        if self.session_id is None or not self.new:
+            self.new.clear()
+            return
+        rows = [
+            {
+                "session_id": self.session_id,
+                "token": t,
+                "digest": self._digest(self.values[t]),
+                "value": self.box.encrypt({"value": self.values[t]}),
+            }
+            for t in self.new
+        ]
+        await session.execute(insert(StandIn).values(rows).on_conflict_do_nothing())
+        self.new.clear()
+
+    def leaked(self, sent: str) -> str | None:
+        """A stand-in whose real value is in ``sent``; None when none is."""
+        return next((t for t, v in self.values.items() if len(v) > 1 and v in sent), None)
+
+    def swap_back(self, answer: str) -> tuple[str, list[str]]:
+        """``answer`` with each stand-in swapped for its value, and the stand-ins the map does not hold, flagged."""
+        flagged: list[str] = []
+
+        def back(match: re.Match[str]) -> str:
+            token = match.group(0)
+            if token in self.values:
+                return self.values[token]
+            if any(t.startswith(f"{match.group(1)}_") for t in self.values):
+                flagged.append(token)  # looks like one of ours, but this session never made it
+            return token
+
+        return STAND_IN.sub(back, answer), flagged
+
+
+class Gateway:
+    """The steps of one run, each checked and written before it is sent."""
+
+    def __init__(
+        self,
+        database: Database,
+        box: SecretBox,
+        key: str,
+        *,
+        user_id: uuid.UUID,
+        agent_id: uuid.UUID | None,
+        graph: Graph | None,
+        session_id: uuid.UUID | None = None,
+        turn_n: int | None = None,
+        board_id: uuid.UUID | None = None,
+    ) -> None:
+        self.database = database
+        self.box = box
+        self.user_id = user_id
+        self.agent_id = agent_id
+        self.graph = graph
+        self.session_id = session_id
+        self.turn_n = turn_n
+        self.board_id = board_id
+        self.stand_ins = StandIns(box, key.encode(), session_id)
+        self._reaches: dict[uuid.UUID | None, Reach] = {}
+        self._private: dict[uuid.UUID, bool] = {}
+        self._fields: dict[uuid.UUID, tuple[uuid.UUID | None, dict[str, Level]]] = {}  # open steps' fields
+
+    async def begin(self) -> None:
+        """Read the session's stand-ins; call once before the first step."""
+        async with self.database.session() as session:
+            await self.stand_ins.load(session)
+
+    async def reach(self, destination: Connection | None) -> Reach:
+        """What this run's agent may carry to ``destination`` (None: the engine itself, for a query)."""
+        key = destination.id if destination else None
+        if key not in self._reaches:
+            async with self.database.session() as session:
+                self._reaches[key] = await compile_reach(
+                    session, agent_id=self.agent_id, destination=destination, graph=self.graph
+                )
+                if destination is not None:
+                    self._private[destination.id] = await is_private(destination, await private_networks(session))
+        return self._reaches[key]
+
+    async def open(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        *,
+        fields: dict[str, Level] | None = None,
+        stand_ins: dict[str, int] | None = None,
+        sent: str = "",
+    ) -> uuid.UUID:
+        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised."""
+        reach = await self.reach(destination)
+        if self.agent_id is not None:
+            if reach.job is None:
+                await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."))
+            if kind in SENDS and reach.cap is None and destination is not None:
+                await self._refuse(
+                    kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there.")
+                )
+        if (token := self.stand_ins.leaked(sent)) is not None:
+            await self._refuse(
+                kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")
+            )
+        return await self._write(kind, destination, name, reach, fields or {}, stand_ins or {}, sent)
+
+    async def _write(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        reach: Reach,
+        fields: dict[str, Level],
+        stand_ins: dict[str, int],
+        sent: str,
+        *,
+        refused: Refused | None = None,
+    ) -> uuid.UUID:
+        step_id = uuid.uuid7()
+        day = _today()
+        try:
+            async with self.database.session() as session:
+                session.add(
+                    RunStep(
+                        id=step_id,
+                        session_id=self.session_id,
+                        turn_n=self.turn_n,
+                        board_id=self.board_id,
+                        user_id=self.user_id,
+                        agent_id=self.agent_id,
+                        graph_id=self.graph.id if self.graph else None,
+                        kind=kind,
+                        connection_id=destination.id if destination else None,
+                        name=name,
+                        job_policy_id=reach.job.id if reach.job else None,
+                        cap_policy_id=reach.cap.id if reach.cap else None,
+                        private=self._private.get(destination.id) if destination else None,
+                        state=StepState.REFUSED if refused else StepState.OPEN,
+                        refusal=refused.code if refused else None,
+                        refusal_detail={"detail": refused.detail, **refused.extra} if refused else None,
+                    )
+                )
+                await session.flush()
+                if fields:
+                    await session.execute(
+                        insert(StepField).values(
+                            [
+                                {
+                                    "step_id": step_id,
+                                    "day": day,
+                                    "target": t,
+                                    "graph_id": self.graph.id if self.graph else None,
+                                    "level": lv,
+                                    "stand_ins": stand_ins.get(t, 0),
+                                }
+                                for t, lv in fields.items()
+                            ]
+                        )
+                    )
+                if sent:
+                    session.add(
+                        StepText(step_id=step_id, session_id=self.session_id, text=self.box.encrypt({"text": sent}))
+                    )
+                await self.stand_ins.save(session)
+        except SQLAlchemyError as error:
+            log.warning("step_not_written", error=str(error))
+            raise LogUnavailable("The step could not be written, so it was not sent.") from error
+        self._fields[step_id] = (destination.id if destination else None, fields)
+        return step_id
+
+    async def _refuse(self, kind: StepKind, destination: Connection | None, name: str, error: Refused) -> None:
+        reach = await self.reach(destination)
+        if not error.extra.get("side"):
+            side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
+            policy = reach.cap if side == "cap" else reach.job
+            error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
+        await self._write(kind, destination, name, reach, {}, {}, "", refused=error)
+        error.recorded = True
+        raise error
+
+    async def refuse(self, kind: StepKind, destination: Connection | None, name: str, error: Refused) -> None:
+        """Write ``error`` as a refused step, then raise it."""
+        await self._refuse(kind, destination, name, error)
+
+    async def settle(
+        self,
+        step_id: uuid.UUID,
+        state: StepState,
+        *,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
+        took_ms: float = 0.0,
+    ) -> None:
+        """Close a step: sent or failed, with its tokens and time; a sent step adds to the day's roll-up."""
+        connection_id, fields = self._fields.pop(step_id, (None, {}))
+        async with self.database.session() as session:
+            await session.execute(
+                update(RunStep)
+                .where(RunStep.id == step_id)
+                .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms)
+            )
+            if state is StepState.SENT and fields:
+                rows = [
+                    {
+                        "id": uuid.uuid7(),
+                        "day": _today(),
+                        "graph_id": self.graph.id if self.graph else None,
+                        "agent_id": self.agent_id,
+                        "connection_id": connection_id,
+                        "target": t,
+                        "level": lv,
+                        "steps": 1,
+                    }
+                    for t, lv in fields.items()
+                ]
+                stmt = insert(StepFieldDaily).values(rows)
+                await session.execute(
+                    stmt.on_conflict_do_update(
+                        constraint="uq_step_fields_daily_key", set_={"steps": StepFieldDaily.steps + 1}
+                    )
+                )
+
+
+async def clear_texts(session: AsyncSession, session_ids: list[uuid.UUID]) -> None:
+    """Clear what the steps of these conversations sent, for a conversation kept without its text; deleting a
+    conversation clears it too. The steps themselves stay for Activity."""
+    await session.execute(delete(StepText).where(StepText.session_id.in_(session_ids)))
+
+
+def _partition(day: date) -> str:
+    return f"step_fields_{day:%Y%m%d}"
+
+
+async def ensure_partitions(session: AsyncSession, *, ahead: int = 7) -> int:
+    """Make ``step_fields``' partitions for tomorrow and the ``ahead`` days after; the number made."""
+    made = 0
+    for n in range(1, ahead + 2):
+        day = _today() + timedelta(days=n)
+        exists = await session.scalar(text("SELECT to_regclass(:name)"), {"name": _partition(day)})
+        if exists is None:
+            await session.execute(
+                text(
+                    f'CREATE TABLE "{_partition(day)}" PARTITION OF step_fields '
+                    f"FOR VALUES FROM ('{day.isoformat()}') TO ('{(day + timedelta(days=1)).isoformat()}')"
+                )
+            )
+            made += 1
+    return made
+
+
+async def drop_old_partitions(session: AsyncSession, keep_days: int) -> int:
+    """Drop the days of ``step_fields`` older than ``keep_days`` (-1 keeps every day); the number dropped."""
+    if keep_days < 0:
+        return 0
+    cutoff = _today() - timedelta(days=keep_days)
+    names = await session.scalars(
+        text(
+            "SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+            "JOIN pg_class p ON p.oid = i.inhparent "
+            "WHERE p.relname = 'step_fields' AND c.relname ~ '^step_fields_[0-9]{8}$'"
+        )
+    )
+    dropped = 0
+    for name in list(names):
+        if datetime.strptime(name.removeprefix("step_fields_"), "%Y%m%d").date() < cutoff:
+            await session.execute(text(f'DROP TABLE "{name}"'))
+            dropped += 1
+    await session.execute(delete(StepField).where(StepField.day < cutoff))  # what the default partition holds
+    return dropped
+
+
+def as_text(messages: list[dict[str, object]]) -> str:
+    """Messages as one text, the way a step keeps what it sent."""
+    return json.dumps(messages, ensure_ascii=False, default=str)

@@ -1,0 +1,432 @@
+"""Agents: the assistant set up for a job, its instructions and the LLM it runs on.
+
+An agent is its person's, in every Graph. What it may see, change and call is its **job**, an access policy
+attached to it; with none it sees nothing and cannot run. Each person has one built-in agent, **Assistant**, made
+on first read, which runs every conversation and starts with the policy **Metadata only** as its job::
+
+    agent = Agent(user_id=user.id, name="Records finder", instructions="Find the records a question names.")
+
+A run is an ``assistant_sessions`` row with ``agent_id``; its steps are the gateway's ``run_steps``.
+"""
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from pydantic import BaseModel, Field
+from sqlalchemy import ForeignKey, Index, UniqueConstraint, func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from invana.backend.access.identity.models import Principal
+from invana.backend.ai.errors import AssistantLlmNoTools
+from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.guard import CallRecord
+from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
+from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.models import (
+    AccessPolicy,
+    AttachedAs,
+    PolicyAttachment,
+    RunStep,
+    StepField,
+    StepKind,
+    StepState,
+)
+from invana.backend.policies.starter import ensure_starter
+
+ASSISTANT = "Assistant"  # the built-in agent's name
+
+
+class Agent(HasId, HasTimestamps, Base):
+    """Instructions, the LLM they run on, and limits."""
+
+    __tablename__ = "agents"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name"),
+        Index("uq_agents_user_id_builtin", "user_id", unique=True, postgresql_where=text("builtin")),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str]  # unique per person
+    builtin: Mapped[bool] = mapped_column(default=False)  # true only for the person's Assistant
+    instructions: Mapped[str] = mapped_column(default="")
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="SET NULL")
+    )  # null: the person's assistant default
+    llm: Mapped[str | None]
+    fallback_connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("connections.id", ondelete="SET NULL"))
+    fallback_llm: Mapped[str | None]
+    max_steps: Mapped[int | None]  # null: the person's
+    max_tokens: Mapped[int | None]  # per LLM call; null: the person's
+    max_run_tokens: Mapped[int | None]  # per run; null: no limit
+
+
+async def assistant_of(session: AsyncSession, user_id: uuid.UUID) -> Agent:
+    """The person's built-in Assistant, made with **Metadata only** as its job when it is missing."""
+    found = await session.scalar(select(Agent).where(Agent.user_id == user_id, Agent.builtin))
+    if found is not None:
+        return found
+    made = await session.scalar(
+        insert(Agent)
+        .values(id=uuid.uuid7(), user_id=user_id, name=ASSISTANT, builtin=True, instructions="")
+        .on_conflict_do_nothing()
+        .returning(Agent.id)
+    )
+    agent = await session.scalar(select(Agent).where(Agent.user_id == user_id, Agent.builtin))
+    if made is not None and agent is not None:
+        starter = await ensure_starter(session)
+        session.add(PolicyAttachment(policy_id=starter.id, agent_id=agent.id, kind=AttachedAs.JOB))
+        await session.flush()
+    assert agent is not None
+    return agent
+
+
+class AgentNameTaken(Conflict):
+    """The person already has an agent with this name."""
+
+    code = "agent.name_taken"
+
+
+class AgentLlmNoTools(ValidationFailed):
+    """The LLM picked takes no tools, so the agent could not read the Graph."""
+
+    code = "agent.llm_no_tools"
+
+
+class AgentNoJob(Conflict):
+    """The agent has no job, so it sees nothing and is not run."""
+
+    code = "agent.no_job"
+
+
+class AgentIn(BaseModel):
+    """An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's."""
+
+    name: str = Field(min_length=1, max_length=80)
+    instructions: str = Field(default="", max_length=40_000)
+    connection_id: uuid.UUID | None = None
+    llm: str | None = None
+    fallback_connection_id: uuid.UUID | None = None
+    fallback_llm: str | None = None
+    max_steps: int | None = Field(default=None, ge=1, le=100)
+    max_tokens: int | None = Field(default=None, ge=64, le=200_000)
+    max_run_tokens: int | None = Field(default=None, ge=1_000)
+
+
+class JobOut(BaseModel):
+    """The policy attached to an agent as its job."""
+
+    policy_id: uuid.UUID
+    name: str
+
+
+class AgentOut(AgentIn):
+    """An agent with its job and the engine's counts of its runs."""
+
+    id: uuid.UUID
+    builtin: bool
+    connection: str | None  # the LLM provider's name
+    job: JobOut | None  # null: it sees nothing
+    runs: int  # in the last 30 days
+    last_run_at: datetime | None
+    updated_at: datetime
+
+
+RUNS_OVER = timedelta(days=30)
+
+
+async def _job(session: AsyncSession, agent_id: uuid.UUID) -> JobOut | None:
+    row = await session.execute(
+        select(AccessPolicy.id, AccessPolicy.name)
+        .join(PolicyAttachment, PolicyAttachment.policy_id == AccessPolicy.id)
+        .where(PolicyAttachment.agent_id == agent_id, PolicyAttachment.kind == AttachedAs.JOB)
+    )
+    found = row.first()
+    return JobOut(policy_id=found[0], name=found[1]) if found else None
+
+
+async def _out(session: AsyncSession, agent: Agent) -> AgentOut:
+    from invana.backend.ai.sessions import Session  # noqa: PLC0415 — sessions reads agents
+
+    since = utcnow() - RUNS_OVER
+    runs, last = (
+        await session.execute(
+            select(func.count().filter(Session.created_at >= since), func.max(Session.created_at)).where(
+                Session.agent_id == agent.id
+            )
+        )
+    ).one()
+    connection = await session.get(Connection, agent.connection_id) if agent.connection_id else None
+    return AgentOut(
+        **AgentIn.model_validate(agent, from_attributes=True).model_dump(),
+        id=agent.id,
+        builtin=agent.builtin,
+        connection=connection.name if connection else None,
+        job=await _job(session, agent.id),
+        runs=runs or 0,
+        last_run_at=last,
+        updated_at=agent.updated_at,
+    )
+
+
+async def _own(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> Agent:
+    agent = await session.get(Agent, agent_id)
+    if agent is None or agent.user_id != principal.user_id:
+        raise NotFound("No such agent.")
+    return agent
+
+
+async def list_agents(session: AsyncSession, principal: Principal) -> list[AgentOut]:
+    """The person's agents, the Assistant first, then by name."""
+    await assistant_of(session, principal.user_id)
+    rows = await session.scalars(
+        select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin.desc(), Agent.name)
+    )
+    return [await _out(session, a) for a in rows]
+
+
+async def get_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> AgentOut:
+    """One of the person's agents."""
+    return await _out(session, await _own(session, principal, agent_id))
+
+
+async def _check_llm(session: AsyncSession, pool: ConnectorPool, principal: Principal, data: AgentIn) -> None:
+    from invana.backend.ai.sessions import assistant_llm  # noqa: PLC0415 — sessions reads agents
+
+    for connection_id, llm in ((data.connection_id, data.llm), (data.fallback_connection_id, data.fallback_llm)):
+        if (connection_id is None) != (llm is None):
+            raise ValidationFailed("An LLM is named with its provider, or neither is.")
+        if connection_id is not None:
+            try:
+                await assistant_llm(session, pool, principal, connection_id, llm)
+            except AssistantLlmNoTools as error:
+                raise AgentLlmNoTools(error.detail) from None
+
+
+async def save_agent(
+    session: AsyncSession,
+    pool: ConnectorPool,
+    principal: Principal,
+    data: AgentIn,
+    agent_id: uuid.UUID | None = None,
+) -> AgentOut:
+    """Make an agent, or save one; it sees nothing until a job is attached. The Assistant keeps its name."""
+    await _check_llm(session, pool, principal, data)
+    agent = await _own(session, principal, agent_id) if agent_id else Agent(user_id=principal.user_id)
+    if agent.builtin and data.name != agent.name:
+        raise ValidationFailed("The Assistant keeps its name.")
+    for key, value in data.model_dump().items():
+        setattr(agent, key, value)
+    session.add(agent)
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        raise AgentNameTaken(f"You already have an agent named {data.name!r}.") from error
+    await session.refresh(agent)
+    return await _out(session, agent)
+
+
+async def delete_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> None:
+    """Delete an agent but the Assistant; its runs stay and read "agent deleted"."""
+    agent = await _own(session, principal, agent_id)
+    if agent.builtin:
+        raise ValidationFailed("The Assistant cannot be deleted.")
+    await session.delete(agent)
+    await session.flush()
+
+
+async def start_run(
+    session: AsyncSession,
+    pool: ConnectorPool,
+    principal: Principal,
+    agent_id: uuid.UUID,
+    graph: Graph,
+    record: CallRecord | None = None,
+) -> uuid.UUID:
+    """Open a run of the agent in ``graph``: a session on its LLM (else the person's default); refused with no job."""
+    from invana.backend.ai.sessions import Session, assistant_llm  # noqa: PLC0415 — sessions reads agents
+
+    agent = await _own(session, principal, agent_id)
+    if await _job(session, agent.id) is None:
+        raise AgentNoJob(f"{agent.name} has no job, so it sees nothing; attach a policy in Access first.")
+    connection, llm = await assistant_llm(session, pool, principal, agent.connection_id, agent.llm, record)
+    row = Session(
+        user_id=principal.user_id, graph_id=graph.id, connection_id=connection.id, llm=llm, title="", agent_id=agent.id
+    )
+    session.add(row)
+    await session.flush()
+    return row.id
+
+
+class RunOut(BaseModel):
+    """One run: which agent, where, on which LLM, and the engine's counts of its steps."""
+
+    id: uuid.UUID
+    agent_id: uuid.UUID | None
+    agent: str  # "agent deleted" once it is gone
+    graph: str
+    llm: str
+    title: str
+    state: str | None  # the last turn's: running · answered · stopped · failed
+    steps: int
+    refused: int
+    tokens_in: int
+    tokens_out: int
+    created_at: datetime
+
+
+class StepOut(BaseModel):
+    """One step of a run, as the gateway wrote it."""
+
+    id: uuid.UUID
+    turn_n: int | None
+    kind: StepKind
+    name: str
+    connection: str | None
+    private: bool | None
+    state: StepState
+    refusal: str | None
+    refusal_detail: dict[str, Any] | None
+    fields: int  # how many fields it carried
+    tokens_in: int
+    tokens_out: int
+    took_ms: float
+    created_at: datetime
+
+
+class RunDetail(RunOut):
+    """A run with its steps, oldest first."""
+
+    run_steps: list[StepOut]
+
+
+class RunPage(BaseModel):
+    """One page of runs, newest first, and how many match."""
+
+    runs: list[RunOut]
+    total: int
+
+
+async def list_runs(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    agent_id: uuid.UUID | None = None,
+    refused: bool | None = None,
+    run_id: uuid.UUID | None = None,
+    offset: int = 0,
+    limit: int = 25,
+) -> RunPage:
+    """The person's runs, newest first: every agent's, or one's; ``refused`` keeps those with or without a refusal."""
+    from invana.backend.ai.sessions import Session, Turn  # noqa: PLC0415 — sessions reads agents
+
+    steps = (
+        select(
+            RunStep.session_id,
+            func.count().label("steps"),
+            func.count().filter(RunStep.state == StepState.REFUSED).label("refused"),
+            func.sum(RunStep.tokens_in).label("tokens_in"),
+            func.sum(RunStep.tokens_out).label("tokens_out"),
+        )
+        .group_by(RunStep.session_id)
+        .subquery()
+    )
+    last_state = (
+        select(Turn.state).where(Turn.session_id == Session.id).order_by(Turn.n.desc()).limit(1).scalar_subquery()
+    )
+    query = (
+        select(
+            Session,
+            Graph.name,
+            Agent.name,
+            last_state,
+            func.coalesce(steps.c.steps, 0),
+            func.coalesce(steps.c.refused, 0),
+            func.coalesce(steps.c.tokens_in, 0),
+            func.coalesce(steps.c.tokens_out, 0),
+        )
+        .join(Graph, Graph.id == Session.graph_id)
+        .outerjoin(Agent, Agent.id == Session.agent_id)
+        .outerjoin(steps, steps.c.session_id == Session.id)
+        .where(Session.user_id == principal.user_id)
+    )
+    if agent_id is not None:
+        query = query.where(Session.agent_id == agent_id)
+    if run_id is not None:
+        query = query.where(Session.id == run_id)
+    if refused is not None:
+        has = func.coalesce(steps.c.refused, 0) > 0
+        query = query.where(has if refused else ~has)
+    total = await session.scalar(select(func.count()).select_from(query.subquery()))
+    rows = await session.execute(query.order_by(Session.created_at.desc()).offset(offset).limit(limit))
+    return RunPage(runs=[_run(*r) for r in rows], total=total or 0)
+
+
+def _run(
+    s: Any, graph: str, agent: str | None, state: Any, steps: int, refused: int, tokens_in: int, tokens_out: int
+) -> RunOut:
+    return RunOut(
+        id=s.id,
+        agent_id=s.agent_id,
+        agent=agent or "agent deleted",
+        graph=graph,
+        llm=s.llm,
+        title=s.title,
+        state=state.value if state is not None else None,
+        steps=steps,
+        refused=refused,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        created_at=s.created_at,
+    )
+
+
+async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> RunDetail:
+    """One of the person's runs with its steps, oldest first."""
+    page = await list_runs(session, principal, run_id=run_id, limit=1)
+    if not page.runs:
+        raise NotFound("No such run.")
+    summary = page.runs[0]
+    mine = select(RunStep.id).where(RunStep.session_id == run_id)
+    fields = (
+        select(StepField.step_id, func.count().label("n"))
+        .where(StepField.step_id.in_(mine))
+        .group_by(StepField.step_id)
+        .subquery()
+    )
+    names = {
+        c.id: c.name for c in await session.scalars(select(Connection).where(Connection.owner_id == principal.user_id))
+    }
+    steps = await session.execute(
+        select(RunStep, func.coalesce(fields.c.n, 0))
+        .outerjoin(fields, fields.c.step_id == RunStep.id)
+        .where(RunStep.session_id == run_id)
+        .order_by(RunStep.id)
+    )
+    return RunDetail(
+        **summary.model_dump(),
+        run_steps=[
+            StepOut(
+                id=s.id,
+                turn_n=s.turn_n,
+                kind=s.kind,
+                name=s.name,
+                connection=names.get(s.connection_id) if s.connection_id else None,
+                private=s.private,
+                state=s.state,
+                refusal=s.refusal,
+                refusal_detail=s.refusal_detail,
+                fields=n,
+                tokens_in=s.tokens_in,
+                tokens_out=s.tokens_out,
+                took_ms=s.took_ms,
+                created_at=s.created_at,
+            )
+            for s, n in steps
+        ],
+    )

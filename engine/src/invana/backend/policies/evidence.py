@@ -1,0 +1,155 @@
+"""The evidence pack: the policies, their history and a period's activity, as a ZIP an auditor can verify.
+
+Each file is hashed (SHA-256) into ``manifest.json``, and the manifest is signed with the install's Ed25519 key
+(``manifest.sig``); the key pair is made on first use and its private half kept encrypted. A pack never holds a
+value, a stand-in, sent text or a record id::
+
+    pack = await evidence_pack(session, box, since=day, until=today)   # bytes of the ZIP
+    keys = await signing_keys(session)                                 # the public keys that signed packs
+    verify(pack, keys[0].public_key)                                   # True; False once any file changed
+"""
+
+import base64
+import csv
+import hashlib
+import io
+import json
+import uuid
+import zipfile
+from datetime import date, datetime
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.access.record.recorder import AccessAction, AccessEvent
+from invana.backend.core.secrets import SecretBox
+from invana.backend.policies.activity import window
+from invana.backend.policies.models import InstallKey, RunStep
+from invana.backend.policies.store import list_policies
+
+FILES = ("policies.json", "history.csv", "activity.csv")
+
+
+class SigningKey(BaseModel):
+    """A public key that signs evidence packs."""
+
+    id: uuid.UUID
+    public_key: str  # PEM
+    created_at: datetime
+
+
+async def _install_key(session: AsyncSession, box: SecretBox) -> tuple[InstallKey, Ed25519PrivateKey]:
+    """The newest install key with its private half, made when there is none."""
+    row = await session.scalar(select(InstallKey).order_by(InstallKey.created_at.desc()).limit(1))
+    if row is None:
+        private = Ed25519PrivateKey.generate()
+        pem = private.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        ).decode()
+        public = private.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        row = InstallKey(public_key=public.decode(), private_key=box.encrypt({"pem": pem}))
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        return row, private
+    loaded = serialization.load_pem_private_key(box.decrypt(row.private_key)["pem"].encode(), password=None)
+    assert isinstance(loaded, Ed25519PrivateKey)
+    return row, loaded
+
+
+async def signing_keys(session: AsyncSession) -> list[SigningKey]:
+    """Every public key that has signed packs, newest first."""
+    rows = await session.scalars(select(InstallKey).order_by(InstallKey.created_at.desc()))
+    return [SigningKey(id=r.id, public_key=r.public_key, created_at=r.created_at) for r in rows]
+
+
+def _csv(header: list[str], rows: list[list[object]]) -> bytes:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(header)
+    writer.writerows(rows)
+    return out.getvalue().encode()
+
+
+async def evidence_pack(
+    session: AsyncSession, box: SecretBox, *, since: date | None = None, until: date | None = None
+) -> bytes:
+    """The ZIP for a period: the policies as they stand, the period's policy changes and its steps by day."""
+    since, until, start, end = window(since, until)
+    policies = [p.model_dump(mode="json") for p in await list_policies(session)]
+    history = await session.scalars(
+        select(AccessEvent)
+        .where(
+            AccessEvent.action == AccessAction.POLICY_CHANGED,
+            AccessEvent.occurred_at >= start,
+            AccessEvent.occurred_at < end,
+        )
+        .order_by(AccessEvent.id)
+    )
+    day = func.date(RunStep.created_at)
+    activity = await session.execute(
+        select(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state, func.count())
+        .where(RunStep.created_at >= start, RunStep.created_at < end)
+        .group_by(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state)
+        .order_by(day)
+    )
+    files = {
+        "policies.json": json.dumps(policies, indent=2, sort_keys=True).encode(),
+        "history.csv": _csv(
+            ["occurred_at", "username", "change", "policy", "showed_more"],
+            [
+                [
+                    e.occurred_at.isoformat(),
+                    e.username,
+                    e.detail.get("change"),
+                    e.detail.get("policy"),
+                    e.detail.get("showed_more"),
+                ]
+                for e in history
+            ],
+        ),
+        "activity.csv": _csv(
+            ["day", "destination_id", "private", "kind", "state", "steps"],
+            [[d, c or "", p, k.value, s.value, n] for d, c, p, k, s, n in activity],
+        ),
+    }
+    key, private = await _install_key(session, box)
+    manifest = json.dumps(
+        {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "key_id": str(key.id),
+            "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
+        },
+        indent=2,
+        sort_keys=True,
+    ).encode()
+    signature = base64.b64encode(private.sign(manifest))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as pack:
+        for name, data in files.items():
+            pack.writestr(name, data)
+        pack.writestr("manifest.json", manifest)
+        pack.writestr("manifest.sig", signature)
+    return out.getvalue()
+
+
+def verify(pack: bytes, public_key: str) -> bool:
+    """Whether ``pack``'s manifest is signed by ``public_key`` and every file matches its hash."""
+    with zipfile.ZipFile(io.BytesIO(pack)) as z:
+        manifest = z.read("manifest.json")
+        signature = base64.b64decode(z.read("manifest.sig"))
+        key = serialization.load_pem_public_key(public_key.encode())
+        assert isinstance(key, Ed25519PublicKey)
+        try:
+            key.verify(signature, manifest)
+        except InvalidSignature:
+            return False
+        hashes = json.loads(manifest)["files"]
+        return all(hashlib.sha256(z.read(name)).hexdigest() == hashes[name] for name in FILES)

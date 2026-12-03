@@ -802,7 +802,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Generate
-		 * @description One answer from an LLM in use; recorded with its tokens.
+		 * @description One answer from an LLM in use, through the gateway as a step with no agent; recorded with its tokens.
 		 */
 		post: operations["generate_api_connections__connection_id__generate_post"];
 		delete?: never;
@@ -3067,6 +3067,334 @@ export interface paths {
 		patch: operations["change_api_users__user_id__patch"];
 		trace?: never;
 	};
+	"/api/policies": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Policies
+		 * @description Every policy, the built-in first, filtered to those covering ``graph`` or attached ``as`` a job or a cap.
+		 */
+		get: operations["policies_api_policies_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Make a policy; one that covers anything needs a fresh sign-in.
+		 */
+		post: operations["create_api_policies_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/suggest": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Suggested
+		 * @description A draft from an agent's instructions: the models, fields and tools they name; nothing is saved.
+		 */
+		post: operations["suggested_api_policies_suggest_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/check": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Check
+		 * @description What the caller's agent gets at a destination: per field, path and tool, which side limited it.
+		 */
+		get: operations["check_api_policies_check_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One
+		 * @description One policy with its four tabs and what it is attached to.
+		 */
+		get: operations["one_api_policies__policy_id__get"];
+		/**
+		 * Replace
+		 * @description Replace a policy's tabs; one that shows more needs a fresh sign-in.
+		 */
+		put: operations["replace_api_policies__policy_id__put"];
+		post?: never;
+		/**
+		 * Remove
+		 * @description Delete a policy that is neither built in nor attached.
+		 */
+		delete: operations["remove_api_policies__policy_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}/attachments": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Attached
+		 * @description Attach as an agent's job or a connection's cap, replacing the one it had.
+		 */
+		post: operations["attached_api_policies__policy_id__attachments_post"];
+		/**
+		 * Detached
+		 * @description Detach from an agent or a connection; it sees nothing until another is attached.
+		 */
+		delete: operations["detached_api_policies__policy_id__attachments_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Agents
+		 * @description The caller's agents, the Assistant first, each with its job, LLM and runs in 30 days.
+		 */
+		get: operations["agents_api_agents_get"];
+		put?: never;
+		/**
+		 * Create
+		 * @description Make an agent; it sees nothing until a policy is attached as its job.
+		 */
+		post: operations["create_api_agents_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/runs": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Runs
+		 * @description The caller's runs, newest first, filtered by agent or by whether a step was refused.
+		 */
+		get: operations["runs_api_agents_runs_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/runs/{run_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One Run
+		 * @description One run with every step the gateway wrote.
+		 */
+		get: operations["one_run_api_agents_runs__run_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/{agent_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One
+		 * @description One of the caller's agents.
+		 */
+		get: operations["one_api_agents__agent_id__get"];
+		/**
+		 * Save
+		 * @description Save an agent's name, instructions, LLM and limits.
+		 */
+		put: operations["save_api_agents__agent_id__put"];
+		post?: never;
+		/**
+		 * Remove
+		 * @description Delete an agent; its runs stay and read "agent deleted". The Assistant cannot be deleted.
+		 */
+		delete: operations["remove_api_agents__agent_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/{agent_id}/run": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Run It
+		 * @description Run the agent in a Graph; the answer streams as an assistant turn's does.
+		 */
+		post: operations["run_it_api_agents__agent_id__run_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/activity/summary": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Dashboard
+		 * @description The Dashboard for a window of days (the last 30 by default), in one Graph or all.
+		 */
+		get: operations["dashboard_api_activity_summary_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/activity/events": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List Events
+		 * @description The caller's steps, newest first, filtered by agent, kind, state, destination, field and time.
+		 */
+		get: operations["list_events_api_activity_events_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/activity/events/{step_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One Event
+		 * @description One step with the fields it carried and exactly what it sent; needs a fresh sign-in.
+		 */
+		get: operations["one_event_api_activity_events__step_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/activity/evidence": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Evidence
+		 * @description The evidence pack for a period: the policies, their history and the steps by day, signed; fresh sign-in.
+		 */
+		post: operations["evidence_api_activity_evidence_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/activity/evidence/key": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Evidence Keys
+		 * @description The public keys that have signed evidence packs, newest first.
+		 */
+		get: operations["evidence_keys_api_activity_evidence_key_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3108,7 +3436,8 @@ export interface components {
 			| "stitch_removed"
 			| "load_settled"
 			| "load_undone"
-			| "graph_deleted";
+			| "graph_deleted"
+			| "policy_changed";
 		/**
 		 * AccessEventOut
 		 * @description One access event.
@@ -3326,6 +3655,95 @@ export interface components {
 			index: "range" | "text";
 		};
 		/**
+		 * AgentCount
+		 * @description One agent's runs, steps and refusals in the window.
+		 */
+		AgentCount: {
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string;
+			/** Runs */
+			runs: number;
+			/** Steps */
+			steps: number;
+			/** Refused */
+			refused: number;
+		};
+		/**
+		 * AgentIn
+		 * @description An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's.
+		 */
+		AgentIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Instructions
+			 * @default
+			 */
+			instructions: string;
+			/** Connection Id */
+			connection_id?: string | null;
+			/** Llm */
+			llm?: string | null;
+			/** Fallback Connection Id */
+			fallback_connection_id?: string | null;
+			/** Fallback Llm */
+			fallback_llm?: string | null;
+			/** Max Steps */
+			max_steps?: number | null;
+			/** Max Tokens */
+			max_tokens?: number | null;
+			/** Max Run Tokens */
+			max_run_tokens?: number | null;
+		};
+		/**
+		 * AgentOut
+		 * @description An agent with its job and the engine's counts of its runs.
+		 */
+		AgentOut: {
+			/** Name */
+			name: string;
+			/**
+			 * Instructions
+			 * @default
+			 */
+			instructions: string;
+			/** Connection Id */
+			connection_id?: string | null;
+			/** Llm */
+			llm?: string | null;
+			/** Fallback Connection Id */
+			fallback_connection_id?: string | null;
+			/** Fallback Llm */
+			fallback_llm?: string | null;
+			/** Max Steps */
+			max_steps?: number | null;
+			/** Max Tokens */
+			max_tokens?: number | null;
+			/** Max Run Tokens */
+			max_run_tokens?: number | null;
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Builtin */
+			builtin: boolean;
+			/** Connection */
+			connection: string | null;
+			job: components["schemas"]["JobOut"] | null;
+			/** Runs */
+			runs: number;
+			/** Last Run At */
+			last_run_at: string | null;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
 		 * AggregateRow
 		 * @description One group and its measures; ``group`` is null when ungrouped, a bucket's first day as an ISO date.
 		 */
@@ -3421,6 +3839,37 @@ export interface components {
 			tools: boolean;
 			/** Default */
 			default: boolean;
+		};
+		/**
+		 * AttachIn
+		 * @description What to attach to: one agent (as its job) or one connection (as its cap).
+		 */
+		AttachIn: {
+			/** Agent Id */
+			agent_id?: string | null;
+			/** Connection Id */
+			connection_id?: string | null;
+		};
+		/**
+		 * AttachedAs
+		 * @description What a policy is to what it is attached to.
+		 * @enum {string}
+		 */
+		AttachedAs: "job" | "cap";
+		/**
+		 * AttachmentOut
+		 * @description What a policy is attached to: an agent as its job, or a connection as its cap.
+		 */
+		AttachmentOut: {
+			kind: components["schemas"]["AttachedAs"];
+			/** Agent Id */
+			agent_id?: string | null;
+			/** Connection Id */
+			connection_id?: string | null;
+			/** Name */
+			name: string;
+			/** Private */
+			private?: boolean | null;
 		};
 		/**
 		 * Blocker
@@ -3680,6 +4129,30 @@ export interface components {
 			changes: components["schemas"]["ChangeRow"][];
 			/** Next */
 			next: number | null;
+		};
+		/**
+		 * CheckOut
+		 * @description What ``agent`` gets at ``destination`` in ``graph``.
+		 */
+		CheckOut: {
+			/** Agent */
+			agent: string;
+			/** Destination */
+			destination: string;
+			/** Private */
+			private: boolean;
+			/** Job */
+			job: string | null;
+			/** Cap */
+			cap: string | null;
+			/** Can Run */
+			can_run: boolean;
+			/** Fields */
+			fields: components["schemas"]["FieldCheck"][];
+			/** Paths */
+			paths: components["schemas"]["PathCheck"][];
+			/** Tools */
+			tools: components["schemas"]["ToolCheck"][];
 		};
 		/**
 		 * ColumnFit
@@ -4335,6 +4808,114 @@ export interface components {
 			runs: number;
 		};
 		/**
+		 * EventDetail
+		 * @description One step with its refusal's detail, the fields it carried and exactly what it sent.
+		 */
+		EventDetail: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Run Id */
+			run_id: string | null;
+			/** Turn N */
+			turn_n: number | null;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string | null;
+			kind: components["schemas"]["StepKind"];
+			/** Name */
+			name: string;
+			/** Destination */
+			destination: string | null;
+			/** Private */
+			private: boolean | null;
+			state: components["schemas"]["invana__backend__policies__models__StepState"];
+			/** Refusal */
+			refusal: string | null;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Refusal Detail */
+			refusal_detail: {
+				[key: string]: unknown;
+			} | null;
+			/** Fields */
+			fields: components["schemas"]["SentField"][];
+			/** Sent */
+			sent: string | null;
+		};
+		/**
+		 * EventOut
+		 * @description One step, as Events lists it.
+		 */
+		EventOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Run Id */
+			run_id: string | null;
+			/** Turn N */
+			turn_n: number | null;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string | null;
+			kind: components["schemas"]["StepKind"];
+			/** Name */
+			name: string;
+			/** Destination */
+			destination: string | null;
+			/** Private */
+			private: boolean | null;
+			state: components["schemas"]["invana__backend__policies__models__StepState"];
+			/** Refusal */
+			refusal: string | null;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
+		 * EventPage
+		 * @description One page of events, newest first, and how many match.
+		 */
+		EventPage: {
+			/** Events */
+			events: components["schemas"]["EventOut"][];
+			/** Total */
+			total: number;
+		};
+		/**
+		 * EvidenceIn
+		 * @description The period a pack covers; the last 30 days when left out.
+		 */
+		EvidenceIn: {
+			/** Since */
+			since?: string | null;
+			/** Until */
+			until?: string | null;
+		};
+		/**
 		 * ExpandRow
 		 * @description What a node expands to along one edge type or stitch, in one direction, inside the World.
 		 */
@@ -4406,6 +4987,33 @@ export interface components {
 			at?: string | null;
 		};
 		/**
+		 * FieldCheck
+		 * @description One field: the job's level, the cap's, what the agent gets, who limited it, and its use in 30 days.
+		 */
+		FieldCheck: {
+			/** Target */
+			target: string;
+			job: components["schemas"]["Level"];
+			cap: components["schemas"]["Level"];
+			gets: components["schemas"]["Level"];
+			limited_by: components["schemas"]["Side"] | null;
+			/** Used */
+			used: number;
+		};
+		/**
+		 * FieldCount
+		 * @description How often one field was sent to one destination, at one level.
+		 */
+		FieldCount: {
+			/** Target */
+			target: string;
+			/** Destination */
+			destination: string | null;
+			level: components["schemas"]["Level"];
+			/** Steps */
+			steps: number;
+		};
+		/**
 		 * FieldIn
 		 * @description A field to set: a type (``model`` and ``type`` names), which field, and the property it reads.
 		 */
@@ -4424,6 +5032,17 @@ export interface components {
 		 * @enum {string}
 		 */
 		FieldKind: "time" | "time_start" | "time_end" | "region";
+		/**
+		 * FieldLevel
+		 * @description A field whose level differs from its model's: ``Model.Type.field``, ``Model.Type``, ``*.field`` or ``tag:x``.
+		 */
+		FieldLevel: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
+		};
 		/**
 		 * FieldOut
 		 * @description A field as set, and whether its property is still on the type's active version.
@@ -4458,6 +5077,12 @@ export interface components {
 			/** Caption */
 			caption?: string | null;
 		};
+		/**
+		 * FileAccess
+		 * @description How much of one path.
+		 * @enum {string}
+		 */
+		FileAccess: "none" | "read" | "read_write";
 		/**
 		 * FileFormat
 		 * @description An uploaded file's format.
@@ -5004,6 +5629,21 @@ export interface components {
 			returning: boolean;
 		};
 		/**
+		 * HourCount
+		 * @description Steps sent in one hour, to Private and to Cloud destinations.
+		 */
+		HourCount: {
+			/**
+			 * Hour
+			 * Format: date-time
+			 */
+			hour: string;
+			/** Private */
+			private: number;
+			/** Cloud */
+			cloud: number;
+		};
+		/**
 		 * How
 		 * @description Where a load's rows come from.
 		 * @enum {string}
@@ -5121,6 +5761,19 @@ export interface components {
 		 */
 		Job: "assistant" | "draft_models" | "explain_queries";
 		/**
+		 * JobOut
+		 * @description The policy attached to an agent as its job.
+		 */
+		JobOut: {
+			/**
+			 * Policy Id
+			 * Format: uuid
+			 */
+			policy_id: string;
+			/** Name */
+			name: string;
+		};
+		/**
 		 * Kind
 		 * @description The verb a tool is: what calling it does to the source.
 		 * @enum {string}
@@ -5160,6 +5813,12 @@ export interface components {
 			/** Hidden Stitches */
 			hidden_stitches: number;
 		};
+		/**
+		 * Level
+		 * @description How much of one field a reader gets, lowest first.
+		 * @enum {string}
+		 */
+		Level: "hidden" | "metadata_only" | "masked" | "readable";
 		/**
 		 * LitRead
 		 * @description The records a step lights: the ids at the positions asked, and how many positions the read no longer holds.
@@ -5567,6 +6226,18 @@ export interface components {
 			 * @default
 			 */
 			description: string;
+		};
+		/**
+		 * ModelLevel
+		 * @description A model the policy covers, and the level of its fields not listed.
+		 */
+		ModelLevel: {
+			/** Graph */
+			graph: string;
+			/** Model */
+			model: string;
+			/** @default metadata_only */
+			default_level: components["schemas"]["Level"];
 		};
 		/**
 		 * ModelOut
@@ -6059,6 +6730,37 @@ export interface components {
 			new_password: string;
 		};
 		/**
+		 * PathAccess
+		 * @description A path of a file store and how much of it.
+		 */
+		PathAccess: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
+			access: components["schemas"]["FileAccess"];
+		};
+		/**
+		 * PathCheck
+		 * @description One path the job or the cap names.
+		 */
+		PathCheck: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
+			job: components["schemas"]["FileAccess"];
+			cap: components["schemas"]["FileAccess"];
+			gets: components["schemas"]["FileAccess"];
+			limited_by: components["schemas"]["Side"] | null;
+		};
+		/**
 		 * PendingOut
 		 * @description Where a sign-in stands while the form waits.
 		 */
@@ -6244,6 +6946,100 @@ export interface components {
 			 */
 			kind: "plan";
 			plan: components["schemas"]["QueryPlan"];
+		};
+		/**
+		 * PolicyIn
+		 * @description A policy's four tabs, saved whole.
+		 */
+		PolicyIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Note
+			 * @default
+			 */
+			note: string;
+			/**
+			 * Models
+			 * @default []
+			 */
+			models: components["schemas"]["ModelLevel"][];
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: components["schemas"]["FieldLevel"][];
+			/**
+			 * Records
+			 * @default []
+			 */
+			records: components["schemas"]["WhichRecords"][];
+			/**
+			 * Paths
+			 * @default []
+			 */
+			paths: components["schemas"]["PathAccess"][];
+			/**
+			 * Tools
+			 * @default []
+			 */
+			tools: components["schemas"]["ToolSwitch"][];
+		};
+		/**
+		 * PolicyOut
+		 * @description A policy with its tabs, what it is attached to, and the Graphs it covers.
+		 */
+		PolicyOut: {
+			/** Name */
+			name: string;
+			/**
+			 * Note
+			 * @default
+			 */
+			note: string;
+			/**
+			 * Models
+			 * @default []
+			 */
+			models: components["schemas"]["ModelLevel"][];
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: components["schemas"]["FieldLevel"][];
+			/**
+			 * Records
+			 * @default []
+			 */
+			records: components["schemas"]["WhichRecords"][];
+			/**
+			 * Paths
+			 * @default []
+			 */
+			paths: components["schemas"]["PathAccess"][];
+			/**
+			 * Tools
+			 * @default []
+			 */
+			tools: components["schemas"]["ToolSwitch"][];
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Builtin */
+			builtin: boolean;
+			/** Version */
+			version: number;
+			/** Attached */
+			attached: components["schemas"]["AttachmentOut"][];
+			/** Graphs */
+			graphs: string[];
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
 		};
 		/**
 		 * Precheck
@@ -6464,7 +7260,7 @@ export interface components {
 			 */
 			created_at: string;
 			/** Steps */
-			steps: components["schemas"]["StepOut"][];
+			steps: components["schemas"]["invana__backend__ai__proposals__StepOut"][];
 		};
 		/**
 		 * Protocol
@@ -6633,6 +7429,16 @@ export interface components {
 			where: string;
 			/** Reason */
 			reason: string;
+		};
+		/**
+		 * ReasonCount
+		 * @description Refused steps for one reason.
+		 */
+		ReasonCount: {
+			/** Refusal */
+			refusal: string;
+			/** Steps */
+			steps: number;
 		};
 		/**
 		 * Record
@@ -6873,24 +7679,60 @@ export interface components {
 			checked_at: string;
 		};
 		/**
-		 * RunDetail
-		 * @description One run with the versions it read and the World's scope it ran under; null scope for a run outside a World
-		 *     or one recorded before scopes were kept.
+		 * RunIn
+		 * @description Where to run the agent, and what to do there; no task runs its instructions as they are.
 		 */
-		RunDetail: {
-			run: components["schemas"]["QueryRunOut"];
-			/** Shape */
-			shape: {
-				[key: string]: unknown;
-			};
-			/** Versions */
-			versions: components["schemas"]["RunVersion"][];
-			/** Scope */
-			scope: {
-				[key: string]: unknown;
-			} | null;
-			/** Deprecated */
-			deprecated: string[];
+		RunIn: {
+			/** Graph */
+			graph: string;
+			/** Task */
+			task?: string | null;
+		};
+		/**
+		 * RunOut
+		 * @description One run: which agent, where, on which LLM, and the engine's counts of its steps.
+		 */
+		RunOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string;
+			/** Graph */
+			graph: string;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/** State */
+			state: string | null;
+			/** Steps */
+			steps: number;
+			/** Refused */
+			refused: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
+		 * RunPage
+		 * @description One page of runs, newest first, and how many match.
+		 */
+		RunPage: {
+			/** Runs */
+			runs: components["schemas"]["RunOut"][];
+			/** Total */
+			total: number;
 		};
 		/**
 		 * RunReport
@@ -7049,6 +7891,17 @@ export interface components {
 			| "loads"
 			| "load"
 			| "world";
+		/**
+		 * SentField
+		 * @description A field one step carried, at its level.
+		 */
+		SentField: {
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
+			/** Stand Ins */
+			stand_ins: number;
+		};
 		/**
 		 * SentReport
 		 * @description What left for the LLM, by the tool that read it: ``count`` calls, ``chars`` characters.
@@ -7293,6 +8146,8 @@ export interface components {
 			/** Advice */
 			advice: components["schemas"]["Advice"][];
 		};
+		/** @enum {string} */
+		Side: "job" | "cap" | "people" | "settings";
 		/**
 		 * SignIn
 		 * @description A username and password.
@@ -7363,6 +8218,24 @@ export interface components {
 		SignOutOut: {
 			/** Revoked */
 			revoked: boolean;
+		};
+		/**
+		 * SigningKey
+		 * @description A public key that signs evidence packs.
+		 */
+		SigningKey: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Public Key */
+			public_key: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
 		};
 		/**
 		 * SourceIn
@@ -7451,38 +8324,11 @@ export interface components {
 		 */
 		Status: "proposed" | "approved" | "deprecated";
 		/**
-		 * StepOut
-		 * @description One step, as the person reads it.
+		 * StepKind
+		 * @description What one step of a run did.
+		 * @enum {string}
 		 */
-		StepOut: {
-			/** N */
-			n: number;
-			/** Kind */
-			kind: string;
-			/** Target */
-			target: {
-				[key: string]: unknown;
-			};
-			/** Args */
-			args: {
-				[key: string]: unknown;
-			};
-			/** Issues */
-			issues: string[];
-			/** After */
-			after: number[];
-			state: components["schemas"]["StepState"];
-			/** Reason */
-			reason: string | null;
-			/** Result */
-			result: {
-				[key: string]: unknown;
-			} | null;
-			/** Decided By */
-			decided_by: string | null;
-			/** Decided At */
-			decided_at: string | null;
-		};
+		StepKind: "llm" | "tool" | "query" | "file_read" | "file_write";
 		/**
 		 * StepRead
 		 * @description A story's step, resolved from the read.
@@ -7504,7 +8350,7 @@ export interface components {
 		 * @description Where a step is.
 		 * @enum {string}
 		 */
-		StepState: "open" | "accepted" | "rejected" | "stale";
+		"StepState-Input": "open" | "sent" | "refused" | "failed";
 		/**
 		 * StitchCheck
 		 * @description What a stitch would join in the data.
@@ -7739,6 +8585,17 @@ export interface components {
 			edges: components["schemas"]["Edge"][];
 		};
 		/**
+		 * SuggestIn
+		 * @description The agent whose instructions the draft is made from.
+		 */
+		SuggestIn: {
+			/**
+			 * Agent Id
+			 * Format: uuid
+			 */
+			agent_id: string;
+		};
+		/**
 		 * Suggestion
 		 * @description An anchor the data suggests: two key properties whose sampled values overlap.
 		 */
@@ -7761,6 +8618,31 @@ export interface components {
 			from_sampled: number;
 			/** To Sampled */
 			to_sampled: number;
+		};
+		/**
+		 * Summary
+		 * @description The Dashboard for a window of days.
+		 */
+		Summary: {
+			/**
+			 * Since
+			 * Format: date
+			 */
+			since: string;
+			/**
+			 * Until
+			 * Format: date
+			 */
+			until: string;
+			totals: components["schemas"]["Totals"];
+			/** By Hour */
+			by_hour: components["schemas"]["HourCount"][];
+			/** Refused */
+			refused: components["schemas"]["ReasonCount"][];
+			/** Fields */
+			fields: components["schemas"]["FieldCount"][];
+			/** Agents */
+			agents: components["schemas"]["AgentCount"][];
 		};
 		/**
 		 * Syntax
@@ -7926,6 +8808,24 @@ export interface components {
 			until: string | null;
 		};
 		/**
+		 * ToolCheck
+		 * @description One tool the job names.
+		 */
+		ToolCheck: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Tool */
+			tool: string;
+			/** Job */
+			job: boolean;
+			/** Gets */
+			gets: boolean;
+			limited_by: components["schemas"]["Side"] | null;
+		};
+		/**
 		 * ToolContent
 		 * @description One part of a result: text, or JSON data.
 		 */
@@ -8009,6 +8909,24 @@ export interface components {
 			is_error: boolean;
 		};
 		/**
+		 * ToolSwitch
+		 * @description One tool of an MCP server, on or off.
+		 */
+		ToolSwitch: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Tool */
+			tool: string;
+			/**
+			 * On
+			 * @default false
+			 */
+			on: boolean;
+		};
+		/**
 		 * ToolUsedBy
 		 * @description A feature that needs a tool, and the other tools it needs.
 		 */
@@ -8057,6 +8975,26 @@ export interface components {
 			 * @default 0
 			 */
 			more: number;
+		};
+		/**
+		 * Totals
+		 * @description The window's headline counts.
+		 */
+		Totals: {
+			/** Runs */
+			runs: number;
+			/** Steps */
+			steps: number;
+			/** Sent To Cloud */
+			sent_to_cloud: number;
+			/** Files Written */
+			files_written: number;
+			/** Refused */
+			refused: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
 		};
 		/**
 		 * TurnIn
@@ -8482,6 +9420,20 @@ export interface components {
 			created_at: string;
 		};
 		/**
+		 * WhichRecords
+		 * @description The records of one type the policy reaches: a QueryPlan filter.
+		 */
+		WhichRecords: {
+			/** Graph */
+			graph: string;
+			/** Type */
+			type: string;
+			/** Filter */
+			filter: {
+				[key: string]: unknown;
+			};
+		};
+		/**
 		 * WorldIn
 		 * @description A new World.
 		 */
@@ -8663,6 +9615,127 @@ export interface components {
 			name: string | null;
 		};
 		/**
+		 * RunDetail
+		 * @description A run with its steps, oldest first.
+		 */
+		invana__backend__ai__agents__RunDetail: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Agent */
+			agent: string;
+			/** Graph */
+			graph: string;
+			/** Llm */
+			llm: string;
+			/** Title */
+			title: string;
+			/** State */
+			state: string | null;
+			/** Steps */
+			steps: number;
+			/** Refused */
+			refused: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/** Run Steps */
+			run_steps: components["schemas"]["invana__backend__ai__agents__StepOut"][];
+		};
+		/**
+		 * StepOut
+		 * @description One step of a run, as the gateway wrote it.
+		 */
+		invana__backend__ai__agents__StepOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Turn N */
+			turn_n: number | null;
+			kind: components["schemas"]["StepKind"];
+			/** Name */
+			name: string;
+			/** Connection */
+			connection: string | null;
+			/** Private */
+			private: boolean | null;
+			state: components["schemas"]["invana__backend__policies__models__StepState"];
+			/** Refusal */
+			refusal: string | null;
+			/** Refusal Detail */
+			refusal_detail: {
+				[key: string]: unknown;
+			} | null;
+			/** Fields */
+			fields: number;
+			/** Tokens In */
+			tokens_in: number;
+			/** Tokens Out */
+			tokens_out: number;
+			/** Took Ms */
+			took_ms: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
+		 * StepOut
+		 * @description One step, as the person reads it.
+		 */
+		invana__backend__ai__proposals__StepOut: {
+			/** N */
+			n: number;
+			/** Kind */
+			kind: string;
+			/** Target */
+			target: {
+				[key: string]: unknown;
+			};
+			/** Args */
+			args: {
+				[key: string]: unknown;
+			};
+			/** Issues */
+			issues: string[];
+			/** After */
+			after: number[];
+			state: components["schemas"]["invana__backend__ai__proposals__StepState"];
+			/** Reason */
+			reason: string | null;
+			/** Result */
+			result: {
+				[key: string]: unknown;
+			} | null;
+			/** Decided By */
+			decided_by: string | null;
+			/** Decided At */
+			decided_at: string | null;
+		};
+		/**
+		 * StepState
+		 * @description Where a step is.
+		 * @enum {string}
+		 */
+		invana__backend__ai__proposals__StepState:
+			| "open"
+			| "accepted"
+			| "rejected"
+			| "stale";
+		/**
 		 * WorldRef
 		 * @description A World by id and name; the default World has no id.
 		 */
@@ -8786,6 +9859,36 @@ export interface components {
 			 */
 			where: components["schemas"]["Filter"][];
 		};
+		/**
+		 * RunDetail
+		 * @description One run with the versions it read and the World's scope it ran under; null scope for a run outside a World
+		 *     or one recorded before scopes were kept.
+		 */
+		invana__backend__ontology__queryplan__log__RunDetail: {
+			run: components["schemas"]["QueryRunOut"];
+			/** Shape */
+			shape: {
+				[key: string]: unknown;
+			};
+			/** Versions */
+			versions: components["schemas"]["RunVersion"][];
+			/** Scope */
+			scope: {
+				[key: string]: unknown;
+			} | null;
+			/** Deprecated */
+			deprecated: string[];
+		};
+		/**
+		 * StepState
+		 * @description Where a step is.
+		 * @enum {string}
+		 */
+		invana__backend__policies__models__StepState:
+			| "open"
+			| "sent"
+			| "refused"
+			| "failed";
 	};
 	responses: never;
 	parameters: never;
@@ -12654,7 +13757,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["RunDetail"];
+					"application/json": components["schemas"]["invana__backend__ontology__queryplan__log__RunDetail"];
 				};
 			};
 			/** @description Validation Error */
@@ -14848,6 +15951,706 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	policies_api_policies_get: {
+		parameters: {
+			query?: {
+				graph?: string | null;
+				as?: components["schemas"]["AttachedAs"] | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	create_api_policies_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PolicyIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	suggested_api_policies_suggest_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SuggestIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyIn"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	check_api_policies_check_get: {
+		parameters: {
+			query: {
+				agent: string;
+				destination: string;
+				graph?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["CheckOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_api_policies__policy_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	replace_api_policies__policy_id__put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PolicyIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_api_policies__policy_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	attached_api_policies__policy_id__attachments_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["AttachIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	detached_api_policies__policy_id__attachments_delete: {
+		parameters: {
+			query?: {
+				agent_id?: string | null;
+				connection_id?: string | null;
+			};
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PolicyOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	agents_api_agents_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentOut"][];
+				};
+			};
+		};
+	};
+	create_api_agents_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["AgentIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	runs_api_agents_runs_get: {
+		parameters: {
+			query?: {
+				agent?: string | null;
+				refused?: boolean | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RunPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_run_api_agents_runs__run_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				run_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["invana__backend__ai__agents__RunDetail"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_api_agents__agent_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	save_api_agents__agent_id__put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["AgentIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_api_agents__agent_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	run_it_api_agents__agent_id__run_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["RunIn"];
+			};
+		};
+		responses: {
+			/** @description step, block, done or error events */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	dashboard_api_activity_summary_get: {
+		parameters: {
+			query?: {
+				since?: string | null;
+				until?: string | null;
+				graph?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Summary"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	list_events_api_activity_events_get: {
+		parameters: {
+			query?: {
+				agent?: string | null;
+				kind?: components["schemas"]["StepKind"] | null;
+				state?: components["schemas"]["StepState-Input"] | null;
+				destination?: string | null;
+				field?: string | null;
+				since?: string | null;
+				until?: string | null;
+				min_ms?: number | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EventPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_event_api_activity_events__step_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				step_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EventDetail"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	evidence_api_activity_evidence_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["EvidenceIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/zip": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	evidence_keys_api_activity_evidence_key_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SigningKey"][];
 				};
 			};
 		};

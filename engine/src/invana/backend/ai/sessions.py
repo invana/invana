@@ -28,7 +28,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Enum, ForeignKey, UniqueConstraint, func, or_, select, update
+from sqlalchemy import ColumnElement, Enum, ForeignKey, UniqueConstraint, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, aliased, mapped_column
@@ -44,6 +44,7 @@ from invana.backend.connectors.sources.llm.base import Llm, LlmProvider
 from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.models import StandIn, StepText
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -75,6 +76,9 @@ class Session(HasId, HasTimestamps, Base):
         ForeignKey("assistant_sessions.id", ondelete="RESTRICT"), index=True
     )  # the session it carries on from; null when not a fork
     forked_at_turn: Mapped[int | None]  # the last of the parent's turns it reads
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), index=True
+    )  # the agent it is a run of; null once the agent is deleted
 
 
 class Turn(HasId, HasCreatedAt, Base):
@@ -337,9 +341,20 @@ async def start_session(
     llm: str | None = None,
     record: CallRecord | None = None,
 ) -> SessionOut:
-    """Start a session in ``graph`` with a checked LLM; its title is its first question."""
+    """Start a session in ``graph`` with a checked LLM, run by the person's Assistant; its title is its first
+    question."""
     connection, picked = await assistant_llm(session, pool, principal, connection_id, llm, record)
-    row = Session(user_id=principal.user_id, graph_id=graph.id, connection_id=connection.id, llm=picked, title="")
+    from invana.backend.ai.agents import assistant_of  # noqa: PLC0415 — agents reads sessions
+
+    agent = await assistant_of(session, principal.user_id)
+    row = Session(
+        user_id=principal.user_id,
+        graph_id=graph.id,
+        connection_id=connection.id,
+        llm=picked,
+        title="",
+        agent_id=agent.id,
+    )
     session.add(row)
     await session.flush()
     await session.refresh(row)
@@ -583,6 +598,8 @@ async def clear_text(session: AsyncSession, ids: list[uuid.UUID]) -> None:
         turn.question, turn.blocks, turn.context = "", [], []
         turn.tools = [{**step, "arguments": {}, **dict.fromkeys(TEXT_OF_A_STEP, "")} for step in turn.tools]
     await session.execute(update(Session).where(Session.id.in_(ids)).values(title=""))
+    await session.execute(delete(StepText).where(StepText.session_id.in_(ids)))  # what its steps sent
+    await session.execute(delete(StandIn).where(StandIn.session_id.in_(ids)))  # and the values behind its stand-ins
 
 
 def held() -> ColumnElement[bool]:

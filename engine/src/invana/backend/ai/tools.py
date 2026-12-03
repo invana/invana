@@ -49,6 +49,10 @@ from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
 from invana.backend.ontology.stitches import StitchState, list_stitches
+from invana.backend.policies.compiled import Reach
+from invana.backend.policies.errors import FieldRefused
+from invana.backend.policies.gateway import Gateway
+from invana.backend.policies.models import Level, StepKind, StepState
 
 TYPES_SHOWN = 50  # a model's types listed in one answer; the rest are counted
 
@@ -66,6 +70,30 @@ class ToolRun:
     session_id: uuid.UUID | None = None  # the turn a proposal belongs to; propose needs both
     turn_id: uuid.UUID | None = None
     context: list[dict[str, Any]] = field(default_factory=list)  # the turn's chips: {kind, ref, label}
+    reach: Reach | None = None  # what the LLM may get; None outside a turn, where nothing is sent
+    gate: Gateway | None = None  # the turn's gateway, for the queries a tool runs
+    carried: dict[str, Level] = field(default_factory=dict)  # Model.Type.field → the level the LLM got it at
+
+    def sees_model(self, model: str) -> bool:
+        """Whether the LLM may know ``model`` is there: both the job and the cap cover it."""
+        if self.reach is None:
+            return True
+        views = [self.reach.job_view, self.reach.cap_view]
+        return all(v is not None and model in v.models for v in views)
+
+    def knows(self, model: str, type_name: str, prop: str) -> bool:
+        """Whether the LLM may know ``prop`` of ``model.type_name``, without counting it as carried."""
+        return self.reach is None or self.reach.field(f"{model}.{type_name}", prop).level is not Level.HIDDEN
+
+    def sees(self, model: str, type_name: str, prop: str) -> bool:
+        """Whether the LLM may know ``prop`` of ``model.type_name``; what it may is counted as carried."""
+        if self.reach is None:
+            return True
+        level = self.reach.field(f"{model}.{type_name}", prop).level
+        if level is Level.HIDDEN:
+            return False
+        self.carried[f"{model}.{type_name}.{prop}"] = level
+        return True
 
 
 @dataclass
@@ -103,9 +131,20 @@ def _standing(item: Property | NodeTypeShape | EdgeTypeShape) -> dict[str, Any]:
     return out | ({"tags": item.tags} if item.tags else {})
 
 
-def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) -> dict[str, Any]:
+type Sees = Callable[[str, str], bool]  # (type, property) → whether the LLM may know it
+
+
+def _all(_type: str, _prop: str) -> bool:
+    return True
+
+
+def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...], sees: Sees = _all) -> dict[str, Any]:
     """A node type as the assistant reads it: its own properties, then what it inherits and from where."""
-    out: dict[str, Any] = {"name": t.name, "label": t.db_label, "properties": [_property(p) for p in t.properties]}
+    out: dict[str, Any] = {
+        "name": t.name,
+        "label": t.db_label,
+        "properties": [_property(p) for p in t.properties if sees(t.name, p.name)],
+    }
     parent = content.node_type(t.extends) if t.extends else None
     if parent is not None:
         out["extends"] = parent.name
@@ -113,8 +152,8 @@ def _node(t: NodeTypeShape, content: Content, inherited: tuple[Inherited, ...]) 
         out["abstract"] = True
     if (geo := geo_of(content, t)) is not None:
         out["geo"] = geo.model_dump()
-    if inherited:
-        out["inherited"] = [_property(i.property) | {"from": i.source} for i in inherited]
+    if shown := [i for i in inherited if sees(t.name, i.property.name)]:
+        out["inherited"] = [_property(i.property) | {"from": i.source} for i in shown]
     return out | _standing(t)
 
 
@@ -122,21 +161,29 @@ def _mark(t: NodeTypeShape) -> str:
     return " (deprecated: do not use)" if t.status is Status.DEPRECATED else ""
 
 
-def _types(content: Content, *, properties: bool) -> dict[str, Any]:
-    names = {t.key: t.name for t in content.node_types}
-    shown = content.node_types[:TYPES_SHOWN]
+def _types(content: Content, *, properties: bool, sees: Sees = _all) -> dict[str, Any]:
+    """A version's types as the assistant reads them; a type whose every property it may not know is left out."""
     resolved = effective(content)
+
+    def kept(name: str, props: list[Property]) -> bool:
+        return not props or any([sees(name, p.name) for p in props])  # noqa: C419 — every property is counted
+
+    visible = [t for t in content.node_types if kept(t.name, resolved[t.key].properties)]
+    names = {t.key: t.name for t in visible}
+    shown = visible[:TYPES_SHOWN]
     nodes: list[Any] = (
-        [_node(t, content, resolved[t.key].inherited) for t in shown]
+        [_node(t, content, resolved[t.key].inherited, sees) for t in shown]
         if properties
         else [  # names only: the overview
-            f"{t.name}({', '.join(p.name for p in resolved[t.key].properties)}){_mark(t)}" for t in shown
+            f"{t.name}({', '.join(p.name for p in resolved[t.key].properties if sees(t.name, p.name))}){_mark(t)}"
+            for t in shown
         ]
     )
     edges = [
         {"name": e.name, "type": e.db_type, "from": names.get(e.source_key), "to": names.get(e.target_key)}
         | _standing(e)
         for e in content.edge_types[:TYPES_SHOWN]
+        if e.source_key in names and e.target_key in names and kept(e.name, e.properties)
     ]
     out: dict[str, Any] = {"node_types": nodes, "edge_types": edges}
     hidden = max(0, len(content.node_types) - TYPES_SHOWN) + max(0, len(content.edge_types) - TYPES_SHOWN)
@@ -170,14 +217,21 @@ async def read_global_model(run: ToolRun, _: dict[str, Any]) -> ToolResult:
         graph = await _graph(session, run)
         models = []
         for model in await list_models(session, graph):
+            if not run.sees_model(model.name):
+                continue
             active, draft, active_content, draft_content = await _versions(session, model)
             content = draft_content or active_content
+            sees = _seer(run, model.name)
             models.append(
                 {
                     "model": model.name,
                     "active": active,
                     "draft": draft,
-                    **(_types(content, properties=False) if content else {"node_types": [], "edge_types": []}),
+                    **(
+                        _types(content, properties=False, sees=sees)
+                        if content
+                        else {"node_types": [], "edge_types": []}
+                    ),
                 }
             )
         stitches = [
@@ -188,15 +242,27 @@ async def read_global_model(run: ToolRun, _: dict[str, Any]) -> ToolResult:
                 **({"on": f"{s.from_property} = {s.to_property}"} if s.from_property else {"type": s.name}),
             }
             for s in await list_stitches(session, graph)
-            if s.state is StitchState.ACTIVE
+            if s.state is StitchState.ACTIVE and run.sees_model(s.from_model) and run.sees_model(s.to_model)
         ]
     return ToolResult(_text({"graph": graph.name, "models": models, "stitches": stitches}))
+
+
+def _seer(run: ToolRun, model: str) -> Sees:
+    return lambda type_name, prop: run.sees(model, type_name, prop)
+
+
+async def _model(session: AsyncSession, run: ToolRun, name: str) -> Model:
+    """The model named ``name``, as not found when the LLM may not know it is there."""
+    graph = await _graph(session, run)
+    if not run.sees_model(name):
+        raise NotFound(f"{graph.name} has no model {name!r}.")
+    return await get_model(session, graph, name)
 
 
 async def read_model(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     """One model's types and properties, and what its draft stages against the active version."""
     async with run.database.session() as session:
-        model = await get_model(session, await _graph(session, run), str(args["model"]))
+        model = await _model(session, run, str(args["model"]))
         active, draft, active_content, draft_content = await _versions(session, model)
         content = draft_content or active_content or Content()
         staged = (
@@ -208,7 +274,7 @@ async def read_model(run: ToolRun, args: dict[str, Any]) -> ToolResult:
                 "model": model.name,
                 "active": active,
                 "draft": draft,
-                **_types(content, properties=True),
+                **_types(content, properties=True, sees=_seer(run, model.name)),
                 "staged": staged,
             }
         )
@@ -216,11 +282,13 @@ async def read_model(run: ToolRun, args: dict[str, Any]) -> ToolResult:
 
 
 async def _type(session: AsyncSession, run: ToolRun, model_name: str, type_name: str) -> tuple[Model, Content, Any]:
-    model = await get_model(session, await _graph(session, run), model_name)
+    model = await _model(session, run, model_name)
     _, _, active_content, draft_content = await _versions(session, model)
     content = draft_content or active_content or Content()
     found = content.node_type_named(type_name) or next((e for e in content.edge_types if e.name == type_name), None)
-    if found is None:
+    if found is None or (
+        found.properties and not any(run.knows(model.name, found.name, p.name) for p in found.properties)
+    ):
         raise NotFound(f"{model.name} has no type {type_name}.")
     return model, content, found
 
@@ -238,7 +306,9 @@ async def read_type(run: ToolRun, args: dict[str, Any]) -> ToolResult:
                         "type": found.db_type,
                         "from": names.get(found.source_key),
                         "to": names.get(found.target_key),
-                        "properties": [_property(p) for p in found.properties],
+                        "properties": [
+                            _property(p) for p in found.properties if run.sees(model.name, found.name, p.name)
+                        ],
                     }
                 )
             )
@@ -254,7 +324,7 @@ async def read_type(run: ToolRun, args: dict[str, Any]) -> ToolResult:
             {
                 "node_type": found.name,
                 "label": found.db_label,
-                "properties": [_property(p) for p in found.properties],
+                "properties": [_property(p) for p in found.properties if run.sees(model.name, found.name, p.name)],
                 "records": records,
             }
         )
@@ -269,11 +339,31 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
         model, _, found = await _type(session, run, str(args["model"]), str(args["type"]))
         if not isinstance(found, NodeTypeShape):
             raise NotFound(f"{found.name} is an edge type; records are read on node types.")
+        hidden = [k for k in where or {} if not run.knows(model.name, found.name, k)]
+        if hidden and run.gate is not None:
+            await run.gate.refuse(
+                StepKind.QUERY,
+                None,
+                "find_records",
+                FieldRefused(
+                    f"{model.name}.{found.name}.{hidden[0]} is hidden from this agent; it cannot filter on it.",
+                    side="job",
+                    target=f"{model.name}.{found.name}.{hidden[0]}",
+                ),
+            )
+        step = await _query_step(run, model.name, found.name, list(where or {}))
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
-        page = await list_records(
-            acting, await _graph(session, run), model=model.name, type=found.name, where=where, q=q, limit=1
-        )
-    columns = [p.name for p in found.properties]
+        try:
+            page = await list_records(
+                acting, await _graph(session, run), model=model.name, type=found.name, where=where, q=q, limit=1
+            )
+        except BaseException:
+            if step is not None and run.gate is not None:
+                await run.gate.settle(step, StepState.FAILED)
+            raise
+        if step is not None and run.gate is not None:
+            await run.gate.settle(step, StepState.SENT)
+    columns = [p.name for p in found.properties if run.sees(model.name, found.name, p.name)]
     block = {
         "kind": "filters",
         "model": model.name,
@@ -289,6 +379,14 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
         rows=page.total,
         connection=True,
     )
+
+
+async def _query_step(run: ToolRun, model: str, type_name: str, filtered: list[str]) -> uuid.UUID | None:
+    """Write the query a tool runs as a step, with the fields it filters on at the level the LLM has them."""
+    if run.gate is None or run.reach is None:
+        return None
+    fields = {f"{model}.{type_name}.{k}": run.reach.field(f"{model}.{type_name}", k).level for k in filtered}
+    return await run.gate.open(StepKind.QUERY, None, "find_records", fields=fields, sent=f"{model}.{type_name}")
 
 
 async def propose_changes(run: ToolRun, args: dict[str, Any]) -> ToolResult:

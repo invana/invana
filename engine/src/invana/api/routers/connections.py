@@ -37,6 +37,7 @@ from invana.backend.connectors.base import ConnectionCheck, secret_fields
 from invana.backend.connectors.boards import FAMILY_OF, Family, Tab, fill_board
 from invana.backend.connectors.connections import (
     Connection,
+    connector_kind,
     count_by_kind,
     create_connection,
     delete_connection,
@@ -62,6 +63,7 @@ from invana.backend.connectors.sources.graph.base import (
     Node,
     Subgraph,
 )
+from invana.backend.connectors.sources.llm.base import LlmProvider
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolResult
 from invana.backend.connectors.sources.tools.sign_in import (
     StaticTokens,
@@ -81,6 +83,7 @@ from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.deleting import connection_impact
 from invana.backend.graphs.graphs import Graph, connection_category
 from invana.backend.ontology.models.store import labels_in_a_model
+from invana.backend.policies.starter import attach_starter_cap
 
 router = APIRouter(tags=["connections"])
 
@@ -369,6 +372,8 @@ async def create(
         connection = await create_connection(
             session, _box(request), name=body.name, kind=body.kind, values=body.config, owner_id=principal.user_id
         )
+        if issubclass(connector_kind(connection.kind), LlmProvider):
+            await attach_starter_cap(session, connection)
         signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _record(
         recorder,

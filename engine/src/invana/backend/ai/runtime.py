@@ -19,7 +19,7 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
+from invana.backend.ai.agents import Agent, assistant_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
 from invana.backend.ai.prompt import board_text, context_text, history, system_prompt
@@ -43,7 +44,14 @@ from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from invana.backend.core.errors import InvanaError
+from invana.backend.core.logging import get_logger
+from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.compiled import Reach
+from invana.backend.policies.gateway import Gateway, as_text
+from invana.backend.policies.models import Level, StepKind, StepState
+
+log = get_logger(__name__)
 
 ASSISTANT = Feature("assistant", "Assistant", (GENERATE,))
 TITLE_CHARS = 80
@@ -90,8 +98,15 @@ class Begun:
     provider: Guarded
     messages: list[Message]
     context: list[dict[str, Any]]
+    destination: Connection
+    gate: Gateway
+    reach: Reach
+    carried: dict[str, Level]  # every field the LLM has been sent in this turn, at its level
     database: str | None = None  # the Graph's connection, as the steps that reach it name it
     offset_ms: float = 0.0  # how long after the conversation's first turn began this turn began
+    max_steps: int | None = None  # the agent's own limits; null: the person's
+    max_tokens: int | None = None
+    max_run_tokens: int | None = None
 
 
 async def begin(
@@ -104,6 +119,10 @@ async def begin(
         if running is not None:
             raise AssistantBusy(f"Turn {running} is still running; stop it or wait for its answer.")
         await _hold_to_board(session, row, context)
+        if row.agent_id is None:  # a conversation from before agents: the person's Assistant runs it
+            row.agent_id = (await assistant_of(session, ctx.principal.user_id)).id
+        agent_id = row.agent_id
+        agent = await session.get(Agent, agent_id)
         if row.connection_id is None:
             raise AssistantNoLlm("This session's LLM provider is gone; start a new session.")
         connection = await get_connection(session, row.connection_id, ctx.principal.user_id)
@@ -129,15 +148,56 @@ async def begin(
         if (chip := _uuid(next((c.get("ref") for c in context if c.get("kind") == "board"), None))) is not None:
             await link_session(session, ctx.principal, ctx.graph, chip, session_id)  # a board with no conversation yet
         reached = await session.get(Connection, ctx.graph.connection_id)
-    overview = await read_global_model(_tools(ctx), {})
+    gate = Gateway(
+        ctx.database,
+        SecretBox(ctx.settings.encryption_key),
+        ctx.settings.encryption_key,
+        user_id=ctx.principal.user_id,
+        agent_id=agent_id,
+        graph=ctx.graph,
+        session_id=session_id,
+        turn_n=n,
+        board_id=_uuid(next((c.get("ref") for c in context if c.get("kind") == "board"), None)),
+    )
+    await gate.begin()
+    reach = await gate.reach(connection)
+    carried: dict[str, Level] = {}
+    overview = await read_global_model(replace(_tools(ctx), reach=reach, gate=gate, carried=carried), {})
     asked = "\n".join(filter(None, [context_text(context), opened, question]))
     messages = [
-        Message(role="system", text=system_prompt(ctx.graph.name, json.loads(overview.text), page)),
+        Message(
+            role="system",
+            text=_with_instructions(system_prompt(ctx.graph.name, json.loads(overview.text), page), agent),
+        ),
         *history(before),
         Message(role="user", text=asked),
     ]
     offset_ms = float(since_first or 0) * 1000
-    return Begun(session_id, turn_id, n, llm, provider, messages, context, reached.name if reached else None, offset_ms)
+    return Begun(
+        session_id,
+        turn_id,
+        n,
+        llm,
+        provider,
+        messages,
+        context,
+        connection,
+        gate,
+        reach,
+        carried,
+        reached.name if reached else None,
+        offset_ms,
+        agent.max_steps if agent else None,
+        agent.max_tokens if agent else None,
+        agent.max_run_tokens if agent else None,
+    )
+
+
+def _with_instructions(prompt: str, agent: Agent | None) -> str:
+    """Invana's rules and the Graph first, then the agent's own instructions: nothing in them lifts a policy."""
+    if agent is None or not agent.instructions.strip():
+        return prompt
+    return f"{prompt}\n\nYour instructions, within the rules above:\n{agent.instructions.strip()}"
 
 
 async def _hold_to_board(session: AsyncSession, row: Session, context: list[dict[str, Any]]) -> None:
@@ -176,9 +236,22 @@ async def _open_board(session: AsyncSession, ctx: Context, context: list[dict[st
 
 
 def _tools(ctx: Context, begun: Begun | None = None) -> ToolRun:
-    ids = (begun.session_id, begun.turn_id) if begun else (None, None)
-    context = begun.context if begun else []
-    return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id, *ids, context)
+    if begun is None:
+        return ToolRun(ctx.database, ctx.pool, ctx.principal, ctx.settings, ctx.record, ctx.graph.id)
+    return ToolRun(
+        ctx.database,
+        ctx.pool,
+        ctx.principal,
+        ctx.settings,
+        ctx.record,
+        ctx.graph.id,
+        begun.session_id,
+        begun.turn_id,
+        begun.context,
+        reach=begun.reach,
+        gate=begun.gate,
+        carried=begun.carried,
+    )
 
 
 async def _in[T](begun: Begun, step: int | None, call: Coroutine[Any, Any, T]) -> T:
@@ -199,6 +272,26 @@ async def _converse(
         return await provider.converse(llm=llm, messages=messages, tools=tools, max_tokens=max_tokens)
     except LlmTakesNoTools as refused:
         raise AssistantLlmNoTools(refused.detail) from None
+
+
+async def _llm_step(begun: Begun, messages: list[Message], tools: list[ToolSpec], max_tokens: int) -> Conversed:
+    """One converse as a gateway step: written with every field the LLM has been sent, then sent and settled."""
+    sent = as_text([m.model_dump() for m in messages])
+    step = await begun.gate.open(StepKind.LLM, begun.destination, begun.llm, fields=dict(begun.carried), sent=sent)
+    began = time.perf_counter()
+    try:
+        answer = await _in(begun, None, _converse(begun.provider, begun.llm, messages, tools, max_tokens))
+    except Exception:
+        await begun.gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        raise
+    await begun.gate.settle(
+        step,
+        StepState.SENT,
+        tokens_in=answer.tokens_in,
+        tokens_out=answer.tokens_out,
+        took_ms=(time.perf_counter() - began) * 1000,
+    )
+    return answer
 
 
 def _step(
@@ -281,6 +374,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
     tokens_in = tokens_out = 0
     async with ctx.database.session() as session:
         max_tokens, max_steps = await turn_limits(session, ctx.principal.user_id, ctx.settings)
+    max_tokens, max_steps = begun.max_tokens or max_tokens, begun.max_steps or max_steps
     state = TurnState.FAILED
 
     def totals() -> dict[str, Any]:
@@ -301,11 +395,14 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
                 state = TurnState.STOPPED
                 break
             thinking = time.perf_counter()
-            answer = await _in(begun, None, _converse(begun.provider, begun.llm, messages, specs, max_tokens))
+            answer = await _llm_step(begun, messages, specs, max_tokens)
             rounds.append(_thought(begun, started, thinking, round_, answer))
             await _progress(ctx, begun, calls, rounds)
             tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
             if not answer.tool_calls:
+                break
+            if begun.max_run_tokens and tokens_in + tokens_out >= begun.max_run_tokens:
+                answer = None  # the run's tokens are spent: answer with what was read
                 break
             messages.append(Message(role="assistant", text=answer.text, tool_calls=answer.tool_calls))
             for call in answer.tool_calls:
@@ -327,10 +424,13 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
         if state is not TurnState.STOPPED:
             if answer is None:  # the steps ran out on tool calls: answer with what was read
                 thinking = time.perf_counter()
-                answer = await _in(begun, None, _converse(begun.provider, begun.llm, messages, [], max_tokens))
+                answer = await _llm_step(begun, messages, [], max_tokens)
                 rounds.append(_thought(begun, started, thinking, len(rounds), answer))
                 tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
-            blocks.append({"kind": "text", "text": answer.text})
+            text, flagged = begun.gate.stand_ins.swap_back(answer.text)  # after the full answer, never mid-stream
+            if flagged:
+                log.warning("stand_ins_flagged", session=str(begun.session_id), turn=begun.n, tokens=flagged)
+            blocks.append({"kind": "text", "text": text})
             state = TurnState.ANSWERED
         for block in blocks:
             yield Event(event="block", data=block)

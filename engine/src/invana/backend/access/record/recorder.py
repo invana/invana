@@ -93,6 +93,7 @@ class AccessAction(StrEnum):
     LOAD_SETTLED = "load_settled"
     LOAD_UNDONE = "load_undone"
     GRAPH_DELETED = "graph_deleted"
+    POLICY_CHANGED = "policy_changed"
 
 
 class Outcome(StrEnum):
