@@ -70,32 +70,9 @@ OpenAPI at <http://localhost:8200/api/docs>.
 
 ### Loading the demo data
 
-The smallest path is the news-articles dataset (826 records, takes seconds). Run it from the repo root, with the
-stack and `make dev` running and you signed in to Studio:
-
-1. In Studio, create a **New Graph** named `airways` and attach a connection:
-
-   | Field | Value |
-   |---|---|
-   | URI | `bolt://localhost:7687` |
-   | Connector | `invana.graph.connectors.OpenCypherConnector` |
-   | Username / password | `neo4j` / `testpassword` (the Compose default) |
-
-2. Import the model:
-
-   ```bash
-   inv() { uv run --project engine --extra all invana "$@"; }
-   inv models import --graph <username>/airways --file demos/airways/news-articles/graph-model.json
-   ```
-
-3. In Studio, open **Models** and **Publish** it. An import refuses a draft.
-4. Load the records:
-
-   ```bash
-   inv records import --graph <username>/airways --name news-articles --model NewsArticles --path demos/airways/news-articles
-   ```
-
-The full demo (all four datasets, stitches and guardrails) is the [airways README](demos/airways/README.md).
+With the stack and `make dev` running and you signed in to Studio, [demos](demos/README.md) has three real datasets and a
+walkthrough that loads them into one Graph, joins them and guards them. The smallest to start with is
+[world-bank](demos/world-bank/README.md), about 27,000 records.
 
 ### What is in the repo
 
@@ -106,7 +83,7 @@ The full demo (all four datasets, stitches and guardrails) is the [airways READM
 | `studio/apps/web/` | The Studio app, plus the Playwright e2e suite (`e2e/`) | |
 | `studio/packages/` | Workspace packages, including the generated `api-client` and `auth` | |
 | `connectors/` | One pip package per connector, by category: `graphdb/` (`invana-neo4j`, `invana-memgraph`, …), `sql/` (`invana-postgres`), `tools/` (`invana-tavily`) | Python |
-| `demos/` | Step-by-step demos, starting with `airways` | |
+| `demos/` | Real datasets with a model each (`air-routes`, `bts-t100`, `world-bank`) and a walkthrough that joins them | Python, LinkML |
 | `datasets/` | Sample datasets: `movies`, `drug-interactions` | |
 | `docker/` | Config for the Compose services | |
 

@@ -1,0 +1,123 @@
+id: https://invana.io/models/AirRoutes
+name: AirRoutes
+description: Airports, the countries and continents that contain them, and the flights between them.
+prefixes:
+  linkml: https://w3id.org/linkml/
+imports:
+  - linkml:types
+default_range: string
+classes:
+  airport:
+    description: An airport, with its codes and where it is.
+    annotations:
+      invana_geo: lat,lon
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: IATA code.
+      icao:
+        range: string
+      desc:
+        range: string
+        description: The airport's name.
+      region:
+        range: string
+        description: ISO 3166-2 region, for example US-GA.
+      runways:
+        range: integer
+      longest:
+        range: integer
+        description: Longest runway, in feet.
+      elev:
+        range: integer
+        description: Elevation, in feet.
+      country:
+        range: string
+        description: Two-letter country code.
+      city:
+        range: string
+      lat:
+        range: float
+      lon:
+        range: float
+      type:
+        range: string
+  country:
+    description: A country or territory.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: Two-letter code.
+      desc:
+        range: string
+      type:
+        range: string
+  continent:
+    description: A continent.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: Two-letter code.
+      desc:
+        range: string
+      type:
+        range: string
+  version:
+    description: The edition of the upstream data this was loaded from.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: The edition number.
+      desc:
+        range: string
+      author:
+        range: string
+      date:
+        range: string
+      type:
+        range: string
+  route:
+    description: A flight between two airports.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: airport
+        required: true
+      object:
+        range: airport
+        required: true
+      dist:
+        range: integer
+        description: Distance, in miles.
+  continent_contains:
+    description: A continent holds an airport.
+    represents_relationship: true
+    annotations:
+      invana_type: contains
+    attributes:
+      subject:
+        range: continent
+        required: true
+      object:
+        range: airport
+        required: true
+  country_contains:
+    description: A country holds an airport.
+    represents_relationship: true
+    annotations:
+      invana_type: contains
+    attributes:
+      subject:
+        range: country
+        required: true
+      object:
+        range: airport
+        required: true

@@ -1,0 +1,85 @@
+id: https://invana.io/models/WorldIndicators
+name: WorldIndicators
+description: Countries and five World Bank indicators for each, year by year.
+prefixes:
+  linkml: https://w3id.org/linkml/
+imports:
+  - linkml:types
+default_range: string
+classes:
+  country:
+    description: A country or territory, keyed by its two-letter code.
+    annotations:
+      invana_geo: lat,lon
+      invana_label: wb_country
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: ISO 3166-1 alpha-2 code.
+      iso3:
+        range: string
+        description: ISO 3166-1 alpha-3 code.
+      name:
+        range: string
+      region:
+        range: string
+        description: World Bank region.
+      income_level:
+        range: string
+        description: World Bank income group.
+      capital:
+        range: string
+      lat:
+        range: float
+        description: Latitude of the capital.
+      lon:
+        range: float
+        description: Longitude of the capital.
+  indicator:
+    description: A measure the World Bank publishes for each country and year.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: World Development Indicators code.
+      name:
+        range: string
+      unit:
+        range: string
+  reading:
+    description: One indicator for one country in one year.
+    attributes:
+      id:
+        range: string
+        identifier: true
+        required: true
+        description: Country code, indicator code and year, joined by dashes.
+      year:
+        range: integer
+        required: true
+      value:
+        range: float
+        required: true
+  has_reading:
+    description: A country has a reading.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: country
+        required: true
+      object:
+        range: reading
+        required: true
+  for_indicator:
+    description: A reading measures an indicator.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: reading
+        required: true
+      object:
+        range: indicator
+        required: true
