@@ -50,7 +50,7 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 
 | Interface | What it is | Status |
 |---|---|---|
-| Studio | The web app: model, explore, ask and administer | ✅ |
+| Studio | The web app: model, explore and ask | ✅ |
 | REST API | Every Studio action, with OpenAPI at <http://localhost:8200/api/docs> | ✅ |
 | CLI | `invana serve`, `migrate`, `users`, `login`, `loads`, `records` | ✅ |
 | Python | `pip install invana`; `invana.backend` is the SDK the API and the CLI are built on | 🟡 |
@@ -58,7 +58,7 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 ## Connectors
 
 Every source Invana reaches is a connector: a package with its own `manifest.yaml`, registered under the
-`invana.connectors` entry point. An install Admin adds a connection under Settings › Connections.
+`invana.connectors` entry point. A user adds a connection under Settings › Connections.
 
 | Category | Connector | Speaks | Package |
 |---|---|---|---|
@@ -95,15 +95,24 @@ make dev                  # the engine on :8200 and Studio on :8300
 
 ### Create the first users
 
-1. Create the first platform admin. The password is prompted for twice:
+1. Create your own account. The password is prompted for twice, and `--no-require-password-change` keeps Studio from
+   asking you to change it, since you just chose it:
 
    ```bash
-   uv run --directory engine invana users create --username admin --email admin@example.com --admin
+   uv run --directory engine invana users create --username me --email me@example.com --no-require-password-change
    ```
 
-2. Open Studio at <http://localhost:8300> and sign in. A new user changes the password at their first sign-in.
-3. Add the people who will use it, without `--admin`.
-4. Reset a password with `invana users set-password --username <name>`.
+2. Open Studio at <http://localhost:8300> and sign in.
+3. Add the people who will use it, without `--no-require-password-change`:
+
+   ```bash
+   uv run --directory engine invana users create --username ada --email ada@example.com
+   ```
+
+   A user created that way chooses their own password at their first sign-in, so the one you share with them is used
+   once. Leave the flag off whenever you pass a password to someone else.
+4. Reset a password with `invana users set-password --username <name>`. The user chooses a new one at their next
+   sign-in.
 
 ### What is running
 

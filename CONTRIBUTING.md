@@ -48,11 +48,21 @@ make engine-migrate
 # 4. Start the engine (:8200) and Studio (:8300) with hot reload
 make dev
 
-# 5. Create your first platform admin (the password is prompted for twice)
-uv run --directory engine invana users create --username admin --email admin@example.com --admin
+# 5. Create your own account (the password is prompted for twice)
+uv run --directory engine invana users create --username me --email me@example.com --no-require-password-change
 ```
 
-Open Studio at <http://localhost:8300> and sign in with the admin you just created. If the sign-in page loads and
+`--no-require-password-change` is for your own account: you chose the password, so Studio doesn't ask you to change
+it. Leave it off when you create an account for someone else; they then choose their own password at first sign-in.
+
+To see what a new user sees, including the welcome wizard, create a user without the flag and
+sign in as them in a private window:
+
+```bash
+uv run --directory engine invana users create --username ada --email ada@example.com
+```
+
+Open Studio at <http://localhost:8300> and sign in with the account you just created. If the sign-in page loads and
 accepts you, the engine, the database and Studio are all working. The engine API is at <http://localhost:8200>, with
 OpenAPI at <http://localhost:8200/api/docs>.
 
@@ -61,7 +71,7 @@ OpenAPI at <http://localhost:8200/api/docs>.
 ### Loading the demo data
 
 The smallest path is the news-articles dataset (826 records, takes seconds). Run it from the repo root, with the
-stack and `make dev` running and your admin signed in to Studio:
+stack and `make dev` running and you signed in to Studio:
 
 1. In Studio, create a **New Graph** named `airways` and attach a connection:
 
@@ -143,11 +153,10 @@ cd studio && pnpm --filter web dev                # Studio alone
 
 ### Users
 
-Every screen except sign-in needs a user, and none is created for you. Create one as in the quick start; leave out `--admin` for an ordinary account. The other commands:
+Every screen except sign-in needs a user, and none is created for you. Create one as in the quick start. The other commands:
 
 ```bash
 uv run --directory engine invana users set-password --username <username>
-uv run --directory engine invana users set-admin --username <username> --on
 uv run --directory engine invana users set-active --username <username> --off
 ```
 

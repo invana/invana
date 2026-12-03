@@ -80,6 +80,24 @@ def test_users_create_makes_a_user_who_changes_the_password_and_set_active_switc
     )
 
 
+def test_users_create_forces_a_password_change_unless_told_not_to(on_test_database: None, client: TestClient) -> None:
+    runner.invoke(
+        app,
+        ["users", "create", "--username", "own", "--email", "own@example.com", "--no-require-password-change"],
+        input="own-password-123\nown-password-123\n",
+    )
+    runner.invoke(
+        app,
+        ["users", "create", "--username", "given", "--email", "given@example.com"],
+        input="given-password-123\ngiven-password-123\n",
+    )
+    own = client.post("/api/auth/login", json={"username": "own", "password": "own-password-123"})
+    given = client.post("/api/auth/login", json={"username": "given", "password": "given-password-123"})
+
+    assert own.status_code == 200 and own.json()["user"]["must_change_password"] is False
+    assert given.status_code == 200 and given.json()["user"]["must_change_password"] is True
+
+
 def test_the_cli_makes_platform_admins_and_refuses_to_remove_the_last_one(
     on_test_database: None, client: TestClient
 ) -> None:

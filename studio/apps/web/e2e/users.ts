@@ -69,3 +69,32 @@ export async function ensureUser(
 		}),
 	});
 }
+
+/**
+ * Creates a user, or resets an existing one, left with the starting password and no change made, so signing in
+ * meets the Welcome wizard. Returns the starting password.
+ */
+export function startingUser(username: string) {
+	try {
+		invana(
+			"users",
+			"create",
+			"--username",
+			username,
+			"--email",
+			`${username}@example.com`,
+			"--password",
+			STARTING_PASSWORD,
+		);
+	} catch {
+		invana(
+			"users",
+			"set-password",
+			"--username",
+			username,
+			"--password",
+			STARTING_PASSWORD,
+		);
+	}
+	return STARTING_PASSWORD;
+}

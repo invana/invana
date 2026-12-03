@@ -217,7 +217,7 @@ function Identity() {
 	);
 }
 
-export function Password() {
+export function Password({ columns = 3 }: { columns?: number }) {
 	const change = useChangePassword();
 	const form = useForm<FieldValues>({
 		mode: "onChange",
@@ -270,7 +270,7 @@ export function Password() {
 							name="password"
 							fields={fields}
 							labelPosition="top"
-							columns={3}
+							columns={columns}
 						/>
 						<div className="flex items-center justify-end gap-3">
 							{change.isSuccess && (
@@ -506,8 +506,8 @@ function DangerZone() {
 							<strong>Deactivate my account</strong>
 							<span className="text-muted-foreground">
 								You are signed out and your API keys stop working. Your history
-								stays in the access record, and a platform admin or whoever runs
-								this install can bring you back.
+								stays in the access record, and whoever runs this install can
+								bring you back.
 							</span>
 							{lastAdmin && (
 								<span className="text-destructive">
@@ -535,10 +535,7 @@ function DangerZone() {
 								Your history and the access record keep your name; nothing is
 								erased.
 							</li>
-							<li>
-								Only a platform admin or whoever runs this install can
-								reactivate you.
-							</li>
+							<li>Only whoever runs this install can reactivate you.</li>
 						</ul>
 						<Form {...form}>
 							<FormField.ObjectField
