@@ -5,7 +5,7 @@ database URL of the install, and no sign-in. A user the operator gave a
 password changes it at their next sign-in. Each command is a ``user_changed``
 event with no user as actor and ``operator`` true::
 
-    invana users create --username ravi --email ravi@example.com --admin
+    invana users create --username ravi --email ravi@example.com --admin --no-require-password-change
     invana users set-admin --username ada --on
     invana users set-password --username ravi
     invana users set-active --username ravi --off
@@ -46,8 +46,16 @@ def create(
     password: str = PasswordOption,
     display_name: str | None = typer.Option(None, help="Defaults to the username."),
     admin: bool = typer.Option(False, "--admin", help="Make them a platform admin."),
+    require_password_change: bool = typer.Option(
+        True,
+        "--require-password-change/--no-require-password-change",
+        help="Make them choose their own password at first sign-in. Turn it off only when the password stays with you.",
+    ),
 ) -> None:
-    """Create a user, who changes the password at their first sign-in; a platform admin only with ``--admin``."""
+    """Create a user, who changes the password at their first sign-in unless ``--no-require-password-change``.
+
+    A platform admin only with ``--admin``.
+    """
 
     async def work(_: Settings, database: Database) -> str:
         async with database.session() as session:
@@ -58,7 +66,7 @@ def create(
                 password=password,
                 display_name=display_name,
                 is_platform_admin=admin,
-                must_change_password=True,
+                must_change_password=require_password_change,
             )
         await _record(
             database,
