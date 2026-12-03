@@ -49,7 +49,7 @@ make engine-migrate
 make dev
 
 # 5. Create your own account (the password is prompted for twice)
-uv run --directory engine invana users create --username admin --email admin@example.com --no-require-password-change
+uv run --directory engine invana users create --username me --email me@example.com --no-require-password-change
 ```
 
 `--no-require-password-change` is for your own account: you chose the password, so Studio doesn't ask you to change
@@ -157,12 +157,8 @@ Every screen except sign-in needs a user, and none is created for you. Create on
 
 ```bash
 uv run --directory engine invana users set-password --username <username>
-uv run --directory engine invana users set-admin --username <username> --on
 uv run --directory engine invana users set-active --username <username> --off
 ```
-
-`set-admin` makes a user a platform admin, who gets Studio's Admin page: the users list and the access record. Nothing
-else needs it, so a new account does without.
 
 `invana login` saves an API key so the other CLI commands run as you; `invana whoami` and `invana logout` go with it.
 

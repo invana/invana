@@ -506,8 +506,8 @@ function DangerZone() {
 							<strong>Deactivate my account</strong>
 							<span className="text-muted-foreground">
 								You are signed out and your API keys stop working. Your history
-								stays in the access record, and a platform admin or whoever runs
-								this install can bring you back.
+								stays in the access record, and whoever runs this install can
+								bring you back.
 							</span>
 							{lastAdmin && (
 								<span className="text-destructive">
@@ -535,10 +535,7 @@ function DangerZone() {
 								Your history and the access record keep your name; nothing is
 								erased.
 							</li>
-							<li>
-								Only a platform admin or whoever runs this install can
-								reactivate you.
-							</li>
+							<li>Only whoever runs this install can reactivate you.</li>
 						</ul>
 						<Form {...form}>
 							<FormField.ObjectField

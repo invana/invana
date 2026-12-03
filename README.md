@@ -50,7 +50,7 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 
 | Interface | What it is | Status |
 |---|---|---|
-| Studio | The web app: model, explore, ask and administer | ✅ |
+| Studio | The web app: model, explore and ask | ✅ |
 | REST API | Every Studio action, with OpenAPI at <http://localhost:8200/api/docs> | ✅ |
 | CLI | `invana serve`, `migrate`, `users`, `login`, `loads`, `records` | ✅ |
 | Python | `pip install invana`; `invana.backend` is the SDK the API and the CLI are built on | 🟡 |
@@ -58,7 +58,7 @@ Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts 
 ## Connectors
 
 Every source Invana reaches is a connector: a package with its own `manifest.yaml`, registered under the
-`invana.connectors` entry point. An install Admin adds a connection under Settings › Connections.
+`invana.connectors` entry point. A user adds a connection under Settings › Connections.
 
 | Category | Connector | Speaks | Package |
 |---|---|---|---|
@@ -99,7 +99,7 @@ make dev                  # the engine on :8200 and Studio on :8300
    asking you to change it, since you just chose it:
 
    ```bash
-   uv run --directory engine invana users create --username admin --email admin@example.com --no-require-password-change
+   uv run --directory engine invana users create --username me --email me@example.com --no-require-password-change
    ```
 
 2. Open Studio at <http://localhost:8300> and sign in.
