@@ -1,6 +1,7 @@
 """The JanusGraph connector is read from its manifest and answers from a real JanusGraph.
 
-Runs against the compose ``janusgraph-test`` service (``docker compose --profile test up -d janusgraph-test``).
+Runs against the e2e JanusGraph, an opt-in profile
+(see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

@@ -1,6 +1,6 @@
 """SQL connections read as datasets: what they hold, their rows, and how each dataset is used.
 
-Runs against ``postgres-test`` from the compose ``test`` profile (PostgreSQL with TimescaleDB); each test loads a
+Runs against ``postgres`` from the e2e databases (PostgreSQL with TimescaleDB); each test loads a
 table, a view and a hypertable there and drops them afterwards.
 """
 

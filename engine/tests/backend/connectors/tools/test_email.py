@@ -1,6 +1,6 @@
 """The built-in ``email`` kind sends, searches and reads mail on a real mail server.
 
-Runs against the compose ``greenmail-test`` service (``docker compose --profile test up -d greenmail-test``).
+Runs against the e2e GreenMail (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

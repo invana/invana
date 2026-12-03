@@ -3,7 +3,13 @@
 	"root": false,
 	"extends": "//",
 	"files": {
-		"includes": ["**", "!**/node_modules", "!**/dist", "!**/coverage"]
+		"includes": [
+			"**",
+			"!**/node_modules",
+			"!**/dist",
+			"!**/coverage",
+			"!**/connector-icons/src/icons"
+		]
 	},
 	"formatter": {
 		"enabled": true,

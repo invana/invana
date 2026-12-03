@@ -1,6 +1,6 @@
 """The ArcadeDB connector is read from its manifest and answers from a real ArcadeDB.
 
-Runs against the compose ``arcadedb-test`` service (``docker compose --profile test up -d arcadedb-test``).
+Runs against the e2e ArcadeDB (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

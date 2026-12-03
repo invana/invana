@@ -1,6 +1,6 @@
 """The TinkerGraph connector is read from its manifest and answers from a real Gremlin Server.
 
-Runs against the compose ``gremlin-test`` service (``docker compose --profile test up -d``).
+Runs against the e2e TinkerGraph (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

@@ -12,6 +12,7 @@
 	},
 	"dependencies": {
 		"@invana-studio/api-client": "workspace:*",
+		"@invana-studio/connector-icons": "workspace:*",
 		"@invana/forms": "^0.0.37",
 		"@invana/themes": "^0.0.37",
 		"@invana/ui": "^0.0.37",

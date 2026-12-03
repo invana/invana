@@ -6,11 +6,10 @@
  * not covered: every user owns the bundled `invana-storage` (category `files`),
  * which counts as serving datasets, so no user reaches it without deleting that.
  *
- * The load goes into a throwaway Graph over the test Neo4j, so the shared airways history stays empty. The table lives in the test Postgres (`invana-postgres-test`, port 5433) and
+ * The load goes into a throwaway Graph over the test Neo4j, so the shared airways history stays empty. The table lives in the e2e Postgres and
  * the codes it holds are new to the airways data. Afterwards the load is undone,
  * the connection deleted and the table dropped.
  */
-import { execFileSync } from "node:child_process";
 import {
 	type APIRequestContext,
 	type APIResponse,
@@ -20,6 +19,7 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
+import { psql } from "./compose";
 import { signIn } from "./users";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
@@ -55,22 +55,7 @@ async function as(username: string) {
 	});
 }
 
-const sql = (statement: string) =>
-	execFileSync(
-		"docker",
-		[
-			"exec",
-			"invana-postgres-test",
-			"psql",
-			"-U",
-			"postgres",
-			"-d",
-			"e2e",
-			"-c",
-			statement,
-		],
-		{ stdio: "pipe" },
-	);
+const sql = (statement: string) => psql("e2e", statement);
 
 async function opensUpload(page: Page, url: string) {
 	await signIn(page, E2E_USER);

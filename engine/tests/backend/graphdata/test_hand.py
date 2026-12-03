@@ -1,6 +1,6 @@
 """Fix values and Add by hand: typed rows checked against the stored records, written, stamped and undone.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of ``test_loads``.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of ``test_loads``.
 """
 
 from collections.abc import Callable

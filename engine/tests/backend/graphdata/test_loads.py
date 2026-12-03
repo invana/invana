@@ -1,6 +1,6 @@
 """Loads: a file and a dataset written into a model's node and edge types, checked, stamped and logged.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test`` from the compose ``test`` profile. Each test builds the
+Runs against ``neo4j``, ``s3`` and ``postgres`` from the e2e databases. Each test builds the
 ``Air`` model (``LdAirport`` and ``LdCountry`` joined by ``LD_IN``) through the API, picks a fresh bucket as storage,
 and wipes those labels, and the constraints publishing made on them, before and after.
 Loads run on the app's own loop (``client.portal``), as the person acting.
@@ -71,7 +71,7 @@ def air() -> Iterator[None]:
 
 
 def _model(client: TestClient, owner: dict[str, str]) -> str:
-    """The ``air`` Graph over neo4j-test, the ``Air`` model published, storage picked, the routes table connected."""
+    """The ``air`` Graph over neo4j, the ``Air`` model published, storage picked, the routes table connected."""
     db = client.post("/api/connections", json={"name": "air-db", "kind": "neo4j", "config": NEO4J}, headers=owner)
     client.post("/api/graphs", json={"name": "air", "connection_id": db.json()["id"]}, headers=owner)
     store = {"name": "storage", "kind": "s3", "config": STORE | {"bucket": BUCKET, "prefix": "invana"}}

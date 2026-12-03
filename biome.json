@@ -7,6 +7,6 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["studio/**"]
+		"includes": ["studio/**", "!**/connector-icons/src/icons"]
 	}
 }

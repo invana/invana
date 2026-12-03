@@ -15,6 +15,7 @@ import {
 	SearchInput,
 	SectionHeader,
 } from "@invana/ui";
+import { connectorIcon } from "@invana-studio/connector-icons";
 import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { CATEGORIES, CATEGORY_ORDER, day } from "./categories";
@@ -111,7 +112,13 @@ export function ConnectorCatalog({
 								{cards.map((c) => (
 									<CatalogCard
 										key={c.kind}
-										media={<BrandMark name={c.title} src={c.icon} size="lg" />}
+										media={
+											<BrandMark
+												name={c.title}
+												src={connectorIcon(c.kind, c.icon)}
+												size="lg"
+											/>
+										}
 										title={c.title}
 										description={c.summary}
 										meta={

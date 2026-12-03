@@ -1,6 +1,6 @@
 """The command line as the signed-in user: login, a folder loaded end to end, records read, and logout refusing.
 
-Runs against the test database, ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the
+Runs against the test database, ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the
 Graph Data tests. The saved login goes to a temporary config directory.
 """
 

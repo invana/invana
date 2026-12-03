@@ -1,6 +1,6 @@
 """A board's session: the conversation that made it, read back as Made by, cleared and never removed.
 
-Runs against ``neo4j-test`` with the Air Graph of ``test_assistant``; the rows are the real ones.
+Runs against ``neo4j`` with the Air Graph of ``test_assistant``; the rows are the real ones.
 """
 
 import uuid

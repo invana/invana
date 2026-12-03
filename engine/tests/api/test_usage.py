@@ -1,6 +1,6 @@
 """What a connection holds, how it is used, and its Overview and Usage boards.
 
-Runs against Neo4j and TinkerGraph from the compose ``test`` profile; each test loads a three-node graph there and
+Runs against Neo4j and TinkerGraph from the e2e databases; each test loads a three-node graph there and
 wipes it afterwards.
 """
 

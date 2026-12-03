@@ -1,6 +1,6 @@
 """Recent and search: search opens on the caller's recent work, finds by name ignoring case, and is the caller's own.
 
-Runs against ``neo4j-test`` with the Ports and Hubs graph of ``test_queryplan``.
+Runs against ``neo4j`` with the Ports and Hubs graph of ``test_queryplan``.
 """
 
 # ruff: noqa: RUF001, RUF003 — places are joined with ›, as Studio's breadcrumb is

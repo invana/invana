@@ -1,6 +1,6 @@
 """The Neo4j connector is read from its manifest and reads a real Neo4j.
 
-Runs against the compose ``neo4j-test`` service (``docker compose --profile test up -d``).
+Runs against the e2e Neo4j (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

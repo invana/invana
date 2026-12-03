@@ -9,7 +9,6 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-	TabbedPanel,
 } from "@invana/ui";
 import { Container, Terminal } from "lucide-react";
 
@@ -20,7 +19,7 @@ const TOPICS: Record<
 	{ title: string; description: string; command: string; after: string }
 > = {
 	account: {
-		title: "Need an account?",
+		title: "Create an account",
 		description:
 			"Accounts are created by an operator with access to the engine. Ask them to run:",
 		command: "invana users create --username <name> --email <email>",
@@ -38,9 +37,32 @@ const TOPICS: Record<
 
 function Command({ text }: { text: string }) {
 	return (
-		<pre className="rounded-md border border-border bg-muted p-3 font-mono break-all whitespace-pre-wrap">
+		<pre className="rounded-md bg-muted p-4 font-mono break-words whitespace-pre-wrap">
 			{text}
 		</pre>
+	);
+}
+
+/** The command two ways: on the engine's machine, and inside its container. */
+function Ways({ command, after }: { command: string; after: string }) {
+	return (
+		<div className="mt-2 space-y-6">
+			<section className="space-y-2">
+				<h3 className="flex items-center gap-2 font-semibold">
+					<Terminal aria-hidden className="size-4 text-muted-foreground" />
+					Command line
+				</h3>
+				<Command text={command} />
+			</section>
+			<section className="space-y-2">
+				<h3 className="flex items-center gap-2 font-semibold">
+					<Container aria-hidden className="size-4 text-muted-foreground" />
+					Docker
+				</h3>
+				<Command text={`docker exec -it <container> ${command}`} />
+			</section>
+			<p className="text-muted-foreground">{after}</p>
+		</div>
 	);
 }
 
@@ -60,42 +82,7 @@ export function SignInHelp({
 						<DialogTitle>{content.title}</DialogTitle>
 						<DialogDescription>{content.description}</DialogDescription>
 					</DialogHeader>
-					<TabbedPanel
-						className="w-full min-w-0 overflow-hidden rounded-md border border-border"
-						defaultTab="cli"
-						tabs={[
-							{
-								value: "cli",
-								label: "Command line",
-								icon: Terminal,
-								content: (
-									<div className="space-y-3 p-4">
-										<p className="text-muted-foreground">
-											On the machine running the engine:
-										</p>
-										<Command text={content.command} />
-										<p className="text-muted-foreground">{content.after}</p>
-									</div>
-								),
-							},
-							{
-								value: "docker",
-								label: "Docker",
-								icon: Container,
-								content: (
-									<div className="space-y-3 p-4">
-										<p className="text-muted-foreground">
-											When the engine runs in a container, run it inside:
-										</p>
-										<Command
-											text={`docker exec -it <container> ${content.command}`}
-										/>
-										<p className="text-muted-foreground">{content.after}</p>
-									</div>
-								),
-							},
-						]}
-					/>
+					<Ways command={content.command} after={content.after} />
 				</DialogContent>
 			)}
 		</Dialog>

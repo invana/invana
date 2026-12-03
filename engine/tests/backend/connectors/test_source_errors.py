@@ -1,6 +1,6 @@
 """A source that answers with an error is told apart from one that cannot be reached.
 
-Runs against the compose ``neo4j-test`` and ``gremlin-test`` services.
+Runs against the compose ``neo4j`` and ``tinkergraph`` services.
 """
 
 import asyncio

@@ -1,6 +1,6 @@
 """A person's own tool calls: listed with filters, read in full, never another's, and pruned past their keep days.
 
-Runs against the Neo4j from the compose ``test`` profile, through a connection whose tool switch is closed on
+Runs against the Neo4j from the e2e databases, through a connection whose tool switch is closed on
 purpose, so one call is refused and one is allowed.
 """
 

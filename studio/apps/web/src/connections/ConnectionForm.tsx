@@ -34,6 +34,7 @@ import {
 	Spinner,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { connectorIcon } from "@invana-studio/connector-icons";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { fieldsOf } from "./fields";
@@ -73,7 +74,11 @@ export function ConnectionForm({
 		<div className="space-y-5">
 			{!connection && (
 				<div className="flex items-center gap-3">
-					<BrandMark name={title} src={connector.data?.icon} size="sm" />
+					<BrandMark
+						name={title}
+						src={connectorIcon(kind, connector.data?.icon)}
+						size="sm"
+					/>
 					<RecordHeader
 						variant="page"
 						className="flex-1 px-0"
@@ -116,7 +121,11 @@ function ConnectorAside({ connector }: { connector: ConnectorDetail }) {
 		<aside aria-label="About this connector">
 			<Card className="flex flex-col gap-4 p-4">
 				<div className="flex items-center gap-3">
-					<BrandMark name={connector.title} src={connector.icon} size="lg" />
+					<BrandMark
+						name={connector.title}
+						src={connectorIcon(connector.kind, connector.icon)}
+						size="lg"
+					/>
 					<span className="min-w-0">
 						<span className="block truncate font-medium">
 							{connector.title}

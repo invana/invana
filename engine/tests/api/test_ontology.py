@@ -1,8 +1,8 @@
 """Graphs, models, versions, LinkML and publishing, through the API.
 
-Model work runs over a TinkerGraph connection (``gremlin-test``), which manages
+Model work runs over a TinkerGraph connection (``tinkergraph``), which manages
 no indexes, so publish changes nothing in the database there. Index creation
-runs over ``neo4j-test``; both come from ``docker compose --profile test up -d``.
+runs over the e2e ``neo4j``; both are e2e databases.
 """
 
 import os

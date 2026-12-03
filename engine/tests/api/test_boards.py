@@ -1,6 +1,6 @@
 """Explore's boards: sources read in a World and recorded, the spec check, the owner, and the two assistant tools.
 
-Runs against ``neo4j-test`` with the Ports and Hubs graph of ``test_queryplan``; the
+Runs against ``neo4j`` with the Ports and Hubs graph of ``test_queryplan``; the
 World ``ports`` sees Ports alone, so a source on ``Hubs.Hub`` is refused in it.
 """
 

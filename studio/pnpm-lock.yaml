@@ -29,6 +29,9 @@ importers:
       '@invana-studio/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@invana-studio/connector-icons':
+        specifier: workspace:*
+        version: link:../../packages/connector-icons
       '@invana/assistant':
         specifier: ^0.0.37
         version: 0.0.37(6b33f2670629860fc64dd179c37e91cc)
@@ -148,6 +151,9 @@ importers:
       '@invana-studio/api-client':
         specifier: workspace:*
         version: link:../api-client
+      '@invana-studio/connector-icons':
+        specifier: workspace:*
+        version: link:../connector-icons
       '@invana/forms':
         specifier: ^0.0.37
         version: 0.0.37(@invana/styling@0.0.37(tailwindcss@4.3.5))(@invana/ui@0.0.37(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
@@ -184,6 +190,15 @@ importers:
         version: 5.1.1(@types/node@25.9.9)(@vitest/coverage-v8@5.0.2)(vite@7.3.8(@types/node@25.9.9)(jiti@2.7.0)(lightningcss@1.33.0))
 
   packages/config: {}
+
+  packages/connector-icons:
+    devDependencies:
+      '@invana-studio/config':
+        specifier: workspace:*
+        version: link:../config
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
 
 packages:
 

@@ -29,6 +29,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
+import { connectorIcon } from "@invana-studio/connector-icons";
 import { Fragment, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { CATEGORIES, CATEGORY_ORDER, holds } from "./categories";
@@ -175,7 +176,7 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 											key={c.id}
 											connection={c}
 											kind={title(c.kind)}
-											icon={connector(c.kind)?.icon}
+											icon={connectorIcon(c.kind, connector(c.kind)?.icon)}
 											usage={used(c.id) ?? null}
 											onOpen={() => go(`connections/${c.id}`)}
 										/>

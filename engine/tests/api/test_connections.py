@@ -1,7 +1,6 @@
 """Saving connections, keeping their secrets, and reading graphs through them.
 
-The graph reads run against the compose ``test`` profile (``docker compose
---profile test up -d``): throwaway Neo4j, Memgraph, TinkerGraph, ArcadeDB and
+The graph reads run against the e2e databases: throwaway Neo4j, Memgraph, TinkerGraph, ArcadeDB and
 JanusGraph servers. Each test loads a three-node graph there and wipes it afterwards.
 """
 

@@ -1,6 +1,6 @@
 """Places and Home: a put starts or continues a visit, Home lists the caller's own, and a bad place is refused.
 
-Runs against ``neo4j-test`` with the Ports and Hubs graph of ``test_queryplan``.
+Runs against ``neo4j`` with the Ports and Hubs graph of ``test_queryplan``.
 """
 
 # ruff: noqa: RUF001, RUF003 — labels are joined with ›, as Studio's breadcrumb is

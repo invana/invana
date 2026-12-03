@@ -1,0 +1,17 @@
+{
+	"name": "@invana-studio/connector-icons",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"lint": "biome check --error-on-warnings .",
+		"check-types": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@invana-studio/config": "workspace:*",
+		"typescript": "^6.0.0"
+	}
+}

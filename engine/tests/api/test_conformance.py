@@ -1,6 +1,6 @@
 """Conformance: the nodes whose values break the active versions' rules, counted after a publish, a load and on demand.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
 
 from collections.abc import Callable

@@ -1,6 +1,6 @@
 """A connection's tools: whether each is on, what it covers and uses it, and recording each call.
 
-Runs against a real MCP server the test starts (``tests/mcp_server.py``) and Neo4j from the compose ``test`` profile.
+Runs against a real MCP server the test starts (``tests/mcp_server.py``) and Neo4j from the e2e databases.
 """
 
 from collections.abc import Callable, Iterator

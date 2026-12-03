@@ -1,7 +1,7 @@
 """Status and tags: a ``tag:`` guardrail reaches a tagged property whatever its name, and a deprecated type is warned
 of on a read and a load, never refused.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
 
 from collections.abc import Callable

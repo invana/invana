@@ -1,6 +1,6 @@
 """A draft's edits: one row per difference, each with who made it, kept with the version once it is published.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
 
 import uuid

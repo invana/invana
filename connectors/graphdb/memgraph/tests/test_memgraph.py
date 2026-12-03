@@ -1,6 +1,7 @@
 """The Memgraph connector is read from its manifest and answers from a real Memgraph.
 
-Runs against the compose ``memgraph-test`` service (``docker compose --profile test up -d memgraph-test``).
+Runs against the e2e Memgraph, an opt-in profile
+(see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

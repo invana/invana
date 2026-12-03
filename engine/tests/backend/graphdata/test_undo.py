@@ -1,6 +1,6 @@
 """Undo: a load's created records removed with their edges, its changed values put back, what changed since kept.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of ``test_loads``.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of ``test_loads``.
 """
 
 from collections.abc import Callable

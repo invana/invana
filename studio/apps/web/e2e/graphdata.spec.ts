@@ -1,6 +1,6 @@
 /**
  * Model › Graph Data on a throwaway Graph over the test Neo4j
- * (`docker compose --profile test up -d`): a person uploads a CSV into a type
+ * (the e2e databases): a person uploads a CSV into a type
  * from its records, sees the preview with the refused row, writes it, opens
  * the load, and undoes it; then adds two records by hand, fixes one from its
  * page and sees the fix in its history, and fixes both from the picked rows;

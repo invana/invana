@@ -1,6 +1,6 @@
 """What a run read: the model versions and the World's scope it ran under, still named after a later publish.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
 
 import uuid

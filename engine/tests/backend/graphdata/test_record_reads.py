@@ -1,6 +1,6 @@
 """Records: a type's records read back in key order, one record with who wrote each value, and its history.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of ``test_loads``.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of ``test_loads``.
 """
 
 from collections.abc import Callable

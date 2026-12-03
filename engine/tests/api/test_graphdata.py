@@ -1,6 +1,6 @@
 """Graph Data through the API: an upload loaded, read back and undone; what a role or a file may not do, refused.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 A run and an undo answer at once, so the tests poll the load until it settles.
 """
 

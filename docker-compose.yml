@@ -1,18 +1,21 @@
-# Local development environment: the backing infrastructure.
+# Default install and local development: the backing infrastructure.
 #
-# By default only the core services start: postgres, neo4j, storage.
+# By default these start: postgres, neo4j (Cypher), arcadedb (Gremlin), storage.
 #   docker compose up -d
 #
-# Neo4j is the only graph database that starts by default. The extra graph
-# databases (memgraph, janusgraph, arcadedb) and observability (hyperdx) are
-# opt-in via profiles. Start one, or all DBs with the "extra-dbs" group
-# profile:
+# Other graph databases and observability (hyperdx) are opt-in via profiles. Start
+# one, or both DBs with the "extra-dbs" group profile:
 #   docker compose --profile memgraph up -d
+#   docker compose --profile timescaledb up -d
 #   docker compose --profile extra-dbs up -d
 #   docker compose --profile telemetry up -d
-#   docker compose --profile demo up -d        # neo4j-demo, for demos/airways/customer-care
+#
+# The throwaway databases the tests run against are in docker-compose.e2e.yml.
 #
 # Pass the same --profile flag on down/stop to also tear those services down.
+#
+# Passwords come from a `.env` next to this file (template: .env.example); without one the
+# development defaults below apply.
 
 services:
   postgres:
@@ -21,15 +24,15 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: invana_user
-      POSTGRES_PASSWORD: change_this_password
-      POSTGRES_DB: invana_db
+      POSTGRES_USER: ${POSTGRES_USER:-invana_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_password}
+      POSTGRES_DB: ${POSTGRES_DB:-invana_db}
     volumes:
       # PG18+ stores the cluster in a version-specific subdir; mount the parent
       # (not /var/lib/postgresql/data) so pg_upgrade works across major versions.
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U invana_user -d invana_db || exit 1"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-invana_user} -d ${POSTGRES_DB:-invana_db} || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -42,7 +45,7 @@ services:
       - "7474:7474" # HTTP browser
       - "7687:7687" # Bolt protocol
     environment:
-      NEO4J_AUTH: neo4j/testpassword
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-testpassword}
       NEO4J_PLUGINS: '["graph-data-science","apoc"]'
     volumes:
       - neo4j-data:/data
@@ -60,8 +63,8 @@ services:
     ports:
       - "9000:9000" # S3 API
     environment:
-      RUSTFS_ACCESS_KEY: invana
-      RUSTFS_SECRET_KEY: change_this_password
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-invana}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:-change_this_password}
     volumes:
       - storage-data:/data
     healthcheck:
@@ -79,10 +82,10 @@ services:
         condition: service_healthy
     # Creates the bucket once; a bucket that already exists answers 409, which is fine.
     entrypoint: ["curl", "-s", "-o", "/dev/null", "-X", "PUT", "--aws-sigv4", "aws:amz:us-east-1:s3",
-                 "--user", "invana:change_this_password", "http://storage:9000/invana-storage"]
+                 "--user", "${STORAGE_ACCESS_KEY:-invana}:${STORAGE_SECRET_KEY:-change_this_password}", "http://storage:9000/invana-storage"]
     restart: "no"
 
-  # ── Extra graph databases (opt-in) ──────────────────────────────────────
+  # ── Gremlin: arcadedb is the default; janusgraph is opt-in ───────────────
   janusgraph:
     image: janusgraph/janusgraph:latest
     container_name: invana-janusgraph
@@ -122,18 +125,36 @@ services:
       retries: 10
       start_period: 15s
 
+  timescaledb:
+    image: timescale/timescaledb:latest-pg17
+    container_name: invana-timescaledb
+    profiles: ["timescaledb", "extra-dbs"]
+    ports:
+      - "15432:5432" # Postgres protocol (prefixed to avoid conflict with the app database)
+    environment:
+      POSTGRES_USER: timescale_user
+      POSTGRES_PASSWORD: change_this_password
+      POSTGRES_DB: timescale_db
+    volumes:
+      - timescaledb-data:/home/postgres/pgdata/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U timescale_user -d timescale_db || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
   arcadedb:
     image: arcadedata/arcadedb:latest
     container_name: invana-arcadedb
-    profiles: ["arcadedb", "extra-dbs"]
     ports:
       - "2480:2480" # HTTP API
       - "2424:2424" # Binary protocol
       - "18182:8182" # Gremlin WebSocket (prefixed to avoid conflict with JanusGraph)
     environment:
       JAVA_OPTS: "-Xms512m -Xmx1024m"
-      arcadedb.server.rootPassword: testpassword
-      arcadedb.server.defaultDatabases: "testdb[root:testpassword]"
+      arcadedb.server.rootPassword: ${ARCADEDB_PASSWORD:-testpassword}
+      arcadedb.server.defaultDatabases: "testdb[root:${ARCADEDB_PASSWORD:-testpassword}]"
       arcadedb.server.plugins: "GremlinServer:com.arcadedb.server.gremlin.GremlinServerPlugin"
     volumes:
       - arcadedb-data:/home/arcadedb/databases
@@ -164,179 +185,6 @@ services:
   # the Beacon API (Beacon is always credentialed, and `*` + credentials is rejected). In
   # the canvas Studio/Storybook that's handled by passing `headers` to the OTLP exporter,
   # which forces the non-credentialed XHR transport (apps/storybook/stories/canvas-store/otel.ts).
-  # ── Demo databases (opt-in: --profile demo) ─────────────────────────────
-  # Kept data for a demo Graph, apart from the dev graph and the test graphs:
-  # demos/airways/customer-care loads into it.
-  neo4j-demo:
-    image: neo4j:5-community
-    container_name: invana-neo4j-demo
-    profiles: ["demo"]
-    ports:
-      - "7690:7687" # Bolt
-      - "7475:7474" # Browser
-    environment:
-      NEO4J_AUTH: neo4j/demopassword
-    volumes:
-      - neo4j-demo-data:/data
-    healthcheck:
-      test: ["CMD", "neo4j", "status"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-
-  # ── Test databases (opt-in: --profile test) ─────────────────────────────
-  # Throwaway graphs for the engine's and connectors' tests, never the dev graph.
-  neo4j-test:
-    image: neo4j:5-community
-    container_name: invana-neo4j-test
-    profiles: ["test"]
-    ports:
-      - "7688:7687" # Bolt
-    environment:
-      NEO4J_AUTH: neo4j/testpassword
-    tmpfs:
-      - /data:mode=1777
-    healthcheck:
-      test: ["CMD", "neo4j", "status"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-
-  postgres-test:
-    image: timescale/timescaledb:latest-pg17
-    container_name: invana-postgres-test
-    profiles: ["test"]
-    ports:
-      - "5433:5432" # PostgreSQL with TimescaleDB; serves both Postgres kinds
-    environment:
-      POSTGRES_PASSWORD: testpassword
-      POSTGRES_DB: datasets
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "datasets"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
-
-  s3-test:
-    image: rustfs/rustfs:1.0.4
-    container_name: invana-s3-test
-    profiles: ["test"]
-    ports:
-      - "9002:9000" # S3 API (RustFS, S3-compatible); the tests create their bucket
-    environment:
-      RUSTFS_ACCESS_KEY: invana-test
-      RUSTFS_SECRET_KEY: testpassword
-    tmpfs:
-      - /data:mode=1777
-    healthcheck:
-      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 5s
-
-  ollama-test:
-    image: ollama/ollama:0.32.6
-    container_name: invana-ollama-test
-    profiles: ["test"]
-    ports:
-      - "11435:11434" # the Ollama API; the LLM tests' small LLM, and an embedding model that takes no tools
-    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 2 && ollama pull qwen2.5:0.5b && ollama pull all-minilm && wait"]
-    volumes:
-      - ollama-test-models:/root/.ollama # the pulled models survive a restart
-    healthcheck:
-      test: ["CMD-SHELL", "ollama list | grep -q qwen2.5:0.5b && ollama list | grep -q all-minilm"]
-      interval: 5s
-      timeout: 5s
-      retries: 120
-      start_period: 10s
-
-  gremlin-test:
-    image: tinkerpop/gremlin-server:3.8.2
-    container_name: invana-gremlin-test
-    profiles: ["test"]
-    ports:
-      - "8183:8182" # Gremlin WebSocket, TinkerGraph in memory
-    # The server binds to the container's own address, not localhost, so the probe dials its hostname.
-    healthcheck:
-      test: ["CMD-SHELL", "nc -z $$(hostname) 8182"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
-
-  memgraph-test:
-    image: memgraph/memgraph:3.2.1
-    container_name: invana-memgraph-test
-    profiles: ["test"]
-    ports:
-      - "7689:7687" # Bolt, in memory
-    command: ["--telemetry-enabled=false"]
-    healthcheck:
-      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
-
-  arcadedb-test:
-    image: arcadedata/arcadedb:25.5.1
-    container_name: invana-arcadedb-test
-    profiles: ["test"]
-    ports:
-      - "8184:8182" # Gremlin WebSocket, database "graph"
-      - "2481:2480" # HTTP API, for SQL schema commands (indexes)
-    environment:
-      JAVA_OPTS: >-
-        -Darcadedb.server.rootPassword=testpassword
-        -Darcadedb.server.plugins=GremlinServer:com.arcadedb.server.gremlin.GremlinServerPlugin
-    healthcheck:
-      # No nc in this image; the Gremlin plugin starts before the HTTP server, so HTTP ready means both.
-      test: ["CMD-SHELL", "wget -q -O- -T3 http://localhost:2480/api/v1/ready >/dev/null 2>&1"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 20s
-
-  janusgraph-test:
-    image: janusgraph/janusgraph:1.1.0
-    container_name: invana-janusgraph-test
-    profiles: ["test"]
-    ports:
-      - "8185:8182" # Gremlin WebSocket, in-memory backend
-    environment:
-      JANUS_PROPS_TEMPLATE: inmemory
-      JAVA_OPTIONS: "-Xms256m -Xmx512m"
-    healthcheck:
-      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/8182'"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 30s
-
-  greenmail-test:
-    image: greenmail/standalone:2.1.3
-    container_name: invana-greenmail-test
-    profiles: ["test"]
-    ports:
-      - "3025:3025" # SMTP, no TLS
-      - "3143:3143" # IMAP, no TLS
-    environment:
-      GREENMAIL_OPTS: >-
-        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0
-        -Dgreenmail.users=ada:testpassword@example.com -Dgreenmail.users.login=email
-    healthcheck:
-      # The image has no nc.
-      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/3143'"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-
   hyperdx:
     image: docker.hyperdx.io/hyperdx/hyperdx-local:latest
     container_name: invana-hyperdx
@@ -359,12 +207,11 @@ services:
 
 volumes:
   postgres-data:
-  neo4j-demo-data:
   storage-data:
   neo4j-data:
   janusgraph-data:
   memgraph-data:
+  timescaledb-data:
   arcadedb-data:
   hyperdx-data:
   hyperdx-mongo-data:
-  ollama-test-models:

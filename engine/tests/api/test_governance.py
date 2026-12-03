@@ -1,6 +1,6 @@
 """A Graph's history: each governance change leaves its event, with its Graph, in its own transaction, kept for ever.
 
-Model work runs over the test TinkerGraph (``gremlin-test`` from ``docker compose --profile test up -d``).
+Model work runs over the test TinkerGraph (the e2e ``tinkergraph``).
 """
 
 import asyncio

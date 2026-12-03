@@ -1,7 +1,7 @@
 /**
  * Make sure the `e2e` user and a second person, `e2e-other`, exist with a known password, through the engine's own CLI; with `e2e-fresh` (a placeless user the Home specs create themselves) they are the only users the specs add
  * to the dev database. Then load two people into the throwaway test Neo4j
- * (`docker compose --profile test up -d`) for the connections spec, a table
+ * for the connections spec, a table
  * into the throwaway test Postgres for the datasets spec, and start
  * the engine's test MCP server on port 8199 for the tools spec; the engine must
  * allow loopback (`INVANA_EGRESS_ALLOW=127.0.0.1`) to reach it.
@@ -9,50 +9,19 @@
 import { execFileSync, spawn } from "node:child_process";
 import { E2E_ADMIN, E2E_OTHER, E2E_USER } from "./account";
 import { ensureAirways } from "./airways";
+import { cypher, psql } from "./compose";
 import { ensureUser } from "./users";
 
 const engine = new URL("../../../../engine", import.meta.url).pathname;
-const repo = new URL("../../../../", import.meta.url).pathname;
 
 function seedTestGraph() {
-	execFileSync(
-		"docker",
-		[
-			"compose",
-			"exec",
-			"-T",
-			"neo4j-test",
-			"cypher-shell",
-			"-u",
-			"neo4j",
-			"-p",
-			"testpassword",
-			"MATCH (n) DETACH DELETE n; CREATE (:Person {name: 'Ada'})-[:KNOWS]->(:Person {name: 'Grace'});",
-		],
-		{ cwd: repo, stdio: "pipe" },
+	cypher(
+		"MATCH (n) DETACH DELETE n; CREATE (:Person {name: 'Ada'})-[:KNOWS]->(:Person {name: 'Grace'});",
 	);
 }
 
-/** Its own database `e2e` in `postgres-test`, so the engine tests' `datasets` database holds only theirs. */
+/** Its own database `e2e` in the e2e `postgres`, so the engine tests' `datasets` database holds only theirs. */
 function seedTestDatabase() {
-	const psql = (database: string, sql: string) =>
-		execFileSync(
-			"docker",
-			[
-				"compose",
-				"exec",
-				"-T",
-				"postgres-test",
-				"psql",
-				"-U",
-				"postgres",
-				"-d",
-				database,
-				"-Atc",
-				sql,
-			],
-			{ cwd: repo, stdio: "pipe" },
-		).toString();
 	if (!psql("postgres", "SELECT 1 FROM pg_database WHERE datname = 'e2e'"))
 		psql("postgres", "CREATE DATABASE e2e");
 	psql(
@@ -61,7 +30,7 @@ function seedTestDatabase() {
 	);
 }
 
-/** A bucket in `s3-test` with one CSV file, made with the engine's own boto3. */
+/** A bucket in the e2e `s3` with one CSV file, made with the engine's own boto3. */
 function seedTestStore() {
 	const seed = [
 		"import boto3",

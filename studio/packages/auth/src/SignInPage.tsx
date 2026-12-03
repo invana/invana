@@ -13,16 +13,16 @@ import {
 	useForm,
 } from "@invana/forms";
 import { ThemeSelector } from "@invana/themes";
-import { Button } from "@invana/ui";
+import { Button, Eyebrow } from "@invana/ui";
+import { connectorIcon } from "@invana-studio/connector-icons";
 import {
-	FlaskConical,
-	GitBranch,
+	Activity,
+	MessagesSquare,
 	Monitor,
 	Moon,
-	Network,
+	Shapes,
 	ShieldCheck,
 	Sun,
-	Waypoints,
 } from "lucide-react";
 import { useState } from "react";
 import { type Location, Navigate, useLocation } from "react-router";
@@ -49,35 +49,50 @@ const FIELDS: FieldConfig[] = [
 	},
 ];
 
-const PILLARS = [
-	{
-		icon: Network,
-		title: "One model for scattered data",
-		blurb:
-			"Bring many sources into one knowledge graph, joined by links between models.",
-	},
+const FEATURES = [
 	{
 		icon: ShieldCheck,
-		title: "Answers you can trace",
+		title: "Governed AI access",
 		blurb:
-			"Every answer traces back to the query, the record and the source — or says it cannot answer.",
+			"Worlds and guardrails apply on every read. The assistant proposes; you accept each step.",
 	},
 	{
-		icon: GitBranch,
-		title: "A model you can evolve",
-		blurb: "Version the model over time, across Cypher and Gremlin databases.",
-	},
-	{
-		icon: Waypoints,
-		title: "Query and explore at scale",
-		blurb: "Cypher and Gremlin, drawn on a GPU canvas built for large graphs.",
-	},
-	{
-		icon: FlaskConical,
-		title: "Agents that propose, people who decide",
+		icon: Shapes,
+		title: "Ontology editor",
 		blurb:
-			"Agents work inside the rules and ask before they act; you weigh the evidence and decide.",
+			"Drafts, versions and diffs, LinkML · OWL · SHACL · RDF, and conformance that repairs drift.",
 	},
+	{
+		icon: MessagesSquare,
+		title: "Assistant and live boards",
+		blurb:
+			"Ask in plain words; get a live board of graphs, tables, maps and charts you can trace.",
+	},
+	{
+		icon: Activity,
+		title: "LLM observability",
+		blurb:
+			"Every LLM call, tool call and query traced, with usage per person, connection and model.",
+	},
+];
+
+/** Every connector Invana ships, as its `kind` and name. */
+const CONNECTORS = [
+	{ name: "Neo4j", kind: "neo4j" },
+	{ name: "Memgraph", kind: "memgraph" },
+	{ name: "ArcadeDB", kind: "arcadedb" },
+	{ name: "JanusGraph", kind: "janusgraph" },
+	{ name: "TinkerGraph", kind: "tinkergraph" },
+	{ name: "PostgreSQL", kind: "postgres" },
+	{ name: "TimescaleDB", kind: "timescaledb" },
+	{ name: "S3", kind: "s3" },
+	{ name: "MCP", kind: "mcp-server" },
+	{ name: "Tavily", kind: "tavily" },
+	{ name: "Webhook", kind: "webhook" },
+	{ name: "Email", kind: "email" },
+	{ name: "Anthropic", kind: "anthropic" },
+	{ name: "Ollama", kind: "ollama" },
+	{ name: "LM Studio", kind: "lmstudio" },
 ];
 
 /** A faint grid that fades toward the edges, and a glow behind the form. */
@@ -92,7 +107,7 @@ function Backdrop() {
 						"linear-gradient(to right, color-mix(in srgb, var(--color-border) 55%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 55%, transparent) 1px, transparent 1px)",
 					backgroundSize: "44px 44px",
 					maskImage:
-						"radial-gradient(ellipse 70% 70% at 32% 45%, black 20%, transparent 78%)",
+						"radial-gradient(ellipse 40% 65% at 80% 50%, black 15%, transparent 80%)",
 				}}
 			/>
 			<div
@@ -109,32 +124,47 @@ function Backdrop() {
 
 function Brand() {
 	return (
-		<section className="hidden flex-1 lg:block">
-			<h1 className="text-4xl font-bold tracking-tight">Invana</h1>
-			<p className="mt-1 text-xl font-medium text-primary">
-				One knowledge graph, one set of rules, for people and the agents they
-				work with
+		<section className="hidden w-full max-w-4xl flex-1 lg:block">
+			<h1 className="text-5xl font-bold tracking-tight">Invana Studio</h1>
+			<p className="mt-3 text-2xl font-medium text-primary">
+				The ontology-governed operating system for humans and AI agents
 			</p>
-			<p className="mt-6 max-w-3xl text-lg text-muted-foreground">
-				Agents do the work, you decide — with answers you can trace back to the
-				source.
-			</p>
-			<ul className="mt-12 max-w-3xl space-y-6">
-				{PILLARS.map(({ icon: Icon, title, blurb }) => (
-					<li key={title} className="flex gap-4">
-						<span
-							aria-hidden
-							className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary"
-						>
-							<Icon className="size-5" strokeWidth={1.75} />
-						</span>
-						<div>
-							<p className="text-lg font-semibold">{title}</p>
-							<p className="text-muted-foreground">{blurb}</p>
+
+			<ul className="mt-12 grid grid-cols-2 gap-x-10 gap-y-8">
+				{FEATURES.map(({ icon: Icon, title, blurb }) => (
+					<li key={title}>
+						<div className="flex items-center gap-3">
+							<Icon
+								aria-hidden
+								className="size-6 shrink-0 text-primary"
+								strokeWidth={1.75}
+							/>
+							<p className="text-xl font-semibold">{title}</p>
 						</div>
+						<p className="mt-2 text-lg text-muted-foreground">{blurb}</p>
 					</li>
 				))}
 			</ul>
+
+			<div className="mt-12 border-t border-foreground/10 pt-8">
+				<Eyebrow>Connects to</Eyebrow>
+				<ul className="mt-4 flex flex-wrap gap-3">
+					{CONNECTORS.map(({ name, kind }) => (
+						<li key={kind}>
+							<img
+								src={connectorIcon(kind)}
+								alt={name}
+								title={name}
+								className="size-12 rounded-lg bg-white/90 p-2 object-contain"
+							/>
+						</li>
+					))}
+				</ul>
+				<p className="mt-4 text-base text-muted-foreground">
+					Graph databases, SQL, files, tools and LLMs, read where they live.
+					Yours not listed? A connector is a small package.
+				</p>
+			</div>
 		</section>
 	);
 }
@@ -170,7 +200,7 @@ export function SignInPage() {
 				/>
 			</div>
 
-			<div className="relative mx-auto flex min-h-screen max-w-7xl items-center gap-20 px-6 py-12 lg:px-14">
+			<div className="relative mx-auto flex min-h-screen max-w-[96rem] items-center gap-16 px-6 py-12 lg:px-14">
 				<Brand />
 
 				<main className="w-full max-w-md mx-auto lg:mx-0">
@@ -208,7 +238,7 @@ export function SignInPage() {
 								size="sm"
 								onClick={() => setHelp("account")}
 							>
-								Need an account?
+								Create an account
 							</Button>
 							<span aria-hidden className="opacity-40">
 								·

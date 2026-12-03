@@ -1,8 +1,8 @@
 """The assistant: its read tools as the person asking, a turn streamed against a real LLM, and its refusals.
 
-Runs against ``neo4j-test`` (two airports in one published model) and ``ollama-test``
-(``qwen2.5:0.5b``, which takes tools; ``all-minilm``, which takes none). A 0.5B LLM samples: now and then it answers
-without calling a tool, so the streamed turn is asked a few times; the stream, the
+Runs against ``neo4j`` (two airports in one published model), the read tests also against ``tinkergraph``,
+and ``ollama`` (``qwen2.5:0.5b``, which takes tools; ``all-minilm``, which takes none). A 0.5B LLM samples:
+now and then it answers without calling a tool, so the streamed turn is asked a few times; the stream, the
 saved turn and its tokens are what is under test.
 """
 
@@ -14,6 +14,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
+from gremlin_python.process.anonymous_traversal import traversal
 from neo4j import GraphDatabase
 from sqlalchemy import select
 
@@ -27,6 +29,7 @@ from invana.backend.graphs.graphs import Graph
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
+GREMLIN = {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
 LLM = "qwen2.5:0.5b"
 NO_TOOLS = "all-minilm:latest"
@@ -57,16 +60,46 @@ def airports() -> Iterator[None]:
         wipe()
 
 
+@pytest.fixture
+def gremlin_airports() -> Iterator[None]:
+    """The same two airports in the test TinkerGraph; afterwards the graph is empty."""
+    connection = DriverRemoteConnection(GREMLIN["url"], "g")
+    g = traversal().with_(connection)
+    g.V().drop().iterate()
+    for code, name in (("DUB", "Dublin"), ("SNN", "Shannon")):
+        g.add_v("airport").property("code", code).property("name", name).iterate()
+    yield
+    g.V().drop().iterate()
+    connection.close()
+
+
+@pytest.fixture(params=["neo4j", "tinkergraph"])
+def graphdb(request: pytest.FixtureRequest) -> tuple[str, dict]:
+    """The kind and config of a graph holding the two airports: Cypher, then Gremlin."""
+    if request.param == "neo4j":
+        request.getfixturevalue("airports")
+        return "neo4j", NEO4J
+    request.getfixturevalue("gremlin_airports")
+    return "tinkergraph", GREMLIN
+
+
 def _bearer(client: TestClient, account: Account) -> dict[str, str]:
     response = client.post("/api/auth/login", json={"username": account.username, "password": account.password})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def _setup(client: TestClient, add_user: Callable[..., Account], *, default: bool = True) -> tuple[str, dict, dict]:
+def _setup(
+    client: TestClient,
+    add_user: Callable[..., Account],
+    *,
+    default: bool = True,
+    graphdb: tuple[str, dict] = ("neo4j", NEO4J),
+) -> tuple[str, dict, dict]:
     """A Graph with the model Air (airport) published, Ollama's LLM in use, and the assistant default set."""
     admin = _bearer(client, add_user("grace"))
+    kind, config = graphdb
     db = client.post(
-        "/api/connections", json={"name": "airways-db", "kind": "neo4j", "config": NEO4J}, headers=admin
+        "/api/connections", json={"name": "airways-db", "kind": kind, "config": config}, headers=admin
     ).json()
     client.post("/api/graphs", json={"name": "airways", "connection_id": db["id"]}, headers=admin)
     graph = "/api/graphs/airways"
@@ -96,9 +129,9 @@ def _events(client: TestClient, url: str, headers: dict, question: str) -> list[
 
 
 def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
-    client: TestClient, add_user: Callable[..., Account], airports: None
+    client: TestClient, add_user: Callable[..., Account], graphdb: tuple[str, dict]
 ) -> None:
-    _setup(client, add_user)
+    _setup(client, add_user, graphdb=graphdb)
     state = client.app.state
 
     async def as_analyst(name: str, args: dict) -> tuple[str, list[dict]]:
@@ -125,9 +158,9 @@ def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
 
 
 def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
-    client: TestClient, add_user: Callable[..., Account], airports: None
+    client: TestClient, add_user: Callable[..., Account], graphdb: tuple[str, dict]
 ) -> None:
-    graph, _, analyst = _setup(client, add_user)
+    graph, _, analyst = _setup(client, add_user, graphdb=graphdb)
     at = f"{graph}/assistant/sessions"
 
     for _ in range(4):

@@ -1,6 +1,6 @@
 """A Graph's days: a query, a load and a drift check each add to today's row, on the model's and the Graph's.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of the Graph Data tests.
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
 
 from collections.abc import Callable

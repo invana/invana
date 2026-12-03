@@ -1,12 +1,11 @@
 /**
  * The Model product on a throwaway Graph over the test Neo4j
- * (`docker compose --profile test up -d`): its owner edits a property into the
+ * (the e2e databases): its owner edits a property into the
  * draft and publishes it, which creates its index and constraint in Neo4j; another
  * person cannot see it; a constraint dropped by hand
  * shows on the Database page and Repair brings it back. The Graph, its
  * connection and the database indexes are removed afterwards.
  */
-import { execFileSync } from "node:child_process";
 import {
 	type APIRequestContext,
 	expect,
@@ -15,6 +14,7 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_OTHER, E2E_PASSWORD, E2E_USER } from "./account";
+import { cypher } from "./compose";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const RUN = Date.now();
@@ -250,22 +250,7 @@ test("a constraint dropped by hand shows as drift and Repair brings it back", as
 	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
 	if (!(await ok(api.get(model))).active)
 		await ok(api.post(`${model}/publish`, { data: { note: "e2e" } }));
-	execFileSync(
-		"docker",
-		[
-			"compose",
-			"exec",
-			"-T",
-			"neo4j-test",
-			"cypher-shell",
-			"-u",
-			"neo4j",
-			"-p",
-			"testpassword",
-			"DROP CONSTRAINT invana_e2eaircraft_tail_unique IF EXISTS",
-		],
-		{ cwd: new URL("../../../../", import.meta.url).pathname, stdio: "pipe" },
-	);
+	cypher("DROP CONSTRAINT invana_e2eaircraft_tail_unique IF EXISTS");
 
 	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model/database`);

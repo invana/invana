@@ -6,6 +6,19 @@ Thanks for helping build Invana. This guide covers three things:
 2. [Contributing a feature](#contributing-a-feature): how a feature goes from idea to code.
 3. [Raising a pull request](#raising-a-pull-request): branches, commits, changesets, checks and review.
 
+## Your first contribution
+
+| Step | Do | Details |
+|---|---|---|
+| 1 | Install the tools | [Prerequisites](#prerequisites) |
+| 2 | Set up and start the app | [Quick start](#quick-start) |
+| 3 | Load the demo data | [Loading the demo data](#loading-the-demo-data) |
+| 4 | Pick an accepted issue | [Contributing a feature](#contributing-a-feature) |
+| 5 | Make the change on a branch | [Raising a pull request](#raising-a-pull-request) |
+| 6 | Test it | `make e2e-up`, then `make test` and `make studio-e2e` ([Test databases](#test-databases)) |
+| 7 | Add a changeset and commit | `pnpm changeset`, then a Conventional Commit |
+| 8 | Open the PR | [Open the pull request](#5-open-the-pull-request) |
+
 ## Local setup
 
 ### Prerequisites
@@ -39,15 +52,40 @@ make dev
 uv run --directory engine invana users create --username admin --email admin@example.com --admin
 ```
 
-Open Studio at <http://localhost:8300> and sign in. The engine API is at <http://localhost:8200>, with OpenAPI at
-<http://localhost:8200/api/docs>.
+Open Studio at <http://localhost:8300> and sign in with the admin you just created. If the sign-in page loads and
+accepts you, the engine, the database and Studio are all working. The engine API is at <http://localhost:8200>, with
+OpenAPI at <http://localhost:8200/api/docs>.
 
 `make help` lists every command.
 
-### Loading the sample data
+### Loading the demo data
 
-Follow the [airways demo](demos/airways/README.md). It builds a Graph the way a user does: the Graph
-and its database, then models, records, stitches, and the guardrails and worlds that bound them.
+The smallest path is the news-articles dataset (826 records, takes seconds). Run it from the repo root, with the
+stack and `make dev` running and your admin signed in to Studio:
+
+1. In Studio, create a **New Graph** named `airways` and attach a connection:
+
+   | Field | Value |
+   |---|---|
+   | URI | `bolt://localhost:7687` |
+   | Connector | `invana.graph.connectors.OpenCypherConnector` |
+   | Username / password | `neo4j` / `testpassword` (the Compose default) |
+
+2. Import the model:
+
+   ```bash
+   inv() { uv run --project engine --extra all invana "$@"; }
+   inv models import --graph <username>/airways --file demos/airways/news-articles/graph-model.json
+   ```
+
+3. In Studio, open **Models** and **Publish** it. An import refuses a draft.
+4. Load the records:
+
+   ```bash
+   inv records import --graph <username>/airways --name news-articles --model NewsArticles --path demos/airways/news-articles
+   ```
+
+The full demo (all four datasets, stitches and guardrails) is the [airways README](demos/airways/README.md).
 
 ### What is in the repo
 
@@ -69,75 +107,58 @@ and its database, then models, records, stitches, and the guardrails and worlds 
 | Service | What it is for | Port(s) |
 |---|---|---|
 | postgres | App-state database | 5432 |
-| neo4j | Default graph database | 7474, 7687 |
+| neo4j | Default Cypher graph database | 7474, 7687 |
+| arcadedb | Default Gremlin graph database | 2480, 2424, 18182 |
 | storage | S3-compatible storage (RustFS), bucket `invana-storage` | 9000 |
 
 The engine and Studio run on your host (`make dev`), not in Compose.
 
-Other graph databases and the observability stack are opt-in through Compose profiles:
+You don't need these to get started. Other graph databases and the observability stack are opt-in through Compose profiles:
 
 ```bash
-docker compose --profile memgraph up -d     # or janusgraph, arcadedb
-docker compose --profile extra-dbs up -d    # every extra database
+docker compose --profile memgraph up -d     # or janusgraph
+docker compose --profile extra-dbs up -d    # memgraph and janusgraph
 docker compose --profile telemetry up -d    # HyperDX: traces, logs, metrics on 8080; OTLP on 4317 and 4318
-docker compose --profile test up -d         # the databases the engine and connector tests run against
 ```
 
 Pass the same `--profile` to `down` or `stop`, or use `docker compose down --remove-orphans`.
 
+### Test databases
+
+The tests run against throwaway databases in `docker-compose.e2e.yml`, separate from your dev stack.
+
+```bash
+make e2e-up     # start them (the first run pulls the Ollama models, so it takes a few minutes)
+make e2e-down   # stop them and drop their data
+```
+
+Memgraph and JanusGraph come up too. To start only the core ones, run `docker compose -f docker-compose.e2e.yml up -d --wait`.
+
 ### Running the engine or Studio alone
 
 ```bash
-make dev                                          # both at once
 cd engine && uv run invana serve --reload         # the engine alone
 cd studio && pnpm --filter web dev                # Studio alone
 ```
 
 ### Users
 
-Every screen except sign-in needs a user, and none is created for you. The `invana users` commands act on the
-database directly, so they need no sign-in:
+Every screen except sign-in needs a user, and none is created for you. Create one as in the quick start; leave out `--admin` for an ordinary account. The other commands:
 
 ```bash
-uv run --directory engine invana users create --username <username> --email <email> --admin
 uv run --directory engine invana users set-password --username <username>
 uv run --directory engine invana users set-admin --username <username> --on
 uv run --directory engine invana users set-active --username <username> --off
 ```
 
-- Leave out `--admin` for an ordinary account.
-- The password is prompted for twice and never echoed; `--password` is accepted for scripts.
-- A user the operator gave a password changes it at their next sign-in.
-- `invana login` saves an API key so the other CLI commands run as you; `invana whoami` and `invana logout` go with it.
+`invana login` saves an API key so the other CLI commands run as you; `invana whoami` and `invana logout` go with it.
 
 After pulling someone else's migration, run `make engine-migrate`.
 
 ### Environment variables
 
-`.env.example` at the repo root is the template for every optional variable, for both the engine and Studio.
-
-| Variable | Needed when | Notes |
-|---|---|---|
-| `INVANA_SECRET_KEY` | production | JWT signing key. Development falls back to an insecure default and warns at startup |
-| `INVANA_ENCRYPTION_KEY` | production | Fernet key for connection secrets at rest |
-| `INVANA_DATABASE_URL` | optional | The app-state database; the default matches Compose |
-| `INVANA_TELEMETRY_*` | optional | Turn telemetry on and point it at an OTLP endpoint |
-| `INVANA_ACCESS_TOKEN_MINUTES`, `INVANA_REFRESH_TOKEN_DAYS` | optional | Token lifetimes. Every setting is in `engine/src/invana/backend/core/config.py` |
-| `VITE_API_BASE_URL` | optional | Studio's API base, default `http://localhost:8200` |
-
-Generate the two production keys:
-
-```bash
-python -c 'import secrets; print(secrets.token_urlsafe(48))'
-python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
-```
-
-Where each file is read from:
-
-| Part | Reads |
-|---|---|
-| Engine | `.env` in the directory it starts from: `engine/.env` with `make dev` |
-| Studio | `studio/apps/web/.env.local` |
+Local development needs no `.env`; the defaults work. To override a setting, copy that line from `.env.example` into
+`engine/.env` (the engine, with `make dev`) or `studio/apps/web/.env.local` (Studio).
 
 ### Ports
 
@@ -162,6 +183,16 @@ A plain `pip install invana` stays small; a driver comes with its connector pack
 | `mcp` | remote MCP servers |
 | `anthropic` | the Anthropic API |
 | `claude-agent` | Claude through the Claude Code CLI |
+
+### If it doesn't work
+
+| Symptom | Fix |
+|---|---|
+| `docker compose up` fails | Start Docker Desktop (or the Docker daemon) first |
+| Port already in use (5432, 7687, 8200, 8300) | Stop whatever holds it, or change the port ([Ports](#ports)) |
+| Every request returns a 500 after `git pull` | Run `make engine-migrate` |
+| An import that worked yesterday fails | Run `make setup`; `uv sync` removes what you didn't ask for |
+| Tests fail on connection errors | Run `make e2e-up` and wait for it to finish |
 
 ## Contributing a feature
 
@@ -198,8 +229,8 @@ issue says what to build.
 | Coverage | 80% minimum for both the engine and Studio |
 | Where | Engine: `engine/tests/<module>/`. Connectors: each package's `tests/`. Studio units: `*.test.tsx` next to the code. Studio e2e: `studio/apps/web/e2e/` |
 
-> **Engine and connector tests clear the graph database they run against.** Start them with
-> `docker compose --profile test up -d`, not against a database you mind losing.
+> **Engine and connector tests clear the graph database they run against.** Start the
+> [test databases](#test-databases) with `make e2e-up`, not against a database you mind losing.
 
 ## Raising a pull request
 
@@ -280,9 +311,9 @@ This adds a file to `.changeset/` that describes the change and its semver impac
 | Check | Command |
 |---|---|
 | Lint everything, Studio types included | `make lint` |
-| All tests (engine, connectors, Studio units) | `make test` |
+| All tests (engine, connectors, Studio units) | `make e2e-up`, then `make test` |
 | Generated API client is current | `make api-client`, then `git diff studio/packages/api-client` shows nothing |
-| Studio e2e | `make studio-e2e` (starts the engine and Studio unless they are running) |
+| Studio e2e | `make e2e-up`, then `make studio-e2e` |
 
 ### 5. Open the pull request
 

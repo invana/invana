@@ -1,6 +1,6 @@
 """Merge: records folded into a survivor, their edges moved or dropped, and an undo that makes them again.
 
-Runs against ``neo4j-test``, ``s3-test`` and ``postgres-test``, on the ``Air`` model of ``test_loads``: airports
+Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of ``test_loads``: airports
 BER, CDG and SXF, countries DE and FR, ``LD_IN`` edges BER → DE, SXF → DE and SXF → FR.
 """
 

@@ -1,4 +1,4 @@
-.PHONY: help setup dev \
+.PHONY: help setup dev e2e-up e2e-down \
        engine-test engine-lint engine-format engine-migrate engine-migration connectors-test \
        studio-test studio-lint studio-format studio-check-types api-client studio-e2e \
        test lint format build clean
@@ -22,8 +22,17 @@ dev: ## Start the engine (:8200) and studio (:8300) dev servers
 	 (cd studio && pnpm --filter web dev) & \
 	 wait
 
+# ─── Test databases ─────────────────────────────────────────────
+E2E_COMPOSE = docker compose -f docker-compose.e2e.yml --profile memgraph --profile janusgraph
+
+e2e-up: ## Start the throwaway databases the tests run against
+	$(E2E_COMPOSE) up -d --wait
+
+e2e-down: ## Stop them and drop their data
+	$(E2E_COMPOSE) down -v
+
 # ─── Engine ─────────────────────────────────────────────────────
-engine-test: ## Run engine tests with coverage (needs: docker compose --profile test up -d)
+engine-test: ## Run engine tests with coverage (needs: make e2e-up)
 	cd engine && uv run pytest -q
 
 connectors-test: ## Run each rewritten connector package's tests

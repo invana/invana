@@ -1,6 +1,6 @@
 """S3 connections read as datasets: the files they hold, their rows, and how each file is used.
 
-Runs against ``s3-test`` from the compose ``test`` profile (RustFS, S3-compatible); each test makes a bucket of
+Runs against ``s3`` from the e2e databases (RustFS, S3-compatible); each test makes a bucket of
 CSV, JSON and JSON Lines files there and deletes it afterwards.
 """
 

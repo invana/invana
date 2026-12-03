@@ -1,7 +1,7 @@
 """The guard: a role's tools on a real Neo4j, unlabelled methods refused, labels only on the contract, and features
 checked before they start.
 
-Runs against Neo4j from the compose ``test`` profile and reads only its schema.
+Runs against Neo4j from the e2e databases and reads only its schema.
 """
 
 import asyncio

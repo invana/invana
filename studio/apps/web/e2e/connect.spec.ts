@@ -1,6 +1,6 @@
 /**
  * The Connect tool on the global model, on a throwaway Graph over the test
- * TinkerGraph (`docker compose --profile test up -d`), which manages no
+ * TinkerGraph (the e2e databases), which manages no
  * indexes: two published models, Fleet (Aircraft, Operator) and Ports (Port),
  * with Operator already stitched to Port. A person drags Aircraft onto Port and
  * declares an anchor stitch; drags Aircraft onto Operator, checks the edge

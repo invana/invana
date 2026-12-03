@@ -1,6 +1,6 @@
 """Both kinds are read from their manifests and answer from a real database.
 
-Runs against the compose ``postgres-test`` service (``docker compose --profile test up -d postgres-test``).
+Runs against the e2e Postgres (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio

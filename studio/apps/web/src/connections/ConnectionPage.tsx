@@ -24,6 +24,7 @@ import {
 	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { connectorIcon } from "@invana-studio/connector-icons";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -90,7 +91,11 @@ export function ConnectionPage({
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex items-center gap-3">
-				<BrandMark name={title} src={connector?.icon} size="sm" />
+				<BrandMark
+					name={title}
+					src={connectorIcon(connection.kind, connector?.icon)}
+					size="sm"
+				/>
 				<RecordHeader
 					variant="page"
 					className="flex-1 px-0"

@@ -1,8 +1,7 @@
 """QueryPlans through the API, on all five test graph databases.
 
-The same small graph is loaded into each (``docker compose --profile test up -d``):
-two ports with a route between them, each with the date it opened, and two hubs
-with their coordinates, one serving a port. Two models are drafted from it,
+The same small graph is loaded into each: two ports with a route between them, each with the date it opened,
+and two hubs with their coordinates, one serving a port. Two models are drafted from it,
 Ports and Hubs, joined by an anchor (``code = iata``) and a relationship stitch
 (``SERVES``). One plan crosses both, and must return the same types and
 properties everywhere; so must a World's window and box, through a plan and a

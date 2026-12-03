@@ -1,6 +1,6 @@
 """Storage: a person picks one of their ``s3`` connections, and files go in and out of it as the person acting.
 
-Runs against ``s3-test`` and ``postgres-test`` from the compose ``test`` profile; each test makes a bucket in s3-test
+Runs against ``s3`` and ``postgres`` from the e2e databases; each test makes a bucket in s3
 and empties and deletes it afterwards. File calls run on the app's own loop (``client.portal``), through the guard.
 """
 

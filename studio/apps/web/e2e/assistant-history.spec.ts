@@ -1,6 +1,6 @@
 /**
  * The assistant's History list and a conversation's detail, on a throwaway Graph over the test Neo4j
- * (`docker compose --profile test up -d`), thinking with an LLM in use that
+ * (the e2e databases), thinking with an LLM in use that
  * takes tools — LM Studio's `qwen/qwen3.6-35b-a3b` unless `E2E_ASSISTANT_LLM`
  * names another. A person adds airport as context, asks for a property and
  * accepts it into the draft; asks for the Irish airports and applies the
@@ -8,7 +8,6 @@
  * three times. The Graph, its connection, its nodes and its indexes are
  * removed afterwards.
  */
-import { execFileSync } from "node:child_process";
 import {
 	type APIRequestContext,
 	expect,
@@ -18,6 +17,7 @@ import {
 } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
 import { E2E_ASSISTANT_LLM } from "./airways";
+import { cypher } from "./compose";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const LLM = E2E_ASSISTANT_LLM;
@@ -29,25 +29,6 @@ const TRIES = 3;
 
 let api: APIRequestContext;
 let connectionId = "";
-
-function cypher(statement: string) {
-	execFileSync(
-		"docker",
-		[
-			"compose",
-			"exec",
-			"-T",
-			"neo4j-test",
-			"cypher-shell",
-			"-u",
-			"neo4j",
-			"-p",
-			"testpassword",
-			statement,
-		],
-		{ cwd: new URL("../../../../", import.meta.url).pathname, stdio: "pipe" },
-	);
-}
 
 async function ok(response: Promise<import("@playwright/test").APIResponse>) {
 	const r = await response;

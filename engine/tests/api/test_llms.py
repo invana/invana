@@ -1,6 +1,6 @@
 """LLM providers: an LLM is switched on per role, answers through the guard, and its tokens are counted.
 
-Runs against ``ollama-test`` from the compose ``test`` profile (``qwen2.5:0.5b``),
+Runs against ``ollama`` from the e2e databases (``qwen2.5:0.5b``),
 through both the ``ollama`` kind and the ``openai-compatible`` kind on its
 ``/v1``, with and without tools. The Anthropic kinds reach the real API only
 when ``ANTHROPIC_API_KEY`` is set; ``claude-agent-sdk`` refusing tools needs no
