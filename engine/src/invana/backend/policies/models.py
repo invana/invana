@@ -103,6 +103,9 @@ class AccessPolicy(HasId, HasTimestamps, Base):
     note: Mapped[str] = mapped_column(default="")
     builtin: Mapped[bool] = mapped_column(default=False)  # true only for Metadata only
     version: Mapped[int] = mapped_column(default=1)  # rises on every change
+    drafted_for: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL")
+    )  # the agent whose instructions it was made from; null: made by hand
 
 
 class PolicyModel(HasId, Base):
@@ -217,6 +220,7 @@ class RunStep(HasId, HasCreatedAt, Base):
     state: Mapped[StepState] = mapped_column(_enum(StepState, "run_step_state"), default=StepState.OPEN)
     refusal: Mapped[str | None]  # access.* code when refused
     refusal_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the policy, side and target
+    rows: Mapped[int | None]  # rows a query step answered; null for any other kind
     tokens_in: Mapped[int] = mapped_column(default=0)
     tokens_out: Mapped[int] = mapped_column(default=0)
     took_ms: Mapped[float] = mapped_column(default=0.0)

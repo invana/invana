@@ -362,8 +362,11 @@ async def save_policy(
     context: AccessContext,
     data: PolicyIn,
     policy_id: uuid.UUID | None = None,
+    *,
+    drafted_for: uuid.UUID | None = None,
 ) -> PolicyOut:
-    """Make a policy, or replace one's tabs; showing more needs a fresh sign-in."""
+    """Make a policy, or replace one's tabs; showing more needs a fresh sign-in. A new one made from an agent's
+    instructions keeps that agent as ``drafted_for``; another person's agent is not found."""
     row = await own_policy(session, principal, policy_id) if policy_id else None
     if row is not None and row.builtin:
         raise PolicyInUse(f"{row.name} is built in; duplicate it to change it.")
@@ -373,7 +376,11 @@ async def save_policy(
         require_fresh(principal)
     graphs = await check_tabs(session, principal, data)
     if row is None:
-        row = AccessPolicy(owner_id=principal.user_id, name=data.name, note=data.note)
+        if drafted_for is not None:
+            agent = await session.get(Agent, drafted_for)
+            if agent is None or agent.user_id != principal.user_id:
+                raise PolicyNotFound("No such agent.")
+        row = AccessPolicy(owner_id=principal.user_id, name=data.name, note=data.note, drafted_for=drafted_for)
         session.add(row)
     else:
         row.name, row.note, row.version = data.name, data.note, row.version + 1

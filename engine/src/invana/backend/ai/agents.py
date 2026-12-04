@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, Index, UniqueConstraint, func, select, text
+from sqlalchemy import ForeignKey, Index, UniqueConstraint, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from invana.backend.ai.errors import AssistantLlmNoTools
 from invana.backend.connectors.connections import Connection
 from invana.backend.connectors.guard import CallRecord
 from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.core.config import Settings
 from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
@@ -118,22 +119,50 @@ class AgentIn(BaseModel):
     max_run_tokens: int | None = Field(default=None, ge=1_000, le=10_000_000)  # tokens in one run
 
 
-class JobOut(BaseModel):
-    """The policy attached to an agent as its job."""
+class AgentNotRunning(Conflict):
+    """The run has no turn running, so there is nothing to stop."""
+
+    code = "agent.not_running"
+
+
+class PolicyRef(BaseModel):
+    """A policy by id and name."""
 
     policy_id: uuid.UUID
     name: str
 
 
+class JobOut(BaseModel):
+    """The policy attached to an agent as its job."""
+
+    policy_id: uuid.UUID
+    name: str
+    drafted_for_it: bool = False  # the policy was made from this agent's instructions
+
+
+class Limits(BaseModel):
+    """The limits a run of the agent uses: its own, else the person's."""
+
+    max_steps: int
+    max_tokens: int
+    max_run_tokens: int | None  # null: no limit
+
+
 class AgentOut(AgentIn):
-    """An agent with its job and the engine's counts of its runs."""
+    """An agent with its job, the limits in effect, its LLM's story and the engine's counts of its runs."""
 
     id: uuid.UUID
     builtin: bool
     connection: str | None  # the LLM provider's name
+    fallback_connection: str | None  # the fallback provider's name
+    in_effect: Limits
     job: JobOut | None  # null: it sees nothing
     runs: int  # in the last 30 days
+    runs_since: int  # since the list's ``since``; 0 without one
     last_run_at: datetime | None
+    sends_since: datetime | None  # its first step at its LLM after it last sent to an LLM it no longer uses
+    refused_runs_since: int  # runs with a refused step since then
+    created_at: datetime
     updated_at: datetime
 
 
@@ -142,34 +171,59 @@ RUNS_OVER = timedelta(days=30)
 
 async def _job(session: AsyncSession, agent_id: uuid.UUID) -> JobOut | None:
     row = await session.execute(
-        select(AccessPolicy.id, AccessPolicy.name)
+        select(AccessPolicy.id, AccessPolicy.name, AccessPolicy.drafted_for)
         .join(PolicyAttachment, PolicyAttachment.policy_id == AccessPolicy.id)
         .where(PolicyAttachment.agent_id == agent_id, PolicyAttachment.kind == AttachedAs.JOB)
     )
     found = row.first()
-    return JobOut(policy_id=found[0], name=found[1]) if found else None
+    return JobOut(policy_id=found[0], name=found[1], drafted_for_it=found[2] == agent_id) if found else None
 
 
-async def _out(session: AsyncSession, agent: Agent) -> AgentOut:
+async def _name(session: AsyncSession, connection_id: uuid.UUID | None) -> str | None:
+    connection = await session.get(Connection, connection_id) if connection_id else None
+    return connection.name if connection else None
+
+
+async def _out(session: AsyncSession, agent: Agent, settings: Settings, runs_from: datetime | None = None) -> AgentOut:
+    from invana.backend.ai.preferences import turn_limits  # noqa: PLC0415 — preferences reads sessions
     from invana.backend.ai.sessions import Session  # noqa: PLC0415 — sessions reads agents
+    from invana.backend.policies.overview import (  # noqa: PLC0415 — the overview reads agents
+        llms_of,
+        refused_runs_since,
+        sends_since,
+    )
 
-    since = utcnow() - RUNS_OVER
-    runs, last = (
+    thirty_days = utcnow() - RUNS_OVER
+    runs, from_, last = (
         await session.execute(
-            select(func.count().filter(Session.created_at >= since), func.max(Session.created_at)).where(
-                Session.agent_id == agent.id
-            )
+            select(
+                func.count().filter(Session.created_at >= thirty_days),
+                func.count().filter(Session.created_at >= runs_from) if runs_from else literal(0),
+                func.max(Session.created_at),
+            ).where(Session.agent_id == agent.id)
         )
     ).one()
-    connection = await session.get(Connection, agent.connection_id) if agent.connection_id else None
+    max_tokens, max_steps = await turn_limits(session, agent.user_id, settings)
+    llms = await llms_of(session, agent)
+    since = (await sends_since(session, agent, llms, llms[:1]))[0].since if llms else None
     return AgentOut(
         **AgentIn.model_validate(agent, from_attributes=True).model_dump(),
         id=agent.id,
         builtin=agent.builtin,
-        connection=connection.name if connection else None,
+        connection=await _name(session, agent.connection_id),
+        fallback_connection=await _name(session, agent.fallback_connection_id),
+        in_effect=Limits(
+            max_steps=agent.max_steps or max_steps,
+            max_tokens=agent.max_tokens or max_tokens,
+            max_run_tokens=agent.max_run_tokens,
+        ),
         job=await _job(session, agent.id),
         runs=runs or 0,
+        runs_since=from_ or 0,
         last_run_at=last,
+        sends_since=since,
+        refused_runs_since=await refused_runs_since(session, agent, since),
+        created_at=agent.created_at,
         updated_at=agent.updated_at,
     )
 
@@ -181,18 +235,20 @@ async def _own(session: AsyncSession, principal: Principal, agent_id: uuid.UUID)
     return agent
 
 
-async def list_agents(session: AsyncSession, principal: Principal) -> list[AgentOut]:
-    """The person's agents, the Assistant first, then by name."""
+async def list_agents(
+    session: AsyncSession, principal: Principal, settings: Settings, *, since: datetime | None = None
+) -> list[AgentOut]:
+    """The person's agents, the Assistant first, then by name; ``runs_since`` counts each one's runs from ``since``."""
     await assistant_of(session, principal.user_id)
     rows = await session.scalars(
         select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin.desc(), Agent.name)
     )
-    return [await _out(session, a) for a in rows]
+    return [await _out(session, a, settings, since) for a in rows]
 
 
-async def get_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> AgentOut:
+async def get_agent(session: AsyncSession, principal: Principal, settings: Settings, agent_id: uuid.UUID) -> AgentOut:
     """One of the person's agents."""
-    return await _out(session, await _own(session, principal, agent_id))
+    return await _out(session, await _own(session, principal, agent_id), settings)
 
 
 async def _check_llm(session: AsyncSession, pool: ConnectorPool, principal: Principal, data: AgentIn) -> None:
@@ -212,6 +268,7 @@ async def save_agent(
     session: AsyncSession,
     pool: ConnectorPool,
     principal: Principal,
+    settings: Settings,
     data: AgentIn,
     agent_id: uuid.UUID | None = None,
 ) -> AgentOut:
@@ -226,7 +283,7 @@ async def save_agent(
     except IntegrityError as error:
         raise AgentNameTaken(f"You already have an agent named {data.name!r}.") from error
     await session.refresh(agent)
-    return await _out(session, agent)
+    return await _out(session, agent, settings)
 
 
 async def delete_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> None:
@@ -267,8 +324,15 @@ async def start_run(
     return row.id
 
 
+class FellBack(BaseModel):
+    """Where a run went once its LLM was unavailable."""
+
+    destination: str | None  # the fallback provider; null once it is deleted
+    llm: str
+
+
 class RunOut(BaseModel):
-    """One run: which agent, where, on which LLM, and the engine's counts of its steps."""
+    """One run: which agent, where, on which LLM (and its fallback), and the engine's counts of its steps."""
 
     id: uuid.UUID
     agent_id: uuid.UUID | None
@@ -277,12 +341,14 @@ class RunOut(BaseModel):
     source: Literal["run_it", "conversation"]  # started by Run it, or a question in a conversation
     destination: str | None  # the LLM provider it sent to; null once it is deleted
     llm: str
+    fell_back_to: FellBack | None  # its first step at an LLM that is not the run's own
     title: str
     state: str | None  # the last turn's: running · answered · stopped · failed
     steps: int
     refused: int
     tokens_in: int
     tokens_out: int
+    tokens: int  # in and out
     created_at: datetime
 
 
@@ -299,6 +365,7 @@ class StepOut(BaseModel):
     refusal: str | None
     refusal_detail: dict[str, Any] | None
     fields: int  # how many fields it carried
+    rows: int | None  # rows a query step answered
     tokens_in: int
     tokens_out: int
     took_ms: float
@@ -310,14 +377,29 @@ class RunTurn(BaseModel):
 
     n: int
     question: str
+    answer: list[dict[str, Any]]  # the answer's blocks, as the conversation shows them
     state: str
     took_ms: float
     created_at: datetime
 
 
-class RunDetail(RunOut):
-    """A run with its questions and its steps, oldest first."""
+class ByKind(BaseModel):
+    """A run's steps, counted by kind."""
 
+    llm: int = 0
+    tool: int = 0
+    query: int = 0
+    file_read: int = 0
+    file_write: int = 0
+
+
+class RunDetail(RunOut):
+    """A run with its job and cap, its steps by kind, its duration, its questions and its steps, oldest first."""
+
+    job: PolicyRef | None  # its first LLM step's
+    cap: PolicyRef | None  # its first LLM step's
+    by_kind: ByKind
+    took_ms: float  # its turns'
     turns: list[RunTurn]
     run_steps: list[StepOut]
 
@@ -348,12 +430,13 @@ async def list_runs(
     agent_id: uuid.UUID | None = None,
     status: RunStatus | None = None,
     source: Literal["run_it", "conversation"] | None = None,
+    since: datetime | None = None,
     run_id: uuid.UUID | None = None,
     offset: int = 0,
     limit: int = 25,
 ) -> RunPage:
-    """The person's runs, newest first: every agent's or one's, by status (``refused``: a step was refused) and by
-    source."""
+    """The person's runs, newest first: every agent's or one's, by status (``refused``: a step was refused), by
+    source and started at or after ``since``."""
     from invana.backend.ai.sessions import Session, Turn, TurnState  # noqa: PLC0415 — sessions reads agents
 
     steps = (
@@ -395,6 +478,8 @@ async def list_runs(
         query = query.where(Session.id == run_id)
     if source is not None:
         query = query.where(Session.run_it.is_(source == "run_it"))
+    if since is not None:
+        query = query.where(Session.created_at >= since)
     has_refused = func.coalesce(steps.c.refused, 0) > 0
     all_ = query.subquery()
     counted = (
@@ -411,9 +496,10 @@ async def list_runs(
     elif status is not None:
         query = query.where(last_state == TurnState(status))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
-    rows = await session.execute(query.order_by(Session.created_at.desc()).offset(offset).limit(limit))
+    rows = (await session.execute(query.order_by(Session.created_at.desc()).offset(offset).limit(limit))).all()
+    fell = await _fell_back(session, principal, [r[0] for r in rows])
     return RunPage(
-        runs=[_run(*r) for r in rows],
+        runs=[_run(*r, fell_back_to=fell.get(r[0].id)) for r in rows],
         total=total or 0,
         totals=RunTotals(runs=counted[0], refused=counted[1], running=counted[2]),
     )
@@ -429,6 +515,8 @@ def _run(
     tokens_in: int,
     tokens_out: int,
     destination: str | None,
+    *,
+    fell_back_to: FellBack | None = None,
 ) -> RunOut:
     return RunOut(
         id=s.id,
@@ -438,14 +526,42 @@ def _run(
         source="run_it" if s.run_it else "conversation",
         destination=destination,
         llm=s.llm,
+        fell_back_to=fell_back_to,
         title=s.title,
         state=state.value if state is not None else None,
         steps=steps,
         refused=refused,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
+        tokens=tokens_in + tokens_out,
         created_at=s.created_at,
     )
+
+
+async def _fell_back(session: AsyncSession, principal: Principal, runs: list[Any]) -> dict[uuid.UUID, FellBack]:
+    """Per run, its first LLM step at another provider or LLM than the run's own."""
+    if not runs:
+        return {}
+    own = {r.id: (r.connection_id, r.llm) for r in runs}
+    steps = await session.execute(
+        select(RunStep.session_id, RunStep.connection_id, RunStep.name)
+        .where(RunStep.session_id.in_(own), RunStep.kind == StepKind.LLM)
+        .order_by(RunStep.created_at, RunStep.id)
+    )
+    names: dict[uuid.UUID, str] = {}
+    found: dict[uuid.UUID, FellBack] = {}
+    for run_id, connection_id, name in steps:
+        if run_id in found or (connection_id, name) == own[run_id]:
+            continue
+        if connection_id is not None and connection_id not in names:
+            names[connection_id] = await _name(session, connection_id) or ""
+        found[run_id] = FellBack(destination=names.get(connection_id) or None if connection_id else None, llm=name)
+    return found
+
+
+async def _policy_ref(session: AsyncSession, policy_id: uuid.UUID | None) -> PolicyRef | None:
+    policy = await session.get(AccessPolicy, policy_id) if policy_id else None
+    return PolicyRef(policy_id=policy.id, name=policy.name) if policy else None
 
 
 async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> RunDetail:
@@ -472,11 +588,27 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
     )
     from invana.backend.ai.sessions import Turn  # noqa: PLC0415 — sessions reads agents
 
-    turns = await session.scalars(select(Turn).where(Turn.session_id == run_id).order_by(Turn.n))
+    turns = list(await session.scalars(select(Turn).where(Turn.session_id == run_id).order_by(Turn.n)))
+    steps = steps.all()
+    first_llm = next((s for s, _ in steps if s.kind is StepKind.LLM), None)
+    by_kind = ByKind()
+    for s, _ in steps:
+        setattr(by_kind, s.kind.value, getattr(by_kind, s.kind.value) + 1)
     return RunDetail(
         **summary.model_dump(),
+        job=await _policy_ref(session, first_llm.job_policy_id) if first_llm else None,
+        cap=await _policy_ref(session, first_llm.cap_policy_id) if first_llm else None,
+        by_kind=by_kind,
+        took_ms=sum(t.took_ms for t in turns),
         turns=[
-            RunTurn(n=t.n, question=t.question, state=t.state.value, took_ms=t.took_ms, created_at=t.created_at)
+            RunTurn(
+                n=t.n,
+                question=t.question,
+                answer=t.blocks or [],
+                state=t.state.value,
+                took_ms=t.took_ms,
+                created_at=t.created_at,
+            )
             for t in turns
         ],
         run_steps=[
@@ -491,6 +623,7 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                 refusal=s.refusal,
                 refusal_detail=s.refusal_detail,
                 fields=n,
+                rows=s.rows,
                 tokens_in=s.tokens_in,
                 tokens_out=s.tokens_out,
                 took_ms=s.took_ms,
@@ -499,3 +632,20 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
             for s, n in steps
         ],
     )
+
+
+async def stop_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> None:
+    """Stop the run's running turn; it ends before its next step, and what it read is kept."""
+    from invana.backend.ai.sessions import Session, Turn, TurnState  # noqa: PLC0415 — sessions reads agents
+
+    run = await session.get(Session, run_id)
+    if run is None or run.user_id != principal.user_id:
+        raise NotFound("No such run.")
+    stopped = await session.execute(
+        update(Turn)
+        .where(Turn.session_id == run.id, Turn.state == TurnState.RUNNING)
+        .values(state=TurnState.STOPPED)
+        .returning(Turn.n)
+    )
+    if not stopped.all():
+        raise AgentNotRunning("This run has no turn running.")

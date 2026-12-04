@@ -96,7 +96,10 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     page = client.get("/api/agents/runs", params={"status": "refused"}, headers=me).json()
     conversations = client.get("/api/agents/runs", params={"source": "conversation"}, headers=me).json()
     one = client.get(f"/api/agents/runs/{page['runs'][0]['id']}", headers=me).json()
-    counted = client.get(f"/api/agents/{agent}", headers=me).json()["runs"]
+    today = client.get("/api/agents", params={"since": "2000-01-01T00:00:00Z"}, headers=me).json()
+    later = client.get("/api/agents/runs", params={"since": "2999-01-01T00:00:00Z"}, headers=me).json()
+    helper = client.get(f"/api/agents/{agent}", headers=me).json()
+    counted = helper["runs"]
     client.delete(f"/api/agents/{agent}", headers=me)
     after = client.get("/api/agents/runs", headers=me).json()["runs"][0]
 
@@ -111,6 +114,11 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
         "tokens_in": 20,
     }
     assert [(s["state"], s["refusal"]) for s in one["run_steps"]] == [("sent", None), ("refused", "access.tool_off")]
+    assert (one["tokens"], one["by_kind"]["llm"], one["fell_back_to"], one["turns"]) == (20, 2, None, [])
+    assert next(a for a in today if a["id"] == agent)["runs_since"] == 1
+    assert later["total"] == 0  # nothing started after the window opens
+    assert helper["in_effect"] == {"max_steps": 12, "max_tokens": 4096, "max_run_tokens": None}  # the person's
+    assert (helper["fallback_connection"], helper["created_at"] is not None) == (None, True)
     assert counted == 1
     assert (after["agent"], after["agent_id"]) == ("agent deleted", None)
 
@@ -141,3 +149,23 @@ def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
     assert (draft["name"], draft["source"]) == ("Pager job", "names")  # no LLM for drafting: the names it spells out
     assert draft["tools"] == [{"connection_id": hook, "tool": "send", "on": False}]
     assert draft["to_switch_on"] == ["alerts/send"]
+
+    tabs = {"name": draft["name"], "tools": [{"connection_id": hook, "tool": "send", "on": True}]}
+    made = client.post("/api/policies", params={"drafted_for": agent["id"]}, json=tabs, headers=admin).json()
+    client.post(f"/api/policies/{made['id']}/attachments", json={"agent_id": agent["id"]}, headers=admin)
+    theirs = client.post("/api/agents", json={"name": "Theirs"}, headers=_bearer(client, add_user("ada"))).json()
+    not_mine = client.post(
+        "/api/policies", params={"drafted_for": theirs["id"]}, json={**tabs, "name": "Other"}, headers=admin
+    )
+    job = client.get(f"/api/agents/{agent['id']}", headers=admin).json()["job"]
+    where = client.get(f"/api/agents/{agent['id']}/destinations", headers=admin).json()
+    covers = next(
+        f
+        for f in client.post("/api/policies/fit", json={"agent_id": agent["id"]}, headers=admin).json()
+        if f["policy_id"] == made["id"]
+    )["covers"]
+
+    assert (job["policy_id"], job["drafted_for_it"]) == (made["id"], True)
+    assert not_mine.status_code == 404  # another person's agent
+    assert [(d["name"], d["kind"], d["cap"], d["gets"]) for d in where] == [("alerts", "mcp", None, "nothing")]
+    assert covers == {"models": [], "paths": [], "tools": ["send"]}

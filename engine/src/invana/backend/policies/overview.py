@@ -9,6 +9,7 @@ cover; nothing is stored::
     held = await limits(session, principal, policy_id)         # per agent and destination, what each cap holds back
     gains = await impact(session, principal, policy_id, tabs)  # who would get more from these tabs
     llms = await agent_llms(session, pool, principal, agent)   # each LLM, its cap, what the agent would get there
+    where = await agent_destinations(session, principal, agent)  # every place it sends, its cap and what it gets
 """
 
 import uuid
@@ -20,7 +21,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai.agents import Agent, assistant_of
+from invana.backend.ai.agents import Agent, PolicyRef, assistant_of
 from invana.backend.connectors.connections import Connection, connector_kind, list_connections
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.access import Job, list_defaults
@@ -342,7 +343,7 @@ async def refused_runs_since(session: AsyncSession, agent: Agent, since: datetim
     )
 
 
-def _map_model(policy: Policy, graph: Graph, models: list[tuple[Model, Content]], row: PolicyModel) -> MapModel:
+def map_model(policy: Policy, graph: Graph, models: list[tuple[Model, Content]], row: PolicyModel) -> MapModel:
     """``row`` of ``policy`` with the fields it gives above None in ``graph``."""
     view = graph_view(policy, graph.id, models)
     model, content = next((m, c) for m, c in models if m.id == row.model_id)
@@ -386,7 +387,7 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
                 builtin=p.builtin,
                 used_as=[],
                 models=[
-                    _map_model(p, graphs[m.graph_id][0], graphs[m.graph_id][1], m)
+                    map_model(p, graphs[m.graph_id][0], graphs[m.graph_id][1], m)
                     for m in p.models
                     if m.graph_id in graphs and any(md.id == m.model_id for md, _ in graphs[m.graph_id][1])
                 ],
@@ -630,6 +631,22 @@ class LlmChoice(BaseModel):
     held: Held | None
 
 
+type Gets = Literal["all", "some", "no_values", "nothing"]
+
+
+def _gets(job: Policy | None, cap: Policy | None, held: Held | None) -> Gets | None:
+    """What an agent with ``job`` gets where ``cap`` holds: null with no job, nothing with no cap."""
+    if job is None:
+        return None
+    if cap is None:
+        return "nothing"
+    if held is not None and held.gets_all:
+        return "all"
+    if held is not None and held.values == 0:
+        return "no_values"
+    return "some"
+
+
 async def agent_llms(
     session: AsyncSession, pool: ConnectorPool, principal: Principal, agent_id: uuid.UUID | None = None
 ) -> list[LlmChoice]:
@@ -647,22 +664,59 @@ async def agent_llms(
     for choice in await list_assistant_llms(session, pool, principal):
         cap = await _policy(session, await attached(session, connection_id=choice.connection_id))
         held = held_back(scope, job, cap) if job is not None and cap is not None else None
-        gets = None
-        if job is not None:
-            if cap is None:
-                gets = "nothing"
-            elif held is not None and held.gets_all:
-                gets = "all"
-            elif held is not None and held.values == 0:
-                gets = "no_values"
-            else:
-                gets = "some"
+        gets = _gets(job, cap, held)
         out.append(
             LlmChoice(
                 **choice.model_dump(),
                 private=scope.private.get(choice.connection_id, False),
                 cap=cap.name if cap else None,
                 gets=gets,  # type: ignore[arg-type]
+                held=held,
+            )
+        )
+    return out
+
+
+class AgentDestination(BaseModel):
+    """One place an agent sends: Private or Cloud, its cap, since when it sends there and what the agent gets."""
+
+    destination_id: uuid.UUID
+    name: str
+    kind: Kind
+    private: bool
+    cap: PolicyRef | None  # null: it sees nothing, so nothing may be sent there
+    since: datetime | None  # its first step there after it last sent to an LLM it no longer uses
+    gets: Gets | None  # null with no job
+    held: Held | None
+
+
+async def agent_destinations(
+    session: AsyncSession, principal: Principal, agent_id: uuid.UUID
+) -> list[AgentDestination]:
+    """Every place the agent sends, in order: its LLM, its fallback, then the MCP servers its job names."""
+    agent = await session.get(Agent, agent_id)
+    if agent is None or agent.user_id != principal.user_id:
+        raise PolicyNotFound("No such agent.")
+    job = await _policy(session, await attached(session, agent_id=agent.id))
+    scope = await Scope.load(session, principal)
+    sends = await _destinations(session, agent, job)
+    out = []
+    for sent in await sends_since(session, agent, await llms_of(session, agent), sends):
+        connection = await session.get(Connection, sent.destination_id)
+        kind = _kind(connection) if connection else None
+        if connection is None or kind is None:
+            continue
+        cap = await _policy(session, await attached(session, connection_id=connection.id))
+        held = held_back(scope, job, cap) if job is not None and cap is not None else None
+        out.append(
+            AgentDestination(
+                destination_id=connection.id,
+                name=connection.name,
+                kind=kind,
+                private=scope.private.get(connection.id, False),
+                cap=PolicyRef(policy_id=cap.id, name=cap.name) if cap else None,
+                since=sent.since,
+                gets=_gets(job, cap, held),
                 held=held,
             )
         )

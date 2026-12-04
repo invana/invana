@@ -532,15 +532,17 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     mine = client.post(at, json={"connection_id": llm_id, "llm": LLM}, headers=analyst).json()
     by_other = client.get(f"{at}/{mine['id']}", headers=_bearer(client, add_user("bob")))
     turns = f"{at}/{mine['id']}/turns"
-    n = client.portal.call(_running_turn, client, mine["id"], "grace")
+    client.portal.call(_running_turn, client, mine["id"], "grace")
     busy = client.post(turns, json={"question": "And again?"}, headers=analyst)
-    stopped = client.post(f"{turns}/{n}/stop", headers=analyst)
+    stopped = client.post(f"/api/agents/runs/{mine['id']}/stop", headers=analyst)
+    again = client.post(f"/api/agents/runs/{mine['id']}/stop", headers=analyst)
     after = client.get(f"{at}/{mine['id']}", headers=analyst).json()
 
     assert [(r.status_code, r.json()["code"]) for r in (no_default, off)] == [(422, "assistant.no_llm")] * 2
     assert by_other.status_code == 404  # another person's session is not found
     assert (busy.status_code, busy.json()["code"]) == (409, "assistant.busy")
     assert stopped.status_code == 204
+    assert (again.status_code, again.json()["code"]) == (409, "agent.not_running")
     assert [(t["n"], t["state"]) for t in after["turns"]] == [(1, "stopped")]
 
 

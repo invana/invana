@@ -11,7 +11,7 @@ person's, no turn is running, the LLM is still usable) and saves the turn as
 The loop converses with the session's LLM through the guard (so each call is checked
 and recorded with its tokens), runs the tools it asks for as the person, and stops
 at the person's ``max_steps`` calls with a last converse that takes no tools. Between
-steps it reads the turn's state, so ``stop`` from any engine process ends it; what
+steps it reads the turn's state, so ``stop_run`` from any engine process ends it; what
 was read is kept. No database session stays open across an LLM call.
 """
 
@@ -500,14 +500,3 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
     except BaseException:
         await _settle(ctx, begun, TurnState.STOPPED, **totals())  # the client went away
         raise
-
-
-async def stop(ctx: Context, session_id: uuid.UUID, n: int) -> None:
-    """Stop turn ``n`` of the person's session; its loop ends before its next step."""
-    async with ctx.database.session() as session:
-        row = await own_session(session, ctx.graph, ctx.principal, session_id)
-        await session.execute(
-            update(Turn)
-            .where(Turn.session_id == row.id, Turn.n == n, Turn.state == TurnState.RUNNING)
-            .values(state=TurnState.STOPPED)
-        )

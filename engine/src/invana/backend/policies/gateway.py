@@ -298,14 +298,16 @@ class Gateway:
         tokens_in: int = 0,
         tokens_out: int = 0,
         took_ms: float = 0.0,
+        rows: int | None = None,
     ) -> None:
-        """Close a step: sent or failed, with its tokens and time; a sent step adds to the day's roll-up."""
+        """Close a step: sent or failed, with its tokens, time and, for a query, its rows; a sent step adds to the
+        day's roll-up."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
         async with self.database.session() as session:
             await session.execute(
                 update(RunStep)
                 .where(RunStep.id == step_id)
-                .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms)
+                .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms, rows=rows)
             )
             if state is StepState.SENT and fields:
                 rows = [

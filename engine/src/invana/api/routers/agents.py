@@ -6,6 +6,7 @@ as an assistant turn's stream, and is refused ``agent.no_job`` while the agent h
 """
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, status
@@ -13,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import DatabaseDep, call_record
+from invana.api.deps import DatabaseDep, SettingsDep, call_record
 from invana.api.routers.assistant import _sse
 from invana.backend.ai.agents import (
     AgentIn,
@@ -28,10 +29,11 @@ from invana.backend.ai.agents import (
     list_runs,
     save_agent,
     start_run,
+    stop_run,
 )
 from invana.backend.ai.runtime import Context, begin, run
 from invana.backend.graphs.graphs import get_graph
-from invana.backend.policies.overview import LlmChoice, agent_llms
+from invana.backend.policies.overview import AgentDestination, LlmChoice, agent_destinations, agent_llms
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -46,17 +48,22 @@ class RunIn(BaseModel):
 
 
 @router.get("")
-async def agents(principal: CurrentPrincipal, database: DatabaseDep) -> list[AgentOut]:
-    """The caller's agents, the Assistant first, each with its job, LLM and runs in 30 days."""
+async def agents(
+    principal: CurrentPrincipal, database: DatabaseDep, settings: SettingsDep, since: datetime | None = None
+) -> list[AgentOut]:
+    """The caller's agents, the Assistant first, each with its job, LLM, runs in 30 days and runs from ``since``
+    (Studio sends the start of the person's today)."""
     async with database.session() as session:
-        return await list_agents(session, principal)
+        return await list_agents(session, principal, settings, since=since)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create(body: AgentIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> AgentOut:
+async def create(
+    body: AgentIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep, settings: SettingsDep
+) -> AgentOut:
     """Make an agent; it sees nothing until a policy is attached as its job."""
     async with database.session() as session:
-        return await save_agent(session, request.app.state.connector_pool, principal, body)
+        return await save_agent(session, request.app.state.connector_pool, principal, settings, body)
 
 
 @router.get("/llms")
@@ -73,13 +80,15 @@ async def runs(
     agent: uuid.UUID | None = None,
     status: RunStatus | None = None,
     source: Literal["run_it", "conversation"] | None = None,
+    since: datetime | None = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> RunPage:
-    """The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source."""
+    """The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused), source and
+    start (``since``)."""
     async with database.session() as session:
         return await list_runs(
-            session, principal, agent_id=agent, status=status, source=source, offset=offset, limit=limit
+            session, principal, agent_id=agent, status=status, source=source, since=since, offset=offset, limit=limit
         )
 
 
@@ -90,11 +99,30 @@ async def one_run(run_id: uuid.UUID, principal: CurrentPrincipal, database: Data
         return await get_run(session, principal, run_id)
 
 
+@router.post("/runs/{run_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
+async def stop(run_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> None:
+    """Stop the run's running turn; it ends before its next step, and what it read is kept."""
+    async with database.session() as session:
+        await stop_run(session, principal, run_id)
+
+
 @router.get("/{agent_id}")
-async def one(agent_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> AgentOut:
+async def one(
+    agent_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep, settings: SettingsDep
+) -> AgentOut:
     """One of the caller's agents."""
     async with database.session() as session:
-        return await get_agent(session, principal, agent_id)
+        return await get_agent(session, principal, settings, agent_id)
+
+
+@router.get("/{agent_id}/destinations")
+async def destinations(
+    agent_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[AgentDestination]:
+    """Every place the agent sends (its LLM, its fallback, the MCP servers its job names), each with its cap, since
+    when it sends there and what the agent gets."""
+    async with database.session() as session:
+        return await agent_destinations(session, principal, agent_id)
 
 
 @router.get("/{agent_id}/llms")
@@ -108,11 +136,16 @@ async def agent_llm_choices(
 
 @router.put("/{agent_id}")
 async def save(
-    agent_id: uuid.UUID, body: AgentIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+    agent_id: uuid.UUID,
+    body: AgentIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    settings: SettingsDep,
 ) -> AgentOut:
     """Save an agent's name, instructions, LLM and limits."""
     async with database.session() as session:
-        return await save_agent(session, request.app.state.connector_pool, principal, body, agent_id)
+        return await save_agent(session, request.app.state.connector_pool, principal, settings, body, agent_id)
 
 
 @router.delete("/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)

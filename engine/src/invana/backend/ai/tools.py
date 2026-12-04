@@ -21,6 +21,7 @@ open board's, else the default World.
 
 import contextlib
 import json
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -354,16 +355,18 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
             )
         step = await _query_step(run, model.name, found.name, list(where or {}))
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
+        started = time.perf_counter()
         try:
             page = await list_records(
                 acting, await _graph(session, run), model=model.name, type=found.name, where=where, q=q, limit=1
             )
         except BaseException:
             if step is not None and run.gate is not None:
-                await run.gate.settle(step, StepState.FAILED)
+                await run.gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - started) * 1000)
             raise
         if step is not None and run.gate is not None:
-            await run.gate.settle(step, StepState.SENT)
+            took = (time.perf_counter() - started) * 1000
+            await run.gate.settle(step, StepState.SENT, took_ms=took, rows=page.total)
     columns = [p.name for p in found.properties if run.sees(model.name, found.name, p.name)]
     block = {
         "kind": "filters",

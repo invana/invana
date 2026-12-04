@@ -74,11 +74,16 @@ async def policies(
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create(
-    body: PolicyIn, principal: CurrentPrincipal, database: DatabaseDep, context: AccessContextDep
+    body: PolicyIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    context: AccessContextDep,
+    drafted_for: uuid.UUID | None = None,
 ) -> PolicyOut:
-    """Make a policy; one that covers anything needs a fresh sign-in."""
+    """Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose
+    instructions it was made from."""
     async with database.session() as session:
-        return await save_policy(session, principal, context, body)
+        return await save_policy(session, principal, context, body, drafted_for=drafted_for)
 
 
 def _drafting(request: Request, database: Database) -> Drafting:

@@ -40,7 +40,8 @@ from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Reach, attached, graph_view, load_policy
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.gateway import Gateway, as_text
-from invana.backend.policies.models import LEVELS, AccessPolicy, Level, StepKind, StepState
+from invana.backend.policies.models import LEVELS, AccessPolicy, FileAccess, Level, StepKind, StepState
+from invana.backend.policies.overview import map_model
 from invana.backend.policies.starter import ensure_starter
 from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch, visible
 
@@ -281,6 +282,22 @@ async def suggest(
     return _finish(out, fields)
 
 
+class CoveredModel(BaseModel):
+    """A model a policy reaches, and how many of its fields it gives above None."""
+
+    graph: str
+    model: str
+    field_count: int
+
+
+class Covers(BaseModel):
+    """What a policy covers: its models with their field counts, the paths it opens and the tools it switches on."""
+
+    models: list[CoveredModel]
+    paths: list[str]
+    tools: list[str]
+
+
 class Fit(BaseModel):
     """How one policy fits the agent's job: what it lacks, what it gives beyond it, and the steps it would refuse."""
 
@@ -291,6 +308,7 @@ class Fit(BaseModel):
     more: list[str]  # fields the policy gives values of that the job does not need, the first few
     more_count: int
     refused: list[str]  # "server/tool" the job needs and the policy leaves off
+    covers: Covers
 
 
 async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *, agent_id: uuid.UUID) -> list[Fit]:
@@ -303,6 +321,7 @@ async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *
         await _ask_llm(session, drafting, principal, agent, found) or _by_names(agent, fields, tools), fields
     )
     wanted = {f.target: f.level for f in draft.fields}
+    by_graph = {g.id: (g, models) for g, models in graphs}
     servers = {t.server.id: t.server.name for t in tools}
     out = []
     for row in await session.scalars(
@@ -335,6 +354,17 @@ async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *
             if more
             else "fits"
         )
+        covered = []
+        for reached in policy.models:
+            graph, models = by_graph.get(reached.graph_id, (None, []))
+            if graph is not None and any(m.id == reached.model_id for m, _ in models):
+                m = map_model(policy, graph, models, reached)
+                covered.append(CoveredModel(graph=m.graph, model=m.model, field_count=m.field_count))
+        covers = Covers(
+            models=covered,
+            paths=[glob for rows in policy.paths.values() for glob, access in rows if access is not FileAccess.NONE],
+            tools=sorted(t for switches in policy.tools.values() for t, on in switches.items() if on),
+        )
         out.append(
             Fit(
                 policy_id=policy.id,
@@ -344,6 +374,7 @@ async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *
                 more=more[:SHOWN],
                 more_count=len(more),
                 refused=refused,
+                covers=covers,
             )
         )
     order = {"fits": 0, "more": 1, "short": 2, "short_and_more": 3}
